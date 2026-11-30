@@ -799,44 +799,44 @@ function WorkspaceStageHeader({
   );
 
   return (
-    <header className={stageHeaderStyles.header}>
-      {
+    <header className={cn(stageHeaderStyles.header, stageHeaderStyles.scrollGutter)}>
+      <div className={stageHeaderStyles.headerContent}>
         <div className={stageHeaderStyles.identity}>
           <BoxIcon aria-hidden="true" />
           <span title={candidate.title}>{candidate.title}</span>
         </div>
-      }
-      <div className={stageHeaderStyles.branch}>
-        <StateBranchControls
-          key={`${candidate.projectId}:${candidate.id}:${selectedBranch}`}
-          branch={selectedBranch}
-          branchOptions={availableBranches}
-          disabled={!onBranchChange}
-          headCommitHash={null}
-          onBranchChange={(branch) => {
-            const navigate = () => void onBranchChange?.(branch, requestNavigation);
+        <div className={stageHeaderStyles.branch}>
+          <StateBranchControls
+            key={`${candidate.projectId}:${candidate.id}:${selectedBranch}`}
+            branch={selectedBranch}
+            branchOptions={availableBranches}
+            disabled={!onBranchChange}
+            headCommitHash={null}
+            onBranchChange={(branch) => {
+              const navigate = () => void onBranchChange?.(branch, requestNavigation);
+              if (requestNavigation) requestNavigation(navigate);
+              else navigate();
+            }}
+            onCreateBranch={
+              onCreateBranch
+                ? (name, fromBranch) => onCreateBranch(name, fromBranch, requestNavigation)
+                : undefined
+            }
+            requestCreateNavigation={requestNavigation}
+            showCreate={false}
+          />
+        </div>
+        <WorkspaceStageNavigation
+          mode={mode}
+          onModeChange={(nextMode) => {
+            const navigate = () => onModeChange(nextMode);
             if (requestNavigation) requestNavigation(navigate);
             else navigate();
           }}
-          onCreateBranch={
-            onCreateBranch
-              ? (name, fromBranch) => onCreateBranch(name, fromBranch, requestNavigation)
-              : undefined
-          }
-          requestCreateNavigation={requestNavigation}
-          showCreate={false}
         />
-      </div>
-      <WorkspaceStageNavigation
-        mode={mode}
-        onModeChange={(nextMode) => {
-          const navigate = () => onModeChange(nextMode);
-          if (requestNavigation) requestNavigation(navigate);
-          else navigate();
-        }}
-      />
-      <div className={stageHeaderStyles.meta}>
-        <WorkspaceToolsMenu candidate={candidate} onEditDraft={onEditDraft} />
+        <div className={stageHeaderStyles.meta}>
+          <WorkspaceToolsMenu candidate={candidate} onEditDraft={onEditDraft} />
+        </div>
       </div>
     </header>
   );

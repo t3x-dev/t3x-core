@@ -5,12 +5,18 @@
   min-height: 0;
   min-width: 0;
   width: 100%;
-  max-width: var(--project-page-max-width, 1264px);
-  margin-inline: auto;
-  padding: 0 var(--project-page-gutter, 24px) 20px;
+  padding-bottom: 20px;
   overflow: auto;
+  scrollbar-gutter: stable both-edges;
   color: var(--text-primary);
   font-size: 13px;
+}
+.app > :is(.tool, .feedback, .body) {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--project-page-max-width, 1264px);
+  margin-inline: auto;
+  padding-inline: var(--project-page-gutter, 24px);
 }
 .tool,
 .toolbarActions,
@@ -248,9 +254,6 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 600px) {
-  .app {
-    padding-inline: 16px;
-  }
   .tool,
   .toolbarActions {
     gap: 8px;

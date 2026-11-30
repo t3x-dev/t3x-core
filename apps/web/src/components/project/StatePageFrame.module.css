@@ -29,7 +29,7 @@
 }
 .scroll,
 .toolbarViewport {
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
 }
 .toolbarViewport {
   flex: none;
@@ -40,7 +40,7 @@
   width: 100%;
   max-width: var(--project-page-max-width, 1264px);
   margin-inline: auto;
-  padding-inline: 24px;
+  padding-inline: var(--project-page-gutter, 24px);
 }
 .content {
   display: flex;
@@ -109,9 +109,4 @@
 .footer button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
-}
-@media (max-width: 760px) {
-  .bounds {
-    padding-inline: 16px;
-  }
 }

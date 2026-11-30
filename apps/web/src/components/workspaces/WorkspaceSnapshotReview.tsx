@@ -247,30 +247,34 @@ export function WorkspaceSnapshotReview({
   ) : null;
 
   return (
-    <main className="flex h-full min-h-0 flex-col overflow-y-auto bg-[var(--workspace-bg)] text-[var(--text-primary)]">
-      <div className={stageStyles.header}>
-        <div className={stageStyles.identity}>
-          <Box aria-hidden="true" />
-          <span title={workspaceId}>Workspace</span>
+    <main
+      className={`${stageStyles.scrollGutter} flex h-full min-h-0 min-w-0 flex-col overflow-y-auto bg-[var(--workspace-bg)] text-[var(--text-primary)]`}
+    >
+      <header className={stageStyles.header}>
+        <div className={stageStyles.headerContent}>
+          <div className={stageStyles.identity}>
+            <Box aria-hidden="true" />
+            <span title={workspaceId}>Workspace</span>
+          </div>
+          {branch ? (
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs font-mono [overflow-wrap:anywhere]">
+              <GitBranch className="size-3.5" aria-hidden="true" />
+              {branch}
+            </span>
+          ) : null}
+          <WorkspaceStageNavigation
+            mode="review"
+            onModeChange={(mode) => {
+              if (mode === 'compose') router.push(composeHref);
+            }}
+          />
+          <div className={stageStyles.meta}>
+            <Link className={stageStyles.chatToggle} href={workspaceHref}>
+              Current draft
+            </Link>
+          </div>
         </div>
-        {branch ? (
-          <span className="inline-flex items-center gap-1 text-xs font-mono">
-            <GitBranch className="size-3.5" aria-hidden="true" />
-            {branch}
-          </span>
-        ) : null}
-        <WorkspaceStageNavigation
-          mode="review"
-          onModeChange={(mode) => {
-            if (mode === 'compose') router.push(composeHref);
-          }}
-        />
-        <div className={stageStyles.meta}>
-          <Link className={stageStyles.chatToggle} href={workspaceHref}>
-            Current draft
-          </Link>
-        </div>
-      </div>
+      </header>
       <WorkspaceReviewWorkbench
         title={
           <>
