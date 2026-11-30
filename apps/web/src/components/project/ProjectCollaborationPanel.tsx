@@ -48,6 +48,14 @@ function principalLabel(guest: ProjectGrant): string {
   return guest.principal.display_name ?? guest.principal.principal_id;
 }
 
+function inviteeName(user: CollaborationUserSearchResult): string {
+  return user.display_name || user.username || user.user_id;
+}
+
+function inviteeLabel(user: CollaborationUserSearchResult): string {
+  return user.username ? `@${user.username}` : inviteeName(user);
+}
+
 export function ProjectCollaborationPanel({ projectId }: { projectId: string }) {
   const {
     guestsQuery,
@@ -130,7 +138,7 @@ export function ProjectCollaborationPanel({ projectId }: { projectId: string }) 
     setIsInviting(true);
     try {
       await createInvitationCommand(selectedInvitee.user_id, inviteRole);
-      toast.success(`Invitation sent to @${selectedInvitee.username}`);
+      toast.success(`Invitation sent to ${inviteeLabel(selectedInvitee)}`);
       setInviteOpen(false);
       setInviteQuery('');
       setSelectedInvitee(null);
@@ -259,15 +267,16 @@ export function ProjectCollaborationPanel({ projectId }: { projectId: string }) 
                       onClick={() => setSelectedInvitee(null)}
                     >
                       <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--surface-tertiary)] text-sm font-semibold">
-                        {(selectedInvitee.display_name ??
-                          selectedInvitee.username)[0]?.toUpperCase()}
+                        {inviteeName(selectedInvitee)[0]?.toUpperCase()}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">
-                          {selectedInvitee.display_name ?? selectedInvitee.username}
+                          {inviteeName(selectedInvitee)}
                         </span>
                         <span className="block truncate text-xs text-[var(--text-tertiary)]">
-                          @{selectedInvitee.username}
+                          {selectedInvitee.username
+                            ? `@${selectedInvitee.username}`
+                            : selectedInvitee.user_id}
                         </span>
                       </span>
                       <span className="text-xs text-[var(--text-tertiary)]">Change</span>
@@ -305,14 +314,15 @@ export function ProjectCollaborationPanel({ projectId }: { projectId: string }) 
                               onClick={() => setSelectedInvitee(user)}
                             >
                               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--surface-tertiary)] text-sm font-semibold">
-                                {(user.display_name ?? user.username)[0]?.toUpperCase()}
+                                {inviteeName(user)[0]?.toUpperCase()}
                               </span>
                               <span className="min-w-0">
                                 <span className="block truncate text-sm font-medium">
-                                  {user.display_name ?? user.username}
+                                  {inviteeName(user)}
                                 </span>
                                 <span className="block truncate text-xs text-[var(--text-tertiary)]">
-                                  @{user.username} · Invite collaborator
+                                  {user.username ? `@${user.username}` : user.user_id} · Invite
+                                  collaborator
                                 </span>
                               </span>
                             </button>
@@ -343,7 +353,7 @@ export function ProjectCollaborationPanel({ projectId }: { projectId: string }) 
                       onClick={() => void createInvitation()}
                     >
                       {isInviting && <Loader2 className="h-4 w-4 animate-spin" />}
-                      {selectedInvitee ? `Add @${selectedInvitee.username}` : 'Add to project'}
+                      {selectedInvitee ? `Add ${inviteeLabel(selectedInvitee)}` : 'Add to project'}
                     </Button>
                   </DialogFooter>
                 </DialogContent>
