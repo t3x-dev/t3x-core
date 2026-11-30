@@ -4,6 +4,7 @@ import type {
   WorkspaceAuthoringAction,
   WorkspaceAuthoringCard,
   WorkspaceAuthoringOutcome,
+  WorkspaceGenerationPreview,
 } from '@t3x-dev/api-client';
 import {
   AlertTriangle,
@@ -34,7 +35,12 @@ import {
 import { GenerationModelSelector } from '@/components/generation/GenerationModelSelector';
 import { InferenceAvailabilityNotice } from '@/components/generation/InferenceAvailabilityNotice';
 import { unsupportedChatMaterialSourceMessage } from '@/components/import/documentAcceptTypes';
+import { activityValue, expandComposeActivityCards } from '@/domain/composeActivity';
 import { providerSupports } from '@/domain/providerCapabilities';
+import {
+  composeObjectFieldChanges,
+  isComposeObject,
+} from '@/domain/workspaces/composeObjectChanges';
 import { useChatModelSelection } from '@/hooks/shared/useChatModelSelection';
 import {
   useSourceThreadSessionRef,
@@ -64,6 +70,7 @@ export function ComposeAuthoringAssistant({
   context,
   onCreateConversation,
   onPublishCandidate,
+  onPreviewCandidate,
   initialPendingCandidate,
   activityActions,
   activityCards,
@@ -102,6 +109,10 @@ export function ComposeAuthoringAssistant({
     requestId: string,
     onConfirming?: () => void
   ) => Promise<WorkspaceAuthoringOutcome>;
+  onPreviewCandidate?: (
+    transitionId: string,
+    signal: AbortSignal
+  ) => Promise<WorkspaceGenerationPreview>;
   initialPendingCandidate?: string;
   activityActions?: WorkspaceAuthoringAction[];
   activityCards?: Record<string, WorkspaceAuthoringCard[]>;
@@ -138,6 +149,17 @@ export function ComposeAuthoringAssistant({
     unconfirmed: boolean;
   } | null>(session, 'compose.publicationError', null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{
+    transitionId: string;
+    value?: WorkspaceGenerationPreview;
+    error?: string;
+  } | null>(null);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  const pendingTurn = useSourceThreadSessionRef<string | undefined>(
+    session,
+    'compose.pendingCandidateTurn',
+    undefined
+  );
   const [published, setPublished] = useSourceThreadSessionState<AssistantPublication | null>(
     session,
     'compose.published',
@@ -173,6 +195,23 @@ export function ComposeAuthoringAssistant({
   useEffect(() => {
     setConversationId(initialConversationId);
   }, [initialConversationId, setConversationId]);
+  useEffect(() => {
+    if (!pendingCandidate || !onPreviewCandidate || publishing || publicationError) return;
+    const controller = new AbortController();
+    void onPreviewCandidate(pendingCandidate, controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) setPreview({ transitionId: pendingCandidate, value });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted)
+          setPreview({
+            transitionId: pendingCandidate,
+            error: error instanceof Error ? error.message : 'Could not load the Draft preview.',
+          });
+      }
+    );
+    return () => controller.abort();
+  }, [onPreviewCandidate, pendingCandidate, previewAttempt, publicationError, publishing]);
   const publishTransition = useCallback(
     async (transitionId: string, turnId?: string) => {
       const identity =
@@ -222,11 +261,12 @@ export function ComposeAuthoringAssistant({
       allowProposal,
       posture,
       onSchemaSettings: (id) => onSchemaCandidateChange?.(id ?? conversationId),
-      onCandidate: (transitionId, turnId) => {
+      onCandidate: (transitionId, turnId, previewOnly) => {
         if (!allowProposal) return;
         setPublicationError(null);
+        pendingTurn.current = turnId;
         setPendingCandidate(transitionId);
-        void publishTransition(transitionId, turnId);
+        if (!previewOnly) void publishTransition(transitionId, turnId);
       },
     },
     onConversationCreated: (nextConversationId) => {
@@ -297,6 +337,20 @@ export function ComposeAuthoringAssistant({
               result && typeof result === 'object' && typeof result.transitionId === 'string'
                 ? result.transitionId
                 : undefined,
+            resultStatus:
+              result && typeof result === 'object' && typeof result.status === 'string'
+                ? result.status
+                : undefined,
+            resultMessage:
+              result && typeof result === 'object' && typeof result.message === 'string'
+                ? result.message
+                : undefined,
+            warnings:
+              result && typeof result === 'object' && Array.isArray(result.warnings)
+                ? result.warnings.filter(
+                    (warning: unknown): warning is string => typeof warning === 'string'
+                  )
+                : undefined,
           },
         ];
       });
@@ -345,9 +399,13 @@ export function ComposeAuthoringAssistant({
     (!chat.input.trim() && attachedImages.length === 0 && attachedFiles.length === 0);
 
   const publish = async () => {
-    if (!pendingCandidate) return;
-    await publishTransition(pendingCandidate);
+    if (!allowProposal || !pendingCandidate) return;
+    await publishTransition(pendingCandidate, pendingTurn.current);
   };
+  const candidatePreview = preview?.transitionId === pendingCandidate ? preview : null;
+  const previewCards = candidatePreview?.value
+    ? expandComposeActivityCards(candidatePreview.value.cards)
+    : [];
 
   const removeImage = (id: string) => {
     setAttachedImages((current) => {
@@ -450,9 +508,92 @@ export function ComposeAuthoringAssistant({
               </small>
             </span>
           </div>
-          <button disabled={publishing} onClick={() => void publish()} type="button">
+          <button
+            disabled={publishing || !allowProposal}
+            onClick={() => void publish()}
+            type="button"
+          >
             {publishing ? 'Publishing…' : 'Retry publication'}
           </button>
+        </section>
+      ) : null}
+      {pendingCandidate && !publicationError && !publishing && onPreviewCandidate ? (
+        <section className={styles.candidatePreview} aria-label="Draft preview">
+          <div className={styles.candidatePreviewHeader}>
+            <strong>
+              Draft preview
+              {candidatePreview?.value
+                ? ` · Content r${candidatePreview.value.compositionRevision}`
+                : ''}
+            </strong>
+            <button
+              disabled={!candidatePreview?.value || !allowProposal}
+              onClick={() => void publish()}
+              type="button"
+            >
+              Apply to Draft
+            </button>
+          </div>
+          {candidatePreview?.error ? (
+            <p role="alert">
+              {candidatePreview.error}{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setPreview(null);
+                  setPreviewAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Retry preview
+              </button>
+            </p>
+          ) : candidatePreview?.value ? (
+            <>
+              {candidatePreview.value.warnings.length ? (
+                <details>
+                  <summary>
+                    Skipped changes and warnings ({candidatePreview.value.warnings.length})
+                  </summary>
+                  <ul>
+                    {candidatePreview.value.warnings.map((warning, index) => (
+                      <li key={`${index}-${warning}`}>{warning}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+              <dl>
+                {previewCards.map((card) => {
+                  const node = card.after ?? card.before;
+                  const title =
+                    isComposeObject(node) && typeof node.slots.title === 'string'
+                      ? node.slots.title
+                      : undefined;
+                  const fields = composeObjectFieldChanges(card.before, card.after);
+                  const changes = fields.length
+                    ? fields
+                    : [{ key: '', before: card.before, after: card.after }];
+                  return (
+                    <div key={`${card.nodeId}-${card.path}`}>
+                      <dt title={card.path}>{title ?? card.path}</dt>
+                      {changes.map((change, index) => (
+                        <dd key={`${index}-${change.key}`}>
+                          {change.key ? <span>{change.key}</span> : null}
+                          {change.before !== undefined ? (
+                            <del>{activityValue(change.before)}</del>
+                          ) : null}
+                          {change.after !== undefined ? (
+                            <ins>{activityValue(change.after)}</ins>
+                          ) : null}
+                        </dd>
+                      ))}
+                    </div>
+                  );
+                })}
+              </dl>
+            </>
+          ) : (
+            <output>Loading Draft changes…</output>
+          )}
         </section>
       ) : null}
       {!allowProposal && proposalBlockedHint ? (

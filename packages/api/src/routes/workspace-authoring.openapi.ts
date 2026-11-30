@@ -31,7 +31,10 @@ import {
   workspaceAuthoringState,
 } from '../lib/workspace-authoring';
 import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
-import { publishWorkspaceGeneration } from '../lib/workspace-generation-publication';
+import {
+  previewWorkspaceGeneration,
+  publishWorkspaceGeneration,
+} from '../lib/workspace-generation-publication';
 import {
   decideWorkspaceReconciliation,
   prepareWorkspaceReconciliation,
@@ -711,12 +714,34 @@ workspaceAuthoringRoutes.openapi(confirmDeletion, async (c) => {
   );
 });
 
+const CandidateParams = Params.extend({ transitionId: z.string().regex(/^trn_[0-9a-f]{32}$/) });
+const previewCandidate = createRoute({
+  method: 'get',
+  path: '/v1/projects/{projectId}/workspaces/{workspaceId}/authoring/candidates/{transitionId}/preview',
+  tags: ['Workspaces'],
+  request: { params: CandidateParams },
+  responses,
+});
+workspaceAuthoringRoutes.openapi(previewCandidate, async (c) => {
+  const { projectId, workspaceId, transitionId } = c.req.valid('param');
+  const db = await getDB();
+  const access = await assertProjectAccess(c, db, projectId);
+  if (access instanceof Response) return access;
+  requireTransitionAuthority({
+    apiKey: transitionApiKey(c),
+    projectId,
+    scope: 'transition:inspect',
+  });
+  const data = await previewWorkspaceGeneration({ db, projectId, workspaceId, transitionId });
+  return c.json({ success: true as const, data }, 200);
+});
+
 const publishCandidate = createRoute({
   method: 'post',
   path: '/v1/projects/{projectId}/workspaces/{workspaceId}/authoring/candidates/{transitionId}/publication',
   tags: ['Workspaces'],
   request: {
-    params: Params.extend({ transitionId: z.string().regex(/^trn_[0-9a-f]{32}$/) }),
+    params: CandidateParams,
     body: {
       content: { 'application/json': { schema: z.object({ request_id: Identity }).strict() } },
     },

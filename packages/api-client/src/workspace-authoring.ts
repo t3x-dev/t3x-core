@@ -50,6 +50,11 @@ export interface WorkspaceAuthoringCard {
   before?: TransitionProtocolValue;
   after?: TransitionProtocolValue;
 }
+export interface WorkspaceGenerationPreview {
+  compositionRevision: number;
+  cards: WorkspaceAuthoringCard[];
+  warnings: string[];
+}
 export interface WorkspaceAuthoringView {
   schema: 't3x.application/workspace-authoring-view/v1';
   projectionVersion: number;
@@ -272,6 +277,12 @@ export interface WorkspaceAuthoringCapability {
     workspaceId: string,
     input: PublishWorkspaceSchemaAuthoringInput
   ): Promise<AssistantSchemaSettingsView>;
+  previewCandidate(
+    projectId: string,
+    workspaceId: string,
+    transitionId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<WorkspaceGenerationPreview>;
   publishCandidate(
     projectId: string,
     workspaceId: string,

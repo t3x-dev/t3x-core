@@ -738,6 +738,16 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     return conversation.conversation_id;
   }, [candidate.id, candidate.projectId, load, view, ownsState, captureScope]);
 
+  const previewCandidate = useCallback(
+    (transitionId: string, signal: AbortSignal) =>
+      getSharedApiClient().workspaces.authoring.previewCandidate(
+        candidate.projectId,
+        candidate.id,
+        transitionId,
+        { signal }
+      ),
+    [candidate.id, candidate.projectId]
+  );
   const publishCandidate = useCallback(
     async (transitionId: string, requestId: string, onConfirming?: () => void) => {
       const isCurrent = captureScope();
@@ -852,6 +862,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     selectActionNode,
     loadOlderNode,
     publish,
+    previewCandidate,
     publishCandidate,
     createAssistantConversation,
   };

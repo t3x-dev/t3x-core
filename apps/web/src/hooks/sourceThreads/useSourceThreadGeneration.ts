@@ -105,6 +105,9 @@ export interface WorkspaceAssistantActivity {
     name: string;
     status: 'started' | 'completed';
     transitionId?: string;
+    resultStatus?: string;
+    resultMessage?: string;
+    warnings?: string[];
   }>;
 }
 
@@ -569,7 +572,7 @@ export function useSourceThreadGeneration({
           const controller = requestController;
           controller.signal.throwIfAborted();
           const unfinished = new Set<string>();
-          const completedCandidates = new Set<string>();
+          const completedCandidates = new Map<string, boolean>();
           const deliveredCandidates = new Set<string>();
           let streamFailure: { error: unknown } | undefined;
           let receivedText = false;
@@ -636,13 +639,19 @@ export function useSourceThreadGeneration({
                   );
                 }
                 if (event.status === 'completed') {
+                  if (event.result?.warnings?.length)
+                    warnings.setWarning(event.result.warnings.slice(0, 3).join(' '));
                   if (event.name === 'showSchemaChangeCard' || event.result?.kind === 'schema')
                     assistantRef.current?.onSchemaSettings?.(
                       event.result?.settings?.conversationId
                     );
                   unfinished.delete(event.operationId);
                   if (event.result?.transitionId)
-                    completedCandidates.add(event.result.transitionId);
+                    completedCandidates.set(
+                      event.result.transitionId,
+                      completedCandidates.get(event.result.transitionId) === true ||
+                        event.result.previewOnly === true
+                    );
                   setWorkspaceActivity((current) =>
                     current
                       ? {
@@ -654,6 +663,9 @@ export function useSourceThreadGeneration({
                                   ...operation,
                                   status: 'completed',
                                   transitionId: event.result?.transitionId,
+                                  resultStatus: event.result?.status,
+                                  resultMessage: event.result?.message,
+                                  warnings: event.result?.warnings,
                                 }
                               : operation
                           ),
@@ -672,7 +684,9 @@ export function useSourceThreadGeneration({
                 setWorkspaceActivity((current) =>
                   current ? { ...current, turnId: savedUserTurnHash, phase: 'responding' } : current
                 );
-                assistantRef.current?.onCandidate?.(event.transitionId, savedUserTurnHash);
+                if (completedCandidates.get(event.transitionId))
+                  assistantRef.current?.onCandidate?.(event.transitionId, savedUserTurnHash, true);
+                else assistantRef.current?.onCandidate?.(event.transitionId, savedUserTurnHash);
               }
               if (event.type === 'error') throw new Error(event.message ?? 'Assistant failed');
               if (event.type === 'done') {
@@ -706,7 +720,7 @@ export function useSourceThreadGeneration({
                   operationId
                 );
                 if (result.status === 'candidate' && result.transitionId)
-                  completedCandidates.add(result.transitionId);
+                  completedCandidates.set(result.transitionId, true);
               } catch {
                 warnings.setWarning('Connection ended. Recheck saved proposals before retrying.');
               }
@@ -734,9 +748,11 @@ export function useSourceThreadGeneration({
             ]);
           }
           stream.setStreamingContent('');
-          for (const transitionId of completedCandidates) {
-            if (!deliveredCandidates.has(transitionId))
-              assistantRef.current?.onCandidate?.(transitionId, assistantTurnId);
+          for (const [transitionId, previewOnly] of completedCandidates) {
+            if (deliveredCandidates.has(transitionId)) continue;
+            if (previewOnly)
+              assistantRef.current?.onCandidate?.(transitionId, assistantTurnId, true);
+            else assistantRef.current?.onCandidate?.(transitionId, assistantTurnId);
           }
           setWorkspaceActivity((current) =>
             current
