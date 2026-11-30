@@ -2,6 +2,7 @@ import type { ApiKey } from '@t3x-dev/core';
 import type { AnyDB } from '@t3x-dev/storage';
 import {
   collaborationInvitations,
+  findOrCreateUser,
   insertPersonalNamespace,
   insertProject,
   namespaceMemberships,
@@ -44,6 +45,7 @@ describe('collaboration read routes', () => {
   let cleanup: () => Promise<void>;
   let namespaceId: string;
   let projectId: string;
+  let oauthUserId: string;
 
   beforeAll(async () => {
     const setup = await setupTestDB();
@@ -68,6 +70,12 @@ describe('collaboration read routes', () => {
       },
       { id: 'user_collaboration_reader_outsider', username: 'outside-reader' },
     ]);
+    const oauthUser = await findOrCreateUser(mockDB, {
+      provider: 'github',
+      provider_id: '10001',
+      name: 'OAuth Collaborator',
+    });
+    oauthUserId = oauthUser.id;
     const namespace = await insertPersonalNamespace(mockDB, {
       slug: 'collaboration-reader',
       ownerUserId: 'user_collaboration_reader_owner',
@@ -204,6 +212,54 @@ describe('collaboration read routes', () => {
     expect(JSON.stringify(payload)).not.toContain('guest@example.com');
   });
 
+  it('finds an OAuth profile by display name and excludes the signed-in user', async () => {
+    const query = '/v1/users/search?q=oauth%20collab';
+    const response = await appFor('user_collaboration_reader_owner').request(query);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      success: true,
+      data: {
+        users: [
+          {
+            user_id: oauthUserId,
+            username: null,
+            display_name: 'OAuth Collaborator',
+            avatar_url: null,
+          },
+        ],
+      },
+    });
+
+    const ownSearch = await appFor(oauthUserId).request(query);
+    expect(await ownSearch.json()).toEqual({ success: true, data: { users: [] } });
+  });
+
+  it('ranks exact usernames then exact display names ahead of partial matches before the limit', async () => {
+    const partialMatches = Array.from({ length: 9 }, (_, index) => ({
+      id: `user_collaboration_partial_ranking_${index}`,
+      username: `a-ranking-${index}`,
+    }));
+    await mockDB
+      .insert(users)
+      .values([
+        ...partialMatches,
+        { id: 'user_collaboration_exact_username', username: 'ranking' },
+        { id: 'user_collaboration_exact_name', name: 'Ranking' },
+      ]);
+
+    const response = await appFor('user_collaboration_reader_owner').request(
+      '/v1/users/search?q=RaNkInG'
+    );
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data.users).toHaveLength(8);
+    expect(data.users.slice(0, 3)).toMatchObject([
+      { user_id: 'user_collaboration_exact_username', username: 'ranking' },
+      { user_id: 'user_collaboration_exact_name', username: null, display_name: 'Ranking' },
+      { user_id: partialMatches[0].id },
+    ]);
+  });
+
   it('resolves recorded user IDs to current public usernames for any signed-in collaborator', async () => {
     const response = await appFor('user_collaboration_reader_owner').request('/v1/users/resolve', {
       method: 'POST',
@@ -213,6 +269,7 @@ describe('collaboration read routes', () => {
           'user_collaboration_reader_guest',
           'user_collaboration_reader_outsider',
           'user_missing',
+          oauthUserId,
         ],
       }),
     });
