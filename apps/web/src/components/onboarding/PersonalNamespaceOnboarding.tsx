@@ -3,12 +3,15 @@
 import { CircleCheck, CircleX } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { AppHeader } from '@/components/layout/AppHeader';
 import { Button } from '@/components/ui/button';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { usePersonalNamespace } from '@/hooks/namespaces/usePersonalNamespace';
 import { useSession } from '@/hooks/shared/useSession';
+import palette from '@/styles/management-palette.module.css';
 import { cn } from '@/utils/cn';
-import { AccountEntry } from './AccountEntry';
+import { AccountFormCard } from './AccountFormCard';
+import styles from './AccountFormCard.module.css';
 
 const RESERVED_NAMESPACES = new Set([
   'api',
@@ -116,120 +119,125 @@ export function PersonalNamespaceOnboarding({
   }
 
   return (
-    <AccountEntry
-      kind="namespace"
-      title="Choose your namespace"
-      description="This is the first part of your repository URLs."
-    >
-      <form className="space-y-3" onSubmit={handleSubmit}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="text-sm font-medium" htmlFor="namespace">
-            Personal namespace
-          </label>
-          {suggestion && (
-            <Button
-              className="h-auto min-h-9 max-w-full whitespace-normal break-all text-xs"
-              disabled={saving}
-              onClick={() => {
-                setNamespace(suggestion);
-                setSubmitError(null);
-              }}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Use @{suggestion}
-            </Button>
-          )}
-        </div>
+    <div className={`${palette.scope} ${styles.page}`}>
+      <AppHeader
+        end={<span className="text-[13px] text-[var(--text-secondary)]">Account setup</span>}
+      />
+      <AccountFormCard
+        kind="namespace"
+        title="Choose your namespace"
+        description="This is the first part of your repository URLs."
+      >
+        <form className="space-y-3" onSubmit={handleSubmit}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-sm font-medium" htmlFor="namespace">
+              Personal namespace
+            </label>
+            {suggestion && (
+              <Button
+                className="h-auto min-h-9 max-w-full whitespace-normal break-all text-xs"
+                disabled={saving}
+                onClick={() => {
+                  setNamespace(suggestion);
+                  setSubmitError(null);
+                }}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Use @{suggestion}
+              </Button>
+            )}
+          </div>
 
-        <div
-          className={cn(
-            'flex h-9 overflow-hidden pointer-coarse:h-11 rounded-md border focus-within:ring-2 focus-within:ring-[var(--ring)]',
-            hasValue && !validation.valid
-              ? 'border-[var(--status-error)]'
-              : 'border-[var(--stroke-strong)]'
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className="flex shrink-0 items-center border-r border-[var(--stroke-divider)] bg-[var(--management-control-bg)] px-3 font-mono text-sm text-[var(--text-secondary)]"
+          <div
+            className={cn(
+              'flex h-9 overflow-hidden pointer-coarse:h-11 rounded-md border focus-within:ring-2 focus-within:ring-[var(--ring)]',
+              hasValue && !validation.valid
+                ? 'border-[var(--status-error)]'
+                : 'border-[var(--stroke-strong)]'
+            )}
           >
-            /
-          </span>
-          <input
-            aria-describedby="namespace-status"
-            aria-invalid={hasValue && !validation.valid}
-            autoCapitalize="none"
-            autoComplete="off"
-            className="min-w-0 flex-1 bg-transparent px-3 font-mono text-base outline-none sm:text-sm"
-            disabled={saving}
-            id="namespace"
-            maxLength={39}
-            onChange={(event) => {
-              setNamespace(normalizeNamespace(event.target.value));
-              setSubmitError(null);
-            }}
-            spellCheck={false}
-            value={namespace}
-          />
-          {hasValue && (
             <span
               aria-hidden="true"
-              className={cn(
-                'flex w-10 shrink-0 items-center justify-center',
-                validation.valid ? 'text-[var(--status-success)]' : 'text-[var(--status-error)]'
-              )}
+              className="flex shrink-0 items-center border-r border-[var(--stroke-divider)] bg-[var(--management-control-bg)] px-3 font-mono text-sm text-[var(--text-secondary)]"
             >
-              {validation.valid ? (
-                <CircleCheck className="size-4" />
-              ) : (
-                <CircleX className="size-4" />
-              )}
+              /
             </span>
-          )}
-        </div>
+            <input
+              aria-describedby="namespace-status"
+              aria-invalid={hasValue && !validation.valid}
+              autoCapitalize="none"
+              autoComplete="off"
+              className="min-w-0 flex-1 bg-transparent px-3 font-mono text-base outline-none sm:text-sm"
+              disabled={saving}
+              id="namespace"
+              maxLength={39}
+              onChange={(event) => {
+                setNamespace(normalizeNamespace(event.target.value));
+                setSubmitError(null);
+              }}
+              spellCheck={false}
+              value={namespace}
+            />
+            {hasValue && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'flex w-10 shrink-0 items-center justify-center',
+                  validation.valid ? 'text-[var(--status-success)]' : 'text-[var(--status-error)]'
+                )}
+              >
+                {validation.valid ? (
+                  <CircleCheck className="size-4" />
+                ) : (
+                  <CircleX className="size-4" />
+                )}
+              </span>
+            )}
+          </div>
 
-        <output
-          aria-live="polite"
-          className={cn(
-            'block text-xs leading-5',
-            hasValue && !validation.valid
-              ? 'text-[var(--status-error)]'
-              : 'text-[var(--text-secondary)]'
-          )}
-          id="namespace-status"
-        >
-          {message}
-        </output>
-
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md bg-[var(--management-control-bg)] px-2.5 py-2 text-xs text-[var(--text-secondary)]">
-          <span>Repository path</span>
-          <code className="min-w-0 [overflow-wrap:anywhere] text-[var(--text-primary)]">
-            /{validation.valid ? namespace : 'namespace'}/my-repo
-          </code>
-        </div>
-
-        {submitError && (
-          <p
-            className="rounded-md bg-[var(--status-error-muted)] px-3 py-2 text-sm text-[var(--status-error)]"
-            role="alert"
+          <output
+            aria-live="polite"
+            className={cn(
+              'block text-xs leading-5',
+              hasValue && !validation.valid
+                ? 'text-[var(--status-error)]'
+                : 'text-[var(--text-secondary)]'
+            )}
+            id="namespace-status"
           >
-            {submitError}
-          </p>
-        )}
+            {message}
+          </output>
 
-        <Button
-          className="h-9 w-full pointer-coarse:h-11"
-          disabled={!validation.valid || saving}
-          type="submit"
-        >
-          {saving ? 'Creating…' : 'Continue'}
-        </Button>
-        <p className="text-xs leading-5 text-[var(--text-secondary)]">
-          T3X checks availability when you continue. Your sign-in account stays unchanged.
-        </p>
-      </form>
-    </AccountEntry>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md bg-[var(--management-control-bg)] px-2.5 py-2 text-xs text-[var(--text-secondary)]">
+            <span>Repository path</span>
+            <code className="min-w-0 [overflow-wrap:anywhere] text-[var(--text-primary)]">
+              /{validation.valid ? namespace : 'namespace'}/my-repo
+            </code>
+          </div>
+
+          {submitError && (
+            <p
+              className="rounded-md bg-[var(--status-error-muted)] px-3 py-2 text-sm text-[var(--status-error)]"
+              role="alert"
+            >
+              {submitError}
+            </p>
+          )}
+
+          <Button
+            className="h-9 w-full pointer-coarse:h-11"
+            disabled={!validation.valid || saving}
+            type="submit"
+          >
+            {saving ? 'Creating…' : 'Continue'}
+          </Button>
+          <p className="text-xs leading-5 text-[var(--text-secondary)]">
+            T3X checks availability when you continue. Your sign-in account stays unchanged.
+          </p>
+        </form>
+      </AccountFormCard>
+    </div>
   );
 }

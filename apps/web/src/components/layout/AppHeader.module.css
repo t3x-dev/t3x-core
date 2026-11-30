@@ -1,4 +1,5 @@
 .header {
+  --header-gutter: 28px;
   position: relative;
   z-index: 3;
   flex: none;
@@ -19,18 +20,7 @@
   flex-wrap: wrap;
   gap: 12px 24px;
   min-height: 64px;
-  padding: 12px 28px;
-}
-
-.exploreHeader {
-  overflow: hidden;
-  scrollbar-gutter: stable;
-}
-
-.exploreHeader .topRow {
-  max-width: var(--explore-page-width, 1440px);
-  margin-inline: auto;
-  padding-inline: var(--explore-page-gutter, 28px);
+  padding: 12px var(--header-gutter);
 }
 
 .identity {
@@ -201,7 +191,7 @@
   align-items: stretch;
   gap: 20px;
   max-width: 100%;
-  padding: 0 28px;
+  padding: 0 var(--header-gutter);
   overflow-x: auto;
   scrollbar-width: thin;
 }
@@ -259,22 +249,31 @@
 }
 
 @media (max-width: 760px) {
+  .header {
+    --header-gutter: 16px;
+  }
+
   .topRow {
+    align-content: flex-start;
+    align-items: flex-start;
     gap: 8px;
-    padding: 12px 16px 8px;
+    padding: 14px var(--header-gutter) 6px;
   }
 
   .identity {
-    flex-basis: 100%;
+    flex-basis: auto;
     gap: 10px;
   }
 
-  .exploreHeader .topRow {
-    padding-inline: var(--explore-page-gutter, 16px);
+  .identity:has(.context) {
+    flex-basis: 100%;
+    align-items: flex-start;
   }
 
-  .exploreHeader .utilities {
-    justify-content: space-between;
+  .identity > .separator {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
   }
 
   .context {
@@ -282,11 +281,17 @@
   }
 
   .utilities {
-    flex: 1 1 100%;
+    flex: 0 1 auto;
+    min-height: 36px;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
-    margin-left: 0;
+    max-width: 100%;
+  }
+
+  .identity:has(.context) + .utilities {
+    flex: 1 1 100%;
+    justify-content: space-between;
   }
 
   .create {
@@ -294,6 +299,8 @@
   }
 
   .globalNav {
+    flex-wrap: wrap;
+    max-width: 100%;
     gap: 14px;
   }
 
@@ -304,11 +311,6 @@
   .create {
     width: 36px;
     padding-inline: 0;
-  }
-
-  .tabs {
-    gap: 20px;
-    padding-inline: 16px;
   }
 }
 

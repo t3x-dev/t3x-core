@@ -1,12 +1,23 @@
 'use client';
 
 import type { RepositoryProfile } from '@t3x-dev/api-client';
+import Link from 'next/link';
 import { createContext, type ReactNode, useContext, useEffect } from 'react';
+import { AppHeader } from '@/components/layout/AppHeader';
+import headerStyles from '@/components/layout/AppHeader.module.css';
+import {
+  AppHeaderControls,
+  appHomeHref,
+  RepositoryShortcut,
+} from '@/components/layout/AppHeaderControls';
 import { getProjectTabLabel, type ProjectTabId } from '@/components/project/projectTabModel';
-import { DiscoverHeader } from '@/components/schemas/DiscoverHeader';
 import { getProjectRepoPath } from '@/domain/project/repoPath';
+import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { rememberRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
+import { NamespaceLink } from './NamespaceHeader';
+import { RepositoryMark } from './RepositoryIdentity';
+import { RepositoryNavigation } from './RepositoryNavigation';
 import workbench from './RepositoryWorkbench.module.css';
 import { repositoryWorkbenchTracks } from './repositoryWorkbenchLayout';
 
@@ -94,27 +105,46 @@ export function ProjectShell({
   // Route content still owns its exact object title when the layout owns navigation.
   if (hasLayoutShell) return children;
 
-  const newRepositoryHref = actualOwner ? `/${encodeURIComponent(actualOwner)}/new` : '/';
   return (
     <div
       className={`${workbench.shell} flex h-dvh ${activeTab === 'schemas' ? '' : 'min-h-[680px]'} flex-col overflow-hidden bg-[var(--surface-app)] text-[var(--text-primary)] [--text-base:14px] [--text-lg:16px] [--text-sm:13px] [--text-xs:12px]`}
       style={repositoryWorkbenchTracks}
     >
-      <DiscoverHeader
-        activeTab={activeTab === 'history' ? 'state' : activeTab}
-        owner={actualOwner || undefined}
-        projectName={project.name}
-        projectIdentity={{ id: project.id ?? repoPath, icon: project.repositoryProfile?.icon }}
-        newProjectHref={newRepositoryHref}
-        repoPath={repoPath}
-        settingsHref={settingsHref}
-        onSettingsNavigate={() => {
-          if (project.id) rememberRepositorySettingsReturn(project.id, settingsHref);
-        }}
-        projectIdNavigation={idNavigation}
-        branch={branch}
-        workspaceId={workspaceId}
-        visibility={visibilityLabel}
+      <AppHeader
+        homeHref={appHomeHref()}
+        context={
+          <>
+            <NamespaceLink owner={actualOwner || undefined} withinRepository />
+            <span className={headerStyles.separator} aria-hidden="true">
+              /
+            </span>
+            <Link href={repositoryLocation(repoPath, '', '')} className={headerStyles.repository}>
+              <RepositoryMark
+                id={project.id ?? repoPath}
+                icon={project.repositoryProfile?.icon}
+                className={headerStyles.repositoryMark}
+              />
+              <h1>{project.name}</h1>
+            </Link>
+            {visibilityLabel && (
+              <span className={headerStyles.contextBadge}>{visibilityLabel}</span>
+            )}
+          </>
+        }
+        end={<AppHeaderControls action={<RepositoryShortcut owner={actualOwner} />} />}
+        secondaryNavigation={
+          <RepositoryNavigation
+            activeTab={activeTab === 'history' ? 'state' : activeTab}
+            repoPath={repoPath}
+            settingsHref={settingsHref}
+            onSettingsNavigate={() => {
+              if (project.id) rememberRepositorySettingsReturn(project.id, settingsHref);
+            }}
+            projectIdNavigation={idNavigation}
+            branch={branch}
+            workspaceId={workspaceId}
+          />
+        }
       />
       {project.path_status === 'pending_migration' && (
         <output className="px-4 py-2 text-sm text-[var(--status-warning)]">

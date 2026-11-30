@@ -21,7 +21,6 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { RepositoryMark, RepositoryTag } from '@/components/project/RepositoryIdentity';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { CatalogLogo } from '@/components/schemas/CatalogLogo';
-import { DiscoverHeader } from '@/components/schemas/DiscoverHeader';
 import { SchemaReleasePage } from '@/components/schemas/SchemaReleasePage';
 import {
   type ExploreView,
@@ -36,6 +35,7 @@ import {
 import { useSchemaCatalog, useSchemaCollections } from '@/hooks/schemas/useSchemaCatalog';
 import palette from '@/styles/management-palette.module.css';
 import styles from './ExploreExperience.module.css';
+import { ExploreHeader } from './ExploreHeader';
 
 const schemaFilters = [
   'tags',
@@ -169,12 +169,10 @@ export function ExploreExperience({
   const backLabel = `Back to ${viewLabel}`;
   return (
     <div className={`${palette.scope} ${styles.shell}`}>
-      <DiscoverHeader
-        exploreNavigation={{
-          view,
-          discoverHref: viewHref('discover'),
-          browseHref: viewHref('browse'),
-        }}
+      <ExploreHeader
+        view={view}
+        discoverHref={viewHref('discover')}
+        browseHref={viewHref('browse')}
       />
       {release ? (
         <ExactRelease
