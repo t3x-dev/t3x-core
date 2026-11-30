@@ -13,6 +13,8 @@ import {
   getRepositoryAddresses,
   listYSchemaCatalogReleases,
 } from '@t3x-dev/storage';
+import { sha256CompositionValue } from '@t3x-dev/yschema';
+import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
@@ -25,6 +27,7 @@ import {
 } from '../lib/project-access';
 import { projectMetadataFields } from '../lib/repository-profile';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
+import { schemaEcosystemStarters } from '../lib/schema-ecosystem-starters';
 import { readReleaseNodeProvenance } from '../lib/schema-node-provenance';
 import { resolveStudioSource } from '../lib/schema-studio';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
@@ -89,6 +92,14 @@ const publicProjectRoute = createRoute({
     },
   },
 });
+const visitorProjectsRoute = createRoute({
+  ...publicProjectsRoute,
+  path: '/v1/public/explore/projects',
+});
+const visitorProjectRoute = createRoute({
+  ...publicProjectRoute,
+  path: '/v1/public/explore/projects/{projectId}',
+});
 const schemaTargetsRoute = createRoute({
   method: 'get',
   path: '/v1/explore/schema-targets',
@@ -103,24 +114,28 @@ const schemaTargetsRoute = createRoute({
     },
   },
 });
+const exactReleaseQuery = z
+  .object({
+    canonicalName: z.string().min(1).max(200),
+    version: z
+      .string()
+      .min(1)
+      .max(100)
+      .refine((value) => value !== 'latest', 'An exact version is required'),
+    expectedHash: z
+      .string()
+      .regex(/^sha256:[0-9a-f]{64}$/)
+      .optional(),
+  })
+  .strict();
 const schemaReleaseRoute = createRoute({
   method: 'get',
   path: '/v1/explore/schema-release',
   tags: ['Explore'],
   summary: 'Read an exact authorized release without a destination project',
   request: {
-    query: z
-      .object({
-        canonicalName: z.string().min(1).max(200),
-        version: z
-          .string()
-          .min(1)
-          .max(100)
-          .refine((value) => value !== 'latest', 'An exact version is required'),
-        expectedHash: z
-          .string()
-          .regex(/^sha256:[0-9a-f]{64}$/)
-          .optional(),
+    query: exactReleaseQuery
+      .extend({
         sourceProjectId: z.string().min(1).optional(),
         catalogProjectId: z.string().min(1).optional(),
       })
@@ -140,6 +155,14 @@ const schemaReleaseRoute = createRoute({
     },
   },
 });
+const visitorSchemaReleaseRoute = createRoute({
+  ...schemaReleaseRoute,
+  path: '/v1/public/explore/schema-release',
+  summary: 'Read the published definition of an exact public registry release',
+  request: { query: exactReleaseQuery },
+});
+
+const descriptionLimit = 4096;
 
 function publicCard(
   project: NonNullable<Awaited<ReturnType<typeof findProjectById>>>,
@@ -152,7 +175,9 @@ function publicCard(
     name: project.name,
     namespace,
     description:
-      typeof metadata?.description === 'string' ? metadata.description.slice(0, 4096) : '',
+      typeof metadata?.description === 'string'
+        ? Array.from(metadata.description).slice(0, descriptionLimit).join('')
+        : '',
     tags: repository_profile.tags,
     icon: repository_profile.icon,
     createdAt: project.createdAt.toISOString(),
@@ -160,23 +185,33 @@ function publicCard(
   };
 }
 
-exploreRoutes.openapi(publicProjectsRoute, async (c) => {
+async function projectIntroductions(
+  c: Context,
+  query: z.infer<typeof pageQuery> & { tag?: string },
+  visitor: boolean
+) {
   const db = await getDB();
   const page = await timeRepositoryRead(c, 'public_projects_page', () =>
-    findProjects(db, { ...c.req.valid('query'), visibility: 'public' })
+    findProjects(db, {
+      ...query,
+      visibility: 'public',
+      public_description_limit: visitor ? descriptionLimit : undefined,
+    })
   );
   const ids = page.items.map((project) => project.projectId);
   const [addresses, actions] = await Promise.all([
     timeRepositoryRead(c, 'public_projects_addresses', () => getRepositoryAddresses(db, ids)),
-    timeRepositoryRead(c, 'public_projects_access', () =>
-      listAuthorizedProjectActionsForPage(c, db, ids)
-    ),
+    visitor
+      ? undefined
+      : timeRepositoryRead(c, 'public_projects_access', () =>
+          listAuthorizedProjectActionsForPage(c, db, ids)
+        ),
   ]);
   const items = page.items.map((project) =>
     publicCard(
       project,
       addresses.get(project.projectId)?.namespace ?? null,
-      actions.get(project.projectId)?.includes('project:read') ?? false
+      actions?.get(project.projectId)?.includes('project:read') ?? false
     )
   );
   c.header('Cache-Control', 'private, no-store');
@@ -184,20 +219,29 @@ exploreRoutes.openapi(publicProjectsRoute, async (c) => {
     { success: true as const, data: PublicProjectPageSchema.parse({ ...page, items }) },
     200
   );
-});
-exploreRoutes.openapi(publicProjectRoute, async (c) => {
+}
+exploreRoutes.openapi(publicProjectsRoute, (c) =>
+  projectIntroductions(c, c.req.valid('query'), false)
+);
+exploreRoutes.openapi(visitorProjectsRoute, (c) =>
+  projectIntroductions(c, c.req.valid('query'), true)
+);
+
+async function projectIntroduction(c: Context, projectId: string, visitor: boolean) {
   const db = await getDB();
-  const project = await findProjectById(db, c.req.valid('param').projectId);
+  const project = await findProjectById(db, projectId);
   c.header('Cache-Control', 'private, no-store');
   if (!project || project.visibility !== 'public')
     return errorResponse(c, 'NOT_FOUND', 'Public project unavailable');
   const [address, access] = await Promise.all([
     getRepositoryAddress(db, project),
-    evaluateProjectAccess(db, project.projectId, getProjectAccessPrincipal(c), 'project:read', {
-      allowLocalBypass: isAuthenticationDisabled(),
-    }),
+    visitor
+      ? undefined
+      : evaluateProjectAccess(db, project.projectId, getProjectAccessPrincipal(c), 'project:read', {
+          allowLocalBypass: isAuthenticationDisabled(),
+        }),
   ]);
-  const card = publicCard(project, address.namespace, access.allowed);
+  const card = publicCard(project, address.namespace, access?.allowed ?? false);
   const { repository_profile } = projectMetadataFields(project.metadataJson);
   return c.json(
     {
@@ -206,7 +250,13 @@ exploreRoutes.openapi(publicProjectRoute, async (c) => {
     },
     200
   );
-});
+}
+exploreRoutes.openapi(publicProjectRoute, (c) =>
+  projectIntroduction(c, c.req.valid('param').projectId, false)
+);
+exploreRoutes.openapi(visitorProjectRoute, (c) =>
+  projectIntroduction(c, c.req.valid('param').projectId, true)
+);
 exploreRoutes.openapi(schemaTargetsRoute, async (c) => {
   const db = await getDB();
   const authority = getProjectListAuthority(c);
@@ -285,6 +335,81 @@ exploreRoutes.openapi(schemaReleaseRoute, async (c) => {
         readme: typeof view.manifest.readme === 'string' ? view.manifest.readme : null,
         manifest: view.manifest,
         nodeProvenance: await readReleaseNodeProvenance(c, db, view.manifest),
+      }),
+    },
+    200
+  );
+});
+
+// Visitor reading exposes the published field contract. Registry, authoring and provenance
+// records inside old manifests can still point at commits or Workspaces in a private source.
+const visitorNode = z.object({
+  required: z.boolean().optional(),
+  repeated: z.boolean().optional(),
+  requiredSlots: z.array(z.string()).optional(),
+  slots: z
+    .record(
+      z.string(),
+      z.object({
+        type: z.string().optional(),
+        enum: z
+          .array(z.union([z.string(), z.number(), z.boolean(), z.null()]))
+          .optional()
+          .catch(undefined),
+      })
+    )
+    .optional(),
+});
+const visitorDefinition = z.object({ nodes: z.record(z.string(), visitorNode).optional() });
+const visitorManifest = z.object({
+  apiVersion: z.string().optional(),
+  canonicalName: z.string().optional(),
+  version: z.string().optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  license: z.string().optional(),
+  readme: z.string().optional(),
+  schema: visitorDefinition.optional(),
+  contribution: visitorDefinition.optional(),
+});
+exploreRoutes.openapi(visitorSchemaReleaseRoute, async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  const { canonicalName, version, expectedHash } = c.req.valid('query');
+  const db = await getDB();
+  const page = await listYSchemaCatalogReleases(db, {
+    registry_only: true,
+    canonical_name: canonicalName,
+    exact_version: version,
+    exact_hash: expectedHash,
+    limit: 1,
+  });
+  const item = page.items[0];
+  if (!item) return errorResponse(c, 'NOT_FOUND', 'Release unavailable');
+  const view = await resolveStudioSource(c, db, {
+    sourceProjectId: null,
+    canonicalName,
+    version,
+    artifactHash: item.release.hash,
+  });
+  if (!view) return errorResponse(c, 'NOT_FOUND', 'Release unavailable');
+  const definition = visitorManifest.safeParse(view.manifest);
+  if (!definition.success) return errorResponse(c, 'NOT_FOUND', 'Release unavailable');
+  // These examples are shipped by T3X. Match the complete release before displaying a sample.
+  const starter = schemaEcosystemStarters.find(
+    (item) => item.canonicalName === canonicalName && item.version === version
+  );
+  const sample =
+    starter && (await sha256CompositionValue(starter)) === view.artifactHash
+      ? starter.starter
+      : undefined;
+  return c.json(
+    {
+      success: true as const,
+      data: ExploreSchemaReleaseSchema.parse({
+        item,
+        artifactHash: view.artifactHash,
+        readme: definition.data.readme ?? null,
+        manifest: { ...definition.data, ...(sample ? { starter: sample } : {}) },
       }),
     },
     200

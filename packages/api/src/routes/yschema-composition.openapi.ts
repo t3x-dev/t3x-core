@@ -366,6 +366,11 @@ const catalogRoute = createRoute({
   request: { query: CatalogQuerySchema },
   responses: catalogResponses,
 });
+const visitorCatalogRoute = createRoute({
+  ...catalogRoute,
+  path: '/v1/public/explore/catalog',
+  summary: 'Read registry-published definitions available to visitors',
+});
 const projectCatalogRoute = createRoute({
   method: 'get',
   path: '/v1/projects/{projectId}/yschema/catalog',
@@ -387,6 +392,10 @@ const catalogCollectionsRoute = createRoute({
       },
     },
   },
+});
+const visitorCollectionsRoute = createRoute({
+  ...catalogCollectionsRoute,
+  path: '/v1/public/explore/collections',
 });
 
 const listArtifactsRoute = createRoute({
@@ -706,6 +715,12 @@ yschemaCompositionRoutes.onError((error, c) => {
 yschemaCompositionRoutes.openapi(catalogCollectionsRoute, async (c) => {
   return c.json({ success: true as const, data: { items: catalogCollections } }, 200);
 });
+yschemaCompositionRoutes.openapi(visitorCollectionsRoute, (c) =>
+  c.json({ success: true as const, data: { items: catalogCollections } }, 200)
+);
+yschemaCompositionRoutes.openapi(visitorCatalogRoute, async (c) =>
+  readSchemaCatalog(c, await getDB(), c.req.valid('query'), 'visitor')
+);
 yschemaCompositionRoutes.openapi(catalogRoute, async (c) => {
   const db = await getDB();
   return timeRepositoryRead(c, 'public_schema_catalog', () =>
@@ -736,8 +751,10 @@ async function readSchemaCatalog(
   c: Context,
   db: AnyDB,
   query: z.infer<typeof CatalogQuerySchema>,
-  project?: { projectId: string; permissionMs: number }
+  scope?: 'visitor' | { projectId: string; permissionMs: number }
 ) {
+  const project = typeof scope === 'object' ? scope : undefined;
+  const registryOnly = scope === 'visitor';
   const editorPicks = query.selection === 'editor-picks';
   if (editorPicks && Object.keys(query).some((key) => !['selection', 'limit'].includes(key))) {
     return c.json(
@@ -752,10 +769,11 @@ async function readSchemaCatalog(
   const startedAt = performance.now();
   try {
     const data = editorPicks
-      ? await readSchemaEditorPicks(db, query.limit)
+      ? await readSchemaEditorPicks(db, query.limit, registryOnly)
       : SchemaCatalogPageSchema.parse(
           await listYSchemaCatalogReleases(db, {
             ...query,
+            registry_only: registryOnly,
             project_id: project?.projectId,
             any_tags: catalogCollections.find((item) => item.id === query.collection)?.tags,
           })
@@ -766,7 +784,7 @@ async function readSchemaCatalog(
     pinoLogger.info(
       {
         req_id: c.get('requestId'),
-        scope: project ? 'project' : 'public',
+        scope: project ? 'project' : (scope ?? 'public'),
         selection: query.selection,
         permission_ms: project?.permissionMs,
         query_ms: performance.now() - startedAt,

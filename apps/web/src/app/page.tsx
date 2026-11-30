@@ -24,7 +24,7 @@ export default function RootPage() {
       .catch((error) => {
         if (!active) return;
         if (error instanceof ApiError && error.code === 'UNAUTHORIZED') {
-          router.replace('/login?callbackUrl=%2F');
+          router.replace('/explore');
           return;
         }
         setFailed(true);

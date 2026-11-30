@@ -2,8 +2,9 @@
 
 import { CircleUserRound, FolderGit2, Mail, Plus } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { accountAccessHref } from '@/domain/authCallback';
 import { useInvitationInbox } from '@/hooks/accounts/usePendingInvitations';
 import { prefetchRepositoryDirectoryPage } from '@/hooks/projects/repositoryDirectory';
 import { markInteraction } from '@/utils/interactionTiming';
@@ -33,6 +34,73 @@ export function RepositoryShortcut({ owner }: { owner?: string | null }) {
   );
 }
 
+function ExploreLinks({
+  current,
+  discoverHref = '/explore',
+  browseHref = '/explore/browse',
+}: {
+  current?: 'discover' | 'browse' | 'repositories';
+  discoverHref?: string;
+  browseHref?: string;
+}) {
+  return (
+    <>
+      <Link href={discoverHref} aria-current={current === 'discover' ? 'page' : undefined}>
+        Discover
+        <NavigationFeedback />
+      </Link>
+      <Link href={browseHref} aria-current={current === 'browse' ? 'page' : undefined}>
+        Browse
+        <NavigationFeedback />
+      </Link>
+    </>
+  );
+}
+
+export function GuestHeaderControls({
+  current,
+  discoverHref,
+  browseHref,
+  callbackUrl,
+  mode,
+  loading,
+  onModeClick,
+  accountOnly = false,
+}: {
+  current?: 'discover' | 'browse';
+  discoverHref?: string;
+  browseHref?: string;
+  callbackUrl: string;
+  mode?: 'login' | 'register';
+  loading?: boolean;
+  onModeClick?: MouseEventHandler<HTMLAnchorElement>;
+  accountOnly?: boolean;
+}) {
+  return (
+    <>
+      {!accountOnly && (
+        <nav aria-label="Global" className={styles.globalNav}>
+          <ExploreLinks current={current} discoverHref={discoverHref} browseHref={browseHref} />
+        </nav>
+      )}
+      <nav aria-label="Account access" className="flex flex-wrap justify-end gap-1">
+        {(['login', 'register'] as const).map((option) => (
+          <Link
+            key={option}
+            href={accountAccessHref(option, callbackUrl)}
+            aria-current={mode === option ? 'page' : undefined}
+            aria-disabled={loading || undefined}
+            onClick={onModeClick}
+            className="inline-flex min-h-8 items-center rounded-md px-2 text-[13px] font-medium hover:bg-[var(--hover-bg)] focus-visible:outline-2 focus-visible:outline-[var(--ring)] aria-[current=page]:bg-[var(--management-selected-bg)] pointer-coarse:min-h-11"
+          >
+            {option === 'login' ? 'Sign in' : 'Create account'}
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}
+
 export function AppHeaderControls({
   current,
   discoverHref = '/explore',
@@ -53,14 +121,7 @@ export function AppHeaderControls({
     <>
       {action}
       <nav aria-label="Global" className={styles.globalNav}>
-        <Link href={discoverHref} aria-current={current === 'discover' ? 'page' : undefined}>
-          Discover
-          <NavigationFeedback />
-        </Link>
-        <Link href={browseHref} aria-current={current === 'browse' ? 'page' : undefined}>
-          Browse
-          <NavigationFeedback />
-        </Link>
+        <ExploreLinks current={current} discoverHref={discoverHref} browseHref={browseHref} />
         <Link
           href="/repositories"
           aria-current={current === 'repositories' ? 'page' : undefined}

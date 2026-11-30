@@ -3,7 +3,20 @@
  */
 
 import type { ExtractionStyleConfig } from '@t3x-dev/core';
+import type { ExploreSession } from '@/domain/exploreViewer';
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
+
+export async function getExploreSession(signal: AbortSignal): Promise<ExploreSession> {
+  const response = await fetch('/api/session/viewer', {
+    cache: 'no-store',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+  });
+  if (response.ok) {
+    const data = await response.json();
+    if (data?.viewer === 'member' && typeof data.scope === 'string') return data;
+  }
+  return { viewer: 'guest' };
+}
 
 export interface AuthMeData {
   id: string;

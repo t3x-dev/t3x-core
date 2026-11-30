@@ -289,7 +289,8 @@
     max-width: 100%;
   }
 
-  .identity:has(.context) + .utilities {
+  .identity:has(.context) + .utilities,
+  .utilities:has(> .globalNav + nav) {
     flex: 1 1 100%;
     justify-content: space-between;
   }

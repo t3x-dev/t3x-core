@@ -1,18 +1,25 @@
 'use client';
 import type { SchemaCatalogPage, SchemaReleasePresentationReference } from '@t3x-dev/api-client';
 import { useEffect, useRef, useState } from 'react';
+import type { ExploreViewer } from '@/domain/exploreViewer';
 import { useQuery } from '@/hooks/shared/useQuery';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import {
+  fetchGuestCatalog,
+  fetchGuestCollections,
   fetchSchemaCatalog,
   fetchSchemaCollections,
   fetchSchemaIntroduction,
-  fetchSchemaReleaseReading,
 } from '@/infrastructure/schemaCatalog';
 import { fetchAuthoringTarget } from '@/infrastructure/stateAuthoring';
 
-export function useSchemaCatalog(projectId: string | null, query: string, enabled = true) {
-  const key = `${projectId}:${query}`;
+export function useSchemaCatalog(
+  projectId: string | null,
+  query: string,
+  enabled = true,
+  viewer: ExploreViewer = 'member'
+) {
+  const key = `${viewer}:${projectId}:${query}`;
   const [result, setResult] = useState<{ key: string; data?: SchemaCatalogPage; error?: string }>();
   const [retry, setRetry] = useState(0);
   const [morePending, setMorePending] = useState(false);
@@ -24,7 +31,10 @@ export function useSchemaCatalog(projectId: string | null, query: string, enable
     setResult(undefined);
     if (!enabled) return;
     const request = new AbortController();
-    fetchSchemaCatalog(projectId, query, request.signal)
+    (viewer === 'guest'
+      ? fetchGuestCatalog(query, request.signal)
+      : fetchSchemaCatalog(projectId, query, request.signal)
+    )
       .then((data) => {
         if (epoch.current === current) setResult({ key, data });
       })
@@ -38,8 +48,8 @@ export function useSchemaCatalog(projectId: string | null, query: string, enable
       inFlight.current?.abort();
       inFlight.current = undefined;
     };
-  }, [projectId, query, key, enabled, retry]);
-  const current = result?.key === key ? result : undefined;
+  }, [projectId, query, key, enabled, retry, viewer]);
+  const current = enabled && result?.key === key ? result : undefined;
   async function loadMore() {
     if (!current?.data?.next_cursor || inFlight.current || !enabled) return;
     const request = new AbortController();
@@ -49,7 +59,10 @@ export function useSchemaCatalog(projectId: string | null, query: string, enable
     const params = new URLSearchParams(query);
     params.set('cursor', current.data.next_cursor);
     try {
-      const page = await fetchSchemaCatalog(projectId, params.toString(), request.signal);
+      const page =
+        viewer === 'guest'
+          ? await fetchGuestCatalog(params.toString(), request.signal)
+          : await fetchSchemaCatalog(projectId, params.toString(), request.signal);
       if (epoch.current !== requestEpoch) return;
       setResult((previous) => {
         if (previous?.key !== key || !previous.data) return previous;
@@ -87,18 +100,21 @@ export function useSchemaCatalog(projectId: string | null, query: string, enable
     retry: () => setRetry((value) => value + 1),
   };
 }
-const collectionReads = new Map<string | null, ReturnType<typeof fetchSchemaCollections>>();
+const collectionReads = new Map<string, ReturnType<typeof fetchSchemaCollections>>();
 
-export function useSchemaCollections(enabled = true) {
+export function useSchemaCollections(enabled: boolean, viewer: ExploreViewer) {
   const userId = useSessionUserId();
+  const key = JSON.stringify([viewer, userId]);
   const { data } = useQuery({
-    queryKey: ['explore-schema-collections', userId],
+    queryKey: ['explore-schema-collections', viewer, userId],
     enabled,
     queryFn: () => {
-      const current = collectionReads.get(userId);
+      const current = collectionReads.get(key);
       if (current) return current;
-      const request = fetchSchemaCollections().finally(() => collectionReads.delete(userId));
-      collectionReads.set(userId, request);
+      const request = (
+        viewer === 'guest' ? fetchGuestCollections() : fetchSchemaCollections()
+      ).finally(() => collectionReads.delete(key));
+      collectionReads.set(key, request);
       return request;
     },
   });
@@ -175,53 +191,4 @@ export function usePublishIntroduction(projectId: string | undefined, enabled: b
     };
   }, [projectId, enabled, key]);
   return result?.key === key ? result : undefined;
-}
-
-export function useSchemaReleaseReading(
-  projectId: string | null,
-  source: { canonicalName: string; version: string; hash: string; sourceProjectId?: string },
-  enabled: boolean
-) {
-  const key = JSON.stringify([
-    projectId,
-    source.canonicalName,
-    source.version,
-    source.hash,
-    enabled,
-    source.sourceProjectId,
-  ]);
-  const [result, setResult] = useState<{
-    key: string;
-    data?: Awaited<ReturnType<typeof fetchSchemaReleaseReading>>;
-    error?: string;
-  }>();
-  useEffect(() => {
-    let active = true;
-    const [project, name, version, hash, shouldLoad, sourceProject] = JSON.parse(key) as [
-      string | null,
-      string,
-      string,
-      string,
-      boolean,
-      string | undefined,
-    ];
-    if (!shouldLoad) return;
-    void fetchSchemaReleaseReading(project, name, version, hash, sourceProject).then(
-      (data) => {
-        if (active) setResult({ key, data });
-      },
-      (error: unknown) => {
-        if (active)
-          setResult({
-            key,
-            error: error instanceof Error ? error.message : 'Release reading unavailable',
-          });
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [key]);
-  const current = result?.key === key ? result : undefined;
-  return { data: current?.data, error: current?.error, loading: enabled && !current };
 }

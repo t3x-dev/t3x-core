@@ -62,7 +62,7 @@ describe('Application header navigation', () => {
 
     view.rerender(
       <InvitationInboxProvider>
-        <ExploreHeader view="browse" />
+        <ExploreHeader viewer="member" view="browse" />
         <InvitationsPageContent />
       </InvitationInboxProvider>
     );
@@ -80,11 +80,11 @@ describe('Application header navigation', () => {
 
   it('exposes a loading status while a navigation link is pending', () => {
     linkStatus.pending = true;
-    const view = render(<ExploreHeader view="discover" />);
+    const view = render(<ExploreHeader viewer="member" view="discover" />);
     const browse = screen.getByRole('link', { name: /^Browse/ });
     expect(within(browse).getByRole('status')).toHaveTextContent('Opening page');
     linkStatus.pending = false;
-    view.rerender(<ExploreHeader view="discover" />);
+    view.rerender(<ExploreHeader viewer="member" view="discover" />);
     expect(within(browse).queryByRole('status')).not.toBeInTheDocument();
   });
 
@@ -98,7 +98,7 @@ describe('Application header navigation', () => {
     );
     render(
       <InvitationInboxProvider>
-        <ExploreHeader view="discover" />
+        <ExploreHeader viewer="member" view="discover" />
         <InvitationsPageContent />
       </InvitationInboxProvider>
     );
@@ -121,7 +121,7 @@ describe('Application header navigation', () => {
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     const { unmount } = render(
       <InvitationInboxProvider>
-        <ExploreHeader view="discover" />
+        <ExploreHeader viewer="member" view="discover" />
       </InvitationInboxProvider>
     );
     try {
@@ -251,7 +251,7 @@ describe('Application header navigation', () => {
   });
 
   it('gives Discover and Browse global navigation without invented repository state', () => {
-    render(<ExploreHeader view="discover" />);
+    render(<ExploreHeader viewer="member" view="discover" />);
 
     const globalNavigation = within(screen.getByRole('navigation', { name: 'Global' }));
     expect(globalNavigation.getByRole('link', { name: 'Discover' })).toHaveAttribute(

@@ -4,10 +4,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, type MouseEvent, useEffect, useState } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { GuestHeaderControls } from '@/components/layout/AppHeaderControls';
 import { AccountFormCard } from '@/components/onboarding/AccountFormCard';
 import styles from '@/components/onboarding/AccountFormCard.module.css';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { accountAccessHref } from '@/domain/authCallback';
+import { isAgentEntry } from '@/domain/mcpDelegation';
+import { safeExploreReturn } from '@/domain/project/exploreLocation';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { type LocalAuthMode, useLocalAuth } from '@/hooks/shared/useLocalAuth';
 import { useSessionUserId } from '@/hooks/shared/useSession';
@@ -24,6 +28,7 @@ export function LoginForm({
 }) {
   const router = useRouter();
   const registering = mode === 'register';
+  const accountOnly = agentEntry || isAgentEntry(callbackUrl.split(/[?#]/, 1)[0]);
   const { authenticate, persistSession, getErrorMessage, destinationAfterLogin } = useLocalAuth();
   const { copy } = useClipboard();
   const [copyFeedback, setCopyFeedback] = useState('');
@@ -55,13 +60,6 @@ export function LoginForm({
   const [error, setError] = useState<{ mode: LocalAuthMode; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
-  function modeHref(nextMode: LocalAuthMode) {
-    const params = new URLSearchParams();
-    if (nextMode === 'register') params.set('mode', 'register');
-    if (callbackUrl !== '/') params.set('callbackUrl', callbackUrl);
-    return params.size ? `/login?${params}` : '/login';
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
@@ -73,7 +71,10 @@ export function LoginForm({
 
       // The session credential stays in the BFF's HttpOnly cookie.
       persistSession(session);
-      router.push(await destinationAfterLogin(mode, callbackUrl));
+      const destination = await destinationAfterLogin(mode, callbackUrl);
+      // Read Explore's server-confirmed viewer after the new session cookie is set.
+      if (safeExploreReturn(destination)) window.location.assign(destination);
+      else router.push(destination);
     } catch (cause) {
       setError({ mode, message: getErrorMessage(cause) });
     } finally {
@@ -91,21 +92,15 @@ export function LoginForm({
   return (
     <div className={`${palette.scope} ${styles.page}`}>
       <AppHeader
+        homeHref={accountOnly ? undefined : '/explore'}
         end={
-          <nav aria-label="Account access" className="flex flex-wrap justify-end gap-1">
-            {(['login', 'register'] as const).map((option) => (
-              <Link
-                key={option}
-                href={modeHref(option)}
-                aria-current={mode === option ? 'page' : undefined}
-                aria-disabled={loading || undefined}
-                onClick={handleModeLink}
-                className="inline-flex min-h-8 items-center rounded-md px-2 text-[13px] font-medium hover:bg-[var(--hover-bg)] focus-visible:outline-2 focus-visible:outline-[var(--ring)] aria-[current=page]:bg-[var(--management-selected-bg)] pointer-coarse:min-h-11"
-              >
-                {option === 'login' ? 'Sign in' : 'Create account'}
-              </Link>
-            ))}
-          </nav>
+          <GuestHeaderControls
+            callbackUrl={callbackUrl}
+            mode={mode}
+            loading={loading}
+            onModeClick={handleModeLink}
+            accountOnly={accountOnly}
+          />
         }
       />
       <AccountFormCard kind={mode} title={registering ? 'Create an account' : 'Sign in'}>
@@ -208,7 +203,7 @@ export function LoginForm({
         <p className="mt-3.5 text-center text-[13px] text-[var(--text-secondary)]">
           {registering ? 'Already have an account?' : 'New to T3X?'}{' '}
           <Link
-            href={modeHref(alternateMode)}
+            href={accountAccessHref(alternateMode, callbackUrl)}
             aria-disabled={loading || undefined}
             onClick={handleModeLink}
             className={`${styles.modeLink} focus-visible:outline-2 focus-visible:outline-[var(--ring)]`}

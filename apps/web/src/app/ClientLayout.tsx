@@ -8,7 +8,9 @@ import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { showToast } from '@/components/layout/Toast';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { Toaster } from '@/components/ui/sonner';
+import { isExplorePath } from '@/domain/exploreViewer';
 import { schemaDocumentRoute } from '@/domain/schemas/schemaDocumentRoute';
+import { InvitationInboxProvider } from '@/hooks/accounts/usePendingInvitations';
 import { useRepositoryDirectoryIdlePrefetch } from '@/hooks/projects/repositoryDirectory';
 import { useCanvasStore } from '@/store/canvasStore';
 import { usePinsStore } from '@/store/pinsStore';
@@ -39,8 +41,9 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
     if (pathname === '/invitations') markInteraction('invitations', 'route');
   }, [pathname]);
   const isLoginPage = pathname === '/login';
+  const publicEntry = isLoginPage || isExplorePath(pathname);
   useRepositoryDirectoryIdlePrefetch(
-    !isLoginPage && pathname !== '/repositories' && !schemaDocumentRoute(pathname, '')
+    !publicEntry && pathname !== '/repositories' && !schemaDocumentRoute(pathname, '')
   );
   const setProjectNotify = useProjectStore((state) => state.setNotifyCallback);
   const setCanvasNotify = useCanvasStore((state) => state.setNotifyCallback);
@@ -82,7 +85,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-      <DeploymentCapabilitiesProvider>
+      <DeploymentCapabilitiesProvider includeAuthority={!publicEntry}>
         {isLoginPage ? (
           children
         ) : (
@@ -99,10 +102,16 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
                 aria-label="Main content"
                 className="flex flex-1 flex-col overflow-hidden"
               >
-                <div className="flex flex-1 flex-col min-h-0">{children}</div>
+                <div className="flex flex-1 flex-col min-h-0">
+                  {publicEntry ? (
+                    children
+                  ) : (
+                    <InvitationInboxProvider>{children}</InvitationInboxProvider>
+                  )}
+                </div>
               </main>
               <Toaster position="bottom-right" richColors closeButton />
-              <SettingsModal />
+              {!publicEntry && <SettingsModal />}
             </div>
           </ErrorBoundary>
         )}

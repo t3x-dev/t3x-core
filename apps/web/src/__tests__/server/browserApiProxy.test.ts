@@ -223,4 +223,17 @@ describe('browser API proxy', () => {
       expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
     }
   });
+
+  it('keeps dedicated guest catalog requests anonymous even if an old session cookie exists', async () => {
+    vi.mocked(fetch).mockResolvedValue(Response.json({}));
+    await proxyBrowserApi(
+      request('/api/v1/public/explore/projects', {
+        headers: { cookie: `t3x-session=${SESSION}`, authorization: 'Bearer client-value' },
+      }),
+      ['v1', 'public', 'explore', 'projects']
+    );
+    const headers = new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers);
+    expect(headers.has('cookie')).toBe(false);
+    expect(headers.has('authorization')).toBe(false);
+  });
 });

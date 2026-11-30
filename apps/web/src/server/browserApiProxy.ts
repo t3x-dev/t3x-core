@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import type { ExploreSession } from '@/domain/exploreViewer';
 
 const SESSION_COOKIE = 't3x-session';
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -9,10 +10,8 @@ function upstreamOrigin() {
   return process.env.T3X_API_URL || 'http://localhost:8000';
 }
 
-/** An expired cookie or a machine credential cannot resume a person's OAuth consent. */
-export async function hasHumanWebSession(): Promise<boolean> {
-  const session = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!session) return false;
+export async function verifyHumanSession(session: string | undefined) {
+  if (!session) return 'guest';
   try {
     const response = await fetch(new URL('/api/v1/auth/me/credential', upstreamOrigin()), {
       headers: { Authorization: `Bearer ${session}` },
@@ -20,14 +19,34 @@ export async function hasHumanWebSession(): Promise<boolean> {
       redirect: 'error',
       signal: AbortSignal.timeout(3500),
     });
-    if (!response.ok) return false;
+    if (response.status === 401 || response.status === 403) return 'guest';
+    if (!response.ok) return 'unavailable';
     const { data } = await response.json();
-    return data?.actor_kind === 'human' && data?.credential_kind === 'session';
+    return data?.actor_kind === 'human' && data?.credential_kind === 'session' ? 'member' : 'guest';
   } catch {
-    return false;
+    return 'unavailable';
   }
 }
 
+export async function hasHumanWebSession(): Promise<boolean> {
+  return (await verifyHumanSession((await cookies()).get(SESSION_COOKIE)?.value)) === 'member';
+}
+
+export async function readExploreSession(): Promise<ExploreSession> {
+  if (
+    process.env.AUTH_DISABLED?.toLowerCase() === 'true' ||
+    process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true'
+  )
+    return { viewer: 'member', scope: 'local' };
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token || (await verifyHumanSession(token)) !== 'member') return { viewer: 'guest' };
+  // An opaque rendering key isolates member data when a different browser session replaces it.
+  const hash = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`t3x:web:explore-viewer:v1\0${token}`)
+  );
+  return { viewer: 'member', scope: Buffer.from(hash).toString('hex') };
+}
 function readCookie(header: string | null, name: string): string | null {
   if (!header) return null;
   for (const part of header.split(';')) {
@@ -117,7 +136,9 @@ export async function proxyBrowserApi(request: Request, path: string[]): Promise
   if (route === 'v1/mcp-delegations/consent' && target.searchParams.has('task')) {
     target.searchParams.delete('task');
   }
-  const session = readCookie(request.headers.get('cookie'), SESSION_COOKIE);
+  const session = route.startsWith('v1/public/explore/')
+    ? null
+    : readCookie(request.headers.get('cookie'), SESSION_COOKIE);
   const body = ['GET', 'HEAD'].includes(request.method.toUpperCase())
     ? undefined
     : await request.blob();

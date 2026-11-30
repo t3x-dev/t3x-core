@@ -2,6 +2,13 @@ import { isAgentEntry } from './mcpDelegation';
 
 const CALLBACK_BASE = 'https://t3x.invalid';
 
+export function accountAccessHref(mode: 'login' | 'register', callbackUrl = '/') {
+  const params = new URLSearchParams();
+  if (mode === 'register') params.set('mode', 'register');
+  if (callbackUrl !== '/') params.set('callbackUrl', callbackUrl);
+  return params.size ? `/login?${params}` : '/login';
+}
+
 /**
  * Resolve a post-authentication destination without allowing an external or
  * scheme-relative redirect. The returned value is always local to this app.

@@ -2764,6 +2764,41 @@
       "path": "/v1/explore/schema-release",
       "policy": "authenticated",
       "rationale": "Exact release read verifies source project authority, lifecycle, visibility and integrity without a destination."
+    },
+    {
+      "source": "explore.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/projects",
+      "policy": "public",
+      "rationale": "Public introductions for visible, nondeleted projects, independent of caller identity."
+    },
+    {
+      "source": "explore.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/projects/{projectId}",
+      "policy": "public",
+      "rationale": "Public README and introduction only; returns no repository navigation or State."
+    },
+    {
+      "source": "explore.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/schema-release",
+      "policy": "public",
+      "rationale": "Exact, integrity-checked public registry reading; excludes project-owned artifacts and private source references."
+    },
+    {
+      "source": "yschema-composition.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/catalog",
+      "policy": "public",
+      "rationale": "Published public registry metadata only, excluding project-owned releases before pagination."
+    },
+    {
+      "source": "yschema-composition.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/collections",
+      "policy": "public",
+      "rationale": "Editorial collection labels and tags only."
     }
   ]
 }

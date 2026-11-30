@@ -36,6 +36,9 @@ const approvedPublicRoutes = new Set([
   'auth-local.openapi.ts::POST /v1/auth/login',
   'auth-local.openapi.ts::POST /v1/auth/register',
   'deployment-capabilities.openapi.ts::GET /v1/deployment/capabilities',
+  'explore.openapi.ts::GET /v1/public/explore/projects',
+  'explore.openapi.ts::GET /v1/public/explore/projects/{projectId}',
+  'explore.openapi.ts::GET /v1/public/explore/schema-release',
   'health.openapi.ts::GET /health',
   'llm.openapi.ts::GET /v1/llm/models',
   'mcp-delegations.openapi.ts::GET /mcp-oauth/metadata',
@@ -43,6 +46,8 @@ const approvedPublicRoutes = new Set([
   'namespaces.openapi.ts::GET /v1/namespaces/{slug}',
   'share.openapi.ts::GET /v1/share/{token}',
   'ws.ts::GET /ws',
+  'yschema-composition.openapi.ts::GET /v1/public/explore/catalog',
+  'yschema-composition.openapi.ts::GET /v1/public/explore/collections',
 ]);
 
 function discoverRoutes() {
