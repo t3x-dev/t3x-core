@@ -9,8 +9,8 @@ import {
 } from '../lib/errors';
 
 describe('ErrorCodes', () => {
-  it('has 90 error codes', () => {
-    expect(Object.keys(ErrorCodes)).toHaveLength(90);
+  it('has 91 error codes', () => {
+    expect(Object.keys(ErrorCodes)).toHaveLength(91);
   });
 
   it('key equals value for every code', () => {
@@ -50,6 +50,7 @@ describe('ErrorCodes', () => {
         "FORBIDDEN": "FORBIDDEN",
         "GENERATION_FAILED": "GENERATION_FAILED",
         "GENERATION_NOT_CONFIGURED": "GENERATION_NOT_CONFIGURED",
+        "GENERATION_NO_CHANGE": "GENERATION_NO_CHANGE",
         "GET_FAILED": "GET_FAILED",
         "GRAPH_BUILD_FAILED": "GRAPH_BUILD_FAILED",
         "GRAPH_NODE_NOT_FOUND": "GRAPH_NODE_NOT_FOUND",
@@ -147,6 +148,7 @@ describe('ErrorStatusCodes', () => {
     expect(ErrorStatusCodes.BRANCH_ROOT_EXISTS).toBe(409);
     expect(ErrorStatusCodes.REVIEW_REQUIRED).toBe(409);
     expect(ErrorStatusCodes.REF_HEAD_INTEGRITY_INVALID).toBe(409);
+    expect(ErrorStatusCodes.GENERATION_NO_CHANGE).toBe(409);
   });
 
   it('maps operation failures to 500', () => {
