@@ -1,9 +1,9 @@
 'use client';
 
-import { ArrowLeft, Bot, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
+import { Bot, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { LoadingSpinner } from '@/components/layout/ApiStatus';
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
 import { DeferredSettingsSection } from '@/components/project/settings/DeferredSettingsSection';
@@ -83,16 +83,13 @@ function ProjectSettingsPageContent() {
   const awaitingAddress =
     repositoryPath === idPath &&
     (settings.project?.project_id !== projectId || Boolean(settings.project.canonical_path));
-  const [returnSource, setReturnSource] = useState<{ projectId: string; href: string }>();
-  const source = returnSource?.projectId === projectId ? returnSource.href : '';
-  const returnHref = source && source !== idPath ? source : repositoryPath;
   useEffect(() => {
     if (awaitingAddress) return;
     const restore = () => {
       const current = window.location;
       if (current.pathname !== pathname || new URLSearchParams(current.search).toString() !== query)
         return;
-      setReturnSource({ projectId, href: readRepositorySettingsReturn(projectId) });
+      readRepositorySettingsReturn(projectId);
     };
     restore();
     window.addEventListener('popstate', restore);
@@ -153,19 +150,6 @@ function ProjectSettingsPageContent() {
 
       <div className={generalStyles.content}>
         <header className={generalStyles.pageHeading}>
-          <Link
-            className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:underline"
-            href={returnHref}
-          >
-            <ArrowLeft aria-hidden="true" className="size-3.5" />
-            {returnHref === repositoryPath ? 'Back to repository' : 'Back to previous page'}
-          </Link>
-          {project ? (
-            <span className={generalStyles.scope}>
-              {project.namespace ? `${project.namespace} / ` : ''}
-              {project.name}
-            </span>
-          ) : null}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1>Repository settings</h1>
             {project?.can_manage_agent_access && (
