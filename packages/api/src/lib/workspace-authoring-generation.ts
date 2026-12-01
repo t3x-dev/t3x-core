@@ -125,11 +125,13 @@ export function buildWorkspaceGeneration(input: {
   }
   for (const binding of input.generation.bindings) {
     if (
-      binding.paths.every(
-        (path) =>
-          canonicalizeProtocolValue(generationValueAtPath(before, path) ?? null) ===
-          canonicalizeProtocolValue(generationValueAtPath(after, path) ?? null)
-      )
+      binding.paths.every((path) => {
+        const prior = generationValueAtPath(before, path);
+        const next = generationValueAtPath(after, path);
+        return prior === undefined || next === undefined
+          ? prior === next
+          : canonicalizeProtocolValue(prior) === canonicalizeProtocolValue(next);
+      })
     )
       throw new DraftAuthoringConflictError(
         `Generated change group ${binding.groupId} does not change the current Draft`

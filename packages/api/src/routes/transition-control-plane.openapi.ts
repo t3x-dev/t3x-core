@@ -36,6 +36,7 @@ import {
   generateTransitionProposal,
   ProposalGenerationContextError,
   ProposalGenerationDraftError,
+  ProposalGenerationNoChangeError,
   ProposalGenerationProviderError,
   type ProposalGenerationRequest,
 } from '../lib/proposal-generation';
@@ -452,6 +453,12 @@ function controlPlaneError(c: Context, error: unknown) {
     return errorResponse(c, 'GENERATION_FAILED', error.message, {
       protocol_code: error.code,
       issues: error.issues,
+    });
+  }
+  if (error instanceof ProposalGenerationNoChangeError) {
+    return errorResponse(c, 'GENERATION_NO_CHANGE', error.message, {
+      protocol_code: error.code,
+      warnings: error.warnings,
     });
   }
   if (error instanceof LLMProviderError) {

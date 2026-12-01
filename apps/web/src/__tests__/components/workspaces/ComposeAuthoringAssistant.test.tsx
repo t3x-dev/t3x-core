@@ -211,6 +211,42 @@ describe('ComposeAuthoringAssistant attachments', () => {
 });
 
 describe('ComposeAuthoringAssistant publication recovery', () => {
+  it('shows the exact Draft preview and waits for Apply before publishing', async () => {
+    const publish = vi.fn(async () => ({ kind: 'no_change' as const }));
+    const preview = vi.fn(async () => ({
+      compositionRevision: 3,
+      cards: [{ nodeId: 'audience', path: 'prd/audience', before: 'teams', after: 'schools' }],
+      warnings: ['Skipped card: invalid evidence'],
+    }));
+    render(
+      <ComposeAuthoringAssistant
+        projectId="preview-project"
+        context={{ workspaceId: 'preview-workspace', workspaceRevision: 4, sourceMaterialIds: [] }}
+        onCreateConversation={vi.fn()}
+        onPublishCandidate={publish}
+        onPreviewCandidate={preview}
+      />
+    );
+    const generation = mocks.generation.mock.lastCall?.[0] as {
+      workspaceAssistant: {
+        onCandidate: (transitionId: string, turnId: string, previewOnly: boolean) => void;
+      };
+    };
+    act(() => generation.workspaceAssistant.onCandidate('candidate-preview', 'turn-preview', true));
+    expect(await screen.findByText('prd/audience')).toBeInTheDocument();
+    expect(screen.getByText('schools')).toBeInTheDocument();
+    expect(screen.getByText('Skipped card: invalid evidence')).toBeInTheDocument();
+    expect(publish).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Apply to Draft' }));
+    });
+    expect(publish).toHaveBeenCalledExactlyOnceWith(
+      'candidate-preview',
+      expect.any(String),
+      expect.any(Function)
+    );
+  });
+
   it('retains an offscreen publication failure and reuses its request identity on retry', async () => {
     let rejectPublication!: (error: Error) => void;
     const publication = new Promise<never>((_resolve, reject) => {

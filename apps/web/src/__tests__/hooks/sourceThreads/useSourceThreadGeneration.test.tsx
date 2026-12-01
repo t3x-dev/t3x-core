@@ -87,7 +87,7 @@ function streamRun() {
       operationId: 'operation',
       name: 'requestProposal',
       status: 'completed',
-      result: { transitionId: 'candidate' },
+      result: { transitionId: 'candidate', warnings: ['Skipped one item: bad path'] },
     };
     yield { type: 'done', turnHash: 'assistant-turn', content: 'Updating the selected field' };
   });
@@ -110,7 +110,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Workspace assistant route lifetime', () => {
-  it('publishes the candidate while the model reply is pending and keeps both results', async () => {
+  it.each([
+    false,
+    true,
+  ])('delivers the candidate before the reply with previewOnly=%s', async (previewOnly) => {
     const reply = deferred();
     mocks.stream.mockImplementation(async function* (): AsyncGenerator<WorkspaceAssistantEvent> {
       yield {
@@ -124,7 +127,7 @@ describe('Workspace assistant route lifetime', () => {
         operationId: 'operation',
         name: 'requestProposal',
         status: 'completed',
-        result: { kind: 'content', transitionId: 'candidate' },
+        result: { kind: 'content', transitionId: 'candidate', previewOnly },
       };
       yield { type: 'proposal_ready', transitionId: 'candidate' };
       await reply.promise;
@@ -141,7 +144,8 @@ describe('Workspace assistant route lifetime', () => {
     });
     expect(initial.workspaceAssistant.onCandidate).toHaveBeenCalledExactlyOnceWith(
       'candidate',
-      'user-turn'
+      'user-turn',
+      ...(previewOnly ? [true] : [])
     );
     expect(view.result.current.workspaceActivity).toMatchObject({
       turnId: 'user-turn',
@@ -277,6 +281,7 @@ describe('Workspace assistant route lifetime', () => {
     expect(restored.result.current.messages[1]?.id).toBe('assistant-turn');
     expect(restored.result.current.workspaceActivity?.turnId).toBe('assistant-turn');
     expect(onCandidate).toHaveBeenCalledExactlyOnceWith('candidate', 'assistant-turn');
+    expect(restored.result.current.warning).toBe('Skipped one item: bad path');
     expect(initial.workspaceAssistant.onCandidate).not.toHaveBeenCalled();
     expect(mocks.stream).toHaveBeenCalledTimes(1);
   });
