@@ -150,36 +150,53 @@ const proposalGenerationChangeSchema = z
   })
   .strict();
 
-export const ProposalGenerationDraftSchema = z
-  .object({
-    schema: z.literal(PROPOSAL_GENERATION_DRAFT_SCHEMA),
-    version: z.literal(1),
-    posture: z.enum(PROPOSAL_GENERATION_POSTURES),
-    intent: ProposalGenerationDraftClaimSchema,
-    rationale: ProposalGenerationDraftClaimSchema,
-    changes: z.array(proposalGenerationChangeSchema).min(1).max(200),
-    alternatives: z.array(protocolValueSchema).max(20).optional(),
-    warnings: z.array(nonEmptyString.max(4_096)).max(256),
+const proposalGenerationDraftShape = {
+  schema: z.literal(PROPOSAL_GENERATION_DRAFT_SCHEMA),
+  version: z.literal(1),
+  posture: z.enum(PROPOSAL_GENERATION_POSTURES),
+  intent: ProposalGenerationDraftClaimSchema,
+  rationale: ProposalGenerationDraftClaimSchema,
+  alternatives: z.array(protocolValueSchema).max(20).optional(),
+  warnings: z.array(nonEmptyString.max(4_096)).max(256),
+};
+
+function uniqueChangeIds(value: { changes: Array<{ id: string }> }, context: z.RefinementCtx) {
+  const ids = value.changes.map((change) => change.id);
+  if (new Set(ids).size !== ids.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['changes'],
+      message: 'Change Group ids must be unique',
+    });
+  }
+}
+
+export const ProposalGenerationModelDraftSchema = z
+  .strictObject({
+    ...proposalGenerationDraftShape,
+    changes: z.array(proposalGenerationChangeSchema).max(200),
   })
-  .strict()
-  .superRefine((value, context) => {
-    const ids = value.changes.map((change) => change.id);
-    if (new Set(ids).size !== ids.length) {
-      context.addIssue({
-        code: 'custom',
-        path: ['changes'],
-        message: 'Change Group ids must be unique',
-      });
-    }
-  });
+  .superRefine(uniqueChangeIds);
+
+export const ProposalGenerationDraftSchema = z
+  .strictObject({
+    ...proposalGenerationDraftShape,
+    changes: z.array(proposalGenerationChangeSchema).min(1).max(200),
+  })
+  .superRefine(uniqueChangeIds);
 
 /**
  * OpenAI/Gemini/Claude structured output cannot accept `z.custom` ProtocolValue
  * nodes: every schema property must have a JSON Schema `type`. Keep
  * {@link ProposalGenerationDraftSchema} for compile/verify, and use this
- * typed subset only as the provider response_format.
+ * schema only for the provider response_format. JSON-encoded values preserve
+ * arbitrary mappings without requiring open object schemas from the provider.
  */
 const structuredJsonScalarSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const structuredValueSchema = z.union([
+  structuredJsonScalarSchema,
+  z.object({ valueJson: z.string() }).strict(),
+]);
 
 const structuredLocatorSchema = z
   .object({
@@ -216,7 +233,12 @@ const structuredClaimSchema = z.union([
 const structuredOperationSchema = z.union([
   z
     .object({
-      set: z.object({ path: nonEmptyString, value: structuredJsonScalarSchema }).strict(),
+      set: z.object({ path: nonEmptyString, value: structuredValueSchema }).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      append: z.object({ path: nonEmptyString, value: structuredValueSchema }).strict(),
     })
     .strict(),
   z
@@ -224,12 +246,13 @@ const structuredOperationSchema = z.union([
       define: z.object({ path: nonEmptyString }).strict(),
     })
     .strict(),
+  z.object({ operationJson: z.string() }).strict(),
 ]);
 
 const structuredChallengeSchema = z
   .object({
     path: nonEmptyString,
-    priorValue: structuredJsonScalarSchema,
+    priorValue: structuredValueSchema,
     priorEvidencePointers: z.array(structuredEvidencePointerSchema).max(64),
     reason: nonEmptyString.max(4_096),
     impactPaths: z.array(nonEmptyString).max(256),
@@ -258,12 +281,40 @@ export const ProposalGenerationDraftStructuredSchema = z
           })
           .strict()
       )
-      .min(1)
       .max(200),
-    alternatives: z.array(structuredJsonScalarSchema).max(20),
+    alternatives: z.array(structuredValueSchema).max(20),
     warnings: z.array(nonEmptyString.max(4_096)).max(256),
   })
-  .strict();
+  .strict()
+  .superRefine(uniqueChangeIds);
+
+// Decode one carrier at a time so malformed JSON can be attributed to its change group.
+export function decodeProposalGenerationValue(value: z.infer<typeof structuredValueSchema>) {
+  return protocolValueSchema.parse(
+    value !== null && typeof value === 'object' ? JSON.parse(value.valueJson) : value
+  );
+}
+
+export function decodeProposalGenerationOperation(
+  operation: z.infer<typeof structuredOperationSchema>
+) {
+  if ('set' in operation)
+    return { set: { ...operation.set, value: decodeProposalGenerationValue(operation.set.value) } };
+  if ('append' in operation)
+    return {
+      append: { ...operation.append, value: decodeProposalGenerationValue(operation.append.value) },
+    };
+  if ('define' in operation) return operation;
+  const parsed = protocolValueSchema.parse(JSON.parse(operation.operationJson));
+  if (
+    parsed === null ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    Object.keys(parsed).some((name) => ['set', 'append', 'define'].includes(name))
+  )
+    throw new TypeError('Expected a native operation other than set, append, or define');
+  return parsed;
+}
 
 export type DraftEvidencePointer = z.infer<typeof DraftEvidencePointerSchema>;
 export type DraftBasisPointer = z.infer<typeof DraftBasisPointerSchema>;

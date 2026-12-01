@@ -8,6 +8,7 @@ import {
 import { getDB } from '../lib/db';
 import { createError } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { timeRepositoryRead } from '../lib/repository-read-timing';
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
@@ -71,7 +72,9 @@ projectChecksRoutes.openapi(listProjectChecksRoute, async (c) => {
   const { projectId } = c.req.valid('param');
   const { cursor, limit, view, ...filters } = c.req.valid('query');
   const db = await getDB();
-  const access = await assertProjectAccess(c, db, projectId);
+  const access = await timeRepositoryRead(c, 'project_access', () =>
+    assertProjectAccess(c, db, projectId)
+  );
   if (access instanceof Response) return access;
   let before: { createdAt: string; id: string } | undefined;
   if (cursor) {
@@ -86,14 +89,16 @@ projectChecksRoutes.openapi(listProjectChecksRoute, async (c) => {
       return c.json(createError('INVALID_REQUEST', 'The checks cursor is invalid.'), 400);
     }
   }
-  const rows = await listProjectCheckRecords(db, {
-    projectId,
-    validationOwner: workspaceOwnerFromContext(c),
-    summary: view === 'summary',
-    ...filters,
-    before,
-    limit: limit + 1,
-  });
+  const rows = await timeRepositoryRead(c, 'run_query', () =>
+    listProjectCheckRecords(db, {
+      projectId,
+      validationOwner: workspaceOwnerFromContext(c),
+      summary: view === 'summary',
+      ...filters,
+      before,
+      limit: limit + 1,
+    })
+  );
   const records = rows.slice(0, limit);
   const last = records.at(-1);
   const next =

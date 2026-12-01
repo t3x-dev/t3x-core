@@ -1770,6 +1770,8 @@ function ComposeSurface({
               setSchemaConversationId(undefined);
             }}
             onPublishCandidate={activity.publishCandidate}
+            onPreviewCandidate={activity.previewCandidate}
+            pendingCandidates={activity.view?.pendingCandidates}
             schemaReceipt={
               schemaSettings.record && schemaSettings.record.status !== 'cancelled'
                 ? {

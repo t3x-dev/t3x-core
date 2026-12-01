@@ -31,6 +31,7 @@ import {
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
+import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import styles from './ProjectChecksPage.module.css';
 
 export function ProjectChecksPage({
@@ -50,6 +51,7 @@ export function ProjectChecksPage({
   const params = new URLSearchParams(query);
   const pagination = useRunPagination(pathname, query, Boolean(recordId));
   const { current, refresh } = useProjectChecks(projectId, recordId, pagination.apiQuery);
+  useNavigationReadyTiming('checks', Boolean(!recordId && current && !current.error));
   const recordAddress = recordId ? current?.records[0]?.address : undefined;
   useEffect(() => {
     if (!repositoryPath || !recordAddress || recordAddress === recordId) return;

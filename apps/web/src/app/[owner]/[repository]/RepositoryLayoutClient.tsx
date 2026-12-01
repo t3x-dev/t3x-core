@@ -1,7 +1,16 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { type ReactNode, Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  Suspense,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ProjectDetailProvider,
   useRepositoryProjectDetail,
@@ -28,7 +37,11 @@ import {
   type DirectoryStateEntry,
   useProjectStore,
 } from '@/store/projectStore';
-import { ensureSettingsNavigationTiming, markNavigationTiming } from '@/utils/navigationTiming';
+import {
+  beginSchemaDocumentTiming,
+  ensureSettingsNavigationTiming,
+  markNavigationTiming,
+} from '@/utils/navigationTiming';
 
 function RepositoryNavigationShell({
   children,
@@ -109,6 +122,10 @@ function RepositoryLayoutContent({
       : undefined;
   const initial =
     !leftDocument && authorizedStartup?.location === location ? authorizedStartup : undefined;
+  const startupRequestId = initial?.requestId;
+  useLayoutEffect(() => {
+    if (startupRequestId) beginSchemaDocumentTiming(startupRequestId);
+  }, [startupRequestId]);
   const initialProject = useMemo(
     () => initial && apiProjectToSummary({ ...initial.project, metadata: undefined }),
     [initial]

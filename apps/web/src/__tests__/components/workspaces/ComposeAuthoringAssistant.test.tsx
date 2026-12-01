@@ -310,6 +310,96 @@ describe('ComposeAuthoringAssistant attachments', () => {
 });
 
 describe('ComposeAuthoringAssistant publication recovery', () => {
+  it('restores only an active candidate recorded in the current chat after remounting', async () => {
+    const publish = vi.fn(async () => ({ kind: 'no_change' as const }));
+    const preview = vi.fn(async () => ({ compositionRevision: 3, cards: [], warnings: [] }));
+    const candidates = [
+      { transitionId: 'other-chat', status: 'candidate' as const },
+      { transitionId: 'old-proposal', status: 'stale' as const },
+      { transitionId: 'saved-proposal', status: 'candidate' as const },
+    ].map((candidate) => ({ ...candidate, workspaceRevision: 4, createdAt: '2026-12-01' }));
+    const chat = (id: string) => (
+      <ComposeAuthoringAssistant
+        key={id}
+        projectId="restore-project"
+        conversationId={id}
+        context={{ workspaceId: 'restore-workspace', workspaceRevision: 4, sourceMaterialIds: [] }}
+        pendingCandidates={candidates}
+        onPublishCandidate={publish}
+        onPreviewCandidate={preview}
+      />
+    );
+    const view = render(chat('empty'));
+    expect(screen.queryByRole('region', { name: 'Draft preview' })).toBeNull();
+    expect(preview).not.toHaveBeenCalled();
+
+    mocks.result.messages = [
+      {
+        id: 'assistant-turn',
+        role: 'assistant',
+        content: 'Proposed edits',
+        rings: {
+          workspace_assistant: {
+            operations: ['old-proposal', 'saved-proposal'].map((transitionId) => ({
+              type: 'operation',
+              operationId: transitionId,
+              name: 'requestProposal',
+              result: { status: 'candidate', transitionId },
+            })),
+          },
+        },
+      },
+    ];
+    view.rerender(chat('saved'));
+    await screen.findByText('Draft preview · Content r3');
+    expect(preview).toHaveBeenCalledExactlyOnceWith('saved-proposal', expect.any(AbortSignal));
+    expect(publish).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Apply to Draft' }));
+    });
+    expect(publish).toHaveBeenCalledExactlyOnceWith(
+      'saved-proposal',
+      expect.any(String),
+      expect.any(Function)
+    );
+    expect(screen.queryByRole('region', { name: 'Draft preview' })).toBeNull();
+  });
+
+  it('shows the exact Draft preview and waits for Apply before publishing', async () => {
+    const publish = vi.fn(async () => ({ kind: 'no_change' as const }));
+    const preview = vi.fn(async () => ({
+      compositionRevision: 3,
+      cards: [{ nodeId: 'audience', path: 'prd/audience', before: 'teams', after: 'schools' }],
+      warnings: ['Skipped card: invalid evidence'],
+    }));
+    render(
+      <ComposeAuthoringAssistant
+        projectId="preview-project"
+        context={{ workspaceId: 'preview-workspace', workspaceRevision: 4, sourceMaterialIds: [] }}
+        onPublishCandidate={publish}
+        onPreviewCandidate={preview}
+      />
+    );
+    const generation = mocks.generation.mock.lastCall?.[0] as {
+      workspaceAssistant: {
+        onCandidate: (transitionId: string, turnId: string, previewOnly: boolean) => void;
+      };
+    };
+    act(() => generation.workspaceAssistant.onCandidate('candidate-preview', 'turn-preview', true));
+    expect(await screen.findByText('prd/audience')).toBeInTheDocument();
+    expect(screen.getByText('schools')).toBeInTheDocument();
+    expect(screen.getByText('Skipped card: invalid evidence')).toBeInTheDocument();
+    expect(publish).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Apply to Draft' }));
+    });
+    expect(publish).toHaveBeenCalledExactlyOnceWith(
+      'candidate-preview',
+      expect.any(String),
+      expect.any(Function)
+    );
+  });
+
   it('retains an offscreen publication failure and reuses its request identity on retry', async () => {
     let rejectPublication!: (error: Error) => void;
     const publication = new Promise<never>((_resolve, reject) => {

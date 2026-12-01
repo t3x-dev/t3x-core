@@ -892,6 +892,55 @@
   font-size: 10px;
   color: var(--text-secondary);
 }
+.candidatePreview {
+  flex: none;
+  max-height: 30vh;
+  overflow: auto;
+  border-top: 1px solid var(--stroke-divider);
+  padding: 10px 20px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.candidatePreviewHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.candidatePreview summary {
+  cursor: pointer;
+}
+.candidatePreview dl > div {
+  border-top: 1px solid var(--stroke-divider);
+  padding: 8px 0;
+}
+.candidatePreview dt {
+  font-weight: 650;
+}
+.candidatePreview dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 4px 0;
+}
+.candidatePreview ins,
+.candidatePreview del {
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.candidatePreview ins {
+  background: var(--diff-added-bg);
+  color: var(--diff-added-text);
+  text-decoration: none;
+}
+.candidatePreview del {
+  background: var(--diff-removed-bg);
+  color: var(--diff-removed-text);
+}
+.candidatePreviewHeader button:disabled {
+  opacity: 0.5;
+}
+.candidatePreviewHeader button,
 .candidateNotice button,
 .startConversation {
   flex: none;

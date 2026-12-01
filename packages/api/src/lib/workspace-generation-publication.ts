@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import type { DraftActionActor, DraftActionGeneration } from '@t3x-dev/application';
+import {
+  type DraftActionActor,
+  type DraftActionGeneration,
+  publishDraftAction,
+  selectedActionView,
+} from '@t3x-dev/application';
 import { createYSchemaResourceDescriptor } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -17,6 +22,40 @@ import {
 } from './workspace-authoring';
 import { resolveWorkspaceGenerationBasis } from './workspace-authoring-generation';
 import { resolveWorkspaceYSchema } from './workspace-yschema';
+
+export async function previewWorkspaceGeneration(input: {
+  db: AnyDB;
+  projectId: string;
+  workspaceId: string;
+  transitionId: string;
+}) {
+  const graph = await resolveTransitionProposalGraph(input.db, input.projectId, input.transitionId);
+  if (graph.membership.workspaceId !== input.workspaceId || !graph.preparation)
+    throw new DraftAuthoringConflictError('Candidate does not belong to this Workspace');
+  const { candidate, draft, ledger } = await resolveWorkspaceGenerationBasis(
+    input.db,
+    input.projectId,
+    input.workspaceId,
+    JSON.parse(graph.preparation.canonicalJson)
+  );
+  if (candidate.workspaceRevision !== draft.revision)
+    throw new DraftAuthoringConflictError('Draft changed since this candidate was generated');
+  const preview = publishDraftAction(ledger, {
+    actionId: candidate.actionId,
+    channel: 'assistant',
+    actor: candidate.generation.generator,
+    operations: candidate.operations,
+    expectedRevision: candidate.compositionRevision,
+    publishedAt: candidate.generation.run.recordedAt,
+  });
+  if (preview.kind !== 'published')
+    throw new DraftAuthoringConflictError('Candidate can no longer be previewed');
+  return {
+    compositionRevision: candidate.compositionRevision,
+    cards: selectedActionView(preview.ledger, candidate.actionId)!.cards,
+    warnings: candidate.generation.warnings,
+  };
+}
 
 /** A candidate pinned to a committed round can only replay its original publication. */
 async function resolveRetiredGeneration(

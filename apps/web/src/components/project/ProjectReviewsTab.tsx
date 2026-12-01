@@ -53,6 +53,7 @@ import type {
 } from '@/hooks/projects/useProjectPullRequestsApi';
 import { useProjectPullRequestsApi } from '@/hooks/projects/useProjectPullRequestsApi';
 import { usePullRequestChangePreview } from '@/hooks/projects/usePullRequestChangePreview';
+import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { invalidateQueries, useQuery } from '@/hooks/shared/useQuery';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -601,6 +602,10 @@ export function ProjectReviewsTab({
   const listLoading = listRead.isLoading;
   const listError = listRead.error?.message;
   const page = listRead.data?.page;
+  useNavigationReadyTiming(
+    'reviews',
+    Boolean(view === 'list' && !listLoading && !listError && listRead.data)
+  );
 
   function invalidateList() {
     if (!projectId) return;

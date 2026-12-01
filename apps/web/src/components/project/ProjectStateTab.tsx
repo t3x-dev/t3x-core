@@ -807,7 +807,9 @@ export function ProjectStateTab({
   useEffect(() => {
     markNavigationTiming('state', 'shell');
     if (snapshotEnabled && !snapshot.loading && !snapshot.primaryError) {
-      markNavigationTiming('state', 'ready');
+      markNavigationTiming('state', 'data');
+      const frame = requestAnimationFrame(() => markNavigationTiming('state', 'ready'));
+      return () => cancelAnimationFrame(frame);
     }
   }, [snapshotEnabled, snapshot.loading, snapshot.primaryError]);
   const retryState = () => setSnapshotRefreshVersion((version) => version + 1);

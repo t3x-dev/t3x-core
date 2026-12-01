@@ -320,6 +320,14 @@ export class T3xClient {
           this.request('POST', `${authoringPath(projectId, workspaceId)}/actions`, input),
         publishSchema: (projectId, workspaceId, input) =>
           this.request('POST', `${authoringPath(projectId, workspaceId)}/schema-actions`, input),
+        previewCandidate: (projectId, workspaceId, transitionId, options) =>
+          this.request(
+            'GET',
+            `${authoringPath(projectId, workspaceId)}/candidates/${encodeURIComponent(transitionId)}/preview`,
+            undefined,
+            undefined,
+            options
+          ),
         publishCandidate: (projectId, workspaceId, transitionId, input) =>
           this.request(
             'POST',

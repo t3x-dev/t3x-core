@@ -11,6 +11,7 @@ import { z } from 'zod';
 import {
   type ContentProposalGenerationModel,
   generateTransitionProposal,
+  ProposalGenerationNoChangeError,
 } from '../proposal-generation';
 import { defaultProposalGenerationModel } from '../proposal-generation-model';
 import { publishWorkspaceAuthoringAction } from '../workspace-authoring';
@@ -250,9 +251,10 @@ export function createAssistantCapabilities(input: {
           instruction: z.string().trim().min(1).max(5000),
           target: z.enum(['content', 'schema']).default('content'),
           confirmedSettingsId: z.string().max(200).optional(),
+          previewOnly: z.boolean().optional(),
         })
         .strict(),
-      async ({ instruction, target, confirmedSettingsId }, operationId) => {
+      async ({ instruction, target, confirmedSettingsId, previewOnly }, operationId) => {
         await input.authorize('propose');
         await guard();
         if (target === 'schema') {
@@ -283,6 +285,14 @@ export function createAssistantCapabilities(input: {
           ),
           imageMaterialIds: prepared.images.map((image) => image.materialId),
         };
+        const userTurn = prepared.turns.find(
+          (turn) => turn.role === 'user' && turn.hash === prepared.input.userTurnHash
+        );
+        const needsConfirmation =
+          previewOnly === true ||
+          /先(?:给我)?(?:看看|看一下|预览|确认)|(?:先别|暂不|不要)(?:直接)?(?:写入|应用|修改|改动)|\b(?:preview\s+only|show me first|don't apply)\b/iu.test(
+            userTurn?.content ?? ''
+          );
         const generated = await generateTransitionProposal({
           db: input.db,
           projectId: prepared.input.projectId,
@@ -301,13 +311,28 @@ export function createAssistantCapabilities(input: {
             ...input.inference,
             runId: `${input.inference.runId}:proposal:${operationId}`,
           },
+        }).catch((error) => {
+          if (!(error instanceof ProposalGenerationNoChangeError)) throw error;
+          return error;
         });
+        if (generated instanceof ProposalGenerationNoChangeError)
+          return {
+            kind: 'content',
+            status: 'no_change',
+            message: generated.message,
+            warnings: generated.warnings,
+            operationId,
+            ...version,
+          };
+        const warnings = generated.view.generation?.warnings;
         return {
           kind: 'content',
           status: 'candidate',
           operationId,
           transitionId: generated.view.transitionId,
+          ...(needsConfirmation ? { previewOnly: true } : {}),
           reused: generated.reused,
+          ...(warnings?.length ? { warnings } : {}),
           ...version,
         };
       }

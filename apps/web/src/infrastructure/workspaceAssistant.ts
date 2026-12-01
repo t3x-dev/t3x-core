@@ -14,7 +14,7 @@ export interface WorkspaceAssistantContext {
   selectedNodeId?: string;
   allowProposal?: boolean;
   posture?: 'source_only' | 'guided' | 'recommend';
-  onCandidate?: (transitionId: string, turnId?: string) => void;
+  onCandidate?: (transitionId: string, turnId?: string, previewOnly?: boolean) => void;
   onSchemaSettings?: (conversationId?: string) => void;
   onChatRevision?: (receipt: WorkspaceChatRevisionReceipt) => void;
 }
@@ -33,6 +33,9 @@ export type WorkspaceAssistantEvent = {
     kind?: 'content' | 'schema';
     settings?: AssistantSchemaSettingsView;
     candidateId?: string;
+    warnings?: string[];
+    message?: string;
+    previewOnly?: boolean;
   };
   disclosure?: { partial: boolean; omitted?: string[] };
   reason?: string;

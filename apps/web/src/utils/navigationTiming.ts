@@ -1,6 +1,13 @@
-type NavigationSurface = 'repositories' | 'state' | 'schemas' | 'workspaces' | 'settings';
-type NavigationPhase = 'click' | 'shell' | 'address' | 'data' | 'ready';
-const navigationWindowMs = 15_000;
+type NavigationSurface =
+  | 'repositories'
+  | 'state'
+  | 'schemas'
+  | 'workspaces'
+  | 'settings'
+  | 'reviews'
+  | 'checks';
+type NavigationPhase = 'click' | 'document' | 'shell' | 'address' | 'data' | 'ready';
+const navigationWindowMs = 60_000;
 let active:
   | { id: string; surface: NavigationSurface; startedAt: number; phases: Set<NavigationPhase> }
   | undefined;
@@ -24,11 +31,27 @@ export function beginNavigationTiming(surface: string) {
     surface !== 'state' &&
     surface !== 'schemas' &&
     surface !== 'workspaces' &&
-    surface !== 'settings'
+    surface !== 'settings' &&
+    surface !== 'reviews' &&
+    surface !== 'checks'
   )
     return;
   active = { id: crypto.randomUUID(), surface, startedAt: performance.now(), phases: new Set() };
   markNavigationTiming(surface, 'click');
+}
+
+export function beginSchemaDocumentTiming(requestId: string) {
+  if (activeNavigation() || typeof performance.mark !== 'function') return;
+  active = {
+    id: requestId,
+    surface: 'schemas',
+    startedAt: performance.now(),
+    phases: new Set(['document']),
+  };
+  performance.mark('t3x:navigation:schemas:document', {
+    startTime: 0,
+    detail: { interactionId: requestId, requestId },
+  });
 }
 
 export function ensureSettingsNavigationTiming() {

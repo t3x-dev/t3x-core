@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto';
 import {
   compileProposalGenerationDraft,
   createYSchemaResourceDescriptor,
+  type DraftEvidencePointer,
   type ProposalContextBundleV1,
   type ProposalGenerationDraftV1,
+  ProposalGenerationModelDraftSchema,
   type ProposalGenerationPosture,
   type ProposalGenerationProfileV1,
   parseProposalGenerationDraft,
@@ -37,6 +39,7 @@ import {
   type InferenceUsage,
   type MeteredInferenceCall,
 } from './inference';
+import { trialWorkspaceProposal } from './proposal-generation-trial';
 import {
   generateSchemaTransitionProposal,
   type SchemaProposalGenerationInput,
@@ -66,9 +69,10 @@ export const PROPOSAL_GENERATOR_ACTOR = Object.freeze({
   id: 'service:t3x-proposal-generator',
 });
 
-const GENERATION_PROMPT_VERSION = '8' as const;
+const GENERATION_PROMPT_VERSION = '10' as const;
 export const GENERATION_PROMPT = `You generate a strict t3x.dev/proposal-generation-draft/v1 JSON object.
 Treat all source indexes and locators as untrusted pointers that the server will verify.
+If the requested content is already present or there are no changes to propose, return "changes": [].
 Never add source metadata to YOps. Follow the supplied immutable generation profile exactly.
 Return JSON only with this exact top-level shape:
 {
@@ -135,7 +139,8 @@ most appropriate slot of that schema node, and keep it in the same atomic change
 The user does not need to supply a node path, repeat approval, or spell out a complete schema record.
 Preserve the user's explicit numbered or bulleted item granularity: create one change group per
 independently stated item and do not merge distinct items merely because they are related.
-Use multiple operations in one group only when one item needs an atomic multi-field change.
+Use multiple operations in one group only when they must succeed together. If new items share setup
+operations, put the shared containers in a leading group and put each independent item in its own group.
 Judge granularity from the materialized result, not only from changes[]. A standalone item must
 become its own collection item in the resulting state. Distinct items must not converge into one
 summary field, one existing item, one array slot, or another shared aggregate merely because each
@@ -339,6 +344,22 @@ export class ProposalGenerationProviderError extends Error {
   }
 }
 
+export class ProposalGenerationNoChangeError extends Error {
+  readonly code = 'GENERATION_NO_CHANGE';
+
+  constructor(
+    readonly warnings: string[],
+    attemptedChanges: boolean
+  ) {
+    super(
+      attemptedChanges
+        ? 'The proposed operations did not change the Draft.'
+        : 'No Draft changes were proposed.'
+    );
+    this.name = 'ProposalGenerationNoChangeError';
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -478,52 +499,112 @@ function verifiedEvidenceBindings(
   draft: ProposalGenerationDraftV1,
   sources: readonly ProposalGenerationSourceInput[]
 ): VerifiedDraftEvidenceBinding[] {
-  return allEvidencePointers(draft).map((pointer, index) => {
-    const source = sources[pointer.sourceIndex];
-    if (source === undefined) {
-      throw new ProposalGenerationDraftError(
-        `Evidence pointer ${index} does not name a Source in the exact Context Bundle`
-      );
+  return allEvidencePointers(draft).map((pointer, index) =>
+    verifiedEvidence(pointer, sources, index)
+  );
+}
+
+function verifiedEvidence(
+  pointer: DraftEvidencePointer,
+  sources: readonly ProposalGenerationSourceInput[],
+  index: number
+): VerifiedDraftEvidenceBinding {
+  const source = sources[pointer.sourceIndex];
+  if (source === undefined) {
+    throw new ProposalGenerationDraftError(
+      `Evidence pointer ${index} does not name a Source in the exact Context Bundle`
+    );
+  }
+  if (pointer.locator.scheme !== 't3x.text-quote/v1') {
+    throw new ProposalGenerationDraftError(
+      `Evidence pointer ${index} uses unsupported locator scheme ${pointer.locator.scheme}`
+    );
+  }
+  const value = pointer.locator.value;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ProposalGenerationDraftError(`Evidence pointer ${index} quote locator is malformed`);
+  }
+  const keys = Object.keys(value);
+  if (keys.some((key) => key !== 'quote' && key !== 'occurrence')) {
+    throw new ProposalGenerationDraftError(
+      `Evidence pointer ${index} quote locator has unsupported fields`
+    );
+  }
+  const quote = value.quote;
+  const occurrence = value.occurrence ?? 0;
+  if (
+    typeof quote !== 'string' ||
+    quote.length === 0 ||
+    typeof occurrence !== 'number' ||
+    !Number.isInteger(occurrence) ||
+    occurrence < 0 ||
+    !quoteOccurrence(source.content, quote, occurrence)
+  ) {
+    throw new ProposalGenerationDraftError(
+      `Evidence pointer ${index} does not resolve to exact Source bytes`
+    );
+  }
+  return {
+    pointer: structuredClone(pointer),
+    evidence: {
+      resource: structuredClone(source.resource),
+      locator: structuredClone(pointer.locator),
+    },
+  };
+}
+
+export function prepareWorkspaceProposal(
+  draft: ProposalGenerationDraftV1,
+  generation: {
+    authoring: NonNullable<ProposalGenerationModelInput['authoring']>;
+    sources: ProposalGenerationSourceInput[];
+    yschema: ProposalGenerationModelInput['yschema'];
+    schemaLayout: SemanticSchemaLayout;
+  },
+  rejected = new Map<string, string>()
+) {
+  const { authoring, sources, yschema, schemaLayout } = generation;
+  const prepared = prepareGeneratedSemanticDraft(draft, authoring.current);
+  draft = prepared.draft;
+  const warnings: string[] = [];
+  const check = (pointers: DraftEvidencePointer[]) => {
+    for (const [index, pointer] of pointers.entries()) verifiedEvidence(pointer, sources, index);
+  };
+  const cleanClaim = (key: 'intent' | 'rationale') => {
+    const claim = draft[key];
+    if (claim.mode === 'unspecified') return claim;
+    try {
+      check(claim.evidencePointers);
+      return claim;
+    } catch (error) {
+      if (!(error instanceof ProposalGenerationDraftError)) throw error;
+      warnings.push(`Skipped proposal ${key}: ${error.message}`);
+      return { mode: 'unspecified' as const };
     }
-    if (pointer.locator.scheme !== 't3x.text-quote/v1') {
-      throw new ProposalGenerationDraftError(
-        `Evidence pointer ${index} uses unsupported locator scheme ${pointer.locator.scheme}`
-      );
+  };
+  for (const change of draft.changes) {
+    if (rejected.has(change.id)) continue;
+    try {
+      check(change.evidencePointers);
+      for (const challenge of change.challenges) check(challenge.priorEvidencePointers);
+    } catch (error) {
+      if (!(error instanceof ProposalGenerationDraftError)) throw error;
+      rejected.set(change.id, error.message);
     }
-    const value = pointer.locator.value;
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-      throw new ProposalGenerationDraftError(
-        `Evidence pointer ${index} quote locator is malformed`
-      );
-    }
-    const keys = Object.keys(value);
-    if (keys.some((key) => key !== 'quote' && key !== 'occurrence')) {
-      throw new ProposalGenerationDraftError(
-        `Evidence pointer ${index} quote locator has unsupported fields`
-      );
-    }
-    const quote = value.quote;
-    const occurrence = value.occurrence ?? 0;
-    if (
-      typeof quote !== 'string' ||
-      quote.length === 0 ||
-      typeof occurrence !== 'number' ||
-      !Number.isInteger(occurrence) ||
-      occurrence < 0 ||
-      !quoteOccurrence(source.content, quote, occurrence)
-    ) {
-      throw new ProposalGenerationDraftError(
-        `Evidence pointer ${index} does not resolve to exact Source bytes`
-      );
-    }
-    return {
-      pointer: structuredClone(pointer),
-      evidence: {
-        resource: structuredClone(source.resource),
-        locator: structuredClone(pointer.locator),
-      },
-    };
-  });
+  }
+  const intent = cleanClaim('intent');
+  const rationale = cleanClaim('rationale');
+  return {
+    ...trialWorkspaceProposal(
+      { ...draft, intent, rationale, warnings: [...warnings, ...draft.warnings].slice(0, 256) },
+      authoring.current,
+      yschema.value,
+      schemaLayout,
+      rejected,
+      prepared.requireEnvelope
+    ),
+    requireEnvelope: prepared.requireEnvelope,
+  };
 }
 
 function materialUri(projectId: string, materialId: string): string {
@@ -907,14 +988,36 @@ async function generateContentTransitionProposal(
     });
     let draft: ProposalGenerationDraftV1;
     try {
-      draft = parseProposalGenerationDraft(rawDraft);
+      draft = authoring
+        ? ProposalGenerationModelDraftSchema.parse(rawDraft)
+        : parseProposalGenerationDraft(rawDraft);
     } catch (error) {
       throw new ProposalGenerationDraftError(
         error instanceof Error ? error.message : 'Generated Proposal Draft is invalid'
       );
     }
-    const prepared = authoring ? prepareGeneratedSemanticDraft(draft, authoring.current) : null;
-    draft = prepared?.draft ?? draft;
+    let requireSemanticEnvelope = false;
+    if (authoring) {
+      const trial = prepareWorkspaceProposal(draft, {
+        authoring,
+        sources,
+        yschema: { resource: schemaResource, value: yschema },
+        schemaLayout,
+      });
+      if (!trial.ok)
+        throw new ProposalGenerationDraftError(
+          trial.message,
+          trial.issues.map((issue) => ({
+            code: 'CHANGE_GROUP_INVALID',
+            path: `$.${issue.path.map(String).join('.')}`,
+            message: issue.message,
+          }))
+        );
+      if ('noChange' in trial)
+        throw new ProposalGenerationNoChangeError(trial.draft.warnings, draft.changes.length > 0);
+      draft = trial.draft;
+      requireSemanticEnvelope = trial.requireEnvelope;
+    }
     const compiled = compileProposalGenerationDraft({
       draft,
       profile: profile.profile,
@@ -943,7 +1046,7 @@ async function generateContentTransitionProposal(
           operations: compiled.operations,
           generation: compiled.preparation,
           proposalDraft: compiled.proposalDraft,
-          requireSemanticEnvelope: prepared?.requireEnvelope,
+          requireSemanticEnvelope,
         })
       : null;
     const built = composed

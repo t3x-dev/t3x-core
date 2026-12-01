@@ -185,7 +185,9 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
       !navigationError &&
       !(branchesError && !branchKnown && !hasMatchingPersistedWorkspace)
     ) {
-      markNavigationTiming('workspaces', 'ready');
+      markNavigationTiming('workspaces', 'data');
+      const frame = requestAnimationFrame(() => markNavigationTiming('workspaces', 'ready'));
+      return () => cancelAnimationFrame(frame);
     }
   }, [
     workbenchLoading,
