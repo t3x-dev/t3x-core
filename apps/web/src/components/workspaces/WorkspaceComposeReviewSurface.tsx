@@ -48,7 +48,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -998,11 +997,7 @@ function ComposeSurface({
     const measuredDiscussionWidth = boardRef.current
       ?.querySelector('[data-compose-rail]')
       ?.getBoundingClientRect().width;
-    const actualDiscussionWidth = measuredDiscussionWidth
-      ? measuredDiscussionWidth + 16
-      : inspectorOpen
-        ? discussionWidth
-        : 0;
+    const actualDiscussionWidth = measuredDiscussionWidth || (inspectorOpen ? discussionWidth : 0);
     const maximum = Math.min(
       560,
       Math.max(180, (boardRef.current?.clientWidth || 1680) - actualDiscussionWidth - 320)
@@ -1316,7 +1311,7 @@ function ComposeSurface({
     .map((source) => source.materialId);
   const conversationsQuery = useWorkspaceConversations(
     candidate.projectId,
-    !hidden && (!draftCollapsed || mobileChats)
+    !hidden && (!draftCollapsed || mobileChats || Boolean(activeConversationId))
   );
   const currentChatTitle =
     conversationsQuery.data?.conversations.find(
@@ -1324,11 +1319,19 @@ function ComposeSurface({
     )?.title ||
     activeConversationTitle ||
     'Chat';
-  const draftCountId = useId();
   const contentChangeCount = activity.view
     ? composeDraftChangeCards(activity.view.netDiff, activity.view.base, activity.view.current)
         .length
     : candidate.yopsDraft.operations.length;
+  const countUnit = activity.view ? 'Content change' : 'Draft operation';
+  const countLabel = `${contentChangeCount} ${countUnit}${contentChangeCount === 1 ? '' : 's'}`;
+  const schemaLabel = hasSavedSchema
+    ? `Schema candidate r${savedSchema.candidate!.revision}`
+    : schemaSettings.record && schemaSettings.record.status !== 'cancelled'
+      ? 'Schema proposal'
+      : undefined;
+  const unsavedLabel = staged.length ? `${staged.length} unsaved` : undefined;
+  const draftDescription = [countLabel, schemaLabel, unsavedLabel].filter(Boolean).join(' · ');
   const openDraft = () => {
     if (!inspectorOpen) markInteraction('draft', 'click');
     setInspectorOpen(true);
@@ -1426,7 +1429,7 @@ function ComposeSurface({
           const sidebar = boardRef.current?.querySelector('[data-compose-rail]');
           dragOrigin.current = {
             x: event.clientX,
-            width: sidebar ? sidebar.getBoundingClientRect().width + 16 : discussionWidth,
+            width: sidebar?.getBoundingClientRect().width || discussionWidth,
           };
           event.currentTarget.setPointerCapture(event.pointerId);
           setResizing(true);
@@ -1569,23 +1572,18 @@ function ComposeSurface({
               type="button"
               className={composeStyles.draftToggle}
               aria-label="Open Draft"
-              aria-describedby={draftCountId}
+              aria-description={draftDescription}
               aria-expanded={inspectorOpen}
               ref={draftButton}
               onClick={openDraft}
-              title="Inspect Workspace Draft"
+              title={draftDescription}
             >
               <PanelRightOpen aria-hidden="true" /> Draft
-              <span id={draftCountId}>
-                {contentChangeCount} {activity.view ? 'Content change' : 'Draft operation'}
-                {contentChangeCount === 1 ? '' : 's'}
-              </span>
-              {hasSavedSchema ? (
-                <small>Schema candidate r{savedSchema.candidate!.revision}</small>
-              ) : schemaSettings.record && schemaSettings.record.status !== 'cancelled' ? (
-                <small>Schema proposal</small>
+              {contentChangeCount > 0 ? (
+                <span className={composeStyles.draftCount}>{contentChangeCount}</span>
               ) : null}
-              {staged.length ? <small>{staged.length} unsaved</small> : null}
+              {schemaLabel ? <small>{schemaLabel}</small> : null}
+              {unsavedLabel ? <small>{unsavedLabel}</small> : null}
             </button>
           </header>
           <ComposeAuthoringAssistant
@@ -1846,7 +1844,7 @@ function ComposeSurface({
           ) : rightView === 'changes' ? (
             <div className={composeStyles.changesBody} hidden={showingDetails}>
               <ChangesToolbar
-                countUnit={activity.view ? 'Content change' : 'Draft operation'}
+                countUnit={countUnit}
                 proposedChangeCount={
                   activity.view
                     ? (changeScope === 'all'
@@ -2351,6 +2349,8 @@ function WorkspaceConversationSidebar({
   const unfiled = conversations.filter(
     (conversation) => !conversationMetadataValue(conversation, 'workspace_folder_id')
   );
+  const noConversations =
+    !conversationsQuery.loading && !conversationsQuery.hasMore && conversations.length === 0;
 
   return (
     <section className={composeStyles.conversationSidebar} aria-label="Workspace chat list">
@@ -2453,15 +2453,13 @@ function WorkspaceConversationSidebar({
             </section>
           );
         })}
-        {unfiled.length > 0 ? (
+        {unfiled.length > 0 || noConversations ? (
           <div className={composeStyles.conversationSectionLabel}>
             <h2>Recent</h2>
           </div>
         ) : null}
         {unfiled.map(renderConversation)}
-        {!conversationsQuery.loading &&
-        !conversationsQuery.hasMore &&
-        conversations.length === 0 ? (
+        {noConversations ? (
           <p>No conversations yet. Create one to start with a blank chat.</p>
         ) : null}
         {conversationsQuery.hasMore ? (

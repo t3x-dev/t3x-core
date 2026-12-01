@@ -289,7 +289,6 @@
   --draft-effective-width: 48px;
 }
 .composeMain {
-  composes: primary from "../project/RepositoryWorkbench.module.css";
   grid-column: 2;
   grid-row: 3;
   display: flex;
@@ -298,7 +297,6 @@
   flex-direction: column;
   overflow-y: auto;
   scrollbar-width: none;
-  margin: var(--repo-frame-top) var(--repo-frame-gap) var(--repo-frame-gap) 0;
 }
 .newActivity {
   display: flex;
@@ -2237,8 +2235,7 @@
 }
 .composeBoard .discussionSidebar {
   container: compose-inspector / inline-size;
-  margin: var(--repo-frame-top) 16px var(--repo-frame-gap) 0;
-  border: 0;
+  border-inline-start: 1px solid var(--stroke-divider);
   border-radius: 0;
   background: var(--surface-panel);
   box-shadow: none;
@@ -2538,7 +2535,6 @@
 }
 .draftResize {
   grid-column: 2;
-  margin-block: 0 16px;
 }
 .draftResize::after {
   top: 8px;
@@ -2570,7 +2566,8 @@
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  padding: 0;
+  border-inline-end: 1px solid var(--stroke-divider);
+  background: var(--surface-app);
 }
 .currentDraftSidebar > .currentDraft {
   max-height: 55%;
@@ -2584,10 +2581,7 @@
   flex: 1;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 8px;
-  background: var(--surface-panel);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 20px;
 }
@@ -2596,7 +2590,7 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  padding: 10px 12px 4px 8px;
+  padding: 10px 8px 0;
 }
 .conversationSidebar > header > .newChatButton {
   display: flex;
@@ -2608,10 +2602,12 @@
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  border-radius: 8px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
   padding: 0 8px;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 20px;
 }
@@ -2621,16 +2617,16 @@
 }
 .conversationSectionLabel {
   display: flex;
-  height: 28px;
+  min-height: 24px;
   align-items: center;
   justify-content: space-between;
-  margin-top: 14px;
+  margin-top: 16px;
   padding: 0 4px 0 8px;
 }
 .conversationSectionLabel h2 {
-  color: var(--text-tertiary);
-  font-size: 13px;
-  font-weight: 400;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
   line-height: 18px;
 }
 .conversationSectionLabel button {
@@ -2648,7 +2644,7 @@
   opacity: 1;
 }
 .conversationSectionLabel button:hover {
-  background: rgba(15, 18, 30, 0.06);
+  background: var(--hover-bg);
   color: var(--text-primary);
 }
 .conversationSidebar > header button,
@@ -2669,7 +2665,7 @@
 .conversationSidebar > header button:hover,
 .conversationFolder > header > button:not(:first-child):hover,
 .conversationRow > button:last-child:hover {
-  background: rgba(15, 18, 30, 0.06);
+  background: var(--hover-bg);
   color: var(--text-primary);
 }
 .conversationSidebar button:disabled {
@@ -2688,7 +2684,7 @@
   scrollbar-width: thin;
 }
 .conversationList > p {
-  margin: 2px 8px 6px;
+  margin: 0 8px;
   color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.5;
@@ -2710,7 +2706,7 @@
 }
 .conversationFolder > header:hover,
 .conversationRow:hover {
-  background: rgba(15, 18, 30, 0.04);
+  background: var(--hover-bg);
 }
 .conversationFolder > header > button:first-child,
 .conversationRow > button:first-child {
@@ -2722,7 +2718,7 @@
   gap: 8px;
   padding: 0 8px;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 20px;
   text-align: left;
@@ -2746,11 +2742,11 @@
   padding-left: 31px;
 }
 .conversationRow:has(> button[aria-current="page"]) {
-  background: rgba(15, 18, 30, 0.07);
+  background: var(--active-bg);
 }
 .conversationRow > button:first-child[aria-current="page"] {
   color: var(--text-primary);
-  font-weight: 400;
+  font-weight: 500;
 }
 .conversationFolder > header > button:not(:first-child),
 .conversationRow > button:last-child {
@@ -2825,7 +2821,7 @@
   gap: 10px;
   border-radius: 6px;
   padding: 10px 0;
-  background: var(--surface-panel);
+  background: transparent;
   color: var(--text-tertiary);
   font-size: 11px;
   font-weight: 600;
@@ -2841,9 +2837,6 @@
 .currentDraftRail > span {
   writing-mode: vertical-rl;
   white-space: nowrap;
-}
-.composeBoard[data-draft-collapsed] .currentDraftSidebar {
-  padding-right: 4px;
 }
 .currentDraftHeader > span,
 .currentDraftHeader > small {
@@ -3087,34 +3080,47 @@ button.currentDraftRow:hover {
   flex: none;
   margin-inline: auto;
 }
+.chatPanel .discussionHeader {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  padding-block: 8px;
+}
 .chatPanel .discussionHeader h2 {
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 1 1 8ch;
   overflow: hidden;
+  font-size: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .discussionHeader .draftToggle {
   display: inline-flex;
   width: auto;
+  max-width: 100%;
   height: auto;
   min-height: 30px;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 4px 9px;
-  border-radius: var(--radius-md);
-  font-size: 12px;
-}
-.discussionHeader .draftToggle {
   border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  font-size: 13px;
 }
 .discussionHeader .draftToggle[aria-expanded="true"] {
   background: var(--surface-app);
   color: var(--text-primary);
 }
-.draftToggle span {
+.draftCount {
+  min-width: 18px;
+  border-radius: var(--radius-sm);
+  padding-inline: 4px;
+  background: var(--surface-app);
+  color: var(--text-primary);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
+  line-height: 18px;
+  text-align: center;
 }
 .draftToggle small {
   color: var(--text-secondary);
@@ -3126,11 +3132,9 @@ button.currentDraftRow:hover {
   display: none;
 }
 @media (max-width: 840px) {
-  .composeMain,
+  .currentDraftSidebar,
   .composeBoard .discussionSidebar {
-    margin: 4px 5px 7px;
-    border: 1px solid var(--stroke-default);
-    border-radius: var(--repo-frame-radius);
+    border-inline: 0;
   }
   .composeBoard,
   .composeBoard:not([data-inspector-open]) {
@@ -3147,7 +3151,6 @@ button.currentDraftRow:hover {
   }
   .composeBoard[data-mobile-chats] .currentDraftSidebar {
     display: flex;
-    background: var(--surface-panel);
   }
   .composeBoard[data-mobile-chats] .composeMain,
   .composeBoard[data-inspector-open] .composeMain {

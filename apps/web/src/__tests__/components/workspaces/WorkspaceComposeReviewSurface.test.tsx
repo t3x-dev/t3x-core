@@ -101,7 +101,8 @@ const conversationMocks = vi.hoisted(() => ({
   },
 }));
 vi.mock('@/hooks/workspaces/useWorkspaceConversations', () => ({
-  useWorkspaceConversations: () => conversationMocks.value,
+  useWorkspaceConversations: (_projectId: string, enabled = true) =>
+    enabled ? conversationMocks.value : { ...conversationMocks.value, data: null },
 }));
 const schemaCardMocks = vi.hoisted(() => ({
   record: null as AssistantSchemaSettingsView | null,
@@ -559,9 +560,8 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.queryByRole('region', { name: 'This reply’s changes' })).not.toBeInTheDocument();
   });
 
-  function renderCompose() {
+  function renderCompose(candidate = getProjectWorkspaceStarterCandidate('proj_1')) {
     if (!activityMocks.value) enableComposeActivity();
-    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
     return render(
       <WorkspaceComposeReviewSurface
         candidate={candidate}
@@ -593,9 +593,13 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       ? [{ nodeId: 'title', path: 'title', before: 'Before', after: 'After' }]
       : [];
     renderCompose();
-    expect(screen.getByRole('button', { name: 'Open Draft' })).toHaveTextContent(
-      'Schema candidate r4'
-    );
+    const draft = screen.getByRole('button', { name: 'Open Draft' });
+    const description = `${count} Content change${count === 1 ? '' : 's'} · Schema candidate r4`;
+    expect(draft).toHaveAccessibleDescription(description);
+    expect(draft).toHaveAttribute('title', description);
+    expect(within(draft).getByText('Schema candidate r4')).toBeVisible();
+    if (count) expect(within(draft).getByText(String(count))).toBeVisible();
+    else expect(within(draft).queryByText('0')).not.toBeInTheDocument();
     openInspector();
     expect(screen.getByRole('region', { name: 'Saved Schema candidate' })).toHaveTextContent(
       'Saved · not applied'
@@ -898,9 +902,10 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     enableComposeActivity();
     activityMocks.value!.view = null;
     renderCompose();
-    expect(screen.getByRole('button', { name: 'Open Draft' })).toHaveAccessibleDescription(
-      '0 Draft operations'
-    );
+    const draft = screen.getByRole('button', { name: 'Open Draft' });
+    expect(draft).toHaveAccessibleDescription('0 Draft operations');
+    expect(draft).toHaveAttribute('title', '0 Draft operations');
+    expect(draft).toHaveTextContent(/^Draft$/);
   });
 
   it('labels change counts separately from content and Workspace revisions', () => {
@@ -908,10 +913,31 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     activityMocks.value!.compositionRevision = 2;
     activityMocks.value!.view!.workspaceRevision = 7;
     renderCompose();
-    expect(screen.getByRole('button', { name: 'Open Draft' })).toHaveAccessibleDescription(
-      '0 Content changes'
-    );
+    const draft = screen.getByRole('button', { name: 'Open Draft' });
+    expect(draft).toHaveAccessibleDescription('0 Content changes');
+    expect(draft).toHaveTextContent(/^Draft$/);
     expect(screen.getByText('Content r2 · Workspace r7')).toBeInTheDocument();
+  });
+
+  it('keeps the current conversation title when opening Draft collapses the chat list', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    candidate.sourceBundle = [
+      { id: 'chat:planning', type: 'chat', title: 'Compose assistant', conversationId: 'planning' },
+    ];
+    conversationMocks.value.data.conversations = [
+      {
+        conversation_id: 'planning',
+        project_id: candidate.projectId,
+        title: 'Testing content request',
+        metadata: { workspace_id: candidate.id },
+      },
+    ];
+    renderCompose(candidate);
+    const chat = within(screen.getByRole('region', { name: 'Workspace AI chat' }));
+    expect(chat.getByRole('heading', { name: 'Testing content request' })).toBeVisible();
+    openInspector();
+    expect(screen.getByRole('button', { name: 'Expand conversation panel' })).toBeVisible();
+    expect(chat.getByRole('heading', { name: 'Testing content request' })).toBeVisible();
   });
 
   it('switches independent chat histories and starts a new conversation blank', async () => {
@@ -1789,6 +1815,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     expect(publish).not.toHaveBeenCalled();
+    const draft = screen.getByRole('button', { name: 'Open Draft' });
+    expect(draft).toHaveAccessibleDescription(/1 unsaved/);
+    expect(within(draft).getByText('1 unsaved')).toBeVisible();
     expect(screen.getByText('Ungrouped manual changes')).toBeInTheDocument();
     expect(
       screen.getByRole('checkbox', { name: 'Include Allocation in the next P' })
