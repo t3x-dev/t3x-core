@@ -89,6 +89,8 @@ try {
   for (const [label, path, init] of [
     ['repository_list', '/api/v1/projects?limit=20&cursor='],
     ['project_detail', project],
+    ['pull_requests', `${project}/pull-requests?limit=20`],
+    ['runs', `${project}/checks?view=summary`],
     [
       'schema_preview',
       `${project}/schema-studio/preview`,
@@ -101,7 +103,7 @@ try {
       apply(target, receiver, args: [string, Bindings?]) {
         const [text, bindings] = args;
         submitted += 1;
-        if (/^\s*select\b/i.test(text)) reads.push({ text, bindings });
+        if (/^\s*(?:select|with)\b/i.test(text)) reads.push({ text, bindings });
         return Reflect.apply(target, receiver, args);
       },
     });

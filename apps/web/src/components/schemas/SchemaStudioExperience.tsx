@@ -54,9 +54,9 @@ import { useStudioCandidates } from '@/hooks/schemas/useStudioCandidates';
 import { useStudioPreview } from '@/hooks/schemas/useStudioPreview';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import { useWorkspaceSchemaPending } from '@/hooks/schemas/useWorkspaceSchemaPending';
+import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { SchemaSaveState } from '@/types/schemas';
-import { markNavigationTiming } from '@/utils/navigationTiming';
 import { SchemaContentPreparationDialog } from './SchemaContentPreparationDialog';
 import { SchemaDataEditor } from './SchemaDataEditor';
 import { SchemaSourceComposition } from './SchemaSourceComposition';
@@ -195,7 +195,6 @@ export function SchemaStudioExperience({
   children?: ReactNode;
   navigation?: ReactNode;
 }) {
-  useEffect(() => markNavigationTiming('schemas', 'shell'), []);
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -482,6 +481,10 @@ export function SchemaStudioExperience({
     target && !targetCommitted
       ? listStudioDraftWorkspaces(workspaces.workspaces).find((item) => item.id === workspaceId)
       : undefined;
+  useNavigationReadyTiming(
+    'schemas',
+    Boolean(targetsReady && target && !editorUnavailable && !persistedTarget)
+  );
   const schemaActivity =
     persistedTarget?.revision !== undefined && !workspaces.error
       ? persistedTarget.schemaActivity
