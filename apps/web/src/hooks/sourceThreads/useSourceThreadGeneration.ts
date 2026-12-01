@@ -63,9 +63,11 @@ interface SendMessageOptions {
 interface PendingWorkspaceMessage {
   localId: string;
   text: string;
+  originalInput?: string;
   request: WorkspaceChatMessageRequest;
   options?: SendMessageOptions;
   uploaded: TurnAttachment[];
+  notSent?: boolean;
   revisionConflict?: boolean;
   rejected?: boolean;
 }
@@ -104,9 +106,9 @@ export interface UseSourceThreadGenerationReturn {
   hasMore: boolean;
   isLoadingMore: boolean;
   sendMessage: (messageOverride?: string, options?: SendMessageOptions) => void;
-  pendingMessage: { text: string; attachments: string[]; rejected: boolean } | null;
+  pendingMessage: { text: string; attachments: string[]; canWithdraw: boolean } | null;
   retryPendingMessage: () => void;
-  discardRejectedMessage: () => void;
+  withdrawPendingMessage: () => Pick<PendingWorkspaceMessage, 'text' | 'options'> | undefined;
   regenerate: (messageIndex: number) => void;
   editAndResend: (messageIndex: number, newContent: string) => void;
   loadMore: () => void;
@@ -323,18 +325,22 @@ export function useSourceThreadGeneration({
       if (!ownsSession() || !sessionLoad.value || Boolean(previousPending) !== retryPending) return;
       const options = previousPending?.options ?? newOptions;
       const rawMessage = previousPending?.text ?? messageOverride ?? history.input;
+      const images = options?.images;
+      const files = workspaceAssistant ? options?.files : undefined;
+      const userMessage =
+        rawMessage.trim() ||
+        (workspaceAssistant && images?.length
+          ? 'Attached image'
+          : files?.length
+            ? 'Attached file'
+            : '');
       if (
-        !rawMessage.trim() ||
+        !userMessage ||
         stream.isChatStreaming ||
         sessionValue<boolean>(session, 'stream.running') ||
         history.isChatLoading
       )
         return;
-
-      const userMessage = rawMessage.trim();
-
-      const images = options?.images;
-      const files = workspaceAssistant ? options?.files : undefined;
 
       if (!retryPending) history.setInput('');
       warnings.setError(null);
@@ -431,6 +437,7 @@ export function useSourceThreadGeneration({
       };
 
       let pending = previousPending;
+      let dispatched = false;
       if (workspaceAssistant && !pending) {
         const newTitle =
           title?.trim() && !isPlaceholderConversationTitle(title) ? title : messageTitle;
@@ -438,8 +445,10 @@ export function useSourceThreadGeneration({
         pending = {
           localId: id,
           text: userMessage,
+          ...(rawMessage !== userMessage ? { originalInput: rawMessage } : {}),
           options,
           uploaded: [],
+          notSent: true,
           request: {
             request_id: id,
             content: userMessage,
@@ -452,7 +461,6 @@ export function useSourceThreadGeneration({
                 }),
           },
         };
-        setPendingMessage(pending);
       }
       const newUserMessage: ChatMessage = {
         id: pending?.localId ?? `msg-${Date.now()}`,
@@ -529,11 +537,6 @@ export function useSourceThreadGeneration({
         let userTurn: Turn | undefined;
         let savedWorkspaceRevision: number | undefined;
         if (workspaceAssistant && pending) {
-          // Save the intent before the first network write. A lost acknowledgement
-          // replays the same command, including material IDs from completed uploads.
-          if (previousPending) setPendingMessage(pending);
-          await session?.lastWrite;
-          assertOwner();
           if (pending.revisionConflict && !convId) {
             const { workspace } = await getSharedApiClient().workspaces.get(
               projectId,
@@ -550,8 +553,6 @@ export function useSourceThreadGeneration({
                 if_revision: workspace.revision,
               },
             };
-            setPendingMessage(pending);
-            await session?.lastWrite;
           }
           const uploads = [
             ...(images ?? []).map((image) => ({
@@ -561,6 +562,8 @@ export function useSourceThreadGeneration({
             ...(files ?? []).map((file) => ({ kind: 'file' as const, file })),
           ];
           for (const upload of uploads.slice(pending.uploaded.length)) {
+            setPendingMessage(pending);
+            await session?.lastWrite;
             assertOwner();
             const material = await uploadDocumentMaterial(projectId, upload.file);
             pending = {
@@ -575,32 +578,26 @@ export function useSourceThreadGeneration({
                 },
               ],
             };
-            setPendingMessage(pending);
-            await session?.lastWrite;
           }
+          const command = {
+            ...pending.request,
+            ...(pending.uploaded.length
+              ? {
+                  content_blocks: attachmentContentBlocks(projectId, userMessage, pending.uploaded),
+                }
+              : {}),
+          };
+          // Persist the exact replayable command before it can reach the server.
+          const sending = { ...pending, notSent: false, rejected: false };
+          setPendingMessage(sending);
+          await session?.lastWrite;
           assertOwner();
-          // A retry can be accepted even if its previous attempt was rejected.
-          // Only the current attempt's definitive response may enable discard.
-          if (pending.rejected) {
-            pending = { ...pending, rejected: false };
-            setPendingMessage(pending);
-            await session?.lastWrite;
-          }
+          pending = sending;
+          dispatched = true;
           const receipt = await saveWorkspaceChatMessage(
             projectId,
             workspaceAssistant.workspaceId,
-            {
-              ...pending.request,
-              ...(pending.uploaded.length
-                ? {
-                    content_blocks: attachmentContentBlocks(
-                      projectId,
-                      userMessage,
-                      pending.uploaded
-                    ),
-                  }
-                : {}),
-            }
+            command
           );
           assertOwner();
           if (
@@ -944,6 +941,7 @@ export function useSourceThreadGeneration({
       } catch (err) {
         if (workspaceAssistant)
           setWorkspaceActivity((current) => (current ? { ...current, phase: 'error' } : current));
+        if (pending && !dispatched && ownsSession()) setPendingMessage(pending);
         if (err instanceof DOMException && err.name === 'AbortError') {
           const partial = stream.tokenBufferRef.current;
           if (partial && !workspaceAssistant) {
@@ -976,6 +974,7 @@ export function useSourceThreadGeneration({
         }
         if (
           pending &&
+          dispatched &&
           !stableConversationId &&
           err instanceof ApiError &&
           ['CONFLICT', 'INVALID_REQUEST', 'VALIDATION_ERROR', 'FORBIDDEN', 'NOT_FOUND'].includes(
@@ -1078,7 +1077,7 @@ export function useSourceThreadGeneration({
     pendingMessage: pendingMessage
       ? {
           text: pendingMessage.text,
-          rejected: Boolean(pendingMessage.rejected),
+          canWithdraw: Boolean(pendingMessage.notSent || pendingMessage.rejected),
           attachments: [
             ...(pendingMessage.options?.files ?? []).map((file) => file.name),
             ...(pendingMessage.options?.images ?? []).map(() => 'Attached image'),
@@ -1088,15 +1087,21 @@ export function useSourceThreadGeneration({
     retryPendingMessage: () => {
       void sendMessage(undefined, undefined, true);
     },
-    discardRejectedMessage: () => {
+    withdrawPendingMessage: () => {
       const pending = sessionValue<PendingWorkspaceMessage>(session, 'generation.pending');
-      if (!pending?.rejected || sessionValue(session, 'stream.running')) return;
+      if (
+        !pending ||
+        !(pending.notSent || pending.rejected) ||
+        sessionValue(session, 'stream.running')
+      )
+        return;
       history.setMessages((messages) =>
         messages.filter((message) => message.id !== pending.localId)
       );
       setPendingMessage(null);
       setWorkspaceActivity(null);
       warnings.setError(null);
+      return { text: pending.originalInput ?? pending.text, options: pending.options };
     },
     regenerate,
     editAndResend,

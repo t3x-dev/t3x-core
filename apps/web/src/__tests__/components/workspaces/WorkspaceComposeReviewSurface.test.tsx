@@ -584,7 +584,10 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.queryByRole('region', { name: 'This reply’s changes' })).not.toBeInTheDocument();
   });
 
-  function renderCompose(candidate = getProjectWorkspaceStarterCandidate('proj_1')) {
+  function renderCompose(
+    candidate = getProjectWorkspaceStarterCandidate('proj_1'),
+    assistantPrefill?: string
+  ) {
     if (!activityMocks.value) enableComposeActivity();
     return render(
       <WorkspaceComposeReviewSurface
@@ -595,6 +598,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
             isBusy: false,
             materialSources: [],
             prefillAssistant: schemaDiscussion,
+            assistantPrefill,
           } as unknown as WorkspaceComposeReviewController
         }
         mode="compose"
@@ -1025,6 +1029,25 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     first.unmount();
     renderCompose(candidate);
     expect(sourceGenerationMocks.options?.conversationId).toBe('B');
+  });
+
+  it('keeps an Ask AI prefill in the initial draft when recent chats arrive in the same render', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    conversationMocks.value.data.conversations = [
+      {
+        conversation_id: 'existing',
+        project_id: candidate.projectId,
+        title: 'Existing chat',
+        created_at: '2026-10-26',
+        metadata: { workspace_id: candidate.id },
+      },
+    ];
+    renderCompose(candidate, 'Revise prd/summary/priority: ');
+    expect(screen.getByRole('button', { name: 'Existing chat', exact: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'New conversation', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
   });
 
   it('restores a saved chat beyond the first page and scopes selection to the current account', async () => {

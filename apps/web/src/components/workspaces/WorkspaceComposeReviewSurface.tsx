@@ -1360,8 +1360,9 @@ function ComposeSurface({
   );
   const activeConversationTitle = (listedChat ?? restoredChat)?.title ?? undefined;
   useEffect(() => {
-    if (conversationsQuery.data) navigation.initialize(recent[0]?.conversation_id);
-  }, [conversationsQuery.data, navigation.initialize, recent]);
+    if (controller.assistantPrefill) navigation.initialize();
+    else if (conversationsQuery.data) navigation.initialize(recent[0]?.conversation_id);
+  }, [controller.assistantPrefill, conversationsQuery.data, navigation.initialize, recent]);
   useEffect(() => {
     if (activeConversationId && archivedIds?.includes(activeConversationId)) {
       navigation.forget(
@@ -1657,12 +1658,7 @@ function ComposeSurface({
         )}
       </aside>
       <main className={composeStyles.composeMain}>
-        <section
-          className={composeStyles.chatPanel}
-          aria-label="Workspace AI chat"
-          onInputCapture={navigation.selected ? undefined : () => navigation.initialize()}
-          onPasteCapture={navigation.selected ? undefined : () => navigation.initialize()}
-        >
+        <section className={composeStyles.chatPanel} aria-label="Workspace AI chat">
           <header className={composeStyles.discussionHeader}>
             <button
               type="button"
@@ -1742,6 +1738,7 @@ function ComposeSurface({
             title={activeConversationTitle}
             draftKey={navigation.draftKey}
             folder={navigation.folder}
+            onDraftEdit={navigation.selected ? undefined : navigation.initialize}
             onConversationCreated={(id) => {
               if (navigation.draftKey) navigation.bindDraft(navigation.draftKey, id);
               void conversationsQuery.refetch();

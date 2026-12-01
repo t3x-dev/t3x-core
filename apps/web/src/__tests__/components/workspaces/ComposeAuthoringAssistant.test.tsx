@@ -14,12 +14,14 @@ const mocks = vi.hoisted(() => ({
   modelLoading: false,
   chatLoading: false,
   streaming: false,
+  result: {} as Record<string, unknown>,
 }));
 beforeEach(() => {
   mocks.ready = true;
   mocks.modelLoading = false;
   mocks.chatLoading = false;
   mocks.streaming = false;
+  mocks.result = {};
   mocks.send.mockClear();
   mocks.stop.mockClear();
   mocks.setInput.mockClear();
@@ -56,6 +58,7 @@ vi.mock('@/hooks/sourceThreads/useSourceThreadGeneration', () => ({
       stopGenerating: mocks.stop,
       isLoading: mocks.chatLoading,
       isStreaming: mocks.streaming,
+      ...mocks.result,
     };
   },
 }));
@@ -219,6 +222,39 @@ describe('ComposeAuthoringAssistant first message', () => {
 });
 
 describe('ComposeAuthoringAssistant attachments', () => {
+  it('edits a failed message with its original attachment without replacing newer input', () => {
+    const file = new File(['PDF'], 'too-large.pdf', { type: 'application/pdf' });
+    const withdraw = vi.fn(() => ({ text: 'Read my brief', options: { files: [file] } }));
+    mocks.result = {
+      input: 'A separate draft',
+      pendingMessage: { text: 'Read my brief', attachments: [file.name], canWithdraw: true },
+      withdrawPendingMessage: withdraw,
+    };
+    const assistant = () => (
+      <ComposeAuthoringAssistant
+        projectId="outbox-edit"
+        conversationId="existing"
+        context={{ workspaceId: 'ws', workspaceRevision: 1, sourceMaterialIds: [] }}
+        onPublishCandidate={vi.fn()}
+      />
+    );
+    const view = render(assistant());
+    expect(screen.getByRole('textbox')).toHaveValue('A separate draft');
+    expect(screen.queryByRole('button', { name: 'Edit message' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Discard failed message' })).toBeEnabled();
+    mocks.result.input = '';
+    view.rerender(assistant());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit message' }));
+    expect(withdraw).toHaveBeenCalledOnce();
+    expect(mocks.setInput).toHaveBeenCalledWith('Read my brief');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    mocks.result = { input: 'Read my brief' };
+    view.rerender(assistant());
+    fireEvent.click(screen.getByRole('button', { name: 'Remove too-large.pdf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith('Read my brief', undefined);
+  });
+
   it('restores pasted documents and images only in their original chat', async () => {
     const props = {
       projectId: 'attachments-project',

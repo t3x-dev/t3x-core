@@ -65,6 +65,7 @@ export function ComposeAuthoringAssistant({
   context,
   draftKey,
   folder,
+  onDraftEdit,
   onConversationCreated,
   onPublishCandidate,
   activityActions,
@@ -100,6 +101,7 @@ export function ComposeAuthoringAssistant({
   context: WorkspaceAssistantContext;
   draftKey?: string;
   folder?: { id: string; name: string };
+  onDraftEdit?: () => void;
   onConversationCreated?: (id: string) => void;
   onPublishCandidate: (
     transitionId: string,
@@ -249,6 +251,10 @@ export function ComposeAuthoringAssistant({
     onConversationMissing,
   });
   const { setInput } = chat;
+  const editInput = (value: string) => {
+    setInput(value);
+    onDraftEdit?.();
+  };
   const instruction = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const input = instruction.current;
@@ -302,7 +308,7 @@ export function ComposeAuthoringAssistant({
     messages,
     searchQuery: chat.searchQuery,
     send: () => chat.sendMessage(),
-    setInput: chat.setInput,
+    setInput: editInput,
     stop: chat.stopGenerating,
     thinkingContent: chat.thinkingContent,
     warning: chat.warning,
@@ -393,6 +399,7 @@ export function ComposeAuthoringAssistant({
       .find(Boolean);
     setLocalError(rejected ?? null);
     const accepted = documentFiles.filter((file) => !unsupportedChatMaterialSourceMessage(file));
+    if (accepted.length || imageFiles.length) onDraftEdit?.();
     if (accepted.length) setAttachedFiles((current) => [...current, ...accepted]);
     void Promise.all(imageFiles.map(fileToAttachedImage)).then((images) => {
       setAttachedImages((current) => [...current, ...images]);
@@ -402,7 +409,7 @@ export function ComposeAuthoringAssistant({
   const dispatchMessage = useCallback(
     (text: string, images: AttachedImage[], files: File[]) => {
       chat.sendMessage(
-        text || (images.length ? 'Attached image' : 'Attached file'),
+        text,
         images.length || files.length
           ? { ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) }
           : undefined
@@ -425,7 +432,7 @@ export function ComposeAuthoringAssistant({
 
   const sendComposer = () => {
     if (chat.isStreaming || sendDisabled) return;
-    const text = chat.input.trim();
+    const text = chat.input;
     if (draftPreparation) {
       setFirstMessage({ text, images: attachedImages, files: attachedFiles });
       draftPreparation.start();
@@ -503,7 +510,7 @@ export function ComposeAuthoringAssistant({
             <AlertTriangle aria-hidden="true" />
             <span>
               <strong>
-                {chat.pendingMessage.rejected
+                {chat.pendingMessage.canWithdraw
                   ? 'Message could not be sent'
                   : 'Message not confirmed'}
               </strong>
@@ -516,10 +523,28 @@ export function ComposeAuthoringAssistant({
           <button type="button" disabled={chat.isLoading} onClick={chat.retryPendingMessage}>
             Retry message
           </button>
-          {chat.pendingMessage.rejected ? (
-            <button type="button" disabled={chat.isLoading} onClick={chat.discardRejectedMessage}>
-              Discard failed message
-            </button>
+          {chat.pendingMessage.canWithdraw ? (
+            <>
+              {!chat.input && !attachedImages.length && !attachedFiles.length ? (
+                <button
+                  type="button"
+                  disabled={chat.isLoading}
+                  onClick={() => {
+                    const message = chat.withdrawPendingMessage();
+                    if (!message) return;
+                    setInput(message.text);
+                    setAttachedImages(message.options?.images ?? []);
+                    setAttachedFiles(message.options?.files ?? []);
+                    instruction.current?.focus();
+                  }}
+                >
+                  Edit message
+                </button>
+              ) : null}
+              <button type="button" disabled={chat.isLoading} onClick={chat.withdrawPendingMessage}>
+                Discard failed message
+              </button>
+            </>
           ) : null}
         </section>
       ) : null}
@@ -581,7 +606,7 @@ export function ComposeAuthoringAssistant({
           aria-label="Workspace instruction"
           ref={instruction}
           disabled={chat.isLoading}
-          onChange={(event) => chat.setInput(event.target.value)}
+          onChange={(event) => editInput(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();

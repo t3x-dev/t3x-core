@@ -109,6 +109,14 @@ test('keeps drafts and runs with their chat, restores archived history and repla
       };
     });
     await page.setViewportSize({ width: 1480, height: 960 });
+    let releaseHistory!: () => void;
+    const initialHistory = new Promise<void>((resolve) => {
+      releaseHistory = resolve;
+    });
+    await page.route('**/source-chat/archive', async (route) => {
+      await initialHistory;
+      await route.continue();
+    });
     await page.goto(
       `/project/${projectId}?tab=workspaces&workspace=${encodeURIComponent(workspaceId)}`
     );
@@ -120,6 +128,27 @@ test('keeps drafts and runs with their chat, restores archived history and repla
     const input = page.getByRole('textbox', { name: 'Workspace instruction' });
     const stop = page.getByRole('button', { name: 'Stop generating' });
     const send = page.getByRole('button', { name: 'Send message' });
+    const earlyInput = 'Typed before the chat list loaded';
+    try {
+      await expect(sidebar.getByRole('button', { name: 'Conversation A', exact: true })).toHaveCount(
+        0
+      );
+      await input.fill(earlyInput);
+    } finally {
+      releaseHistory();
+    }
+    await expect(
+      sidebar.getByRole('button', { name: 'Conversation A', exact: true })
+    ).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: earlyInput, exact: true })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    await expect(input).toHaveValue(earlyInput);
+    await page.reload();
+    await expect(input).toHaveValue(earlyInput);
+    page.once('dialog', (dialog) => dialog.accept());
+    await sidebar.getByRole('button', { name: `Discard draft ${earlyInput}` }).click();
     await select('Conversation A');
     await expect(page.getByText('History for A', { exact: true })).toBeVisible();
     await input.fill('Unsent A');

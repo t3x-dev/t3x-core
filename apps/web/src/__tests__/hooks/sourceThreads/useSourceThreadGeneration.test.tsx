@@ -683,7 +683,7 @@ it('retries a lost first-message receipt with the original id and uploaded mater
   expect(first.result.current.pendingMessage).toEqual({
     text: 'Read the plan',
     attachments: ['plan.pdf'],
-    rejected: false,
+    canWithdraw: false,
   });
   expect(mocks.stream).not.toHaveBeenCalled();
   const firstCommand = mocks.saveMessage.mock.calls[0]?.[2];
@@ -761,19 +761,119 @@ it('hydrates the outbox after reload and reconciles a turn already returned by h
   await waitFor(() => expect(view.result.current.isStreaming).toBe(false));
 });
 
+it('returns an unsent message and its file for editing when the local outbox is full', async () => {
+  vi.stubGlobal('indexedDB', {});
+  mocks.readDraft.mockResolvedValue({});
+  mocks.writeDraft.mockRejectedValue(new DOMException('Quota exceeded', 'QuotaExceededError'));
+  const initial = options();
+  const file = new File(['PDF'], 'brief.pdf', { type: 'application/pdf' });
+  const open = () => renderHook(() => useSourceThreadGeneration(initial));
+  const view = open();
+  await waitFor(() => expect(view.result.current.isLoading).toBe(false));
+  await act(async () => view.result.current.sendMessage('  Read this brief', { files: [file] }));
+  expect(mocks.upload).not.toHaveBeenCalled();
+  expect(mocks.saveMessage).not.toHaveBeenCalled();
+  expect(view.result.current.pendingMessage?.canWithdraw).toBe(true);
+  view.unmount();
+  const restored = open();
+  await waitFor(() => expect(restored.result.current.isLoading).toBe(false));
+  act(() => {
+    expect(restored.result.current.withdrawPendingMessage()).toEqual({
+      text: '  Read this brief',
+      options: { files: [file] },
+    });
+  });
+  expect(restored.result.current.pendingMessage).toBeNull();
+  expect(restored.result.current.messages).toHaveLength(0);
+  mocks.writeDraft.mockResolvedValue(undefined);
+  const run = streamRun();
+  act(() => {
+    run.text.resolve();
+    run.finish.resolve();
+  });
+  await act(async () => restored.result.current.sendMessage('Read this brief'));
+  expect(mocks.saveMessage).toHaveBeenCalledExactlyOnceWith(
+    initial.projectId,
+    initial.workspaceAssistant.workspaceId,
+    expect.objectContaining({ content: 'Read this brief' })
+  );
+  expect(mocks.saveMessage.mock.lastCall![2]).not.toHaveProperty('content_blocks');
+});
+
+it('retains uploaded materials when the final local write fails before sending', async () => {
+  vi.stubGlobal('indexedDB', {});
+  mocks.readDraft.mockResolvedValue({});
+  mocks.writeDraft.mockResolvedValue(undefined);
+  mocks.upload.mockImplementationOnce(async () => {
+    mocks.writeDraft.mockRejectedValueOnce(
+      new DOMException('Quota exceeded', 'QuotaExceededError')
+    );
+    return { id: 'saved-material', mime_type: 'application/pdf' };
+  });
+  const initial = options();
+  const view = renderHook(() => useSourceThreadGeneration(initial));
+  await waitFor(() => expect(view.result.current.isLoading).toBe(false));
+  const file = new File(['PDF'], 'brief.pdf', { type: 'application/pdf' });
+  await act(async () => view.result.current.sendMessage('', { files: [file] }));
+  expect(mocks.saveMessage).not.toHaveBeenCalled();
+  expect(view.result.current.pendingMessage).toMatchObject({
+    canWithdraw: true,
+    text: 'Attached file',
+  });
+  const run = streamRun();
+  act(() => {
+    run.text.resolve();
+    run.finish.resolve();
+    view.result.current.retryPendingMessage();
+  });
+  await waitFor(() => expect(view.result.current.pendingMessage).toBeNull());
+  expect(mocks.upload).toHaveBeenCalledOnce();
+  expect(mocks.saveMessage.mock.lastCall![2]).toMatchObject({
+    content: 'Attached file',
+    content_blocks: expect.arrayContaining([expect.objectContaining({ filename: 'brief.pdf' })]),
+  });
+});
+
+it('keeps a lost receipt non-editable when retry fails before dispatch', async () => {
+  vi.stubGlobal('indexedDB', {});
+  mocks.readDraft.mockResolvedValue({});
+  mocks.writeDraft.mockResolvedValue(undefined);
+  const initial = options();
+  const view = renderHook(() => useSourceThreadGeneration(initial));
+  await waitFor(() => expect(view.result.current.isLoading).toBe(false));
+  mocks.saveMessage.mockRejectedValueOnce(new Error('Connection lost'));
+  await act(async () => view.result.current.sendMessage('Keep this command'));
+  const original = mocks.saveMessage.mock.lastCall![2];
+  mocks.writeDraft.mockRejectedValue(new DOMException('Quota exceeded', 'QuotaExceededError'));
+  act(() => view.result.current.retryPendingMessage());
+  await waitFor(() => expect(view.result.current.isStreaming).toBe(false));
+  expect(mocks.saveMessage).toHaveBeenCalledOnce();
+  expect(view.result.current.pendingMessage?.canWithdraw).toBe(false);
+  expect(view.result.current.withdrawPendingMessage()).toBeUndefined();
+  mocks.writeDraft.mockResolvedValue(undefined);
+  const run = streamRun();
+  act(() => {
+    run.text.resolve();
+    run.finish.resolve();
+    view.result.current.retryPendingMessage();
+  });
+  await waitFor(() => expect(view.result.current.pendingMessage).toBeNull());
+  expect(mocks.saveMessage.mock.lastCall![2]).toEqual(original);
+});
+
 it('lets the user discard a rejected message but preserves retries with unknown outcomes', async () => {
   const initial = options();
   const view = renderHook(() => useSourceThreadGeneration(initial));
   await waitFor(() => expect(view.result.current.isLoading).toBe(false));
   mocks.saveMessage.mockRejectedValueOnce(new ApiError('INVALID_REQUEST', 'Message is too long.'));
   await act(async () => view.result.current.sendMessage('Rejected'));
-  expect(view.result.current.pendingMessage?.rejected).toBe(true);
-  act(() => view.result.current.discardRejectedMessage());
+  expect(view.result.current.pendingMessage?.canWithdraw).toBe(true);
+  act(() => view.result.current.withdrawPendingMessage());
   expect(view.result.current.pendingMessage).toBeNull();
   expect(view.result.current.messages).toHaveLength(0);
   mocks.saveMessage.mockRejectedValueOnce(new ApiError('TIMEOUT', 'Timed out'));
   await act(async () => view.result.current.sendMessage('Unconfirmed'));
-  act(() => view.result.current.discardRejectedMessage());
+  act(() => view.result.current.withdrawPendingMessage());
   expect(view.result.current.pendingMessage?.text).toBe('Unconfirmed');
   expect(mocks.stream).not.toHaveBeenCalled();
 });
