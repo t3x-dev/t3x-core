@@ -35,6 +35,35 @@ afterEach(async () => {
 });
 
 describe('PostgreSQL schema migrations', () => {
+  it('migrates legacy Workspace chats from both source links and prior iterations, once', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      DROP TABLE workspace_chat_threads;
+      UPDATE _schema_version SET version = 91;
+      INSERT INTO projects(project_id, name, namespace_id, created_at) VALUES
+        ('p-chat', 'Chat', 'ns_t3x_dev', NOW()), ('p-other', 'Other', 'ns_t3x_dev', NOW());
+      INSERT INTO conversations(conversation_id, project_id, metadata_json, created_at) VALUES
+        ('attached', 'p-chat', NULL, NOW()), ('old', 'p-chat', '{"workspace_id":"w"}', NOW()),
+        ('invalid', 'p-chat', 'broken JSON', NOW()), ('foreign', 'p-other', '{"workspace_id":"w"}', NOW());
+      INSERT INTO drafts(id, project_id, title, workspace_id, workspace_state_json, created_at, updated_at)
+        VALUES ('d-chat','p-chat','Chat','w','{"sourceBundle":[{"type":"chat","conversationId":"attached"},{"type":"chat","conversationId":"foreign"}]}',NOW(),NOW());
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await setup.sql`UPDATE workspace_chat_threads SET archived = TRUE WHERE conversation_id = 'old'`;
+    await migratePostgresStorage(config);
+    expect(
+      await setup.sql`SELECT conversation_id, archived FROM workspace_chat_threads ORDER BY conversation_id`
+    ).toEqual([
+      { conversation_id: 'attached', archived: false },
+      { conversation_id: 'old', archived: true },
+    ]);
+    await setup.sql`DELETE FROM conversations WHERE conversation_id = 'attached'`;
+    await setup.sql`DELETE FROM drafts WHERE id = 'd-chat'`;
+    expect(await setup.sql`SELECT * FROM workspace_chat_threads`).toHaveLength(0);
+  });
+
   it('upgrades v88 without inferring a revision parent for historical presentations', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

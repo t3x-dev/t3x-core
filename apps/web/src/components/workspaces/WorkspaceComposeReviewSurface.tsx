@@ -8,6 +8,7 @@ import {
 import type { SemanticContent } from '@t3x-dev/core';
 import type { LucideIcon } from 'lucide-react';
 import {
+  Archive,
   ArrowLeft,
   Box as BoxIcon,
   ChevronDown,
@@ -143,8 +144,17 @@ import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSe
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import {
+  forgetWorkspaceChatDraft,
+  forgetWorkspaceConversation,
+  useWorkspaceChatDraftSummary,
+} from '@/hooks/sourceThreads/sourceThreadSession';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
+import {
+  useWorkspaceChatNavigation,
+  type WorkspaceChatDraft,
+} from '@/hooks/workspaces/useWorkspaceChatNavigation';
 import {
   REVIEW_DRAFT_CHANGED,
   type WorkspaceComposeReviewController,
@@ -1239,21 +1249,122 @@ function ComposeSurface({
     },
     [activity.selectActionNode, selectActivity, setChangeScope]
   );
-  const sourceConversation = candidate.sourceBundle.find(
-    (source) =>
-      source.type === 'chat' && source.title === 'Compose assistant' && source.conversationId
+  const navigation = useWorkspaceChatNavigation(candidate.projectId, candidate.id);
+  const activeConversationId =
+    navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
+  const conversationsQuery = useWorkspaceConversations(candidate.projectId, !hidden, candidate.id);
+  const linkedConversationIds = useMemo(
+    () =>
+      new Set([
+        ...(conversationsQuery.workspaceChatIds ?? []),
+        ...candidate.sourceBundle.flatMap((source) =>
+          source.type === 'chat' && source.conversationId ? [source.conversationId] : []
+        ),
+      ]),
+    [candidate.sourceBundle, conversationsQuery.workspaceChatIds]
   );
-  const sourceConversationId = sourceConversation?.conversationId;
-  const [activeConversationId, setActiveConversationId] = useState<string | undefined>(
-    sourceConversationId
+  const isWorkspaceConversation = useCallback(
+    (item: Conversation) =>
+      item.project_id === candidate.projectId &&
+      (linkedConversationIds.has(item.conversation_id) ||
+        (!conversationsQuery.workspaceChatIds &&
+          conversationMetadataValue(item, 'workspace_id') === candidate.id)),
+    [candidate.id, candidate.projectId, conversationsQuery.workspaceChatIds, linkedConversationIds]
   );
-  const [activeConversationTitle, setActiveConversationTitle] = useState<string | undefined>(
-    sourceConversation?.title
+  const conversations = useMemo(
+    () =>
+      (conversationsQuery.data?.conversations ?? [])
+        .filter(isWorkspaceConversation)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    [conversationsQuery.data?.conversations, isWorkspaceConversation]
   );
+  const archivedIds = conversationsQuery.archivedIds;
+  const recent = useMemo(
+    () => conversations.filter((item) => !archivedIds?.includes(item.conversation_id)),
+    [conversations, archivedIds]
+  );
+  const listedChat = recent.find((item) => item.conversation_id === activeConversationId);
+  const [restored, setRestored] = useState<{ scope: string; chat: Conversation }>();
+  const [chatLookupError, setChatLookupError] = useState<{
+    scope: string;
+    id: string;
+    message: string;
+  }>();
+  const [chatLookupAttempt, setChatLookupAttempt] = useState(0);
+  const restoredChat =
+    restored?.scope === navigation.scope &&
+    restored.chat.conversation_id === activeConversationId &&
+    !archivedIds?.includes(restored.chat.conversation_id)
+      ? restored.chat
+      : undefined;
   useEffect(() => {
-    setActiveConversationId(sourceConversationId);
-    setActiveConversationTitle(sourceConversation?.title);
-  }, [candidate.id, sourceConversation?.title, sourceConversationId]);
+    if (
+      !activeConversationId ||
+      listedChat ||
+      !conversationsQuery.data ||
+      conversationsQuery.loading
+    )
+      return;
+    let current = true;
+    void Promise.resolve(conversationsQuery.get(activeConversationId))
+      .then((item) => {
+        if (!current || !item) return;
+        setChatLookupError(undefined);
+        if (isWorkspaceConversation(item)) {
+          setRestored({ scope: navigation.scope, chat: item });
+        } else {
+          navigation.forget(
+            { kind: 'conversation', id: activeConversationId },
+            recent[0]?.conversation_id
+          );
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!current) return;
+        if (cause instanceof Error && 'code' in cause && cause.code === 'NOT_FOUND') {
+          navigation.forget(
+            { kind: 'conversation', id: activeConversationId },
+            recent[0]?.conversation_id
+          );
+        } else {
+          setChatLookupError({
+            scope: navigation.scope,
+            id: activeConversationId,
+            message: cause instanceof Error ? cause.message : 'Could not load chat details.',
+          });
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [
+    activeConversationId,
+    chatLookupAttempt,
+    listedChat,
+    conversationsQuery.data,
+    conversationsQuery.get,
+    conversationsQuery.loading,
+    isWorkspaceConversation,
+    navigation.forget,
+    navigation.scope,
+    recent,
+  ]);
+  const visibleConversations = useMemo(
+    () => (restoredChat && !listedChat ? [...conversations, restoredChat] : conversations),
+    [conversations, listedChat, restoredChat]
+  );
+  const activeConversationTitle = (listedChat ?? restoredChat)?.title ?? undefined;
+  useEffect(() => {
+    if (conversationsQuery.data) navigation.initialize(recent[0]?.conversation_id);
+  }, [conversationsQuery.data, navigation.initialize, recent]);
+  useEffect(() => {
+    if (activeConversationId && archivedIds?.includes(activeConversationId)) {
+      navigation.forget(
+        { kind: 'conversation', id: activeConversationId },
+        recent[0]?.conversation_id
+      );
+    }
+  }, [activeConversationId, archivedIds, navigation.forget, recent]);
   const schemaSettings = useAssistantSchemaSettings(
     candidate.projectId,
     candidate.id,
@@ -1309,16 +1420,14 @@ function ComposeSurface({
   const sourceMaterialIds = controller.materialSources
     .filter((source) => source.included)
     .map((source) => source.materialId);
-  const conversationsQuery = useWorkspaceConversations(
-    candidate.projectId,
-    !hidden && (!draftCollapsed || mobileChats || Boolean(activeConversationId))
-  );
-  const currentChatTitle =
-    conversationsQuery.data?.conversations.find(
-      (item) => item.conversation_id === activeConversationId
-    )?.title ||
-    activeConversationTitle ||
-    'Chat';
+  const conversationRefreshKey = useChatStore((state) => state.refreshKey);
+  const previousRefreshKeyRef = useRef(conversationRefreshKey);
+  useEffect(() => {
+    if (previousRefreshKeyRef.current === conversationRefreshKey) return;
+    previousRefreshKeyRef.current = conversationRefreshKey;
+    void conversationsQuery.refetch();
+  }, [conversationRefreshKey, conversationsQuery.refetch]);
+  const currentChatTitle = activeConversationTitle || 'Chat';
   const contentChangeCount = activity.view
     ? composeDraftChangeCards(activity.view.netDiff, activity.view.base, activity.view.current)
         .length
@@ -1366,16 +1475,11 @@ function ComposeSurface({
     );
   };
   const showingDetails = (activity.enabled || Boolean(selectedSchema)) && sidePanel === 'history';
-  const createConversation = useCallback(async () => {
-    const conversationId = await activity.createAssistantConversation();
-    setActiveConversationId(conversationId);
-    setActiveConversationTitle('Compose assistant');
-    setSchemaConversationId(undefined);
-    setSidePanel('chat');
+  const showSelectedChat = () => {
     setMobileChats(false);
-    return conversationId;
-  }, [activity.createAssistantConversation]);
-
+    setSidePanel('chat');
+    setSchemaConversationId(undefined);
+  };
   const refreshSchema = async () => {
     await controller.refreshFromServer();
     await activity.loadLatest();
@@ -1533,28 +1637,26 @@ function ComposeSurface({
           </button>
         ) : (
           <WorkspaceConversationSidebar
-            key={candidate.id}
+            key={navigation.scope}
             candidate={candidate}
             conversationsQuery={conversationsQuery}
-            activeConversationId={activeConversationId}
-            canCreate={Boolean(activity.enabled && activity.view)}
+            conversations={visibleConversations}
+            navigation={navigation}
             onCollapse={() => {
               if (mobileChats) setMobileChats(false);
               else toggleDraft(true);
             }}
-            onCreate={createConversation}
-            onSelect={(conversationId, conversationTitle) => {
-              setMobileChats(false);
-              setActiveConversationId(conversationId);
-              setActiveConversationTitle(conversationTitle);
-              setSchemaConversationId(undefined);
-              setSidePanel('chat');
-            }}
+            onSelect={showSelectedChat}
           />
         )}
       </aside>
       <main className={composeStyles.composeMain}>
-        <section className={composeStyles.chatPanel} aria-label="Workspace AI chat">
+        <section
+          className={composeStyles.chatPanel}
+          aria-label="Workspace AI chat"
+          onInputCapture={navigation.selected ? undefined : () => navigation.initialize()}
+          onPasteCapture={navigation.selected ? undefined : () => navigation.initialize()}
+        >
           <header className={composeStyles.discussionHeader}>
             <button
               type="button"
@@ -1586,8 +1688,24 @@ function ComposeSurface({
               {unsavedLabel ? <small>{unsavedLabel}</small> : null}
             </button>
           </header>
+          {!listedChat &&
+          chatLookupError?.scope === navigation.scope &&
+          chatLookupError.id === activeConversationId ? (
+            <div role="alert" className={composeStyles.savedSchemaNotice}>
+              <span>{chatLookupError.message}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setChatLookupError(undefined);
+                  setChatLookupAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Retry chat details
+              </button>
+            </div>
+          ) : null}
           <ComposeAuthoringAssistant
-            key={JSON.stringify([candidate.projectId, candidate.id, activeConversationId])}
+            key={JSON.stringify([navigation.scope, activeConversationId, navigation.draftKey])}
             draftPreparation={
               !activity.view
                 ? {
@@ -1615,14 +1733,20 @@ function ComposeSurface({
             }}
             conversationId={activeConversationId}
             title={activeConversationTitle}
-            initialPendingCandidate={
-              activity.view?.pendingCandidates?.find((item) => item.status === 'candidate')
-                ?.transitionId
-            }
-            onCreateConversation={activity.createAssistantConversation}
-            onConversationChange={(conversationId) => {
-              setActiveConversationId(conversationId);
-              setActiveConversationTitle(undefined);
+            draftKey={navigation.draftKey}
+            folder={navigation.folder}
+            onConversationCreated={(id) => {
+              if (navigation.draftKey) navigation.bindDraft(navigation.draftKey, id);
+              void conversationsQuery.refetch();
+              activity.refresh();
+            }}
+            onConversationChange={() => {
+              if (activeConversationId)
+                navigation.forget(
+                  { kind: 'conversation', id: activeConversationId },
+                  recent.find((item) => item.conversation_id !== activeConversationId)
+                    ?.conversation_id
+                );
               setSchemaConversationId(undefined);
             }}
             onPublishCandidate={activity.publishCandidate}
@@ -1998,25 +2122,65 @@ function conversationMetadataValue(conversation: Conversation, key: string): str
   return typeof value === 'string' && value.trim() ? value : undefined;
 }
 
+function WorkspaceChatDraftRow({
+  projectId,
+  workspaceId,
+  draftKey,
+  selected,
+  onSelect,
+  onDiscard,
+}: {
+  projectId: string;
+  workspaceId: string;
+  draftKey: string;
+  selected: boolean;
+  onSelect: () => void;
+  onDiscard: () => void;
+}) {
+  const summary = useWorkspaceChatDraftSummary(projectId, workspaceId, draftKey);
+  const title = summary.title || NEW_WORKSPACE_CONVERSATION_TITLE;
+  return (
+    <div className={composeStyles.conversationRow}>
+      <button
+        type="button"
+        title={title}
+        aria-current={selected ? 'page' : undefined}
+        onClick={onSelect}
+      >
+        <SquarePen aria-hidden="true" />
+        <span>{title}</span>
+      </button>
+      <button
+        type="button"
+        aria-label={`Discard draft ${title}`}
+        disabled={summary.sending}
+        onClick={() => {
+          if (window.confirm('Discard this unsent chat draft?')) onDiscard();
+        }}
+      >
+        <Trash2 aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 function WorkspaceConversationSidebar({
   conversationsQuery,
-  activeConversationId,
+  conversations: pageConversations,
+  navigation,
   candidate,
-  canCreate,
   onCollapse,
-  onCreate,
   onSelect,
 }: {
   conversationsQuery: ReturnType<typeof useWorkspaceConversations>;
-  activeConversationId?: string;
+  conversations: Conversation[];
+  navigation: ReturnType<typeof useWorkspaceChatNavigation>;
   candidate: WorkspaceCandidate;
-  canCreate: boolean;
   onCollapse: () => void;
-  onCreate: () => Promise<string>;
-  onSelect: (conversationId?: string, title?: string) => void;
+  onSelect: () => void;
 }) {
-  const conversationRefreshKey = useChatStore((state) => state.refreshKey);
-  const previousRefreshKeyRef = useRef(conversationRefreshKey);
+  const activeConversationId =
+    navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
   const storageKey = `t3x-workspace-chat-folders:${candidate.projectId}:${candidate.id}`;
   const [folders, setFolders] = useState<WorkspaceConversationFolder[]>(() => {
     try {
@@ -2039,31 +2203,51 @@ function WorkspaceConversationSidebar({
   const [folderBusy, setFolderBusy] = useState(false);
   const [folderDialogError, setFolderDialogError] = useState<string | null>(null);
   const [folderToRemove, setFolderToRemove] = useState<WorkspaceConversationFolder | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const createBusyRef = useRef(false);
-  const lastCreatedConversationRef = useRef<{ id: string; folderId?: string } | null>(null);
-  const removedFolderIdsRef = useRef(new Set<string>());
-  const linkedConversationIds = useMemo(
-    () =>
-      new Set(
-        candidate.sourceBundle.flatMap((source) =>
-          source.type === 'chat' && source.conversationId ? [source.conversationId] : []
-        )
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [olderChats, setOlderChats] = useState<Conversation[]>([]);
+  const conversations = useMemo(() => {
+    const ids = new Set(pageConversations.map((chat) => chat.conversation_id));
+    return [
+      ...pageConversations,
+      ...olderChats.filter(
+        (item) =>
+          !ids.has(item.conversation_id) &&
+          conversationsQuery.workspaceChatIds?.includes(item.conversation_id) !== false
       ),
-    [candidate.sourceBundle]
+    ].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }, [pageConversations, olderChats, conversationsQuery.workspaceChatIds]);
+  const archived = conversations.filter((item) =>
+    conversationsQuery.archivedIds?.includes(item.conversation_id)
   );
-  const conversations = useMemo(
-    () =>
-      (conversationsQuery.data?.conversations ?? [])
-        .filter(
-          (conversation) =>
-            linkedConversationIds.has(conversation.conversation_id) ||
-            conversationMetadataValue(conversation, 'workspace_id') === candidate.id
-        )
-        .sort((left, right) => right.created_at.localeCompare(left.created_at)),
-    [candidate.id, conversationsQuery.data?.conversations, linkedConversationIds]
+  const recent = conversations.filter(
+    (item) => !conversationsQuery.archivedIds?.includes(item.conversation_id)
   );
+  useEffect(() => {
+    if (!archivedOpen || !conversationsQuery.archivedIds?.length) return;
+    const listed = new Set(conversations.map((chat) => chat.conversation_id));
+    const missing = conversationsQuery.archivedIds.filter((id) => !listed.has(id));
+    if (!missing.length) return;
+    let current = true;
+    void Promise.allSettled(missing.map((id) => conversationsQuery.get(id))).then((results) => {
+      if (!current) return;
+      const found = results.flatMap((entry) => (entry.status === 'fulfilled' ? [entry.value] : []));
+      if (found.length) setOlderChats((previous) => [...previous, ...found]);
+      const failure = results.find((item) => item.status === 'rejected');
+      if (failure)
+        setError(
+          failure.reason instanceof Error
+            ? failure.reason.message
+            : 'Could not load archived chats.'
+        );
+    });
+    return () => {
+      current = false;
+    };
+  }, [archivedOpen, conversations, conversationsQuery.archivedIds, conversationsQuery.get]);
+  const [error, setError] = useState<string | null>(null);
+  const removedFolderIdsRef = useRef(new Set<string>());
+  const latestRecent = useRef(recent);
+  latestRecent.current = recent;
   const orderedFolders = useMemo(
     () =>
       [...folders].sort(
@@ -2079,11 +2263,6 @@ function WorkspaceConversationSidebar({
       /* Folder organization remains available for the current session. */
     }
   }, [folders, storageKey]);
-  useEffect(() => {
-    if (previousRefreshKeyRef.current === conversationRefreshKey) return;
-    previousRefreshKeyRef.current = conversationRefreshKey;
-    void conversationsQuery.refetch();
-  }, [conversationRefreshKey, conversationsQuery.refetch]);
   useEffect(() => {
     const known = new Set(folders.map((folder) => folder.id));
     const inferred = conversations.flatMap((conversation) => {
@@ -2146,6 +2325,7 @@ function WorkspaceConversationSidebar({
             })
           )
       );
+      navigation.changeFolder(folder.id, { id: folder.id, name });
       setFolders((current) =>
         current.map((item) => (item.id === folder.id ? { ...item, name } : item))
       );
@@ -2185,6 +2365,7 @@ function WorkspaceConversationSidebar({
             return conversationsQuery.update(conversation.conversation_id, { metadata });
           })
       );
+      navigation.changeFolder(folder.id);
       setFolders((current) => current.filter((item) => item.id !== folder.id));
       setCollapsedFolders((current) => {
         const next = new Set(current);
@@ -2199,48 +2380,26 @@ function WorkspaceConversationSidebar({
       setFolderBusy(false);
     }
   };
-  const createChat = async (folder?: WorkspaceConversationFolder) => {
-    if (!canCreate || createBusyRef.current) return;
-    createBusyRef.current = true;
-    setBusy(true);
+  const createChat = (folder?: WorkspaceConversationFolder) => {
+    navigation.openDraft(folder);
+    onSelect();
+  };
+  const selectConversation = (id: string) => {
+    navigation.select({ kind: 'conversation', id });
+    onSelect();
+  };
+  const leaveConversation = (id: string) =>
+    navigation.forget(
+      { kind: 'conversation', id },
+      latestRecent.current.find((item) => item.conversation_id !== id)?.conversation_id
+    );
+  const archiveConversation = async (conversation: Conversation, archived: boolean) => {
     setError(null);
     try {
-      const folderId = folder?.id;
-      const reusableIds = new Set<string>();
-      const lastCreated = lastCreatedConversationRef.current;
-      if (lastCreated && lastCreated.folderId === folderId) reusableIds.add(lastCreated.id);
-      for (const conversation of conversations) {
-        if (
-          (conversation.title?.trim() || NEW_WORKSPACE_CONVERSATION_TITLE) !==
-          NEW_WORKSPACE_CONVERSATION_TITLE
-        )
-          continue;
-        if (conversationMetadataValue(conversation, 'workspace_folder_id') !== folderId) continue;
-        reusableIds.add(conversation.conversation_id);
-      }
-      for (const conversationId of reusableIds) {
-        const conversation = await conversationsQuery.get(conversationId);
-        if (conversation.turns_count !== 0) continue;
-        lastCreatedConversationRef.current = { id: conversationId, folderId };
-        onSelect(conversationId, conversation.title ?? NEW_WORKSPACE_CONVERSATION_TITLE);
-        return;
-      }
-
-      const conversationId = await onCreate();
-      lastCreatedConversationRef.current = { id: conversationId, folderId };
-      await conversationsQuery.update(conversationId, {
-        title: NEW_WORKSPACE_CONVERSATION_TITLE,
-        metadata: {
-          workspace_id: candidate.id,
-          ...(folder ? { workspace_folder_id: folder.id, workspace_folder_name: folder.name } : {}),
-        },
-      });
-      onSelect(conversationId, NEW_WORKSPACE_CONVERSATION_TITLE);
+      await conversationsQuery.setArchived(conversation.conversation_id, archived);
+      if (archived) leaveConversation(conversation.conversation_id);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not create the conversation.');
-    } finally {
-      createBusyRef.current = false;
-      setBusy(false);
+      setError(cause instanceof Error ? cause.message : 'Could not update archived chats.');
     }
   };
   const renameConversation = async (conversation: Conversation) => {
@@ -2283,15 +2442,11 @@ function WorkspaceConversationSidebar({
     setError(null);
     try {
       await conversationsQuery.remove(conversation.conversation_id);
-      if (lastCreatedConversationRef.current?.id === conversation.conversation_id) {
-        lastCreatedConversationRef.current = null;
-      }
-      if (conversation.conversation_id === activeConversationId) {
-        const nextConversation = conversations.find(
-          (item) => item.conversation_id !== conversation.conversation_id
-        );
-        onSelect(nextConversation?.conversation_id, nextConversation?.title ?? undefined);
-      }
+      setOlderChats((current) =>
+        current.filter((chat) => chat.conversation_id !== conversation.conversation_id)
+      );
+      forgetWorkspaceConversation(candidate.projectId, candidate.id, conversation.conversation_id);
+      leaveConversation(conversation.conversation_id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not delete the conversation.');
     }
@@ -2305,7 +2460,7 @@ function WorkspaceConversationSidebar({
           type="button"
           aria-current={selected ? 'page' : undefined}
           title={title}
-          onClick={() => onSelect(conversation.conversation_id, title)}
+          onClick={() => selectConversation(conversation.conversation_id)}
         >
           <MessageSquare aria-hidden="true" />
           <span>{title}</span>
@@ -2317,6 +2472,9 @@ function WorkspaceConversationSidebar({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={() => void archiveConversation(conversation, true)}>
+              Archive
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void renameConversation(conversation)}>
               Rename
             </DropdownMenuItem>
@@ -2346,11 +2504,35 @@ function WorkspaceConversationSidebar({
       </div>
     );
   };
-  const unfiled = conversations.filter(
+  const renderDraft = (draft: WorkspaceChatDraft) => (
+    <WorkspaceChatDraftRow
+      key={draft.key}
+      projectId={candidate.projectId}
+      workspaceId={candidate.id}
+      draftKey={draft.key}
+      selected={navigation.draftKey === draft.key}
+      onSelect={() => {
+        navigation.select({ kind: 'draft', id: draft.key });
+        onSelect();
+      }}
+      onDiscard={() => {
+        forgetWorkspaceChatDraft(candidate.projectId, candidate.id, draft.key);
+        navigation.forget(
+          { kind: 'draft', id: draft.key },
+          latestRecent.current[0]?.conversation_id
+        );
+      }}
+    />
+  );
+  const unfiled = recent.filter(
     (conversation) => !conversationMetadataValue(conversation, 'workspace_folder_id')
   );
+  const unfiledDrafts = navigation.drafts.filter((draft) => !draft.folder);
   const noConversations =
-    !conversationsQuery.loading && !conversationsQuery.hasMore && conversations.length === 0;
+    !conversationsQuery.loading &&
+    !conversationsQuery.hasMore &&
+    !recent.length &&
+    !navigation.drafts.length;
 
   return (
     <section className={composeStyles.conversationSidebar} aria-label="Workspace chat list">
@@ -2359,7 +2541,6 @@ function WorkspaceConversationSidebar({
           type="button"
           aria-label="New chat"
           className={composeStyles.newChatButton}
-          disabled={!canCreate || busy}
           onClick={() => void createChat()}
         >
           <SquarePen aria-hidden="true" />
@@ -2384,7 +2565,7 @@ function WorkspaceConversationSidebar({
         {folders.length === 0 ? <p>No folders yet.</p> : null}
         {orderedFolders.map((folder) => {
           const collapsed = collapsedFolders.has(folder.id);
-          const folderConversations = conversations.filter(
+          const folderConversations = recent.filter(
             (conversation) =>
               conversationMetadataValue(conversation, 'workspace_folder_id') === folder.id
           );
@@ -2415,7 +2596,6 @@ function WorkspaceConversationSidebar({
                   type="button"
                   aria-label={`New conversation in ${folder.name}`}
                   title={`New conversation in ${folder.name}`}
-                  disabled={!canCreate || busy}
                   onClick={() => void createChat(folder)}
                 >
                   <Plus aria-hidden="true" />
@@ -2449,16 +2629,71 @@ function WorkspaceConversationSidebar({
                   </DropdownMenuContent>
                 </DropdownMenu>
               </header>
+              {!collapsed
+                ? navigation.drafts
+                    .filter((draft) => draft.folder?.id === folder.id)
+                    .map(renderDraft)
+                : null}
               {!collapsed ? folderConversations.map(renderConversation) : null}
             </section>
           );
         })}
-        {unfiled.length > 0 || noConversations ? (
+        {unfiledDrafts.length > 0 || unfiled.length > 0 || noConversations ? (
           <div className={composeStyles.conversationSectionLabel}>
             <h2>Recent</h2>
           </div>
         ) : null}
+        {unfiledDrafts.map(renderDraft)}
         {unfiled.map(renderConversation)}
+        {conversationsQuery.archivedIds?.length ? (
+          <section className={composeStyles.conversationFolder} aria-label="Archived conversations">
+            <header>
+              <button
+                type="button"
+                aria-expanded={archivedOpen}
+                onClick={() => {
+                  setError(null);
+                  setArchivedOpen(!archivedOpen);
+                }}
+              >
+                {archivedOpen ? (
+                  <ChevronDown aria-hidden="true" />
+                ) : (
+                  <ChevronRight aria-hidden="true" />
+                )}
+                <Archive aria-hidden="true" />
+                <span>Archived chats</span>
+              </button>
+            </header>
+            {archivedOpen
+              ? archived.map((item) => {
+                  const title = item.title?.trim() || NEW_WORKSPACE_CONVERSATION_TITLE;
+                  return (
+                    <div key={item.conversation_id} className={composeStyles.conversationRow}>
+                      <span className={composeStyles.archivedConversationTitle} title={title}>
+                        {title}
+                      </span>
+                      <button
+                        className={composeStyles.restoreChat}
+                        type="button"
+                        aria-label={`Restore ${title}`}
+                        onClick={() => void archiveConversation(item, false)}
+                      >
+                        Restore
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${title}`}
+                        onClick={() => void deleteConversation(item)}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })
+              : null}
+          </section>
+        ) : null}
         {noConversations ? (
           <p>No conversations yet. Create one to start with a blank chat.</p>
         ) : null}

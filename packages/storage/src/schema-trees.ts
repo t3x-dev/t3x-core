@@ -1138,6 +1138,23 @@ export const drafts = pgTable(
   })
 );
 
+export const workspaceChatThreads = pgTable(
+  'workspace_chat_threads',
+  {
+    draftId: text('draft_id')
+      .notNull()
+      .references(() => drafts.id, { onDelete: 'cascade' }),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversations.conversationId, { onDelete: 'cascade' }),
+    archived: boolean('archived').notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.draftId, table.conversationId] }),
+    index('idx_workspace_chat_conversation').on(table.conversationId),
+  ]
+);
+
 export type DraftRecord = typeof drafts.$inferSelect;
 export type DraftInsert = typeof drafts.$inferInsert;
 

@@ -2741,6 +2741,22 @@
 .conversationFolder .conversationRow > button:first-child {
   padding-left: 31px;
 }
+.archivedConversationTitle {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  padding-left: 24px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.restoreChat {
+  min-height: 30px;
+  padding: 0 4px;
+  color: var(--text-primary);
+  font-size: 12px;
+}
 .conversationRow:has(> button[aria-current="page"]) {
   background: var(--active-bg);
 }

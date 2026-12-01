@@ -6,15 +6,19 @@ import {
 } from '@/commands/conversations';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import type { ConversationListData } from '@/infrastructure/types';
+import {
+  fetchWorkspaceChatArchive,
+  setWorkspaceChatArchived,
+} from '@/infrastructure/workspaceChatMessages';
 import { fetchConversation, fetchConversations } from '@/queries/conversations';
 
 const PAGE_SIZE = 20;
 
-export function useWorkspaceConversations(projectId: string, enabled = true) {
+export function useWorkspaceConversations(projectId: string, enabled = true, workspaceId?: string) {
   const userId = useSessionUserId();
   const scope = useMemo(
-    () => ({ active: false, request: 0, loading: false }),
-    [projectId, userId, enabled]
+    () => ({ active: false, request: 0, loading: false, archiveVersion: 0 }),
+    [projectId, userId, enabled, workspaceId]
   );
   const activeScope = useRef(scope);
   activeScope.current = scope;
@@ -22,6 +26,11 @@ export function useWorkspaceConversations(projectId: string, enabled = true) {
     scope: typeof scope;
     data: ConversationListData;
     nextOffset: number | null;
+  }>();
+  const [history, setHistory] = useState<{
+    scope: typeof scope;
+    conversation_ids: string[];
+    archived_ids: string[];
   }>();
   const [status, setStatus] = useState<{
     scope: typeof scope;
@@ -39,8 +48,13 @@ export function useWorkspaceConversations(projectId: string, enabled = true) {
       scope.loading = true;
       setStatus({ scope, loading: true, error: null });
       try {
-        const page = await fetchConversations(projectId, PAGE_SIZE, offset);
+        const archiveVersion = scope.archiveVersion;
+        const [page, archive] = await Promise.all([
+          fetchConversations(projectId, PAGE_SIZE, offset),
+          !offset && workspaceId ? fetchWorkspaceChatArchive(projectId, workspaceId) : null,
+        ]);
         if (!isCurrent()) return;
+        if (archive && scope.archiveVersion === archiveVersion) setHistory({ scope, ...archive });
         setSnapshot((previous) => ({
           scope,
           nextOffset: page.conversations.length === PAGE_SIZE ? offset + PAGE_SIZE : null,
@@ -72,7 +86,7 @@ export function useWorkspaceConversations(projectId: string, enabled = true) {
         if (isCurrent()) scope.loading = false;
       }
     },
-    [enabled, projectId, scope]
+    [enabled, projectId, scope, workspaceId]
   );
 
   const refetch = useCallback(() => load(0), [load]);
@@ -103,9 +117,29 @@ export function useWorkspaceConversations(projectId: string, enabled = true) {
     [refetch]
   );
 
+  const setArchived = useCallback(
+    async (conversationId: string, archived: boolean) => {
+      if (!workspaceId || !scope.active || activeScope.current !== scope) return;
+      await setWorkspaceChatArchived(projectId, workspaceId, conversationId, archived);
+      if (!scope.active || activeScope.current !== scope) return;
+      ++scope.archiveVersion;
+      setHistory((previous) => {
+        const ids = new Set(previous?.scope === scope ? previous.conversation_ids : []);
+        const archivedIds = new Set(previous?.scope === scope ? previous.archived_ids : []);
+        ids.add(conversationId);
+        if (archived) archivedIds.add(conversationId);
+        else archivedIds.delete(conversationId);
+        return { scope, conversation_ids: [...ids], archived_ids: [...archivedIds] };
+      });
+    },
+    [projectId, workspaceId, scope]
+  );
   const current = enabled && snapshot?.scope === scope ? snapshot : undefined;
   return {
     data: current?.data ?? null,
+    workspaceChatIds: history?.scope === scope ? history.conversation_ids : undefined,
+    archivedIds: history?.scope === scope ? history.archived_ids : undefined,
+    setArchived,
     loading: enabled && (status?.scope === scope ? status.loading : true),
     error: status?.scope === scope ? status.error : null,
     hasMore: current?.nextOffset != null,

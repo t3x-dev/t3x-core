@@ -60,12 +60,13 @@ import styles from './WorkspaceComposeSurface.module.css';
 
 export function ComposeAuthoringAssistant({
   projectId,
-  conversationId: initialConversationId,
+  conversationId,
   title,
   context,
-  onCreateConversation,
+  draftKey,
+  folder,
+  onConversationCreated,
   onPublishCandidate,
-  initialPendingCandidate,
   activityActions,
   activityCards,
   prefill,
@@ -83,7 +84,7 @@ export function ComposeAuthoringAssistant({
 }: {
   projectId: string;
   onSchemaCandidateChange?: (conversationId?: string) => void;
-  onConversationChange?: (conversationId: string) => void;
+  onConversationChange?: (conversationId: string | undefined) => void;
   draftPreparation?: {
     start: () => void;
     busy: boolean;
@@ -97,13 +98,14 @@ export function ComposeAuthoringAssistant({
   conversationId?: string;
   title?: string;
   context: WorkspaceAssistantContext;
-  onCreateConversation: () => Promise<string>;
+  draftKey?: string;
+  folder?: { id: string; name: string };
+  onConversationCreated?: (id: string) => void;
   onPublishCandidate: (
     transitionId: string,
     requestId: string,
     onConfirming?: () => void
   ) => Promise<WorkspaceAuthoringOutcome>;
-  initialPendingCandidate?: string;
   activityActions?: WorkspaceAuthoringAction[];
   activityCards?: Record<string, WorkspaceAuthoringCard[]>;
   prefill?: string | null;
@@ -113,17 +115,22 @@ export function ComposeAuthoringAssistant({
   proposalBlockedHint?: string;
   contextLabel?: string;
 }) {
-  const session = useWorkspaceAssistantSession(projectId, context.workspaceId);
-  const [conversationId, setConversationId] = useSourceThreadSessionState(
-    session,
-    'compose.conversation',
-    initialConversationId
+  const session = useWorkspaceAssistantSession(
+    projectId,
+    context.workspaceId,
+    conversationId,
+    draftKey
   );
-  const [pendingCandidate, setPendingCandidate] = useSourceThreadSessionState<string | null>(
-    session,
-    'compose.pendingCandidate',
-    initialPendingCandidate ?? null
-  );
+  const visibleCallbacks = useSourceThreadSessionRef<{
+    onConversationChange: typeof onConversationChange;
+    onSchemaCandidateChange: typeof onSchemaCandidateChange;
+  } | null>(session, 'compose.visibleCallbacks', null);
+  useLayoutEffect(() => {
+    visibleCallbacks.current = { onConversationChange, onSchemaCandidateChange };
+    return () => {
+      visibleCallbacks.current = null;
+    };
+  }, [visibleCallbacks, onConversationChange, onSchemaCandidateChange]);
   const [publishing, setPublishing] = useSourceThreadSessionState(
     session,
     'compose.publishing',
@@ -144,8 +151,16 @@ export function ComposeAuthoringAssistant({
     'compose.published',
     null
   );
-  const [attachedImages, setAttachedImages] = useState<AttachedImage[]>([]);
-  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+  const [attachedImages, setAttachedImages] = useSourceThreadSessionState<AttachedImage[]>(
+    session,
+    'compose.attachedImages',
+    []
+  );
+  const [attachedFiles, setAttachedFiles] = useSourceThreadSessionState<File[]>(
+    session,
+    'compose.attachedFiles',
+    []
+  );
   const publication = useSourceThreadSessionRef<{
     transitionId: string;
     requestId: string;
@@ -168,12 +183,6 @@ export function ComposeAuthoringAssistant({
     }
   }, [model]);
 
-  useEffect(() => {
-    if (initialPendingCandidate) setPendingCandidate(initialPendingCandidate);
-  }, [initialPendingCandidate, setPendingCandidate]);
-  useEffect(() => {
-    setConversationId(initialConversationId);
-  }, [initialConversationId, setConversationId]);
   const publishTransition = useCallback(
     async (transitionId: string, turnId?: string) => {
       const identity =
@@ -190,7 +199,6 @@ export function ComposeAuthoringAssistant({
         if (identity.turnId)
           setPublished({ turnId: identity.turnId, kind: outcome.kind, action: outcome.action });
         publication.current = null;
-        setPendingCandidate(null);
         setPublicationError(null);
       } catch (error) {
         setPublicationError({
@@ -208,13 +216,20 @@ export function ComposeAuthoringAssistant({
       setConfirmingSave,
       setPublished,
       setPublishing,
-      setPendingCandidate,
       setPublicationError,
     ]
+  );
+  const onConversationMissing = useCallback(
+    (id: string) => {
+      if (id === conversationId) visibleCallbacks.current?.onConversationChange?.(undefined);
+    },
+    [conversationId, visibleCallbacks]
   );
   const chat = useSourceThreadGeneration({
     projectId,
     conversationId,
+    draftKey,
+    folder,
     title,
     provider: model.selectedProvider ?? undefined,
     model: model.selectedModel ?? undefined,
@@ -222,19 +237,16 @@ export function ComposeAuthoringAssistant({
       ...context,
       allowProposal,
       posture,
-      onSchemaSettings: (id) => onSchemaCandidateChange?.(id ?? conversationId),
+      onSchemaSettings: (id) =>
+        visibleCallbacks.current?.onSchemaCandidateChange?.(id ?? conversationId),
       onCandidate: (transitionId, turnId) => {
         if (!allowProposal) return;
         setPublicationError(null);
-        setPendingCandidate(transitionId);
         void publishTransition(transitionId, turnId);
       },
     },
-    onConversationCreated: (nextConversationId) => {
-      setConversationId(nextConversationId);
-      onConversationChange?.(nextConversationId);
-    },
-    createConversation: onCreateConversation,
+    onConversationCreated,
+    onConversationMissing,
   });
   const { setInput } = chat;
   const instruction = useRef<HTMLTextAreaElement>(null);
@@ -258,10 +270,10 @@ export function ComposeAuthoringAssistant({
     return () => observer.disconnect();
   }, [chat.input]);
   useEffect(() => {
-    if (!prefill) return;
+    if (!prefill || chat.isLoading) return;
     setInput(prefill);
     onPrefillApplied?.();
-  }, [prefill, onPrefillApplied, setInput]);
+  }, [prefill, chat.isLoading, onPrefillApplied, setInput]);
   const messages = useMemo(() => {
     const persisted: WorkspaceComposeMessage[] = chat.messages.map((message) => ({
       author: message.role === 'user' ? 'You' : 'Assistant',
@@ -339,11 +351,11 @@ export function ComposeAuthoringAssistant({
     }
     return records;
   }, [chat.messages, activityActions, activityCards]);
-  const [firstMessage, setFirstMessage] = useState<{
+  const [firstMessage, setFirstMessage] = useSourceThreadSessionState<{
     text: string;
     images: AttachedImage[];
     files: File[];
-  } | null>(null);
+  } | null>(session, 'compose.preparingMessage', null);
   const modeHelpId = useId();
   const sendStatus = chat.isStreaming
     ? 'Generating…'
@@ -359,23 +371,16 @@ export function ComposeAuthoringAssistant({
               ? 'You can keep writing or add sources.'
               : null;
   const sendDisabled =
-    Boolean(firstMessage || draftPreparation?.busy || draftPreparation?.importing) ||
+    Boolean(
+      chat.pendingMessage || firstMessage || draftPreparation?.busy || draftPreparation?.importing
+    ) ||
     chat.isLoading ||
     model.loading ||
     !model.isSelectionReady ||
     (!chat.input.trim() && attachedImages.length === 0 && attachedFiles.length === 0);
 
-  const publish = async () => {
-    if (!pendingCandidate) return;
-    await publishTransition(pendingCandidate);
-  };
-
   const removeImage = (id: string) => {
-    setAttachedImages((current) => {
-      const removed = current.find((image) => image.id === id);
-      if (removed) URL.revokeObjectURL(removed.preview);
-      return current.filter((image) => image.id !== id);
-    });
+    setAttachedImages((current) => current.filter((image) => image.id !== id));
   };
 
   const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -402,22 +407,21 @@ export function ComposeAuthoringAssistant({
           ? { ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) }
           : undefined
       );
-      for (const image of images) URL.revokeObjectURL(image.preview);
       setAttachedImages([]);
       setAttachedFiles([]);
     },
-    [chat.sendMessage]
+    [chat.sendMessage, setAttachedImages, setAttachedFiles]
   );
 
   useEffect(() => {
     if (draftPreparation?.error) setFirstMessage(null);
-  }, [draftPreparation?.error]);
+  }, [draftPreparation?.error, setFirstMessage]);
 
   useEffect(() => {
-    if (draftPreparation || !firstMessage) return;
+    if (draftPreparation || chat.isLoading || !firstMessage) return;
     setFirstMessage(null);
     dispatchMessage(firstMessage.text, firstMessage.images, firstMessage.files);
-  }, [draftPreparation, firstMessage, dispatchMessage]);
+  }, [draftPreparation, chat.isLoading, firstMessage, dispatchMessage, setFirstMessage]);
 
   const sendComposer = () => {
     if (chat.isStreaming || sendDisabled) return;
@@ -449,7 +453,7 @@ export function ComposeAuthoringAssistant({
           Checking whether the Draft was saved…
         </output>
       ) : null}
-      {pendingCandidate && publicationError && !confirmingSave ? (
+      {publicationError && !confirmingSave ? (
         <section
           className={styles.candidateNotice}
           aria-label={
@@ -471,7 +475,13 @@ export function ComposeAuthoringAssistant({
               </small>
             </span>
           </div>
-          <button disabled={publishing} onClick={() => void publish()} type="button">
+          <button
+            disabled={publishing}
+            onClick={() => {
+              if (publication.current) void publishTransition(publication.current.transitionId);
+            }}
+            type="button"
+          >
             {publishing ? 'Publishing…' : 'Retry publication'}
           </button>
         </section>
@@ -486,6 +496,32 @@ export function ComposeAuthoringAssistant({
         >
           {publicationError?.message ?? localError ?? chat.error ?? chat.warning}
         </p>
+      ) : null}
+      {chat.pendingMessage && !chat.isStreaming ? (
+        <section className={styles.candidateNotice} aria-label="Pending message">
+          <div>
+            <AlertTriangle aria-hidden="true" />
+            <span>
+              <strong>
+                {chat.pendingMessage.rejected
+                  ? 'Message could not be sent'
+                  : 'Message not confirmed'}
+              </strong>
+              <small>{chat.pendingMessage.text}</small>
+              {chat.pendingMessage.attachments.length ? (
+                <small>{chat.pendingMessage.attachments.join(', ')}</small>
+              ) : null}
+            </span>
+          </div>
+          <button type="button" disabled={chat.isLoading} onClick={chat.retryPendingMessage}>
+            Retry message
+          </button>
+          {chat.pendingMessage.rejected ? (
+            <button type="button" disabled={chat.isLoading} onClick={chat.discardRejectedMessage}>
+              Discard failed message
+            </button>
+          ) : null}
+        </section>
       ) : null}
       {!model.isSelectionReady ? (
         <div className={styles.composerAvailability}>
@@ -517,7 +553,12 @@ export function ComposeAuthoringAssistant({
           </div>
         </div>
       ) : firstMessage && !draftPreparation?.error ? (
-        <output className={styles.authoringAssistantHint}>Preparing your draft…</output>
+        <div className={styles.activityBootstrap}>
+          <output>Preparing your draft…</output>
+          <button type="button" onClick={() => setFirstMessage(null)}>
+            Cancel send
+          </button>
+        </div>
       ) : null}
       {draftPreparation?.error ? (
         <p role="alert" className={styles.authoringAssistantNotice}>

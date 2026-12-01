@@ -15,8 +15,10 @@ import { syncSavedTurnIntoWorkspace } from '@/hooks/conversations/syncSavedTurnI
 import { type ChatMessage, useChatHistory } from '@/hooks/conversations/useChatHistory';
 import { useChatStreamState } from '@/hooks/conversations/useChatStreamState';
 import { useChatWarnings } from '@/hooks/conversations/useChatWarnings';
+import { ApiError } from '@/infrastructure/core';
 import { type GenerationCitation, generationApi } from '@/infrastructure/generation';
 import { uploadDocumentMaterial } from '@/infrastructure/materials';
+import { getSessionUserId } from '@/infrastructure/session';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 import type { SourceChatDraftReplyResponse } from '@/infrastructure/sourceChatDraftReplies';
 import { sourceThreadApi } from '@/infrastructure/sourceThreads';
@@ -26,16 +28,22 @@ import {
   streamWorkspaceAssistant,
   type WorkspaceAssistantContext,
 } from '@/infrastructure/workspaceAssistant';
+import {
+  saveWorkspaceChatMessage,
+  type WorkspaceChatMessageRequest,
+} from '@/infrastructure/workspaceChatMessages';
 import { useChatSessionStore } from '@/store/chatSessionStore';
 import { useChatStore } from '@/store/chatStore';
 import { useCommitStore } from '@/store/commitStore';
 import { useTemporaryChatsStore } from '@/store/temporaryChatsStore';
 import type { AttachedImage } from '@/types/generation';
 import {
+  bindCreatedConversation,
   sessionValue,
   useSourceThreadSessionRef,
   useSourceThreadSessionState,
   useWorkspaceAssistantSession,
+  useWorkspaceSessionLoadState,
 } from './sourceThreadSession';
 
 export type SourceThreadMessage = ChatMessage;
@@ -52,6 +60,16 @@ interface SendMessageOptions {
   fixtureAssistantResponse?: string;
 }
 
+interface PendingWorkspaceMessage {
+  localId: string;
+  text: string;
+  request: WorkspaceChatMessageRequest;
+  options?: SendMessageOptions;
+  uploaded: TurnAttachment[];
+  revisionConflict?: boolean;
+  rejected?: boolean;
+}
+
 export interface SourceDraftReplyContext {
   workspaceId: string;
   workspaceRevision?: number;
@@ -60,6 +78,8 @@ export interface SourceDraftReplyContext {
 export interface UseSourceThreadGenerationOptions {
   projectId: string;
   conversationId: string | undefined;
+  draftKey?: string;
+  folder?: { id: string; name: string };
   title?: string;
   provider?: string;
   model?: string;
@@ -67,8 +87,8 @@ export interface UseSourceThreadGenerationOptions {
   sourceDraftReply?: SourceDraftReplyContext;
   workspaceAssistant?: WorkspaceAssistantContext;
   onConversationCreated?: (conversationId: string) => void;
+  onConversationMissing?: (conversationId: string) => void;
   onConversationReady?: (conversationId: string) => void | Promise<void>;
-  createConversation?: () => Promise<string>;
   onTurnsSaved?: () => void;
 }
 
@@ -84,6 +104,9 @@ export interface UseSourceThreadGenerationReturn {
   hasMore: boolean;
   isLoadingMore: boolean;
   sendMessage: (messageOverride?: string, options?: SendMessageOptions) => void;
+  pendingMessage: { text: string; attachments: string[]; rejected: boolean } | null;
+  retryPendingMessage: () => void;
+  discardRejectedMessage: () => void;
   regenerate: (messageIndex: number) => void;
   editAndResend: (messageIndex: number, newContent: string) => void;
   loadMore: () => void;
@@ -225,6 +248,8 @@ function assistantStreamStatusRings(
 export function useSourceThreadGeneration({
   projectId,
   conversationId,
+  draftKey,
+  folder,
   title,
   provider,
   model,
@@ -232,12 +257,24 @@ export function useSourceThreadGeneration({
   sourceDraftReply,
   workspaceAssistant,
   onConversationCreated,
+  onConversationMissing,
   onConversationReady,
-  createConversation,
   onTurnsSaved,
 }: UseSourceThreadGenerationOptions): UseSourceThreadGenerationReturn {
-  const session = useWorkspaceAssistantSession(projectId, workspaceAssistant?.workspaceId);
-  const history = useChatHistory(projectId, conversationId, session);
+  const session = useWorkspaceAssistantSession(
+    projectId,
+    workspaceAssistant?.workspaceId,
+    conversationId,
+    draftKey
+  );
+  const sessionLoad = useWorkspaceSessionLoadState(session);
+  const [pendingMessage, setPendingMessage] =
+    useSourceThreadSessionState<PendingWorkspaceMessage | null>(
+      session,
+      'generation.pending',
+      null
+    );
+  const history = useChatHistory(projectId, conversationId, session, onConversationMissing);
   const stream = useChatStreamState(session);
   const warnings = useChatWarnings(session);
   const isTemporaryMode = !projectId;
@@ -265,17 +302,27 @@ export function useSourceThreadGeneration({
     workspaceAssistant
   );
   useEffect(() => {
-    if (conversationId || !session) conversationIdRef.current = conversationId;
+    conversationIdRef.current = conversationId;
+  }, [conversationId, conversationIdRef]);
+  useEffect(() => {
     assistantRef.current = workspaceAssistant;
-  }, [conversationId, workspaceAssistant, conversationIdRef, assistantRef, session]);
+  }, [workspaceAssistant, assistantRef]);
 
   const reasoningEffort = useChatSessionStore((s) => s.reasoningEffort);
   const contextMode = useChatSessionStore((s) => s.contextMode);
   const fastEnabled = useChatSessionStore((s) => s.fastEnabled);
 
   const sendMessage = useCallback(
-    async (messageOverride?: string, options?: SendMessageOptions) => {
-      const rawMessage = messageOverride ?? history.input;
+    async (messageOverride?: string, newOptions?: SendMessageOptions, retryPending = false) => {
+      const ownsSession = () =>
+        !session || (!session.forgotten && session.userId === getSessionUserId());
+      const assertOwner = () => {
+        if (!ownsSession()) throw new DOMException('Chat session ended', 'AbortError');
+      };
+      const previousPending = sessionValue<PendingWorkspaceMessage>(session, 'generation.pending');
+      if (!ownsSession() || !sessionLoad.value || Boolean(previousPending) !== retryPending) return;
+      const options = previousPending?.options ?? newOptions;
+      const rawMessage = previousPending?.text ?? messageOverride ?? history.input;
       if (
         !rawMessage.trim() ||
         stream.isChatStreaming ||
@@ -289,7 +336,7 @@ export function useSourceThreadGeneration({
       const images = options?.images;
       const files = workspaceAssistant ? options?.files : undefined;
 
-      history.setInput('');
+      if (!retryPending) history.setInput('');
       warnings.setError(null);
       warnings.setWarning(null);
       stream.setSearchQuery(null);
@@ -302,10 +349,12 @@ export function useSourceThreadGeneration({
             role: msg.role as 'user' | 'assistant',
             content: msg.content,
           }))
-        : history.messagesRef.current.map((msg) => ({
-            role: msg.role as 'user' | 'assistant',
-            content: msg.content,
-          }));
+        : history.messagesRef.current
+            .filter((msg) => msg.id !== previousPending?.localId)
+            .map((msg) => ({
+              role: msg.role as 'user' | 'assistant',
+              content: msg.content,
+            }));
       const messageTitle = deriveConversationTitleFromMessage(userMessage);
       const fixtureAssistantResponse = options?.fixtureAssistantResponse;
       const isFixtureReply = Boolean(fixtureAssistantResponse);
@@ -318,17 +367,19 @@ export function useSourceThreadGeneration({
         (hasExistingConversation
           ? isPlaceholderConversationTitle(currentTitle)
           : !hasExplicitNonPlaceholderTitle);
-      const generatedTitlePromise = shouldAutoGenerateTitle
-        ? isFixtureReply
-          ? null
-          : generateConversationTitleFromFirstMessage(userMessage, { provider, model })
-        : null;
+      const generateTitle = () =>
+        shouldAutoGenerateTitle
+          ? isFixtureReply
+            ? null
+            : generateConversationTitleFromFirstMessage(userMessage, { provider, model })
+          : null;
 
       const applyGeneratedTitle = (targetConversationId: string, initialTitle: string) => {
+        const generatedTitlePromise = generateTitle();
         if (!generatedTitlePromise) return;
 
         void generatedTitlePromise.then(async (generatedTitle) => {
-          if (!generatedTitle || generatedTitle === initialTitle) return;
+          if (!generatedTitle || generatedTitle === initialTitle || !ownsSession()) return;
 
           if (isTemporaryMode) {
             useTemporaryChatsStore.getState().renameChat(targetConversationId, generatedTitle);
@@ -362,6 +413,9 @@ export function useSourceThreadGeneration({
         if (!turn?.turn_hash) return;
         const savedMessage = savedTurnMessage(turn, role, content);
         history.setMessages((prev) => {
+          // A refresh can already contain the saved turn when an acknowledgement was lost.
+          if (prev.some((msg) => msg.id === savedMessage.id && msg.id !== localMessageId))
+            return prev.filter((msg) => msg.id !== localMessageId);
           const next = prev.map((msg) =>
             msg.id === localMessageId
               ? {
@@ -376,8 +430,32 @@ export function useSourceThreadGeneration({
         });
       };
 
+      let pending = previousPending;
+      if (workspaceAssistant && !pending) {
+        const newTitle =
+          title?.trim() && !isPlaceholderConversationTitle(title) ? title : messageTitle;
+        const id = crypto.randomUUID();
+        pending = {
+          localId: id,
+          text: userMessage,
+          options,
+          uploaded: [],
+          request: {
+            request_id: id,
+            content: userMessage,
+            ...(conversationIdRef.current
+              ? { conversation_id: conversationIdRef.current }
+              : {
+                  title: newTitle,
+                  if_revision: workspaceAssistant.workspaceRevision,
+                  ...(folder ? { folder_id: folder.id, folder_name: folder.name } : {}),
+                }),
+          },
+        };
+        setPendingMessage(pending);
+      }
       const newUserMessage: ChatMessage = {
-        id: `msg-${Date.now()}`,
+        id: pending?.localId ?? `msg-${Date.now()}`,
         role: 'user' as const,
         content: userMessage,
         ...(images?.length
@@ -398,7 +476,9 @@ export function useSourceThreadGeneration({
             }
           : {}),
       };
-      history.setMessages((prev) => [...prev, newUserMessage]);
+      history.setMessages((prev) =>
+        prev.some((msg) => msg.id === newUserMessage.id) ? prev : [...prev, newUserMessage]
+      );
 
       if (workspaceAssistant) {
         setWorkspaceActivity({ turnId: newUserMessage.id, phase: 'saving', operations: [] });
@@ -416,9 +496,11 @@ export function useSourceThreadGeneration({
         rings?: Record<string, unknown>
       ): Promise<void> => {
         const conversationForSave = stableConversationId;
-        if (!projectId || !conversationForSave || content.trim().length === 0) return;
+        if (!projectId || !conversationForSave || content.trim().length === 0 || !ownsSession())
+          return;
         try {
           const assistantTurn = await saveTurnWithRetry(() => {
+            assertOwner();
             if (rings) {
               return sourceThreadApi.appendTurn(
                 projectId,
@@ -444,7 +526,109 @@ export function useSourceThreadGeneration({
         let convId = conversationIdRef.current;
         let initialTitleForGeneratedTitle = currentTitle ?? messageTitle;
         let savedUserTurnHash: string | null = null;
-        if (!convId && isTemporaryMode) {
+        let userTurn: Turn | undefined;
+        let savedWorkspaceRevision: number | undefined;
+        if (workspaceAssistant && pending) {
+          // Save the intent before the first network write. A lost acknowledgement
+          // replays the same command, including material IDs from completed uploads.
+          if (previousPending) setPendingMessage(pending);
+          await session?.lastWrite;
+          assertOwner();
+          if (pending.revisionConflict && !convId) {
+            const { workspace } = await getSharedApiClient().workspaces.get(
+              projectId,
+              workspaceAssistant.workspaceId
+            );
+            if (workspace.revision === undefined)
+              throw new Error('Workspace revision is unavailable.');
+            pending = {
+              ...pending,
+              revisionConflict: false,
+              request: {
+                ...pending.request,
+                request_id: crypto.randomUUID(),
+                if_revision: workspace.revision,
+              },
+            };
+            setPendingMessage(pending);
+            await session?.lastWrite;
+          }
+          const uploads = [
+            ...(images ?? []).map((image) => ({
+              kind: 'image' as const,
+              file: attachedImageFile(image),
+            })),
+            ...(files ?? []).map((file) => ({ kind: 'file' as const, file })),
+          ];
+          for (const upload of uploads.slice(pending.uploaded.length)) {
+            assertOwner();
+            const material = await uploadDocumentMaterial(projectId, upload.file);
+            pending = {
+              ...pending,
+              uploaded: [
+                ...pending.uploaded,
+                {
+                  materialId: material.id,
+                  kind: upload.kind,
+                  title: upload.file.name,
+                  mimeType: material.mime_type ?? upload.file.type,
+                },
+              ],
+            };
+            setPendingMessage(pending);
+            await session?.lastWrite;
+          }
+          assertOwner();
+          // A retry can be accepted even if its previous attempt was rejected.
+          // Only the current attempt's definitive response may enable discard.
+          if (pending.rejected) {
+            pending = { ...pending, rejected: false };
+            setPendingMessage(pending);
+            await session?.lastWrite;
+          }
+          const receipt = await saveWorkspaceChatMessage(
+            projectId,
+            workspaceAssistant.workspaceId,
+            {
+              ...pending.request,
+              ...(pending.uploaded.length
+                ? {
+                    content_blocks: attachmentContentBlocks(
+                      projectId,
+                      userMessage,
+                      pending.uploaded
+                    ),
+                  }
+                : {}),
+            }
+          );
+          assertOwner();
+          if (
+            !receipt.conversation_id ||
+            !receipt.turn_hash ||
+            receipt.workspace_revision === undefined
+          )
+            throw new Error('Message receipt is incomplete.');
+          userTurn = receipt;
+          savedWorkspaceRevision = receipt.workspace_revision;
+          setPendingMessage(null);
+          try {
+            await session?.lastWrite;
+          } catch (error) {
+            setPendingMessage(pending);
+            throw error;
+          }
+          assertOwner();
+          if (!convId) {
+            convId = userTurn.conversation_id;
+            if (session)
+              bindCreatedConversation(projectId, workspaceAssistant.workspaceId, convId, session);
+            conversationIdRef.current = convId;
+            initialTitleForGeneratedTitle = pending.request.title ?? messageTitle;
+            onConversationCreated?.(convId);
+            useChatStore.getState().refreshSidebar();
+          }
+        } else if (!convId && isTemporaryMode) {
           const newTitle = title?.trim() ? title : messageTitle;
           const chat = useTemporaryChatsStore.getState().createChat(newTitle);
           convId = chat.id;
@@ -455,9 +639,7 @@ export function useSourceThreadGeneration({
           onConversationCreated?.(convId);
         } else if (!convId && projectId) {
           const newTitle = title?.trim() ? title : messageTitle;
-          const newConv = createConversation
-            ? { conversation_id: await createConversation(), title: newTitle }
-            : await sourceThreadApi.create(projectId, newTitle, parentCommitHash);
+          const newConv = await sourceThreadApi.create(projectId, newTitle, parentCommitHash);
           convId = newConv.conversation_id;
           conversationIdRef.current = convId;
           initialTitleForGeneratedTitle = newConv.title || newTitle;
@@ -465,10 +647,7 @@ export function useSourceThreadGeneration({
           onConversationCreated?.(convId);
         }
 
-        if (!convId) {
-          throw new Error('Conversation is not ready.');
-        }
-
+        if (!convId) throw new Error('Conversation is not ready.');
         const currentConversationId = convId;
         stableConversationId = currentConversationId;
         if (isTemporaryMode) {
@@ -477,44 +656,15 @@ export function useSourceThreadGeneration({
             role: newUserMessage.role,
             content: newUserMessage.content,
           });
-          applyGeneratedTitle(currentConversationId, initialTitleForGeneratedTitle);
         } else {
-          const attachments: TurnAttachment[] = [];
-          if (workspaceAssistant) {
-            const uploads = [
-              ...(images ?? []).map((image) => ({
-                kind: 'image' as const,
-                file: attachedImageFile(image),
-              })),
-              ...(files ?? []).map((file) => ({ kind: 'file' as const, file })),
-            ];
-            for (const upload of uploads) {
-              const material = await uploadDocumentMaterial(projectId, upload.file);
-              attachments.push({
-                materialId: material.id,
-                kind: upload.kind,
-                title: upload.file.name,
-                mimeType: material.mime_type ?? upload.file.type,
-              });
-            }
-          }
-          const userTurn = await saveTurnWithRetry(() =>
-            attachments.length
-              ? sourceThreadApi.appendTurn(
-                  projectId,
-                  currentConversationId,
-                  'user',
-                  userMessage,
-                  undefined,
-                  { content_blocks: attachmentContentBlocks(projectId, userMessage, attachments) }
-                )
-              : sourceThreadApi.appendTurn(projectId, currentConversationId, 'user', userMessage)
+          userTurn ??= await saveTurnWithRetry(() =>
+            sourceThreadApi.appendTurn(projectId, currentConversationId, 'user', userMessage)
           );
           savedUserTurnHash = userTurn.turn_hash;
           mirrorSavedTurn(currentConversationId, userTurn, 'user', userMessage);
           replaceLocalMessageWithSavedTurn(newUserMessage.id, userTurn, 'user', userMessage);
-          applyGeneratedTitle(currentConversationId, initialTitleForGeneratedTitle);
         }
+        applyGeneratedTitle(currentConversationId, initialTitleForGeneratedTitle);
         setTurnsSavedCounter((c) => c + 1);
         onTurnsSaved?.();
 
@@ -554,18 +704,12 @@ export function useSourceThreadGeneration({
         }
 
         if (!isTemporaryMode && workspaceAssistant && savedUserTurnHash) {
-          // Source turns and settings confirmations can advance the Workspace independently
-          // of its last rendered authoring view. Pin each new chat run to the live revision.
-          let assistantContext = workspaceAssistant;
-          {
-            const { workspace } = await getSharedApiClient().workspaces.get(
-              projectId,
-              workspaceAssistant.workspaceId
-            );
-            if (workspace.revision === undefined)
-              throw new Error('Workspace revision is unavailable.');
-            assistantContext = { ...workspaceAssistant, workspaceRevision: workspace.revision };
-          }
+          if (savedWorkspaceRevision === undefined)
+            throw new Error('Workspace revision is unavailable.');
+          const assistantContext = {
+            ...workspaceAssistant,
+            workspaceRevision: savedWorkspaceRevision,
+          };
           const controller = requestController;
           controller.signal.throwIfAborted();
           const unfinished = new Set<string>();
@@ -595,6 +739,7 @@ export function useSourceThreadGeneration({
                 confirmedSettingsId: options?.confirmedSettingsId,
               }
             )) {
+              assertOwner();
               if (event.type === 'context') {
                 setWorkspaceActivity((current) =>
                   current ? { ...current, phase: 'reading' } : current
@@ -699,6 +844,7 @@ export function useSourceThreadGeneration({
           } finally {
             // Reconcile persisted business results; never replay tool calls after EOF or disconnect.
             for (const operationId of unfinished) {
+              if (!ownsSession()) break;
               try {
                 const result = await recoverWorkspaceAssistantOperation(
                   projectId,
@@ -712,6 +858,7 @@ export function useSourceThreadGeneration({
               }
             }
           }
+          assertOwner();
           if (!completed && !streamFailure)
             warnings.setWarning(
               'Assistant stream ended before completion. Saved business results were checked.'
@@ -820,8 +967,22 @@ export function useSourceThreadGeneration({
           }
           stream.setStreamingContent('');
           stream.setIsChatStreaming(false);
-          history.setIsChatLoading(false);
           return;
+        }
+        if (
+          pending &&
+          !stableConversationId &&
+          err instanceof ApiError &&
+          ['CONFLICT', 'INVALID_REQUEST', 'VALIDATION_ERROR', 'FORBIDDEN', 'NOT_FOUND'].includes(
+            err.code
+          )
+        ) {
+          setPendingMessage({
+            ...pending,
+            rejected: true,
+            revisionConflict:
+              err.code === 'CONFLICT' && err.details?.reason === 'workspace_revision_mismatch',
+          });
         }
         warnings.setError(formatUserFacingError(err, 'Chat request failed.'));
       } finally {
@@ -836,6 +997,9 @@ export function useSourceThreadGeneration({
     },
     [
       history,
+      sessionLoad,
+      setPendingMessage,
+      folder,
       stream,
       warnings,
       projectId,
@@ -847,7 +1011,6 @@ export function useSourceThreadGeneration({
       workspaceAssistant,
       onConversationCreated,
       onConversationReady,
-      createConversation,
       onTurnsSaved,
       reasoningEffort,
       contextMode,
@@ -899,14 +1062,37 @@ export function useSourceThreadGeneration({
     messages: history.messages,
     input: history.input,
     setInput: history.setInput,
-    isLoading: history.isChatLoading,
+    isLoading: history.isChatLoading || !sessionLoad.value,
     isStreaming: stream.isChatStreaming,
     streamingContent: stream.streamingContent,
-    error: warnings.error,
+    error: sessionLoad.error ?? warnings.error,
     warning: warnings.warning,
     hasMore: history.hasMore,
     isLoadingMore: history.isLoadingMore,
     sendMessage,
+    pendingMessage: pendingMessage
+      ? {
+          text: pendingMessage.text,
+          rejected: Boolean(pendingMessage.rejected),
+          attachments: [
+            ...(pendingMessage.options?.files ?? []).map((file) => file.name),
+            ...(pendingMessage.options?.images ?? []).map(() => 'Attached image'),
+          ],
+        }
+      : null,
+    retryPendingMessage: () => {
+      void sendMessage(undefined, undefined, true);
+    },
+    discardRejectedMessage: () => {
+      const pending = sessionValue<PendingWorkspaceMessage>(session, 'generation.pending');
+      if (!pending?.rejected || sessionValue(session, 'stream.running')) return;
+      history.setMessages((messages) =>
+        messages.filter((message) => message.id !== pending.localId)
+      );
+      setPendingMessage(null);
+      setWorkspaceActivity(null);
+      warnings.setError(null);
+    },
     regenerate,
     editAndResend,
     loadMore: history.loadMore,

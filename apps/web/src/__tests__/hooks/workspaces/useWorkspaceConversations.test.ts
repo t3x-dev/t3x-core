@@ -2,7 +2,16 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useWorkspaceConversations } from '@/hooks/workspaces/useWorkspaceConversations';
+import {
+  fetchWorkspaceChatArchive,
+  setWorkspaceChatArchived,
+} from '@/infrastructure/workspaceChatMessages';
 import { fetchConversations } from '@/queries/conversations';
+
+vi.mock('@/infrastructure/workspaceChatMessages', () => ({
+  fetchWorkspaceChatArchive: vi.fn(),
+  setWorkspaceChatArchived: vi.fn(),
+}));
 
 vi.mock('@/queries/conversations', () => ({ fetchConversations: vi.fn() }));
 
@@ -34,4 +43,39 @@ it('loads a single page for the visible sidebar and appends the next page once o
   expect(fetchConversations).toHaveBeenCalledTimes(2);
   expect(fetchConversations).toHaveBeenLastCalledWith('p', 20, 20);
   expect(result.current.hasMore).toBe(false);
+});
+
+it('keeps an acknowledged archive through a delayed read and scopes the history to the Workspace', async () => {
+  vi.mocked(fetchConversations).mockResolvedValue({ conversations: [], limit: 20, offset: 0 });
+  vi.mocked(fetchWorkspaceChatArchive).mockResolvedValueOnce({
+    conversation_ids: ['a', 'b'],
+    archived_ids: ['b'],
+  });
+  const { result, rerender } = renderHook(({ id }) => useWorkspaceConversations('p', true, id), {
+    initialProps: { id: 'main' },
+  });
+  await waitFor(() => expect(result.current.archivedIds).toEqual(['b']));
+  let resolveRead!: (data: { conversation_ids: string[]; archived_ids: string[] }) => void;
+  vi.mocked(fetchWorkspaceChatArchive).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveRead = resolve;
+      })
+  );
+  act(() => {
+    void result.current.refetch();
+  });
+  vi.mocked(setWorkspaceChatArchived).mockResolvedValue({ conversation_id: 'a', archived: true });
+  await act(() => result.current.setArchived('a', true));
+  expect(setWorkspaceChatArchived).toHaveBeenCalledWith('p', 'main', 'a', true);
+  await act(async () => resolveRead({ conversation_ids: ['a', 'b'], archived_ids: ['b'] }));
+  expect(new Set(result.current.archivedIds)).toEqual(new Set(['a', 'b']));
+  vi.mocked(fetchWorkspaceChatArchive).mockResolvedValueOnce({
+    conversation_ids: ['c'],
+    archived_ids: [],
+  });
+  rerender({ id: 'other' });
+  expect(result.current.workspaceChatIds).toBeUndefined();
+  await waitFor(() => expect(result.current.workspaceChatIds).toEqual(['c']));
+  expect(result.current.archivedIds).toEqual([]);
 });
