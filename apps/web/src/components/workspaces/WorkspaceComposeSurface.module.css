@@ -270,15 +270,28 @@
 }
 
 /* Compose owns its reference styling; shared State/History controls are untouched. */
+/* Animate the open fractions so measured widths and splitter drags stay immediate. */
+@property --compose-chats-open {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --compose-draft-open {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
 .composeBoard {
-  /* Keep the workbench horizontal; constrain saved widths to the available space. */
-  --draft-effective-width: var(--draft-width);
+  --compose-chats-open: 1;
+  --compose-draft-open: 0;
   display: grid;
   flex: 1;
   min-width: 0;
   min-height: 0;
   width: 100%;
-  grid-template-columns: var(--draft-effective-width) minmax(320px, 1fr) var(--discussion-width);
+  grid-template-columns:
+    calc(48px + (var(--draft-width) - 48px) * var(--compose-chats-open))
+    minmax(320px, 1fr) calc(var(--discussion-width) * var(--compose-draft-open));
   grid-template-rows: max-content max-content minmax(0, 1fr);
   overflow-x: auto;
   overflow-y: hidden;
@@ -286,7 +299,10 @@
   background: var(--surface-panel);
 }
 .composeBoard[data-draft-collapsed] {
-  --draft-effective-width: 48px;
+  --compose-chats-open: 0;
+}
+.composeBoard[data-inspector-open] {
+  --compose-draft-open: 1;
 }
 .composeMain {
   grid-column: 2;
@@ -2234,7 +2250,6 @@
   color: var(--text-primary);
 }
 .composeBoard .discussionSidebar {
-  container: compose-inspector / inline-size;
   border-inline-start: 1px solid var(--stroke-divider);
   border-radius: 0;
   background: var(--surface-panel);
@@ -2254,6 +2269,7 @@
   background: var(--surface-panel);
 }
 .generatedChangesPanel {
+  container: compose-inspector / inline-size;
   flex: 1;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -2303,9 +2319,6 @@
 .changeDetailsPanel {
   overflow: visible;
   background: var(--surface-panel);
-}
-.composeBoard .discussionSidebar[data-panel="changes"] .generatedChangesPanel {
-  width: 100%;
 }
 .composeBoard .discussionHeader {
   min-height: 42px;
@@ -2559,6 +2572,7 @@
 }
 
 .currentDraftSidebar {
+  position: relative;
   grid-column: 1;
   grid-row: 3;
   display: flex;
@@ -2584,6 +2598,7 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 20px;
+  transition: display var(--transition-normal) allow-discrete;
 }
 .conversationSidebar > header {
   display: flex;
@@ -2830,8 +2845,11 @@
   color: var(--text-primary);
 }
 .currentDraftRail {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
   display: flex;
-  width: 100%;
+  width: 47px;
   flex-direction: column;
   align-items: center;
   gap: 10px;
@@ -3064,10 +3082,6 @@ button.currentDraftRow:hover {
   color: var(--text-secondary);
 }
 
-/* Conversation first. The inspector shares space only while it is open. */
-.composeBoard:not([data-inspector-open]) {
-  grid-template-columns: var(--draft-effective-width) minmax(0, 1fr);
-}
 .composeBoard [hidden] {
   display: none;
 }
@@ -3147,14 +3161,52 @@ button.currentDraftRow:hover {
 .discussionHeader .mobileChatsButton {
   display: none;
 }
+@media (width > 840px) {
+  .composeBoard:not([data-resizing]) {
+    transition:
+      --compose-chats-open var(--transition-normal),
+      --compose-draft-open var(--transition-normal);
+  }
+  /* Slide each panel at its reading width and clip it at the moving grid edge. */
+  .conversationSidebar {
+    align-self: flex-end;
+    width: calc(var(--draft-width) - 1px);
+    transition:
+      opacity var(--transition-fast),
+      display var(--transition-normal) allow-discrete;
+  }
+  .conversationSidebar[hidden] {
+    opacity: 0;
+  }
+  .currentDraftRail {
+    background: var(--surface-app);
+    transition: opacity var(--transition-normal);
+  }
+  @starting-style {
+    .conversationSidebar,
+    .currentDraftRail {
+      opacity: 0;
+    }
+  }
+  .discussionSidebar {
+    transition: display var(--transition-normal) allow-discrete;
+  }
+  .generatedChangesPanel {
+    width: calc(var(--discussion-width) - 1px);
+  }
+}
 @media (max-width: 840px) {
   .currentDraftSidebar,
   .composeBoard .discussionSidebar {
+    z-index: 1;
     border-inline: 0;
+    transition:
+      translate var(--transition-normal),
+      display var(--transition-normal) allow-discrete;
   }
-  .composeBoard,
-  .composeBoard:not([data-inspector-open]) {
+  .composeBoard {
     grid-template-columns: minmax(0, 1fr);
+    overflow-x: clip;
   }
   .composeMain,
   .composeBoard .discussionSidebar,
@@ -3162,11 +3214,29 @@ button.currentDraftRow:hover {
     grid-column: 1;
   }
   .currentDraftSidebar,
+  .currentDraftRail,
   .discussionResize {
     display: none;
   }
   .composeBoard[data-mobile-chats] .currentDraftSidebar {
     display: flex;
+  }
+  .composeBoard:not([data-mobile-chats]) .currentDraftSidebar {
+    translate: -100%;
+  }
+  .discussionSidebar[hidden] {
+    translate: 100%;
+  }
+  @starting-style {
+    .composeBoard[data-mobile-chats] .currentDraftSidebar {
+      translate: -100%;
+    }
+    .composeBoard[data-inspector-open] .discussionSidebar {
+      translate: 100%;
+    }
+  }
+  .composeMain {
+    transition: display var(--transition-normal) allow-discrete;
   }
   .composeBoard[data-mobile-chats] .composeMain,
   .composeBoard[data-inspector-open] .composeMain {

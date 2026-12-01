@@ -1664,7 +1664,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(renderResizableCompose().splitter).toHaveAttribute('aria-valuenow', '196');
   });
 
-  it('collapses the conversation rail to a narrow strip and remembers the choice', () => {
+  it('collapses the conversation rail, transfers toggle focus and remembers the choice', async () => {
     const { splitter, unmount } = renderResizableCompose();
     const board = splitter.parentElement!;
     fireEvent.click(screen.getByRole('button', { name: 'Collapse conversation panel' }));
@@ -1672,6 +1672,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.queryByRole('region', { name: 'Workspace chat list' })).toBeNull();
     expect(screen.queryByRole('separator', { name: 'Resize conversation panel' })).toBeNull();
     expect(localStorage.getItem('t3x-workspace-draft-collapsed')).toBe('true');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Expand conversation panel' })).toHaveFocus()
+    );
     unmount();
     renderCompose();
     expect(screen.queryByRole('region', { name: 'Workspace chat list' })).toBeNull();
@@ -1679,6 +1682,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.getByRole('region', { name: 'Workspace chat list' })).toBeVisible();
     expect(screen.getByRole('separator', { name: 'Resize conversation panel' })).toBeVisible();
     expect(localStorage.getItem('t3x-workspace-draft-collapsed')).toBe('false');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Collapse conversation panel' })).toHaveFocus()
+    );
   });
 
   it('drags the conversation divider and stops resizing on release or cancellation', () => {

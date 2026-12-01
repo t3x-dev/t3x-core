@@ -143,6 +143,7 @@ import { useRepositoryObjectAddressResolver } from '@/hooks/projects/useReposito
 import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
+import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import {
   forgetWorkspaceChatDraft,
@@ -934,7 +935,11 @@ function ComposeSurface({
   const draftDragOrigin = useRef<{ x: number; width: number } | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectedStructure, setInspectedStructure] = useState(false);
+  const compact = useCompactViewport('(max-width: 840px)');
   const [mobileChats, setMobileChats] = useState(false);
+  const expandChatsButton = useRef<HTMLButtonElement>(null);
+  const mobileChatsButton = useRef<HTMLButtonElement>(null);
+  const collapseChatsButton = useRef<HTMLButtonElement>(null);
   const draftButton = useRef<HTMLButtonElement>(null);
   const closeDraftButton = useRef<HTMLButtonElement>(null);
   const [boardWidth, setBoardWidth] = useState(1440);
@@ -979,13 +984,22 @@ function ComposeSurface({
       /* Storage can be unavailable in private browser contexts. */
     }
   }, []);
-  const toggleDraft = (collapsed: boolean) => {
-    setCollapsedPreference(inspectorOpen || collapsed ? collapsed : null);
-    try {
-      localStorage.setItem('t3x-workspace-draft-collapsed', String(collapsed));
-    } catch {
-      /* Collapsing still works without storage. */
+  const toggleConversations = (open: boolean) => {
+    if (compact) {
+      setMobileChats(open);
+    } else {
+      const collapsed = !open;
+      setCollapsedPreference(inspectorOpen || collapsed ? collapsed : null);
+      try {
+        localStorage.setItem('t3x-workspace-draft-collapsed', String(collapsed));
+      } catch {
+        /* Collapsing still works without storage. */
+      }
     }
+    const trigger = compact ? mobileChatsButton : expandChatsButton;
+    requestAnimationFrame(() =>
+      (open ? collapseChatsButton : trigger).current?.focus({ preventScroll: true })
+    );
   };
   const resizeDiscussion = (width: number | null) => {
     const actualDraftWidth =
@@ -1462,7 +1476,7 @@ function ComposeSurface({
   useEffect(() => {
     if (!inspectorOpen) return;
     markInteraction('draft', 'mount');
-    closeDraftButton.current?.focus();
+    closeDraftButton.current?.focus({ preventScroll: true });
   }, [inspectorOpen]);
   useEffect(() => {
     if (inspectorOpen && !activity.loading && !activity.error) markInteraction('draft', 'ready');
@@ -1628,45 +1642,47 @@ function ComposeSurface({
           }}
         />
       )}
-      <aside aria-label="Workspace conversations" className={composeStyles.currentDraftSidebar}>
-        {draftCollapsed && !mobileChats ? (
+      <aside
+        aria-label="Workspace conversations"
+        className={composeStyles.currentDraftSidebar}
+        inert={compact && !mobileChats}
+      >
+        {draftCollapsed && !compact && (
           <button
             type="button"
             aria-label="Expand conversation panel"
+            ref={expandChatsButton}
             title="Expand conversations"
             className={composeStyles.currentDraftRail}
-            onClick={() => toggleDraft(false)}
+            onClick={() => toggleConversations(true)}
           >
             <PanelLeftOpen aria-hidden="true" />
             <MessageSquare aria-hidden="true" />
             <span>Chats</span>
           </button>
-        ) : (
-          <WorkspaceConversationSidebar
-            key={navigation.scope}
-            candidate={candidate}
-            conversationsQuery={conversationsQuery}
-            conversations={visibleConversations}
-            navigation={navigation}
-            onCollapse={() => {
-              if (mobileChats) setMobileChats(false);
-              else toggleDraft(true);
-            }}
-            onSelect={showSelectedChat}
-            onDeleted={chatRevision.acknowledge}
-          />
         )}
+        <WorkspaceConversationSidebar
+          key={navigation.scope}
+          hidden={compact ? !mobileChats : draftCollapsed}
+          collapseButton={collapseChatsButton}
+          candidate={candidate}
+          conversationsQuery={conversationsQuery}
+          conversations={visibleConversations}
+          navigation={navigation}
+          onCollapse={() => toggleConversations(false)}
+          onSelect={showSelectedChat}
+          onDeleted={chatRevision.acknowledge}
+        />
       </aside>
-      <main className={composeStyles.composeMain}>
+      <main className={composeStyles.composeMain} inert={compact && (mobileChats || inspectorOpen)}>
         <section className={composeStyles.chatPanel} aria-label="Workspace AI chat">
           <header className={composeStyles.discussionHeader}>
             <button
               type="button"
               aria-label="Show conversations"
+              ref={mobileChatsButton}
               className={composeStyles.mobileChatsButton}
-              onClick={() => {
-                setMobileChats(true);
-              }}
+              onClick={() => toggleConversations(true)}
             >
               <PanelLeftOpen aria-hidden="true" />
             </button>
@@ -1792,6 +1808,7 @@ function ComposeSurface({
         aria-label="Generated changes"
         className={composeStyles.discussionSidebar}
         hidden={!inspectorOpen}
+        inert={!inspectorOpen}
         data-compose-rail
         data-panel={showingDetails && rightView === 'changes' ? 'details' : 'changes'}
       >
@@ -2169,6 +2186,8 @@ function WorkspaceChatDraftRow({
 }
 
 function WorkspaceConversationSidebar({
+  collapseButton,
+  hidden,
   conversationsQuery,
   conversations: pageConversations,
   navigation,
@@ -2177,6 +2196,8 @@ function WorkspaceConversationSidebar({
   onSelect,
   onDeleted,
 }: {
+  collapseButton: RefObject<HTMLButtonElement | null>;
+  hidden: boolean;
   conversationsQuery: ReturnType<typeof useWorkspaceConversations>;
   conversations: Conversation[];
   navigation: ReturnType<typeof useWorkspaceChatNavigation>;
@@ -2229,7 +2250,7 @@ function WorkspaceConversationSidebar({
     (item) => !conversationsQuery.archivedIds?.includes(item.conversation_id)
   );
   useEffect(() => {
-    if (!archivedOpen || !conversationsQuery.archivedIds?.length) return;
+    if (hidden || !archivedOpen || !conversationsQuery.archivedIds?.length) return;
     const listed = new Set(conversations.map((chat) => chat.conversation_id));
     const missing = conversationsQuery.archivedIds.filter((id) => !listed.has(id));
     if (!missing.length) return;
@@ -2249,7 +2270,7 @@ function WorkspaceConversationSidebar({
     return () => {
       current = false;
     };
-  }, [archivedOpen, conversations, conversationsQuery.archivedIds, conversationsQuery.get]);
+  }, [hidden, archivedOpen, conversations, conversationsQuery.archivedIds, conversationsQuery.get]);
   const [error, setError] = useState<string | null>(null);
   const removedFolderIdsRef = useRef(new Set<string>());
   const latestRecent = useRef(recent);
@@ -2541,7 +2562,12 @@ function WorkspaceConversationSidebar({
     !navigation.drafts.length;
 
   return (
-    <section className={composeStyles.conversationSidebar} aria-label="Workspace chat list">
+    <section
+      className={composeStyles.conversationSidebar}
+      aria-label="Workspace chat list"
+      hidden={hidden}
+      inert={hidden}
+    >
       <header>
         <button
           type="button"
@@ -2555,6 +2581,7 @@ function WorkspaceConversationSidebar({
         <button
           type="button"
           aria-label="Collapse conversation panel"
+          ref={collapseButton}
           title="Collapse conversations"
           onClick={onCollapse}
         >
