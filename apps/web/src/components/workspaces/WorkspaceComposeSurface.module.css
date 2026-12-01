@@ -3266,7 +3266,7 @@ button.currentDraftRow:hover {
   bottom: 36px;
   right: 0;
   z-index: 20;
-  width: min(300px, 65vw);
+  width: min(300px, 65cqi);
   padding: 12px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-md);
