@@ -155,6 +155,7 @@ import {
   useWorkspaceChatNavigation,
   type WorkspaceChatDraft,
 } from '@/hooks/workspaces/useWorkspaceChatNavigation';
+import { useWorkspaceChatRevision } from '@/hooks/workspaces/useWorkspaceChatRevision';
 import {
   REVIEW_DRAFT_CHANGED,
   type WorkspaceComposeReviewController,
@@ -1250,6 +1251,10 @@ function ComposeSurface({
     [activity.selectActionNode, selectActivity, setChangeScope]
   );
   const navigation = useWorkspaceChatNavigation(candidate.projectId, candidate.id);
+  const chatRevision = useWorkspaceChatRevision(
+    navigation.scope,
+    activity.view?.workspaceRevision ?? candidate.revision ?? 0
+  );
   const activeConversationId =
     navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
   const conversationsQuery = useWorkspaceConversations(candidate.projectId, !hidden, candidate.id);
@@ -1647,6 +1652,7 @@ function ComposeSurface({
               else toggleDraft(true);
             }}
             onSelect={showSelectedChat}
+            onDeleted={chatRevision.acknowledge}
           />
         )}
       </aside>
@@ -1726,7 +1732,8 @@ function ComposeSurface({
             allowProposal={staged.length === 0}
             context={{
               workspaceId: candidate.id,
-              workspaceRevision: activity.view?.workspaceRevision ?? candidate.revision ?? 0,
+              workspaceRevision: chatRevision.revision,
+              onChatRevision: chatRevision.acknowledge,
               sourceMaterialIds,
               selectedActionId: selectedSchema ? undefined : activitySelection?.meta.actionId,
               selectedNodeId: selectedSchema ? undefined : activitySelection?.operation.id,
@@ -1738,7 +1745,7 @@ function ComposeSurface({
             onConversationCreated={(id) => {
               if (navigation.draftKey) navigation.bindDraft(navigation.draftKey, id);
               void conversationsQuery.refetch();
-              activity.refresh();
+              activity.refresh(true);
             }}
             onConversationChange={() => {
               if (activeConversationId)
@@ -1777,7 +1784,7 @@ function ComposeSurface({
             sourcesControl={<WorkspaceSourcesMenu candidate={candidate} controller={controller} />}
             contextLabel={
               activity.view
-                ? `Content r${activity.compositionRevision ?? '—'} · Workspace r${activity.view.workspaceRevision}`
+                ? `Content r${activity.compositionRevision ?? '—'} · Workspace r${chatRevision.revision}`
                 : undefined
             }
           />
@@ -2171,6 +2178,7 @@ function WorkspaceConversationSidebar({
   candidate,
   onCollapse,
   onSelect,
+  onDeleted,
 }: {
   conversationsQuery: ReturnType<typeof useWorkspaceConversations>;
   conversations: Conversation[];
@@ -2178,6 +2186,7 @@ function WorkspaceConversationSidebar({
   candidate: WorkspaceCandidate;
   onCollapse: () => void;
   onSelect: () => void;
+  onDeleted: ReturnType<typeof useWorkspaceChatRevision>['acknowledge'];
 }) {
   const activeConversationId =
     navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
@@ -2441,7 +2450,7 @@ function WorkspaceConversationSidebar({
     if (!window.confirm(`Delete “${title}”? This cannot be undone.`)) return;
     setError(null);
     try {
-      await conversationsQuery.remove(conversation.conversation_id);
+      await conversationsQuery.remove(conversation.conversation_id, onDeleted);
       setOlderChats((current) =>
         current.filter((chat) => chat.conversation_id !== conversation.conversation_id)
       );

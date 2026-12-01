@@ -221,6 +221,11 @@ const sourceGenerationMocks = vi.hoisted(() => ({
     title?: string;
     workspaceAssistant?: {
       allowProposal?: boolean;
+      workspaceRevision: number;
+      onChatRevision?: (receipt: {
+        previous_workspace_revision?: number;
+        workspace_revision?: number;
+      }) => void;
       onCandidate?: (transitionId: string, turnId: string) => void;
     };
   },
@@ -243,6 +248,11 @@ vi.mock('@/hooks/sourceThreads/useSourceThreadGeneration', () => ({
     title?: string;
     workspaceAssistant?: {
       allowProposal?: boolean;
+      workspaceRevision: number;
+      onChatRevision?: (receipt: {
+        previous_workspace_revision?: number;
+        workspace_revision?: number;
+      }) => void;
       onCandidate?: (transitionId: string, turnId: string) => void;
     };
   }) => {
@@ -1129,6 +1139,60 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(conversationMocks.value.refetch).toHaveBeenCalled();
   });
 
+  it('advances the second draft after a background first send while leaving an external revision unadopted', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    enableComposeActivity();
+    activityMocks.value!.view!.workspaceRevision = 9;
+    renderCompose(candidate);
+    const first = sourceGenerationMocks.options!;
+    expect(first.workspaceAssistant?.workspaceRevision).toBe(9);
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Workspace instruction' }), {
+      clipboardData: {
+        items: [],
+        files: [new File(['notes'], 'notes.txt', { type: 'text/plain' })],
+        getData: () => '',
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    const second = sourceGenerationMocks.options!;
+    expect(second.draftKey).not.toBe(first.draftKey);
+    expect(second.workspaceAssistant?.workspaceRevision).toBe(9);
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Workspace instruction' }), {
+      clipboardData: {
+        items: [],
+        files: [new File(['review'], 'review.txt', { type: 'text/plain' })],
+        getData: () => '',
+      },
+    });
+    const sidebar = within(screen.getByRole('region', { name: 'Workspace chat list' }));
+    fireEvent.click(sidebar.getByRole('button', { name: 'notes.txt', exact: true }));
+    expect(sourceGenerationMocks.options?.draftKey).toBe(first.draftKey);
+    const firstSend = sourceGenerationMocks.options!;
+    fireEvent.click(sidebar.getByRole('button', { name: 'review.txt', exact: true }));
+
+    act(() =>
+      firstSend.workspaceAssistant!.onChatRevision!({
+        previous_workspace_revision: 9,
+        workspace_revision: 10,
+      })
+    );
+    expect(sourceGenerationMocks.options?.draftKey).toBe(second.draftKey);
+    expect(sourceGenerationMocks.options?.workspaceAssistant?.workspaceRevision).toBe(10);
+    expect(screen.getByText('Content r1 · Workspace r10')).toBeVisible();
+    act(() => firstSend.onConversationCreated!('new-a'));
+    expect(sourceGenerationMocks.options?.draftKey).toBe(second.draftKey);
+    expect(activityMocks.value!.refresh).toHaveBeenCalledWith(true);
+
+    // Replaying A may return the current server revision, including someone else's edits.
+    act(() =>
+      firstSend.workspaceAssistant!.onChatRevision!({
+        previous_workspace_revision: 9,
+        workspace_revision: 12,
+      })
+    );
+    expect(sourceGenerationMocks.options?.workspaceAssistant?.workspaceRevision).toBe(10);
+  });
+
   it('lists chats still bound to the Workspace after their draft sources were published', () => {
     const candidate = getProjectWorkspaceStarterCandidate('proj_1');
     candidate.sourceBundle = [];
@@ -1313,6 +1377,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
 
   it('deletes a confirmed conversation and selects the next conversation', async () => {
     const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    conversationMocks.value.remove.mockImplementationOnce(async (_id, onDeleted) => {
+      onDeleted({ previous_workspace_revision: 1, workspace_revision: 2 });
+    });
     conversationMocks.value.data.conversations = [
       {
         conversation_id: 'chat-alpha',
@@ -1341,8 +1408,14 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
 
     expect(confirm).toHaveBeenCalledWith('Delete “Alpha plan”? This cannot be undone.');
-    await waitFor(() => expect(conversationMocks.value.remove).toHaveBeenCalledWith('chat-alpha'));
+    await waitFor(() =>
+      expect(conversationMocks.value.remove).toHaveBeenCalledWith(
+        'chat-alpha',
+        expect.any(Function)
+      )
+    );
     await waitFor(() => expect(sourceGenerationMocks.options?.conversationId).toBe('chat-beta'));
+    expect(sourceGenerationMocks.options?.workspaceAssistant?.workspaceRevision).toBe(2);
     confirm.mockRestore();
   });
 
@@ -1371,7 +1444,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       fireEvent.click(screen.getByRole('button', { name: from, exact: true }));
       fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for A' }), { key: 'Enter' });
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
-      expect(conversationMocks.value.remove).toHaveBeenCalledWith('A');
+      expect(conversationMocks.value.remove).toHaveBeenCalledWith('A', expect.any(Function));
       fireEvent.click(screen.getByRole('button', { name: to, exact: true }));
       expect(sourceGenerationMocks.options?.conversationId).toBe(to);
       await act(async () => finish());

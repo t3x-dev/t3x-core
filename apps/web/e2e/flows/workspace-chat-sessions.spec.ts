@@ -237,12 +237,17 @@ test('keeps drafts and runs with their chat, restores archived history and repla
       page.once('dialog', (dialog) => dialog.accept());
       const deleted = page.waitForResponse(
         (response) =>
-          response.url().endsWith(`/conversations/${id}`) &&
+          new URL(response.url()).pathname.endsWith(`/conversations/${id}`) &&
           response.request().method() === 'DELETE'
       );
       await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
       expect((await deleted).status()).toBe(200);
       expect((await request.get(`${API_BASE}/conversations/${id}`)).status()).toBe(404);
+      const refreshed = await request.get(endpoint);
+      expect(refreshed.ok()).toBe(true);
+      expect((await refreshed.json()).data.workspace.sourceBundle).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ type: 'chat', conversationId: id })])
+      );
       await expect(actions).toHaveCount(0);
     };
     const savedChat = (await projectChats()).find(
@@ -252,13 +257,11 @@ test('keeps drafts and runs with their chat, restores archived history and repla
       sidebar.getByRole('button', { name: `Actions for ${savedChat.title}`, exact: true }),
       savedId
     );
-    const firstSend = async (message: string) => {
-      await expect(input).toHaveValue('');
+    const sendPrepared = async () => {
       const saved = page.waitForResponse(
         (response) =>
           response.url().endsWith('/source-chat/messages') && response.request().method() === 'POST'
       );
-      await input.fill(message);
       await send.click();
       const turn = await saved;
       expect(turn.ok(), await turn.text()).toBe(true);
@@ -266,6 +269,11 @@ test('keeps drafts and runs with their chat, restores archived history and repla
       await expect(page.getByText(`Streaming ${newId}`, { exact: true })).toBeVisible();
       await stop.click();
       return newId;
+    };
+    const firstSend = async (message: string) => {
+      await expect(input).toHaveValue('');
+      await input.fill(message);
+      return sendPrepared();
     };
     for (const [name, id] of [
       ['Conversation B', b],
@@ -280,6 +288,20 @@ test('keeps drafts and runs with their chat, restores archived history and repla
     await expect(input).toBeEnabled();
     const reloadedId = await firstSend('After reloading the empty workspace chat');
     expect([a, b, freshId]).not.toContain(reloadedId);
+    // Both drafts were composed against the same Workspace revision.
+    const newChat = sidebar.getByRole('button', { name: 'New chat', exact: true });
+    const preparedA = 'First of two prepared chats';
+    const preparedB = 'Second of two prepared chats';
+    await newChat.click();
+    await input.fill(preparedA);
+    await newChat.click();
+    await input.fill(preparedB);
+    await select(preparedA);
+    await expect(input).toHaveValue(preparedA);
+    const savedA = await sendPrepared();
+    await select(preparedB);
+    await expect(input).toHaveValue(preparedB);
+    expect(await sendPrepared()).not.toBe(savedA);
     if (process.env.T3X_CHAT_SCREENSHOTS) {
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(input).toBeVisible();

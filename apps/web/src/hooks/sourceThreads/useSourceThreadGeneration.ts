@@ -611,6 +611,11 @@ export function useSourceThreadGeneration({
             throw new Error('Message receipt is incomplete.');
           userTurn = receipt;
           savedWorkspaceRevision = receipt.workspace_revision;
+          if (!pending.request.conversation_id)
+            workspaceAssistant.onChatRevision?.({
+              previous_workspace_revision: pending.request.if_revision,
+              workspace_revision: savedWorkspaceRevision,
+            });
           setPendingMessage(null);
           try {
             await session?.lastWrite;

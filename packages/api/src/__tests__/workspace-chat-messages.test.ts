@@ -1,5 +1,4 @@
 import {
-  deleteConversation,
   findConversationsByProject,
   findTurnsByConversation,
   findWorkspaceDraft,
@@ -12,6 +11,7 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { requestPrincipalFromSession, setRequestPrincipal } from '../lib/request-principal';
 import { workspaceAccessMiddleware } from '../middleware/workspace-access';
+import { conversationRoutes } from '../routes/conversations.openapi';
 import { turnRoutes } from '../routes/turns.openapi';
 import { workspaceChatHistoryRoutes } from '../routes/workspace-chat-history.openapi';
 import type { AppEnv } from '../types';
@@ -47,6 +47,7 @@ describe('Workspace chat message command', () => {
   });
   app.use('*', workspaceAccessMiddleware);
   app.route('/', turnRoutes);
+  app.route('/', conversationRoutes);
   app.route('/', workspaceChatHistoryRoutes);
   beforeAll(async () => {
     setup = await setupTestDB();
@@ -206,6 +207,102 @@ describe('Workspace chat message command', () => {
     expect(await findWorkspaceDraft(setup.db, projectId, workspaceId)).toEqual(next);
   });
 
+  const remove = (id: string, workspace?: string, user?: string) =>
+    app.request(
+      `/v1/conversations/${id}${workspace ? `?workspace_id=${encodeURIComponent(workspace)}` : ''}`,
+      {
+        method: 'DELETE',
+        headers: user ? { 'x-test-user': user } : undefined,
+      }
+    );
+
+  it('rolls back the source cleanup on deletion failure, then removes only matching mutable references', async () => {
+    const projectId = await fixture('atomic delete');
+    const otherProjectId = await fixture('other delete');
+    const first = await (await send(projectId, { request_id: 'first', content: 'A' })).json();
+    const id = first.data.conversation_id;
+    const legacyId = `chat:${id}`;
+    const kept = [
+      { type: 'document', id: 'keep', conversationId: id },
+      { type: 'chat', id: legacyId, conversationId: 'other' },
+    ];
+    const setupWorkspace = (project: string, workspace: string, status: string) =>
+      upsertWorkspaceDraft(setup.db, {
+        project_id: project,
+        workspace_id: workspace,
+        title: 'Workspace',
+        target_branch: workspace,
+        workspace_state: {
+          status,
+          sourceBundle: [
+            { type: 'chat', id: legacyId },
+            ...kept,
+            { type: 'chat', id: `older:${legacyId}`, conversationId: ' \t' },
+            { type: 'chat', id },
+          ],
+        },
+      });
+    const legacy = await setupWorkspace(projectId, 'legacy', 'draft');
+    const historical = await setupWorkspace(projectId, 'closed', 'committed');
+    const foreign = await setupWorkspace(otherProjectId, 'legacy', 'draft');
+    const before = await findWorkspaceDraft(setup.db, projectId, workspaceId);
+    await setup.sql.unsafe(`CREATE FUNCTION test_refuse_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'Simulated deletion failure'; END; $$;
+      CREATE TRIGGER test_refuse_delete BEFORE DELETE ON conversations
+      FOR EACH ROW EXECUTE FUNCTION test_refuse_delete();`);
+    try {
+      expect((await remove(id, workspaceId)).status).toBe(500);
+      expect(await findWorkspaceDraft(setup.db, projectId, workspaceId)).toEqual(before);
+      expect(await findWorkspaceDraft(setup.db, projectId, 'legacy')).toEqual(legacy);
+    } finally {
+      await setup.sql.unsafe(
+        'DROP TRIGGER test_refuse_delete ON conversations; DROP FUNCTION test_refuse_delete();'
+      );
+    }
+    const response = await remove(id, workspaceId);
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual({
+      deleted: true,
+      conversation_id: id,
+      previous_workspace_revision: 2,
+      workspace_revision: 3,
+    });
+    expect(await findWorkspaceDraft(setup.db, projectId, workspaceId)).toMatchObject({
+      revision: 3,
+      workspace_state: { sourceBundle: [{ type: 'document', id: 'existing' }] },
+    });
+    expect(await findWorkspaceDraft(setup.db, projectId, 'legacy')).toMatchObject({
+      revision: legacy.revision + 1,
+      workspace_state: { sourceBundle: kept },
+    });
+    expect(await findWorkspaceDraft(setup.db, projectId, 'closed')).toEqual(historical);
+    expect(await findWorkspaceDraft(setup.db, otherProjectId, 'legacy')).toEqual(foreign);
+    expect((await remove(id, workspaceId)).status).toBe(404);
+    expect((await findWorkspaceDraft(setup.db, projectId, workspaceId))?.revision).toBe(3);
+  });
+
+  it('serializes two deletions in the same Workspace without losing either source update', async () => {
+    const projectId = await fixture('concurrent delete');
+    const ids: string[] = [];
+    for (const text of ['A', 'B']) {
+      const response = await send(projectId, { request_id: text, content: text });
+      ids.push((await response.json()).data.conversation_id);
+    }
+    const responses = await Promise.all(ids.map((id) => remove(id, workspaceId)));
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    const receipts = await Promise.all(responses.map((response) => response.json()));
+    expect(
+      receipts.map(({ data }) => [data.previous_workspace_revision, data.workspace_revision]).sort()
+    ).toEqual([
+      [3, 4],
+      [4, 5],
+    ]);
+    expect(await findWorkspaceDraft(setup.db, projectId, workspaceId)).toMatchObject({
+      revision: 5,
+      workspace_state: { sourceBundle: [{ type: 'document', id: 'existing' }] },
+    });
+  });
+
   it('rejects mismatched projects, forged Workspace metadata and replays after permanent deletion', async () => {
     const projectId = await fixture('membership');
     const other = await fixture('other project');
@@ -225,7 +322,10 @@ describe('Workspace chat message command', () => {
       (await send(projectId, { ...followup, conversation_id: unrelated.conversationId })).status
     ).toBe(404);
     expect((await send(projectId, followup)).status).toBe(200);
-    expect(await deleteConversation(setup.db, data.conversation_id)).toBe(true);
+    expect((await remove(data.conversation_id)).status).toBe(200);
+    expect(
+      (await findWorkspaceDraft(setup.db, projectId, workspaceId))?.workspace_state?.sourceBundle
+    ).toEqual([{ type: 'document', id: 'existing' }]);
     expect((await send(projectId, first)).status).toBe(404);
     expect((await send(projectId, followup)).status).toBe(404);
   });
@@ -269,7 +369,13 @@ describe('Workspace chat message command', () => {
         });
         expect(await findTurnsByConversation(setup.db, { conversationId })).toEqual(initialTurns);
       }
-      expect(await deleteConversation(setup.db, conversationId)).toBe(true);
+      // Project deletion is allowed for an editor, but private Workspace metadata stays private.
+      const deleted = await remove(conversationId, workspaceId, 'editor');
+      expect(deleted.status).toBe(200);
+      expect((await deleted.json()).data).toEqual({
+        deleted: true,
+        conversation_id: conversationId,
+      });
       expect((await (await archive('owner')).json()).data).toEqual({
         conversation_ids: [],
         archived_ids: [],

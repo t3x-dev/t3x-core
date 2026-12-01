@@ -265,7 +265,7 @@ export function ComposeActivityTimeline({
         <SchemaTimeline event={schemaEvent} />
         <div className={styles.message} role="alert">
           {activity.error}{' '}
-          <button onClick={activity.refresh} type="button">
+          <button onClick={() => activity.refresh()} type="button">
             Retry
           </button>
         </div>

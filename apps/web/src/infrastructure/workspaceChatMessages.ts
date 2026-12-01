@@ -1,6 +1,11 @@
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
 import type { Turn } from './types';
 
+export interface WorkspaceChatRevisionReceipt {
+  previous_workspace_revision?: number;
+  workspace_revision?: number;
+}
+
 export interface WorkspaceChatMessageRequest {
   request_id: string;
   conversation_id?: string;

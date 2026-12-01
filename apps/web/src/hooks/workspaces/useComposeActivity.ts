@@ -811,7 +811,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     compositionRevision: ownsState ? view?.compositionRevision : undefined,
     workspaceRevision: ownsState ? view?.workspaceRevision : undefined,
     basis: ownsState ? view?.basis : undefined,
-    refresh: () => void load().catch(() => {}),
+    refresh: (preserveInspected = false) => void load(preserveInspected).catch(() => {}),
     loadOlder: () => setPageCount((value) => value + 1),
     loadLatest: load,
     inspectNode,

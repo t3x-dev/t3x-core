@@ -9,6 +9,7 @@ import type { ConversationListData } from '@/infrastructure/types';
 import {
   fetchWorkspaceChatArchive,
   setWorkspaceChatArchived,
+  type WorkspaceChatRevisionReceipt,
 } from '@/infrastructure/workspaceChatMessages';
 import { fetchConversation, fetchConversations } from '@/queries/conversations';
 
@@ -110,11 +111,12 @@ export function useWorkspaceConversations(projectId: string, enabled = true, wor
   const get = useCallback((conversationId: string) => fetchConversation(conversationId), []);
 
   const remove = useCallback(
-    async (conversationId: string) => {
-      await deleteConversation(conversationId);
+    async (conversationId: string, onDeleted?: (receipt: WorkspaceChatRevisionReceipt) => void) => {
+      const receipt = await deleteConversation(conversationId, workspaceId);
+      onDeleted?.(receipt);
       await refetch();
     },
-    [refetch]
+    [refetch, workspaceId]
   );
 
   const setArchived = useCallback(

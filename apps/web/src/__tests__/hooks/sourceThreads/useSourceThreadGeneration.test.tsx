@@ -554,6 +554,8 @@ it('clears a restored conversation only when the current history read confirms i
 
 it('creates a fresh conversation after the last selection is cleared and hands off its running turn', async () => {
   const initial = options();
+  const onConversationCreated = vi.fn();
+  const onChatRevision = vi.fn();
   mocks.saveMessage
     .mockResolvedValueOnce({
       turn_hash: 'user-turn',
@@ -566,7 +568,14 @@ it('creates a fresh conversation after the last selection is cleared and hands o
       workspace_revision: 9,
     });
   const open = (conversationId?: string) =>
-    renderHook(() => useSourceThreadGeneration({ ...initial, conversationId }));
+    renderHook(() =>
+      useSourceThreadGeneration({
+        ...initial,
+        workspaceAssistant: { ...initial.workspaceAssistant, onChatRevision },
+        conversationId,
+        onConversationCreated,
+      })
+    );
   const deleted = open(initial.conversationId);
   await waitFor(() => expect(deleted.result.current.isLoading).toBe(false));
   deleted.unmount();
@@ -589,6 +598,11 @@ it('creates a fresh conversation after the last selection is cleared and hands o
     userTurnHash: 'user-turn',
   });
   expect(mocks.stream.mock.calls[0]?.[1].workspaceRevision).toBe(8);
+  expect(onConversationCreated).toHaveBeenCalledExactlyOnceWith('fresh');
+  expect(onChatRevision).toHaveBeenCalledExactlyOnceWith({
+    previous_workspace_revision: 7,
+    workspace_revision: 8,
+  });
   empty.unmount();
   const fresh = open('fresh');
   expect(fresh.result.current.isStreaming).toBe(true);
@@ -611,6 +625,48 @@ it('creates a fresh conversation after the last selection is cleared and hands o
     conversationId: 'next',
     userTurnHash: 'user-turn',
   });
+});
+
+it('acknowledges a first send before its outbox cleanup and conversation handoff finish', async () => {
+  vi.stubGlobal('indexedDB', {});
+  const initial = options();
+  const cleanupWrite = deferred();
+  mocks.readDraft.mockResolvedValue({});
+  mocks.writeDraft.mockResolvedValue(undefined);
+  mocks.saveMessage.mockImplementationOnce(async () => {
+    mocks.writeDraft.mockReturnValueOnce(cleanupWrite.promise);
+    return { turn_hash: 'user-turn', conversation_id: 'created', workspace_revision: 8 };
+  });
+  const onChatRevision = vi.fn();
+  const onConversationCreated = vi.fn();
+  const view = renderHook(() =>
+    useSourceThreadGeneration({
+      ...initial,
+      conversationId: undefined,
+      workspaceAssistant: { ...initial.workspaceAssistant, onChatRevision },
+      onConversationCreated,
+    })
+  );
+  await waitFor(() => expect(view.result.current.isLoading).toBe(false));
+  const stream = streamRun();
+  let sending: unknown;
+  act(() => {
+    sending = view.result.current.sendMessage('First from A');
+  });
+  await waitFor(() =>
+    expect(onChatRevision).toHaveBeenCalledExactlyOnceWith({
+      previous_workspace_revision: 7,
+      workspace_revision: 8,
+    })
+  );
+  expect(onConversationCreated).not.toHaveBeenCalled();
+  await act(async () => {
+    cleanupWrite.resolve();
+    stream.text.resolve();
+    stream.finish.resolve();
+    await sending;
+  });
+  expect(onConversationCreated).toHaveBeenCalledExactlyOnceWith('created');
 });
 
 it('retries a lost first-message receipt with the original id and uploaded materials', async () => {

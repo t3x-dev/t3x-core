@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { deleteConversation } from '@/commands/conversations';
 import { useWorkspaceConversations } from '@/hooks/workspaces/useWorkspaceConversations';
 import {
   fetchWorkspaceChatArchive,
@@ -14,6 +15,7 @@ vi.mock('@/infrastructure/workspaceChatMessages', () => ({
 }));
 
 vi.mock('@/queries/conversations', () => ({ fetchConversations: vi.fn() }));
+vi.mock('@/commands/conversations', () => ({ deleteConversation: vi.fn() }));
 
 it('loads a single page for the visible sidebar and appends the next page once on demand', async () => {
   const first = Array.from({ length: 20 }, (_, i) => ({
@@ -78,4 +80,38 @@ it('keeps an acknowledged archive through a delayed read and scopes the history 
   expect(result.current.workspaceChatIds).toBeUndefined();
   await waitFor(() => expect(result.current.workspaceChatIds).toEqual(['c']));
   expect(result.current.archivedIds).toEqual([]);
+});
+
+it('acknowledges a deletion while the sidebar is still reloading', async () => {
+  const page = { conversations: [], limit: 20, offset: 0 };
+  const receipt = {
+    deleted: true,
+    conversation_id: 'chat',
+    previous_workspace_revision: 7,
+    workspace_revision: 8,
+  };
+  vi.mocked(fetchConversations).mockResolvedValueOnce(page);
+  vi.mocked(deleteConversation).mockResolvedValueOnce(receipt);
+  const { result } = renderHook(() => useWorkspaceConversations('p', true, 'main'));
+  await waitFor(() => expect(result.current.data).toEqual(page));
+
+  let resolveRead!: (data: typeof page) => void;
+  vi.mocked(fetchConversations).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveRead = resolve;
+      })
+  );
+  const onDeleted = vi.fn();
+  let removing!: Promise<void>;
+  act(() => {
+    removing = result.current.remove('chat', onDeleted);
+  });
+  await waitFor(() => expect(result.current.loading).toBe(true));
+  expect(deleteConversation).toHaveBeenCalledWith('chat', 'main');
+  expect(onDeleted).toHaveBeenCalledExactlyOnceWith(receipt);
+  await act(async () => {
+    resolveRead(page);
+    await removing;
+  });
 });

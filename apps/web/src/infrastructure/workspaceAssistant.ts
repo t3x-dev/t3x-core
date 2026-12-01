@@ -5,6 +5,7 @@ import {
 } from '@t3x-dev/api-client';
 import { frameData, splitSseFrames } from './chat';
 import { API_V1, handleResponse, injectAuthHeaders } from './core';
+import type { WorkspaceChatRevisionReceipt } from './workspaceChatMessages';
 export interface WorkspaceAssistantContext {
   workspaceId: string;
   workspaceRevision: number;
@@ -15,6 +16,7 @@ export interface WorkspaceAssistantContext {
   posture?: 'source_only' | 'guided' | 'recommend';
   onCandidate?: (transitionId: string, turnId?: string) => void;
   onSchemaSettings?: (conversationId?: string) => void;
+  onChatRevision?: (receipt: WorkspaceChatRevisionReceipt) => void;
 }
 export type WorkspaceAssistantEvent = {
   type: 'context' | 'capabilities' | 'text' | 'operation' | 'proposal_ready' | 'done' | 'error';

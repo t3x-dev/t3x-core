@@ -5,11 +5,9 @@
 import { deleteConversation as deleteConversationInfra } from '@/infrastructure/conversations';
 import { ConversationPersistenceError } from './errors';
 
-export async function deleteConversation(
-  conversationId: string
-): Promise<{ deleted: boolean; conversation_id: string }> {
+export async function deleteConversation(conversationId: string, workspaceId?: string) {
   try {
-    return await deleteConversationInfra(conversationId);
+    return await deleteConversationInfra(conversationId, workspaceId);
   } catch (cause) {
     throw new ConversationPersistenceError(
       cause instanceof Error ? cause.message : 'deleteConversation failed',

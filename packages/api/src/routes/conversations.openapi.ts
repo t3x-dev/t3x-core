@@ -16,7 +16,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { getCanonicalModelId } from '@t3x-dev/core';
 import {
   ConversationHistoryReferencedError,
-  deleteConversation,
+  deleteConversationAndUnlinkSources,
   findConversationById,
   findConversationsByProject,
   getConversationContext,
@@ -27,11 +27,13 @@ import {
   setConversationContext,
   updateConversation,
 } from '@t3x-dev/storage';
+import { isAuthenticationDisabled } from '../lib/auth-config';
 import { buildConversationContextManifest } from '../lib/context-manifest';
 import { getDB } from '../lib/db';
 import { hasDbErrorCode } from '../lib/db-errors';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import {
   CursorPageResponseSchema,
   ErrorResponseSchema,
@@ -598,6 +600,7 @@ const deleteConversationRoute = createRoute({
   summary: 'Delete a conversation',
   request: {
     params: IdParamSchema,
+    query: z.object({ workspace_id: z.string().min(1).optional() }),
   },
   responses: {
     200: {
@@ -605,7 +608,12 @@ const deleteConversationRoute = createRoute({
       content: {
         'application/json': {
           schema: SuccessResponseSchema(
-            z.object({ deleted: z.literal(true), conversation_id: z.string() })
+            z.object({
+              deleted: z.literal(true),
+              conversation_id: z.string(),
+              previous_workspace_revision: z.number().int().optional(),
+              workspace_revision: z.number().int().optional(),
+            })
           ),
         },
       },
@@ -638,14 +646,24 @@ conversationRoutes.openapi(deleteConversationRoute, async (c) => {
     const accessResult = await assertProjectAccess(c, db, conversation.projectId);
     if (accessResult instanceof Response) return accessResult;
 
-    const deleted = await deleteConversation(db, conversationId);
+    const { workspace_id: workspaceId } = c.req.valid('query');
+    const owner = workspaceOwnerFromContext(c);
+    const receipt = await deleteConversationAndUnlinkSources(
+      db,
+      conversation.projectId,
+      conversationId,
+      workspaceId && (owner || isAuthenticationDisabled()) ? { workspaceId, owner } : undefined
+    );
 
-    if (!deleted) {
+    if (!receipt) {
       return errorResponse(c, 'NOT_FOUND', `Conversation ${conversationId} not found`);
     }
 
     return c.json(
-      { success: true as const, data: { deleted: true as const, conversation_id: conversationId } },
+      {
+        success: true as const,
+        data: { deleted: true as const, conversation_id: conversationId, ...receipt },
+      },
       200
     );
   } catch (err) {
