@@ -6,6 +6,7 @@ import { getProjectTabLabel, type ProjectTabId } from '@/components/project/proj
 import { DiscoverHeader } from '@/components/schemas/DiscoverHeader';
 import { getProjectRepoPath } from '@/domain/project/repoPath';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
+import { prefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
 import { rememberRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
 import workbench from './RepositoryWorkbench.module.css';
 import { repositoryWorkbenchTracks } from './repositoryWorkbenchLayout';
@@ -66,6 +67,7 @@ export function ProjectShell({
           : undefined;
   const repoPath = getProjectRepoPath(project);
   const idNavigation = !project.canonical_path;
+  const projectId = project.id;
   const settingsHref = `${repoPath}/settings`;
   const actualOwner = project.namespace ?? ownerSlug;
   const repositoryName = actualOwner ? `${actualOwner}/${project.name}` : project.name;
@@ -111,6 +113,9 @@ export function ProjectShell({
         onSettingsNavigate={() => {
           if (project.id) rememberRepositorySettingsReturn(project.id, settingsHref);
         }}
+        onPullRequestsNavigate={
+          projectId && !idNavigation ? () => prefetchPullRequestList(projectId) : undefined
+        }
         projectIdNavigation={idNavigation}
         branch={branch}
         workspaceId={workspaceId}

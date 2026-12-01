@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearQueryCache, useQuery } from '@/hooks/shared/useQuery';
+import { clearQueryCache, prefetchQuery, useQuery } from '@/hooks/shared/useQuery';
 import { invalidateSessionReads, setSessionUser } from '@/infrastructure/session';
 import { deferred } from './deferred';
 
@@ -16,6 +16,33 @@ describe('useQuery cache', () => {
   it('clearQueryCache removes all entries', () => {
     // Just verify the function exists and doesn't throw
     expect(() => clearQueryCache()).not.toThrow();
+  });
+
+  it('shares a pending prefetch with the mounted query', async () => {
+    const pending = deferred<string>();
+    const prefetched = vi.fn(() => pending.promise);
+    const queryFn = vi.fn().mockResolvedValue('another result');
+    const queryKey = ['first-list-page'];
+    prefetchQuery(queryKey, prefetched, 10_000);
+    const { result } = renderHook(() => useQuery({ queryKey, queryFn }));
+
+    await act(async () => pending.resolve('prefetched list'));
+    expect(result.current.data).toBe('prefetched list');
+    expect(prefetched).toHaveBeenCalledOnce();
+    expect(queryFn).not.toHaveBeenCalled();
+  });
+
+  it('discards a cancelled prefetch that resolves after the query attaches', async () => {
+    const pending = deferred<string>();
+    const queryFn = vi.fn().mockResolvedValue('fresh result');
+    const queryKey = ['cancelled-list'];
+    const cancel = prefetchQuery(queryKey, () => pending.promise, 10_000);
+    const { result } = renderHook(() => useQuery({ queryKey, queryFn }));
+
+    cancel?.();
+    await act(async () => pending.resolve('obsolete result'));
+    expect(result.current.data).toBe('fresh result');
+    expect(queryFn).toHaveBeenCalledOnce();
   });
 
   it('clears another key’s data immediately and ignores its late response', async () => {

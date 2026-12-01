@@ -7,6 +7,7 @@ import type { CheckRecord } from '@/domain/project/checks';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
+import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -65,6 +66,7 @@ const record: CheckRecord = {
 describe('Repository Checks', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    clearQueryCache();
     window.history.replaceState(null, '', '/');
     mocks.query = '';
     mocks.pathname = '/owner/repo/checks';
@@ -106,9 +108,10 @@ describe('Repository Checks', () => {
     expect(await screen.findByRole('heading', { name: 'No runs match this scope' })).toBeVisible();
     expect(screen.queryByText(/Prepare a review/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(mocks.push).toHaveBeenCalledWith('/project/p?tab=checks&returnTo=%2Fsource', {
-      scroll: false,
-    });
+    expect(window.location.pathname + window.location.search).toBe(
+      '/project/p?tab=checks&returnTo=%2Fsource'
+    );
+    expect(mocks.push).not.toHaveBeenCalled();
   });
   it('offers a Workspace entry when the unfiltered repository has no records', async () => {
     mocks.query = 'q=&kind=';
@@ -155,6 +158,7 @@ describe('Repository Checks', () => {
     );
     expect(window.location.search).toBe('?q=device');
     view.unmount();
+    clearQueryCache();
     mocks.query = 'q=device';
     const refreshed = render(<ProjectChecksPage projectId="p" />);
     await waitFor(() =>
@@ -165,6 +169,7 @@ describe('Repository Checks', () => {
       )
     );
     refreshed.unmount();
+    clearQueryCache();
     window.history.replaceState(null, '', '/owner/repo/checks?q=device');
     render(<ProjectChecksPage projectId="p" />);
     await waitFor(() =>

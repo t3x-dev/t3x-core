@@ -75,7 +75,8 @@ export function ProjectChecksPage({
       pagination.openPage(null);
       return;
     }
-    router.push(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false });
+    const href = `${pathname}${next.size ? `?${next}` : ''}${window.location.hash}`;
+    if (next.toString() !== query) window.history.pushState(null, '', href);
   }
   return (
     <div className={styles.page}>
@@ -222,7 +223,11 @@ export function ProjectChecksPage({
                 pagination.openPage(null);
                 return;
               }
-              router.push(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false });
+              window.history.pushState(
+                null,
+                '',
+                `${pathname}${next.size ? `?${next}` : ''}${window.location.hash}`
+              );
             }}
           >
             Clear filters

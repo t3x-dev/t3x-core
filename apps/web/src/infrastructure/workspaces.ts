@@ -145,9 +145,15 @@ export function workspaceWritePayload(workspace: WorkspaceCandidate) {
   };
 }
 
-export async function listProjectWorkspaces(projectId: string): Promise<WorkspaceCandidate[]> {
+export async function listProjectWorkspaces(
+  projectId: string,
+  branch?: string,
+  signal?: AbortSignal
+): Promise<WorkspaceCandidate[]> {
+  const search = branch ? `?${new URLSearchParams({ branch })}` : '';
   const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces`
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces${search}`,
+    { signal }
   );
   const data = await handleResponse<ProjectWorkspacesResponse>(res);
   return data.workspaces;

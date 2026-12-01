@@ -56,6 +56,7 @@ export function DiscoverHeader({
   repoPath,
   settingsHref = '/settings',
   onSettingsNavigate,
+  onPullRequestsNavigate,
   projectIdNavigation = false,
   branch,
   workspaceId,
@@ -79,6 +80,7 @@ export function DiscoverHeader({
   repoPath?: string;
   settingsHref?: string;
   onSettingsNavigate?: () => void;
+  onPullRequestsNavigate?: () => void;
   projectIdNavigation?: boolean;
   branch?: string | null;
   workspaceId?: string | null;
@@ -324,8 +326,10 @@ export function DiscoverHeader({
                     key={tab.id}
                     href={tabHref(tab.id)}
                     onNavigate={() => {
-                      if (!selected) beginNavigationTiming(tab.id);
-                      if (tab.id === 'settings' && !selected) onSettingsNavigate?.();
+                      if (selected) return;
+                      beginNavigationTiming(tab.id);
+                      if (tab.id === 'settings') onSettingsNavigate?.();
+                      if (tab.id === 'reviews') onPullRequestsNavigate?.();
                     }}
                     scroll={false}
                     className={styles.tab}

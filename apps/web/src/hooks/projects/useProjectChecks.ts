@@ -15,7 +15,7 @@ export function useProjectChecks(projectId: string, recordId: string | undefined
   const apiQuery = recordId ? '' : apiParams.toString();
   const { data, error, isLoading, refetch } = useQuery({
     queryKey: ['project-runs', userId, projectId, recordId, apiQuery],
-    staleTime: 0,
+    staleTime: recordId ? 0 : 5_000,
     queryFn: async (signal) =>
       recordId
         ? { records: [await fetchProjectCheck(projectId, recordId, signal)], next_cursor: null }

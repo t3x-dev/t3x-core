@@ -78,6 +78,7 @@ export function RepositoryViewData({
   projectId,
   schemaBranch,
   schemaWorkspaceId,
+  workspaceBranch,
   initialSchema,
 }: {
   active: boolean;
@@ -85,14 +86,30 @@ export function RepositoryViewData({
   projectId: string | null;
   schemaBranch?: string;
   schemaWorkspaceId?: string;
+  workspaceBranch?: string;
   initialSchema?: RepositorySchemaStartup;
 }) {
   const userId = useSessionUserId();
-  const [retainedProjectId, setRetainedProjectId] = useState<string | null>(null);
-  const enabled = Boolean(projectId && (active || retainedProjectId === projectId));
+  const [retained, setRetained] = useState<{
+    projectId: string;
+    branch?: string;
+    fullInventory: boolean;
+  }>();
+  const retainedProject = retained && retained.projectId === projectId ? retained : undefined;
+  const enabled = Boolean(projectId && (active || retainedProject));
+  const listBranch =
+    active && !retainedProject?.fullInventory ? workspaceBranch : retainedProject?.branch;
+  const fullInventory = listBranch === undefined && !initialSchema?.workspace;
   useEffect(() => {
-    if (active || retainedProjectId !== projectId) setRetainedProjectId(active ? projectId : null);
-  }, [active, projectId, retainedProjectId]);
+    setRetained((previous) => {
+      if (!active || !projectId) return previous?.projectId === projectId ? previous : undefined;
+      return previous?.projectId === projectId &&
+        previous.branch === listBranch &&
+        previous.fullInventory === fullInventory
+        ? previous
+        : { projectId, branch: listBranch, fullInventory };
+    });
+  }, [active, fullInventory, listBranch, projectId]);
   const activityCache = useMemo<{ current: WorkspaceActivitySnapshot | null }>(
     () => ({ current: null }),
     [projectId]
@@ -111,7 +128,7 @@ export function RepositoryViewData({
     enabled,
     initialTarget ? (initialSchema?.branch ?? undefined) : undefined
   );
-  const workspaces = useProjectWorkspaces(projectId, enabled, initialWorkspaces);
+  const workspaces = useProjectWorkspaces(projectId, enabled, initialWorkspaces, listBranch);
   const loadSchemaInventory = initialTarget
     ? () => {
         if (!branches.hasFullList && !branches.loading) void branches.refresh();
@@ -217,11 +234,11 @@ export function useRepositoryBranches(projectId: string | null, enabled: boolean
   return shared?.branches ?? branches;
 }
 
-export function useRepositoryViewData(projectId: string) {
+export function useRepositoryViewData(projectId: string, workspaceBranch?: string) {
   const context = useContext(RepositoryViewDataContext);
   const shared = context?.projectId === projectId ? context : null;
   const branches = useRepositoryBranches(projectId, true);
-  const workspaces = useProjectWorkspaces(projectId, !shared);
+  const workspaces = useProjectWorkspaces(projectId, !shared, undefined, workspaceBranch);
   return { ...shared, branches, workspaces: shared?.workspaces ?? workspaces };
 }
 
