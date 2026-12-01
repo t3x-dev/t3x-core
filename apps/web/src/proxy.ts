@@ -8,17 +8,30 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { safeAuthCallbackUrl } from '@/domain/authCallback';
+import { isExplorePath } from '@/domain/exploreViewer';
 import { isAgentEntry } from '@/domain/mcpDelegation';
 import { schemaDocumentHeaders } from '@/domain/schemas/schemaDocumentRoute';
+import { verifyHumanSession } from '@/server/browserApiProxy';
 
 /** Paths that are always public (even when auth is enabled) */
 const PUBLIC_PATHS = ['/login', '/api', '/share', '/invite'];
+const EXPLORE_IMAGES = new Set([
+  '/schema-covers/agent-editorial.jpg',
+  '/schema-covers/care.jpg',
+  '/schema-covers/circuit-editorial.jpg',
+  '/schema-covers/compose.jpg',
+  '/schema-covers/product.jpg',
+  '/schema-covers/release-editorial.jpg',
+  '/schema-logos/care-checklist.png',
+  '/schema-logos/compose-services.png',
+  '/schema-logos/product-brief.png',
+]);
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const clean = new URL(request.url);
   if (isAgentEntry(pathname) && clean.searchParams.has('task')) {
@@ -49,7 +62,16 @@ export function proxy(request: NextRequest) {
   }
 
   // Allow public paths
-  if (pathname === '/.well-known/oauth-authorization-server' || isPublicPath(pathname)) {
+  if (isExplorePath(pathname)) {
+    const response = next();
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  }
+  if (
+    pathname === '/.well-known/oauth-authorization-server' ||
+    isPublicPath(pathname) ||
+    EXPLORE_IMAGES.has(pathname)
+  ) {
     return next();
   }
 
@@ -63,12 +85,18 @@ export function proxy(request: NextRequest) {
   }
 
   // Check for local auth session cookie
-  const hasSession = request.cookies.has('t3x-session');
-
-  if (!hasSession) {
-    const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('callbackUrl', `${pathname}${request.nextUrl.search}`);
-    return NextResponse.redirect(loginUrl);
+  const session = await verifyHumanSession(request.cookies.get('t3x-session')?.value);
+  if (session === 'guest') {
+    const target = new URL(pathname === '/' ? '/explore' : '/login', request.url);
+    if (pathname === '/') target.search = request.nextUrl.search;
+    else target.searchParams.set('callbackUrl', `${pathname}${request.nextUrl.search}`);
+    return NextResponse.redirect(target, { headers: { 'Cache-Control': 'private, no-store' } });
+  }
+  if (session === 'unavailable') {
+    return new NextResponse('Could not check your session. Reload to try again.', {
+      status: 503,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   }
 
   return next();

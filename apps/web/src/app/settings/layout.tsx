@@ -16,7 +16,8 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { useDeploymentCapabilities } from '@/components/deployment/DeploymentCapabilitiesProvider';
-import { DiscoverHeader } from '@/components/schemas/DiscoverHeader';
+import { RepositoryShortcut } from '@/components/layout/AppHeaderControls';
+import { NamespaceHeader } from '@/components/project/NamespaceHeader';
 import { SettingsReturnLink } from '@/components/settings/SettingsReturnLink';
 import { authorizationPage, connectAgentPage } from '@/domain/mcpDelegation';
 import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
@@ -170,12 +171,12 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`${palette.scope} ${styles.accountLayout}`}>
-      <DiscoverHeader
+      <NamespaceHeader
         owner={headerOwner}
-        namespaceTab="settings"
+        activeTab="settings"
         settingsHref={withSettingsContext('/settings', context)}
-        newProjectHref={headerOwner ? `/${encodeURIComponent(headerOwner)}/new` : '/'}
-        contextLabel="Account"
+        action={<RepositoryShortcut owner={headerOwner} />}
+        kind="Account"
       />
       <div className={styles.mobileNavigation}>
         <label htmlFor="settings-destination">Settings</label>

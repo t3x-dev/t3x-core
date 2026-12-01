@@ -111,15 +111,16 @@
 }
 
 .receipt {
-  align-self: stretch;
+  align-self: flex-start;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  max-width: 100%;
   min-width: 0;
-  min-height: 54px;
+  min-height: 36px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-md);
-  padding: 10px 14px;
+  padding: 6px 10px;
   color: var(--text-secondary);
   background: var(--surface-panel);
   font-size: 12px;

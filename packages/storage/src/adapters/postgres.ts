@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 91;
+export const POSTGRES_SCHEMA_VERSION = 92;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2961,6 +2961,35 @@ async function recordSchemaVersion(
   `);
   if (previousVersion === undefined || previousVersion < 91)
     await ensureMcpAuthorizationAttempts(sql);
+  if (previousVersion === undefined || previousVersion < 92) {
+    // Source membership is iteration-specific. Preserve chats already known to this Workspace
+    // even when a completed iteration has removed them from the current source bundle.
+    await sql.unsafe(`
+      CREATE TABLE IF NOT EXISTS workspace_chat_threads (
+        draft_id TEXT NOT NULL REFERENCES drafts(id) ON DELETE CASCADE,
+        conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+        archived BOOLEAN NOT NULL DEFAULT FALSE,
+        PRIMARY KEY(draft_id, conversation_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_chat_conversation ON workspace_chat_threads(conversation_id);
+      INSERT INTO workspace_chat_threads(draft_id, conversation_id)
+      SELECT d.id, c.conversation_id FROM drafts d
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d.workspace_state_json->'sourceBundle') = 'array'
+        THEN d.workspace_state_json->'sourceBundle' ELSE '[]'::jsonb END) AS source
+      JOIN conversations c ON c.conversation_id = source->>'conversationId'
+      WHERE d.workspace_id IS NOT NULL AND d.project_id = c.project_id AND source->>'type' = 'chat'
+      ON CONFLICT DO NOTHING;
+      CREATE OR REPLACE FUNCTION pg_temp.chat_workspace_id(metadata text) RETURNS text
+        LANGUAGE plpgsql IMMUTABLE STRICT AS $fn$
+        BEGIN RETURN metadata::jsonb->>'workspace_id';
+        EXCEPTION WHEN data_exception THEN RETURN NULL;
+        END $fn$;
+      INSERT INTO workspace_chat_threads(draft_id, conversation_id)
+      SELECT d.id, c.conversation_id FROM conversations c JOIN drafts d
+        ON d.project_id = c.project_id AND d.workspace_id = pg_temp.chat_workspace_id(c.metadata_json)
+      ON CONFLICT DO NOTHING;
+    `);
+  }
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)
     VALUES (TRUE, ${POSTGRES_SCHEMA_VERSION}, NOW())

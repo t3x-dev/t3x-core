@@ -23,7 +23,6 @@ import {
 } from '@/domain/workspaces/composeOperationStacks';
 import { ApiError } from '@/infrastructure/core';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
-import { saveProjectWorkspace } from '@/infrastructure/workspaces';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { markInteraction } from '@/utils/interactionTiming';
 import { WorkspaceActivityCacheContext } from './workspaceActivityCache';
@@ -705,39 +704,6 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     [cache, cacheKey, candidate.id, candidate.projectId, load, view, ownsState, captureScope, scope]
   );
 
-  const createAssistantConversation = useCallback(async () => {
-    const isCurrent = captureScope();
-    if (!view || !ownsState || !isCurrent()) throw new Error('Draft activity is not ready');
-    const api = getSharedApiClient();
-    const conversation = await api.sourceThreads.create({
-      project_id: candidate.projectId,
-      title: 'Compose assistant',
-    });
-    if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
-    const result = await api.workspaces.get(candidate.projectId, candidate.id);
-    if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
-    const current = result.workspace as unknown as WorkspaceCandidate;
-    if (current.revision !== view.workspaceRevision)
-      throw new Error('Draft changed; refresh before creating the conversation');
-    const source = {
-      id: `chat:${conversation.conversation_id}`,
-      type: 'chat' as const,
-      title: 'Compose assistant',
-      conversationId: conversation.conversation_id,
-    };
-    await saveProjectWorkspace(candidate.projectId, candidate.id, {
-      ...current,
-      sourceBundle: [
-        ...(current.sourceBundle ?? []).filter((item) => item.id !== source.id),
-        source,
-      ],
-    });
-    if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
-    await load();
-    if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
-    return conversation.conversation_id;
-  }, [candidate.id, candidate.projectId, load, view, ownsState, captureScope]);
-
   const previewCandidate = useCallback(
     (transitionId: string, signal: AbortSignal) =>
       getSharedApiClient().workspaces.authoring.previewCandidate(
@@ -855,7 +821,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     compositionRevision: ownsState ? view?.compositionRevision : undefined,
     workspaceRevision: ownsState ? view?.workspaceRevision : undefined,
     basis: ownsState ? view?.basis : undefined,
-    refresh: () => void load().catch(() => {}),
+    refresh: (preserveInspected = false) => void load(preserveInspected).catch(() => {}),
     loadOlder: () => setPageCount((value) => value + 1),
     loadLatest: load,
     inspectNode,
@@ -864,6 +830,5 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     publish,
     previewCandidate,
     publishCandidate,
-    createAssistantConversation,
   };
 }

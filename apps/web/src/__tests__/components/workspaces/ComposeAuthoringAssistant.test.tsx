@@ -14,12 +14,14 @@ const mocks = vi.hoisted(() => ({
   modelLoading: false,
   chatLoading: false,
   streaming: false,
+  result: {} as Record<string, unknown>,
 }));
 beforeEach(() => {
   mocks.ready = true;
   mocks.modelLoading = false;
   mocks.chatLoading = false;
   mocks.streaming = false;
+  mocks.result = {};
   mocks.send.mockClear();
   mocks.stop.mockClear();
   mocks.setInput.mockClear();
@@ -56,6 +58,7 @@ vi.mock('@/hooks/sourceThreads/useSourceThreadGeneration', () => ({
       stopGenerating: mocks.stop,
       isLoading: mocks.chatLoading,
       isStreaming: mocks.streaming,
+      ...mocks.result,
     };
   },
 }));
@@ -72,7 +75,6 @@ describe('ComposeAuthoringAssistant first message', () => {
       <ComposeAuthoringAssistant
         projectId="schema-card-location"
         context={{ workspaceId: 'schema-ws', workspaceRevision: 1, sourceMaterialIds: [] }}
-        onCreateConversation={vi.fn()}
         onPublishCandidate={vi.fn()}
         beforeComposer={<section aria-label="Schema confirmation">Review and Confirm</section>}
       />
@@ -81,20 +83,20 @@ describe('ComposeAuthoringAssistant first message', () => {
     const composer = screen.getByRole('group', { name: 'Message composer' });
     expect(card.nextElementSibling).toBe(composer);
   });
-  it('allows sending without a prior conversation and uses the Workspace conversation factory', () => {
-    const create = vi.fn(async () => 'conversation-1');
+  it('allows sending the first message from a local chat draft', () => {
+    const created = vi.fn();
     render(
       <ComposeAuthoringAssistant
+        onConversationCreated={created}
         projectId="project-1"
         context={{ workspaceId: 'workspace-1', workspaceRevision: 1, sourceMaterialIds: [] }}
-        onCreateConversation={create}
         onPublishCandidate={vi.fn()}
       />
     );
     expect(screen.queryByText('Start workspace conversation')).not.toBeInTheDocument();
-    expect(create).not.toHaveBeenCalled();
+    expect(created).not.toHaveBeenCalled();
     expect(mocks.generation).toHaveBeenLastCalledWith(
-      expect.objectContaining({ createConversation: create })
+      expect.objectContaining({ onConversationCreated: created })
     );
     const send = screen.getByRole('button', { name: 'Send message' });
     expect(send).toBeEnabled();
@@ -109,7 +111,7 @@ describe('ComposeAuthoringAssistant first message', () => {
     const props = {
       projectId: 'fresh-project',
       context: { workspaceId: 'fresh-workspace', workspaceRevision: 0, sourceMaterialIds: [] },
-      onCreateConversation: vi.fn(),
+
       onPublishCandidate: vi.fn(),
     };
     const preparation = { start: vi.fn(), cancel: vi.fn(), busy: false, importing: false };
@@ -136,7 +138,11 @@ describe('ComposeAuthoringAssistant first message', () => {
     view.rerender(
       <ComposeAuthoringAssistant {...props} draftPreparation={{ ...preparation, busy: true }} />
     );
-    view.rerender(<ComposeAuthoringAssistant {...props} />);
+    view.unmount();
+    const other = render(<ComposeAuthoringAssistant {...props} draftKey="other" />);
+    expect(mocks.send).not.toHaveBeenCalled();
+    other.unmount();
+    render(<ComposeAuthoringAssistant {...props} />);
     expect(mocks.send).toHaveBeenCalledExactlyOnceWith('天气为晴天', { files: [file] });
   });
 
@@ -145,7 +151,7 @@ describe('ComposeAuthoringAssistant first message', () => {
     const props = {
       projectId: 'legacy-project',
       context: { workspaceId: 'legacy-workspace', workspaceRevision: 1, sourceMaterialIds: [] },
-      onCreateConversation: vi.fn(),
+
       onPublishCandidate: vi.fn(),
     };
     const preparation = { start: vi.fn(), cancel: vi.fn(), busy: false, importing: false };
@@ -171,7 +177,6 @@ describe('ComposeAuthoringAssistant first message', () => {
         conversationId="conversation-1"
         title="New conversation"
         context={{ workspaceId: 'workspace-1', workspaceRevision: 1, sourceMaterialIds: [] }}
-        onCreateConversation={vi.fn(async () => 'conversation-1')}
         onPublishCandidate={vi.fn()}
       />
     );
@@ -183,16 +188,110 @@ describe('ComposeAuthoringAssistant first message', () => {
       })
     );
   });
+
+  it('only allows the visible chat to update conversation and Schema selection', () => {
+    const props = {
+      projectId: 'late-callback-project',
+      context: { workspaceId: 'ws', workspaceRevision: 1, sourceMaterialIds: [] },
+      onConversationChange: vi.fn(),
+      onConversationCreated: vi.fn(),
+      onSchemaCandidateChange: vi.fn(),
+
+      onPublishCandidate: vi.fn(),
+    };
+    const view = render(<ComposeAuthoringAssistant key="empty" {...props} />);
+    const creating = mocks.generation.mock.lastCall![0];
+    view.rerender(<ComposeAuthoringAssistant key="a" conversationId="a" {...props} />);
+    const original = mocks.generation.mock.lastCall![0];
+    view.rerender(<ComposeAuthoringAssistant key="b" conversationId="b" {...props} />);
+    const selected = mocks.generation.mock.lastCall![0];
+    act(() => {
+      creating.onConversationCreated('created-a');
+      creating.workspaceAssistant.onSchemaSettings('created-a');
+      original.onConversationMissing('a');
+    });
+    expect(props.onConversationCreated).toHaveBeenCalledWith('created-a');
+    expect(props.onConversationChange).not.toHaveBeenCalled();
+    expect(props.onSchemaCandidateChange).not.toHaveBeenCalled();
+    act(() => selected.workspaceAssistant.onSchemaSettings());
+    expect(props.onSchemaCandidateChange).toHaveBeenCalledExactlyOnceWith('b');
+    view.rerender(<ComposeAuthoringAssistant key="a" conversationId="a" {...props} />);
+    act(() => mocks.generation.mock.lastCall![0].onConversationMissing('a'));
+    expect(props.onConversationChange).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
 });
 
 describe('ComposeAuthoringAssistant attachments', () => {
+  it('edits a failed message with its original attachment without replacing newer input', () => {
+    const file = new File(['PDF'], 'too-large.pdf', { type: 'application/pdf' });
+    const withdraw = vi.fn(() => ({ text: 'Read my brief', options: { files: [file] } }));
+    mocks.result = {
+      input: 'A separate draft',
+      pendingMessage: { text: 'Read my brief', attachments: [file.name], canWithdraw: true },
+      withdrawPendingMessage: withdraw,
+    };
+    const assistant = () => (
+      <ComposeAuthoringAssistant
+        projectId="outbox-edit"
+        conversationId="existing"
+        context={{ workspaceId: 'ws', workspaceRevision: 1, sourceMaterialIds: [] }}
+        onPublishCandidate={vi.fn()}
+      />
+    );
+    const view = render(assistant());
+    expect(screen.getByRole('textbox')).toHaveValue('A separate draft');
+    expect(screen.queryByRole('button', { name: 'Edit message' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Discard failed message' })).toBeEnabled();
+    mocks.result.input = '';
+    view.rerender(assistant());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit message' }));
+    expect(withdraw).toHaveBeenCalledOnce();
+    expect(mocks.setInput).toHaveBeenCalledWith('Read my brief');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    mocks.result = { input: 'Read my brief' };
+    view.rerender(assistant());
+    fireEvent.click(screen.getByRole('button', { name: 'Remove too-large.pdf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith('Read my brief', undefined);
+  });
+
+  it('restores pasted documents and images only in their original chat', async () => {
+    const props = {
+      projectId: 'attachments-project',
+      context: { workspaceId: 'ws', workspaceRevision: 1, sourceMaterialIds: [] },
+
+      onPublishCandidate: vi.fn(),
+    };
+    const chat = (id: string) => (
+      <ComposeAuthoringAssistant key={id} conversationId={id} {...props} />
+    );
+    const view = render(chat('a'));
+    const pdf = new File(['%PDF'], 'a.pdf', { type: 'application/pdf' });
+    const image = new File(['png'], 'a.png', { type: 'image/png' });
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { items: [], files: [pdf, image], getData: () => '' },
+    });
+    view.rerender(chat('b'));
+    expect(screen.queryByText('a.pdf')).not.toBeInTheDocument();
+    const other = new File(['%PDF'], 'b.pdf', { type: 'application/pdf' });
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { items: [], files: [other], getData: () => '' },
+    });
+    view.rerender(chat('a'));
+    expect(screen.getByText('a.pdf')).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Remove image' })).toBeVisible();
+    expect(screen.queryByText('b.pdf')).not.toBeInTheDocument();
+    view.rerender(chat('b'));
+    expect(screen.getByText('b.pdf')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Remove image' })).not.toBeInTheDocument();
+  });
+
   it('sends pasted documents with the message and clears the chips', () => {
     mocks.send.mockClear();
     render(
       <ComposeAuthoringAssistant
         projectId="project-1"
         context={{ workspaceId: 'workspace-1', workspaceRevision: 1, sourceMaterialIds: [] }}
-        onCreateConversation={vi.fn(async () => 'conversation-1')}
         onPublishCandidate={vi.fn()}
       />
     );
@@ -211,6 +310,61 @@ describe('ComposeAuthoringAssistant attachments', () => {
 });
 
 describe('ComposeAuthoringAssistant publication recovery', () => {
+  it('restores only an active candidate recorded in the current chat after remounting', async () => {
+    const publish = vi.fn(async () => ({ kind: 'no_change' as const }));
+    const preview = vi.fn(async () => ({ compositionRevision: 3, cards: [], warnings: [] }));
+    const candidates = [
+      { transitionId: 'other-chat', status: 'candidate' as const },
+      { transitionId: 'old-proposal', status: 'stale' as const },
+      { transitionId: 'saved-proposal', status: 'candidate' as const },
+    ].map((candidate) => ({ ...candidate, workspaceRevision: 4, createdAt: '2026-12-01' }));
+    const chat = (id: string) => (
+      <ComposeAuthoringAssistant
+        key={id}
+        projectId="restore-project"
+        conversationId={id}
+        context={{ workspaceId: 'restore-workspace', workspaceRevision: 4, sourceMaterialIds: [] }}
+        pendingCandidates={candidates}
+        onPublishCandidate={publish}
+        onPreviewCandidate={preview}
+      />
+    );
+    const view = render(chat('empty'));
+    expect(screen.queryByRole('region', { name: 'Draft preview' })).toBeNull();
+    expect(preview).not.toHaveBeenCalled();
+
+    mocks.result.messages = [
+      {
+        id: 'assistant-turn',
+        role: 'assistant',
+        content: 'Proposed edits',
+        rings: {
+          workspace_assistant: {
+            operations: ['old-proposal', 'saved-proposal'].map((transitionId) => ({
+              type: 'operation',
+              operationId: transitionId,
+              name: 'requestProposal',
+              result: { status: 'candidate', transitionId },
+            })),
+          },
+        },
+      },
+    ];
+    view.rerender(chat('saved'));
+    await screen.findByText('Draft preview · Content r3');
+    expect(preview).toHaveBeenCalledExactlyOnceWith('saved-proposal', expect.any(AbortSignal));
+    expect(publish).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Apply to Draft' }));
+    });
+    expect(publish).toHaveBeenCalledExactlyOnceWith(
+      'saved-proposal',
+      expect.any(String),
+      expect.any(Function)
+    );
+    expect(screen.queryByRole('region', { name: 'Draft preview' })).toBeNull();
+  });
+
   it('shows the exact Draft preview and waits for Apply before publishing', async () => {
     const publish = vi.fn(async () => ({ kind: 'no_change' as const }));
     const preview = vi.fn(async () => ({
@@ -222,7 +376,6 @@ describe('ComposeAuthoringAssistant publication recovery', () => {
       <ComposeAuthoringAssistant
         projectId="preview-project"
         context={{ workspaceId: 'preview-workspace', workspaceRevision: 4, sourceMaterialIds: [] }}
-        onCreateConversation={vi.fn()}
         onPublishCandidate={publish}
         onPreviewCandidate={preview}
       />
@@ -261,7 +414,6 @@ describe('ComposeAuthoringAssistant publication recovery', () => {
         workspaceRevision: 1,
         sourceMaterialIds: [],
       },
-      onCreateConversation: vi.fn(async () => 'publication-conversation'),
     };
     const first = render(<ComposeAuthoringAssistant {...props} onPublishCandidate={publish} />);
     const generation = mocks.generation.mock.lastCall?.[0] as {
@@ -270,12 +422,21 @@ describe('ComposeAuthoringAssistant publication recovery', () => {
     act(() => generation.workspaceAssistant.onCandidate('candidate-1', 'user-turn'));
     expect(publish).toHaveBeenCalledTimes(1);
     const identity = publish.mock.calls[0];
-    first.unmount();
+    first.rerender(
+      <ComposeAuthoringAssistant
+        key="b"
+        {...props}
+        conversationId="b"
+        onPublishCandidate={publish}
+      />
+    );
     const retry = vi.fn(async () => ({ kind: 'no_change' as const }));
-    render(<ComposeAuthoringAssistant {...props} onPublishCandidate={retry} />);
     await act(async () => {
       rejectPublication(new Error('Publication unavailable'));
     });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry publication' })).not.toBeInTheDocument();
+    first.rerender(<ComposeAuthoringAssistant {...props} onPublishCandidate={retry} />);
     expect(screen.getByRole('alert')).toHaveTextContent('Publication unavailable');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retry publication' }));
@@ -295,7 +456,6 @@ describe('ComposeAuthoringAssistant proposal mode', () => {
       <ComposeAuthoringAssistant
         projectId="project-1"
         context={{ workspaceId, workspaceRevision: 1, sourceMaterialIds: [] }}
-        onCreateConversation={vi.fn(async () => 'conversation-1')}
         onPublishCandidate={vi.fn()}
       />
     );
@@ -343,7 +503,6 @@ describe('ComposeAuthoringAssistant proposal mode', () => {
         allowProposal={false}
         projectId="project-1"
         context={{ workspaceId: 'workspace-1', workspaceRevision: 1, sourceMaterialIds: [] }}
-        onCreateConversation={vi.fn(async () => 'conversation-1')}
         onPublishCandidate={vi.fn()}
         proposalBlockedHint="Save every ungrouped manual card as a P before asking the assistant to add cards."
       />
@@ -365,7 +524,7 @@ describe('Compose input feedback', () => {
   const props = {
     projectId: 'feedback-project',
     context: { workspaceId: 'feedback-workspace', workspaceRevision: 1, sourceMaterialIds: [] },
-    onCreateConversation: vi.fn(),
+
     onPublishCandidate: vi.fn(),
   };
   it('keeps input available without a model, blocks send, and offers the existing retry', () => {
@@ -378,6 +537,7 @@ describe('Compose input feedback', () => {
     );
     expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Add source' })).toBeEnabled();
+    expect(screen.getByText('You can keep writing or add sources.')).toBeVisible();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this draft text' } });
     expect(mocks.setInput).toHaveBeenCalledWith('Keep this draft text');
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
@@ -388,6 +548,12 @@ describe('Compose input feedback', () => {
   it('preserves Shift+Enter and IME Enter and displays sending and streaming states', () => {
     const rendered = render(<ComposeAuthoringAssistant {...props} />);
     const input = screen.getByRole('textbox');
+    expect(input).toHaveAttribute('rows', '2');
+    const shortcuts = screen.getByText('Enter to send · Shift+Enter for a new line');
+    const help = screen.getByLabelText('Composer help');
+    expect(shortcuts).not.toBeVisible();
+    fireEvent.click(help);
+    expect(shortcuts).toBeVisible();
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
     expect(mocks.send).not.toHaveBeenCalled();

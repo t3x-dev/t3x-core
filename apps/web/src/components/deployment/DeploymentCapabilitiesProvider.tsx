@@ -32,15 +32,17 @@ const DeploymentCapabilitiesContext = createContext<DeploymentCapabilitiesState>
 export function DeploymentCapabilitiesProvider({
   children,
   initialCapabilities,
+  includeAuthority = true,
 }: {
   children: React.ReactNode;
   initialCapabilities?: DeploymentCapabilities;
+  includeAuthority?: boolean;
 }) {
   const state = useDeploymentCapabilitiesState(initialCapabilities);
 
   const permitsLocal =
     state.status === 'ready' && state.capabilities.provider_credentials.administration === 'local';
-  const authority = useProviderAdministration(permitsLocal);
+  const authority = useProviderAdministration(permitsLocal && includeAuthority);
   const { refresh: refreshDeployment } = state;
   const { refresh: refreshAuthority } = authority;
   const refresh = useCallback(() => {
@@ -51,11 +53,11 @@ export function DeploymentCapabilitiesProvider({
     () => ({
       ...state,
       canAdministerProviderCredentials:
-        permitsLocal && authority.status === 'ready' && authority.operator,
-      administrationStatus: permitsLocal ? authority.status : state.status,
+        includeAuthority && permitsLocal && authority.status === 'ready' && authority.operator,
+      administrationStatus: includeAuthority && permitsLocal ? authority.status : state.status,
       refresh,
     }),
-    [state, authority.status, authority.operator, permitsLocal, refresh]
+    [state, authority.status, authority.operator, permitsLocal, includeAuthority, refresh]
   );
 
   return (

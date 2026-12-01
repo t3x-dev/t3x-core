@@ -21,8 +21,8 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { RepositoryMark, RepositoryTag } from '@/components/project/RepositoryIdentity';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { CatalogLogo } from '@/components/schemas/CatalogLogo';
-import { DiscoverHeader } from '@/components/schemas/DiscoverHeader';
 import { SchemaReleasePage } from '@/components/schemas/SchemaReleasePage';
+import type { ExploreViewer } from '@/domain/exploreViewer';
 import {
   type ExploreView,
   exploreListHref,
@@ -36,6 +36,7 @@ import {
 import { useSchemaCatalog, useSchemaCollections } from '@/hooks/schemas/useSchemaCatalog';
 import palette from '@/styles/management-palette.module.css';
 import styles from './ExploreExperience.module.css';
+import { ExploreHeader } from './ExploreHeader';
 
 const schemaFilters = [
   'tags',
@@ -66,12 +67,14 @@ function releaseLocation(pathname: string, params: URLSearchParams, view: Explor
 }
 
 export function ExploreExperience({
+  viewer,
   releaseAddress,
   pageView,
 }: {
+  viewer: ExploreViewer;
   releaseAddress?: ReleaseAddress;
   pageView?: ExploreView;
-} = {}) {
+}) {
   const search = useSearchParams();
   const router = useRouter();
   const query = search.toString();
@@ -103,22 +106,26 @@ export function ExploreExperience({
   const catalog = useSchemaCatalog(
     null,
     browseQuery.toString(),
-    !release && !project && type !== 'projects'
+    !release && !project && type !== 'projects',
+    viewer
   );
   const picks = useSchemaCatalog(
     null,
     'selection=editor-picks&limit=3',
-    !release && !project && view === 'discover' && type !== 'projects'
+    !release && !project && view === 'discover' && type !== 'projects',
+    viewer
   );
   const collections = useSchemaCollections(
-    !release && !project && (view === 'discover' || type !== 'projects')
+    !release && !project && (view === 'discover' || type !== 'projects'),
+    viewer
   );
   const projectQuery = new URLSearchParams({ limit: view === 'discover' ? '6' : '24' });
   if (routeSearch) projectQuery.set('q', routeSearch);
   if (params.get('projectTag')) projectQuery.set('tag', params.get('projectTag')!);
   const projects = usePublicProjects(
     projectQuery.toString(),
-    !release && !project && type !== 'schemas'
+    !release && !project && type !== 'schemas',
+    viewer
   );
   function navigate(updates: Record<string, string | undefined>) {
     const next = new URLSearchParams(query);
@@ -169,15 +176,16 @@ export function ExploreExperience({
   const backLabel = `Back to ${viewLabel}`;
   return (
     <div className={`${palette.scope} ${styles.shell}`}>
-      <DiscoverHeader
-        exploreNavigation={{
-          view,
-          discoverHref: viewHref('discover'),
-          browseHref: viewHref('browse'),
-        }}
+      <ExploreHeader
+        viewer={viewer}
+        view={view}
+        returnTo={returnTo}
+        discoverHref={viewHref('discover')}
+        browseHref={viewHref('browse')}
       />
       {release ? (
         <ExactRelease
+          viewer={viewer}
           address={releaseAddress}
           view={view}
           params={params}
@@ -186,7 +194,12 @@ export function ExploreExperience({
           backLabel={backLabel}
         />
       ) : project ? (
-        <PublicProjectReading projectId={project} onBack={back} backLabel={backLabel} />
+        <PublicProjectReading
+          viewer={viewer}
+          projectId={project}
+          onBack={back}
+          backLabel={backLabel}
+        />
       ) : (
         <main className={styles.scroll} aria-label={viewLabel}>
           <div className={styles.page}>
@@ -225,9 +238,11 @@ export function ExploreExperience({
                     <h1>Find a starting point.</h1>
                     <p>Discover schemas to shape your next project, and projects to learn from.</p>
                   </div>
-                  <Link href="/repositories" className={styles.textLink}>
-                    Your repositories <ArrowRight size={15} />
-                  </Link>
+                  {viewer === 'member' && (
+                    <Link href="/repositories" className={styles.textLink}>
+                      Your repositories <ArrowRight size={15} />
+                    </Link>
+                  )}
                 </div>
                 {type !== 'projects' ? (
                   <section className={styles.section} aria-label="Curated schemas">
@@ -240,6 +255,7 @@ export function ExploreExperience({
                     <div className={styles.featureGrid}>
                       {picks.data?.items.map((item) => (
                         <SchemaCard
+                          viewer={viewer}
                           key={item.release.artifactVersionId}
                           item={item}
                           featured
@@ -262,6 +278,7 @@ export function ExploreExperience({
                         <div className={styles.rows}>
                           {catalog.data?.items.map((item) => (
                             <SchemaCard
+                              viewer={viewer}
                               key={item.release.artifactVersionId}
                               item={item}
                               row
@@ -444,6 +461,7 @@ export function ExploreExperience({
                       <div className={layout === 'list' ? styles.rows : styles.cardGrid}>
                         {catalog.data?.items.map((item) => (
                           <SchemaCard
+                            viewer={viewer}
                             item={item}
                             key={item.release.artifactVersionId}
                             row={layout === 'list'}
@@ -534,11 +552,13 @@ function FilterInput({
   );
 }
 function SchemaCard({
+  viewer,
   item,
   featured = false,
   row = false,
   onOpen,
 }: {
+  viewer: ExploreViewer;
   item: SchemaCatalogItem;
   featured?: boolean;
   row?: boolean;
@@ -580,7 +600,7 @@ function SchemaCard({
       ) : null}
       <div className={styles.cardBody}>
         <div className={styles.cardHead}>
-          <CatalogLogo item={item} />
+          <CatalogLogo item={item} loadPresentation={viewer === 'member'} />
           <div className={styles.titleBlock}>
             <button type="button" className={styles.title} onClick={() => onOpen(item)}>
               {name}
@@ -698,6 +718,7 @@ function LoadMore({
   ) : null;
 }
 function ExactRelease({
+  viewer,
   address,
   view,
   params,
@@ -705,6 +726,7 @@ function ExactRelease({
   onBack,
   backLabel,
 }: {
+  viewer: ExploreViewer;
   address?: ReleaseAddress;
   view: ExploreView;
   params: URLSearchParams;
@@ -726,7 +748,9 @@ function ExactRelease({
     if (expectedHash) query.set('expectedHash', expectedHash);
   }
   const valid = !!address || (!!query.get('version') && !!query.get('expectedHash'));
-  const result = useExploreRelease(query.toString(), valid);
+  const privateSource =
+    viewer === 'guest' && (query.has('sourceProjectId') || query.has('catalogProjectId'));
+  const result = useExploreRelease(query.toString(), valid && !privateSource, viewer);
   const item = result.data?.item;
   const canonicalPath =
     !address &&
@@ -744,12 +768,15 @@ function ExactRelease({
   return (
     <div className={styles.detail}>
       <SchemaReleasePage
-        item={item}
+        release={result.data}
+        viewer={viewer}
         loading={result.loading}
         error={
-          valid
-            ? result.error
-            : 'This link needs an exact release version and hash. Return to Browse to choose a release.'
+          privateSource
+            ? 'This release is unavailable in the public catalog.'
+            : valid
+              ? result.error
+              : 'This link needs an exact release version and hash. Return to Browse to choose a release.'
         }
         projectId={null}
         targetProjectId={params.get('studioTarget') ?? undefined}
@@ -763,15 +790,17 @@ function ExactRelease({
   );
 }
 function PublicProjectReading({
+  viewer,
   projectId,
   onBack,
   backLabel,
 }: {
+  viewer: ExploreViewer;
   projectId: string;
   onBack: () => void;
   backLabel: string;
 }) {
-  const result = usePublicProject(projectId);
+  const result = usePublicProject(projectId, viewer);
   const project = result.data;
   return (
     <main className={styles.scroll}>
@@ -805,7 +834,7 @@ function PublicProjectReading({
                   <RepositoryTag key={tag} name={tag} />
                 ))}
               </div>
-              {project.repositoryPath ? (
+              {viewer === 'member' && project.repositoryPath ? (
                 <Link className={styles.primaryLink} href={project.repositoryPath}>
                   Open project <ArrowRight size={16} />
                 </Link>

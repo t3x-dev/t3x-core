@@ -17,6 +17,7 @@ import { buildStructuredStateDiff } from '@/domain/diff/structuredStateDiff';
 import { buildStatePointRows } from '@/domain/project/stateViewModel';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import type { WorkspaceComposeReviewController } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
+import { setSessionUser } from '@/infrastructure/session';
 import { useProjectStore } from '@/store/projectStore';
 import type { ApiCommit } from '@/types/api';
 
@@ -98,10 +99,14 @@ const conversationMocks = vi.hoisted(() => ({
     get: vi.fn(),
     remove: vi.fn(),
     update: vi.fn(),
+    workspaceChatIds: undefined as undefined | string[],
+    archivedIds: [] as string[],
+    setArchived: vi.fn(),
   },
 }));
 vi.mock('@/hooks/workspaces/useWorkspaceConversations', () => ({
-  useWorkspaceConversations: () => conversationMocks.value,
+  useWorkspaceConversations: (_projectId: string, enabled = true) =>
+    enabled ? conversationMocks.value : { ...conversationMocks.value, data: null },
 }));
 const schemaCardMocks = vi.hoisted(() => ({
   record: null as AssistantSchemaSettingsView | null,
@@ -210,9 +215,17 @@ const sourceGenerationMocks = vi.hoisted(() => ({
   send: vi.fn(),
   options: null as null | {
     conversationId?: string;
+    draftKey?: string;
+    folder?: { id: string; name: string };
+    onConversationCreated?: (id: string) => void;
     title?: string;
     workspaceAssistant?: {
       allowProposal?: boolean;
+      workspaceRevision: number;
+      onChatRevision?: (receipt: {
+        previous_workspace_revision?: number;
+        workspace_revision?: number;
+      }) => void;
       onCandidate?: (transitionId: string, turnId: string) => void;
     };
   },
@@ -229,9 +242,17 @@ vi.mock('@/hooks/shared/useChatModelSelection', () => ({
 vi.mock('@/hooks/sourceThreads/useSourceThreadGeneration', () => ({
   useSourceThreadGeneration: (options: {
     conversationId?: string;
+    draftKey?: string;
+    folder?: { id: string; name: string };
+    onConversationCreated?: (id: string) => void;
     title?: string;
     workspaceAssistant?: {
       allowProposal?: boolean;
+      workspaceRevision: number;
+      onChatRevision?: (receipt: {
+        previous_workspace_revision?: number;
+        workspace_revision?: number;
+      }) => void;
       onCandidate?: (transitionId: string, turnId: string) => void;
     };
   }) => {
@@ -289,6 +310,7 @@ vi.mock('next/navigation', () => ({
 describe('WorkspaceComposeReviewSurface composer', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     useProjectStore.setState({ projects: [], details: {} });
     schemaCardMocks.record = null;
     savedSchemaMock.candidate = null;
@@ -318,6 +340,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     sourceGenerationMocks.messages = [];
     sourceGenerationMocks.send.mockClear();
     conversationMocks.value.data.conversations = [];
+    conversationMocks.value.workspaceChatIds = undefined;
+    conversationMocks.value.archivedIds = [];
+    conversationMocks.value.setArchived.mockReset().mockResolvedValue(undefined);
     conversationMocks.value.loading = false;
     conversationMocks.value.error = null;
     conversationMocks.value.refetch.mockReset();
@@ -559,9 +584,11 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.queryByRole('region', { name: 'This reply’s changes' })).not.toBeInTheDocument();
   });
 
-  function renderCompose() {
+  function renderCompose(
+    candidate = getProjectWorkspaceStarterCandidate('proj_1'),
+    assistantPrefill?: string
+  ) {
     if (!activityMocks.value) enableComposeActivity();
-    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
     return render(
       <WorkspaceComposeReviewSurface
         candidate={candidate}
@@ -571,6 +598,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
             isBusy: false,
             materialSources: [],
             prefillAssistant: schemaDiscussion,
+            assistantPrefill,
           } as unknown as WorkspaceComposeReviewController
         }
         mode="compose"
@@ -593,9 +621,13 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       ? [{ nodeId: 'title', path: 'title', before: 'Before', after: 'After' }]
       : [];
     renderCompose();
-    expect(screen.getByRole('button', { name: 'Open Draft' })).toHaveTextContent(
-      'Schema candidate r4'
-    );
+    const draft = screen.getByRole('button', { name: 'Open Draft' });
+    const description = `${count} Content change${count === 1 ? '' : 's'} · Schema candidate r4`;
+    expect(draft).toHaveAccessibleDescription(description);
+    expect(draft).toHaveAttribute('title', description);
+    expect(within(draft).getByText('Schema candidate r4')).toBeVisible();
+    if (count) expect(within(draft).getByText(String(count))).toBeVisible();
+    else expect(within(draft).queryByText('0')).not.toBeInTheDocument();
     openInspector();
     expect(screen.getByRole('region', { name: 'Saved Schema candidate' })).toHaveTextContent(
       'Saved · not applied'
@@ -898,9 +930,10 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     enableComposeActivity();
     activityMocks.value!.view = null;
     renderCompose();
-    expect(screen.getByRole('button', { name: 'Open Draft' })).toHaveAccessibleDescription(
-      '0 Draft operations'
-    );
+    const draft = screen.getByRole('button', { name: 'Open Draft' });
+    expect(draft).toHaveAccessibleDescription('0 Draft operations');
+    expect(draft).toHaveAttribute('title', '0 Draft operations');
+    expect(draft).toHaveTextContent(/^Draft$/);
   });
 
   it('labels change counts separately from content and Workspace revisions', () => {
@@ -908,10 +941,31 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     activityMocks.value!.compositionRevision = 2;
     activityMocks.value!.view!.workspaceRevision = 7;
     renderCompose();
-    expect(screen.getByRole('button', { name: 'Open Draft' })).toHaveAccessibleDescription(
-      '0 Content changes'
-    );
+    const draft = screen.getByRole('button', { name: 'Open Draft' });
+    expect(draft).toHaveAccessibleDescription('0 Content changes');
+    expect(draft).toHaveTextContent(/^Draft$/);
     expect(screen.getByText('Content r2 · Workspace r7')).toBeInTheDocument();
+  });
+
+  it('keeps the current conversation title when opening Draft collapses the chat list', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    candidate.sourceBundle = [
+      { id: 'chat:planning', type: 'chat', title: 'Compose assistant', conversationId: 'planning' },
+    ];
+    conversationMocks.value.data.conversations = [
+      {
+        conversation_id: 'planning',
+        project_id: candidate.projectId,
+        title: 'Testing content request',
+        metadata: { workspace_id: candidate.id },
+      },
+    ];
+    renderCompose(candidate);
+    const chat = within(screen.getByRole('region', { name: 'Workspace AI chat' }));
+    expect(chat.getByRole('heading', { name: 'Testing content request' })).toBeVisible();
+    openInspector();
+    expect(screen.getByRole('button', { name: 'Expand conversation panel' })).toBeVisible();
+    expect(chat.getByRole('heading', { name: 'Testing content request' })).toBeVisible();
   });
 
   it('switches independent chat histories and starts a new conversation blank', async () => {
@@ -947,84 +1001,284 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     await waitFor(() => expect(sourceGenerationMocks.options?.conversationId).toBe('chat-beta'));
 
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
-    await waitFor(() => expect(createAssistantConversation).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(sourceGenerationMocks.options?.conversationId).toBe('chat-new'));
-    expect(sourceGenerationMocks.options?.title).toBe('New conversation');
-    expect(conversationMocks.value.update).toHaveBeenCalledWith('chat-new', {
-      title: 'New conversation',
-      metadata: { workspace_id: candidate.id },
-    });
-  });
-
-  it('reuses the existing blank conversation instead of creating another one', async () => {
-    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
-    const blankConversation = {
-      conversation_id: 'chat-blank',
-      project_id: 'proj_1',
-      title: 'New conversation',
-      created_at: '2026-10-26T10:00:00Z',
-      metadata: { workspace_id: candidate.id },
-    };
-    conversationMocks.value.data.conversations = [blankConversation];
-    conversationMocks.value.get.mockResolvedValue({ ...blankConversation, turns_count: 0 });
-    const createAssistantConversation = vi.fn().mockResolvedValue('chat-new');
-    enableComposeActivity(createAssistantConversation);
-    renderCompose();
-
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
-
-    await waitFor(() => expect(sourceGenerationMocks.options?.conversationId).toBe('chat-blank'));
-    expect(conversationMocks.value.get).toHaveBeenCalledWith('chat-blank');
+    await waitFor(() => expect(sourceGenerationMocks.options?.conversationId).toBeUndefined());
     expect(createAssistantConversation).not.toHaveBeenCalled();
     expect(conversationMocks.value.update).not.toHaveBeenCalled();
-  });
-
-  it('does not create twice when New chat is clicked again before the blank list refreshes', async () => {
-    const createdConversation = {
-      conversation_id: 'chat-new',
-      project_id: 'proj_1',
-      title: 'New conversation',
-      created_at: '2026-10-26T10:00:00Z',
-      metadata: { workspace_id: getProjectWorkspaceStarterCandidate('proj_1').id },
-      turns_count: 0,
-    };
-    conversationMocks.value.get.mockResolvedValue(createdConversation);
-    const createAssistantConversation = vi.fn().mockResolvedValue('chat-new');
-    enableComposeActivity(createAssistantConversation);
-    renderCompose();
-
-    const newConversationButton = screen.getByRole('button', { name: 'New chat' });
-    fireEvent.click(newConversationButton);
-    await waitFor(() => expect(createAssistantConversation).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(newConversationButton).toBeEnabled());
-
-    fireEvent.click(newConversationButton);
-
-    await waitFor(() => expect(conversationMocks.value.get).toHaveBeenCalledWith('chat-new'));
-    expect(createAssistantConversation).toHaveBeenCalledTimes(1);
-  });
-
-  it('creates a new conversation once the previous placeholder has a turn', async () => {
-    const usedConversation = {
-      conversation_id: 'chat-used',
-      project_id: 'proj_1',
-      title: 'New conversation',
-      created_at: '2026-10-26T10:00:00Z',
-      metadata: { workspace_id: getProjectWorkspaceStarterCandidate('proj_1').id },
-    };
-    conversationMocks.value.data.conversations = [usedConversation];
-    conversationMocks.value.get.mockResolvedValue({ ...usedConversation, turns_count: 1 });
-    const createAssistantConversation = vi.fn().mockResolvedValue('chat-next');
-    enableComposeActivity(createAssistantConversation);
-    renderCompose();
-
+    const row = screen.getByRole('button', { name: 'New conversation', exact: true });
+    expect(row).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(screen.getAllByRole('button', { name: 'New conversation', exact: true })).toHaveLength(
+      1
+    );
+  });
 
-    await waitFor(() => expect(createAssistantConversation).toHaveBeenCalledTimes(1));
-    expect(conversationMocks.value.update).toHaveBeenCalledWith('chat-next', {
-      title: 'New conversation',
-      metadata: { workspace_id: getProjectWorkspaceStarterCandidate('proj_1').id },
+  it('restores the selected conversation after a remount independently of source order', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    candidate.sourceBundle = [
+      { id: 'chat:A', type: 'chat', title: 'Compose assistant', conversationId: 'A' },
+    ];
+    conversationMocks.value.data.conversations = ['A', 'B'].map((id) => ({
+      conversation_id: id,
+      project_id: 'proj_1',
+      title: id,
+      created_at: '2026-10-26',
+      metadata: { workspace_id: candidate.id },
+    }));
+    const first = renderCompose(candidate);
+    fireEvent.click(screen.getByRole('button', { name: 'B', exact: true }));
+    first.unmount();
+    renderCompose(candidate);
+    expect(sourceGenerationMocks.options?.conversationId).toBe('B');
+  });
+
+  it('keeps an Ask AI prefill in the initial draft when recent chats arrive in the same render', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    conversationMocks.value.data.conversations = [
+      {
+        conversation_id: 'existing',
+        project_id: candidate.projectId,
+        title: 'Existing chat',
+        created_at: '2026-10-26',
+        metadata: { workspace_id: candidate.id },
+      },
+    ];
+    renderCompose(candidate, 'Revise prd/summary/priority: ');
+    expect(screen.getByRole('button', { name: 'Existing chat', exact: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'New conversation', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+
+  it('restores a saved chat beyond the first page and scopes selection to the current account', async () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    const rows = ['A', 'B'].map((id) => ({
+      conversation_id: id,
+      project_id: candidate.projectId,
+      title: id,
+      created_at: '2026-10-26',
+      metadata: { workspace_id: candidate.id },
+    }));
+    conversationMocks.value.data.conversations = rows;
+    conversationMocks.value.workspaceChatIds = ['A', 'B'];
+    setSessionUser({ id: 'first', name: null, username: null });
+    const view = renderCompose(candidate);
+    fireEvent.click(screen.getByRole('button', { name: 'B', exact: true }));
+    view.unmount();
+    conversationMocks.value.data.conversations = [rows[0]];
+    conversationMocks.value.get.mockResolvedValue(rows[1]);
+    setSessionUser({ id: 'second', name: null, username: null });
+    renderCompose(candidate);
+    expect(sourceGenerationMocks.options?.conversationId).toBe('A');
+    act(() => setSessionUser({ id: 'first', name: null, username: null }));
+    expect(sourceGenerationMocks.options?.conversationId).toBe('B');
+    expect(await screen.findByRole('button', { name: 'B', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+
+  it('preserves a restored selection after a network failure and leaves it after a confirmed deletion', async () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    const rows = ['A', 'B'].map((id) => ({
+      conversation_id: id,
+      project_id: candidate.projectId,
+      title: id,
+      created_at: '2026-10-26',
+      metadata: { workspace_id: candidate.id },
+    }));
+    conversationMocks.value.data.conversations = rows;
+    const initial = renderCompose(candidate);
+    fireEvent.click(screen.getByRole('button', { name: 'B', exact: true }));
+    initial.unmount();
+    conversationMocks.value.data.conversations = [rows[0]];
+    conversationMocks.value.get
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockRejectedValueOnce(Object.assign(new Error('Chat deleted'), { code: 'NOT_FOUND' }));
+    renderCompose(candidate);
+    expect(await screen.findByText('Connection lost')).toBeVisible();
+    expect(sourceGenerationMocks.options?.conversationId).toBe('B');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry chat details' }));
+    await waitFor(() => expect(sourceGenerationMocks.options?.conversationId).toBe('A'));
+    expect(screen.getByRole('button', { name: 'A', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+
+  it('keeps a new folder chat in the folder through local selection and first delivery', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    const folder = { id: 'folder:planning', name: 'Planning' };
+    localStorage.setItem(
+      `t3x-workspace-chat-folders:${candidate.projectId}:${candidate.id}`,
+      JSON.stringify([folder])
+    );
+    renderCompose(candidate);
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation in Planning' }));
+    const key = sourceGenerationMocks.options?.draftKey;
+    expect(key).toBeTruthy();
+    expect(sourceGenerationMocks.options?.folder).toMatchObject(folder);
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(sourceGenerationMocks.options?.draftKey).not.toBe(key);
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation in Planning' }));
+    expect(sourceGenerationMocks.options?.draftKey).toBe(key);
+    act(() => sourceGenerationMocks.options!.onConversationCreated!('published-chat'));
+    expect(sourceGenerationMocks.options?.conversationId).toBe('published-chat');
+  });
+
+  it('keeps an attachment-only draft addressable and preserves the active draft on a background receipt', async () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    enableComposeActivity();
+    const initial = renderCompose(candidate);
+    const firstKey = sourceGenerationMocks.options?.draftKey;
+    expect(firstKey).toBeTruthy();
+    const bindFirst = sourceGenerationMocks.options!.onConversationCreated!;
+    const file = new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' });
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Workspace instruction' }), {
+      clipboardData: { items: [], files: [file], getData: () => '' },
     });
+    const chat = () => within(screen.getByRole('region', { name: 'Workspace AI chat' }));
+    expect(chat().getByText('notes.pdf')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    const secondKey = sourceGenerationMocks.options?.draftKey;
+    expect(secondKey).toBeTruthy();
+    expect(secondKey).not.toBe(firstKey);
+    expect(chat().queryByText('notes.pdf')).not.toBeInTheDocument();
+    initial.unmount();
+    renderCompose(candidate);
+    expect(sourceGenerationMocks.options?.draftKey).toBe(secondKey);
+    const sidebar = within(screen.getByRole('region', { name: 'Workspace chat list' }));
+    fireEvent.click(sidebar.getByRole('button', { name: 'notes.pdf', exact: true }));
+    expect(chat().getByText('notes.pdf')).toBeVisible();
+    fireEvent.click(sidebar.getByRole('button', { name: 'New conversation', exact: true }));
+    act(() => bindFirst('chat-saved'));
+    expect(sourceGenerationMocks.options?.draftKey).toBe(secondKey);
+    expect(
+      within(screen.getByRole('region', { name: 'Workspace chat list' })).getAllByRole('button', {
+        name: 'New conversation',
+        exact: true,
+      })
+    ).toHaveLength(1);
+    expect(conversationMocks.value.refetch).toHaveBeenCalled();
+  });
+
+  it('advances the second draft after a background first send while leaving an external revision unadopted', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    enableComposeActivity();
+    activityMocks.value!.view!.workspaceRevision = 9;
+    renderCompose(candidate);
+    const first = sourceGenerationMocks.options!;
+    expect(first.workspaceAssistant?.workspaceRevision).toBe(9);
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Workspace instruction' }), {
+      clipboardData: {
+        items: [],
+        files: [new File(['notes'], 'notes.txt', { type: 'text/plain' })],
+        getData: () => '',
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    const second = sourceGenerationMocks.options!;
+    expect(second.draftKey).not.toBe(first.draftKey);
+    expect(second.workspaceAssistant?.workspaceRevision).toBe(9);
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Workspace instruction' }), {
+      clipboardData: {
+        items: [],
+        files: [new File(['review'], 'review.txt', { type: 'text/plain' })],
+        getData: () => '',
+      },
+    });
+    const sidebar = within(screen.getByRole('region', { name: 'Workspace chat list' }));
+    fireEvent.click(sidebar.getByRole('button', { name: 'notes.txt', exact: true }));
+    expect(sourceGenerationMocks.options?.draftKey).toBe(first.draftKey);
+    const firstSend = sourceGenerationMocks.options!;
+    fireEvent.click(sidebar.getByRole('button', { name: 'review.txt', exact: true }));
+
+    act(() =>
+      firstSend.workspaceAssistant!.onChatRevision!({
+        previous_workspace_revision: 9,
+        workspace_revision: 10,
+      })
+    );
+    expect(sourceGenerationMocks.options?.draftKey).toBe(second.draftKey);
+    expect(sourceGenerationMocks.options?.workspaceAssistant?.workspaceRevision).toBe(10);
+    expect(screen.getByText('Content r1 · Workspace r10')).toBeVisible();
+    act(() => firstSend.onConversationCreated!('new-a'));
+    expect(sourceGenerationMocks.options?.draftKey).toBe(second.draftKey);
+    expect(activityMocks.value!.refresh).toHaveBeenCalledWith(true);
+
+    // Replaying A may return the current server revision, including someone else's edits.
+    act(() =>
+      firstSend.workspaceAssistant!.onChatRevision!({
+        previous_workspace_revision: 9,
+        workspace_revision: 12,
+      })
+    );
+    expect(sourceGenerationMocks.options?.workspaceAssistant?.workspaceRevision).toBe(10);
+  });
+
+  it('lists chats still bound to the Workspace after their draft sources were published', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    candidate.sourceBundle = [];
+    conversationMocks.value.workspaceChatIds = ['published'];
+    conversationMocks.value.data.conversations = ['published', 'unrelated'].map((id) => ({
+      conversation_id: id,
+      project_id: candidate.projectId,
+      title: id,
+      metadata: id === 'unrelated' ? { workspace_id: candidate.id } : {},
+      created_at: '2026-10-26',
+    }));
+    renderCompose(candidate);
+    expect(screen.getByRole('button', { name: 'published', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(
+      screen.queryByRole('button', { name: 'unrelated', exact: true })
+    ).not.toBeInTheDocument();
+  });
+
+  it('starts a new local chat without consuming an old saved zero-turn conversation', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    conversationMocks.value.data.conversations = [
+      {
+        conversation_id: 'saved-blank',
+        title: 'New conversation',
+        project_id: 'proj_1',
+        created_at: '2026-10-26',
+        metadata: { workspace_id: candidate.id },
+        turns_count: 0,
+      },
+    ];
+    renderCompose(candidate);
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(sourceGenerationMocks.options?.conversationId).toBeUndefined();
+    expect(conversationMocks.value.get).not.toHaveBeenCalled();
+  });
+
+  it('archives without deleting and restores older archived chats outside the loaded page', async () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    const row = {
+      conversation_id: 'A',
+      project_id: 'proj_1',
+      title: 'Alpha',
+      created_at: '2026-10-26',
+      metadata: { workspace_id: candidate.id },
+    };
+    conversationMocks.value.data.conversations = [row];
+    conversationMocks.value.archivedIds = ['B'];
+    conversationMocks.value.get.mockResolvedValue({ ...row, conversation_id: 'B', title: 'Beta' });
+    renderCompose(candidate);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Alpha' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive', exact: true }));
+    await waitFor(() =>
+      expect(conversationMocks.value.setArchived).toHaveBeenCalledWith('A', true)
+    );
+    expect(conversationMocks.value.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Archived chats' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore Beta' }));
+    await waitFor(() =>
+      expect(conversationMocks.value.setArchived).toHaveBeenCalledWith('B', false)
+    );
   });
 
   it('creates folders and renames or moves conversations from the Codex-style menu', async () => {
@@ -1146,6 +1400,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
 
   it('deletes a confirmed conversation and selects the next conversation', async () => {
     const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    conversationMocks.value.remove.mockImplementationOnce(async (_id, onDeleted) => {
+      onDeleted({ previous_workspace_revision: 1, workspace_revision: 2 });
+    });
     conversationMocks.value.data.conversations = [
       {
         conversation_id: 'chat-alpha',
@@ -1174,9 +1431,50 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
 
     expect(confirm).toHaveBeenCalledWith('Delete “Alpha plan”? This cannot be undone.');
-    await waitFor(() => expect(conversationMocks.value.remove).toHaveBeenCalledWith('chat-alpha'));
+    await waitFor(() =>
+      expect(conversationMocks.value.remove).toHaveBeenCalledWith(
+        'chat-alpha',
+        expect.any(Function)
+      )
+    );
     await waitFor(() => expect(sourceGenerationMocks.options?.conversationId).toBe('chat-beta'));
+    expect(sourceGenerationMocks.options?.workspaceAssistant?.workspaceRevision).toBe(2);
     confirm.mockRestore();
+  });
+
+  it.each([
+    ['A', 'C', 'C'],
+    ['C', 'A', 'B'],
+  ])('uses the latest selection after deleting A while switching from %s to %s', async (from, to, expected) => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    conversationMocks.value.data.conversations = ['A', 'B', 'C'].map((id, index) => ({
+      conversation_id: id,
+      project_id: candidate.projectId,
+      title: id,
+      created_at: `2026-10-2${3 - index}T10:00:00Z`,
+      metadata: { workspace_id: candidate.id },
+    }));
+    let finish!: () => void;
+    conversationMocks.value.remove.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+    );
+    enableComposeActivity();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      renderCompose();
+      fireEvent.click(screen.getByRole('button', { name: from, exact: true }));
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for A' }), { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+      expect(conversationMocks.value.remove).toHaveBeenCalledWith('A', expect.any(Function));
+      fireEvent.click(screen.getByRole('button', { name: to, exact: true }));
+      expect(sourceGenerationMocks.options?.conversationId).toBe(to);
+      await act(async () => finish());
+      expect(sourceGenerationMocks.options?.conversationId).toBe(expected);
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it('keeps a conversation when deletion is cancelled', async () => {
@@ -1366,7 +1664,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(renderResizableCompose().splitter).toHaveAttribute('aria-valuenow', '196');
   });
 
-  it('collapses the conversation rail to a narrow strip and remembers the choice', () => {
+  it('collapses the conversation rail, transfers toggle focus and remembers the choice', async () => {
     const { splitter, unmount } = renderResizableCompose();
     const board = splitter.parentElement!;
     fireEvent.click(screen.getByRole('button', { name: 'Collapse conversation panel' }));
@@ -1374,6 +1672,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.queryByRole('region', { name: 'Workspace chat list' })).toBeNull();
     expect(screen.queryByRole('separator', { name: 'Resize conversation panel' })).toBeNull();
     expect(localStorage.getItem('t3x-workspace-draft-collapsed')).toBe('true');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Expand conversation panel' })).toHaveFocus()
+    );
     unmount();
     renderCompose();
     expect(screen.queryByRole('region', { name: 'Workspace chat list' })).toBeNull();
@@ -1381,6 +1682,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.getByRole('region', { name: 'Workspace chat list' })).toBeVisible();
     expect(screen.getByRole('separator', { name: 'Resize conversation panel' })).toBeVisible();
     expect(localStorage.getItem('t3x-workspace-draft-collapsed')).toBe('false');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Collapse conversation panel' })).toHaveFocus()
+    );
   });
 
   it('drags the conversation divider and stops resizing on release or cancellation', () => {
@@ -1789,6 +2093,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     expect(publish).not.toHaveBeenCalled();
+    const draft = screen.getByRole('button', { name: 'Open Draft' });
+    expect(draft).toHaveAccessibleDescription(/1 unsaved/);
+    expect(within(draft).getByText('1 unsaved')).toBeVisible();
     expect(screen.getByText('Ungrouped manual changes')).toBeInTheDocument();
     expect(
       screen.getByRole('checkbox', { name: 'Include Allocation in the next P' })

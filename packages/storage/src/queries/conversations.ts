@@ -5,9 +5,11 @@
  */
 
 import { generateConversationId } from '@t3x-dev/core';
-import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { type Conversation, conversations, type NewConversation, turns } from '../schema';
+import { drafts } from '../schema-trees';
+import { updateDraft, type WorkspaceOwner } from './drafts';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import { hasConversationSourceCommitReferences } from './source-evidence-references';
 
@@ -367,25 +369,102 @@ export async function updateConversation(
  */
 export async function deleteConversation(db: AnyDB, conversationId: string): Promise<boolean> {
   const [existing] = await db
-    .select({ projectId: conversations.projectId, committedAs: conversations.committedAs })
+    .select({ projectId: conversations.projectId })
     .from(conversations)
-    .where(eq(conversations.conversationId, conversationId))
-    .limit(1);
-  if (existing === undefined) return false;
-  if (
-    existing.committedAs ||
-    (await hasConversationSourceCommitReferences(db, existing.projectId, conversationId))
-  ) {
-    throw new ConversationHistoryReferencedError(conversationId);
-  }
+    .where(eq(conversations.conversationId, conversationId));
+  return existing
+    ? (await deleteConversationAndUnlinkSources(db, existing.projectId, conversationId)) !== null
+    : false;
+}
 
-  const result = await db
-    .delete(conversations)
-    .where(and(eq(conversations.conversationId, conversationId), isNull(conversations.committedAs)))
-    .returning();
+export async function deleteConversationAndUnlinkSources(
+  db: AnyDB,
+  projectId: string,
+  conversationId: string,
+  receiptFor?: { workspaceId: string; owner: WorkspaceOwner | null }
+): Promise<{ previous_workspace_revision?: number; workspace_revision?: number } | null> {
+  return db.transaction(async (tx) => {
+    const sources = sql`${drafts.workspaceStateJson}->'sourceBundle'`;
+    // Older Chat sources encode the conversation as the last segment of their id.
+    // A non-blank explicit conversationId takes precedence over that legacy id.
+    const remainingSources = sql<unknown[]>`(
+      SELECT coalesce(jsonb_agg(source ORDER BY position), '[]'::jsonb)
+      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${sources}) = 'array'
+        THEN ${sources} ELSE '[]'::jsonb END) WITH ORDINALITY AS item(source, position)
+      WHERE (source->>'type' = 'chat' AND CASE
+        WHEN jsonb_typeof(source->'conversationId') = 'string' AND source->>'conversationId' ~ '[^[:space:]]'
+          THEN source->>'conversationId'
+        ELSE substring(source->>'id' FROM '(?:^|:)(conv_[A-Za-z0-9_-]+)$')
+        END = ${conversationId}) IS NOT TRUE
+    )`;
+    // Chat sends lock the Workspace before the conversation. Match that order,
+    // including a stable order across Workspaces which share the same source.
+    const linkedWorkspaces = await tx
+      .select({
+        id: drafts.id,
+        workspaceId: drafts.workspaceId,
+        state: drafts.workspaceStateJson,
+        sourceBundle: remainingSources,
+        revision: drafts.revision,
+        ownerKind: drafts.ownerPrincipalKind,
+        ownerId: drafts.ownerPrincipalId,
+      })
+      .from(drafts)
+      .where(
+        and(
+          eq(drafts.projectId, projectId),
+          isNotNull(drafts.workspaceId),
+          eq(drafts.status, 'editing'),
+          sql`COALESCE(${drafts.workspaceStateJson}->>'status','draft') <> 'committed'`,
+          sql`jsonb_typeof(${sources}) = 'array' AND ${remainingSources} <> ${sources}`
+        )
+      )
+      .orderBy(drafts.id)
+      .for('no key update');
+    const identity = and(
+      eq(conversations.projectId, projectId),
+      eq(conversations.conversationId, conversationId)
+    );
+    const [conversation] = await tx
+      .select({ committedAs: conversations.committedAs })
+      .from(conversations)
+      .where(identity)
+      .for('update');
+    if (!conversation) return null;
+    if (
+      conversation.committedAs ||
+      (await hasConversationSourceCommitReferences(tx, projectId, conversationId))
+    )
+      throw new ConversationHistoryReferencedError(conversationId);
 
-  if (result.length > 0) return true;
-  throw new ConversationHistoryReferencedError(conversationId);
+    let receipt = {};
+    for (const link of linkedWorkspaces) {
+      const updated = await updateDraft(
+        tx,
+        link.id,
+        {
+          workspace_state: {
+            ...link.state,
+            sourceBundle: link.sourceBundle,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+        link.revision
+      );
+      if (
+        receiptFor &&
+        receiptFor.workspaceId === link.workspaceId &&
+        (!receiptFor.owner ||
+          (receiptFor.owner.kind === link.ownerKind && receiptFor.owner.id === link.ownerId))
+      )
+        receipt = {
+          previous_workspace_revision: link.revision,
+          workspace_revision: updated.revision,
+        };
+    }
+    await tx.delete(conversations).where(identity);
+    return receipt;
+  });
 }
 
 /**
