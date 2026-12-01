@@ -93,8 +93,8 @@
   background: white;
 }
 .discussionContent {
-  gap: 24px;
-  padding: 12px 20px 24px;
+  width: var(--compose-reading-width);
+  margin-inline: auto;
 }
 .discussion .message,
 .discussion .pending {
@@ -261,16 +261,13 @@
   background: var(--surface-panel);
 }
 .discussionContent {
-  padding: 32px 32px 28px;
-  gap: 28px;
+  padding: 24px 0;
+  gap: 24px;
 }
 .discussionMessage {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-.discussionMessage[data-author="user"] + .discussionMessage[data-author="user"] {
-  margin-top: -20px;
+  gap: 8px;
 }
 .discussionMessage[data-author="user"] {
   align-items: flex-end;
@@ -338,14 +335,7 @@
 .discussion {
   background: var(--surface-card);
 }
-.discussionContent {
-  max-width: 880px;
-  margin-inline: auto;
-}
 @media (max-width: 840px) {
-  .discussionContent {
-    padding: 24px 20px;
-  }
   .discussionMessage[data-author="assistant"] .discussionBubble {
     font-size: 15px;
   }

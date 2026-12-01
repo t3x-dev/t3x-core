@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchExploreRelease } from '@/infrastructure/explore';
+import { fetchExploreRelease, fetchGuestRelease } from '@/infrastructure/explore';
 import {
   fetchSchemaCatalog,
   fetchSchemaIntroduction,
@@ -133,6 +133,13 @@ it('accepts the server-verified hash of a short public link and still checks the
   mocks.fetch.mockResolvedValue(response);
   const query = 'canonicalName=team%2Ftemplate&version=1.0.0';
   await expect(fetchExploreRelease(query)).resolves.toMatchObject({ artifactHash: digest });
+  await expect(fetchGuestRelease(query)).resolves.toMatchObject({ artifactHash: digest });
+  expect(mocks.fetch).toHaveBeenLastCalledWith(
+    `/api/v1/public/explore/schema-release?${query}`,
+    { credentials: 'omit' },
+    undefined,
+    undefined
+  );
   await expect(fetchExploreRelease(query + '&expectedHash=' + commit)).rejects.toThrow(
     'does not match'
   );

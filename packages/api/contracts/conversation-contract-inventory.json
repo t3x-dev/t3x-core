@@ -8,7 +8,8 @@
     "packages/api/src/routes/source-chat-draft-replies.openapi.ts",
     "packages/api/src/routes/source-evidence.openapi.ts",
     "packages/api/src/routes/source-text-revisions.openapi.ts",
-    "packages/api/src/routes/turns.openapi.ts"
+    "packages/api/src/routes/turns.openapi.ts",
+    "packages/api/src/routes/workspace-chat-history.openapi.ts"
   ],
   "contracts": [
     {
@@ -163,6 +164,46 @@
           "kind": "application",
           "file": "apps/web/src/hooks/sourceThreads/useSourceThreadGeneration.ts",
           "token": "sourceThreadApi.draftReply("
+        }
+      ]
+    },
+    {
+      "id": "workspace-source-chat",
+      "owner": "source_thread",
+      "compatibility": "retained",
+      "removal_gate": "Workspace Chat requires atomic message persistence, durable Workspace membership, and private archive state across iterations.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-chat/messages",
+          "source": "packages/api/src/routes/turns.openapi.ts"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-chat/archive",
+          "source": "packages/api/src/routes/workspace-chat-history.openapi.ts"
+        },
+        {
+          "method": "PUT",
+          "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-chat/archive",
+          "source": "packages/api/src/routes/workspace-chat-history.openapi.ts"
+        }
+      ],
+      "consumers": [
+        {
+          "kind": "application",
+          "file": "apps/web/src/hooks/sourceThreads/useSourceThreadGeneration.ts",
+          "token": "saveWorkspaceChatMessage("
+        },
+        {
+          "kind": "application",
+          "file": "apps/web/src/hooks/workspaces/useWorkspaceConversations.ts",
+          "token": "fetchWorkspaceChatArchive("
+        },
+        {
+          "kind": "application",
+          "file": "apps/web/src/hooks/workspaces/useWorkspaceConversations.ts",
+          "token": "setWorkspaceChatArchived("
         }
       ]
     },

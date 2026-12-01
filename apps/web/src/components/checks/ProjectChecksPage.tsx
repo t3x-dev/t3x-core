@@ -79,7 +79,7 @@ export function ProjectChecksPage({
   }
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
+      <header className={recordId ? styles.header : `${styles.header} ${styles.listHeader}`}>
         <div>
           {sourceHref ? (
             <Link

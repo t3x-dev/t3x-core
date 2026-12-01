@@ -10,22 +10,23 @@
 }
 
 .intro {
-  padding: 12px 0 20px;
+  padding: 16px 0;
 }
 
 .intro h2 {
   display: flex;
   align-items: center;
   min-height: 32px;
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 32px;
 }
 
 .intro p {
-  margin-top: 4px;
+  margin-top: 2px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .destinationList,
@@ -101,6 +102,10 @@
 
 .sectionHeading {
   margin-bottom: 12px;
+}
+
+.objects > .sectionHeading {
+  margin-bottom: 8px;
 }
 
 .sectionHeading h3 {
@@ -226,7 +231,7 @@
 .number {
   margin-right: 6px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
 }
 

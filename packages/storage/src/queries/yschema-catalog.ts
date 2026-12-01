@@ -11,6 +11,8 @@ import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 export interface ListYSchemaCatalogOptions {
   /** Must be authorized by the caller before including private/team releases. */
   project_id?: string;
+  /** Anonymous discovery excludes all source-project-bound artifacts before pagination. */
+  registry_only?: boolean;
   q?: string;
   canonical_name?: string;
   exact_version?: string;
@@ -84,6 +86,7 @@ export async function listYSchemaCatalogReleases(
     and length(${v.manifestJson}->>'description') <= 4096 then ${v.manifestJson}->>'description' else null end)`;
 
   const conditions = [
+    options.registry_only ? isNull(a.ownerProjectId) : undefined,
     options.canonical_name ? eq(a.canonicalName, options.canonical_name) : undefined,
     options.exact_version ? eq(v.version, options.exact_version) : undefined,
     options.exact_hash ? eq(v.artifactHash, options.exact_hash) : undefined,

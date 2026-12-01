@@ -35,11 +35,13 @@ const sizes = {
 export function CatalogLogo({
   item,
   size = 'card',
+  loadPresentation = true,
 }: {
   item: SchemaCatalogItem;
   size?: keyof typeof sizes;
+  loadPresentation?: boolean;
 }) {
-  const intro = useSchemaIntroduction(item.presentationRef);
+  const intro = useSchemaIntroduction(loadPresentation ? item.presentationRef : null);
   const avatar = intro.data?.document.resources.find(
     (resource) => resource.path === intro.data?.document.avatarPath
   );

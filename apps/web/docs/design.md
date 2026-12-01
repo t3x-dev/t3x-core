@@ -67,6 +67,26 @@ apply to one module next to that module. Use a shared content alignment for
 page regions, with a max-width where the task benefits from it. Full-width
 backgrounds can extend past those alignment lines.
 
+For the shared [App Header](../src/components/layout/AppHeader.tsx), mount one
+header in the layout or page that owns its navigation context. The top row
+always shows the T3X brand. Supply the current location, navigation and actions
+from that surface. A namespace or repository can add a second navigation row
+for its views.
+
+On public Explore pages, visitors see Discover, Browse, Sign in and Create
+account. Ordinary sign-in and registration keep those destinations, identify
+the current form and link the brand to Discover. Agent authorization keeps
+its focused account entry and original return destination. Signed-in Explore
+pages offer Your repositories and account actions. Apply the same audience
+rules to links in the page body. Repository creation belongs to the surface
+that can offer it to the current user.
+
+Both rows span the available width with the same horizontal inset (28px on
+desktop, 16px at 760px and below). The top row has a 64px minimum height and
+can wrap. The body chooses its width independently. When checking navigation
+between pages, compare the brand position and right inset at the same viewport
+width, including on pages with scrolling content.
+
 For State, keep Header above the scroll region and place Content and Footer
 inside it. Let Content fill the available height when short. As Content
 grows, Footer moves to its actual end. Overview and Structure share the

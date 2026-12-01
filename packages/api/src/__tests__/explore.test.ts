@@ -19,8 +19,12 @@ let db: AnyDB;
 let cleanup: () => Promise<void>;
 vi.mock('../lib/db', () => ({ getDB: () => Promise.resolve(db) }));
 
+import { ensureBuiltInYSchemaArtifacts } from '../lib/yschema-artifact-registry';
+import { authMiddleware } from '../middleware/auth';
 import { exploreRoutes } from '../routes/explore.openapi';
 import { schemaStudioRoutes } from '../routes/schema-studio.openapi';
+import { yschemaCompositionRoutes } from '../routes/yschema-composition.openapi';
+import type { AppEnv } from '../types';
 
 const app = new Hono<{ Variables: { apiKey: unknown } }>();
 app.use('*', async (c, next) => {
@@ -123,6 +127,145 @@ it('exposes only public nondeleted introductions, filters before paging, and nev
   expect(all.items.map((p: { projectId: string }) => p.projectId)).toEqual([publicId]);
   expect((await app.request(`/v1/explore/projects/${ownId}`)).status).toBe(404);
   expect((await app.request('/v1/explore/projects?cursor=not-valid')).status).toBe(400);
+});
+it('serves guest introductions and published registry definitions through the authenticated deployment', async () => {
+  const anon = new Hono<AppEnv>();
+  anon.use('*', authMiddleware);
+  anon.route('/api', exploreRoutes);
+  anon.route('/api', yschemaCompositionRoutes);
+  vi.stubEnv('AUTH_DISABLED', 'false');
+  const base = '/api/v1/public/explore';
+  try {
+    const projectsPage = await (await anon.request(`${base}/projects`)).json();
+    expect(projectsPage.data.items.map((item: { projectId: string }) => item.projectId)).toEqual([
+      publicId,
+    ]);
+    const introduced = await (await anon.request(`${base}/projects/${publicId}`)).json();
+    expect(introduced.data).toMatchObject({
+      projectId: publicId,
+      readme: '# Garden',
+      repositoryPath: null,
+    });
+    expect(JSON.stringify(introduced)).not.toContain('NEVER_PUBLIC');
+    expect((await anon.request(`${base}/projects/${ownId}`)).status).toBe(404);
+    expect((await anon.request('/api/v1/explore/schema-targets')).status).toBe(401);
+    expect((await anon.request(`${base}/projects`, { method: 'POST' })).status).toBe(401);
+
+    const publish = async (name: string, status: 'draft' | 'published') => {
+      const manifest = {
+        ...sourceManifest,
+        canonicalName: name,
+        contribution: {
+          nodes: {
+            record: {
+              required: true,
+              slots: { owner: { type: 'string', default: 'PRIVATE_DEFAULT' } },
+            },
+          },
+        },
+        blueprint: { authoring: { workspaceId: 'PRIVATE_WORKSPACE' } },
+        registry: { sourceProjectId: 'PRIVATE_SOURCE' },
+        starter: { hidden: 'PRIVATE_STARTER' },
+      };
+      const artifactHash = await sha256CompositionValue(manifest);
+      await upsertYSchemaArtifactVersion(db, {
+        artifact_id: name,
+        artifact_version_id: `${name}-1`,
+        canonical_name: name,
+        version: '1.0.0',
+        family: 'custom',
+        kind: 'schema',
+        visibility: 'community',
+        status,
+        manifest_json: manifest,
+        artifact_hash: artifactHash,
+        path_count: 1,
+        provides: [],
+        requires: [],
+      });
+      return artifactHash;
+    };
+    const name = 'visitor/public-release';
+    const artifactHash = await publish(name, 'published');
+    await publish('visitor/draft-release', 'draft');
+    const list = await (await anon.request(`${base}/catalog?publisher=visitor&limit=1`)).json();
+    expect(
+      list.data.items.map(
+        (item: { identity: { canonicalName: string } }) => item.identity.canonicalName
+      )
+    ).toEqual([name]);
+    expect(list.data.has_more).toBe(false);
+    const projectOwned = await (
+      await anon.request(`${base}/catalog?canonical_name=${sourceManifest.canonicalName}`)
+    ).json();
+    expect(projectOwned.data.items).toEqual([]);
+    const query = new URLSearchParams({ canonicalName: name, version: '1.0.0' });
+    const address = `${base}/schema-release?${query}`;
+    const released = await (await anon.request(address)).json();
+    expect(released.data).toMatchObject({
+      artifactHash,
+      readme: '# Published definition',
+      manifest: {
+        contribution: {
+          nodes: { record: { required: true, slots: { owner: { type: 'string' } } } },
+        },
+      },
+      item: { presentationRef: null, identity: { ownerProjectId: null } },
+    });
+    expect(JSON.stringify(released.data)).not.toContain('PRIVATE_');
+    expect((await anon.request(`${address}&expectedHash=sha256:${'0'.repeat(64)}`)).status).toBe(
+      404
+    );
+    expect((await anon.request(`${address}&sourceProjectId=${sourceId}`)).status).toBe(400);
+    expect(
+      (
+        await anon.request(
+          `${base}/schema-release?canonicalName=${sourceManifest.canonicalName}&version=1.0.0&expectedHash=${hash}`
+        )
+      ).status
+    ).toBe(404);
+    expect((await anon.request(`${base}/collections`)).status).toBe(200);
+
+    await ensureBuiltInYSchemaArtifacts(db);
+    const picks = await (
+      await anon.request(`${base}/catalog?selection=editor-picks&limit=1`)
+    ).json();
+    const first = picks.data.items[0];
+    const starter = await (
+      await anon.request(
+        `${base}/schema-release?${new URLSearchParams({ canonicalName: first.identity.canonicalName, version: first.release.version, expectedHash: first.release.hash })}`
+      )
+    ).json();
+    expect(starter.data.manifest.starter).toBeDefined();
+    expect(starter.data.manifest.contribution.nodes).toBeDefined();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+it('limits visitor search to the description actually shown in the introduction', async () => {
+  for (const description of [
+    { note: 'private-structured-value' },
+    `${'🌱'.repeat(4096)}private-long-suffix`,
+  ]) {
+    const project = await insertProject(db, {
+      name: `visitor-description-${typeof description}`,
+      metadata: { description },
+    });
+    await db
+      .update(projects)
+      .set({ visibility: 'public' })
+      .where(eq(projects.projectId, project.projectId));
+    try {
+      const page = await (await app.request('/v1/public/explore/projects?q=private-')).json();
+      expect(page.data.items).toEqual([]);
+      const intro = await (
+        await app.request(`/v1/public/explore/projects/${project.projectId}`)
+      ).json();
+      expect(intro.data.description).toBe(typeof description === 'string' ? '🌱'.repeat(4096) : '');
+    } finally {
+      await deleteProject(db, project.projectId);
+    }
+  }
 });
 it('pages editable destinations without selecting readonly projects and rechecks write authority', async () => {
   const first = (await (await app.request('/v1/explore/schema-targets?limit=1')).json()).data;

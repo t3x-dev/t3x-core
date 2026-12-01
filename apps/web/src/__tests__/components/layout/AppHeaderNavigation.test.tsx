@@ -22,7 +22,10 @@ vi.mock('@/infrastructure/sharedApiClient', () => ({
 }));
 
 import { InvitationsPageContent } from '@/app/invitations/page';
-import { DiscoverHeader } from '@/components/schemas/DiscoverHeader';
+import { ExploreHeader } from '@/components/explore/ExploreHeader';
+import { RepositoryShortcut } from '@/components/layout/AppHeaderControls';
+import { NamespaceHeader, RepositoriesHeader } from '@/components/project/NamespaceHeader';
+import { ProjectShell } from '@/components/project/ProjectShell';
 import { InvitationInboxProvider } from '@/hooks/accounts/usePendingInvitations';
 import { setSessionUser } from '@/infrastructure/session';
 
@@ -31,7 +34,7 @@ const invitation = {
   namespace: { slug: 'orbit', display_name: 'Orbit' },
 };
 
-describe('DiscoverHeader navigation', () => {
+describe('Application header navigation', () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
     listReceivedCollaborationInvitations.mockReset();
@@ -49,7 +52,7 @@ describe('DiscoverHeader navigation', () => {
     declineCollaborationInvitation.mockResolvedValue(undefined);
     const view = render(
       <InvitationInboxProvider>
-        <DiscoverHeader key="repositories" />
+        <RepositoriesHeader />
       </InvitationInboxProvider>
     );
     expect(await screen.findByRole('link', { name: 'Invitations, pending' })).toHaveAttribute(
@@ -59,7 +62,7 @@ describe('DiscoverHeader navigation', () => {
 
     view.rerender(
       <InvitationInboxProvider>
-        <DiscoverHeader key="browse" />
+        <ExploreHeader viewer="member" view="browse" />
         <InvitationsPageContent />
       </InvitationInboxProvider>
     );
@@ -77,11 +80,11 @@ describe('DiscoverHeader navigation', () => {
 
   it('exposes a loading status while a navigation link is pending', () => {
     linkStatus.pending = true;
-    const view = render(<DiscoverHeader />);
+    const view = render(<ExploreHeader viewer="member" view="discover" />);
     const browse = screen.getByRole('link', { name: /^Browse/ });
     expect(within(browse).getByRole('status')).toHaveTextContent('Opening page');
     linkStatus.pending = false;
-    view.rerender(<DiscoverHeader />);
+    view.rerender(<ExploreHeader viewer="member" view="discover" />);
     expect(within(browse).queryByRole('status')).not.toBeInTheDocument();
   });
 
@@ -95,7 +98,7 @@ describe('DiscoverHeader navigation', () => {
     );
     render(
       <InvitationInboxProvider>
-        <DiscoverHeader />
+        <ExploreHeader viewer="member" view="discover" />
         <InvitationsPageContent />
       </InvitationInboxProvider>
     );
@@ -118,7 +121,7 @@ describe('DiscoverHeader navigation', () => {
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     const { unmount } = render(
       <InvitationInboxProvider>
-        <DiscoverHeader />
+        <ExploreHeader viewer="member" view="discover" />
       </InvitationInboxProvider>
     );
     try {
@@ -142,24 +145,23 @@ describe('DiscoverHeader navigation', () => {
   it('links home to t3x-dev when local auth is disabled', () => {
     vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'true');
 
-    render(<DiscoverHeader owner="t3x-dev" namespaceTab="repositories" />);
+    render(<NamespaceHeader owner="t3x-dev" activeTab="repositories" settingsHref="/settings" />);
 
     expect(screen.getByRole('link', { name: 'T3X home' })).toHaveAttribute('href', '/t3x-dev');
     expect(screen.queryByRole('link', { name: 'Invitations' })).not.toBeInTheDocument();
     expect(listReceivedCollaborationInvitations).not.toHaveBeenCalled();
   });
   it('preserves the current branch and Workspace on canonical repository tabs', () => {
-    const settingsHref = '/orbit/release/settings?returnTo=%2Forbit%2Frelease%3Ftab%3Dworkspaces';
+    const settingsHref = '/orbit/release/settings';
     render(
-      <DiscoverHeader
-        owner="orbit"
-        projectName="release"
-        repoPath="/orbit/release"
-        settingsHref={settingsHref}
+      <ProjectShell
+        project={{ name: 'release', namespace: 'orbit', canonical_path: '/orbit/release' }}
         branch="feature/release"
         workspaceId="workspace_branch:feature/release"
         activeTab="workspaces"
-      />
+      >
+        Workspace content
+      </ProjectShell>
     );
 
     const tabs = within(screen.getByRole('navigation', { name: 'Project views' }));
@@ -212,12 +214,12 @@ describe('DiscoverHeader navigation', () => {
   it('keeps namespace settings and repository creation under the supplied owner', async () => {
     vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'false');
     render(
-      <DiscoverHeader
+      <NamespaceHeader
         owner="orbit-labs"
-        namespaceTab="settings"
+        activeTab="settings"
         settingsHref="/settings/provider-credentials?owner=orbit-labs"
-        newProjectHref="/orbit-labs/new"
-        contextLabel="Organization"
+        action={<RepositoryShortcut owner="orbit-labs" />}
+        kind="Organization"
       />
     );
 
@@ -241,13 +243,15 @@ describe('DiscoverHeader navigation', () => {
 
   it('uses the authenticated home resolver instead of the visible organization owner', () => {
     vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'false');
-    render(<DiscoverHeader owner="orbit-labs" namespaceTab="repositories" />);
+    render(
+      <NamespaceHeader owner="orbit-labs" activeTab="repositories" settingsHref="/settings" />
+    );
 
     expect(screen.getByRole('link', { name: 'T3X home' })).toHaveAttribute('href', '/');
   });
 
   it('gives Discover and Browse global navigation without invented repository state', () => {
-    render(<DiscoverHeader />);
+    render(<ExploreHeader viewer="member" view="discover" />);
 
     const globalNavigation = within(screen.getByRole('navigation', { name: 'Global' }));
     expect(globalNavigation.getByRole('link', { name: 'Discover' })).toHaveAttribute(
@@ -277,7 +281,7 @@ describe('DiscoverHeader navigation', () => {
   });
 
   it('marks the aggregate repository directory as the current global destination', () => {
-    render(<DiscoverHeader repositoriesNavigation />);
+    render(<RepositoriesHeader />);
 
     expect(screen.getByRole('link', { name: 'Repositories' })).toHaveAttribute(
       'href',

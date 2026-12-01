@@ -115,6 +115,7 @@ export {
   ConversationHistoryReferencedError,
   type CreateConversationInput,
   deleteConversation,
+  deleteConversationAndUnlinkSources,
   findConversationByAliasOrId,
   findConversationById,
   findConversationsByProject,

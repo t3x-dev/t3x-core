@@ -9,7 +9,7 @@
  * Extracted from useConversationChat (PR23).
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { attachmentsFromContentBlocks } from '@/domain/conversations/turnAttachments';
 import {
   type SourceThreadSession,
@@ -17,6 +17,7 @@ import {
   useSourceThreadSessionRef,
   useSourceThreadSessionState,
 } from '@/hooks/sourceThreads/sourceThreadSession';
+import { ApiError } from '@/infrastructure/core';
 import { isSourceThreadRequestAborted, sourceThreadApi } from '@/infrastructure/sourceThreads';
 import type { Turn } from '@/infrastructure/types';
 import { getTemporaryChat, isTemporaryChatId } from '@/store/temporaryChatsStore';
@@ -90,7 +91,6 @@ export interface UseChatHistoryReturn {
   input: string;
   setInput: (value: string) => void;
   isChatLoading: boolean;
-  setIsChatLoading: (v: boolean) => void;
   isLoadingMore: boolean;
   hasMore: boolean;
   loadMore: () => Promise<void>;
@@ -99,7 +99,8 @@ export interface UseChatHistoryReturn {
 export function useChatHistory(
   projectId: string,
   conversationId: string | undefined,
-  session?: SourceThreadSession
+  session?: SourceThreadSession,
+  onConversationMissing?: (id: string) => void
 ): UseChatHistoryReturn {
   const [messages, updateMessages] = useSourceThreadSessionState<ChatMessage[]>(
     session,
@@ -119,6 +120,9 @@ export function useChatHistory(
     undefined
   );
   const loadMoreAbortRef = useRef<AbortController | null>(null);
+  const reportMissingConversation = useEffectEvent((id: string) => {
+    if (conversationId === id) onConversationMissing?.(id);
+  });
 
   const setMessages = useCallback<React.Dispatch<React.SetStateAction<ChatMessage[]>>>(
     (next) =>
@@ -138,6 +142,8 @@ export function useChatHistory(
     const currentConversationId = conversationId;
     const prevConversationId = prevConversationIdRef.current;
     prevConversationIdRef.current = currentConversationId;
+    setIsLoadingMore(false);
+    setIsChatLoading(false);
 
     const load = async () => {
       // The running request owns this history until it finishes. A remount must
@@ -147,7 +153,6 @@ export function useChatHistory(
         setMessages([]);
         setOffset(0);
         setHasMore(false);
-        setIsChatLoading(false);
         return;
       }
       if (!projectId && isTemporaryChatId(currentConversationId)) {
@@ -161,14 +166,12 @@ export function useChatHistory(
         );
         setOffset(chat?.messages.length ?? 0);
         setHasMore(false);
-        setIsChatLoading(false);
         return;
       }
       if (!projectId) {
         setMessages([]);
         setOffset(0);
         setHasMore(false);
-        setIsChatLoading(false);
         return;
       }
       if (prevConversationId === undefined && messagesRef.current.length > 0) return;
@@ -200,10 +203,8 @@ export function useChatHistory(
         setHasMore(response.turns.length >= CHAT_PAGE_SIZE);
         setOffset(response.turns.length);
       } catch (err) {
-        const isAbortError = abortController.signal.aborted || isSourceThreadRequestAborted(err);
-        if (!isAbortError) {
-          // Silently ignore — UI remains on whatever state the page had.
-        }
+        if (!abortController.signal.aborted && err instanceof ApiError && err.code === 'NOT_FOUND')
+          reportMissingConversation(currentConversationId);
       } finally {
         if (!abortController.signal.aborted) {
           setIsChatLoading(false);
@@ -268,7 +269,16 @@ export function useChatHistory(
         setIsLoadingMore(false);
       }
     }
-  }, [projectId, conversationId, offset, hasMore, isLoadingMore]);
+  }, [
+    projectId,
+    conversationId,
+    offset,
+    hasMore,
+    isLoadingMore,
+    setMessages,
+    setOffset,
+    setHasMore,
+  ]);
 
   return {
     messages,
@@ -277,7 +287,6 @@ export function useChatHistory(
     input,
     setInput,
     isChatLoading,
-    setIsChatLoading,
     isLoadingMore,
     hasMore,
     loadMore,

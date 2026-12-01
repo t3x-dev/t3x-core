@@ -244,7 +244,7 @@ export function ProjectAiSettings({
     >
       <div className="grid gap-6">
         <div>
-          <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">Default model</h3>
+          <h3 className="text-base font-semibold text-[var(--text-primary)]">Default model</h3>
           <p className="mb-3 mt-0.5 text-xs text-[var(--text-tertiary)]">
             Used for AI operations in this project unless a run picks another model.
           </p>
@@ -269,9 +269,7 @@ export function ProjectAiSettings({
         </div>
 
         <div className="border-t border-[var(--stroke-divider)] pt-5">
-          <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
-            Provider overrides
-          </h3>
+          <h3 className="text-base font-semibold text-[var(--text-primary)]">Provider overrides</h3>
           {canAdministerProviderCredentials ? (
             <ProjectProviderOverrides projectId={projectId} />
           ) : (

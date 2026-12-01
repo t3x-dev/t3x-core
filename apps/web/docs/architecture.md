@@ -154,7 +154,17 @@ new and changed WebUI links. This section records the current entry points.
   existing access and hash checks.
 - Discover and Browse use `/explore` and `/explore/browse` respectively.
   Legacy list links with `view=discover` or `view=browse` move to the matching
-  address and preserve filters and fragments.
+  address and preserve filters and fragments. Visitors and members share
+  these addresses, public project introductions, and exact public Schema
+  release links. Guest reads use the public Explore API projection. Repository
+  State and project-scoped releases require their existing access checks.
+- With authentication enabled, `/` sends visitors to Discover. A signed-in
+  user continues to their personal namespace or its setup. An expired session
+  on a public page resumes guest browsing. A protected destination requires
+  sign-in and retains its local path and query for the return trip.
+- Choosing **Sign in to use this schema** carries the exact release address
+  through sign-in or registration. The user then chooses an editable
+  repository and explicitly saves the release to Studio.
 
 | Destination | Current address example |
 | --- | --- |

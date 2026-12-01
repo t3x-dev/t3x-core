@@ -65,6 +65,8 @@ export interface ListProjectsOptions {
   visibility?: Project['visibility'];
   q?: string;
   directory_search?: boolean;
+  /** For public introductions, match only the string prefix shown on the card. */
+  public_description_limit?: number;
   tag?: string;
   tags?: string[];
   tag_query?: string;
@@ -253,6 +255,12 @@ export async function findProjects(
 
   const escapedSearch = options.q?.replace(/[\\%_]/g, '\\$&');
   const escapedTagSearch = options.tag_query?.replace(/[\\%_]/g, '\\$&');
+  const description =
+    options.public_description_limit === undefined
+      ? sql`${projects.metadataJson}::jsonb->>'description'`
+      : sql`case when jsonb_typeof(${projects.metadataJson}::jsonb->'description') = 'string'
+          then left(${projects.metadataJson}::jsonb->>'description', ${options.public_description_limit})
+          end`;
   const discoveryConditions = [
     options.visibility ? eq(projects.visibility, options.visibility) : undefined,
     escapedSearch
@@ -270,7 +278,7 @@ export async function findProjects(
           ) ilike ${`%${escapedSearch}%`}`
         : or(
             ilike(projects.name, `%${escapedSearch}%`),
-            sql<boolean>`${projects.metadataJson}::jsonb->>'description' ILIKE ${`%${escapedSearch}%`}`
+            sql<boolean>`${description} ILIKE ${`%${escapedSearch}%`}`
           )
       : undefined,
     options.tag

@@ -14,14 +14,19 @@
 
 .header {
   width: 100%;
-  max-width: var(--project-page-max-width, 1264px);
-  margin: 0 auto;
-  padding: 20px var(--project-page-gutter, 24px) 18px;
+  min-width: 0;
+  overflow: hidden;
+  scrollbar-gutter: stable both-edges;
+  padding-block: 16px 18px;
   min-height: 88px;
   flex-shrink: 0;
 }
 .slot {
+  width: 100%;
   min-width: 0;
+  max-width: var(--project-page-max-width, 1264px);
+  margin-inline: auto;
+  padding-inline: var(--project-page-gutter, 24px);
 }
 
 .header:has(.slot:empty) {
@@ -30,6 +35,6 @@
 
 @media (max-width: 600px) {
   .header {
-    padding: 12px 16px;
+    padding-bottom: 12px;
   }
 }

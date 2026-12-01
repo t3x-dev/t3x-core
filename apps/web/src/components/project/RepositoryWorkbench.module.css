@@ -1,4 +1,5 @@
 .shell {
+  --repo-page-max-width: var(--project-page-max-width);
   --repo-main-with-inspector: minmax(0, 1fr) var(--repo-inspector-track);
   --repo-navigation-with-main: var(--repo-navigation-track) minmax(0, 1fr);
   --repo-frame-radius: 12px;
@@ -19,5 +20,11 @@
     --repo-frame-radius: 9px;
     --repo-frame-gap: 7px;
     --repo-frame-top: 4px;
+  }
+}
+
+@media (max-width: 800px) {
+  .shell {
+    --project-page-gutter: 16px;
   }
 }

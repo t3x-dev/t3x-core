@@ -1,6 +1,7 @@
-.entry {
-  flex: 1;
-  min-height: 100dvh;
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
   background: linear-gradient(
     168deg,
     color-mix(in srgb, var(--accent-commit-soft) 76%, var(--identity-violet-muted)),
@@ -9,38 +10,10 @@
   );
 }
 
-.header {
-  border-bottom: 1px solid var(--stroke-divider);
-  background: var(--surface-card);
-}
-
-.headerContent {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 52px;
-  max-width: 1280px;
-  margin-inline: auto;
-  padding: 4px clamp(12px, 3vw, 24px);
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.brand svg {
-  width: 23px;
-  height: 23px;
-}
-
-.setup {
-  color: var(--text-secondary);
-  font-size: 13px;
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .card {

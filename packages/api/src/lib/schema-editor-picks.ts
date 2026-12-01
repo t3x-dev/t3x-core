@@ -29,12 +29,13 @@ export const schemaEditorPicks = [
   },
 ] as const;
 
-export async function readSchemaEditorPicks(db: AnyDB, limit = 12) {
+export async function readSchemaEditorPicks(db: AnyDB, limit = 12, registryOnly = false) {
   const items = [];
   for (const pick of schemaEditorPicks.slice(0, 12)) {
     if (items.length >= Math.min(limit, 12)) break;
     // Public visibility and lifecycle are filtered in storage, even for signed-in viewers.
     const page = await listYSchemaCatalogReleases(db, {
+      registry_only: registryOnly,
       canonical_name: pick.canonicalName,
       exact_version: pick.version,
       exact_hash: pick.hash,

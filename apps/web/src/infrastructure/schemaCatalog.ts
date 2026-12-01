@@ -5,7 +5,15 @@ import {
   StatePresentationResultSchema,
 } from '@t3x-dev/api-client';
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
-import { fetchExploreRelease } from './explore';
+import { fetchExploreRelease, readGuestExplore } from './explore';
+
+export async function fetchGuestCatalog(query: string, signal?: AbortSignal) {
+  return SchemaCatalogPageSchema.parse(await readGuestExplore(`catalog?${query}`, signal));
+}
+
+export async function fetchGuestCollections() {
+  return SchemaCatalogCollectionsSchema.parse(await readGuestExplore('collections')).items;
+}
 
 export async function fetchSchemaCatalog(
   projectId: string | null,
