@@ -151,10 +151,8 @@ export async function listProjectWorkspaces(
   signal?: AbortSignal
 ): Promise<WorkspaceCandidate[]> {
   const search = branch ? `?${new URLSearchParams({ branch })}` : '';
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces${search}`,
-    { signal }
-  );
+  const url = `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces${search}`;
+  const res = await (signal ? fetchWithTimeout(url, { signal }) : fetchWithTimeout(url));
   const data = await handleResponse<ProjectWorkspacesResponse>(res);
   return data.workspaces;
 }
