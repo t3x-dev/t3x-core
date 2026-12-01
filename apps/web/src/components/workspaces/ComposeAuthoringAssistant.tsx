@@ -22,6 +22,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -236,6 +237,26 @@ export function ComposeAuthoringAssistant({
     createConversation: onCreateConversation,
   });
   const { setInput } = chat;
+  const instruction = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const input = instruction.current;
+    if (!input || window.CSS?.supports?.('field-sizing', 'content')) return;
+
+    const resize = () => {
+      input.style.height = '';
+      if (chat.input) input.style.height = `${input.scrollHeight}px`;
+    };
+    resize();
+    if (!chat.input || !window.ResizeObserver) return;
+    let width = input.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (input.clientWidth === width) return;
+      width = input.clientWidth;
+      resize();
+    });
+    observer.observe(input);
+    return () => observer.disconnect();
+  }, [chat.input]);
   useEffect(() => {
     if (!prefill) return;
     setInput(prefill);
@@ -336,7 +357,7 @@ export function ComposeAuthoringAssistant({
             ? 'Checking models…'
             : !model.isSelectionReady
               ? 'You can keep writing or add sources.'
-              : 'Enter to send · Shift+Enter for a new line';
+              : null;
   const sendDisabled =
     Boolean(firstMessage || draftPreparation?.busy || draftPreparation?.importing) ||
     chat.isLoading ||
@@ -517,6 +538,7 @@ export function ComposeAuthoringAssistant({
         ) : null}
         <textarea
           aria-label="Workspace instruction"
+          ref={instruction}
           disabled={chat.isLoading}
           onChange={(event) => chat.setInput(event.target.value)}
           onKeyDown={(event) => {
@@ -530,7 +552,7 @@ export function ComposeAuthoringAssistant({
               ? 'Reply, or ask the assistant to change this node…'
               : 'Describe what you’d like to change…'
           }
-          rows={3}
+          rows={2}
           value={chat.input}
         />
         {attachedImages.length > 0 ? (
@@ -604,17 +626,16 @@ export function ComposeAuthoringAssistant({
               </select>
             </label>
             <details className={styles.composerModeHelp}>
-              <summary aria-label={`About ${proposalPostureOption(posture).shortLabel} mode`}>
+              <summary aria-label="Composer help">
                 <HelpCircle size={15} aria-hidden="true" />
               </summary>
               <p id={modeHelpId}>
                 {proposalPostureOption(posture).title}. {proposalPostureOption(posture).description}
+                <span>Enter to send · Shift+Enter for a new line</span>
               </p>
             </details>
             <button
-              title={
-                chat.isStreaming ? 'Stop generating' : sendDisabled ? sendStatus : 'Send message'
-              }
+              title={chat.isStreaming ? 'Stop generating' : (sendStatus ?? 'Send message')}
               aria-label={chat.isStreaming ? 'Stop generating' : 'Send message'}
               className={styles.send}
               disabled={!chat.isStreaming && sendDisabled}

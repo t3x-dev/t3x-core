@@ -342,6 +342,7 @@ describe('Compose input feedback', () => {
     );
     expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Add source' })).toBeEnabled();
+    expect(screen.getByText('You can keep writing or add sources.')).toBeVisible();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this draft text' } });
     expect(mocks.setInput).toHaveBeenCalledWith('Keep this draft text');
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
@@ -352,6 +353,12 @@ describe('Compose input feedback', () => {
   it('preserves Shift+Enter and IME Enter and displays sending and streaming states', () => {
     const rendered = render(<ComposeAuthoringAssistant {...props} />);
     const input = screen.getByRole('textbox');
+    expect(input).toHaveAttribute('rows', '2');
+    const shortcuts = screen.getByText('Enter to send · Shift+Enter for a new line');
+    const help = screen.getByLabelText('Composer help');
+    expect(shortcuts).not.toBeVisible();
+    fireEvent.click(help);
+    expect(shortcuts).toBeVisible();
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
     expect(mocks.send).not.toHaveBeenCalled();

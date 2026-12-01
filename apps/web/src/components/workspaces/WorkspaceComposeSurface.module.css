@@ -833,6 +833,8 @@
 }
 
 .authoringAssistant {
+  container-type: inline-size;
+  --compose-reading-width: min(720px, calc(100cqi - 32px));
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -985,7 +987,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 0 16px 8px;
+  max-height: min(20dvh, 144px);
+  overflow: auto;
+  padding: 6px 16px;
 }
 .imagePreviewItem {
   position: relative;
@@ -1850,25 +1854,15 @@
   margin: 0 16px 16px;
   min-height: 0;
   border: 1px solid var(--stroke-default);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   background: var(--surface-card);
-  box-shadow:
-    0 1px 2px rgba(15, 18, 30, 0.04),
-    0 8px 24px rgba(15, 18, 30, 0.06);
-  transition:
-    border-color 120ms ease,
-    box-shadow 120ms ease;
+  transition: border-color 120ms ease;
 }
 .discussionComposer:focus-within {
-  border-color: rgba(15, 18, 30, 0.16);
-  box-shadow:
-    0 1px 2px rgba(15, 18, 30, 0.05),
-    0 10px 28px rgba(15, 18, 30, 0.09);
+  border-color: var(--accent-commit);
 }
 .discussionComposer > textarea {
-  min-height: 52px;
-  height: 52px;
-  padding: 14px 18px 4px;
+  padding: 3px 14px;
   font-size: 14px;
   line-height: 22px;
   resize: none;
@@ -1877,7 +1871,7 @@
   color: var(--text-tertiary);
 }
 .discussionComposer .chatContext {
-  padding: 10px 18px 0;
+  padding: 6px 14px 0;
   font-size: 11px;
 }
 .discussionComposer .chatContext small {
@@ -1887,7 +1881,7 @@
   padding: 2px 8px;
 }
 .discussionComposerFooter {
-  padding: 6px 10px 10px 12px;
+  padding: 2px 10px 6px;
 }
 .discussionComposer .sourcesButton {
   height: 30px;
@@ -3088,7 +3082,9 @@ button.currentDraftRow:hover {
   background: var(--surface-card);
 }
 .discussionComposer {
-  width: min(calc(100% - 64px), 816px);
+  width: var(--compose-reading-width);
+  min-height: 104px;
+  flex: none;
   margin-inline: auto;
 }
 .chatPanel .discussionHeader h2 {
@@ -3130,9 +3126,6 @@ button.currentDraftRow:hover {
   display: none;
 }
 @media (max-width: 840px) {
-  .discussionComposer {
-    width: calc(100% - 40px);
-  }
   .composeMain,
   .composeBoard .discussionSidebar {
     margin: 4px 5px 7px;
@@ -3171,10 +3164,11 @@ button.currentDraftRow:hover {
 
 /* Compose entry controls share one row; supporting details open on demand. */
 .discussionComposer > textarea {
-  min-height: 78px;
+  field-sizing: content;
+  min-height: 50px;
   height: auto;
-  max-height: 240px;
-  resize: vertical;
+  max-height: min(240px, 30dvh);
+  resize: none;
 }
 .discussionComposerFooter {
   flex-wrap: wrap;
@@ -3204,6 +3198,32 @@ button.currentDraftRow:hover {
 .composerControl .postureSelect {
   color: var(--text-primary);
   font-size: 12px;
+}
+@container (max-width: 560px) {
+  .discussionComposerFooter,
+  .composerSubmit {
+    gap: 4px;
+  }
+  .discussionComposer .sourcesButton {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .composerSubmit {
+    flex: 1 1 204px;
+    flex-wrap: nowrap;
+  }
+  .composerControl > span {
+    display: none;
+  }
+  .composerControl:has(button) {
+    max-width: 28cqi;
+  }
+  .composerControl:has(select) {
+    flex: none;
+  }
+  .composerControl .postureSelect {
+    field-sizing: content;
+  }
 }
 .composerModeHelp {
   position: relative;
@@ -3235,11 +3255,18 @@ button.currentDraftRow:hover {
   box-shadow: var(--shadow-md);
   line-height: 1.6;
 }
+.composerModeHelp p > span {
+  display: block;
+  margin-top: 6px;
+}
 .composerSendStatus {
   display: block;
   padding: 0 18px 12px;
   color: var(--text-secondary);
   font-size: 11px;
+}
+.composerSendStatus:empty {
+  padding: 0;
 }
 .composerAvailability {
   margin: 8px 16px;
