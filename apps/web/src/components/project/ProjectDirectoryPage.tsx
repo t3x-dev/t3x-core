@@ -571,7 +571,11 @@ function ProjectDirectoryContent({
   useEffect(() => {
     if (deletedView) return;
     markNavigationTiming('repositories', 'shell');
-    if (!error && (displayed.length > 0 || !loading)) markNavigationTiming('repositories', 'ready');
+    if (!error && (displayed.length > 0 || !loading)) {
+      markNavigationTiming('repositories', 'data');
+      const frame = requestAnimationFrame(() => markNavigationTiming('repositories', 'ready'));
+      return () => cancelAnimationFrame(frame);
+    }
   }, [deletedView, displayed.length, error, loading]);
   const allCount = serverFiltering
     ? (unfilteredSize ?? '…')

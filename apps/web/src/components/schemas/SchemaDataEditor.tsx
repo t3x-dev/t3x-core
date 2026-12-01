@@ -274,6 +274,7 @@ export function SchemaDataEditor({
   ]);
   useEffect(() => {
     if (!definition || loaded.current !== revisionKey) return;
+    markNavigationTiming('schemas', 'data');
     const frame = requestAnimationFrame(() => markNavigationTiming('schemas', 'ready'));
     return () => cancelAnimationFrame(frame);
   }, [definition, revisionKey]);
