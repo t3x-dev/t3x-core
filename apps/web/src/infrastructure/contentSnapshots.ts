@@ -2,6 +2,7 @@ import {
   type ContentSnapshotPreviewInput,
   ContentSnapshotPreviewSchema,
   ContentSnapshotReceiptSchema,
+  PublicContentPageSchema,
   PublicContentSnapshotSchema,
 } from '@t3x-dev/api-client';
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
@@ -31,6 +32,10 @@ export async function publishContent(
   previewDigest: string
 ) {
   return ContentSnapshotReceiptSchema.parse(await submitSnapshot(projectId, input, previewDigest));
+}
+
+export async function fetchContentPage(query: string, signal: AbortSignal) {
+  return PublicContentPageSchema.parse(await readGuestExplore(`content?${query}`, signal));
 }
 
 export async function fetchContentSnapshot(snapshotId: string, signal: AbortSignal) {

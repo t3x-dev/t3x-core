@@ -52,8 +52,13 @@ export function useExploreResource<T>(
   };
 }
 export function useExplorePage<
-  T extends { items: Array<{ projectId: string }>; next_cursor: string | null; has_more: boolean },
->(load: (query: string, signal: AbortSignal) => Promise<T>, query: string, enabled = true) {
+  T extends { items: unknown[]; next_cursor: string | null; has_more: boolean },
+>(
+  load: (query: string, signal: AbortSignal) => Promise<T>,
+  query: string,
+  enabled: boolean,
+  itemId: (item: T['items'][number]) => string
+) {
   const first = useExploreResource(load, query, enabled);
   const [more, setMore] = useState<{ first: T; page: T; error?: string }>();
   const [pending, setPending] = useState(false);
@@ -83,7 +88,7 @@ export function useExplorePage<
       const page = await load(params.toString(), request.signal);
       if (epoch !== generation.current) return;
       const items = [
-        ...new Map([...data.items, ...page.items].map((item) => [item.projectId, item])).values(),
+        ...new Map([...data.items, ...page.items].map((item) => [itemId(item), item])).values(),
       ];
       setMore({ first: first.data, page: { ...page, items } });
     } catch (error) {
@@ -107,11 +112,12 @@ export function usePublicProjects(query: string, enabled: boolean, viewer: Explo
   return useExplorePage(
     viewer === 'guest' ? fetchGuestProjects : fetchPublicProjects,
     query,
-    enabled
+    enabled,
+    (item) => item.projectId
   );
 }
 export function useSchemaTargets(query: string) {
-  return useExplorePage(fetchSchemaTargets, query);
+  return useExplorePage(fetchSchemaTargets, query, true, (item) => item.projectId);
 }
 export function usePublicProject(projectId: string, viewer: ExploreViewer) {
   return useExploreResource(viewer === 'guest' ? fetchGuestProject : fetchPublicProject, projectId);

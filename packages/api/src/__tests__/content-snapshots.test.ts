@@ -209,6 +209,12 @@ it('confirms concurrent retries once, preserves A after B, and never exposes a p
   expect(JSON.stringify(detail)).not.toContain(sourceId);
   expect(JSON.stringify(detail)).not.toContain(commitDigest);
   expect(JSON.stringify(detail)).not.toContain(record.publishedBy);
+  const listing = (await (await anon.request(`${reader}?q=Private&tag=guide&limit=1`)).json()).data;
+  expect(listing.items).toHaveLength(1);
+  expect(listing.items[0]).toMatchObject({ snapshotId: id, title: 'Private edition' });
+  expect(JSON.stringify(listing)).not.toContain(sourceId);
+  expect(listing.items[0]).not.toHaveProperty('body');
+  expect(listing.items[0]).not.toHaveProperty('schemaRelease');
   await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, sourceId));
   expect((await (await anon.request(`${reader}/${id}`)).json()).data.sourceProject).toBeNull();
   expect((await (await anon.request(`${reader}?projectId=${sourceId}`)).json()).data.items).toEqual(

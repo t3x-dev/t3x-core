@@ -19,10 +19,13 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/infrastructure/explore', () => ({
   fetchPublicProjects: api.projects,
   fetchPublicProject: api.project,
+  fetchGuestRelease: api.release,
+  readGuestExplore: vi.fn().mockResolvedValue({ items: [], next_cursor: null, has_more: false }),
   fetchExploreRelease: api.release,
 }));
 vi.mock('@/infrastructure/schemaCatalog', () => ({
-  fetchSchemaCatalog: api.catalog,
+  fetchGuestCatalog: api.catalog,
+  fetchGuestCollections: vi.fn().mockResolvedValue([]),
   fetchSchemaCollections: vi.fn().mockResolvedValue([]),
 }));
 function page<T>(item: T, cursor: string | null) {
@@ -46,10 +49,12 @@ beforeEach(() => {
       ? page(project('second-project'), null)
       : page(project('first-project'), 'next')
   );
-  api.catalog.mockImplementation(async (_, query) =>
-    query.includes('cursor=')
-      ? page(schema('second-schema'), null)
-      : page(schema('first-schema'), 'next')
+  api.catalog.mockImplementation(async (query) =>
+    query.includes('publicSourceProjectId=')
+      ? { items: [], next_cursor: null, has_more: false }
+      : query.includes('cursor=')
+        ? page(schema('second-schema'), null)
+        : page(schema('first-schema'), 'next')
   );
   api.project.mockResolvedValue(project('second-project'));
   api.release.mockResolvedValue({
