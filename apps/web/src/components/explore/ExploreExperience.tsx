@@ -28,6 +28,7 @@ import {
   exploreListHref,
   exploreReleasePath,
 } from '@/domain/project/exploreLocation';
+import { useBrowseReturn } from '@/hooks/explore/useBrowseReturn';
 import {
   useExploreRelease,
   usePublicProject,
@@ -68,10 +69,12 @@ function releaseLocation(pathname: string, params: URLSearchParams, view: Explor
 
 export function ExploreExperience({
   viewer,
+  sessionScope = viewer,
   releaseAddress,
   pageView,
 }: {
   viewer: ExploreViewer;
+  sessionScope?: string;
   releaseAddress?: ReleaseAddress;
   pageView?: ExploreView;
 }) {
@@ -127,6 +130,12 @@ export function ExploreExperience({
     !release && !project && type !== 'schemas',
     viewer
   );
+  const browseReturn = useBrowseReturn(
+    view === 'browse' && !release && !project
+      ? JSON.stringify([sessionScope, exploreListHref(view, params)])
+      : null,
+    { schemas: catalog, projects }
+  );
   function navigate(updates: Record<string, string | undefined>) {
     const next = new URLSearchParams(query);
     for (const [key, value] of Object.entries(updates)) {
@@ -137,6 +146,7 @@ export function ExploreExperience({
     router.push(exploreListHref(nextView, next), { scroll: false });
   }
   function openRelease(item: SchemaCatalogItem) {
+    browseReturn.remember();
     const pathname = !item.identity.ownerProjectId
       ? exploreReleasePath(item.identity.canonicalName, item.release.version)
       : undefined;
@@ -151,6 +161,10 @@ export function ExploreExperience({
       sourceProjectId: item.identity.ownerProjectId ?? undefined,
       schemaView: 'release',
     });
+  }
+  function openProject(projectId: string) {
+    browseReturn.remember();
+    navigate({ project: projectId });
   }
   function back() {
     navigate(Object.fromEntries([...releaseKeys, 'project'].map((key) => [key, undefined])));
@@ -201,7 +215,7 @@ export function ExploreExperience({
           backLabel={backLabel}
         />
       ) : (
-        <main className={styles.scroll} aria-label={viewLabel}>
+        <main ref={browseReturn.scroller} className={styles.scroll} aria-label={viewLabel}>
           <div className={styles.page}>
             <header className={styles.toolbar}>
               <form className={styles.search} onSubmit={submit}>
@@ -304,7 +318,7 @@ export function ExploreExperience({
                             <ProjectCard
                               key={item.projectId}
                               item={item}
-                              onOpen={() => navigate({ project: item.projectId })}
+                              onOpen={() => openProject(item.projectId)}
                             />
                           ))}
                         </div>
@@ -485,7 +499,7 @@ export function ExploreExperience({
                             key={item.projectId}
                             item={item}
                             row={layout === 'list'}
-                            onOpen={() => navigate({ project: item.projectId })}
+                            onOpen={() => openProject(item.projectId)}
                           />
                         ))}
                       </div>
@@ -602,7 +616,12 @@ function SchemaCard({
         <div className={styles.cardHead}>
           <CatalogLogo item={item} loadPresentation={viewer === 'member'} />
           <div className={styles.titleBlock}>
-            <button type="button" className={styles.title} onClick={() => onOpen(item)}>
+            <button
+              type="button"
+              className={styles.title}
+              data-browse-focus={`schema-title:${item.release.artifactVersionId}`}
+              onClick={() => onOpen(item)}
+            >
               {name}
             </button>
             <span>{item.identity.publisher}</span>
@@ -625,7 +644,12 @@ function SchemaCard({
             <Braces size={13} />
             {item.definition.pathCount} paths
           </span>
-          <button type="button" aria-label={`Explore ${name}`} onClick={() => onOpen(item)}>
+          <button
+            type="button"
+            data-browse-focus={`schema-open:${item.release.artifactVersionId}`}
+            aria-label={`Explore ${name}`}
+            onClick={() => onOpen(item)}
+          >
             Explore <ArrowRight size={14} />
           </button>
         </div>
@@ -648,7 +672,12 @@ function ProjectCard({
         <div className={styles.cardHead}>
           <RepositoryMark id={item.projectId} icon={item.icon} className={styles.projectIcon} />
           <div className={styles.titleBlock}>
-            <button type="button" className={styles.title} onClick={onOpen}>
+            <button
+              type="button"
+              className={styles.title}
+              data-browse-focus={`project-title:${item.projectId}`}
+              onClick={onOpen}
+            >
               {item.name}
             </button>
             <span>{item.namespace || 'Community'}</span>
@@ -668,7 +697,12 @@ function ProjectCard({
             <BookOpen size={13} />
             Project
           </span>
-          <button type="button" onClick={onOpen} aria-label={`Explore ${item.name}`}>
+          <button
+            type="button"
+            data-browse-focus={`project-open:${item.projectId}`}
+            onClick={onOpen}
+            aria-label={`Explore ${item.name}`}
+          >
             Explore <ArrowRight size={14} />
           </button>
         </div>

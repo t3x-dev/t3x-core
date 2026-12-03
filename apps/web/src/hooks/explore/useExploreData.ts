@@ -25,9 +25,9 @@ export function useExploreResource<T>(
   }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    setResult(undefined);
     if (!enabled) return;
     const request = new AbortController();
-    setResult(undefined);
     void load(key, request.signal).then(
       (data) => {
         if (!request.signal.aborted) setResult({ key, load, data });
