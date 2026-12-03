@@ -800,7 +800,7 @@ it('opens the embedded definition workbench and saves the YAML candidate', async
   render(<SchemaStudioExperience projectId="p" />);
   openSources();
   openYaml();
-  const dialog = screen.getByRole('dialog', { name: 'Schema YAML editor' });
+  const dialog = await screen.findByRole('dialog', { name: 'Schema YAML editor' });
   expect(within(dialog).queryByText('Base (immutable)')).not.toBeInTheDocument();
   expect(within(dialog).queryByText('Result preview')).not.toBeInTheDocument();
   const yaml = within(dialog).getByLabelText(
@@ -875,7 +875,9 @@ it('starts a new branch editor from its inherited bound definition, not the orig
   render(<SchemaStudioExperience projectId="p" />);
   openSources();
   openYaml();
-  const yaml = screen.getByLabelText('Schema definition YAML editor') as HTMLTextAreaElement;
+  const yaml = (await screen.findByLabelText(
+    'Schema definition YAML editor'
+  )) as HTMLTextAreaElement;
   expect(load(yaml.value)).toEqual(inherited);
   fireEvent.change(yaml, { target: { value: yaml.value.replace('type: string', 'type: number') } });
   fireEvent.click(saveNow());
@@ -922,7 +924,9 @@ it('edits existing fields against a frozen Base and retains unsaved input while 
   const { rerender } = render(<SchemaStudioExperience projectId="p" />);
   openSources();
   openYaml();
-  const yaml = screen.getByLabelText('Schema definition YAML editor') as HTMLTextAreaElement;
+  const yaml = (await screen.findByLabelText(
+    'Schema definition YAML editor'
+  )) as HTMLTextAreaElement;
   const editedYaml = yaml.value.replace('type: string', 'type: number');
   fireEvent.change(yaml, { target: { value: editedYaml } });
   mocks.data = undefined;
@@ -1117,6 +1121,7 @@ it('asks for explicit adoption even when no Content changes are needed', async (
   fireEvent.click(
     screen.getByRole('button', { name: /^(Review in Workspace|Save and review in Workspace)$/ })
   );
+  await act(() => vi.dynamicImportSettled());
   const save = await screen.findByRole('button', { name: 'Save prepared Draft' });
   await waitFor(() => expect(save).toBeEnabled());
   expect(mocks.prepareContent).not.toHaveBeenCalled();
@@ -1185,7 +1190,9 @@ it('opens public publication from the checked saved candidate without applying o
   closeSources();
   fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
   fireEvent.click(screen.getByRole('menuitem', { name: 'Publish to public catalog…' }));
-  expect(screen.getByRole('dialog', { name: 'Publish schema to public catalog' })).toBeVisible();
+  expect(
+    await screen.findByRole('dialog', { name: 'Publish schema to public catalog' })
+  ).toBeVisible();
   expect(screen.getByRole('button', { name: 'Publish publicly' })).toBeEnabled();
   expect(mocks.apply).not.toHaveBeenCalled();
   expect(mocks.publish).not.toHaveBeenCalled();
@@ -2360,7 +2367,7 @@ it('retains unsaved YAML and rejects saving after its Workspace is committed els
   expect(editor).toBeVisible();
   expect(editor).toHaveValue(edited);
   fireEvent.click(saveNow());
-  const dialog = screen.getByRole('dialog', { name: 'Schema YAML editor' });
+  const dialog = await screen.findByRole('dialog', { name: 'Schema YAML editor' });
   expect(await within(dialog).findByText(/persisted Workspace before saving/)).toBeVisible();
   expect(editor).toHaveValue(edited);
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();

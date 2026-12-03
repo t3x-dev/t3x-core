@@ -170,6 +170,17 @@ describe('Project checks read surface', () => {
     const foreignNumber = await app.request(`/v1/projects/${otherProjectId}/checks/validation-1`);
     expect((await foreignNumber.json()).data.id).not.toBe(body.data.id);
   });
+
+  it('resolves PR aliases and returns 404 for malformed or out-of-range record addresses', async () => {
+    const path = `/v1/projects/${projectId}/checks`;
+    const explicit = await app.request(`${path}/pull-request%3A${prId}`);
+    const alias = await app.request(`${path}/pr-1`);
+    expect(alias.status).toBe(200);
+    expect(await alias.json()).toEqual(await explicit.json());
+    for (const address of ['pr-01', 'pr-2147483648', 'validation-9223372036854775808']) {
+      expect((await app.request(`${path}/${address}`)).status).toBe(404);
+    }
+  });
   it('searches record identifiers and names without treating wildcard characters as match-all', async () => {
     const matched = (await (
       await app.request(`/v1/projects/${projectId}/checks?q=Device%20update`)
