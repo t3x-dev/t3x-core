@@ -20,6 +20,7 @@ import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import { prefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
 import { prefetchProjectCheckList } from '@/hooks/projects/useProjectChecks';
 import { beginNavigationTiming } from '@/utils/navigationTiming';
+import { preloadProjectWorkspaces } from './ProjectWorkspacesEntry';
 import {
   getProjectTabSegment,
   PROJECT_TABS,
@@ -91,6 +92,7 @@ export function RepositoryNavigation({
               if (tab.id === 'settings') onSettingsNavigate();
               if (tab.id === 'reviews' && projectId) prefetchPullRequestList(projectId);
               if (tab.id === 'checks' && projectId) prefetchProjectCheckList(projectId);
+              if (tab.id === 'workspaces') preloadProjectWorkspaces();
             }}
             scroll={false}
             className={styles.tab}

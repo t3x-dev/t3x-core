@@ -63,6 +63,35 @@ export async function listProjectCheckRecords(
   const addressJoin = sql`LEFT JOIN repository_object_addresses address
     ON address.project_id = ${input.projectId} AND address.kind = records.kind
     AND address.object_id = records.object_id`;
+  const recordKey = input.id?.match(/^(review|validation|schema|pull-request):([\s\S]*)$/);
+  const recordAddress = input.id?.match(/^(review|validation|schema|pr)-(0|-?[1-9][0-9]{0,18})$/);
+  if (input.id && !recordKey && !recordAddress) return [];
+  if (recordAddress) {
+    const number = BigInt(recordAddress[2]);
+    const inRange =
+      recordAddress[1] === 'pr'
+        ? number >= -2147483648n && number <= 2147483647n
+        : number > 0n && number <= 9223372036854775807n;
+    if (!inRange) return [];
+  }
+
+  // Resolve one identity inside the owning UNION branch, using the existing indexes.
+  const matchRecord = (kind: ProjectCheckRecordKind, objectId: ReturnType<typeof sql>) => {
+    if (recordKey)
+      return recordKey[1] === kind ? sql`AND ${objectId} = ${recordKey[2]}` : sql`AND FALSE`;
+    if (!recordAddress) return sql``;
+    if (kind === 'pull-request') {
+      return recordAddress[1] === 'pr'
+        ? sql`AND p.number = ${recordAddress[2]}::integer`
+        : sql`AND FALSE`;
+    }
+    return recordAddress[1] === kind
+      ? sql`AND ${objectId} = (
+          SELECT object_id FROM repository_object_addresses
+          WHERE project_id = ${input.projectId} AND kind = ${kind} AND number = ${recordAddress[2]}::bigint
+        )`
+      : sql`AND FALSE`;
+  };
   // Page the record keys first so only returned records need their evidence payloads.
   const result = await db.execute<ProjectCheckRecord>(sql`
     WITH records AS (
@@ -70,25 +99,28 @@ export async function listProjectCheckRecords(
         s.created_at, s.workspace_id AS workspace, NULL::integer AS pr,
         s.snapshot #>> '{objects,commit,digest}' AS commit_hash, NULL::text AS search_name
       FROM transition_review_snapshots s WHERE s.project_id = ${input.projectId}
+        ${matchRecord('review', sql`s.snapshot_id`)}
       UNION ALL
       SELECT 'validation:' || v.id, 'validation', v.id, v.created_at,
         v.workspace_id, NULL::integer, NULL::text, v.workflow_name
       FROM validation_runs v WHERE v.project_id = ${input.projectId}
         AND ${validationRunVisibility(sql`v.result_json`, input.validationOwner)}
+        ${matchRecord('validation', sql`v.id`)}
       UNION ALL
       SELECT 'schema:' || y.id, 'schema', y.id, y.created_at,
         NULL::text, NULL::integer, y.commit_hash, y.schema_name
       FROM yschema_validation_runs y WHERE y.project_id = ${input.projectId}
+        ${matchRecord('schema', sql`y.id`)}
       UNION ALL
       SELECT 'pull-request:' || p.pull_request_id, 'pull-request', p.pull_request_id, p.updated_at,
         NULL::text, p.number, p.source_commit_hash, p.title
       FROM pull_requests p WHERE p.project_id = ${input.projectId}
+        ${matchRecord('pull-request', sql`p.pull_request_id`)}
     ), page AS (
       SELECT records.id, records.kind, records.object_id, records.created_at, records.pr
       FROM records
-      ${input.id || input.q ? addressJoin : sql``}
+      ${input.q ? addressJoin : sql``}
       WHERE TRUE
-        ${input.id ? sql`AND (records.id = ${input.id} OR (${address}) = ${input.id})` : sql``}
         ${input.kind ? sql`AND records.kind = ${input.kind}` : sql``}
         ${input.workspace ? sql`AND records.workspace = ${input.workspace}` : sql``}
         ${input.pr ? sql`AND records.pr = ${input.pr}` : sql``}

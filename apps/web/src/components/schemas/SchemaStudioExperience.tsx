@@ -2,9 +2,11 @@
 
 import type { SchemaPreparationTarget, StudioCandidate, StudioPreview } from '@t3x-dev/api-client';
 import { BookOpen, Settings2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LoadingSpinner } from '@/components/layout/ApiStatus';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { StateBranchControls } from '@/components/project/StateBranchControls';
@@ -57,14 +59,27 @@ import { useWorkspaceSchemaPending } from '@/hooks/schemas/useWorkspaceSchemaPen
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { SchemaSaveState } from '@/types/schemas';
-import { SchemaContentPreparationDialog } from './SchemaContentPreparationDialog';
 import { SchemaDataEditor } from './SchemaDataEditor';
-import { SchemaSourceComposition } from './SchemaSourceComposition';
 import { SchemaSourceManager } from './SchemaSourceManager';
 import { SchemaStudioSurface } from './SchemaStudioSurface';
-import { SchemaYamlEditor } from './SchemaYamlEditor';
-import { StudioPublishDialog } from './StudioPublishDialog';
 import type { SchemaEditorNavigation } from './useSchemaNavigationGuard';
+
+const SchemaContentPreparationDialog = dynamic(
+  () =>
+    import('./SchemaContentPreparationDialog').then(
+      (module) => module.SchemaContentPreparationDialog
+    ),
+  { loading: () => <LoadingSpinner message="Loading Schema preparation…" /> }
+);
+const SchemaSourceComposition = dynamic(() =>
+  import('./SchemaSourceComposition').then((module) => module.SchemaSourceComposition)
+);
+const SchemaYamlEditor = dynamic(() =>
+  import('./SchemaYamlEditor').then((module) => module.SchemaYamlEditor)
+);
+const StudioPublishDialog = dynamic(() =>
+  import('./StudioPublishDialog').then((module) => module.StudioPublishDialog)
+);
 
 type ModuleTone = 'blue' | 'purple' | 'orange' | 'green' | 'rose' | 'slate' | 'amber';
 
