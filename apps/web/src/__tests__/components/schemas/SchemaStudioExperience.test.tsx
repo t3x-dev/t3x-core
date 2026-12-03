@@ -1121,6 +1121,7 @@ it('asks for explicit adoption even when no Content changes are needed', async (
   fireEvent.click(
     screen.getByRole('button', { name: /^(Review in Workspace|Save and review in Workspace)$/ })
   );
+  await act(() => vi.dynamicImportSettled());
   const save = await screen.findByRole('button', { name: 'Save prepared Draft' });
   await waitFor(() => expect(save).toBeEnabled());
   expect(mocks.prepareContent).not.toHaveBeenCalled();
