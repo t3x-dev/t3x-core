@@ -18,6 +18,7 @@ import styles from '@/components/layout/AppHeader.module.css';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import { prefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
+import { prefetchProjectCheckList } from '@/hooks/projects/useProjectChecks';
 import { beginNavigationTiming } from '@/utils/navigationTiming';
 import {
   getProjectTabSegment,
@@ -89,6 +90,7 @@ export function RepositoryNavigation({
               beginNavigationTiming(tab.id);
               if (tab.id === 'settings') onSettingsNavigate();
               if (tab.id === 'reviews' && projectId) prefetchPullRequestList(projectId);
+              if (tab.id === 'checks' && projectId) prefetchProjectCheckList(projectId);
             }}
             scroll={false}
             className={styles.tab}
