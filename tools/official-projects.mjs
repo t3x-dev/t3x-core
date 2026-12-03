@@ -105,9 +105,9 @@ async function main() {
     throw new Error('Receipt belongs to another destination');
   const save = () =>
     writeFile(values.receipt, `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
-  async function request(path, body) {
+  async function request(path, body, method = body === undefined ? 'GET' : 'POST') {
     const response = await fetch(`${base}${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       headers: {
         'Content-Type': 'application/json',
         ...(process.env.T3X_TOKEN ? { Authorization: `Bearer ${process.env.T3X_TOKEN}` } : {}),
@@ -121,6 +121,17 @@ async function main() {
       throw new Error(`${response.status}: ${result.error?.code ?? 'REQUEST_FAILED'}`);
     return result.data;
   }
+  await importProjects(projects, receipt, request, save);
+}
+
+export async function importProjects(projects, receipt, request, save) {
+  const { inspectRepositoryName } = await import('../packages/application/dist/index.js');
+  const pack = projects.map((project) => {
+    const naming = inspectRepositoryName(project.title);
+    if (!naming.valid)
+      throw new Error(`Invalid repository name for ${project.slug}: ${naming.message}`);
+    return { ...project, name: naming.name };
+  });
   const namespace = await request('/namespaces/t3x-dev');
   if (namespace.slug !== 't3x-dev' || namespace.kind !== 'organization')
     throw new Error('Expected the reserved T3X organization');
@@ -131,21 +142,21 @@ async function main() {
     const page = await request(`/projects?namespace=t3x-dev&limit=100&offset=${offset}`);
     const items = Array.isArray(page) ? page : (page.projects ?? page.items);
     if (!Array.isArray(items)) throw new Error('Unexpected project listing');
-    for (const project of items) names.add(project.name);
+    for (const project of items) names.add(project.name.toLowerCase());
     if (items.length < 100) break;
   }
-  for (const project of projects) {
-    if (!receipt.projects[project.slug] && names.has(project.title))
+  for (const project of pack) {
+    if (!receipt.projects[project.slug] && names.has(project.name.toLowerCase()))
       throw new Error(
         `Project already exists: ${project.slug}; inspect its ownership before adopting it`
       );
   }
   await save();
-  for (const project of projects) {
+  for (const project of pack) {
     let saved = receipt.projects[project.slug];
     if (!saved) {
       const created = await request('/projects', {
-        name: project.title,
+        name: project.name,
         namespace: 't3x-dev',
         metadata: {
           description: project.description,
@@ -156,9 +167,23 @@ async function main() {
       saved = receipt.projects[project.slug] = { projectId: created.project_id, commits: [] };
       await save();
     }
-    const existing = await request(`/projects/${encodeURIComponent(saved.projectId)}`);
-    if (existing.name !== project.title || existing.metadata?.officialPack !== project.slug)
+    const path = `/projects/${encodeURIComponent(saved.projectId)}`;
+    const existing = await request(path);
+    if (
+      existing.namespace !== receipt.namespace ||
+      existing.name !== project.name ||
+      existing.metadata?.officialPack !== project.slug
+    )
       throw new Error(`Project receipt mismatch: ${project.slug}`);
+    if (!saved.profile) {
+      const profile = existing.repository_profile;
+      const initial = {};
+      if (!profile.readme) initial.readme = project.presentation.readme;
+      if (!profile.tags.length) initial.tags = project.tags;
+      if (Object.keys(initial).length) await request(path, { repository_profile: initial }, 'PUT');
+      saved.profile = true;
+      await save();
+    }
     const revisions = [
       { message: 'Initialize T3X example (sample content)', value: project.initial },
       project.demonstration,
