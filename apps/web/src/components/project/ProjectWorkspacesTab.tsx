@@ -105,13 +105,16 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
     if (needsMaterials) await projectMaterials.refresh();
     else openMaterials();
   };
-  const { branches: projectBranches, workspaces: projectWorkspaces } =
-    useRepositoryViewData(projectId);
+  const branch = workspaceBranch ?? repositoryBranch(pathname, searchParams);
+  const requestedWorkspaceId = searchParams.get('workspace')?.trim() || null;
+  const { branches: projectBranches, workspaces: projectWorkspaces } = useRepositoryViewData(
+    projectId,
+    requestedWorkspaceId ? undefined : (branch ?? undefined)
+  );
   const revalidateWorkspaces = projectWorkspaces.revalidate;
   useEffect(() => revalidateWorkspaces(), [revalidateWorkspaces]);
   const { getUser } = useSession();
   const sessionUserId = getUser()?.id ?? null;
-  const branch = workspaceBranch ?? repositoryBranch(pathname, searchParams);
   const {
     branchHeads,
     branches,
@@ -137,7 +140,6 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
     () => mergePersistedWorkspaceCandidates(starterCandidate, projectWorkspaces.workspaces),
     [projectWorkspaces.workspaces, starterCandidate]
   );
-  const requestedWorkspaceId = searchParams.get('workspace')?.trim() || null;
   const branchWorkspace = branch ? selectWorkspaceForBranch(candidates, branch, branchHead) : null;
   const requestedCandidate = candidates.find((candidate) => candidate.id === requestedWorkspaceId);
   useEffect(() => {
@@ -210,7 +212,7 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
     async (nextBranch: string, requestNavigation?: (navigate: () => void) => void) => {
       const isCurrent = captureNavigation();
       if (!isCurrent()) return;
-      const [, branchesReady] = await Promise.all([projectWorkspaces.refresh(), refreshBranches()]);
+      const branchesReady = await refreshBranches();
       if (!isCurrent() || branchesReady === false) return;
       const params = new URLSearchParams(routeQuery);
       params.set('branch', nextBranch);
@@ -224,14 +226,7 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
       if (requestNavigation) requestNavigation(navigate);
       else navigate();
     },
-    [
-      captureNavigation,
-      projectWorkspaces.refresh,
-      refreshBranches,
-      repositoryPath,
-      router,
-      routeQuery,
-    ]
+    [captureNavigation, refreshBranches, repositoryPath, router, routeQuery]
   );
 
   const handleCreateWorkspaceBranch = useCallback(

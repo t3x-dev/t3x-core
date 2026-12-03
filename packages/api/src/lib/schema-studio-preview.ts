@@ -342,7 +342,14 @@ export async function workspaceStudioSelection(
       'CONFLICT',
       'The exact bound Schema is unavailable. Restore its snapshot before editing.'
     );
-  const basis = await resolveWorkspaceSchemaEditBasis(c, db, projectId, workspace, resolved.schema);
+  const basis = await resolveWorkspaceSchemaEditBasis(
+    c,
+    db,
+    projectId,
+    workspace,
+    resolved.schema,
+    resolved.snapshot
+  );
   const selection: Awaited<ReturnType<typeof compileStudioSelection>> = {
     schema: basis.schema,
     schemaHash: basis.schemaHash,

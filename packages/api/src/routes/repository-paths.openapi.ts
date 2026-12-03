@@ -4,7 +4,7 @@ import {
   findNamespaceBySlug,
   findRepositoryClaim,
   getRepositoryAddress,
-  resolveRepositoryProject,
+  resolveRepositoryProjectWithAddress,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse } from '../lib/errors';
@@ -63,11 +63,14 @@ const resolveRoute = createRoute({
 repositoryPathRoutes.openapi(resolveRoute, async (c) => {
   const { owner, name } = c.req.valid('param');
   const db = await getDB();
-  const project = await resolveRepositoryProject(db, owner, name);
-  if (!project) return errorResponse(c, 'NOT_FOUND', 'Repository not found');
-  const access = await assertProjectAccess(c, db, project.projectId, 'project:read');
+  const repository = await resolveRepositoryProjectWithAddress(db, owner, name);
+  if (!repository) return errorResponse(c, 'NOT_FOUND', 'Repository not found');
+  const access = await assertProjectAccess(c, db, repository.project.projectId, 'project:read');
   if (access instanceof Response) return access;
-  const address = await getRepositoryAddress(db, access);
+  const address =
+    repository.project.name === access.name && repository.project.namespaceId === access.namespaceId
+      ? repository.address
+      : await getRepositoryAddress(db, access);
   return c.json(
     {
       success: true as const,

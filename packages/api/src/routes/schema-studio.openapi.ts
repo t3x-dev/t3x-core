@@ -35,7 +35,7 @@ import {
   listSchemaStudioCandidates,
   listYSchemaCatalogReleases,
   removeSchemaStudioCandidate,
-  resolveRepositoryProject,
+  resolveRepositoryProjectWithAddress,
   saveYSchemaCompositionSnapshot,
   transactWorkspaceAuthoring,
   upsertWorkspaceDraft,
@@ -416,7 +416,11 @@ const schemaStartupRoute = createRoute({
   summary: 'Read the authorized initial editor for a repository branch',
   request: {
     params: z.object({ owner: z.string().min(1), name: z.string().min(1) }),
-    query: z.object({ branch: z.string().min(1), workspace: z.string().min(1).optional() }),
+    query: z.object({
+      branch: z.string().min(1),
+      workspace: z.string().min(1).optional(),
+      pending: z.literal('defer').optional(),
+    }),
   },
   responses: {
     200: {
@@ -432,18 +436,22 @@ const schemaStartupRoute = createRoute({
 schemaStudioRoutes.openapi(schemaStartupRoute, async (c) => {
   c.header('Cache-Control', 'private, no-store');
   const { owner, name } = c.req.valid('param');
-  const { branch, workspace } = c.req.valid('query');
+  const { branch, workspace, pending: pendingMode } = c.req.valid('query');
   const db = await getDB();
-  const repository = await resolveRepositoryProject(db, owner, name);
+  const repository = await resolveRepositoryProjectWithAddress(db, owner, name);
   if (!repository) return errorResponse(c, 'NOT_FOUND', 'Repository not found');
   const access = await timeRepositoryRead(c, 'project_access', () =>
-    assertProjectReadWithEditPermission(c, db, repository.projectId)
+    assertProjectReadWithEditPermission(c, db, repository.project.projectId)
   );
   if (access instanceof Response) return access;
   const project = access.project;
+  (c as Context<AppEnv>).set('repositoryReadAccess', { projectId: project.projectId, project });
   const workspaceOwner = workspaceOwnerFromContext(c);
   const [resolved, draft, selectedBranch] = await Promise.all([
-    getRepositoryAddress(db, project),
+    repository.project.name === project.name &&
+    repository.project.namespaceId === project.namespaceId
+      ? repository.address
+      : getRepositoryAddress(db, project),
     workspaceOwner || isAuthenticationDisabled()
       ? timeRepositoryRead(c, 'owned_workspace', () =>
           findSchemaStartupWorkspace(db, project.projectId, branch, workspace, workspaceOwner)
@@ -463,7 +471,7 @@ schemaStudioRoutes.openapi(schemaStartupRoute, async (c) => {
     draft && state && state.targetBranch === branch && state.status !== 'committed' ? draft : null;
   const [definition, pending] = await Promise.all([
     target ? readSchemaStartupDefinition(c, db, project.projectId, target) : undefined,
-    target && state && state.schemaPending !== undefined
+    pendingMode !== 'defer' && target && state && state.schemaPending !== undefined
       ? timeRepositoryRead(c, 'pending_schema', () =>
           readPendingWorkspaceSchema(c, db, project.projectId, target)
         )

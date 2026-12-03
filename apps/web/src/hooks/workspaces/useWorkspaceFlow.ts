@@ -40,7 +40,7 @@ export function useWorkspaceFlow() {
           parentCommitHash
         );
         const workspaceId = `workspace_branch:${encodeURIComponent(targetBranch)}`;
-        const workspaces = await fetchProjectWorkspaces(candidate.projectId);
+        const workspaces = await fetchProjectWorkspaces(candidate.projectId, targetBranch);
         const workspace = workspaces.find(
           (item) => item.id === workspaceId && item.targetBranch === targetBranch
         );

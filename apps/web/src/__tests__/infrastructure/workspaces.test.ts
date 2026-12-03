@@ -49,6 +49,20 @@ describe('infrastructure/workspaces', () => {
     expect(handleResponseMock).toHaveBeenCalledWith(response);
   });
 
+  it('loads only the requested branch and forwards cancellation', async () => {
+    const signal = new AbortController().signal;
+    fetchWithTimeoutMock.mockResolvedValueOnce(new Response('{}'));
+    handleResponseMock.mockResolvedValueOnce({ workspaces: [] });
+
+    await expect(
+      listProjectWorkspaces('proj/with space', 'feature/detail', signal)
+    ).resolves.toEqual([]);
+    expect(fetchWithTimeoutMock).toHaveBeenCalledWith(
+      'https://api.test/api/v1/projects/proj%2Fwith%20space/workspaces?branch=feature%2Fdetail',
+      { signal }
+    );
+  });
+
   it('saves reviewed workspace state with encoded route ids', async () => {
     const response = new Response('{}');
     const workspace = {

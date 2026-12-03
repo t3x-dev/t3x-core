@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { useSessionUserId } from '@/hooks/shared/useSession';
+import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
+import { ApiError } from '@/infrastructure/core';
 import { fetchProjectWorkspaces } from '@/queries/workspaces';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { resolveWebSocketBase } from '@/utils/apiBase';
@@ -26,10 +27,12 @@ export interface UseProjectWorkspacesResult {
 export function useProjectWorkspaces(
   projectId: string | null | undefined,
   enabled = true,
-  initialWorkspaces?: WorkspaceCandidate[]
+  initialWorkspaces?: WorkspaceCandidate[],
+  branch?: string
 ): UseProjectWorkspacesResult {
   const userId = useSessionUserId();
-  const key = JSON.stringify([userId, projectId, enabled]);
+  const epoch = useSessionReadEpoch();
+  const key = JSON.stringify([userId, epoch, projectId, enabled, branch]);
   const available = Boolean(projectId && enabled);
   const [snapshot, setSnapshot] = useState<{
     key: string;
@@ -41,11 +44,16 @@ export function useProjectWorkspaces(
   activeKey.current = key;
   const mounted = useRef(false);
   const request = useRef(0);
+  const controller = useRef<AbortController | undefined>(undefined);
   const lastRead = useRef<{ key: string; completedAt: number | null } | null>(null);
 
   const load = useCallback(
-    async (showLoading: boolean) => {
+    async (showLoading: boolean, invalidate = false) => {
       if (!projectId || !enabled || !mounted.current || activeKey.current !== key) return;
+      if (!invalidate && controller.current) return;
+      controller.current?.abort();
+      const attempt = new AbortController();
+      controller.current = attempt;
       const token = ++request.current;
       lastRead.current = { key, completedAt: null };
       const isCurrent = () =>
@@ -57,24 +65,33 @@ export function useProjectWorkspaces(
         error: null,
       }));
       try {
-        const workspaces = await fetchProjectWorkspaces(projectId);
+        const workspaces = await fetchProjectWorkspaces(projectId, branch, attempt.signal);
         if (isCurrent()) setSnapshot({ key, workspaces, loading: false, error: null });
       } catch (err) {
-        if (isCurrent())
+        if (isCurrent()) {
+          const denied =
+            err instanceof ApiError &&
+            ['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'SESSION_NOT_CURRENT'].includes(err.code);
           setSnapshot((current) => ({
             key,
-            workspaces: current?.key === key ? current.workspaces : (initialWorkspaces ?? []),
+            workspaces: denied
+              ? []
+              : current?.key === key
+                ? current.workspaces
+                : (initialWorkspaces ?? []),
             loading: false,
             error: formatUserFacingError(err, 'Failed to load workspaces.'),
           }));
+        }
       } finally {
+        if (controller.current === attempt) controller.current = undefined;
         if (isCurrent()) lastRead.current = { key, completedAt: Date.now() };
       }
     },
-    [enabled, initialWorkspaces, key, projectId]
+    [branch, enabled, initialWorkspaces, key, projectId]
   );
 
-  const refresh = useCallback(() => load(true), [load]);
+  const refresh = useCallback(() => load(true, true), [load]);
   const revalidate = useCallback(() => {
     const read = lastRead.current;
     if (
@@ -92,6 +109,8 @@ export function useProjectWorkspaces(
     return () => {
       mounted.current = false;
       ++request.current;
+      controller.current?.abort();
+      controller.current = undefined;
     };
   }, [available, initialWorkspaces, refresh]);
 
@@ -99,7 +118,7 @@ export function useProjectWorkspaces(
     if (!projectId || !enabled) return;
     const updated = (event: Event) => {
       if ((event as CustomEvent<{ projectId: string }>).detail?.projectId === projectId)
-        void load(false);
+        void load(false, true);
     };
     const storage = (event: StorageEvent) => {
       if (event.key !== 't3x-schema-candidate-updated' || !event.newValue) return;
@@ -158,7 +177,7 @@ export function useProjectWorkspaces(
               if (oldest) seenEventIds.delete(oldest);
             }
           }
-          void load(false);
+          void load(false, true);
         } catch {
           // Ignore malformed realtime messages; the next valid event can still refresh state.
         }

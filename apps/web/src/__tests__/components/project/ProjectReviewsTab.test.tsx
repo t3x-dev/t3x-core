@@ -307,6 +307,24 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('searchbox')).toBeEnabled();
   });
 
+  it('sends only the final term when the PR search changes rapidly', async () => {
+    render(<ProjectReviewsTab projectId="search-repo" />);
+    const search = screen.getByRole('searchbox');
+    await waitFor(() => expect(search).toBeEnabled());
+
+    for (const value of ['re', 'rele', '  release  ']) {
+      fireEvent.change(search, { target: { value } });
+    }
+    expect(pullRequestApi.fetchPullRequests).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(pullRequestApi.fetchPullRequests).toHaveBeenLastCalledWith(
+        'search-repo',
+        expect.objectContaining({ query: 'release' })
+      )
+    );
+    expect(pullRequestApi.fetchPullRequests).toHaveBeenCalledTimes(2);
+  });
+
   it('cancels an obsolete list page when switching filters', async () => {
     const page = {
       pull_requests: [],

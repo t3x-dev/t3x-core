@@ -17,6 +17,7 @@ import Link from 'next/link';
 import styles from '@/components/layout/AppHeader.module.css';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
+import { prefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
 import { beginNavigationTiming } from '@/utils/navigationTiming';
 import {
   getProjectTabSegment,
@@ -42,6 +43,7 @@ export function RepositoryNavigation({
   repoPath,
   settingsHref,
   onSettingsNavigate,
+  projectId,
   projectIdNavigation,
   branch,
   workspaceId,
@@ -50,6 +52,7 @@ export function RepositoryNavigation({
   repoPath: string;
   settingsHref: string;
   onSettingsNavigate: () => void;
+  projectId?: string;
   projectIdNavigation: boolean;
   branch?: string | null;
   workspaceId?: string | null;
@@ -82,8 +85,10 @@ export function RepositoryNavigation({
             key={tab.id}
             href={tabHref(tab.id)}
             onNavigate={() => {
-              if (!selected) beginNavigationTiming(tab.id);
-              if (tab.id === 'settings' && !selected) onSettingsNavigate();
+              if (selected) return;
+              beginNavigationTiming(tab.id);
+              if (tab.id === 'settings') onSettingsNavigate();
+              if (tab.id === 'reviews' && projectId) prefetchPullRequestList(projectId);
             }}
             scroll={false}
             className={styles.tab}

@@ -444,7 +444,11 @@ export async function findWorkspaceDraftForOwner(
 /**
  * List Drafts that back Project Workspaces staged states.
  */
-export async function listWorkspaceDrafts(db: AnyDB, projectId: string): Promise<Draft[]> {
+export async function listWorkspaceDrafts(
+  db: AnyDB,
+  projectId: string,
+  branch?: string
+): Promise<Draft[]> {
   const rows = await db
     .select()
     .from(drafts)
@@ -452,7 +456,8 @@ export async function listWorkspaceDrafts(db: AnyDB, projectId: string): Promise
       and(
         eq(drafts.projectId, projectId),
         isNotNull(drafts.workspaceId),
-        ne(drafts.status, 'abandoned')
+        ne(drafts.status, 'abandoned'),
+        branch === undefined ? undefined : eq(drafts.targetBranch, branch)
       )
     )
     .orderBy(desc(drafts.updatedAt));
@@ -464,7 +469,8 @@ export async function listWorkspaceDrafts(db: AnyDB, projectId: string): Promise
 export async function listWorkspaceDraftsForOwner(
   db: AnyDB,
   projectId: string,
-  owner: WorkspaceOwner
+  owner: WorkspaceOwner,
+  branch?: string
 ): Promise<Draft[]> {
   const rows = await db
     .select()
@@ -475,7 +481,8 @@ export async function listWorkspaceDraftsForOwner(
         eq(drafts.ownerPrincipalKind, owner.kind),
         eq(drafts.ownerPrincipalId, owner.id),
         isNotNull(drafts.workspaceId),
-        ne(drafts.status, 'abandoned')
+        ne(drafts.status, 'abandoned'),
+        branch === undefined ? undefined : eq(drafts.targetBranch, branch)
       )
     )
     .orderBy(desc(drafts.updatedAt));
