@@ -76,6 +76,9 @@ export function SchemaSourceManager({
   const selected = ids.filter((sourceId) =>
     modules.some((item) => item.id === sourceId && item.candidate?.available)
   );
+  const selectionChanged =
+    selected.length !== selection.length ||
+    selected.some((sourceId) => !selection.includes(sourceId));
   const busy = pending || importPending;
   const combineReason =
     combineDisabledReason ||
@@ -91,7 +94,6 @@ export function SchemaSourceManager({
   const visible = modules.filter((item) =>
     `${item.title} ${item.source}`.toLowerCase().includes(query.toLowerCase())
   );
-  const step = composition ? 'combine' : importing ? 'import' : 'sources';
   return (
     <Dialog
       open={open}
@@ -100,7 +102,7 @@ export function SchemaSourceManager({
       }}
     >
       <DialogContent
-        className="flex h-[min(760px,90dvh)] flex-col gap-0 overflow-hidden rounded-[var(--radius-md)] bg-[var(--surface-card)] p-0 sm:max-w-[min(960px,96vw)]"
+        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-[var(--radius-md)] bg-[var(--surface-card)] p-0 sm:max-w-[min(680px,96vw)]"
         showCloseButton={!busy}
         onCloseAutoFocus={(event) => {
           if (returnFocusRef?.current) {
@@ -109,181 +111,172 @@ export function SchemaSourceManager({
           }
         }}
       >
-        <DialogHeader className="shrink-0 gap-1 border-b border-[var(--stroke-divider)] px-4 py-3 pr-12 text-left">
-          <DialogTitle className="text-sm font-medium">Schema sources</DialogTitle>
-          <DialogDescription className="text-xs">
-            Import reusable schemas, manage sources, and combine them into your draft.
+        <DialogHeader className="shrink-0 gap-1 border-b border-[var(--stroke-divider)] px-4 py-4 pr-12 text-left">
+          <DialogTitle className="text-base font-semibold">Schema sources</DialogTitle>
+          <DialogDescription className="text-sm">
+            {composition
+              ? 'Review the combination for this workspace.'
+              : importing
+                ? 'Choose a published version to add to this project’s sources.'
+                : 'Reusable schema versions saved in this project.'}
           </DialogDescription>
         </DialogHeader>
-        <div className={s.body}>
-          <aside className={s.sidebar} aria-label="Source workflow">
-            <strong>Schema sources</strong>
-            <p>{modules.length} available in this project</p>
-            <ol className={s.steps}>
-              <li aria-current={step === 'sources' ? 'step' : undefined}>Select & manage</li>
-              <li aria-current={step === 'import' ? 'step' : undefined}>Import schema</li>
-              <li aria-current={step === 'combine' ? 'step' : undefined}>Combine & resolve</li>
-            </ol>
-            <p className="mt-6!">
-              Selecting sources does not change your draft. Save the combined draft when it is
-              ready.
-            </p>
-          </aside>
-          <div className={s.main}>
-            {composition ??
-              (importing ? (
-                <SchemaSourceImport
-                  projectId={projectId}
-                  candidates={modules.flatMap((item) => (item.candidate ? [item.candidate] : []))}
-                  onImport={onImport}
-                  onBack={() => setImporting(false)}
-                  onBusyChange={setImportPending}
-                />
-              ) : (
-                <>
-                  <div className={s.toolbar}>
+        {composition ??
+          (importing ? (
+            <SchemaSourceImport
+              projectId={projectId}
+              candidates={modules.flatMap((item) => (item.candidate ? [item.candidate] : []))}
+              onImport={onImport}
+              onBack={() => setImporting(false)}
+              onBusyChange={setImportPending}
+            />
+          ) : (
+            <>
+              {modules.length > 0 || !loading ? (
+                <div className={s.toolbar}>
+                  {modules.length ? (
                     <Input
                       aria-label="Filter sources"
                       placeholder="Search sources…"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                     />
-                    <Button
-                      variant="canvas-outline"
-                      size="sm"
-                      disabled={busy || loading}
-                      onClick={() => setImporting(true)}
-                    >
-                      <Plus size={14} aria-hidden="true" /> Import schema…
-                    </Button>
-                  </div>
-                  <div className={s.scroll}>
-                    {loading ? <output className={s.feedback}>Loading sources…</output> : null}
-                    {error ? (
-                      <Alert title="Could not update sources" tone="error">
-                        <p>{error}</p>
-                      </Alert>
-                    ) : null}
-                    {visible.map((module, index) => {
-                      const reason = removalBlockers[module.id];
-                      const candidate = module.candidate;
-                      const inputId = `${id}-source-${index}`;
-                      return (
-                        <div key={module.id}>
-                          <div className={s.row}>
-                            <input
-                              id={inputId}
-                              type="checkbox"
-                              aria-label={`Select ${module.title} for combination`}
-                              checked={selected.includes(module.id)}
-                              disabled={busy || !candidate?.available}
-                              onChange={() =>
-                                setIds((current) =>
-                                  current.includes(module.id)
-                                    ? current.filter((value) => value !== module.id)
-                                    : [...current, module.id]
-                                )
-                              }
-                            />
-                            <div className={s.identity}>
-                              <label htmlFor={inputId}>{module.title}</label>
-                              <p className={s.meta}>
-                                {candidate?.source?.canonicalName ?? module.source} ·{' '}
-                                {candidate?.source?.version ?? 'Unavailable'}
-                              </p>
-                              {candidate && !candidate.available ? (
-                                <p className={s.meta}>{candidate.reason ?? 'Source unavailable'}</p>
-                              ) : null}
-                              {reason ? (
-                                <p id={`${inputId}-reason`} className={s.meta}>
-                                  {reason}
-                                </p>
-                              ) : null}
-                            </div>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-label={`Actions for ${module.title}`}
-                                  disabled={busy}
-                                >
-                                  <MoreHorizontal size={16} aria-hidden="true" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                  onSelect={() =>
-                                    setDetailsId(detailsId === module.id ? undefined : module.id)
-                                  }
-                                >
-                                  View source details
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  aria-label={`Remove ${module.title}`}
-                                  disabled={busy || !!reason || !candidate}
-                                  aria-describedby={reason ? `${inputId}-reason` : undefined}
-                                  onSelect={() => onRemove(module.id)}
-                                >
-                                  Remove from sources
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
-                          {detailsId === module.id ? (
-                            <dl className={s.details} aria-label={`Details for ${module.title}`}>
-                              <dt>Source hash</dt>
-                              <dd>
-                                <code>{candidate?.source?.hash ?? 'Hash unavailable'}</code>
-                              </dd>
-                              <dt>Kind</dt>
-                              <dd>{candidate?.kind ?? 'Unknown'}</dd>
-                              {candidate?.description ? (
-                                <>
-                                  <dt>Description</dt>
-                                  <dd>{candidate.description}</dd>
-                                </>
-                              ) : null}
-                              {candidate?.license ? (
-                                <>
-                                  <dt>License</dt>
-                                  <dd>{candidate.license}</dd>
-                                </>
-                              ) : null}
-                            </dl>
+                  ) : !error ? (
+                    <span className={s.meta}>No sources in this project yet.</span>
+                  ) : null}
+                  <Button
+                    variant="canvas-outline"
+                    size="sm"
+                    disabled={busy || loading}
+                    onClick={() => setImporting(true)}
+                  >
+                    <Plus size={14} aria-hidden="true" /> Add source…
+                  </Button>
+                </div>
+              ) : null}
+              <div className={s.scroll}>
+                {loading ? <output className={s.feedback}>Loading sources…</output> : null}
+                {error ? (
+                  <Alert title="Could not update sources" tone="error">
+                    <p>{error}</p>
+                  </Alert>
+                ) : null}
+                {visible.map((module, index) => {
+                  const reason = removalBlockers[module.id];
+                  const candidate = module.candidate;
+                  const inputId = `${id}-source-${index}`;
+                  return (
+                    <div key={module.id}>
+                      <div className={s.row}>
+                        <input
+                          id={inputId}
+                          type="checkbox"
+                          aria-label={`Select ${module.title} for combination`}
+                          checked={selected.includes(module.id)}
+                          disabled={busy || !candidate?.available}
+                          onChange={() =>
+                            setIds((current) =>
+                              current.includes(module.id)
+                                ? current.filter((value) => value !== module.id)
+                                : [...current, module.id]
+                            )
+                          }
+                        />
+                        <div className={s.identity}>
+                          <label htmlFor={inputId}>{module.title}</label>
+                          <p className={s.meta}>
+                            {candidate?.source?.canonicalName ?? module.source} ·{' '}
+                            {candidate?.source?.version ?? 'Unavailable'}
+                          </p>
+                          {candidate && !candidate.available ? (
+                            <p className={s.meta}>{candidate.reason ?? 'Source unavailable'}</p>
+                          ) : null}
+                          {reason ? (
+                            <p id={`${inputId}-reason`} className={s.meta}>
+                              {reason}
+                            </p>
                           ) : null}
                         </div>
-                      );
-                    })}
-                    {!loading && !error && !visible.length ? (
-                      <p className={s.feedback}>
-                        {modules.length
-                          ? 'No sources match this search.'
-                          : 'No sources yet. Import a schema to get started.'}
-                      </p>
-                    ) : null}
-                  </div>
-                  <footer className={s.footer}>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Actions for ${module.title}`}
+                              disabled={busy}
+                            >
+                              <MoreHorizontal size={16} aria-hidden="true" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                setDetailsId(detailsId === module.id ? undefined : module.id)
+                              }
+                            >
+                              View source details
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              aria-label={`Remove ${module.title}`}
+                              disabled={busy || !!reason || !candidate}
+                              aria-describedby={reason ? `${inputId}-reason` : undefined}
+                              onSelect={() => onRemove(module.id)}
+                            >
+                              Remove from sources
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                      {detailsId === module.id ? (
+                        <dl className={s.details} aria-label={`Details for ${module.title}`}>
+                          <dt>Source hash</dt>
+                          <dd>
+                            <code>{candidate?.source?.hash ?? 'Hash unavailable'}</code>
+                          </dd>
+                          <dt>Kind</dt>
+                          <dd>{candidate?.kind ?? 'Unknown'}</dd>
+                          {candidate?.description ? (
+                            <>
+                              <dt>Description</dt>
+                              <dd>{candidate.description}</dd>
+                            </>
+                          ) : null}
+                          {candidate?.license ? (
+                            <>
+                              <dt>License</dt>
+                              <dd>{candidate.license}</dd>
+                            </>
+                          ) : null}
+                        </dl>
+                      ) : null}
+                    </div>
+                  );
+                })}
+                {!loading && !error && modules.length > 0 && !visible.length ? (
+                  <p className={s.feedback}>No sources match this search.</p>
+                ) : null}
+              </div>
+              {modules.length > 0 ? (
+                <footer className={s.footer}>
+                  {selected.length > 0 ? (
                     <span>
                       {selected.length} {selected.length === 1 ? 'source' : 'sources'} selected
                     </span>
-                    {combineReason ? (
-                      <span id={`${id}-combine-reason`}>{combineReason}</span>
-                    ) : null}
-                    <Button
-                      variant="commit"
-                      size="sm"
-                      disabled={!!combineReason}
-                      aria-describedby={combineReason ? `${id}-combine-reason` : undefined}
-                      onClick={() => onCombine?.(selected)}
-                    >
-                      Combine selected…
-                    </Button>
-                  </footer>
-                </>
-              ))}
-          </div>
-        </div>
+                  ) : null}
+                  {combineReason ? <span id={`${id}-combine-reason`}>{combineReason}</span> : null}
+                  <Button
+                    variant={selectionChanged ? 'commit' : 'canvas-outline'}
+                    size="sm"
+                    disabled={!!combineReason}
+                    aria-describedby={combineReason ? `${id}-combine-reason` : undefined}
+                    onClick={() => onCombine?.(selected)}
+                  >
+                    Combine selected…
+                  </Button>
+                </footer>
+              ) : null}
+            </>
+          ))}
       </DialogContent>
     </Dialog>
   );

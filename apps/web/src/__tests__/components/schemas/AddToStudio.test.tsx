@@ -7,11 +7,24 @@ import { AddToStudio } from '@/components/schemas/AddToStudio';
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   add: vi.fn(),
+  project: vi.fn(),
+  startup: vi.fn(),
+  pin: vi.fn(),
+  preview: vi.fn(),
+  save: vi.fn(),
   items: [] as unknown[],
   targets: [
     { projectId: 'target', name: 'Target' },
     { projectId: 'other', name: 'Other' },
   ],
+}));
+vi.mock('@/queries/project', () => ({ fetchProject: mocks.project }));
+vi.mock('@/infrastructure/schemaStudio', () => ({
+  readRepositorySchemaStartup: mocks.startup,
+  addStudioCandidate: mocks.pin,
+  previewStudioSelection: mocks.preview,
+  saveStudioSchemaEditCandidate: mocks.save,
+  readStudioSchemaEditCandidate: vi.fn().mockResolvedValue(null),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/hooks/explore/useExploreData', () => ({
@@ -149,5 +162,113 @@ it('revalidates an already-saved release at the server before opening Studio', a
     expect(screen.getByRole('alert')).toHaveTextContent('Source no longer authorized')
   );
   expect(mocks.add).toHaveBeenCalledWith(source);
+  expect(mocks.push).not.toHaveBeenCalled();
+});
+
+const importTarget = { projectId: 'target', workspaceId: 'draft', branch: 'feature' };
+const destination = {
+  project: { project_id: 'target', namespace: 'team', name: 'Demo', can_edit: true },
+  address: { canonical_path: '/team/Demo', redirect: false },
+  branch: { name: 'feature' },
+  workspace: {
+    projectId: 'target',
+    id: 'draft',
+    targetBranch: 'feature',
+    revision: 3,
+    schemaBindings: [],
+    schemaActivity: { hasEditCandidate: false, hasPendingTask: false },
+  },
+};
+const pin = {
+  projectId: 'publisher',
+  canonicalName: source.canonicalName,
+  version: source.version,
+  hash: source.expectedHash,
+  artifactVersionId: 'version-id',
+};
+function openProjectImport(startup = destination) {
+  mocks.project.mockResolvedValue({ project_id: 'target', namespace: 'team', name: 'Demo' });
+  mocks.startup.mockReset().mockResolvedValue(startup);
+  mocks.pin
+    .mockReset()
+    .mockResolvedValue({ projectId: 'target', id: 'source-id', available: true, source: pin });
+  mocks.preview.mockReset().mockResolvedValue({
+    schema: { nodes: { list: {} } },
+    schemaHash: 'compiled-hash',
+    report: { valid: true },
+    compositionConflicts: [],
+    sources: [pin],
+  });
+  mocks.save.mockReset().mockResolvedValue({ candidate: { candidateId: 'edit', revision: 1 } });
+  render(
+    <AddToStudio
+      title="Weekly goals"
+      defaultProjectId="target"
+      importTarget={importTarget}
+      source={source}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Use Schema' }));
+}
+it('confirms a checked project and opens its saved definition without choosing a destination', async () => {
+  openProjectImport();
+  await screen.findByText('team / Demo · feature');
+  expect(mocks.pin).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText('Destination project')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Import schema' }));
+  await waitFor(() =>
+    expect(mocks.push).toHaveBeenCalledWith('/team/Demo/branches/feature/schemas?workspace=draft')
+  );
+  expect(mocks.pin).toHaveBeenCalledWith('target', source);
+  expect(mocks.preview).toHaveBeenCalledWith('target', { candidateIds: ['source-id'] });
+  expect(mocks.save).toHaveBeenCalledWith(
+    'target',
+    'draft',
+    expect.objectContaining({
+      ifRevision: 0,
+      ifWorkspaceRevision: 3,
+      baseSchemaHash: 'compiled-hash',
+      schemaDefinition: { nodes: { list: {} } },
+      candidateIds: ['source-id'],
+    })
+  );
+});
+it.each([
+  'hasEditCandidate',
+  'hasPendingTask',
+] as const)('opens composition without writing when the Workspace reports %s', async (flag) => {
+  openProjectImport({
+    ...destination,
+    workspace: {
+      ...destination.workspace,
+      schemaActivity: { ...destination.workspace.schemaActivity, [flag]: true },
+    },
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Review combination' }));
+  await waitFor(() =>
+    expect(mocks.push).toHaveBeenCalledWith(
+      '/team/Demo/branches/feature/schemas?workspace=draft&importSource=source-id'
+    )
+  );
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.preview).not.toHaveBeenCalled();
+});
+it('offers destination selection when the linked Workspace belongs to a different branch', async () => {
+  openProjectImport({
+    ...destination,
+    workspace: { ...destination.workspace, targetBranch: 'other' },
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Workspace is no longer available');
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a project' }));
+  expect(screen.getByLabelText('Destination project')).toBeInTheDocument();
+  expect(mocks.pin).not.toHaveBeenCalled();
+});
+it('keeps the confirmed project source and reports a refused editor save', async () => {
+  openProjectImport();
+  await screen.findByText('team / Demo · feature');
+  mocks.save.mockRejectedValue(new Error('The Workspace changed.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Import schema' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The Workspace changed.');
+  expect(screen.getByText('This release is saved in the project’s sources.')).toBeInTheDocument();
   expect(mocks.push).not.toHaveBeenCalled();
 });

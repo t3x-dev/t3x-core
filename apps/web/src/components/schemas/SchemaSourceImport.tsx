@@ -89,8 +89,6 @@ export function SchemaSourceImport({
         </Button>
       </form>
       <div className={s.scroll}>
-        <h3 className="pt-4 text-sm font-medium">Import schema</h3>
-        <p className={s.feedback}>Choose a published version to add to this project’s sources.</p>
         {catalog.loading ? <output className={s.feedback}>Loading schema catalog…</output> : null}
         {catalog.error ? (
           <p role="alert" className={`${s.feedback} ${s.error}`}>
@@ -115,7 +113,7 @@ export function SchemaSourceImport({
                 id={inputId}
                 type="radio"
                 name={`${id}-release`}
-                aria-label={`Import ${title} @ ${item.release.version}`}
+                aria-label={`Select ${title} @ ${item.release.version}`}
                 checked={selected?.release.artifactVersionId === item.release.artifactVersionId}
                 disabled={pending || added}
                 onChange={() => {
@@ -181,7 +179,7 @@ export function SchemaSourceImport({
           }
           onClick={() => void save()}
         >
-          {pending ? 'Importing…' : 'Import source'}
+          {pending ? 'Adding…' : 'Add to project sources'}
         </Button>
       </footer>
     </>

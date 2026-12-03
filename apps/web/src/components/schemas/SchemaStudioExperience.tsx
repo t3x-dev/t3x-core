@@ -1,7 +1,7 @@
 'use client';
 
 import type { SchemaPreparationTarget, StudioCandidate, StudioPreview } from '@t3x-dev/api-client';
-import { BookOpen, Settings2 } from 'lucide-react';
+import { Settings2 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -253,6 +253,7 @@ export function SchemaStudioExperience({
   const [compositionRequest, setCompositionRequest] = useState<{
     ids: string[];
     revision: number;
+    importWorkspaceRevision?: number;
     base?: Record<string, unknown>;
     current?: Record<string, unknown>;
     choices?: Record<string, string>;
@@ -316,10 +317,8 @@ export function SchemaStudioExperience({
     };
   }, []);
 
-  const requested = params?.get('candidate');
-  useEffect(() => {
-    if (requested) setSelection([requested]);
-  }, [requested]);
+  const importSource = params?.get('importSource');
+  const requested = importSource ? null : params?.get('candidate');
 
   const draftWorkspaces = useMemo(
     () =>
@@ -502,7 +501,7 @@ export function SchemaStudioExperience({
     persistedTarget?.id ?? '',
     persistedTarget?.revision,
     schemaActivity?.hasEditCandidate === false,
-    !requested ? persistedTarget?.targetBranch : undefined,
+    persistedTarget?.targetBranch,
     initialMatches ? initialSchema?.candidate : undefined
   );
   const currentBinding = persistedTarget?.schemaBindings?.[0];
@@ -521,7 +520,7 @@ export function SchemaStudioExperience({
     !!currentBinding?.schemaHash &&
     schemaEdit.candidate?.authoringDraft?.base?.kind === 'composition' &&
     schemaEdit.candidate.authoringDraft.base.schemaHash === currentBinding.schemaHash;
-  const draftPreview = requested ? undefined : schemaEdit.candidate?.draftPreview;
+  const draftPreview = schemaEdit.candidate?.draftPreview;
   const matchesDraftSelection =
     draftPreview?.candidateIds.length === selection.length &&
     draftPreview.candidateIds.every((id, index) => id === selection[index]);
@@ -536,8 +535,15 @@ export function SchemaStudioExperience({
   const candidates = useStudioCandidates(
     projectId,
     definitionNeedsCandidates ||
+      Boolean(
+        persistedTarget &&
+          !readOnly &&
+          !currentBinding &&
+          !schemaEdit.loading &&
+          !schemaEdit.candidate
+      ) ||
       selection.length > 0 ||
-      Boolean(requested || currentBinding?.studioSources?.length) ||
+      Boolean(importSource || requested || currentBinding?.studioSources?.length) ||
       sourceManagerOpen ||
       definitionOpen
   );
@@ -616,6 +622,19 @@ export function SchemaStudioExperience({
     }
   }
   const recoveryKey = `${projectId}:${persistedTarget?.id ?? ''}`;
+  // Older release links previewed one source directly when there was no definition to recover.
+  const legacySelection =
+    !currentBinding && !schemaEdit.candidate && !pendingSchema.data?.pending ? requested : null;
+  useEffect(() => {
+    if (
+      legacySelection &&
+      !schemaEdit.loading &&
+      !schemaEdit.error &&
+      !pendingSchema.loading &&
+      !dataDirtyRef.current
+    )
+      setSelection([legacySelection]);
+  }, [legacySelection, pendingSchema.loading, schemaEdit.error, schemaEdit.loading]);
   useEffect(() => {
     if (
       !persistedTarget ||
@@ -626,7 +645,7 @@ export function SchemaStudioExperience({
     )
       return;
     recoveredSelection.current = recoveryKey;
-    if (requested) return;
+    if (legacySelection || dataDirtyRef.current) return;
     const source = pendingSchema.data?.pending?.source;
     if (source?.kind === 'studio') {
       setSelection([...source.candidateIds]);
@@ -657,7 +676,7 @@ export function SchemaStudioExperience({
     persistedTarget,
     draftPreview,
     recoveryKey,
-    requested,
+    legacySelection,
     savedEditIsApplied,
     savedEditUsesBinding,
   ]);
@@ -687,7 +706,7 @@ export function SchemaStudioExperience({
       );
       if (ids.some((id) => !id)) return;
       setSelection(ids as string[]);
-    }
+    } else if (schemaEdit.candidate) setSelection([]);
     setRecoveredEditIdentity(editIdentity);
     setUsingSavedCandidate(!!schemaEdit.candidate && !savedEditIsApplied);
     setSourceMappings(structuredClone(schemaEdit.candidate?.authoringDraft?.sourceMappings ?? []));
@@ -736,7 +755,7 @@ export function SchemaStudioExperience({
     setPreparation(undefined);
     setDiscardRequest(undefined);
     setDiscardError(undefined);
-  }, [workspaceId]);
+  }, [projectId, workspaceId]);
 
   const previewInput = {
     ...(activeCandidate?.composition ? { composition: activeCandidate.composition } : {}),
@@ -750,8 +769,7 @@ export function SchemaStudioExperience({
       ? draftPreview
       : undefined;
   const recoveringDraft =
-    !requested &&
-    (schemaEdit.loading || Boolean(draftPreview && recoveredEditIdentity !== editIdentity));
+    schemaEdit.loading || Boolean(draftPreview && recoveredEditIdentity !== editIdentity);
   const basePreview = useStudioPreview(
     projectId,
     recoveringDraft ? { candidateIds: [] } : previewInput,
@@ -766,7 +784,7 @@ export function SchemaStudioExperience({
   const hasSchemaEdit = hasLocalContribution || !!savedCandidateRef || !!schemaDefinition;
   const localPreview = useStudioPreview(
     projectId,
-    hasSchemaEdit
+    hasSchemaEdit && (!savedCandidateRef || recoveredEditIdentity === editIdentity)
       ? {
           ...previewInput,
           ...(savedCandidateRef
@@ -903,6 +921,93 @@ export function SchemaStudioExperience({
         ids.length === selection.length && ids.every((id) => selection.includes(id))
           ? activeCandidate?.composition
           : {},
+    });
+  }
+
+  // Restore the current definition first. A release being imported is a proposed source,
+  // never a replacement for the saved candidate's pinned preview inputs.
+  const currentImportPins = importSource
+    ? (activeCandidate?.baseSources ??
+      (data?.sources.length ? data.sources : (currentBinding?.studioSources ?? [])))
+    : [];
+  const currentImportIds = currentImportPins.flatMap((pin) => {
+    const match = candidates.items.find(
+      (item) =>
+        item.available && item.source && schemaSourceKey(item.source) === schemaSourceKey(pin)
+    );
+    return match ? [match.id] : [];
+  });
+  const missingImportBase = currentImportIds.length !== currentImportPins.length;
+  const importBase = useStudioPreview(projectId, {
+    candidateIds: missingImportBase ? [] : currentImportIds,
+    ...(data?.composition ? { composition: data.composition } : {}),
+  });
+  const importIssue =
+    importSource && !candidates.loading && !schemaEdit.loading
+      ? candidates.error ||
+        importBase.error ||
+        (!requestedWorkspaceId || !requestedBranch
+          ? 'Open this import from the target Workspace and branch.'
+          : !candidates.items.some((item) => item.id === importSource && item.available)
+            ? 'This source is no longer available in this project.'
+            : missingImportBase
+              ? 'Restore the current Schema’s pinned sources before combining another release.'
+              : readOnly
+                ? 'You need edit access to import into this Workspace.'
+                : undefined)
+      : undefined;
+  const importKey = JSON.stringify([projectId, workspaceId, importSource]);
+  const openedImport = useRef('');
+  useEffect(() => {
+    if (!importSource) {
+      openedImport.current = '';
+      return;
+    }
+    if (
+      openedImport.current === importKey ||
+      importIssue ||
+      editorUnavailable ||
+      !persistedTarget ||
+      persistedTarget.revision === undefined ||
+      readOnly ||
+      !recoveredDefinitionReady ||
+      checkingPendingSchema ||
+      candidates.loading ||
+      schemaEdit.error ||
+      workspaces.error ||
+      preview.error ||
+      preview.loading ||
+      dataDirty ||
+      definitionOpen ||
+      applying ||
+      schemaEdit.pending ||
+      ((activeCandidate || currentBinding) && !data) ||
+      (currentImportIds.length > 0 && !importBase.data)
+    )
+      return;
+    openedImport.current = importKey;
+    setSourceManagerOpen(true);
+    setCompositionRequest({
+      ids: [...new Set([...currentImportIds, importSource])],
+      revision: schemaEdit.candidate?.revision ?? 0,
+      importWorkspaceRevision: persistedTarget.revision,
+      base:
+        importBase.data && currentImportIds.length
+          ? importBase.data.schema
+          : ((!currentBinding ? activeCandidate?.baseDefinition : undefined) ?? {}),
+      current: data?.schema,
+    });
+  });
+  function closeImport() {
+    setCompositionRequest(undefined);
+    setSourceManagerOpen(false);
+    if (!importSource) return;
+    openedImport.current = importKey;
+    const next = new URLSearchParams(query);
+    next.delete('importSource');
+    next.delete('candidate');
+    router.replace(`${pathname}${next.size ? `?${next}` : ''}${window.location.hash}`, {
+      scroll: false,
     });
   }
 
@@ -1231,12 +1336,14 @@ export function SchemaStudioExperience({
       open={sourceManagerOpen && !editorUnavailable}
       key={`${projectId}:${workspaceId}`}
       onOpenChange={(open) => {
-        setSourceManagerOpen(open);
-        if (!open) setCompositionRequest(undefined);
+        if (open) setSourceManagerOpen(true);
+        else closeImport();
       }}
       projectId={projectId}
       returnFocusRef={sourceManagerTrigger}
-      selection={compositionRequest?.ids ?? selection}
+      selection={
+        compositionRequest?.ids ?? (requested ? [...new Set([...selection, requested])] : selection)
+      }
       onImport={candidates.add}
       modules={visibleSources.flatMap((source) => source.modules)}
       onRemove={(id) => {
@@ -1280,11 +1387,13 @@ export function SchemaStudioExperience({
             initialComposition={compositionRequest.choices}
             baseDefinition={compositionRequest.base}
             currentDefinition={compositionRequest.current}
-            onBack={() => setCompositionRequest(undefined)}
-            onSaved={() => {
-              setCompositionRequest(undefined);
-              setSourceManagerOpen(false);
-            }}
+            preserveRootEdits={compositionRequest.importWorkspaceRevision !== undefined}
+            onBack={() =>
+              compositionRequest.importWorkspaceRevision !== undefined
+                ? closeImport()
+                : setCompositionRequest(undefined)
+            }
+            onSaved={closeImport}
             onSavingChange={setCompositionSaving}
             onSave={async (ids, composition, combined, definition) => {
               if (!persistedTarget) throw new Error('Select a saved Workspace.');
@@ -1314,6 +1423,9 @@ export function SchemaStudioExperience({
                 workspaceId: persistedTarget.id,
                 candidateIds: ids,
                 ifRevision: compositionRequest.revision,
+                ...(compositionRequest.importWorkspaceRevision !== undefined
+                  ? { ifWorkspaceRevision: compositionRequest.importWorkspaceRevision }
+                  : {}),
                 retryKey: `studio-rebase:${crypto.randomUUID()}`,
                 origin: 'studio',
                 intent: 'Combine pinned Schema sources and preserve local edits.',
@@ -1454,6 +1566,20 @@ export function SchemaStudioExperience({
           {error}
         </Alert>
       ) : null}
+      {importIssue ? (
+        <Alert
+          title="Could not import Schema"
+          tone="error"
+          layout="banner"
+          actions={
+            <Button variant="outline" size="sm" onClick={closeImport}>
+              Return to editor
+            </Button>
+          }
+        >
+          {importIssue}
+        </Alert>
+      ) : null}
       {draftState.error ? (
         <Alert
           title="Could not determine Draft changes"
@@ -1543,32 +1669,24 @@ export function SchemaStudioExperience({
               wholeSchemaSource={wholeSchemaSource}
               projectId={projectId}
               sources={candidates.items}
+              browseHref={schemaBrowseHref(
+                projectId,
+                workspaceId,
+                target?.targetBranch ?? requestedBranch ?? undefined
+              )}
               sourceManagement={
-                <>
-                  <Button variant="canvas-ghost" size="sm" asChild>
-                    <Link
-                      href={schemaBrowseHref(
-                        projectId,
-                        workspaceId,
-                        target?.targetBranch ?? requestedBranch ?? undefined
-                      )}
-                    >
-                      <BookOpen size={14} aria-hidden="true" /> Browse schemas
-                    </Link>
-                  </Button>
-                  <Button
-                    ref={sourceManagerTrigger}
-                    variant="canvas-ghost"
-                    size="sm"
-                    aria-label="Manage sources"
-                    title="Manage sources"
-                    aria-haspopup="dialog"
-                    aria-expanded={sourceManagerOpen}
-                    onClick={() => setSourceManagerOpen(true)}
-                  >
-                    <Settings2 size={14} aria-hidden="true" /> Manage sources…
-                  </Button>
-                </>
+                <Button
+                  ref={sourceManagerTrigger}
+                  variant="canvas-ghost"
+                  size="sm"
+                  aria-label="Manage sources"
+                  title="Manage sources"
+                  aria-haspopup="dialog"
+                  aria-expanded={sourceManagerOpen}
+                  onClick={() => setSourceManagerOpen(true)}
+                >
+                  <Settings2 size={14} aria-hidden="true" /> Manage sources…
+                </Button>
               }
               baseDefinition={
                 editorBase?.schema ??
@@ -1591,9 +1709,6 @@ export function SchemaStudioExperience({
                   ? () => setBlankWorkspace(workspaceId)
                   : undefined
               }
-              onChooseSources={() => {
-                setSourceManagerOpen(true);
-              }}
               initialDefinition={
                 (editorBase?.workspaceBase === boundRevision ? editorBase.initial : undefined) ??
                 ((selection.length || currentBinding || creatingBlank || activeCandidate) &&

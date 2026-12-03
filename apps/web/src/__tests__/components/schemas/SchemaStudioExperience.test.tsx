@@ -359,7 +359,7 @@ it('keeps the selected branch when opening source management', () => {
   ];
   render(<SchemaStudioExperience projectId="p" />);
   openSources();
-  expect(screen.getByRole('button', { name: 'Import schema…' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add source…' })).toBeVisible();
   expect(mocks.push).not.toHaveBeenCalled();
   closeSources();
   expect(screen.getByText('feature/release')).toBeVisible();
@@ -456,6 +456,162 @@ it('restores an exact missing source and reopens the same saved candidate', asyn
   expect(screen.queryByText(/needs missing sources/)).not.toBeInTheDocument();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
+});
+
+it.each([
+  'candidate',
+  'importSource',
+])('keeps a saved source-free draft independent of an incoming %s link', async (parameter) => {
+  mocks.pathname = '/team/project/branches/main/schemas';
+  mocks.query = `workspace=saved&${parameter}=provider`;
+  mocks.workspaces = [
+    { id: 'saved', revision: 5, status: 'draft', targetBranch: 'main', title: 'Saved' },
+  ];
+  mocks.schemaEditCandidate = {
+    candidateId: 'saved-edit',
+    revision: 2,
+    baseSources: [],
+    localContribution: {},
+    origin: { channel: 'studio' },
+  };
+  const savedSchema = { nodes: { private_node: { slots: {} } } };
+  const incoming = { nodes: { shared_node: { slots: {} } } };
+  mocks.previewResult = (value) => {
+    const input = value as {
+      workspaceId?: string;
+      candidateIds: string[];
+      schemaEditCandidate?: unknown;
+    };
+    if (input.schemaEditCandidate && input.candidateIds.length)
+      throw new Error('Saved base mismatch');
+    return {
+      ...mocks.data,
+      schema: input.workspaceId ? savedSchema : incoming,
+      report: { valid: true, issues: [] },
+    };
+  };
+  render(<SchemaStudioExperience projectId="p" />);
+  await waitFor(() =>
+    expect(mocks.previewInputs).toContainEqual({
+      candidateIds: [],
+      workspaceId: 'saved',
+      schemaEditCandidate: { candidateId: 'saved-edit', revision: 2 },
+    })
+  );
+  if (parameter === 'candidate') {
+    expect(screen.getByRole('textbox', { name: 'Name private_node' })).toBeVisible();
+    openSources();
+    expect(
+      screen.getByRole('checkbox', { name: 'Select Shared foundation for combination' })
+    ).toBeChecked();
+  } else {
+    const dialog = within(await screen.findByRole('dialog', { name: 'Schema sources' }));
+    expect(dialog.getByText('Shared foundation @ 1.0')).toBeVisible();
+    fireEvent.click(dialog.getByRole('button', { name: 'Back' }));
+    expect(mocks.replace).toHaveBeenCalledWith(
+      '/team/project/branches/main/schemas?workspace=saved',
+      { scroll: false }
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  }
+  expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+
+it.each([
+  false,
+  true,
+])('combines an imported source only on explicit save and keeps the reviewed Workspace revision (stale: %s)', async (stale) => {
+  mocks.pathname = '/team/project/branches/main/schemas';
+  mocks.query = 'workspace=workspace_branch%3Amain&importSource=second';
+  const workspace = boundWorkspace();
+  const pin = workspace.schemaBindings[0]!.studioSources![0]!;
+  mocks.workspaces = [workspace];
+  mocks.restoredSources = [
+    {
+      id: 'second',
+      available: true,
+      title: 'Weekly goals',
+      kind: 'schema',
+      source: {
+        ...pin,
+        canonicalName: 't3x/weekly-goals',
+        artifactVersionId: 'weekly-v1',
+        hash: 'sha256:weekly',
+      },
+      projectId: 'p',
+      studioId: 'main',
+      createdAt: '2026-12-03',
+      description: null,
+      license: null,
+      reason: null,
+    },
+  ];
+  const base = { nodes: { first: { slots: {} } } };
+  const current = { nodes: { ...base.nodes, local: { slots: {} } } };
+  const combined = { nodes: { ...base.nodes, incoming: { slots: {} } } };
+  mocks.previewResult = (value) => {
+    const input = value as { workspaceId?: string; candidateIds: string[] };
+    return {
+      ...mocks.data,
+      schema: input.workspaceId ? current : input.candidateIds.includes('second') ? combined : base,
+      sources: [pin],
+      report: { valid: true, issues: [] },
+    };
+  };
+  const view = render(<SchemaStudioExperience projectId="p" />);
+  const dialog = within(await screen.findByRole('dialog', { name: 'Schema sources' }));
+  expect(dialog.getByText('Shared foundation @ 1.0')).toBeVisible();
+  expect(dialog.getByText('Weekly goals @ 1.0')).toBeVisible();
+  expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
+  view.unmount();
+  const refreshed = render(<SchemaStudioExperience projectId="p" />);
+  const reopened = within(await screen.findByRole('dialog', { name: 'Schema sources' }));
+  expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
+  if (stale) {
+    mocks.workspaces = [{ ...workspace, revision: workspace.revision + 1 }];
+    mocks.saveSchemaEdit.mockRejectedValue(new Error('Workspace changed. Check the draft again.'));
+    refreshed.rerender(<SchemaStudioExperience projectId="p" />);
+  }
+  fireEvent.click(reopened.getByRole('button', { name: 'Save combined draft' }));
+  await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1));
+  expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      candidateIds: ['provider', 'second'],
+      ifRevision: 0,
+      ifWorkspaceRevision: 2,
+      workspaceId: workspace.id,
+      schemaDefinition: { nodes: { ...combined.nodes, local: { slots: {} } } },
+    })
+  );
+  if (stale) {
+    expect(await reopened.findByRole('alert')).toHaveTextContent('Workspace changed');
+    expect(mocks.replace).not.toHaveBeenCalled();
+    fireEvent.click(reopened.getByRole('button', { name: 'Back' }));
+  }
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(mocks.replace).toHaveBeenCalledWith(
+    '/team/project/branches/main/schemas?workspace=workspace_branch%3Amain',
+    { scroll: false }
+  );
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+
+it('lets the user dismiss an unavailable imported release without changing the editor', async () => {
+  mocks.pathname = '/team/project/branches/main/schemas';
+  mocks.query = 'workspace=workspace_branch%3Amain&importSource=missing';
+  mocks.workspaces = [boundWorkspace()];
+  render(<SchemaStudioExperience projectId="p" />);
+  expect(
+    await screen.findByText('This source is no longer available in this project.')
+  ).toBeVisible();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
+  expect(mocks.replace).toHaveBeenCalledWith(
+    '/team/project/branches/main/schemas?workspace=workspace_branch%3Amain',
+    { scroll: false }
+  );
+  expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
 });
 
 it('does not review another Workspace when the deep-linked target is missing', () => {
@@ -706,6 +862,7 @@ it('previews a recovered Schema edit by server-managed candidate revision', asyn
   mocks.schemaEditCandidate = {
     candidateId: 'schema-edit',
     revision: 3,
+    baseSources: boundWorkspace().schemaBindings[0]!.studioSources!,
     localContribution: { nodes: { advantage: { slots: {} } } },
     origin: { channel: 'studio' },
   };
@@ -956,6 +1113,7 @@ it.each([
     mocks.schemaEditCandidate = {
       candidateId: 'saved-local',
       revision: 3,
+      baseSources: boundWorkspace().schemaBindings[0]!.studioSources!,
       localContribution: { nodes: { advantage: { slots: {} } } },
       origin: { channel: 'studio' },
     };
@@ -1152,6 +1310,7 @@ it('opens public publication from the checked saved candidate without applying o
   mocks.schemaEditCandidate = {
     candidateId: 'saved-local',
     revision: 3,
+    baseSources: boundWorkspace().schemaBindings[0]!.studioSources!,
     localContribution: { nodes: {} },
     origin: { channel: 'studio' },
   };
@@ -1428,7 +1587,7 @@ it('uses the resolved branch target in outbound links without expanding the Stud
   expect(url.searchParams.get('workspace')).toBe('feature-draft');
   expect(url.searchParams.get('branch')).toBe('feature');
   openSources();
-  expect(screen.getByRole('button', { name: 'Import schema…' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add source…' })).toBeVisible();
   closeSources();
 });
 
@@ -1440,6 +1599,12 @@ it('opens an exact saved branch Workspace while branch options and unused source
   render(<SchemaStudioExperience projectId="p" />);
 
   expect(await screen.findByText('This workspace has no schema')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Import schema' })).toHaveAttribute(
+    'href',
+    '/explore/browse?type=schemas&studioTarget=p&branch=main&workspace=workspace_branch%3Amain'
+  );
+  expect(screen.queryByRole('link', { name: 'Browse schemas' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Manage sources' })).toBeVisible();
   expect(screen.queryByText('Loading Schema definition…')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Switch branches\/tags/ })).toBeDisabled();
 });
@@ -2441,7 +2606,7 @@ it('saves the field draft before reviewing the exact new YAML candidate revision
   expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1);
   expect(mocks.livePreview).toHaveBeenCalledWith({
     workspaceId: 'workspace_branch:main',
-    candidateIds: ['provider'],
+    candidateIds: [],
     schemaEditCandidate: { candidateId: 'new-yaml', revision: 7 },
   });
   expect(mocks.fullReview).toHaveBeenCalledTimes(1);

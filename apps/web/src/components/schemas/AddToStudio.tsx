@@ -7,6 +7,15 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -17,7 +26,12 @@ import { safeExploreReturn } from '@/domain/project/exploreLocation';
 import { DEFAULT_OWNER_SLUG } from '@/domain/project/repoPath';
 import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
 import { useSchemaTargets } from '@/hooks/explore/useExploreData';
+import {
+  type SchemaImportTarget,
+  useSchemaReleaseImport,
+} from '@/hooks/schemas/useSchemaReleaseImport';
 import { useStudioCandidates } from '@/hooks/schemas/useStudioCandidates';
+import { useSessionUserId } from '@/hooks/shared/useSession';
 import palette from '@/styles/management-palette.module.css';
 
 type Props = {
@@ -28,23 +42,55 @@ type Props = {
   branch?: string;
   returnTo?: string;
   requireSelection?: boolean;
+  importTarget?: SchemaImportTarget;
   disabled?: boolean;
   layout?: 'sheet' | 'inline';
   onAdded?: () => void;
 };
 export function AddToStudio(props: Props) {
+  const userId = useSessionUserId();
   const [open, setOpen] = useState(false);
+  const [chooseProject, setChooseProject] = useState(false);
   function done(openStudio: boolean) {
     setOpen(false);
+    setChooseProject(false);
     if (!openStudio) props.onAdded?.();
   }
   if (props.layout === 'inline') return <Destination {...props} onDone={done} />;
+  if (props.importTarget && !chooseProject) {
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <Button disabled={props.disabled}>
+            Use Schema <ArrowRight className="size-4" />
+          </Button>
+        </DialogTrigger>
+        {open && (
+          <WorkspaceImportConfirmation
+            key={userId}
+            source={props.source}
+            target={props.importTarget}
+            title={props.title}
+            returnTo={props.returnTo}
+            close={() => setOpen(false)}
+            onChooseProject={() => setChooseProject(true)}
+          />
+        )}
+      </Dialog>
+    );
+  }
   return (
     <>
       <Button disabled={props.disabled} onClick={() => setOpen(true)}>
         Use Schema <ArrowRight className="size-4" />
       </Button>
-      <Sheet open={open} onOpenChange={setOpen}>
+      <Sheet
+        open={open}
+        onOpenChange={(value) => {
+          setOpen(value);
+          if (!value) setChooseProject(false);
+        }}
+      >
         <SheetContent
           className={`${palette.scope} flex w-full flex-col gap-0 overflow-y-auto bg-[var(--surface-card)] sm:max-w-[430px]`}
         >
@@ -62,12 +108,113 @@ export function AddToStudio(props: Props) {
           </SheetHeader>
           {open && (
             <div className="px-6 pb-6">
-              <Destination {...props} onDone={done} />
+              <Destination
+                {...props}
+                {...(chooseProject
+                  ? { defaultWorkspaceId: undefined, branch: undefined, requireSelection: true }
+                  : {})}
+                onDone={done}
+              />
             </div>
           )}
         </SheetContent>
       </Sheet>
     </>
+  );
+}
+
+function WorkspaceImportConfirmation({
+  target,
+  source,
+  title,
+  close,
+  returnTo,
+  onChooseProject,
+}: {
+  target: SchemaImportTarget;
+  source: AddStudioCandidate;
+  title: string;
+  close: () => void;
+  returnTo?: string;
+  onChooseProject: () => void;
+}) {
+  const router = useRouter();
+  const { destination, confirm, pending, error, sourceSaved } = useSchemaReleaseImport(
+    target,
+    source,
+    safeExploreReturn(returnTo)
+  );
+  const checked = destination.data;
+  async function submit() {
+    const href = await confirm();
+    if (href) {
+      close();
+      router.push(href);
+    }
+  }
+  return (
+    <DialogContent
+      className={palette.scope}
+      showCloseButton={false}
+      onEscapeKeyDown={(event) => {
+        if (pending) event.preventDefault();
+      }}
+      onInteractOutside={(event) => {
+        if (pending) event.preventDefault();
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Import schema</DialogTitle>
+        <DialogDescription>
+          {title} · {source.version}
+        </DialogDescription>
+      </DialogHeader>
+      {destination.isLoading ? <output>Checking the destination…</output> : null}
+      {checked && !destination.error && !destination.isLoading && (
+        <div className="space-y-2 text-sm">
+          <p className="font-medium break-words">
+            {checked.projectName} · {target.branch}
+          </p>
+          <p>
+            {checked.empty
+              ? 'Save this definition and open it in the Schema editor.'
+              : 'Review how this source combines with your current schema and edits.'}
+          </p>
+        </div>
+      )}
+      {sourceSaved && error && (
+        <p className="text-sm">This release is saved in the project’s sources.</p>
+      )}
+      {(error || destination.error) && (
+        <p className="text-sm text-[var(--status-error)]" role="alert">
+          {destination.error?.message || error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button variant="outline" disabled={pending} onClick={close}>
+          Cancel
+        </Button>
+        {destination.error ? (
+          <>
+            <Button variant="outline" onClick={onChooseProject}>
+              Choose a project
+            </Button>
+            <Button onClick={destination.refetch}>Retry</Button>
+          </>
+        ) : (
+          <Button
+            disabled={pending || destination.isLoading || !checked}
+            onClick={() => void submit()}
+          >
+            {pending
+              ? 'Importing…'
+              : checked?.empty === false
+                ? 'Review combination'
+                : 'Import schema'}
+          </Button>
+        )}
+      </DialogFooter>
+    </DialogContent>
   );
 }
 function Destination({

@@ -498,6 +498,7 @@ export const SaveStudioSchemaEditCandidateInputSchema = z
     workspaceId: z.string().min(1),
     candidateIds: workspaceIds,
     ifRevision: z.number().int().nonnegative(),
+    ifWorkspaceRevision: z.number().int().nonnegative().optional(),
     retryKey: z.string().min(1).max(200),
     intent: z.string().min(1).max(2000),
     origin: StudioSchemaEditOriginChannelSchema,

@@ -19,7 +19,8 @@ export function mergeSchemaDraft(
   base: SchemaDefinition,
   current: SchemaDefinition,
   incoming: SchemaDefinition,
-  choices: Record<string, 'current' | 'incoming'> = {}
+  choices: Record<string, 'current' | 'incoming'> = {},
+  preserveRootEdits = false
 ) {
   const conflicts: SchemaMergeConflict[] = [];
   function merge(before: unknown, local: unknown, next: unknown, path: string): unknown {
@@ -41,7 +42,10 @@ export function mergeSchemaDraft(
     return local;
   }
   const definition = structuredClone(incoming);
-  for (const key of ['nodes', 'relationTypes', 'rules']) {
+  const keys = preserveRootEdits
+    ? new Set([...Object.keys(base), ...Object.keys(current), ...Object.keys(incoming)])
+    : ['nodes', 'relationTypes', 'rules'];
+  for (const key of keys) {
     const result = merge(base[key], current[key], incoming[key], key);
     if (result === undefined) delete definition[key];
     else definition[key] = result;

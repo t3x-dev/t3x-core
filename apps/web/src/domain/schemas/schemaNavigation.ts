@@ -43,6 +43,7 @@ export function schemaWorkspaceHref(
   params.set('branch', workspace.targetBranch);
   if (switching) {
     params.delete('candidate');
+    params.delete('importSource');
     params.delete('mode');
   }
   const base = getCanonicalRepositoryPath(pathname);

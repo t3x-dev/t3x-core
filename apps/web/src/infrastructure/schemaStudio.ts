@@ -1,5 +1,6 @@
 import {
   type AddStudioCandidate,
+  RepositorySchemaStartupSchema,
   type SaveStudioSchemaEditCandidateInput,
   StudioAdoptResultSchema,
   type StudioApplyInput,
@@ -10,6 +11,20 @@ import {
   WorkspaceSchemaPendingViewSchema,
 } from '@t3x-dev/api-client';
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
+
+export async function readRepositorySchemaStartup(
+  namespace: string,
+  name: string,
+  branch: string,
+  workspace: string,
+  signal: AbortSignal
+) {
+  const query = new URLSearchParams({ branch, workspace });
+  const path = `${API_V1}/repositories/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/schema-startup`;
+  return RepositorySchemaStartupSchema.parse(
+    await handleResponse(await fetchWithTimeout(`${path}?${query}`, { cache: 'no-store', signal }))
+  );
+}
 
 export async function publishStudioSchema(
   projectId: string,

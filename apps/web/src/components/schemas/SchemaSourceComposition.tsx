@@ -16,6 +16,7 @@ export function SchemaSourceComposition({
   initialComposition,
   baseDefinition,
   currentDefinition,
+  preserveRootEdits = false,
   onBack,
   onSaved,
   onSavingChange,
@@ -28,6 +29,7 @@ export function SchemaSourceComposition({
   initialComposition?: Record<string, string>;
   baseDefinition?: SchemaDefinition;
   currentDefinition?: SchemaDefinition;
+  preserveRootEdits?: boolean;
   onBack: () => void;
   onSaved: () => void;
   onSavingChange: (saving: boolean) => void;
@@ -53,10 +55,11 @@ export function SchemaSourceComposition({
             baseDefinition ?? {},
             currentDefinition ?? baseDefinition ?? {},
             preview.data.schema,
-            choices
+            choices,
+            preserveRootEdits
           )
         : undefined,
-    [preview.data, baseDefinition, currentDefinition, choices]
+    [preview.data, baseDefinition, currentDefinition, choices, preserveRootEdits]
   );
   const name = (id: string) => {
     const item = candidates.find((candidate) => candidate.id === id);

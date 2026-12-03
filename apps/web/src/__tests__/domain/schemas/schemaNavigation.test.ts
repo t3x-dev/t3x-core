@@ -32,7 +32,7 @@ it('returns to the short release path after selecting an adoption target', () =>
 it('switches both Workspace and branch without reusing the previous candidate', () => {
   const href = schemaWorkspaceHref(
     '/team/repo/schemas',
-    'workspace=main&branch=main&candidate=old&mode=compose&returnTo=%2Fexplore%3Fq%3Dcare',
+    'workspace=main&branch=main&candidate=old&importSource=release&mode=compose&returnTo=%2Fexplore%3Fq%3Dcare',
     { id: 'feature-draft', targetBranch: 'feature/test' },
     true
   );
