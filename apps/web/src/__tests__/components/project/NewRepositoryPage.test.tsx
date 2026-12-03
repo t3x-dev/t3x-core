@@ -79,7 +79,10 @@ it('creates without AI and opens the canonical default branch State Overview', a
   render(<NewRepositoryPage />);
   fireEvent.change(screen.getByLabelText('Repository name'), { target: { value: 'Catalog' } });
   selectOption('Owner', 'another-team');
+  selectOption('Visibility', 'Public');
+  expect(screen.getByText(/Anyone can read the introduction and README/)).toBeVisible();
   selectOption('Visibility', 'Unlisted');
+  expect(screen.getByText(/Opening a direct link requires repository access/)).toBeVisible();
   expect(screen.queryByLabelText('Connection')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Model')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Upload files')).not.toBeInTheDocument();

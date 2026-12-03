@@ -54,8 +54,9 @@ export function NewRepositoryPage() {
   const owners = Array.from(new Set([routeOwner, ...accounts.map((item) => item.namespace.slug)]));
   const visibilityDescription = {
     private: 'Only people with permission can access this repository.',
-    unlisted: 'Anyone with the repository address can access it.',
-    public: 'Anyone can discover and access this repository.',
+    unlisted: 'Hidden from Browse. Opening a direct link requires repository access.',
+    public:
+      'Anyone can read the introduction and README in Browse. Opening the repository requires access.',
   }[visibility];
 
   async function submit(event: FormEvent) {

@@ -51,7 +51,8 @@ const item = {
     visibility: 'official',
   },
   release: { artifactVersionId: 'care-1', version: '1.0.0', hash: 'sha256:exact', kind: 'schema' },
-  definition: { pathCount: 6, nodes: [] },
+  definition: { pathCount: 6, nodes: [], provides: ['t3x.starter.care-checklist'] },
+  editorial: { reason: 'Make daily care repeatable.', editor: 'T3X' },
   presentationRef: null,
   license: 'MIT',
 };
@@ -105,6 +106,10 @@ it('uses real editorial releases and public projects while retaining visual card
     'member'
   );
   expect(container.querySelector('img[src*="care.jpg"]')).not.toBeNull();
+  const picks = within(screen.getByRole('region', { name: 'Curated schemas' }));
+  expect(picks.getByText('Make daily care repeatable.')).toBeVisible();
+  expect(picks.getByText('Official example')).toBeVisible();
+  expect(picks.queryByRole('button', { name: 'Browse all' })).toBeNull();
   expect(screen.queryByText('128')).not.toBeInTheDocument();
   fireEvent.click(screen.getAllByRole('button', { name: 'Explore Care checklist' })[0]);
   const route = new URL(mocks.push.mock.calls.at(-1)![0], 'http://local');
@@ -357,4 +362,17 @@ it('clears the member project and keeps guests within the public introduction', 
     readme: 'Public introduction',
   });
   expect(await screen.findByText('Public introduction')).toBeVisible();
+});
+
+it('keeps Projects discovery inside public projects', async () => {
+  mocks.query = 'type=projects';
+  render(<ExploreExperience viewer="member" />);
+  expect(await screen.findByRole('button', { name: 'Garden', exact: true })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Work & Life' })).toBeNull();
+  fireEvent.click(
+    within(screen.getByRole('region', { name: 'Public projects' })).getByRole('button', {
+      name: 'Browse all',
+    })
+  );
+  expect(mocks.push).toHaveBeenCalledWith('/explore/browse?type=projects', { scroll: false });
 });

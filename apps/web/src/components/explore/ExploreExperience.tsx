@@ -118,10 +118,7 @@ export function ExploreExperience({
     !release && !project && view === 'discover' && type !== 'projects',
     viewer
   );
-  const collections = useSchemaCollections(
-    !release && !project && (view === 'discover' || type !== 'projects'),
-    viewer
-  );
+  const collections = useSchemaCollections(!release && !project && type !== 'projects', viewer);
   const projectQuery = new URLSearchParams({ limit: view === 'discover' ? '6' : '24' });
   if (routeSearch) projectQuery.set('q', routeSearch);
   if (params.get('projectTag')) projectQuery.set('tag', params.get('projectTag')!);
@@ -248,7 +245,6 @@ export function ExploreExperience({
               <>
                 <div className={styles.heading}>
                   <div>
-                    <span className={styles.eyebrow}>EXPLORE T3X</span>
                     <h1>Find a starting point.</h1>
                     <p>Discover schemas to shape your next project, and projects to learn from.</p>
                   </div>
@@ -260,11 +256,7 @@ export function ExploreExperience({
                 </div>
                 {type !== 'projects' ? (
                   <section className={styles.section} aria-label="Curated schemas">
-                    <SectionHeading
-                      title="Curated schemas"
-                      note="Selected by T3X"
-                      action={() => navigate({ view: 'browse', type: 'schemas' })}
-                    />
+                    <SectionHeading title="Curated schemas" note="Selected by T3X" />
                     <Feedback data={picks} empty="No curated releases are available right now." />
                     <div className={styles.featureGrid}>
                       {picks.data?.items.map((item) => (
@@ -279,7 +271,7 @@ export function ExploreExperience({
                     </div>
                   </section>
                 ) : null}
-                <div className={styles.discoveryBody}>
+                <div className={type === 'projects' ? styles.sections : styles.discoveryBody}>
                   <div className={styles.sections}>
                     {type !== 'projects' ? (
                       <section aria-label="Recently published schemas">
@@ -325,33 +317,35 @@ export function ExploreExperience({
                       </section>
                     ) : null}
                   </div>
-                  <aside className={styles.collections}>
-                    <span className={styles.eyebrow}>FIND YOUR NEXT IDEA</span>
-                    <h2>Explore by topic</h2>
-                    <p>A few places to start. Follow the topic that fits your project.</p>
-                    {collections.map((collection, index) => (
-                      <button
-                        type="button"
-                        key={collection.id}
-                        onClick={() =>
-                          navigate({ view: 'browse', type: 'schemas', collection: collection.id })
-                        }
-                      >
-                        <span className={styles.topicIcon} data-tone={index % 4}>
-                          <Layers size={18} />
-                        </span>
-                        <span>{collection.title}</span>
-                        <ArrowRight size={14} />
-                      </button>
-                    ))}
-                    <div className={styles.tip}>
-                      <Braces size={22} />
-                      <h3>From discovery to your Studio</h3>
-                      <p>
-                        Choose a release, save it to a project, then review it with your Workspace.
-                      </p>
-                    </div>
-                  </aside>
+                  {type !== 'projects' && (
+                    <aside className={styles.collections}>
+                      <h2>Schema topics</h2>
+
+                      {collections.map((collection, index) => (
+                        <button
+                          type="button"
+                          key={collection.id}
+                          onClick={() =>
+                            navigate({ view: 'browse', type: 'schemas', collection: collection.id })
+                          }
+                        >
+                          <span className={styles.topicIcon} data-tone={index % 4}>
+                            <Layers size={18} />
+                          </span>
+                          <span>{collection.title}</span>
+                          <ArrowRight size={14} />
+                        </button>
+                      ))}
+                      <div className={styles.tip}>
+                        <Braces size={22} />
+                        <h3>From discovery to your Studio</h3>
+                        <p>
+                          Choose a release, save it to a project, then review it with your
+                          Workspace.
+                        </p>
+                      </div>
+                    </aside>
+                  )}
                 </div>
               </>
             ) : (
@@ -624,12 +618,22 @@ function SchemaCard({
             >
               {name}
             </button>
-            <span>{item.identity.publisher}</span>
+            <span>
+              {item.identity.visibility === 'official' && !item.identity.ownerProjectId
+                ? item.definition.provides?.some((capability) =>
+                    capability.startsWith('t3x.starter.')
+                  )
+                  ? 'Official example'
+                  : 'Official definition'
+                : item.identity.publisher}
+            </span>
           </div>
           <span className={styles.version}>{item.release.version}</span>
         </div>
         <p className={styles.description}>
-          {item.identity.description || item.editorial?.reason || 'A published schema definition.'}
+          {(featured && item.editorial?.reason) ||
+            item.identity.description ||
+            'A published schema definition.'}
         </p>
         <div className={styles.tags}>
           {item.identity.tags

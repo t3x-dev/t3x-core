@@ -765,7 +765,7 @@
     grid-template-columns: 1fr;
   }
   .collections {
-    display: none;
+    max-width: none;
   }
   .heading > a {
     display: none;
