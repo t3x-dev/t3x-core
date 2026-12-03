@@ -25,6 +25,7 @@ import {
   getProjectListAuthority,
   listAuthorizedProjectActionsForPage,
 } from '../lib/project-access';
+import { descriptionLimit, publicCard } from '../lib/public-project-card';
 import { projectMetadataFields } from '../lib/repository-profile';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
 import { schemaEcosystemStarters } from '../lib/schema-ecosystem-starters';
@@ -161,29 +162,6 @@ const visitorSchemaReleaseRoute = createRoute({
   summary: 'Read the published definition of an exact public registry release',
   request: { query: exactReleaseQuery },
 });
-
-const descriptionLimit = 4096;
-
-function publicCard(
-  project: NonNullable<Awaited<ReturnType<typeof findProjectById>>>,
-  namespace: string | null,
-  canRead: boolean
-) {
-  const { metadata, repository_profile } = projectMetadataFields(project.metadataJson);
-  return {
-    projectId: project.projectId,
-    name: project.name,
-    namespace,
-    description:
-      typeof metadata?.description === 'string'
-        ? Array.from(metadata.description).slice(0, descriptionLimit).join('')
-        : '',
-    tags: repository_profile.tags,
-    icon: repository_profile.icon,
-    createdAt: project.createdAt.toISOString(),
-    repositoryPath: canRead ? `/project/${encodeURIComponent(project.projectId)}` : null,
-  };
-}
 
 async function projectIntroductions(
   c: Context,

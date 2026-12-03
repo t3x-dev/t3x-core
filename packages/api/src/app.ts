@@ -70,8 +70,11 @@ import {
   commitRoutes,
   comparisonsRoutes,
   configuredRunsRoutes,
+  contentSnapshotPreviewRoutes,
+  contentSnapshotRoutes,
   contextRoutes,
   conversationRoutes,
+  createExploreEditorPicksRoutes,
   createProjectVisibilityRoutes,
   createTransitionControlPlaneRoutes,
   createWorkspaceSourceTransitionRoutes,
@@ -80,8 +83,6 @@ import {
   deploymentCapabilitiesRoutes,
   diffRoutes,
   docsYopsRoutes,
-  contentSnapshotPreviewRoutes,
-  contentSnapshotRoutes,
   exploreRoutes,
   exportRoutes,
   extractionFeedbackRoutes,
@@ -289,6 +290,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', schemaStudioRoutes);
   api.route('/', contentSnapshotPreviewRoutes);
   api.route('/', contentSnapshotRoutes);
+  api.route('/', createExploreEditorPicksRoutes());
   api.route('/', exploreRoutes);
   api.route('/', yschemaCompositionRoutes); // /v1/yschema/artifacts and /v1/yschema/compositions/preview
   api.route('/', promptCompileRoutes); // /v1/prompts/compile-preview

@@ -97,7 +97,7 @@ function page<T extends { snapshotId: string; publishedAt: Date }>(rows: T[], li
 
 export async function listPublicContentSnapshots(
   db: AnyDB,
-  options: PageOptions & { q?: string; projectId?: string; tag?: string }
+  options: PageOptions & { q?: string; projectId?: string; tag?: string; snapshotId?: string }
 ) {
   const pattern = options.q && `%${options.q.replace(/[%_\\]/g, '\\$&')}%`;
   const rows = await db
@@ -108,6 +108,7 @@ export async function listPublicContentSnapshots(
     .where(
       and(
         published,
+        options.snapshotId !== undefined ? eq(snapshots.snapshotId, options.snapshotId) : undefined,
         afterCursor(options.cursor),
         options.projectId ? eq(projects.projectId, options.projectId) : undefined,
         pattern

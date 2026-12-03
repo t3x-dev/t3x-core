@@ -39,6 +39,7 @@ const approvedPublicRoutes = new Set([
   'content-snapshots.openapi.ts::GET /v1/public/explore/content',
   'content-snapshots.openapi.ts::GET /v1/public/explore/content/{snapshotId}',
   'deployment-capabilities.openapi.ts::GET /v1/deployment/capabilities',
+  'explore-editor-picks.openapi.ts::GET /v1/public/explore/picks',
   'explore.openapi.ts::GET /v1/public/explore/projects',
   'explore.openapi.ts::GET /v1/public/explore/projects/{projectId}',
   'explore.openapi.ts::GET /v1/public/explore/schema-release',

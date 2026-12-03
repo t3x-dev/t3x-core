@@ -6,6 +6,8 @@ import { ExploreExperience } from '@/components/explore/ExploreExperience';
 
 const mocks = vi.hoisted(() => ({
   query: '',
+  picks: vi.fn(),
+  content: vi.fn(),
   push: vi.fn(),
   replace: vi.fn(),
   catalog: vi.fn(),
@@ -22,6 +24,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.query),
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
+vi.mock('@/infrastructure/exploreEditorPicks', () => ({ fetchExploreEditorPicks: mocks.picks }));
+vi.mock('@/infrastructure/contentSnapshots', () => ({ fetchContentPage: mocks.content }));
 vi.mock('@/infrastructure/explore', () => ({
   fetchPublicProjects: mocks.publicProjects,
   fetchPublicProject: mocks.publicProject,
@@ -59,6 +63,10 @@ const item = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.query = '';
+  mocks.picks.mockResolvedValue({
+    items: [{ kind: 'schema', item, reason: item.editorial.reason, editor: 'T3X' }],
+  });
+  mocks.content.mockResolvedValue({ items: [], has_more: false, next_cursor: null });
   mocks.collections.mockReturnValue([{ id: 'work-life', title: 'Work & Life', tags: ['care'] }]);
   mocks.introduction.mockReturnValue({});
   mocks.catalog.mockReturnValue({
@@ -99,14 +107,9 @@ beforeEach(() => {
 it('uses real editorial releases and public projects while retaining visual cards', async () => {
   const { container } = render(<ExploreExperience viewer="member" />);
   expect(await screen.findByRole('button', { name: 'Garden', exact: true })).toBeInTheDocument();
-  expect(mocks.catalog).toHaveBeenCalledWith(
-    null,
-    'selection=editor-picks&limit=3',
-    true,
-    'member'
-  );
+  expect(mocks.picks).toHaveBeenCalledWith('all', expect.any(AbortSignal));
   expect(container.querySelector('img[src*="care.jpg"]')).not.toBeNull();
-  const picks = within(screen.getByRole('region', { name: 'Curated schemas' }));
+  const picks = within(screen.getByRole('region', { name: 'Editor’s picks' }));
   expect(picks.getByText('Make daily care repeatable.')).toBeVisible();
   expect(picks.getByText('Official example')).toBeVisible();
   expect(picks.queryByRole('button', { name: 'Browse all' })).toBeNull();
@@ -375,4 +378,40 @@ it('keeps Projects discovery inside public projects', async () => {
     })
   );
   expect(mocks.push).toHaveBeenCalledWith('/explore/browse?type=projects', { scroll: false });
+});
+
+it('opens fixed Content and project recommendations and scopes both tag links to their matching directory', async () => {
+  const snapshot = {
+    snapshotId: 'cs_garden',
+    title: 'Garden guide',
+    summary: 'Plant notes',
+    tags: ['field'],
+    publisher: { slug: 'alba' },
+    publishedAt: '2026-12-03',
+  };
+  const project = { projectId: 'garden', name: 'Garden beds', tags: ['plants'], namespace: 'alba' };
+  mocks.picks.mockResolvedValue({
+    items: [
+      { kind: 'content', item: snapshot, reason: 'Compare outdoor planting dates.', editor: 'T3X' },
+      { kind: 'project', item: project, reason: 'Read the greenhouse project log.', editor: 'T3X' },
+    ],
+  });
+  mocks.content.mockResolvedValue({ items: [snapshot], has_more: false, next_cursor: null });
+  render(<ExploreExperience viewer="member" />);
+  const picks = within(await screen.findByRole('region', { name: 'Editor’s picks' }));
+  expect(await picks.findByText('Compare outdoor planting dates.')).toBeVisible();
+  expect(picks.getByText('Read the greenhouse project log.')).toBeVisible();
+  fireEvent.click(picks.getByRole('button', { name: 'Explore Garden guide' }));
+  expect(mocks.push).toHaveBeenLastCalledWith('/explore/content/cs_garden', { scroll: false });
+  fireEvent.click(picks.getByRole('button', { name: 'Explore Garden beds' }));
+  expect(mocks.push).toHaveBeenLastCalledWith('/explore?project=garden', { scroll: false });
+  const topics = within(screen.getByRole('complementary', { name: 'Browse by topic' }));
+  fireEvent.click(topics.getByRole('button', { name: 'field' }));
+  expect(mocks.push).toHaveBeenLastCalledWith('/explore/browse?type=content&contentTag=field', {
+    scroll: false,
+  });
+  fireEvent.click(topics.getByRole('button', { name: 'plants' }));
+  expect(mocks.push).toHaveBeenLastCalledWith('/explore/browse?type=projects&projectTag=plants', {
+    scroll: false,
+  });
 });

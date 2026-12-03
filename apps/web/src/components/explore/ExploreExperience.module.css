@@ -388,7 +388,7 @@
   grid-row: 1;
 }
 .row .titleBlock > span {
-  display: none;
+  display: block;
 }
 .row .description {
   display: -webkit-box;
@@ -413,13 +413,28 @@
   gap: 5px;
 }
 .row .version {
-  display: none;
+  flex-shrink: 0;
 }
 .collections {
   align-self: start;
   padding: 22px 18px;
   border: 1px solid var(--stroke-divider);
   border-radius: 13px;
+}
+.collections section + section {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.editorCredit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.discoveryBody:not(:has(.collections)) {
+  grid-template-columns: minmax(0, 1fr);
 }
 .collections h2 {
   font-size: 17px;
@@ -432,7 +447,7 @@
   line-height: 1.7;
   margin: 10px 0 16px;
 }
-.collections > button {
+.collections section > button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -442,10 +457,10 @@
   cursor: pointer;
   font-size: 12px;
 }
-.collections > button > span:nth-child(2) {
+.collections section > button > span:nth-child(2) {
   flex: 1;
 }
-.collections > button:hover {
+.collections section > button:hover {
   color: var(--accent-commit);
 }
 .topicIcon {
@@ -468,22 +483,6 @@
 .topicIcon[data-tone="3"] {
   color: #4b70ba;
   background: #eaf0fc;
-}
-.tip {
-  margin-top: 20px;
-  padding-top: 22px;
-  border-top: 1px solid var(--stroke-divider);
-  color: var(--text-tertiary);
-}
-.tip h3 {
-  font-size: 12px;
-  font-weight: 600;
-  margin: 11px 0 6px;
-  color: var(--text-primary);
-}
-.tip p {
-  font-size: 11px;
-  line-height: 1.7;
 }
 .projectGrid {
   display: grid;
@@ -825,5 +824,25 @@
   }
   .projectDetail {
     padding: 22px 18px;
+  }
+}
+
+.mobileFilters {
+  display: none;
+}
+@media (max-width: 560px) {
+  .mobileFilters {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .filterOptions[data-expanded="false"] {
+    display: none;
+  }
+  .filterHeading {
+    margin-bottom: 0;
   }
 }

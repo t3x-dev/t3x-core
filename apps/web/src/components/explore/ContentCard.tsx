@@ -1,19 +1,27 @@
 import type { PublicContentSummary } from '@t3x-dev/api-client';
-import { ArrowRight, FileText } from 'lucide-react';
+import { ArrowRight, FileText, Sparkles } from 'lucide-react';
 import styles from './ExploreExperience.module.css';
 
 export function ContentCard({
   item,
   row,
+  editorial,
   onOpen,
 }: {
   item: PublicContentSummary;
   row?: boolean;
+  editorial?: { reason: string; editor: string };
   onOpen: () => void;
 }) {
   return (
     <article className={`${styles.card} ${row ? styles.row : ''}`}>
       <div className={styles.cardBody}>
+        {editorial && (
+          <span className={styles.editorCredit}>
+            <Sparkles size={13} />
+            Selected by {editorial.editor}
+          </span>
+        )}
         <div className={styles.cardHead}>
           <FileText aria-hidden="true" size={22} />
           <div className={styles.titleBlock}>
@@ -28,7 +36,9 @@ export function ContentCard({
             <span>{item.publisher.slug}</span>
           </div>
         </div>
-        {item.summary && <p className={styles.description}>{item.summary}</p>}
+        {(editorial || item.summary) && (
+          <p className={styles.description}>{editorial?.reason || item.summary}</p>
+        )}
         <div className={styles.tags}>
           {item.tags.slice(0, 3).map((tag) => (
             <span key={tag}>{tag}</span>

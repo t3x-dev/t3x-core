@@ -8,9 +8,9 @@ export * from './assistant-schema-settings';
 export type { T3xClientConfig, T3xRequestOptions } from './client.js';
 export { createClient, T3xApiError, T3xClient } from './client.js';
 export * from './collaboration.js';
+export type { CommitYSchemaRun, CreateCommitYSchemaRunInput } from './commit-yschema-run.js';
 export * from './content-snapshot-preview.js';
 export * from './content-snapshots.js';
-export type { CommitYSchemaRun, CreateCommitYSchemaRunInput } from './commit-yschema-run.js';
 export * from './credential-context.js';
 export {
   type AccountOperation,
@@ -24,6 +24,7 @@ export {
   UNAVAILABLE_DEPLOYMENT_CAPABILITIES,
 } from './deployment-capabilities.js';
 export * from './explore.js';
+export * from './explore-editor-picks.js';
 export * from './merge-workspace';
 export * from './recipe-triggers.js';
 export * from './repository-profile.js';

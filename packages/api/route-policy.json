@@ -2877,6 +2877,13 @@
       "path": "/v1/public/explore/content",
       "policy": "public",
       "rationale": "Search published Content summaries; filter withdrawal and optional public source association before pagination."
+    },
+    {
+      "source": "explore-editor-picks.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/picks",
+      "policy": "public",
+      "rationale": "Editorial entries identify exact public releases, published snapshots or currently public repositories. Selection grants no additional visibility."
     }
   ]
 }
