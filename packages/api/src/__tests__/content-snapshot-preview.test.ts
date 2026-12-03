@@ -170,6 +170,41 @@ it('explains unsupported relations and historical document formats without leaki
   expect(generic.status).toBe(400);
   expect((await generic.json()).error.code).toBe('VALIDATION_INPUT_NOT_SUPPORTED');
 });
+it('rejects repository resource URIs on either relation endpoint, including private resource aliases', async () => {
+  const targets = [
+    `t3x://projects/${otherId}`,
+    `t3x://projects/${otherId}/commits/${first}`,
+    `t3x://projects/${otherId}/transitions/private-transition`,
+    `t3x://projects/${otherId}/workspaces/private-workspace`,
+    't3x://workspaces/private-workspace/revisions/1/validation',
+    't3x://source-threads/private-source',
+    't3x://conversations/private-source',
+    't3x://leaves/private-leaf',
+    't3x://merge-drafts/private-draft',
+  ];
+  for (const [index, endpoint] of targets.entries()) {
+    const relation = { ...body.relations[0]!, [index % 2 === 0 ? 'from' : 'to']: endpoint };
+    const hash = await commit(createRepositorySemanticState({ ...body, relations: [relation] }));
+    const response = await preview('owner', hash);
+    expect(response.status).toBe(400);
+    const result = await response.json();
+    expect(result.error.code).toBe('VALIDATION_INPUT_NOT_SUPPORTED');
+    expect(JSON.stringify(result)).not.toContain(endpoint);
+    expect(JSON.stringify(result)).not.toContain(otherId);
+  }
+});
+it('preserves business text, local node relations and external URLs verbatim', async () => {
+  const content = {
+    trees: [{ key: 'guide', slots: { example: 'URI format: t3x://projects/{id}' }, children: [] }],
+    relations: [
+      { from: '/guide', to: '/guide', type: 'mentions' },
+      { from: '/guide', to: 'https://example.org/projects/guide', type: 'references' },
+    ],
+  };
+  const response = await preview('owner', await commit(createRepositorySemanticState(content)));
+  expect(response.status).toBe(200);
+  expect((await response.json()).data.publication.body).toEqual(content);
+});
 it('links only an eligible release with the exact bound definition, regardless of matching names or asserted hashes', async () => {
   const name = 'snapshot-tests/handbook';
   const schema = normalizeYSchemaObject({
