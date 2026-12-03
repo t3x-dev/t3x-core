@@ -29,16 +29,18 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 85,
-    "filesUsingGetDB": 76,
-    "filesUsingAssertProjectAccess": 60,
+    "routeFiles": 88,
+    "filesUsingGetDB": 79,
+    "filesUsingAssertProjectAccess": 61,
     "filesUsingRequireTransitionAuthority": 7,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
       "packages/api/src/routes/auth-me.openapi.ts",
       "packages/api/src/routes/comparisons.openapi.ts",
+      "packages/api/src/routes/content-snapshot-preview.openapi.ts",
       "packages/api/src/routes/deploy-agents.openapi.ts",
       "packages/api/src/routes/diff.openapi.ts",
+      "packages/api/src/routes/explore-editor-picks.openapi.ts",
       "packages/api/src/routes/health.openapi.ts",
       "packages/api/src/routes/llm.openapi.ts",
       "packages/api/src/routes/mcp-delegations.openapi.ts",
