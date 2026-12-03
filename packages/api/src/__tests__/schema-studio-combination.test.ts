@@ -105,6 +105,53 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => cleanup?.());
+it('checks the inspected Workspace revision for a source import and reuses a successful retry', async () => {
+  const workspaceId = 'import-target';
+  const inspected = await upsertWorkspaceDraft(db, {
+    project_id: project,
+    workspace_id: workspaceId,
+    title: 'Initial import',
+    target_branch: 'main',
+    workspace_state: { targetBranch: 'main', schemaBindings: [] },
+  });
+  const preview = (await request('preview', { candidateIds: [a], workspaceId })).body.data;
+  const input = {
+    workspaceId,
+    candidateIds: [a],
+    origin: 'import',
+    intent: 'Import the inspected release',
+    ifRevision: 0,
+    ifWorkspaceRevision: inspected.revision,
+    retryKey: 'import-once',
+    rebase: true,
+    localContribution: {},
+    schemaDefinition: preview.schema,
+    baseSchemaHash: preview.schemaHash,
+  };
+  const updated = await upsertWorkspaceDraft(
+    db,
+    {
+      project_id: project,
+      workspace_id: workspaceId,
+      title: 'Concurrent edit',
+      target_branch: 'main',
+      workspace_state: { ...inspected.workspace_state, title: 'Concurrent edit' },
+    },
+    inspected.revision
+  );
+  const save = (body: typeof input) => request(`edit-candidates/${workspaceId}`, body, 'PUT');
+  expect((await save(input)).status).toBe(409);
+  expect(await findWorkspaceDraft(db, project, workspaceId)).toEqual(updated);
+  const confirmed = { ...input, ifWorkspaceRevision: updated.revision };
+  const first = await save(confirmed);
+  expect(first.status, JSON.stringify(first.body)).toBe(200);
+  const retry = await save(confirmed);
+  expect(retry.body.data).toMatchObject({
+    outcome: 'reused',
+    workspaceRevision: first.body.data.workspaceRevision,
+    candidate: { revision: 1, baseSources: preview.sources },
+  });
+});
 it('retains a whole Release origin through edits and recovers only a matching legacy receipt', async () => {
   const workspaceId = 'release-origin';
   await insertBranch(db, { projectId: project, name: workspaceId });
