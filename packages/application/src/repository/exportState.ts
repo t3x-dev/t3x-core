@@ -10,14 +10,13 @@ import { dump, JSON_SCHEMA } from 'js-yaml';
 export class StateExportIntegrityError extends Error {}
 export class StateExportFormatError extends Error {}
 
-/** Export a verified commit's complete value. Never resolve a mutable ref here. */
-export function exportCommittedState(input: {
+interface CommittedStateInput {
   commitDigest: string;
   commit: CommitV2;
   state: State;
-  format: string;
   expectedStateDigest?: string;
-}) {
+}
+export function verifyCommittedStateIdentity(input: CommittedStateInput) {
   const sourceCommit = describeProtocolObject(input.commit);
   const sourceState = describeProtocolObject(input.state);
   if (
@@ -27,6 +26,12 @@ export function exportCommittedState(input: {
   ) {
     throw new StateExportIntegrityError('The requested commit and State do not match');
   }
+  return { sourceCommit, sourceState };
+}
+
+/** Export a verified commit's complete value. Never resolve a mutable ref here. */
+export function exportCommittedState(input: CommittedStateInput & { format: string }) {
+  const { sourceCommit, sourceState } = verifyCommittedStateIdentity(input);
   if (input.format !== 'json' && input.format !== 'yaml') {
     throw new StateExportFormatError('This export supports JSON and YAML only');
   }

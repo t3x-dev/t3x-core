@@ -17,6 +17,7 @@ export const NAMESPACE_ACTIONS = [
   'namespace:members:manage',
   'namespace:invitations:manage',
   'namespace:ownership:transfer',
+  'content:manage',
   'project:create',
   'project:read',
   'project:edit',

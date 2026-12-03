@@ -2831,6 +2831,14 @@
       "path": "/v1/public/explore/collections",
       "policy": "public",
       "rationale": "Editorial collection labels and tags only."
+    },
+    {
+      "source": "content-snapshot-preview.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/content-snapshots/preview",
+      "policy": "project",
+      "action": "project:read",
+      "rationale": "Verify exact committed State under source project read and current publishing namespace content:manage authority."
     }
   ]
 }
