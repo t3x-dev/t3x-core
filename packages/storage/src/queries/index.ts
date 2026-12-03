@@ -104,6 +104,7 @@ export {
   type ListComparisonsOptions,
   listComparisons,
 } from './comparisons';
+export * from './content-snapshots';
 // Conversation Contexts (per-conversation context customization)
 export {
   deleteConversationContext,

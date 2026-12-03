@@ -35,6 +35,29 @@ afterEach(async () => {
 });
 
 describe('PostgreSQL schema migrations', () => {
+  it('upgrades v92 with an empty public Content catalog and preserves published records on repeat', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      DROP TABLE content_snapshots;
+      UPDATE _schema_version SET version = 92;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    expect(await setup.sql`SELECT snapshot_id FROM content_snapshots`).toEqual([]);
+    await setup.sql`INSERT INTO content_snapshots
+      (snapshot_id,namespace_id,source_project_id,commit_digest,state_digest,preview_digest,show_source,
+       title,summary,tags,body_format,body,body_hash,schema_status,published_by)
+      VALUES ('test-snapshot','ns_t3x_dev','gone','commit','state','confirmation',FALSE,
+        'Frozen edition','','[]','t3x.semantic-content/v1','{"trees":[],"relations":[]}','body','unknown','test-actor')`;
+    await migratePostgresStorage(config);
+    expect(
+      await setup.sql`SELECT snapshot_id,source_project_id,published_by FROM content_snapshots`
+    ).toEqual([
+      { snapshot_id: 'test-snapshot', source_project_id: 'gone', published_by: 'test-actor' },
+    ]);
+  });
+
   it('migrates legacy Workspace chats from both source links and prior iterations, once', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;
@@ -576,6 +599,7 @@ describe('PostgreSQL schema migrations', () => {
       ALTER TABLE projects DROP CONSTRAINT IF EXISTS fk_projects_namespace;
       ALTER TABLE yschema_artifacts DROP COLUMN publisher_namespace_id;
       ALTER TABLE api_keys DROP COLUMN namespace_id;
+      DROP TABLE content_snapshots;
       DROP TABLE namespaces;
       CREATE TABLE namespaces (incompatible INTEGER);
       DROP TABLE rate_limit_buckets;
@@ -861,6 +885,7 @@ describe('PostgreSQL schema migrations', () => {
       ALTER TABLE projects DROP COLUMN namespace_id;
       ALTER TABLE yschema_artifacts DROP COLUMN publisher_namespace_id;
       ALTER TABLE api_keys DROP COLUMN namespace_id;
+      DROP TABLE content_snapshots;
       DROP TABLE namespaces;
       UPDATE _schema_version SET version = 67 WHERE singleton = TRUE;
     `);

@@ -2839,6 +2839,44 @@
       "policy": "project",
       "action": "project:read",
       "rationale": "Verify exact committed State under source project read and current publishing namespace content:manage authority."
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/content-snapshots",
+      "policy": "project",
+      "rationale": "Recompute public payload from an authorized source Commit and recheck current namespace content:manage under the publication lock.",
+      "action": "project:read"
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "POST",
+      "path": "/v1/namespaces/{id}/content-snapshots/{snapshotId}/withdraw",
+      "policy": "authenticated",
+      "rationale": "Only the current publishing namespace manager can withdraw this namespace-owned snapshot.",
+      "action": "content:manage"
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "GET",
+      "path": "/v1/namespaces/{id}/content-snapshots",
+      "policy": "authenticated",
+      "rationale": "Current namespace publishing authority lists its own managed publication summaries.",
+      "action": "content:manage"
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/content/{snapshotId}",
+      "policy": "public",
+      "rationale": "Serve only a published independent snapshot with current eligible associations and no private source evidence."
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/content",
+      "policy": "public",
+      "rationale": "Search published Content summaries; filter withdrawal and optional public source association before pagination."
     }
   ]
 }
