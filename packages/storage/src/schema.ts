@@ -135,6 +135,10 @@ export const contentSnapshots = pgTable(
       .on(table.sourceProjectId, table.publishedAt, table.snapshotId)
       .where(sql`${table.showSource} AND ${table.withdrawnAt} IS NULL`),
     check(
+      'content_snapshots_schema_status_check',
+      sql`${table.schemaStatus} IN ('bound', 'unbound', 'unknown')`
+    ),
+    check(
       'content_snapshot_withdrawal_audit',
       sql`(${table.withdrawnAt} IS NULL) = (${table.withdrawnBy} IS NULL)`
     ),

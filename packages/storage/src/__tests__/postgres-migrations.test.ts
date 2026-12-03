@@ -1,3 +1,4 @@
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   closePostgresStorage,
@@ -11,6 +12,7 @@ import {
 import { listPublicContentSnapshots } from '../queries/content-snapshots';
 import { findRepositoryObjectAddress } from '../queries/repository-object-addresses';
 import { createValidationRun } from '../queries/validation-runs';
+import { contentSnapshots } from '../schema';
 import { createTestDB } from './setup';
 
 function validationRunInput(projectId: string) {
@@ -46,6 +48,14 @@ describe('PostgreSQL schema migrations', () => {
     const config = { connectionString: setup.connectionString };
     await migratePostgresStorage(config);
     expect(await setup.sql`SELECT snapshot_id FROM content_snapshots`).toEqual([]);
+    const checks = await setup.sql`
+      SELECT conname FROM pg_constraint WHERE conrelid = 'content_snapshots'::regclass AND contype = 'c'
+    `;
+    expect(
+      getTableConfig(contentSnapshots)
+        .checks.map((check) => check.name)
+        .sort()
+    ).toEqual(checks.map((check) => check.conname).sort());
     await setup.sql`INSERT INTO content_snapshots
       (snapshot_id,namespace_id,source_project_id,commit_digest,state_digest,preview_digest,show_source,
        title,summary,tags,body_format,body,body_hash,schema_status,published_by)
