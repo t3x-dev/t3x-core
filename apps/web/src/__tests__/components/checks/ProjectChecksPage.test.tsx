@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import type { CheckRecord } from '@/domain/project/checks';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
-import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
+import { prefetchProjectCheckList, useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
@@ -73,6 +73,24 @@ describe('Repository Checks', () => {
     mocks.list.mockResolvedValue({ records: [record], next_cursor: 'older' });
     mocks.detail.mockResolvedValue(record);
   });
+  it('reuses the in-flight Run navigation read and refetches on Refresh', async () => {
+    let complete!: (result: { records: CheckRecord[]; next_cursor: null }) => void;
+    mocks.list.mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve;
+      })
+    );
+    prefetchProjectCheckList('p');
+    expect(mocks.list).toHaveBeenCalledWith('p', '', expect.any(AbortSignal));
+    render(<ProjectChecksPage projectId="p" />);
+    await act(async () => complete({ records: [record], next_cursor: null }));
+    expect(await screen.findByRole('link', { name: /Snapshot r12/ })).toBeVisible();
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+  });
+
   it('pauses selected validation tracking while hidden and stops at a terminal state', async () => {
     vi.useFakeTimers();
     let hidden = true;

@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasWorkspace } from '@/components/canvas';
@@ -12,7 +13,6 @@ import { ProjectReviewsTab } from '@/components/project/ProjectReviewsTab';
 import { ProjectSchemasTab } from '@/components/project/ProjectSchemasTab';
 import { ProjectShell } from '@/components/project/ProjectShell';
 import { ProjectStateTab } from '@/components/project/ProjectStateTab';
-import { ProjectWorkspacesTab } from '@/components/project/ProjectWorkspacesTab';
 import {
   type ProjectTabId,
   parseProjectTab,
@@ -41,6 +41,11 @@ import { useCanvasStore } from '@/store/canvasStore';
 import { type ProjectSummary, useProjectStore } from '@/store/projectStore';
 import { isIntroDemoQueryEnabled } from '@/utils/introDemo';
 import { recordRecentProjectOpen } from '@/utils/recentProjects';
+
+const ProjectWorkspacesTab = dynamic(
+  () => import('@/components/project/ProjectWorkspacesTab').then((mod) => mod.ProjectWorkspacesTab),
+  { loading: () => <LoadingSpinner message="Loading Workspace…" /> }
+);
 
 export default function ProjectDetailPage() {
   return (

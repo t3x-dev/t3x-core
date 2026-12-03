@@ -6,6 +6,7 @@ import {
   createValidationStepRun,
   createYSchemaValidationRun,
   insertProject,
+  listProjectCheckRecords,
   replacePullRequestChecks,
 } from '@t3x-dev/storage';
 import { Hono } from 'hono';
@@ -174,10 +175,46 @@ describe('Project checks read surface', () => {
       await app.request(`/v1/projects/${projectId}/checks?q=Device%20update`)
     ).json()) as ListResponse;
     expect(matched.data.records.map((r) => r.id)).toEqual([`pull-request:${prId}`]);
+    const addressed = await app.request(
+      `/v1/projects/${projectId}/checks?kind=validation&view=summary&q=validation-1`
+    );
+    expect(addressed.status).toBe(200);
+    expect(((await addressed.json()) as ListResponse).data.records).toMatchObject([
+      { id: `validation:${runId}`, address: 'validation-1', payload: { workflow_name: 'config' } },
+    ]);
     const unmatched = (await (
       await app.request(`/v1/projects/${projectId}/checks?q=%25`)
     ).json()) as ListResponse;
     expect(unmatched.data.records).toEqual([]);
+  });
+  it('filters private validation evidence before paging and redacts ownership metadata', async () => {
+    const owner = { kind: 'human', id: 'checks-owner' } as const;
+    const privateRun = await createValidationRun(db, {
+      project_id: otherProjectId,
+      workspace_id: 'ws:private',
+      workspace_owner: owner,
+      subject_hash: 'subject',
+      workflow_name: 'private-check',
+      workflow_hash: 'workflow',
+      input_hash: 'input',
+      validator_hash: 'validator',
+      provider: 'local',
+      status: 'passed',
+      gate_status: 'ready',
+      result_json: { evidence: 'example' },
+    });
+    const query = { projectId: otherProjectId, q: 'private-check', limit: 1 };
+    expect(await listProjectCheckRecords(db, query)).toEqual([]);
+    expect(await listProjectCheckRecords(db, { ...query, validationOwner: owner })).toMatchObject([
+      { id: `validation:${privateRun.id}`, payload: { result_json: { evidence: 'example' } } },
+    ]);
+    const [detail] = await listProjectCheckRecords(db, {
+      projectId: otherProjectId,
+      id: `validation:${privateRun.id}`,
+      validationOwner: owner,
+      limit: 1,
+    });
+    expect(detail?.payload.result_json).toEqual({ evidence: 'example' });
   });
   it('rejects malformed cursors and denies unauthenticated project reads', async () => {
     expect((await app.request(`/v1/projects/${projectId}/checks?cursor=bad`)).status).toBe(400);
