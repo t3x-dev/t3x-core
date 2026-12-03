@@ -42,6 +42,7 @@ import palette from '@/styles/management-palette.module.css';
 import { ContentCard } from './ContentCard';
 import styles from './ExploreExperience.module.css';
 import { ExploreHeader } from './ExploreHeader';
+import { PublicProjectWorks } from './PublicProjectWorks';
 
 const schemaFilters = [
   'tags',
@@ -922,7 +923,7 @@ function PublicProjectReading({
                 </Link>
               ) : (
                 <p className={styles.accessNote}>
-                  This introduction is public. Project contents require access from its owner.
+                  This introduction is public. Repository State and history require project access.
                 </p>
               )}
             </header>
@@ -937,6 +938,7 @@ function PublicProjectReading({
                 <p>The owner hasn’t added an introduction yet.</p>
               )}
             </section>
+            <PublicProjectWorks projectId={project.projectId} />
           </>
         )}
       </div>

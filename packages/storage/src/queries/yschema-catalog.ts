@@ -13,6 +13,8 @@ export interface ListYSchemaCatalogOptions {
   project_id?: string;
   /** Anonymous discovery excludes all source-project-bound artifacts before pagination. */
   registry_only?: boolean;
+  /** Explicit public provenance on this exact version, while the source introduction is public. */
+  public_source_project_id?: string;
   q?: string;
   canonical_name?: string;
   exact_version?: string;
@@ -86,7 +88,9 @@ export async function listYSchemaCatalogReleases(
     and length(${v.manifestJson}->>'description') <= 4096 then ${v.manifestJson}->>'description' else null end)`;
 
   const conditions = [
-    options.registry_only ? isNull(a.ownerProjectId) : undefined,
+    options.registry_only || options.public_source_project_id
+      ? isNull(a.ownerProjectId)
+      : undefined,
     options.canonical_name ? eq(a.canonicalName, options.canonical_name) : undefined,
     options.exact_version ? eq(v.version, options.exact_version) : undefined,
     options.exact_hash ? eq(v.artifactHash, options.exact_hash) : undefined,
@@ -108,6 +112,24 @@ export async function listYSchemaCatalogReleases(
       )
     ),
   ];
+  if (options.public_source_project_id) {
+    conditions.push(
+      sql`${v.manifestJson}#>>'{registry,publisherNamespaceId}' = ${a.publisherNamespaceId}`,
+      sql`${v.manifestJson}#>>'{registry,sourceProjectId}' = ${options.public_source_project_id}`,
+      exists(
+        db
+          .select({ id: projects.projectId })
+          .from(projects)
+          .where(
+            and(
+              eq(projects.projectId, options.public_source_project_id),
+              eq(projects.visibility, 'public'),
+              isNull(projects.deletedAt)
+            )
+          )
+      )
+    );
+  }
   if (options.q) {
     const pattern = `%${options.q.replace(/[%_\\]/g, '\\$&')}%`;
     conditions.push(
