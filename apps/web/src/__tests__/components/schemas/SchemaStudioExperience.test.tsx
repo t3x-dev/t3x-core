@@ -506,7 +506,7 @@ it.each([
     ).toBeChecked();
   } else {
     const dialog = within(await screen.findByRole('dialog', { name: 'Schema sources' }));
-    expect(dialog.getByText('Shared foundation @ 1.0')).toBeVisible();
+    expect(await dialog.findByText('Shared foundation @ 1.0')).toBeVisible();
     fireEvent.click(dialog.getByRole('button', { name: 'Back' }));
     expect(mocks.replace).toHaveBeenCalledWith(
       '/team/project/branches/main/schemas?workspace=saved',
@@ -561,7 +561,7 @@ it.each([
   };
   const view = render(<SchemaStudioExperience projectId="p" />);
   const dialog = within(await screen.findByRole('dialog', { name: 'Schema sources' }));
-  expect(dialog.getByText('Shared foundation @ 1.0')).toBeVisible();
+  expect(await dialog.findByText('Shared foundation @ 1.0')).toBeVisible();
   expect(dialog.getByText('Weekly goals @ 1.0')).toBeVisible();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   view.unmount();
@@ -573,7 +573,7 @@ it.each([
     mocks.saveSchemaEdit.mockRejectedValue(new Error('Workspace changed. Check the draft again.'));
     refreshed.rerender(<SchemaStudioExperience projectId="p" />);
   }
-  fireEvent.click(reopened.getByRole('button', { name: 'Save combined draft' }));
+  fireEvent.click(await reopened.findByRole('button', { name: 'Save combined draft' }));
   await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1));
   expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -926,7 +926,7 @@ it('preserves a prepared definition with no source pins when combining sources',
   );
 });
 
-it('opens source composition without applying or discarding the current candidate', () => {
+it('opens source composition without applying or discarding the current candidate', async () => {
   mocks.workspaces = [boundWorkspace()];
   render(
     <SchemaStudioExperience projectId="p">
@@ -936,7 +936,7 @@ it('opens source composition without applying or discarding the current candidat
   openSources();
   fireEvent.click(screen.getByRole('button', { name: 'Combine selected…' }));
   const dialog = screen.getByRole('dialog', { name: 'Schema sources' });
-  expect(within(dialog).getByText('Shared foundation @ 1.0')).toBeVisible();
+  expect(await within(dialog).findByText('Shared foundation @ 1.0')).toBeVisible();
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
   expect(within(dialog).queryByText('Module workbench content')).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
