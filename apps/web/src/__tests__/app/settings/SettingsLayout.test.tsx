@@ -45,9 +45,15 @@ vi.mock('@/hooks/projects/useProjectDetail', () => ({
 
 vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
   useNamespaceAccounts: () => ({
-    accounts: [{ namespace: { kind: 'organization', slug: 'team-b', display_name: 'Team B' } }],
+    accounts: [
+      {
+        namespace: { kind: 'organization', slug: 'team-b', display_name: 'Team B' },
+        authorized_actions: ['content:manage'],
+      },
+    ],
     activeAccount: activeNamespaceName
       ? {
+          authorized_actions: ['project:edit'],
           namespace: {
             kind: 'organization',
             display_name: activeNamespaceName,
@@ -82,6 +88,11 @@ describe('SettingsLayout', () => {
 
     renderLayout();
 
+    expect(screen.getByRole('link', { name: 'Content snapshots' })).toHaveAttribute(
+      'href',
+      '/settings/content?namespace=team-b&returnTo=%2Fteam-b'
+    );
+
     expect(screen.getByRole('link', { name: 'team-b' })).toHaveAttribute('href', '/team-b');
     expect(screen.getByText('Organization: Team B')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Members' })).toHaveAttribute(
@@ -109,6 +120,7 @@ describe('SettingsLayout', () => {
 
     expect(screen.getByRole('link', { name: 'team-a' })).toHaveAttribute('href', '/team-a');
     expect(screen.queryByRole('link', { name: 'team-b' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Content snapshots' })).toBeNull();
     expect(screen.getByRole('link', { name: 'New repository' })).toHaveAttribute(
       'href',
       '/team-a/new'

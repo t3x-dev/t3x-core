@@ -1,0 +1,58 @@
+.reading {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+.reading header,
+.reading section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.reading h1,
+.reading h2 {
+  font-size: 1.5rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.reading h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.reading p,
+.reading summary {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+.reading .summary {
+  white-space: pre-wrap;
+  max-width: 72ch;
+  color: var(--text-primary);
+}
+.reading a {
+  color: var(--accent-commit);
+  text-decoration: underline;
+}
+.reading summary {
+  cursor: pointer;
+}
+.reading pre {
+  max-height: 24rem;
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface-panel);
+  font-size: 0.8125rem;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tags li {
+  background: var(--surface-panel);
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 0.75rem;
+}

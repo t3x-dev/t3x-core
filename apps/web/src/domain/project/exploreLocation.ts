@@ -19,11 +19,16 @@ export function exploreReleasePath(canonicalName: string, version: string): stri
   return `/explore/schemas/${segments.join('/')}`;
 }
 
+export function exploreContentPath(snapshotId: string): string {
+  return `/explore/content/${encodeURIComponent(snapshotId)}`;
+}
+
 /** Only this internal destination can be carried through project creation and Studio. */
 export function safeExploreReturn(value: string | null | undefined): string | undefined {
   if (!value || /[\\\r\n]/.test(value)) return undefined;
   const pathname = value.split(/[?#]/, 1)[0];
   if (pathname === '/explore' || pathname === '/explore/browse') return value;
+  if (/^\/explore\/content\/[a-zA-Z0-9_-]+$/.test(pathname)) return value;
   if (!pathname.startsWith('/explore/schemas/')) return undefined;
   const segments = pathname.split('/').slice(3);
   const version = segments.pop();

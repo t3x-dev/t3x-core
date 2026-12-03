@@ -18,6 +18,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
+import { PublicContentReading } from '@/components/content/PublicContentReading';
 import { RepositoryMark, RepositoryTag } from '@/components/project/RepositoryIdentity';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { CatalogLogo } from '@/components/schemas/CatalogLogo';
@@ -25,6 +26,7 @@ import { SchemaReleasePage } from '@/components/schemas/SchemaReleasePage';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import {
   type ExploreView,
+  exploreContentPath,
   exploreListHref,
   exploreReleasePath,
 } from '@/domain/project/exploreLocation';
@@ -71,11 +73,13 @@ export function ExploreExperience({
   viewer,
   sessionScope = viewer,
   releaseAddress,
+  snapshotId,
   pageView,
 }: {
   viewer: ExploreViewer;
   sessionScope?: string;
   releaseAddress?: ReleaseAddress;
+  snapshotId?: string;
   pageView?: ExploreView;
 }) {
   const search = useSearchParams();
@@ -90,16 +94,17 @@ export function ExploreExperience({
         ? 'schemas'
         : 'all';
   const layout = params.get('layout') === 'list' ? 'list' : 'grid';
-  const release = releaseAddress || params.has('catalogName');
+  const release = !snapshotId && (releaseAddress || params.has('catalogName'));
   const legacyListHref =
-    !release && (params.has('view') || params.get('type') === 'all')
+    !release && !snapshotId && (params.has('view') || params.get('type') === 'all')
       ? exploreListHref(view, params)
       : undefined;
   const { replace } = router;
   useEffect(() => {
     if (legacyListHref) replace(`${legacyListHref}${window.location.hash}`, { scroll: false });
   }, [legacyListHref, replace]);
-  const project = params.get('project');
+  const project = !snapshotId && params.get('project');
+  const listing = !release && !project && !snapshotId;
   const [searchText, setSearchText] = useState(params.get('q') ?? '');
   const routeSearch = params.get('q') ?? '';
   useEffect(() => setSearchText(routeSearch), [routeSearch]);
@@ -109,26 +114,26 @@ export function ExploreExperience({
   const catalog = useSchemaCatalog(
     null,
     browseQuery.toString(),
-    !release && !project && type !== 'projects',
+    listing && type !== 'projects',
     viewer
   );
   const picks = useSchemaCatalog(
     null,
     'selection=editor-picks&limit=3',
-    !release && !project && view === 'discover' && type !== 'projects',
+    listing && view === 'discover' && type !== 'projects',
     viewer
   );
-  const collections = useSchemaCollections(!release && !project && type !== 'projects', viewer);
+  const collections = useSchemaCollections(listing && type !== 'projects', viewer);
   const projectQuery = new URLSearchParams({ limit: view === 'discover' ? '6' : '24' });
   if (routeSearch) projectQuery.set('q', routeSearch);
   if (params.get('projectTag')) projectQuery.set('tag', params.get('projectTag')!);
   const projects = usePublicProjects(
     projectQuery.toString(),
-    !release && !project && type !== 'schemas',
+    listing && type !== 'schemas',
     viewer
   );
   const browseReturn = useBrowseReturn(
-    view === 'browse' && !release && !project
+    view === 'browse' && listing
       ? JSON.stringify([sessionScope, exploreListHref(view, params)])
       : null,
     { schemas: catalog, projects }
@@ -180,9 +185,11 @@ export function ExploreExperience({
       Object.fromEntries([...schemaFilters, 'projectTag', 'q'].map((key) => [key, undefined]))
     );
   }
-  const returnTo = releaseAddress
-    ? releaseLocation(releaseAddress.pathname, params, view)
-    : exploreListHref(view, params);
+  const returnTo = snapshotId
+    ? releaseLocation(exploreContentPath(snapshotId), params, view)
+    : releaseAddress
+      ? releaseLocation(releaseAddress.pathname, params, view)
+      : exploreListHref(view, params);
   const viewLabel = view === 'browse' ? 'Browse' : 'Discover';
   const backLabel = `Back to ${viewLabel}`;
   return (
@@ -194,7 +201,9 @@ export function ExploreExperience({
         discoverHref={viewHref('discover')}
         browseHref={viewHref('browse')}
       />
-      {release ? (
+      {snapshotId ? (
+        <PublicContentReading snapshotId={snapshotId} onBack={back} backLabel={backLabel} />
+      ) : release ? (
         <ExactRelease
           viewer={viewer}
           address={releaseAddress}
