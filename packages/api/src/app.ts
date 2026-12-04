@@ -374,7 +374,8 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Projects', description: 'Project management' },
       { name: 'Repositories', description: 'Repository object addresses' },
       { name: 'Checks', description: 'Project checks and verification records' },
-      { name: 'Explore', description: 'Public project and schema discovery' },
+      { name: 'Explore', description: 'Public project, schema, and content discovery' },
+      { name: 'Content', description: 'Content snapshot previews, publication, and withdrawal' },
       { name: 'Namespaces', description: 'Personal and organization namespaces' },
       {
         name: 'Collaboration',
