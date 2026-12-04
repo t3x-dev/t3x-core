@@ -90,6 +90,11 @@ function ReleaseReading({
 }) {
   const { item, manifest } = release;
   const name = item.identity.displayName || item.identity.canonicalName;
+  const destinationProjectId = projectId ?? targetProjectId;
+  const importTarget =
+    destinationProjectId && workspaceId && branch
+      ? { projectId: destinationProjectId, workspaceId, branch }
+      : undefined;
   const reference = viewer === 'member' ? item.presentationRef : null;
   const intro = useSchemaIntroduction(reference);
   const readme = release.readme ? stripLeadingTitle(release.readme, name) : undefined;
@@ -267,13 +272,25 @@ function ReleaseReading({
       <aside className={styles.aside}>
         <section className={styles.panel}>
           <h2>Use this schema</h2>
-          <p>Save this exact release as a candidate. Compare it before applying to a Workspace.</p>
+          <p>
+            {importTarget
+              ? 'Import this version into your project’s Schema editor.'
+              : 'Save this exact release as a candidate. Compare it before applying to a Workspace.'}
+          </p>
           {viewer === 'guest' ? (
             <Button asChild>
               <Link href={accountAccessHref('login', returnTo)}>Sign in to use this schema</Link>
             </Button>
           ) : (
             <AddToStudio
+              key={JSON.stringify([
+                importTarget,
+                item.identity.ownerProjectId,
+                item.release.hash,
+                item.identity.canonicalName,
+                item.release.version,
+              ])}
+              importTarget={importTarget}
               layout="sheet"
               returnTo={returnTo}
               defaultWorkspaceId={workspaceId}

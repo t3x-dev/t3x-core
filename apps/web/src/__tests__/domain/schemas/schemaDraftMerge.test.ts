@@ -42,6 +42,18 @@ it('requires an explicit choice for deletion versus a local change, preserving u
     mergeSchemaDraft(base, current, incoming, { 'nodes/tasks': 'incoming' }).definition
   ).toEqual(incoming);
 });
+it('retains local root edits and asks for overlapping metadata changes during a release import', () => {
+  const base = { name: 'published', strict: false, nodes: {} };
+  const current = { ...base, name: 'local', strict: true };
+  const incoming = { ...base, name: 'second release' };
+  expect(mergeSchemaDraft(base, current, incoming, {}, true).conflicts).toEqual([
+    { path: 'name', current: 'local', incoming: 'second release' },
+  ]);
+  expect(mergeSchemaDraft(base, current, incoming, { name: 'incoming' }, true).definition).toEqual({
+    ...incoming,
+    strict: true,
+  });
+});
 it('moves required fields atomically and refuses duplicate destinations and references', () => {
   const schema = {
     nodes: {
