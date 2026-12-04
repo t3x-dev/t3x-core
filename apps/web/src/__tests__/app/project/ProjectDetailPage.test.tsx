@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMIT_CREATED_EVENT } from '@/hooks/commits/commitEvents';
 
@@ -325,7 +325,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('follows project route changes without preserving a stale active view', () => {
+  it('follows project route changes without preserving a stale active view', async () => {
     const view = render(
       <ProjectDetailPageContent initialTabOverride="schemas" projectIdOverride="proj_test" />
     );
@@ -338,7 +338,8 @@ describe('ProjectDetailPage — project-first shell states', () => {
     );
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('tab', { name: 'Compose' })).toBeInTheDocument();
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole('tab', { name: 'Compose' })).toBeInTheDocument();
   });
 
   it('renders Canvas only on the independent Canvas surface', async () => {
@@ -606,7 +607,8 @@ describe('ProjectDetailPage — project-first shell states', () => {
     renderProjectContent();
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('tab', { name: 'Compose' })).toBeInTheDocument();
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole('tab', { name: 'Compose' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
       'Main workspace'
     );

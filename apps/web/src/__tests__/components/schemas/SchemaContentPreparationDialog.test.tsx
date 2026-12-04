@@ -153,6 +153,7 @@ it('discards delayed responses from another Workspace revision and invalidates a
         finishOld = resolve;
       })
   );
+  mocks.preview.mockResolvedValueOnce({ ...preview(), workspaceRevision: 4 });
   const { rerender } = render(<SchemaContentPreparationDialog {...props} />);
   rerender(<SchemaContentPreparationDialog {...props} revision={4} />);
   await waitFor(() => expect(screen.getByRole('button', { name: '+ Add change' })).toBeEnabled());
@@ -490,7 +491,7 @@ it('creates a missing node without exposing its internal envelope, then resolves
   fireEvent.click(await screen.findByRole('button', { name: 'Add node item' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Content path for change 1')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Save and continue to review' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Apply changes and review' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Fill item/title' }));
   fireEvent.change(screen.getByLabelText('Value for item/title'), {
@@ -498,11 +499,11 @@ it('creates a missing node without exposing its internal envelope, then resolves
   });
   fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
   await waitFor(() =>
-    expect(screen.getByRole('button', { name: 'Save and continue to review' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Apply changes and review' })).toBeEnabled()
   );
   expect(screen.getByRole('region', { name: 'Resolve item' })).toHaveTextContent('Resolved');
   expect(screen.getByRole('region', { name: 'Resolve item/title' })).toHaveTextContent('Resolved');
-  fireEvent.click(screen.getByRole('button', { name: 'Save and continue to review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Apply changes and review' }));
   await waitFor(() =>
     expect(mocks.apply).toHaveBeenCalledWith(
       'p',

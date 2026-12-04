@@ -225,6 +225,11 @@ export async function saveStudioEditCandidate(
             : {}),
         }),
       };
+    if (input.ifWorkspaceRevision !== undefined && draft.revision !== input.ifWorkspaceRevision)
+      throw new StudioError(
+        'CONFLICT',
+        'The Workspace changed. Check the current Schema before saving.'
+      );
     try {
       const saved = await saveWorkspaceSchemaPreparation(db, {
         projectId,
@@ -245,7 +250,13 @@ export async function saveStudioEditCandidate(
         }),
       };
     } catch (error) {
-      if (error instanceof ConflictError && attempt === 0 && !guard) continue;
+      if (
+        error instanceof ConflictError &&
+        attempt === 0 &&
+        !guard &&
+        input.ifWorkspaceRevision === undefined
+      )
+        continue;
       throw error;
     }
   }

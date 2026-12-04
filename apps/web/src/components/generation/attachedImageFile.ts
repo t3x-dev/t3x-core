@@ -30,10 +30,11 @@ export async function fileToAttachedImage(file: File): Promise<AttachedImage> {
   const bytes = new Uint8Array(await readBlob(blob));
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
+  const base64 = btoa(binary);
   return {
     id: crypto.randomUUID(),
-    preview: URL.createObjectURL(file),
-    base64: btoa(binary),
+    preview: `data:${blob.type};base64,${base64}`,
+    base64,
     mediaType: file.type,
   };
 }

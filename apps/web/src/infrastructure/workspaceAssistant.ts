@@ -5,6 +5,7 @@ import {
 } from '@t3x-dev/api-client';
 import { frameData, splitSseFrames } from './chat';
 import { API_V1, handleResponse, injectAuthHeaders } from './core';
+import type { WorkspaceChatRevisionReceipt } from './workspaceChatMessages';
 export interface WorkspaceAssistantContext {
   workspaceId: string;
   workspaceRevision: number;
@@ -13,11 +14,13 @@ export interface WorkspaceAssistantContext {
   selectedNodeId?: string;
   allowProposal?: boolean;
   posture?: 'source_only' | 'guided' | 'recommend';
-  onCandidate?: (transitionId: string, turnId?: string) => void;
+  onCandidate?: (transitionId: string, turnId?: string, previewOnly?: boolean) => void;
   onSchemaSettings?: (conversationId?: string) => void;
+  onChatRevision?: (receipt: WorkspaceChatRevisionReceipt) => void;
 }
 export type WorkspaceAssistantEvent = {
-  type: 'context' | 'capabilities' | 'text' | 'operation' | 'done' | 'error';
+  type: 'context' | 'capabilities' | 'text' | 'operation' | 'proposal_ready' | 'done' | 'error';
+  transitionId?: string;
   content?: string;
   turnHash?: string;
   message?: string;
@@ -30,6 +33,9 @@ export type WorkspaceAssistantEvent = {
     kind?: 'content' | 'schema';
     settings?: AssistantSchemaSettingsView;
     candidateId?: string;
+    warnings?: string[];
+    message?: string;
+    previewOnly?: boolean;
   };
   disclosure?: { partial: boolean; omitted?: string[] };
   reason?: string;

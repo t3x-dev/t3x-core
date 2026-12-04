@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { proxy } from '@/proxy';
 
-function createRequest(pathname: string, cookie) {
+function createRequest(pathname: string, cookie?: string) {
   const headers = new Headers();
   if (cookie) {
     headers.set('cookie', cookie);
@@ -13,70 +13,83 @@ function createRequest(pathname: string, cookie) {
 
 describe('proxy auth gating', () => {
   afterEach(() => {
+    vi.unstubAllGlobals();
     delete process.env.AUTH_DISABLED;
     delete process.env.NEXT_PUBLIC_AUTH_DISABLED;
   });
 
-  it('allows chat routes through when auth is disabled for local source dev', () => {
+  it('allows chat routes through when auth is disabled for local source dev', async () => {
     process.env.AUTH_DISABLED = 'true';
 
-    const response = proxy(createRequest('/chat'));
+    const response = await proxy(createRequest('/chat'));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
   });
 
-  it('redirects unauthenticated chat routes to login when auth is enabled', () => {
+  it('redirects unauthenticated chat routes to login when auth is enabled', async () => {
     process.env.AUTH_DISABLED = 'false';
 
-    const response = proxy(createRequest('/chat'));
+    const response = await proxy(createRequest('/chat'));
 
     expect(response.status).toBe(307);
     expect(response.headers.get('location')).toBe('http://localhost/login?callbackUrl=%2Fchat');
   });
 
-  it('preserves local query state in the post-login callback', () => {
+  it('preserves local query state in the post-login callback', async () => {
     process.env.AUTH_DISABLED = 'false';
 
-    const response = proxy(createRequest('/chat?projectId=project_1&view=canvas'));
+    const response = await proxy(createRequest('/chat?projectId=project_1&view=canvas'));
 
     expect(response.headers.get('location')).toBe(
       'http://localhost/login?callbackUrl=%2Fchat%3FprojectId%3Dproject_1%26view%3Dcanvas'
     );
   });
 
-  it('allows authenticated chat routes through when auth is enabled', () => {
+  it('allows authenticated chat routes through when auth is enabled', async () => {
     process.env.AUTH_DISABLED = 'false';
 
-    const response = proxy(createRequest('/chat', 't3x-session=test-key'));
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ data: { actor_kind: 'human', credential_kind: 'session' } })
+        )
+    );
+    const response = await proxy(createRequest('/chat', 't3x-session=test-key'));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
   });
 
-  it('allows the invitation landing route to capture its browser-only fragment', () => {
+  it('allows the invitation landing route to capture its browser-only fragment', async () => {
     process.env.AUTH_DISABLED = 'false';
 
-    const response = proxy(createRequest('/invite'));
+    const response = await proxy(createRequest('/invite'));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
   });
 
-  it('allows OAuth discovery before login and keeps consent behind the session gate', () => {
+  it('allows OAuth discovery before login and keeps consent behind the session gate', async () => {
     process.env.AUTH_DISABLED = 'false';
 
-    expect(proxy(createRequest('/.well-known/oauth-authorization-server')).status).toBe(200);
-    const consent = proxy(createRequest('/settings/agent-access/authorize?client_id=editorial'));
+    expect((await proxy(createRequest('/.well-known/oauth-authorization-server'))).status).toBe(
+      200
+    );
+    const consent = await proxy(
+      createRequest('/settings/agent-access/authorize?client_id=editorial')
+    );
     expect(consent.status).toBe(307);
     expect(consent.headers.get('location')).toBe(
       'http://localhost/login?callbackUrl=%2Fsettings%2Fagent-access%2Fauthorize%3Fclient_id%3Deditorial'
     );
   });
 
-  it('removes legacy chat text before redirecting to login or rendering consent', () => {
+  it('removes legacy chat text before redirecting to login or rendering consent', async () => {
     for (const cookie of [undefined, 't3x-session=test-key']) {
-      const result = proxy(
+      const result = await proxy(
         createRequest(
           '/settings/agent-access/authorize?state=keep&task=private-instruction&task=more',
           cookie
@@ -89,15 +102,56 @@ describe('proxy auth gating', () => {
     }
   });
 
-  it('reopens a bookmarked login return URL without propagating its legacy task', () => {
+  it('reopens a bookmarked login return URL without propagating its legacy task', async () => {
     const callbackUrl = '/settings/agent-access/authorize?client_id=one&task=legacy';
-    const result = proxy(createRequest('/login?' + new URLSearchParams({ callbackUrl })));
+    const result = await proxy(createRequest('/login?' + new URLSearchParams({ callbackUrl })));
     const clean = new URL(result.headers.get('location')!);
     expect(clean.pathname).toBe('/login');
     expect(clean.searchParams.get('callbackUrl')).toBe(
       '/settings/agent-access/authorize?client_id=one'
     );
     expect(result.headers.get('referrer-policy')).toBe('no-referrer');
-    expect(proxy(createRequest(clean.pathname + clean.search)).status).toBe(200);
+    expect((await proxy(createRequest(clean.pathname + clean.search))).status).toBe(200);
+  });
+
+  it('opens Discover from the public homepage', async () => {
+    const response = await proxy(createRequest('/?collection=tools'));
+    expect(response.headers.get('location')).toBe('http://localhost/explore?collection=tools');
+  });
+
+  it.each([
+    '/explore',
+    '/explore/browse',
+    '/explore/content/cs_fixed',
+    '/explore/schemas/t3x/backup-plan/1.0.0',
+  ])('allows the public Explore page %s without sharing cached member responses', async (path) => {
+    const response = await proxy(createRequest(path));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it.each([
+    '/schema-logos/compose-services.png',
+    '/schema-covers/release-editorial.jpg',
+  ])('serves the catalog image %s before login', async (path) => {
+    expect((await proxy(createRequest(path))).status).toBe(200);
+  });
+
+  it.each([
+    '/explore/repo',
+    '/explore/schemas/t3x/plan/latest',
+    '/schema-logos/repo',
+    '/schema-covers/private.jpg',
+  ])('preserves the ordinary session gate for %s', async (path) => {
+    expect((await proxy(createRequest(path))).status).toBe(307);
+  });
+
+  it('returns an expired protected deep link to the exact target after sign-in', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+    const target = '/owner/repo?branch=release%2Fv2&view=history';
+    const response = await proxy(createRequest(target, 't3x-session=expired'));
+    const location = new URL(response.headers.get('location')!);
+    expect(location.pathname).toBe('/login');
+    expect(location.searchParams.get('callbackUrl')).toBe(target);
   });
 });

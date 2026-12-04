@@ -52,7 +52,9 @@ export async function insertTurn(db: AnyDB, input: CreateTurnInput): Promise<Tur
       .from(conversations)
       .where(eq(conversations.conversationId, input.conversationId))
       .for('update');
-    const createdAt = new Date();
+    const lastTurn = await findLastTurnInConversation(tx as AnyDB, input.conversationId);
+    // The head query orders by timestamp. Maintain that order under clock ties or skew.
+    const createdAt = new Date(Math.max(Date.now(), (lastTurn?.createdAt.getTime() ?? 0) + 1));
 
     // Legacy conversations intentionally start untracked because their old
     // commit link cannot be proven. The first new turn is objective evidence
@@ -68,8 +70,6 @@ export async function insertTurn(db: AnyDB, input: CreateTurnInput): Promise<Tur
         )
       );
 
-    // Get parent turn hash (last turn in conversation) — inside the transaction
-    const lastTurn = await findLastTurnInConversation(tx as AnyDB, input.conversationId);
     const parentTurnHash = lastTurn?.turnHash ?? null;
     if (
       input.expectedParentTurnHash !== undefined &&

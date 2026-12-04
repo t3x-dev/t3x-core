@@ -2,7 +2,7 @@
 
 import type { ReviewSnapshotV1, WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { useEffect, useMemo } from 'react';
-import { schemaReviewHref } from '@/domain/schemas/schemaNavigation';
+import { useFixedReviewHref } from '@/hooks/workspaces/useFixedReviewHref';
 import { previewStudioSelection } from '@/infrastructure/schemaStudio';
 import {
   ensureSchemaAuthoring,
@@ -18,14 +18,15 @@ type ReviewAttempt = {
   transitionId?: string;
 };
 
-export function useSchemaReviewFlow(projectId: string) {
+export function useSchemaReviewFlow(projectId: string, repositoryPath?: string) {
+  const fixedReviewHref = useFixedReviewHref(repositoryPath);
   const scope = useMemo(
     () => ({
       projectId,
       active: true,
       generation: 0,
       attempts: new Map<string, ReviewAttempt>(),
-      pending: new Map<string, Promise<string>>(),
+      pending: new Map<string, { subject: string; request: Promise<string> }>(),
     }),
     [projectId]
   );
@@ -45,9 +46,23 @@ export function useSchemaReviewFlow(projectId: string) {
         ensureSchemaAuthoring(projectId, workspaceId, expectedWorkspaceRevision),
       preview: (input: Parameters<typeof previewStudioSelection>[1]) =>
         previewStudioSelection(projectId, input),
-      review: (workspaceId: string, expectedWorkspaceRevision?: number) => {
+      review: (
+        workspaceId: string,
+        expectedWorkspaceRevision?: number,
+        adopted?: { compositionRevision: number; refHead: string | null }
+      ) => {
+        const subject = JSON.stringify([
+          expectedWorkspaceRevision,
+          adopted?.compositionRevision,
+          adopted?.refHead,
+        ]);
         const pending = scope.pending.get(workspaceId);
-        if (pending) return pending;
+        if (pending) {
+          if (pending.subject === subject) return pending.request;
+          return Promise.reject(
+            new Error('Review is already starting for a different Draft. Retry Review.')
+          );
+        }
         const generation = scope.generation;
         const assertCurrent = () => {
           if (!scope.active || generation !== scope.generation)
@@ -57,14 +72,21 @@ export function useSchemaReviewFlow(projectId: string) {
           const draft = await readSchemaWorkspaceReviewDraft(projectId, workspaceId);
           assertCurrent();
           if (
-            expectedWorkspaceRevision !== undefined &&
-            draft.workspaceRevision !== expectedWorkspaceRevision
+            (expectedWorkspaceRevision !== undefined &&
+              draft.workspaceRevision !== expectedWorkspaceRevision) ||
+            (adopted &&
+              (draft.compositionRevision !== adopted.compositionRevision ||
+                draft.basis.refHead !== adopted.refHead))
           ) {
             throw new Error('The Draft changed. Refresh before preparing review.');
           }
           if (draft.hasChanges === false)
             throw new Error('No changes to commit. Schema and content match the Base.');
-          if (draft.synchronization?.required)
+          if (
+            draft.synchronization &&
+            (draft.synchronization.required ||
+              draft.synchronization.currentRefHead !== draft.basis.refHead)
+          )
             throw new Error('The branch changed. Synchronize the Workspace before Review.');
           const key = JSON.stringify([
             draft.workspaceRevision,
@@ -82,15 +104,11 @@ export function useSchemaReviewFlow(projectId: string) {
             const latest = await readLatestSchemaWorkspaceReview(projectId, workspaceId);
             assertCurrent();
             if (
-              latest?.schema_review &&
+              latest?.snapshot &&
+              latest.schema_review &&
               matchesDraft(latest.snapshot, projectId, workspaceId, draft)
             )
-              return schemaReviewHref(
-                projectId,
-                workspaceId,
-                latest!.snapshot.snapshotId,
-                draft.basis.refName
-              );
+              return fixedReviewHref(latest.snapshot);
             if (!attempt) {
               attempt = {
                 key,
@@ -119,26 +137,23 @@ export function useSchemaReviewFlow(projectId: string) {
           );
           assertCurrent();
           if (
-            !saved?.schema_review ||
+            !saved?.snapshot ||
+            !saved.schema_review ||
             !matchesDraft(saved.snapshot, projectId, workspaceId, draft) ||
-            saved?.snapshot.transitionId !== attempt.transitionId
+            saved.snapshot.transitionId !== attempt.transitionId
           )
             throw new Error('The saved Review is unavailable for this Draft. Retry Review.');
-          return schemaReviewHref(
-            projectId,
-            workspaceId,
-            saved!.snapshot.snapshotId,
-            draft.basis.refName
-          );
+          return fixedReviewHref(saved.snapshot);
         };
         const request: Promise<string> = run().finally(() => {
-          if (scope.pending.get(workspaceId) === request) scope.pending.delete(workspaceId);
+          if (scope.pending.get(workspaceId)?.request === request)
+            scope.pending.delete(workspaceId);
         });
-        scope.pending.set(workspaceId, request);
+        scope.pending.set(workspaceId, { subject, request });
         return request;
       },
     }),
-    [projectId, scope]
+    [projectId, scope, fixedReviewHref]
   );
 }
 

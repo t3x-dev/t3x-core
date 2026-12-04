@@ -1,16 +1,20 @@
 'use client';
-import type { SchemaCatalogItem } from '@t3x-dev/api-client';
+import type { SchemaCatalogItem, SchemaReleaseReading } from '@t3x-dev/api-client';
 import { dump } from 'js-yaml';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { AddToStudio } from '@/components/schemas/AddToStudio';
 import { CatalogLogo } from '@/components/schemas/CatalogLogo';
-import { useSchemaIntroduction, useSchemaReleaseReading } from '@/hooks/schemas/useSchemaCatalog';
+import { Button } from '@/components/ui/button';
+import { accountAccessHref } from '@/domain/authCallback';
+import type { ExploreViewer } from '@/domain/exploreViewer';
+import { useSchemaIntroduction } from '@/hooks/schemas/useSchemaCatalog';
 import styles from './SchemaReleasePage.module.css';
 
 export function SchemaReleasePage({
-  item,
+  release,
+  viewer,
   loading,
   error,
   projectId,
@@ -21,7 +25,8 @@ export function SchemaReleasePage({
   onBack,
   backLabel,
 }: {
-  item?: SchemaCatalogItem;
+  release?: SchemaReleaseReading & { item: SchemaCatalogItem };
+  viewer: ExploreViewer;
   loading: boolean;
   error?: string;
   projectId: string | null;
@@ -32,7 +37,6 @@ export function SchemaReleasePage({
   onBack: () => void;
   backLabel?: string;
 }) {
-  const name = item?.identity.displayName || item?.identity.canonicalName || 'Schema';
   return (
     <div className={styles.root}>
       <header className={styles.topbar}>
@@ -42,16 +46,16 @@ export function SchemaReleasePage({
         </button>
       </header>
       <div className={styles.scroll}>
-        {loading && !item ? <output className={styles.feedback}>Loading schema…</output> : null}
-        {error && !item ? (
+        {loading && !release ? <output className={styles.feedback}>Loading schema…</output> : null}
+        {error && !release ? (
           <p className={styles.feedback} role="alert">
             {error}
           </p>
         ) : null}
-        {item ? (
+        {release ? (
           <ReleaseReading
-            item={item}
-            name={name}
+            release={release}
+            viewer={viewer}
             onAdded={onBack}
             projectId={projectId}
             returnTo={returnTo}
@@ -66,8 +70,8 @@ export function SchemaReleasePage({
 }
 
 function ReleaseReading({
-  item,
-  name,
+  release,
+  viewer,
   onAdded,
   projectId,
   returnTo,
@@ -75,8 +79,8 @@ function ReleaseReading({
   workspaceId,
   branch,
 }: {
-  item: SchemaCatalogItem;
-  name: string;
+  release: SchemaReleaseReading & { item: SchemaCatalogItem };
+  viewer: ExploreViewer;
   onAdded: () => void;
   projectId: string | null;
   targetProjectId?: string;
@@ -84,25 +88,19 @@ function ReleaseReading({
   branch?: string;
   returnTo: string;
 }) {
-  const intro = useSchemaIntroduction(item.presentationRef);
-  const reading = useSchemaReleaseReading(
-    projectId,
-    {
-      canonicalName: item.identity.canonicalName,
-      version: item.release.version,
-      hash: item.release.hash,
-      sourceProjectId: item.identity.ownerProjectId ?? undefined,
-    },
-    true
-  );
-  const readme =
-    typeof reading.data?.readme === 'string'
-      ? stripLeadingTitle(reading.data.readme, name)
+  const { item, manifest } = release;
+  const name = item.identity.displayName || item.identity.canonicalName;
+  const destinationProjectId = projectId ?? targetProjectId;
+  const importTarget =
+    destinationProjectId && workspaceId && branch
+      ? { projectId: destinationProjectId, workspaceId, branch }
       : undefined;
-  const nodes = readDefinitionNodes(reading.data?.manifest, item.definition.nodes ?? []);
-  const examples = readExamples(reading.data?.manifest?.starter, nodes);
-  const yaml = releaseYaml(reading.data?.manifest);
-  const reference = item.presentationRef;
+  const reference = viewer === 'member' ? item.presentationRef : null;
+  const intro = useSchemaIntroduction(reference);
+  const readme = release.readme ? stripLeadingTitle(release.readme, name) : undefined;
+  const nodes = readDefinitionNodes(manifest, item.definition.nodes ?? []);
+  const examples = readExamples(manifest.starter, nodes);
+  const yaml = releaseYaml(manifest);
   const tags = item.identity.tags.filter((tag) => !tag.startsWith('ecosystem:'));
   const ecosystem = item.identity.tags
     .find((tag) => tag.startsWith('ecosystem:'))
@@ -111,7 +109,7 @@ function ReleaseReading({
     <div className={styles.layout}>
       <article className={styles.article}>
         <header className={styles.hero}>
-          <CatalogLogo item={item} size="hero" />
+          <CatalogLogo item={item} size="hero" loadPresentation={viewer === 'member'} />
           <div>
             <div className={styles.kicker}>
               <span className={`${styles.pill} ${styles.pillAccent}`}>
@@ -140,17 +138,10 @@ function ReleaseReading({
           </div>
         </header>
 
-        {intro.loading || reading.loading ? (
-          <output className={styles.lede}>Loading release reading…</output>
-        ) : null}
+        {intro.loading ? <output className={styles.lede}>Loading release reading…</output> : null}
         {intro.error ? (
           <p role="alert" className={styles.lede}>
             {intro.error}
-          </p>
-        ) : null}
-        {reading.error ? (
-          <p role="alert" className={styles.lede}>
-            {reading.error}
           </p>
         ) : null}
 
@@ -268,7 +259,7 @@ function ReleaseReading({
         {yaml ? (
           <details className={styles.source}>
             <summary>
-              Inspect source YAML
+              {viewer === 'guest' ? 'Inspect published definition' : 'Inspect source YAML'}
               <ChevronDown aria-hidden="true" className="size-4" />
             </summary>
             <pre>
@@ -281,26 +272,43 @@ function ReleaseReading({
       <aside className={styles.aside}>
         <section className={styles.panel}>
           <h2>Use this schema</h2>
-          <p>Save this exact release as a candidate. Compare it before applying to a Workspace.</p>
-          <AddToStudio
-            layout="sheet"
-            returnTo={returnTo}
-            defaultWorkspaceId={workspaceId}
-            branch={branch}
-            requireSelection={!projectId}
-            disabled={!reading.data || !!reading.error}
-            onAdded={onAdded}
-            defaultProjectId={projectId ?? targetProjectId ?? ''}
-            title={name}
-            source={{
-              ...(item.identity.ownerProjectId
-                ? { sourceProjectId: item.identity.ownerProjectId }
-                : {}),
-              canonicalName: item.identity.canonicalName,
-              version: item.release.version,
-              expectedHash: item.release.hash,
-            }}
-          />
+          <p>
+            {importTarget
+              ? 'Import this version into your project’s Schema editor.'
+              : 'Save this exact release as a candidate. Compare it before applying to a Workspace.'}
+          </p>
+          {viewer === 'guest' ? (
+            <Button asChild>
+              <Link href={accountAccessHref('login', returnTo)}>Sign in to use this schema</Link>
+            </Button>
+          ) : (
+            <AddToStudio
+              key={JSON.stringify([
+                importTarget,
+                item.identity.ownerProjectId,
+                item.release.hash,
+                item.identity.canonicalName,
+                item.release.version,
+              ])}
+              importTarget={importTarget}
+              layout="sheet"
+              returnTo={returnTo}
+              defaultWorkspaceId={workspaceId}
+              branch={branch}
+              requireSelection={!projectId}
+              onAdded={onAdded}
+              defaultProjectId={projectId ?? targetProjectId ?? ''}
+              title={name}
+              source={{
+                ...(item.identity.ownerProjectId
+                  ? { sourceProjectId: item.identity.ownerProjectId }
+                  : {}),
+                canonicalName: item.identity.canonicalName,
+                version: item.release.version,
+                expectedHash: item.release.hash,
+              }}
+            />
+          )}
         </section>
         <section className={styles.panel}>
           <h2>Release</h2>
@@ -323,19 +331,21 @@ function ReleaseReading({
               <dt>License</dt>
               <dd>{item.license ?? 'Not declared'}</dd>
             </div>
-            <div>
-              <dt>Source hash</dt>
-              <dd>
-                <details>
-                  <summary className="cursor-pointer text-[var(--text-secondary)]">
-                    Exact source
-                  </summary>
-                  <p className="mt-2 break-all font-mono text-[11px] font-normal">
-                    {item.release.hash}
-                  </p>
-                </details>
-              </dd>
-            </div>
+            {viewer === 'member' && (
+              <div>
+                <dt>Source hash</dt>
+                <dd>
+                  <details>
+                    <summary className="cursor-pointer text-[var(--text-secondary)]">
+                      Exact source
+                    </summary>
+                    <p className="mt-2 break-all font-mono text-[11px] font-normal">
+                      {item.release.hash}
+                    </p>
+                  </details>
+                </dd>
+              </div>
+            )}
           </dl>
           {reference ? (
             <Link

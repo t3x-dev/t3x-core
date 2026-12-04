@@ -13,14 +13,15 @@ import {
   Terminal,
 } from 'lucide-react';
 import Image from 'next/image';
-import { type ReactNode, useCallback, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useState } from 'react';
 import {
   Conversation,
   ConversationContent,
   ConversationEmptyState,
   ConversationScrollButton,
 } from '@/components/ai-elements/conversation';
-import { MessageAction, MessageActions, MessageResponse } from '@/components/ai-elements/message';
+import { MessageAction, MessageActions } from '@/components/ai-elements/message';
+import type { MessageResponseProps } from '@/components/ai-elements/message-response';
 import type { ChatMessageFile, ChatMessageImage } from '@/hooks/conversations/useChatHistory';
 import { useMaterialImageSrc } from '@/hooks/materials/useMaterialImageSrc';
 import type {
@@ -36,6 +37,22 @@ import {
 } from './WorkspaceAssistantActivity';
 import receiptStyles from './WorkspaceAssistantActivity.module.css';
 import styles from './WorkspaceComposeChat.module.css';
+
+const RichMessageResponse = lazy(() =>
+  import('@/components/ai-elements/message-response').then(({ MessageResponse }) => ({
+    default: MessageResponse,
+  }))
+);
+
+function MessageResponse({ children, className, ...props }: MessageResponseProps) {
+  return (
+    <Suspense fallback={<div className={cn('whitespace-pre-wrap', className)}>{children}</div>}>
+      <RichMessageResponse className={className} {...props}>
+        {children}
+      </RichMessageResponse>
+    </Suspense>
+  );
+}
 
 export interface WorkspaceComposeMessage {
   author: string;
@@ -109,6 +126,8 @@ export function WorkspaceComposeChat({
     .reverse()
     .find((message) => message.role === 'assistant')?.id;
   const currentActivity = assistantActivity;
+  const currentPublication =
+    assistantPublication?.turnId === currentActivity?.turnId ? assistantPublication : null;
 
   const copyMessage = useCallback(async (messageId: string, content: string) => {
     if (!content.trim()) return;
@@ -227,10 +246,7 @@ export function WorkspaceComposeChat({
           const record = showLiveActivity
             ? {
                 activity: currentActivity,
-                publication:
-                  assistantPublication?.turnId === currentActivity.turnId
-                    ? assistantPublication
-                    : null,
+                publication: currentPublication,
               }
             : assistantRecords?.[message.id];
           const hasSchemaReceipt =
@@ -295,7 +311,15 @@ export function WorkspaceComposeChat({
             <WorkspaceAssistantActivity
               activity={currentActivity}
               publishing={assistantPublishing}
+              publication={currentPublication}
             />
+            {onOpenTurn && currentPublication?.action ? (
+              <WorkspaceTurnReceipt
+                changes={{ action: currentPublication.action, cards: currentPublication.cards }}
+                onOpen={onOpenTurn}
+                label="Proposal"
+              />
+            ) : null}
           </div>
         ) : null}
         {chat.isLoading && !chat.isStreaming ? <PendingAssistantMessage /> : null}
@@ -436,16 +460,18 @@ function ComposeChatMessage({
         </div>
         <div className={styles.assistantContent}>
           {children}
-          <MessageResponse
-            animated={isStreaming ? STREAM_ANIMATION : false}
-            caret={isStreaming ? 'block' : undefined}
-            isAnimating={isStreaming}
-            mode={isStreaming ? 'streaming' : 'static'}
-            parseIncompleteMarkdown={isStreaming}
-            skipHtml
-          >
-            {message.content}
-          </MessageResponse>
+          {message.content.trim() ? (
+            <MessageResponse
+              animated={isStreaming ? STREAM_ANIMATION : false}
+              caret={isStreaming ? 'block' : undefined}
+              isAnimating={isStreaming}
+              mode={isStreaming ? 'streaming' : 'static'}
+              parseIncompleteMarkdown={isStreaming}
+              skipHtml
+            >
+              {message.content}
+            </MessageResponse>
+          ) : null}
           {!isStreaming ? (
             <MessageActions className={styles.actions}>
               <MessageAction

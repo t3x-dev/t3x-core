@@ -55,7 +55,7 @@ describe('RootPage', () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/onboarding/namespace'));
   });
 
-  it('sends an expired browser session back to login', async () => {
+  it('opens Discover when a session expires while resolving the homepage', async () => {
     vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'false');
     mocks.getCurrentPersonalNamespace.mockRejectedValue(
       new ApiError('UNAUTHORIZED', 'Authentication required')
@@ -63,6 +63,6 @@ describe('RootPage', () => {
 
     render(<RootPage />);
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/login?callbackUrl=%2F'));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/explore'));
   });
 });

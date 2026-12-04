@@ -58,65 +58,108 @@ export async function listProjectCheckRecords(
   db: AnyDB,
   input: ProjectCheckRecordQuery
 ): Promise<ProjectCheckRecord[]> {
+  const address = sql`CASE WHEN records.kind = 'pull-request' THEN 'pr-' || records.pr::text
+    ELSE records.kind || '-' || address.number::text END`;
+  const addressJoin = sql`LEFT JOIN repository_object_addresses address
+    ON address.project_id = ${input.projectId} AND address.kind = records.kind
+    AND address.object_id = records.object_id`;
+  const recordKey = input.id?.match(/^(review|validation|schema|pull-request):([\s\S]*)$/);
+  const recordAddress = input.id?.match(/^(review|validation|schema|pr)-(0|-?[1-9][0-9]{0,18})$/);
+  if (input.id && !recordKey && !recordAddress) return [];
+  if (recordAddress) {
+    const number = BigInt(recordAddress[2]);
+    const inRange =
+      recordAddress[1] === 'pr'
+        ? number >= -2147483648n && number <= 2147483647n
+        : number > 0n && number <= 9223372036854775807n;
+    if (!inRange) return [];
+  }
+
+  // Resolve one identity inside the owning UNION branch, using the existing indexes.
+  const matchRecord = (kind: ProjectCheckRecordKind, objectId: ReturnType<typeof sql>) => {
+    if (recordKey)
+      return recordKey[1] === kind ? sql`AND ${objectId} = ${recordKey[2]}` : sql`AND FALSE`;
+    if (!recordAddress) return sql``;
+    if (kind === 'pull-request') {
+      return recordAddress[1] === 'pr'
+        ? sql`AND p.number = ${recordAddress[2]}::integer`
+        : sql`AND FALSE`;
+    }
+    return recordAddress[1] === kind
+      ? sql`AND ${objectId} = (
+          SELECT object_id FROM repository_object_addresses
+          WHERE project_id = ${input.projectId} AND kind = ${kind} AND number = ${recordAddress[2]}::bigint
+        )`
+      : sql`AND FALSE`;
+  };
+  // Page the record keys first so only returned records need their evidence payloads.
   const result = await db.execute<ProjectCheckRecord>(sql`
     WITH records AS (
-      SELECT 'review:' || s.snapshot_id AS id, 'review' AS kind, s.created_at,
-        s.workspace_id AS workspace, NULL::integer AS pr,
-        s.snapshot #>> '{objects,commit,digest}' AS commit_hash,
-        ${input.summary ? reviewSummary : sql`to_jsonb(s)`} || jsonb_build_object(
-          'content_validation', prep.canonical_json::jsonb #> '{schemaReview,contentValidation}'
-        ) AS payload
-      FROM transition_review_snapshots s
-      LEFT JOIN transition_proposal_preparations prep ON prep.transition_id = s.transition_id
-      WHERE s.project_id = ${input.projectId}
+      SELECT 'review:' || s.snapshot_id AS id, 'review' AS kind, s.snapshot_id AS object_id,
+        s.created_at, s.workspace_id AS workspace, NULL::integer AS pr,
+        s.snapshot #>> '{objects,commit,digest}' AS commit_hash, NULL::text AS search_name
+      FROM transition_review_snapshots s WHERE s.project_id = ${input.projectId}
+        ${matchRecord('review', sql`s.snapshot_id`)}
       UNION ALL
-      SELECT 'validation:' || v.id, 'validation', v.created_at,
-        v.workspace_id, NULL::integer, NULL::text,
-        ${
+      SELECT 'validation:' || v.id, 'validation', v.id, v.created_at,
+        v.workspace_id, NULL::integer, NULL::text, v.workflow_name
+      FROM validation_runs v WHERE v.project_id = ${input.projectId}
+        AND ${validationRunVisibility(sql`v.result_json`, input.validationOwner)}
+        ${matchRecord('validation', sql`v.id`)}
+      UNION ALL
+      SELECT 'schema:' || y.id, 'schema', y.id, y.created_at,
+        NULL::text, NULL::integer, y.commit_hash, y.schema_name
+      FROM yschema_validation_runs y WHERE y.project_id = ${input.projectId}
+        ${matchRecord('schema', sql`y.id`)}
+      UNION ALL
+      SELECT 'pull-request:' || p.pull_request_id, 'pull-request', p.pull_request_id, p.updated_at,
+        NULL::text, p.number, p.source_commit_hash, p.title
+      FROM pull_requests p WHERE p.project_id = ${input.projectId}
+        ${matchRecord('pull-request', sql`p.pull_request_id`)}
+    ), page AS (
+      SELECT records.id, records.kind, records.object_id, records.created_at, records.pr
+      FROM records
+      ${input.q ? addressJoin : sql``}
+      WHERE TRUE
+        ${input.kind ? sql`AND records.kind = ${input.kind}` : sql``}
+        ${input.workspace ? sql`AND records.workspace = ${input.workspace}` : sql``}
+        ${input.pr ? sql`AND records.pr = ${input.pr}` : sql``}
+        ${input.commit ? sql`AND records.commit_hash = ${input.commit}` : sql``}
+        ${input.q ? sql`AND concat_ws(' ', ${address}, records.id, records.workspace, records.commit_hash, records.pr::text, records.search_name) ILIKE ${`%${input.q.replace(/[\\%_]/g, '\\$&')}%`}` : sql``}
+        ${input.before ? sql`AND (records.created_at, records.id) < (${input.before.createdAt}::timestamptz, ${input.before.id})` : sql``}
+      ORDER BY records.created_at DESC, records.id DESC
+      LIMIT ${Math.max(1, Math.min(input.limit, 101))}
+    )
+    SELECT records.id, records.kind, records.created_at::text, ${address} AS address,
+      CASE records.kind
+        WHEN 'review' THEN ${input.summary ? reviewSummary : sql`to_jsonb(s)`} || jsonb_build_object(
+          'content_validation', prep.canonical_json::jsonb #> '{schemaReview,contentValidation}'
+        )
+        WHEN 'validation' THEN ${
           input.summary
             ? sql`jsonb_build_object('workspace_id', v.workspace_id, 'workflow_name', v.workflow_name, 'status', v.status)`
             : sql`to_jsonb(v) || jsonb_build_object('result_json', ${publicValidationRunResult(sql`v.result_json`)})`
         }
-      FROM validation_runs v WHERE v.project_id = ${input.projectId}
-        AND ${validationRunVisibility(sql`v.result_json`, input.validationOwner)}
-      UNION ALL
-      SELECT 'schema:' || y.id, 'schema', y.created_at,
-        NULL::text, NULL::integer, y.commit_hash,
-        ${
+        WHEN 'schema' THEN ${
           input.summary
             ? sql`jsonb_build_object('schema_name', y.schema_name, 'commit_hash', y.commit_hash, 'status', y.status)`
             : sql`to_jsonb(y)`
         }
-      FROM yschema_validation_runs y WHERE y.project_id = ${input.projectId}
-      UNION ALL
-      SELECT 'pull-request:' || p.pull_request_id, 'pull-request', p.updated_at,
-        NULL::text, p.number, p.source_commit_hash,
-        ${
+        WHEN 'pull-request' THEN ${
           input.summary
             ? sql`jsonb_build_object('number', p.number, 'title', p.title, 'source_branch', p.source_branch, 'target_branch', p.target_branch)`
             : sql`to_jsonb(p)`
         }
-      FROM pull_requests p WHERE p.project_id = ${input.projectId}
-    ), addressed AS (
-      SELECT records.*,
-        CASE WHEN records.kind = 'pull-request' THEN 'pr-' || records.pr::text
-          ELSE records.kind || '-' || address.number::text END AS address
-      FROM records
-      LEFT JOIN repository_object_addresses address
-        ON address.project_id = ${input.projectId} AND address.kind = records.kind
-        AND address.object_id = substring(records.id FROM strpos(records.id, ':') + 1)
-    )
-    SELECT id, kind, created_at::text, payload, address FROM addressed
-    WHERE TRUE
-      ${input.id ? sql`AND (id = ${input.id} OR address = ${input.id})` : sql``}
-      ${input.kind ? sql`AND kind = ${input.kind}` : sql``}
-      ${input.workspace ? sql`AND workspace = ${input.workspace}` : sql``}
-      ${input.pr ? sql`AND pr = ${input.pr}` : sql``}
-      ${input.commit ? sql`AND commit_hash = ${input.commit}` : sql``}
-      ${input.q ? sql`AND concat_ws(' ', address, id, workspace, commit_hash, pr::text, payload->>'title', payload->>'workflow_name', payload->>'schema_name') ILIKE ${`%${input.q.replace(/[\\%_]/g, '\\$&')}%`}` : sql``}
-      ${input.before ? sql`AND (created_at, id) < (${input.before.createdAt}::timestamptz, ${input.before.id})` : sql``}
-    ORDER BY addressed.created_at DESC, id DESC
-    LIMIT ${Math.max(1, Math.min(input.limit, 101))}
+      END AS payload
+    FROM page records
+    ${addressJoin}
+    LEFT JOIN transition_review_snapshots s
+      ON records.kind = 'review' AND s.snapshot_id = records.object_id
+    LEFT JOIN transition_proposal_preparations prep ON prep.transition_id = s.transition_id
+    LEFT JOIN validation_runs v ON records.kind = 'validation' AND v.id = records.object_id
+    LEFT JOIN yschema_validation_runs y ON records.kind = 'schema' AND y.id = records.object_id
+    LEFT JOIN pull_requests p ON records.kind = 'pull-request' AND p.pull_request_id = records.object_id
+    ORDER BY records.created_at DESC, records.id DESC
   `);
   return Array.isArray(result) ? result : (result as { rows: ProjectCheckRecord[] }).rows;
 }

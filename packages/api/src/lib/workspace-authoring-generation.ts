@@ -18,6 +18,7 @@ import {
 } from '@t3x-dev/core';
 import { type AnyDB, DraftAuthoringConflictError, findWorkspaceDraft } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue, type ProtocolValue } from '@t3x-dev/transition';
+import { generatedSemanticEnvelopeIssue } from './semantic-schema-layout';
 import {
   buildAuthoringEffect,
   type WorkspaceAuthoringBasis,
@@ -96,6 +97,7 @@ export function buildWorkspaceGeneration(input: {
   operations: ProtocolValue[];
   generation: ProposalGenerationPreparationV1;
   proposalDraft: ProposalDraft;
+  requireSemanticEnvelope?: boolean;
 }) {
   const { ledger, basis } = workspaceAuthoringState(input.workspace);
   const operations = input.operations.map(
@@ -117,13 +119,19 @@ export function buildWorkspaceGeneration(input: {
     );
   const before = currentComposition(ledger);
   const after = currentComposition(appended.ledger);
+  if (input.requireSemanticEnvelope) {
+    const issue = generatedSemanticEnvelopeIssue(after);
+    if (issue) throw new DraftAuthoringConflictError(issue.message);
+  }
   for (const binding of input.generation.bindings) {
     if (
-      binding.paths.every(
-        (path) =>
-          canonicalizeProtocolValue(generationValueAtPath(before, path) ?? null) ===
-          canonicalizeProtocolValue(generationValueAtPath(after, path) ?? null)
-      )
+      binding.paths.every((path) => {
+        const prior = generationValueAtPath(before, path);
+        const next = generationValueAtPath(after, path);
+        return prior === undefined || next === undefined
+          ? prior === next
+          : canonicalizeProtocolValue(prior) === canonicalizeProtocolValue(next);
+      })
     )
       throw new DraftAuthoringConflictError(
         `Generated change group ${binding.groupId} does not change the current Draft`

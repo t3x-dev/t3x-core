@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 91;
+export const POSTGRES_SCHEMA_VERSION = 93;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2961,6 +2961,61 @@ async function recordSchemaVersion(
   `);
   if (previousVersion === undefined || previousVersion < 91)
     await ensureMcpAuthorizationAttempts(sql);
+  if (previousVersion === undefined || previousVersion < 92) {
+    // Source membership is iteration-specific. Preserve chats already known to this Workspace
+    // even when a completed iteration has removed them from the current source bundle.
+    await sql.unsafe(`
+      CREATE TABLE IF NOT EXISTS workspace_chat_threads (
+        draft_id TEXT NOT NULL REFERENCES drafts(id) ON DELETE CASCADE,
+        conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+        archived BOOLEAN NOT NULL DEFAULT FALSE,
+        PRIMARY KEY(draft_id, conversation_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspace_chat_conversation ON workspace_chat_threads(conversation_id);
+      INSERT INTO workspace_chat_threads(draft_id, conversation_id)
+      SELECT d.id, c.conversation_id FROM drafts d
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d.workspace_state_json->'sourceBundle') = 'array'
+        THEN d.workspace_state_json->'sourceBundle' ELSE '[]'::jsonb END) AS source
+      JOIN conversations c ON c.conversation_id = source->>'conversationId'
+      WHERE d.workspace_id IS NOT NULL AND d.project_id = c.project_id AND source->>'type' = 'chat'
+      ON CONFLICT DO NOTHING;
+      CREATE OR REPLACE FUNCTION pg_temp.chat_workspace_id(metadata text) RETURNS text
+        LANGUAGE plpgsql IMMUTABLE STRICT AS $fn$
+        BEGIN RETURN metadata::jsonb->>'workspace_id';
+        EXCEPTION WHEN data_exception THEN RETURN NULL;
+        END $fn$;
+      INSERT INTO workspace_chat_threads(draft_id, conversation_id)
+      SELECT d.id, c.conversation_id FROM conversations c JOIN drafts d
+        ON d.project_id = c.project_id AND d.workspace_id = pg_temp.chat_workspace_id(c.metadata_json)
+      ON CONFLICT DO NOTHING;
+    `);
+  }
+  if (previousVersion === undefined || previousVersion < 93) {
+    await sql.unsafe(`
+      CREATE TABLE IF NOT EXISTS content_snapshots (
+        snapshot_id TEXT PRIMARY KEY,
+        namespace_id TEXT NOT NULL REFERENCES namespaces(namespace_id) ON DELETE RESTRICT,
+        source_project_id TEXT NOT NULL,
+        commit_digest TEXT NOT NULL,
+        state_digest TEXT NOT NULL,
+        preview_digest TEXT NOT NULL,
+        show_source BOOLEAN NOT NULL,
+        title TEXT NOT NULL, summary TEXT NOT NULL, tags JSONB NOT NULL,
+        body_format TEXT NOT NULL, body JSONB NOT NULL, body_hash TEXT NOT NULL,
+        schema_status TEXT NOT NULL CHECK (schema_status IN ('bound','unbound','unknown')),
+        schema_hash TEXT, schema_release JSONB,
+        published_at TIMESTAMPTZ(3) NOT NULL DEFAULT NOW(), published_by TEXT NOT NULL,
+        withdrawn_at TIMESTAMPTZ(3), withdrawn_by TEXT,
+        CONSTRAINT content_snapshot_confirmation UNIQUE(namespace_id, source_project_id, preview_digest),
+        CONSTRAINT content_snapshot_withdrawal_audit CHECK ((withdrawn_at IS NULL) = (withdrawn_by IS NULL))
+      );
+      CREATE INDEX IF NOT EXISTS idx_content_snapshots_page
+        ON content_snapshots(published_at,snapshot_id) WHERE withdrawn_at IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_content_snapshots_space ON content_snapshots(namespace_id,published_at,snapshot_id);
+      CREATE INDEX IF NOT EXISTS idx_content_snapshots_source
+        ON content_snapshots(source_project_id,published_at,snapshot_id) WHERE show_source AND withdrawn_at IS NULL;
+    `);
+  }
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)
     VALUES (TRUE, ${POSTGRES_SCHEMA_VERSION}, NOW())

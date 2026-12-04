@@ -41,6 +41,7 @@ import { getDB } from '../lib/db';
 import { computeMergeChecks } from '../lib/merge-checks';
 import { readMergeDraftDecision } from '../lib/merge-draft-decisions';
 import { assertProjectAccess, getUserId } from '../lib/project-access';
+import { timeRepositoryRead } from '../lib/repository-read-timing';
 import {
   hasRepositorySchemaChanges,
   RepositorySchemaEvidenceError,
@@ -642,7 +643,9 @@ const listPullRequestsRoute = createRoute({
 pullRequestRoutes.openapi(listPullRequestsRoute, async (c) => {
   const { projectId } = c.req.valid('param');
   const { query, status, state, limit, before } = c.req.valid('query');
-  const { access, db } = await requireProject(c, projectId);
+  const { access, db } = await timeRepositoryRead(c, 'project_access', () =>
+    requireProject(c, projectId)
+  );
   if (access instanceof Response) return access;
 
   if (limit !== undefined || before !== undefined || state !== undefined) {
@@ -653,12 +656,14 @@ pullRequestRoutes.openapi(listPullRequestsRoute, async (c) => {
         : status === 'merged'
           ? FINISHED_STATUSES
           : ACTIVE_STATUSES;
-    const result = await listPullRequestPage(db, projectId, {
-      statuses,
-      query,
-      before,
-      limit: limit ?? 20,
-    });
+    const result = await timeRepositoryRead(c, 'pr_query', () =>
+      listPullRequestPage(db, projectId, {
+        statuses,
+        query,
+        before,
+        limit: limit ?? 20,
+      })
+    );
     const branchesByName = result.items.length
       ? new Map(
           (await findBranchesByProject(db, { projectId })).map((branch) => [branch.name, branch])
@@ -684,7 +689,9 @@ pullRequestRoutes.openapi(listPullRequestsRoute, async (c) => {
     );
   }
 
-  const all = await listPullRequestsByProject(db, projectId);
+  const all = await timeRepositoryRead(c, 'pr_query', () =>
+    listPullRequestsByProject(db, projectId)
+  );
   const active = all.filter((item) => ACTIVE_STATUSES.includes(item.status as PullRequestStatus));
   const finished = all.filter((item) =>
     FINISHED_STATUSES.includes(item.status as PullRequestStatus)

@@ -272,6 +272,7 @@ export function ProjectStateTab({
   const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
   const { branches: projectBranches, workspaces: projectWorkspaces } =
     useRepositoryViewData(projectId);
+  const refreshWorkspaces = projectWorkspaces.refresh;
   const {
     branchHeads = EMPTY_BRANCH_HEADS,
     branches,
@@ -700,12 +701,16 @@ export function ProjectStateTab({
       if (focusedCommitHash) await createBranch(name, fromBranch, focusedCommitHash);
       else await createBranch(name, fromBranch);
       if (!isCurrent()) return;
+      // Branch creation also persists the owner's inherited Workspace.
+      await refreshWorkspaces();
+      if (!isCurrent()) return;
       pushRoute(getProjectIdWorkspacePath(projectId, { branch: name, repositoryPath }));
     },
     [
       branchCreationScope,
       inspectedBranch,
       createBranch,
+      refreshWorkspaces,
       focusedCommitHash,
       projectId,
       pushRoute,
@@ -807,7 +812,9 @@ export function ProjectStateTab({
   useEffect(() => {
     markNavigationTiming('state', 'shell');
     if (snapshotEnabled && !snapshot.loading && !snapshot.primaryError) {
-      markNavigationTiming('state', 'ready');
+      markNavigationTiming('state', 'data');
+      const frame = requestAnimationFrame(() => markNavigationTiming('state', 'ready'));
+      return () => cancelAnimationFrame(frame);
     }
   }, [snapshotEnabled, snapshot.loading, snapshot.primaryError]);
   const retryState = () => setSnapshotRefreshVersion((version) => version + 1);
@@ -861,6 +868,7 @@ export function ProjectStateTab({
                 key={`${projectId}:${inspectedBranch}`}
                 projectId={projectId}
                 projectName={projectName}
+                repositoryNamespace={repositoryNamespace}
                 repositoryIcon={repositoryProfile?.icon}
                 branch={inspectedBranch || 'main'}
                 branchOptions={branchOptions}

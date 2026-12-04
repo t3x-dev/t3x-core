@@ -5,6 +5,7 @@
 import { API_V1, buildQueryString, fetchWithTimeout, handleResponse } from './core';
 import type { BuiltContext } from './pins';
 import type { Conversation, ConversationListData } from './types';
+import type { WorkspaceChatRevisionReceipt } from './workspaceChatMessages';
 
 export async function listConversations(
   projectId: string,
@@ -38,16 +39,17 @@ export async function createConversation(
   return handleResponse<Conversation>(res);
 }
 
-export async function deleteConversation(
-  conversationId: string
-): Promise<{ deleted: boolean; conversation_id: string }> {
+export async function deleteConversation(conversationId: string, workspaceId?: string) {
+  const scope = workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : '';
   const res = await fetchWithTimeout(
-    `${API_V1}/conversations/${encodeURIComponent(conversationId)}`,
+    `${API_V1}/conversations/${encodeURIComponent(conversationId)}${scope}`,
     {
       method: 'DELETE',
     }
   );
-  return handleResponse<{ deleted: boolean; conversation_id: string }>(res);
+  return handleResponse<
+    { deleted: boolean; conversation_id: string } & WorkspaceChatRevisionReceipt
+  >(res);
 }
 
 export async function getConversation(

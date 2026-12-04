@@ -1,13 +1,14 @@
 import {
-  applyNativeYOps,
   buildTargetedReaskPrompt,
+  decodeProposalGenerationOperation,
+  decodeProposalGenerationValue,
   type LLMPrompt,
   type LLMProvider,
   LLMProviderError,
   mapProviderErrorToExtractionFailure,
-  NativeYOpSchema,
-  ProposalGenerationDraftSchema,
+  ProposalGenerationDraftStructuredSchema,
   type ProposalGenerationDraftV1,
+  ProposalGenerationModelDraftSchema,
   promptImageBlock,
 } from '@t3x-dev/core';
 import type { AnyDB } from '@t3x-dev/storage';
@@ -15,14 +16,24 @@ import {
   type ProposalGenerationModel,
   ProposalGenerationProviderError,
   type ProposalGenerationRequest,
+  prepareWorkspaceProposal,
 } from './proposal-generation';
 import { resolveProviderAndModel } from './provider-resolver';
-import {
-  newSemanticLayoutIssues,
-  type SemanticSchemaLayout,
-  type SemanticSchemaLayoutNode,
-  type SemanticSchemaLayoutSlot,
+import type {
+  SemanticSchemaLayout,
+  SemanticSchemaLayoutNode,
+  SemanticSchemaLayoutSlot,
 } from './semantic-schema-layout';
+
+const OPENAI_PROPOSAL_OUTPUT = `
+For the provider output, include alternatives (use [] when empty) and occurrence in every citation locator.
+Each set, append, and define MUST use its operation name as the top-level key.
+In set.value, append.value, priorValue, and alternatives, emit scalars directly and encode mappings and arrays as {"valueJson":"<serialized JSON>"}.
+Example: {"append":{"path":"content/trees","value":{"valueJson":"{\\"key\\":\\"doc\\",\\"slots\\":{},\\"children\\":[]}"}}}.
+To create a missing tree node, append to its parent's children array or to content/trees for the root. Never set a missing key-match selector.
+Only for other YOps, use {"operationJson":"<complete native operation JSON>"} and use plain native values inside that string.
+The server decodes the transport values before replay. Apply this encoding to the native operation examples above.
+`.trim();
 
 function statedClaimHasExactSupport(
   claim: ProposalGenerationDraftV1['intent'],
@@ -45,12 +56,45 @@ function normalizeGeneratedClaims(
   value: unknown,
   sources: readonly { content: string }[]
 ): ProposalGenerationDraftV1 {
-  const parsed = ProposalGenerationDraftSchema.parse(value);
+  const parsed = ProposalGenerationModelDraftSchema.parse(value);
   const normalize = (claim: ProposalGenerationDraftV1['intent']) =>
     claim.mode === 'stated' && !statedClaimHasExactSupport(claim, sources)
       ? { ...claim, mode: 'inferred' as const }
       : claim;
   return { ...parsed, intent: normalize(parsed.intent), rationale: normalize(parsed.rationale) };
+}
+
+function decodeStructuredDraft(value: unknown, rejected: Map<string, string>) {
+  const draft = ProposalGenerationDraftStructuredSchema.parse(value);
+  return {
+    ...draft,
+    alternatives: draft.alternatives.map(decodeProposalGenerationValue),
+    changes: draft.changes.map((change) => ({
+      ...change,
+      operations: change.operations.map((operation, index) => {
+        try {
+          return decodeProposalGenerationOperation(operation);
+        } catch {
+          rejected.set(
+            change.id,
+            `Operation ${index + 1} contains invalid JSON or a malformed YOp`
+          );
+          // Retain a known path for dependency analysis. This group never reaches replay.
+          if ('set' in operation) return { set: { path: operation.set.path } };
+          if ('append' in operation) return { append: { path: operation.append.path } };
+          return operation;
+        }
+      }),
+      challenges: change.challenges.map((challenge) => {
+        try {
+          return { ...challenge, priorValue: decodeProposalGenerationValue(challenge.priorValue) };
+        } catch {
+          rejected.set(change.id, 'Challenge prior value contains invalid JSON');
+          return challenge;
+        }
+      }),
+    })),
+  };
 }
 
 function explicitCardFields(instruction: string): { title: string; content: string } | null {
@@ -161,6 +205,13 @@ export function createProposalGenerationModel(resolved: {
       `Provider ${resolved.providerId} does not support strict structured generation`
     );
   }
+  const usesOpenAIOutput =
+    resolved.providerId === 'openai' ||
+    ((resolved.providerId === 'openrouter' || resolved.providerId === 't3x-managed') &&
+      /^(?:openai\/)?gpt-/i.test(resolved.model));
+  const outputSchema = usesOpenAIOutput
+    ? ProposalGenerationDraftStructuredSchema
+    : ProposalGenerationModelDraftSchema;
   return {
     provider: resolved.providerId,
     model: resolved.model,
@@ -185,7 +236,9 @@ export function createProposalGenerationModel(resolved: {
           : {}),
       });
       const basePrompt: LLMPrompt = {
-        system: generation.prompt,
+        system: usesOpenAIOutput
+          ? `${generation.prompt}\n\n${OPENAI_PROPOSAL_OUTPUT}`
+          : generation.prompt,
         messages: [
           {
             role: 'user',
@@ -207,68 +260,47 @@ export function createProposalGenerationModel(resolved: {
       let prompt = basePrompt;
       for (let attempt = 1; ; attempt += 1) {
         try {
-          const result = await provider.generateStructured!(prompt, ProposalGenerationDraftSchema, {
+          const result = await provider.generateStructured!<unknown>(prompt, outputSchema, {
             model: resolved.model,
             temperature: 0,
             maxTokens: 16_000,
           });
-          const draft = completeExplicitCardContent(
-            normalizeGeneratedClaims(result.data, generation.sources),
+          const rejected = new Map<string, string>();
+          const raw = usesOpenAIOutput ? decodeStructuredDraft(result.data, rejected) : result.data;
+          let draft = completeExplicitCardContent(
+            normalizeGeneratedClaims(raw, generation.sources),
             generation.instruction,
             generation.schemaLayout
           );
           if (generation.authoring) {
-            const operations = NativeYOpSchema.array().safeParse(
-              draft.changes.flatMap((change) => change.operations)
+            const trial = prepareWorkspaceProposal(
+              draft,
+              { ...generation, authoring: generation.authoring },
+              rejected
             );
-            const applied = operations.success
-              ? applyNativeYOps(
-                  generation.authoring.current,
-                  operations.data as Parameters<typeof applyNativeYOps>[1]
-                )
-              : null;
-            if (!operations.success || !applied?.ok) {
+            if (!trial.ok) {
+              const diagnostics = trial.issues
+                .slice(0, 3)
+                .map((issue) => issue.message)
+                .join(' · ');
               throw new LLMProviderError(
                 resolved.providerId,
                 undefined,
-                'Generated operations cannot be applied to the current Draft',
+                diagnostics ? `${trial.message}: ${diagnostics}` : trial.message,
                 'SCHEMA_MISMATCH',
                 {
                   jsonText: JSON.stringify(draft),
-                  issues: operations.success
-                    ? [
-                        {
-                          path: ['changes', 'operations'],
-                          message: applied?.error?.message ?? 'Invalid operation',
-                        },
-                      ]
-                    : operations.error.issues,
+                  issues: trial.issues,
                 }
               );
             }
-            const layoutIssues = newSemanticLayoutIssues(
-              generation.authoring.current,
-              applied.doc,
-              generation.yschema.value,
-              generation.schemaLayout.rootKey
-            );
-            if (layoutIssues.length > 0) {
-              throw new LLMProviderError(
-                resolved.providerId,
-                undefined,
-                'Generated operations place content outside the schema layout',
-                'SCHEMA_MISMATCH',
-                {
-                  jsonText: JSON.stringify(draft),
-                  issues: layoutIssues.map((issue) => ({
-                    path: ['changes', 'operations'],
-                    message: `${issue.code} at ${issue.path}: ${issue.message} Fix the operations so the result follows schemaLayout.`,
-                  })),
-                }
-              );
-            }
+            draft = trial.draft;
             const requestedContent = explicitCardFields(generation.instruction)?.content;
-            if (requestedContent && !JSON.stringify(operations.data).includes(requestedContent)) {
+            if (
+              !('noChange' in trial) &&
+              requestedContent &&
+              !JSON.stringify(trial.operations).includes(requestedContent)
+            ) {
               throw new LLMProviderError(
                 resolved.providerId,
                 undefined,
@@ -285,6 +317,20 @@ export function createProposalGenerationModel(resolved: {
                 }
               );
             }
+          } else if (rejected.size) {
+            throw new LLMProviderError(
+              resolved.providerId,
+              undefined,
+              'Generated change groups could not be decoded',
+              'SCHEMA_MISMATCH',
+              {
+                jsonText: JSON.stringify(raw),
+                issues: [...rejected].map(([id, message]) => ({
+                  path: ['changes'],
+                  message: `${id}: ${message}`,
+                })),
+              }
+            );
           }
           return {
             draft,

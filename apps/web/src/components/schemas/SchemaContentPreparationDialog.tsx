@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  type SchemaPreparationInput,
   SchemaPreparationInputSchema,
   type SchemaPreparationPreview,
   type SchemaPreparationTarget,
@@ -24,8 +23,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { assertSchemaPreparationDraft } from '@/domain/schemas/schemaWorkflowStatus';
 import { draftPathSegment, walkDraftStructure } from '@/domain/workspaces/draftStructure';
-import { useSchemaContentPreparation } from '@/hooks/schemas/useSchemaContentPreparation';
+import {
+  type PreparedSchemaDraft,
+  type SchemaPreparationAttempt,
+  useSchemaContentPreparation,
+} from '@/hooks/schemas/useSchemaContentPreparation';
 import {
   newPreparationChange,
   type PreparationChange,
@@ -46,27 +50,15 @@ const summaryClass =
   'flex cursor-pointer list-none select-none items-center gap-2 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden';
 const chevronClass = 'size-3.5 shrink-0 transition-transform group-open:rotate-90';
 
-function assertInspectedDraft(
-  preview: SchemaPreparationPreview,
-  inspected: { compositionRevision: number; refHead: string | null } | undefined,
-  revision: number
-) {
-  if (
-    inspected &&
-    (preview.workspaceRevision !== revision ||
-      preview.compositionRevision !== inspected.compositionRevision ||
-      preview.refHead !== inspected.refHead)
-  ) {
-    throw new Error('The Draft or branch changed. Reopen the latest Draft before applying Schema.');
-  }
-}
-
 /** Shared Studio/Workspace preparation surface. A preview belongs to one exact form and revision. */
 export function SchemaContentPreparationDialog({
   projectId,
   workspaceId,
   revision,
   inspectedDraft,
+  initialAttempt,
+  initialSaved,
+  initialError,
   target,
   open,
   onOpenChange,
@@ -81,12 +73,16 @@ export function SchemaContentPreparationDialog({
   target: SchemaPreparationTarget;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onPrepared: () => void | Promise<void>;
+  onPrepared: (saved: PreparedSchemaDraft) => void | Promise<void>;
+  initialAttempt?: SchemaPreparationAttempt;
+  initialSaved?: PreparedSchemaDraft;
+  initialError?: string;
   continueToReview?: boolean;
   embedded?: boolean;
 }) {
   const scope = JSON.stringify([projectId, workspaceId, revision, target, open]);
   const pathsId = useId();
+  const headingId = useId();
   const preparation = useSchemaContentPreparation(projectId, workspaceId);
   const epoch = useRef(0);
   const saving = useRef(false);
@@ -97,13 +93,9 @@ export function SchemaContentPreparationDialog({
   const [stale, setStale] = useState(false);
   const [confirmedChanges, setConfirmedChanges] = useState<string[]>([]);
   const [context, setContext] = useState<SchemaPreparationPreview>();
-  const [review, setReview] = useState<{
-    data: SchemaPreparationPreview;
-    input: SchemaPreparationInput;
-    requestId: string;
-  }>();
+  const [review, setReview] = useState<SchemaPreparationAttempt>();
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<PreparedSchemaDraft>();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -112,11 +104,16 @@ export function SchemaContentPreparationDialog({
     setRequirements({});
     setStale(false);
     setConfirmedChanges([]);
-    setContext(undefined);
-    setReview(undefined);
-    setSaved(false);
-    setError(undefined);
-    if (!open) return;
+    setContext(initialAttempt?.data);
+    setReview(initialAttempt);
+    setSaved(initialSaved);
+    setError(initialError);
+    if (!open || initialAttempt) {
+      setBusy(false);
+      return () => {
+        ++epoch.current;
+      };
+    }
     setBusy(true);
     const [_project, _workspace, ifRevision, selection] = JSON.parse(scope) as [
       string,
@@ -133,7 +130,7 @@ export function SchemaContentPreparationDialog({
         confirmedChanges: [],
       })
       .then((data) => {
-        assertInspectedDraft(data, inspectedDraft, ifRevision);
+        assertSchemaPreparationDraft(data, ifRevision, inspectedDraft);
         return data;
       })
       .then(
@@ -158,7 +155,15 @@ export function SchemaContentPreparationDialog({
     return () => {
       ++epoch.current;
     };
-  }, [scope, open, preparation.preview, inspectedDraft]);
+  }, [
+    scope,
+    open,
+    preparation.preview,
+    inspectedDraft,
+    initialAttempt,
+    initialError,
+    initialSaved,
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -196,7 +201,7 @@ export function SchemaContentPreparationDialog({
       });
       const data = await preparation.preview(input);
       if (epoch.current !== token) return;
-      assertInspectedDraft(data, inspectedDraft, revision);
+      assertSchemaPreparationDraft(data, revision, inspectedDraft);
       setContext(data);
       setStale(false);
       setReview({ data, input, requestId: `schema-preparation:${crypto.randomUUID()}` });
@@ -213,20 +218,19 @@ export function SchemaContentPreparationDialog({
     setBusy(true);
     setError(undefined);
     try {
-      if (!saved && review) {
-        await preparation.prepare({
-          ...review.input,
-          previewHash: review.data.previewHash,
-          requestId: review.requestId,
-        });
-      }
-      if (epoch.current !== token) return;
-      setSaved(true);
+      const receipt = saved ?? (review && (await preparation.prepare(review)));
+      if (!receipt || epoch.current !== token) return;
+      setSaved(receipt);
       try {
-        await onPrepared();
+        await onPrepared(receipt);
         if (epoch.current === token) onOpenChange(false);
-      } catch {
-        if (epoch.current === token) setError('Draft saved. Refresh to see the updated Draft.');
+      } catch (cause) {
+        if (epoch.current === token)
+          setError(
+            continueToReview
+              ? `Draft saved. ${cause instanceof Error ? cause.message : 'Could not open Review.'}`
+              : 'Draft saved. Refresh to see the updated Draft.'
+          );
       }
     } catch (cause) {
       if (epoch.current === token) {
@@ -238,6 +242,41 @@ export function SchemaContentPreparationDialog({
       if (epoch.current === token) setBusy(false);
     }
   }
+  const Heading = embedded ? 'h1' : DialogTitle;
+  if (continueToReview && saved) {
+    return (
+      <PreparationShell
+        headingId={headingId}
+        open={open}
+        embedded={embedded}
+        busy={busy}
+        onOpenChange={onOpenChange}
+      >
+        <div className="space-y-3 p-6">
+          <Heading {...(embedded ? { id: headingId } : {})} className={stepTitleClass}>
+            Schema applied to draft r{saved.workspaceRevision}
+          </Heading>
+          {error ? (
+            <p role="alert" className="text-sm text-[var(--status-error)]">
+              {error}
+            </p>
+          ) : (
+            <output>Opening Review…</output>
+          )}
+          {error ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
+                {embedded ? 'Back to schema' : 'Close'}
+              </Button>
+              <Button variant="commit" disabled={busy} onClick={() => void prepare()}>
+                Retry review
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </PreparationShell>
+    );
+  }
   const data = review?.data ?? context;
   const mappingPaths = [
     ...new Set(
@@ -247,7 +286,6 @@ export function SchemaContentPreparationDialog({
   ];
   const differences = data ? contentDifferences(data.before, data.after) : [];
   const Header = embedded ? 'header' : DialogHeader;
-  const Heading = embedded ? 'h1' : DialogTitle;
   const Description = embedded ? 'p' : DialogDescription;
   const requirementIssues = Object.values({
     ...requirements,
@@ -256,7 +294,13 @@ export function SchemaContentPreparationDialog({
     ),
   });
   return (
-    <PreparationShell open={open} embedded={embedded} busy={busy} onOpenChange={onOpenChange}>
+    <PreparationShell
+      headingId={headingId}
+      open={open}
+      embedded={embedded}
+      busy={busy}
+      onOpenChange={onOpenChange}
+    >
       <Header className="shrink-0 border-b border-[var(--stroke-divider)] bg-[var(--surface-elevated)] px-6 py-4 pr-12 text-left">
         <div className="flex items-start gap-3">
           <span
@@ -271,12 +315,11 @@ export function SchemaContentPreparationDialog({
                 Schema · Edit → Adapt content → Review
               </p>
             ) : null}
-            <Heading className="text-base font-semibold">
+            <Heading {...(embedded ? { id: headingId } : {})} className="text-base font-semibold">
               {continueToReview ? 'Update content for this schema' : 'Prepare Schema content'}
             </Heading>
             <Description className="max-w-3xl text-xs leading-relaxed">
-              Adapt existing content to the new Schema, preview the result, then save both together
-              as one Draft revision. Nothing is published or committed here.
+              Preview how the schema changes affect existing content.
             </Description>
           </div>
         </div>
@@ -656,16 +699,17 @@ export function SchemaContentPreparationDialog({
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--stroke-divider)] bg-[var(--surface-elevated)] px-6 py-3">
-        <p className="mr-auto text-xs text-[var(--text-tertiary)]">
-          Saving updates the Draft. Commit happens after Review.
+        <p id={`${headingId}-effect`} className="mr-auto text-xs text-[var(--text-secondary)]">
+          Applies the schema and content changes to the workspace draft.
         </p>
         <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
-          {embedded ? 'Back to editing' : 'Cancel'}
+          {embedded ? 'Back to schema' : 'Cancel'}
         </Button>
-        <Button variant="outline" disabled={busy || saved} onClick={() => void preview()}>
+        <Button variant="outline" disabled={busy || !!saved} onClick={() => void preview()}>
           Preview changes
         </Button>
         <Button
+          aria-describedby={saved ? undefined : `${headingId}-effect`}
           disabled={busy || (!saved && !review?.data.canPrepare)}
           onClick={() => void prepare()}
           variant="commit"
@@ -673,7 +717,7 @@ export function SchemaContentPreparationDialog({
           {saved
             ? 'Refresh Draft'
             : continueToReview
-              ? 'Save and continue to review'
+              ? 'Apply changes and review'
               : 'Save prepared Draft'}
         </Button>
       </div>
@@ -682,12 +726,14 @@ export function SchemaContentPreparationDialog({
 }
 
 function PreparationShell({
+  headingId,
   children,
   open,
   embedded,
   busy,
   onOpenChange,
 }: {
+  headingId: string;
   children: ReactNode;
   open: boolean;
   embedded: boolean;
@@ -696,10 +742,7 @@ function PreparationShell({
 }) {
   if (embedded)
     return open ? (
-      <section
-        aria-label="Update content for this schema"
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
-      >
+      <section aria-labelledby={headingId} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {children}
       </section>
     ) : null;

@@ -50,7 +50,7 @@ export function RepositoryIconSettings({
     >
       <div className="flex flex-wrap items-center gap-3">
         <RepositoryMark id={projectId} icon={icon} />
-        <span className="text-sm">Repository icon</span>
+        <span className="text-base font-semibold">Repository icon</span>
         {canEdit && (
           <Dialog
             open={open}

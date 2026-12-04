@@ -1,0 +1,332 @@
+.header {
+  --header-gutter: 28px;
+  position: relative;
+  z-index: 3;
+  flex: none;
+  min-width: 0;
+  width: 100%;
+  border-bottom: 1px solid var(--stroke-default);
+  background: var(--management-header-bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.topRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  min-height: 64px;
+  padding: 12px var(--header-gutter);
+}
+
+.identity {
+  display: flex;
+  flex: 1 1 300px;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.separator {
+  flex: none;
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+.context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.owner,
+.repository {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 36px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+.owner {
+  color: var(--text-secondary);
+}
+
+.currentContext {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.owner svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.owner span {
+  min-width: 0;
+}
+
+.repository .repositoryMark {
+  width: 26px;
+  height: 26px;
+}
+
+.repositoryMark svg {
+  width: 15px;
+  height: 15px;
+}
+
+.repository h1 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: inherit;
+}
+
+.contextBadge {
+  flex: none;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--stroke-default);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.utilities,
+.globalNav,
+.actions {
+  display: flex;
+  align-items: center;
+}
+
+.utilities {
+  flex: none;
+  gap: 8px 20px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.globalNav {
+  gap: 16px;
+}
+
+.globalNav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.globalNav a[aria-current="page"]::after {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-commit);
+  content: "";
+}
+
+.actions {
+  gap: 6px;
+}
+
+.create,
+.account {
+  min-height: 36px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.account {
+  position: relative;
+  min-width: 36px;
+  color: var(--text-secondary);
+}
+
+.invitationDot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--management-header-bg);
+  border-radius: 50%;
+  background: var(--status-error);
+}
+
+.account svg {
+  width: 20px;
+  height: 20px;
+}
+
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+  max-width: 100%;
+  padding: 0 var(--header-gutter);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 9px 2px 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+  transition:
+    color var(--motion-fast),
+    border-color var(--motion-fast);
+}
+
+.tab svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tab[aria-current="page"] {
+  border-bottom-color: var(--accent-commit);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.tab:has(> [data-navigation-pending]) {
+  background-color: var(--accent-commit-soft);
+  color: var(--text-primary);
+}
+
+.globalNav a[aria-current="page"],
+.header a:hover {
+  color: var(--text-primary);
+}
+
+.brand:focus-visible,
+.owner:focus-visible,
+.repository:focus-visible,
+.globalNav a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+  border-radius: 4px;
+}
+
+@media (max-width: 760px) {
+  .header {
+    --header-gutter: 16px;
+  }
+
+  .topRow {
+    align-content: flex-start;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 14px var(--header-gutter) 6px;
+  }
+
+  .identity {
+    flex-basis: auto;
+    gap: 10px;
+  }
+
+  .identity:has(.context) {
+    flex-basis: 100%;
+    align-items: flex-start;
+  }
+
+  .identity > .separator {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+  }
+
+  .context {
+    gap: 2px 8px;
+  }
+
+  .utilities {
+    flex: 0 1 auto;
+    min-height: 36px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    max-width: 100%;
+  }
+
+  .identity:has(.context) + .utilities,
+  .utilities:has(> .globalNav + nav) {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .create {
+    margin-right: auto;
+  }
+
+  .globalNav {
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 14px;
+  }
+
+  .createLabel {
+    display: none;
+  }
+
+  .create {
+    width: 36px;
+    padding-inline: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    transition: none;
+  }
+}
+
+.globalNav a:active,
+.globalNav a:has([data-navigation-pending]),
+.tab:active,
+.tab:has([data-navigation-pending]),
+.account:active,
+.account:has([data-navigation-pending]) {
+  color: var(--accent-commit);
+  background-color: var(--surface-secondary);
+}

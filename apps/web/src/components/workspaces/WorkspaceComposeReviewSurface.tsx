@@ -1,13 +1,12 @@
 import {
   type PublishWorkspaceAuthoringInput,
-  type ReviewSnapshotV1,
-  type SchemaPreparationTarget,
   T3xApiError,
   type TransitionProtocolValue,
 } from '@t3x-dev/api-client';
 import type { SemanticContent } from '@t3x-dev/core';
 import type { LucideIcon } from 'lucide-react';
 import {
+  Archive,
   ArrowLeft,
   Box as BoxIcon,
   ChevronDown,
@@ -43,7 +42,7 @@ import {
 } from 'lucide-react';
 import NextLink from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import type { ChangeEvent, CSSProperties, FormEvent, RefObject } from 'react';
+import type { ChangeEvent, CSSProperties, FormEvent, ReactNode, RefObject } from 'react';
 import {
   useCallback,
   useContext,
@@ -59,7 +58,6 @@ import { DOCUMENT_SOURCE_ACCEPTED_TYPES } from '@/components/import/documentAcce
 import { balancedRailWidth } from '@/components/project/repositoryWorkbenchLayout';
 import { StateBranchControls } from '@/components/project/StateBranchControls';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
-import { SchemaContentPreparationDialog } from '@/components/schemas/SchemaContentPreparationDialog';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -139,19 +137,28 @@ import {
   workspaceSchemaChoiceId,
 } from '@/domain/workspaces/schemaBindings';
 import { WorkspaceMaterialInventoryContext } from '@/hooks/materials/useProjectMaterials';
-import { useRepositoryObjectAddressResolver } from '@/hooks/projects/useRepositoryObjectAddress';
 import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
+import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import {
+  forgetWorkspaceChatDraft,
+  forgetWorkspaceConversation,
+  useWorkspaceChatDraftSummary,
+} from '@/hooks/sourceThreads/sourceThreadSession';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
+import {
+  useWorkspaceChatNavigation,
+  type WorkspaceChatDraft,
+} from '@/hooks/workspaces/useWorkspaceChatNavigation';
+import { useWorkspaceChatRevision } from '@/hooks/workspaces/useWorkspaceChatRevision';
 import {
   REVIEW_DRAFT_CHANGED,
   type WorkspaceComposeReviewController,
 } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
 import { useWorkspaceConversations } from '@/hooks/workspaces/useWorkspaceConversations';
-import { useWorkspaceSchemaEditingRequests } from '@/hooks/workspaces/useWorkspaceSchemaEditingRequests';
 import { validateWorkspaceCandidateYOps } from '@/hooks/workspaces/useWorkspaceYOps';
 import { useChatStore } from '@/store/chatStore';
 import type { ApiCommit, Conversation } from '@/types/api';
@@ -180,6 +187,7 @@ import {
   ComposeChangeReason,
   ComposeNodeHistoryPanel,
 } from './ComposeNodeHistoryPanel';
+import { type DraftReviewInputs, useDraftReviewPreparation } from './useDraftReviewPreparation';
 import { useWorkspaceContentNavigation } from './useWorkspaceContentNavigation';
 import {
   type CommitChangeInspection,
@@ -274,6 +282,7 @@ export function WorkspaceComposeReviewSurface({
   onCreateBranch,
   onModeChange,
 }: WorkspaceComposeReviewSurfaceProps) {
+  const stageTabsId = useId();
   const composeControls = useRef<ComposeSurfaceControls | null>(null);
   const reconciliationPreparationStarted = useRef(false);
   const pathname = usePathname();
@@ -335,8 +344,8 @@ export function WorkspaceComposeReviewSurface({
   );
   const syncRequired = (activity.newActivity ?? activity.view)?.synchronization?.required;
 
-  const requestNavigation = (navigate: () => void) => {
-    if (composeControls.current) composeControls.current.requestNavigation(navigate);
+  const requestNavigation = (navigate: () => void, afterSave?: () => void) => {
+    if (composeControls.current) composeControls.current.requestNavigation(navigate, afterSave);
     else navigate();
   };
 
@@ -593,6 +602,7 @@ export function WorkspaceComposeReviewSurface({
           )}
         >
           <WorkspaceStageHeader
+            tabsId={workspaceTool ? undefined : stageTabsId}
             branchOptions={branchOptions}
             candidate={controller.candidate ?? candidate}
             mode={
@@ -606,6 +616,18 @@ export function WorkspaceComposeReviewSurface({
             onCreateBranch={onCreateBranch}
             onModeChange={setSurfaceMode}
             requestNavigation={requestNavigation}
+            reviewAction={
+              !workspaceTool && !legacyContentEdit && mode === 'compose' ? (
+                <ComposeReviewAction
+                  key={JSON.stringify([candidate.projectId, candidate.id])}
+                  controller={controller}
+                  activity={activity}
+                  savedSchema={savedSchema}
+                  requestNavigation={requestNavigation}
+                  inspectDraft={() => setSurfaceMode('review')}
+                />
+              ) : undefined
+            }
             onEditDraft={
               !workspaceTool && mode === 'compose'
                 ? () => composeControls.current?.editDraft()
@@ -678,30 +700,46 @@ export function WorkspaceComposeReviewSurface({
               )}
             </>
           ) : null}
-          {!workspaceTool && !legacyContentEdit && mode === 'review' ? (
-            <ReviewSurface
-              key={`${candidate.projectId}:${candidate.id}`}
-              activity={activity}
-              compareScenarioId=""
-              controller={controller}
-              pane={reviewPane}
-              savedSchema={savedSchema}
-              setPane={setReviewPane}
-              onModeChange={setSurfaceMode}
-            />
-          ) : null}
-          {mode === 'compose' || legacyContentEdit ? (
-            <ComposeSurface
-              key={`${candidate.projectId}:${candidate.id}`}
-              activity={activity}
-              authoringBootstrap={authoringBootstrap}
-              controlsRef={composeControls}
-              candidate={controller.candidate ?? candidate}
-              controller={controller}
-              hidden={Boolean(workspaceTool)}
-              savedSchema={savedSchema}
-            />
-          ) : null}
+          <div
+            aria-labelledby={`${stageTabsId}-tab-review`}
+            className={stageHeaderStyles.stagePanel}
+            hidden={Boolean(workspaceTool) || legacyContentEdit || mode !== 'review'}
+            id={`${stageTabsId}-panel-review`}
+            role="tabpanel"
+          >
+            {!workspaceTool && !legacyContentEdit && mode === 'review' ? (
+              <ReviewSurface
+                key={`${candidate.projectId}:${candidate.id}`}
+                activity={activity}
+                compareScenarioId=""
+                controller={controller}
+                pane={reviewPane}
+                savedSchema={savedSchema}
+                setPane={setReviewPane}
+                onModeChange={setSurfaceMode}
+              />
+            ) : null}
+          </div>
+          <div
+            aria-labelledby={`${stageTabsId}-tab-compose`}
+            className={stageHeaderStyles.stagePanel}
+            hidden={Boolean(workspaceTool) || (mode !== 'compose' && !legacyContentEdit)}
+            id={`${stageTabsId}-panel-compose`}
+            role="tabpanel"
+          >
+            {mode === 'compose' || legacyContentEdit ? (
+              <ComposeSurface
+                key={`${candidate.projectId}:${candidate.id}`}
+                activity={activity}
+                authoringBootstrap={authoringBootstrap}
+                controlsRef={composeControls}
+                candidate={controller.candidate ?? candidate}
+                controller={controller}
+                hidden={Boolean(workspaceTool)}
+                savedSchema={savedSchema}
+              />
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -776,7 +814,11 @@ function WorkspaceStageHeader({
   onModeChange,
   requestNavigation,
   onEditDraft,
+  reviewAction,
+  tabsId,
 }: {
+  tabsId?: string;
+  reviewAction?: ReactNode;
   branchOptions: string[];
   candidate: WorkspaceCandidate;
   mode?: WorkspaceSurfaceMode;
@@ -799,44 +841,46 @@ function WorkspaceStageHeader({
   );
 
   return (
-    <header className={stageHeaderStyles.header}>
-      {
+    <header className={cn(stageHeaderStyles.header, stageHeaderStyles.scrollGutter)}>
+      <div className={stageHeaderStyles.headerContent}>
         <div className={stageHeaderStyles.identity}>
           <BoxIcon aria-hidden="true" />
           <span title={candidate.title}>{candidate.title}</span>
         </div>
-      }
-      <div className={stageHeaderStyles.branch}>
-        <StateBranchControls
-          key={`${candidate.projectId}:${candidate.id}:${selectedBranch}`}
-          branch={selectedBranch}
-          branchOptions={availableBranches}
-          disabled={!onBranchChange}
-          headCommitHash={null}
-          onBranchChange={(branch) => {
-            const navigate = () => void onBranchChange?.(branch, requestNavigation);
+        <div className={stageHeaderStyles.branch}>
+          <StateBranchControls
+            key={`${candidate.projectId}:${candidate.id}:${selectedBranch}`}
+            branch={selectedBranch}
+            branchOptions={availableBranches}
+            disabled={!onBranchChange}
+            headCommitHash={null}
+            onBranchChange={(branch) => {
+              const navigate = () => void onBranchChange?.(branch, requestNavigation);
+              if (requestNavigation) requestNavigation(navigate);
+              else navigate();
+            }}
+            onCreateBranch={
+              onCreateBranch
+                ? (name, fromBranch) => onCreateBranch(name, fromBranch, requestNavigation)
+                : undefined
+            }
+            requestCreateNavigation={requestNavigation}
+            showCreate={false}
+          />
+        </div>
+        <WorkspaceStageNavigation
+          mode={mode}
+          tabsId={tabsId}
+          onModeChange={(nextMode) => {
+            const navigate = () => onModeChange(nextMode);
             if (requestNavigation) requestNavigation(navigate);
             else navigate();
           }}
-          onCreateBranch={
-            onCreateBranch
-              ? (name, fromBranch) => onCreateBranch(name, fromBranch, requestNavigation)
-              : undefined
-          }
-          requestCreateNavigation={requestNavigation}
-          showCreate={false}
         />
-      </div>
-      <WorkspaceStageNavigation
-        mode={mode}
-        onModeChange={(nextMode) => {
-          const navigate = () => onModeChange(nextMode);
-          if (requestNavigation) requestNavigation(navigate);
-          else navigate();
-        }}
-      />
-      <div className={stageHeaderStyles.meta}>
-        <WorkspaceToolsMenu candidate={candidate} onEditDraft={onEditDraft} />
+        <div className={stageHeaderStyles.meta}>
+          {reviewAction}
+          <WorkspaceToolsMenu candidate={candidate} onEditDraft={onEditDraft} />
+        </div>
       </div>
     </header>
   );
@@ -897,7 +941,7 @@ function WorkspaceToolsMenu({
 }
 
 type ComposeSurfaceControls = {
-  requestNavigation: (navigate: () => void) => void;
+  requestNavigation: (navigate: () => void, afterSave?: () => void) => void;
   editDraft: () => void;
 };
 
@@ -924,7 +968,11 @@ function ComposeSurface({
   const draftDragOrigin = useRef<{ x: number; width: number } | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectedStructure, setInspectedStructure] = useState(false);
+  const compact = useCompactViewport('(max-width: 840px)');
   const [mobileChats, setMobileChats] = useState(false);
+  const expandChatsButton = useRef<HTMLButtonElement>(null);
+  const mobileChatsButton = useRef<HTMLButtonElement>(null);
+  const collapseChatsButton = useRef<HTMLButtonElement>(null);
   const draftButton = useRef<HTMLButtonElement>(null);
   const closeDraftButton = useRef<HTMLButtonElement>(null);
   const [boardWidth, setBoardWidth] = useState(1440);
@@ -969,13 +1017,22 @@ function ComposeSurface({
       /* Storage can be unavailable in private browser contexts. */
     }
   }, []);
-  const toggleDraft = (collapsed: boolean) => {
-    setCollapsedPreference(inspectorOpen || collapsed ? collapsed : null);
-    try {
-      localStorage.setItem('t3x-workspace-draft-collapsed', String(collapsed));
-    } catch {
-      /* Collapsing still works without storage. */
+  const toggleConversations = (open: boolean) => {
+    if (compact) {
+      setMobileChats(open);
+    } else {
+      const collapsed = !open;
+      setCollapsedPreference(inspectorOpen || collapsed ? collapsed : null);
+      try {
+        localStorage.setItem('t3x-workspace-draft-collapsed', String(collapsed));
+      } catch {
+        /* Collapsing still works without storage. */
+      }
     }
+    const trigger = compact ? mobileChatsButton : expandChatsButton;
+    requestAnimationFrame(() =>
+      (open ? collapseChatsButton : trigger).current?.focus({ preventScroll: true })
+    );
   };
   const resizeDiscussion = (width: number | null) => {
     const actualDraftWidth =
@@ -998,11 +1055,7 @@ function ComposeSurface({
     const measuredDiscussionWidth = boardRef.current
       ?.querySelector('[data-compose-rail]')
       ?.getBoundingClientRect().width;
-    const actualDiscussionWidth = measuredDiscussionWidth
-      ? measuredDiscussionWidth + 16
-      : inspectorOpen
-        ? discussionWidth
-        : 0;
+    const actualDiscussionWidth = measuredDiscussionWidth || (inspectorOpen ? discussionWidth : 0);
     const maximum = Math.min(
       560,
       Math.max(180, (boardRef.current?.clientWidth || 1680) - actualDiscussionWidth - 320)
@@ -1244,21 +1297,127 @@ function ComposeSurface({
     },
     [activity.selectActionNode, selectActivity, setChangeScope]
   );
-  const sourceConversation = candidate.sourceBundle.find(
-    (source) =>
-      source.type === 'chat' && source.title === 'Compose assistant' && source.conversationId
+  const navigation = useWorkspaceChatNavigation(candidate.projectId, candidate.id);
+  const chatRevision = useWorkspaceChatRevision(
+    navigation.scope,
+    activity.view?.workspaceRevision ?? candidate.revision ?? 0
   );
-  const sourceConversationId = sourceConversation?.conversationId;
-  const [activeConversationId, setActiveConversationId] = useState<string | undefined>(
-    sourceConversationId
+  const activeConversationId =
+    navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
+  const conversationsQuery = useWorkspaceConversations(candidate.projectId, !hidden, candidate.id);
+  const linkedConversationIds = useMemo(
+    () =>
+      new Set([
+        ...(conversationsQuery.workspaceChatIds ?? []),
+        ...candidate.sourceBundle.flatMap((source) =>
+          source.type === 'chat' && source.conversationId ? [source.conversationId] : []
+        ),
+      ]),
+    [candidate.sourceBundle, conversationsQuery.workspaceChatIds]
   );
-  const [activeConversationTitle, setActiveConversationTitle] = useState<string | undefined>(
-    sourceConversation?.title
+  const isWorkspaceConversation = useCallback(
+    (item: Conversation) =>
+      item.project_id === candidate.projectId &&
+      (linkedConversationIds.has(item.conversation_id) ||
+        (!conversationsQuery.workspaceChatIds &&
+          conversationMetadataValue(item, 'workspace_id') === candidate.id)),
+    [candidate.id, candidate.projectId, conversationsQuery.workspaceChatIds, linkedConversationIds]
   );
+  const conversations = useMemo(
+    () =>
+      (conversationsQuery.data?.conversations ?? [])
+        .filter(isWorkspaceConversation)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    [conversationsQuery.data?.conversations, isWorkspaceConversation]
+  );
+  const archivedIds = conversationsQuery.archivedIds;
+  const recent = useMemo(
+    () => conversations.filter((item) => !archivedIds?.includes(item.conversation_id)),
+    [conversations, archivedIds]
+  );
+  const listedChat = recent.find((item) => item.conversation_id === activeConversationId);
+  const [restored, setRestored] = useState<{ scope: string; chat: Conversation }>();
+  const [chatLookupError, setChatLookupError] = useState<{
+    scope: string;
+    id: string;
+    message: string;
+  }>();
+  const [chatLookupAttempt, setChatLookupAttempt] = useState(0);
+  const restoredChat =
+    restored?.scope === navigation.scope &&
+    restored.chat.conversation_id === activeConversationId &&
+    !archivedIds?.includes(restored.chat.conversation_id)
+      ? restored.chat
+      : undefined;
   useEffect(() => {
-    setActiveConversationId(sourceConversationId);
-    setActiveConversationTitle(sourceConversation?.title);
-  }, [candidate.id, sourceConversation?.title, sourceConversationId]);
+    if (
+      !activeConversationId ||
+      listedChat ||
+      !conversationsQuery.data ||
+      conversationsQuery.loading
+    )
+      return;
+    let current = true;
+    void Promise.resolve(conversationsQuery.get(activeConversationId))
+      .then((item) => {
+        if (!current || !item) return;
+        setChatLookupError(undefined);
+        if (isWorkspaceConversation(item)) {
+          setRestored({ scope: navigation.scope, chat: item });
+        } else {
+          navigation.forget(
+            { kind: 'conversation', id: activeConversationId },
+            recent[0]?.conversation_id
+          );
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!current) return;
+        if (cause instanceof Error && 'code' in cause && cause.code === 'NOT_FOUND') {
+          navigation.forget(
+            { kind: 'conversation', id: activeConversationId },
+            recent[0]?.conversation_id
+          );
+        } else {
+          setChatLookupError({
+            scope: navigation.scope,
+            id: activeConversationId,
+            message: cause instanceof Error ? cause.message : 'Could not load chat details.',
+          });
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [
+    activeConversationId,
+    chatLookupAttempt,
+    listedChat,
+    conversationsQuery.data,
+    conversationsQuery.get,
+    conversationsQuery.loading,
+    isWorkspaceConversation,
+    navigation.forget,
+    navigation.scope,
+    recent,
+  ]);
+  const visibleConversations = useMemo(
+    () => (restoredChat && !listedChat ? [...conversations, restoredChat] : conversations),
+    [conversations, listedChat, restoredChat]
+  );
+  const activeConversationTitle = (listedChat ?? restoredChat)?.title ?? undefined;
+  useEffect(() => {
+    if (controller.assistantPrefill) navigation.initialize();
+    else if (conversationsQuery.data) navigation.initialize(recent[0]?.conversation_id);
+  }, [controller.assistantPrefill, conversationsQuery.data, navigation.initialize, recent]);
+  useEffect(() => {
+    if (activeConversationId && archivedIds?.includes(activeConversationId)) {
+      navigation.forget(
+        { kind: 'conversation', id: activeConversationId },
+        recent[0]?.conversation_id
+      );
+    }
+  }, [activeConversationId, archivedIds, navigation.forget, recent]);
   const schemaSettings = useAssistantSchemaSettings(
     candidate.projectId,
     candidate.id,
@@ -1314,21 +1473,27 @@ function ComposeSurface({
   const sourceMaterialIds = controller.materialSources
     .filter((source) => source.included)
     .map((source) => source.materialId);
-  const conversationsQuery = useWorkspaceConversations(
-    candidate.projectId,
-    !hidden && (!draftCollapsed || mobileChats)
-  );
-  const currentChatTitle =
-    conversationsQuery.data?.conversations.find(
-      (item) => item.conversation_id === activeConversationId
-    )?.title ||
-    activeConversationTitle ||
-    'Chat';
-  const draftCountId = useId();
+  const conversationRefreshKey = useChatStore((state) => state.refreshKey);
+  const previousRefreshKeyRef = useRef(conversationRefreshKey);
+  useEffect(() => {
+    if (previousRefreshKeyRef.current === conversationRefreshKey) return;
+    previousRefreshKeyRef.current = conversationRefreshKey;
+    void conversationsQuery.refetch();
+  }, [conversationRefreshKey, conversationsQuery.refetch]);
+  const currentChatTitle = activeConversationTitle || 'Chat';
   const contentChangeCount = activity.view
     ? composeDraftChangeCards(activity.view.netDiff, activity.view.base, activity.view.current)
         .length
     : candidate.yopsDraft.operations.length;
+  const countUnit = activity.view ? 'Content change' : 'Draft operation';
+  const countLabel = `${contentChangeCount} ${countUnit}${contentChangeCount === 1 ? '' : 's'}`;
+  const schemaLabel = hasSavedSchema
+    ? `Schema candidate r${savedSchema.candidate!.revision}`
+    : schemaSettings.record && schemaSettings.record.status !== 'cancelled'
+      ? 'Schema proposal'
+      : undefined;
+  const unsavedLabel = staged.length ? `${staged.length} unsaved` : undefined;
+  const draftDescription = [countLabel, schemaLabel, unsavedLabel].filter(Boolean).join(' · ');
   const openDraft = () => {
     if (!inspectorOpen) markInteraction('draft', 'click');
     setInspectorOpen(true);
@@ -1344,7 +1509,7 @@ function ComposeSurface({
   useEffect(() => {
     if (!inspectorOpen) return;
     markInteraction('draft', 'mount');
-    closeDraftButton.current?.focus();
+    closeDraftButton.current?.focus({ preventScroll: true });
   }, [inspectorOpen]);
   useEffect(() => {
     if (inspectorOpen && !activity.loading && !activity.error) markInteraction('draft', 'ready');
@@ -1363,27 +1528,22 @@ function ComposeSurface({
     );
   };
   const showingDetails = (activity.enabled || Boolean(selectedSchema)) && sidePanel === 'history';
-  const createConversation = useCallback(async () => {
-    const conversationId = await activity.createAssistantConversation();
-    setActiveConversationId(conversationId);
-    setActiveConversationTitle('Compose assistant');
-    setSchemaConversationId(undefined);
-    setSidePanel('chat');
+  const showSelectedChat = () => {
     setMobileChats(false);
-    return conversationId;
-  }, [activity.createAssistantConversation]);
-
+    setSidePanel('chat');
+    setSchemaConversationId(undefined);
+  };
   const refreshSchema = async () => {
     await controller.refreshFromServer();
     await activity.loadLatest();
     setSchemaCandidateEpoch((value) => value + 1);
   };
   useImperativeHandle(controlsRef, () => ({
-    requestNavigation: (navigate) =>
+    requestNavigation: (navigate, afterSave) =>
       contentNavigation.requestNavigation(() => {
         setCommitSelection(null);
         navigate();
-      }),
+      }, afterSave),
     editDraft: () => {
       setFocusSchemaPath(undefined);
       void openStructure(draftSubject === 'schema' ? 'schema' : 'structure');
@@ -1426,7 +1586,7 @@ function ComposeSurface({
           const sidebar = boardRef.current?.querySelector('[data-compose-rail]');
           dragOrigin.current = {
             x: event.clientX,
-            width: sidebar ? sidebar.getBoundingClientRect().width + 16 : discussionWidth,
+            width: sidebar?.getBoundingClientRect().width || discussionWidth,
           };
           event.currentTarget.setPointerCapture(event.pointerId);
           setResizing(true);
@@ -1515,51 +1675,47 @@ function ComposeSurface({
           }}
         />
       )}
-      <aside aria-label="Workspace conversations" className={composeStyles.currentDraftSidebar}>
-        {draftCollapsed && !mobileChats ? (
+      <aside
+        aria-label="Workspace conversations"
+        className={composeStyles.currentDraftSidebar}
+        inert={compact && !mobileChats}
+      >
+        {draftCollapsed && !compact && (
           <button
             type="button"
             aria-label="Expand conversation panel"
+            ref={expandChatsButton}
             title="Expand conversations"
             className={composeStyles.currentDraftRail}
-            onClick={() => toggleDraft(false)}
+            onClick={() => toggleConversations(true)}
           >
             <PanelLeftOpen aria-hidden="true" />
             <MessageSquare aria-hidden="true" />
             <span>Chats</span>
           </button>
-        ) : (
-          <WorkspaceConversationSidebar
-            key={candidate.id}
-            candidate={candidate}
-            conversationsQuery={conversationsQuery}
-            activeConversationId={activeConversationId}
-            canCreate={Boolean(activity.enabled && activity.view)}
-            onCollapse={() => {
-              if (mobileChats) setMobileChats(false);
-              else toggleDraft(true);
-            }}
-            onCreate={createConversation}
-            onSelect={(conversationId, conversationTitle) => {
-              setMobileChats(false);
-              setActiveConversationId(conversationId);
-              setActiveConversationTitle(conversationTitle);
-              setSchemaConversationId(undefined);
-              setSidePanel('chat');
-            }}
-          />
         )}
+        <WorkspaceConversationSidebar
+          key={navigation.scope}
+          hidden={compact ? !mobileChats : draftCollapsed}
+          collapseButton={collapseChatsButton}
+          candidate={candidate}
+          conversationsQuery={conversationsQuery}
+          conversations={visibleConversations}
+          navigation={navigation}
+          onCollapse={() => toggleConversations(false)}
+          onSelect={showSelectedChat}
+          onDeleted={chatRevision.acknowledge}
+        />
       </aside>
-      <main className={composeStyles.composeMain}>
+      <main className={composeStyles.composeMain} inert={compact && (mobileChats || inspectorOpen)}>
         <section className={composeStyles.chatPanel} aria-label="Workspace AI chat">
           <header className={composeStyles.discussionHeader}>
             <button
               type="button"
               aria-label="Show conversations"
+              ref={mobileChatsButton}
               className={composeStyles.mobileChatsButton}
-              onClick={() => {
-                setMobileChats(true);
-              }}
+              onClick={() => toggleConversations(true)}
             >
               <PanelLeftOpen aria-hidden="true" />
             </button>
@@ -1569,27 +1725,38 @@ function ComposeSurface({
               type="button"
               className={composeStyles.draftToggle}
               aria-label="Open Draft"
-              aria-describedby={draftCountId}
+              aria-description={draftDescription}
               aria-expanded={inspectorOpen}
               ref={draftButton}
               onClick={openDraft}
-              title="Inspect Workspace Draft"
+              title={draftDescription}
             >
               <PanelRightOpen aria-hidden="true" /> Draft
-              <span id={draftCountId}>
-                {contentChangeCount} {activity.view ? 'Content change' : 'Draft operation'}
-                {contentChangeCount === 1 ? '' : 's'}
-              </span>
-              {hasSavedSchema ? (
-                <small>Schema candidate r{savedSchema.candidate!.revision}</small>
-              ) : schemaSettings.record && schemaSettings.record.status !== 'cancelled' ? (
-                <small>Schema proposal</small>
+              {contentChangeCount > 0 ? (
+                <span className={composeStyles.draftCount}>{contentChangeCount}</span>
               ) : null}
-              {staged.length ? <small>{staged.length} unsaved</small> : null}
+              {schemaLabel ? <small>{schemaLabel}</small> : null}
+              {unsavedLabel ? <small>{unsavedLabel}</small> : null}
             </button>
           </header>
+          {!listedChat &&
+          chatLookupError?.scope === navigation.scope &&
+          chatLookupError.id === activeConversationId ? (
+            <div role="alert" className={composeStyles.savedSchemaNotice}>
+              <span>{chatLookupError.message}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setChatLookupError(undefined);
+                  setChatLookupAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Retry chat details
+              </button>
+            </div>
+          ) : null}
           <ComposeAuthoringAssistant
-            key={JSON.stringify([candidate.projectId, candidate.id, activeConversationId])}
+            key={JSON.stringify([navigation.scope, activeConversationId, navigation.draftKey])}
             draftPreparation={
               !activity.view
                 ? {
@@ -1610,24 +1777,34 @@ function ComposeSurface({
             allowProposal={staged.length === 0}
             context={{
               workspaceId: candidate.id,
-              workspaceRevision: activity.view?.workspaceRevision ?? candidate.revision ?? 0,
+              workspaceRevision: chatRevision.revision,
+              onChatRevision: chatRevision.acknowledge,
               sourceMaterialIds,
               selectedActionId: selectedSchema ? undefined : activitySelection?.meta.actionId,
               selectedNodeId: selectedSchema ? undefined : activitySelection?.operation.id,
             }}
             conversationId={activeConversationId}
             title={activeConversationTitle}
-            initialPendingCandidate={
-              activity.view?.pendingCandidates?.find((item) => item.status === 'candidate')
-                ?.transitionId
-            }
-            onCreateConversation={activity.createAssistantConversation}
-            onConversationChange={(conversationId) => {
-              setActiveConversationId(conversationId);
-              setActiveConversationTitle(undefined);
+            draftKey={navigation.draftKey}
+            folder={navigation.folder}
+            onDraftEdit={navigation.selected ? undefined : navigation.initialize}
+            onConversationCreated={(id) => {
+              if (navigation.draftKey) navigation.bindDraft(navigation.draftKey, id);
+              void conversationsQuery.refetch();
+              activity.refresh(true);
+            }}
+            onConversationChange={() => {
+              if (activeConversationId)
+                navigation.forget(
+                  { kind: 'conversation', id: activeConversationId },
+                  recent.find((item) => item.conversation_id !== activeConversationId)
+                    ?.conversation_id
+                );
               setSchemaConversationId(undefined);
             }}
             onPublishCandidate={activity.publishCandidate}
+            onPreviewCandidate={activity.previewCandidate}
+            pendingCandidates={activity.view?.pendingCandidates}
             schemaReceipt={
               schemaSettings.record && schemaSettings.record.status !== 'cancelled'
                 ? {
@@ -1655,7 +1832,7 @@ function ComposeSurface({
             sourcesControl={<WorkspaceSourcesMenu candidate={candidate} controller={controller} />}
             contextLabel={
               activity.view
-                ? `Content r${activity.compositionRevision ?? '—'} · Workspace r${activity.view.workspaceRevision}`
+                ? `Content r${activity.compositionRevision ?? '—'} · Workspace r${chatRevision.revision}`
                 : undefined
             }
           />
@@ -1666,6 +1843,7 @@ function ComposeSurface({
         aria-label="Generated changes"
         className={composeStyles.discussionSidebar}
         hidden={!inspectorOpen}
+        inert={!inspectorOpen}
         data-compose-rail
         data-panel={showingDetails && rightView === 'changes' ? 'details' : 'changes'}
       >
@@ -1846,7 +2024,7 @@ function ComposeSurface({
           ) : rightView === 'changes' ? (
             <div className={composeStyles.changesBody} hidden={showingDetails}>
               <ChangesToolbar
-                countUnit={activity.view ? 'Content change' : 'Draft operation'}
+                countUnit={countUnit}
                 proposedChangeCount={
                   activity.view
                     ? (changeScope === 'all'
@@ -2000,25 +2178,71 @@ function conversationMetadataValue(conversation: Conversation, key: string): str
   return typeof value === 'string' && value.trim() ? value : undefined;
 }
 
-function WorkspaceConversationSidebar({
-  conversationsQuery,
-  activeConversationId,
-  candidate,
-  canCreate,
-  onCollapse,
-  onCreate,
+function WorkspaceChatDraftRow({
+  projectId,
+  workspaceId,
+  draftKey,
+  selected,
   onSelect,
+  onDiscard,
 }: {
-  conversationsQuery: ReturnType<typeof useWorkspaceConversations>;
-  activeConversationId?: string;
-  candidate: WorkspaceCandidate;
-  canCreate: boolean;
-  onCollapse: () => void;
-  onCreate: () => Promise<string>;
-  onSelect: (conversationId?: string, title?: string) => void;
+  projectId: string;
+  workspaceId: string;
+  draftKey: string;
+  selected: boolean;
+  onSelect: () => void;
+  onDiscard: () => void;
 }) {
-  const conversationRefreshKey = useChatStore((state) => state.refreshKey);
-  const previousRefreshKeyRef = useRef(conversationRefreshKey);
+  const summary = useWorkspaceChatDraftSummary(projectId, workspaceId, draftKey);
+  const title = summary.title || NEW_WORKSPACE_CONVERSATION_TITLE;
+  return (
+    <div className={composeStyles.conversationRow}>
+      <button
+        type="button"
+        title={title}
+        aria-current={selected ? 'page' : undefined}
+        onClick={onSelect}
+      >
+        <SquarePen aria-hidden="true" />
+        <span>{title}</span>
+      </button>
+      <button
+        type="button"
+        aria-label={`Discard draft ${title}`}
+        disabled={summary.sending}
+        onClick={() => {
+          if (window.confirm('Discard this unsent chat draft?')) onDiscard();
+        }}
+      >
+        <Trash2 aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+function WorkspaceConversationSidebar({
+  collapseButton,
+  hidden,
+  conversationsQuery,
+  conversations: pageConversations,
+  navigation,
+  candidate,
+  onCollapse,
+  onSelect,
+  onDeleted,
+}: {
+  collapseButton: RefObject<HTMLButtonElement | null>;
+  hidden: boolean;
+  conversationsQuery: ReturnType<typeof useWorkspaceConversations>;
+  conversations: Conversation[];
+  navigation: ReturnType<typeof useWorkspaceChatNavigation>;
+  candidate: WorkspaceCandidate;
+  onCollapse: () => void;
+  onSelect: () => void;
+  onDeleted: ReturnType<typeof useWorkspaceChatRevision>['acknowledge'];
+}) {
+  const activeConversationId =
+    navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
   const storageKey = `t3x-workspace-chat-folders:${candidate.projectId}:${candidate.id}`;
   const [folders, setFolders] = useState<WorkspaceConversationFolder[]>(() => {
     try {
@@ -2041,31 +2265,51 @@ function WorkspaceConversationSidebar({
   const [folderBusy, setFolderBusy] = useState(false);
   const [folderDialogError, setFolderDialogError] = useState<string | null>(null);
   const [folderToRemove, setFolderToRemove] = useState<WorkspaceConversationFolder | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const createBusyRef = useRef(false);
-  const lastCreatedConversationRef = useRef<{ id: string; folderId?: string } | null>(null);
-  const removedFolderIdsRef = useRef(new Set<string>());
-  const linkedConversationIds = useMemo(
-    () =>
-      new Set(
-        candidate.sourceBundle.flatMap((source) =>
-          source.type === 'chat' && source.conversationId ? [source.conversationId] : []
-        )
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [olderChats, setOlderChats] = useState<Conversation[]>([]);
+  const conversations = useMemo(() => {
+    const ids = new Set(pageConversations.map((chat) => chat.conversation_id));
+    return [
+      ...pageConversations,
+      ...olderChats.filter(
+        (item) =>
+          !ids.has(item.conversation_id) &&
+          conversationsQuery.workspaceChatIds?.includes(item.conversation_id) !== false
       ),
-    [candidate.sourceBundle]
+    ].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }, [pageConversations, olderChats, conversationsQuery.workspaceChatIds]);
+  const archived = conversations.filter((item) =>
+    conversationsQuery.archivedIds?.includes(item.conversation_id)
   );
-  const conversations = useMemo(
-    () =>
-      (conversationsQuery.data?.conversations ?? [])
-        .filter(
-          (conversation) =>
-            linkedConversationIds.has(conversation.conversation_id) ||
-            conversationMetadataValue(conversation, 'workspace_id') === candidate.id
-        )
-        .sort((left, right) => right.created_at.localeCompare(left.created_at)),
-    [candidate.id, conversationsQuery.data?.conversations, linkedConversationIds]
+  const recent = conversations.filter(
+    (item) => !conversationsQuery.archivedIds?.includes(item.conversation_id)
   );
+  useEffect(() => {
+    if (hidden || !archivedOpen || !conversationsQuery.archivedIds?.length) return;
+    const listed = new Set(conversations.map((chat) => chat.conversation_id));
+    const missing = conversationsQuery.archivedIds.filter((id) => !listed.has(id));
+    if (!missing.length) return;
+    let current = true;
+    void Promise.allSettled(missing.map((id) => conversationsQuery.get(id))).then((results) => {
+      if (!current) return;
+      const found = results.flatMap((entry) => (entry.status === 'fulfilled' ? [entry.value] : []));
+      if (found.length) setOlderChats((previous) => [...previous, ...found]);
+      const failure = results.find((item) => item.status === 'rejected');
+      if (failure)
+        setError(
+          failure.reason instanceof Error
+            ? failure.reason.message
+            : 'Could not load archived chats.'
+        );
+    });
+    return () => {
+      current = false;
+    };
+  }, [hidden, archivedOpen, conversations, conversationsQuery.archivedIds, conversationsQuery.get]);
+  const [error, setError] = useState<string | null>(null);
+  const removedFolderIdsRef = useRef(new Set<string>());
+  const latestRecent = useRef(recent);
+  latestRecent.current = recent;
   const orderedFolders = useMemo(
     () =>
       [...folders].sort(
@@ -2081,11 +2325,6 @@ function WorkspaceConversationSidebar({
       /* Folder organization remains available for the current session. */
     }
   }, [folders, storageKey]);
-  useEffect(() => {
-    if (previousRefreshKeyRef.current === conversationRefreshKey) return;
-    previousRefreshKeyRef.current = conversationRefreshKey;
-    void conversationsQuery.refetch();
-  }, [conversationRefreshKey, conversationsQuery.refetch]);
   useEffect(() => {
     const known = new Set(folders.map((folder) => folder.id));
     const inferred = conversations.flatMap((conversation) => {
@@ -2148,6 +2387,7 @@ function WorkspaceConversationSidebar({
             })
           )
       );
+      navigation.changeFolder(folder.id, { id: folder.id, name });
       setFolders((current) =>
         current.map((item) => (item.id === folder.id ? { ...item, name } : item))
       );
@@ -2187,6 +2427,7 @@ function WorkspaceConversationSidebar({
             return conversationsQuery.update(conversation.conversation_id, { metadata });
           })
       );
+      navigation.changeFolder(folder.id);
       setFolders((current) => current.filter((item) => item.id !== folder.id));
       setCollapsedFolders((current) => {
         const next = new Set(current);
@@ -2201,48 +2442,26 @@ function WorkspaceConversationSidebar({
       setFolderBusy(false);
     }
   };
-  const createChat = async (folder?: WorkspaceConversationFolder) => {
-    if (!canCreate || createBusyRef.current) return;
-    createBusyRef.current = true;
-    setBusy(true);
+  const createChat = (folder?: WorkspaceConversationFolder) => {
+    navigation.openDraft(folder);
+    onSelect();
+  };
+  const selectConversation = (id: string) => {
+    navigation.select({ kind: 'conversation', id });
+    onSelect();
+  };
+  const leaveConversation = (id: string) =>
+    navigation.forget(
+      { kind: 'conversation', id },
+      latestRecent.current.find((item) => item.conversation_id !== id)?.conversation_id
+    );
+  const archiveConversation = async (conversation: Conversation, archived: boolean) => {
     setError(null);
     try {
-      const folderId = folder?.id;
-      const reusableIds = new Set<string>();
-      const lastCreated = lastCreatedConversationRef.current;
-      if (lastCreated && lastCreated.folderId === folderId) reusableIds.add(lastCreated.id);
-      for (const conversation of conversations) {
-        if (
-          (conversation.title?.trim() || NEW_WORKSPACE_CONVERSATION_TITLE) !==
-          NEW_WORKSPACE_CONVERSATION_TITLE
-        )
-          continue;
-        if (conversationMetadataValue(conversation, 'workspace_folder_id') !== folderId) continue;
-        reusableIds.add(conversation.conversation_id);
-      }
-      for (const conversationId of reusableIds) {
-        const conversation = await conversationsQuery.get(conversationId);
-        if (conversation.turns_count !== 0) continue;
-        lastCreatedConversationRef.current = { id: conversationId, folderId };
-        onSelect(conversationId, conversation.title ?? NEW_WORKSPACE_CONVERSATION_TITLE);
-        return;
-      }
-
-      const conversationId = await onCreate();
-      lastCreatedConversationRef.current = { id: conversationId, folderId };
-      await conversationsQuery.update(conversationId, {
-        title: NEW_WORKSPACE_CONVERSATION_TITLE,
-        metadata: {
-          workspace_id: candidate.id,
-          ...(folder ? { workspace_folder_id: folder.id, workspace_folder_name: folder.name } : {}),
-        },
-      });
-      onSelect(conversationId, NEW_WORKSPACE_CONVERSATION_TITLE);
+      await conversationsQuery.setArchived(conversation.conversation_id, archived);
+      if (archived) leaveConversation(conversation.conversation_id);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not create the conversation.');
-    } finally {
-      createBusyRef.current = false;
-      setBusy(false);
+      setError(cause instanceof Error ? cause.message : 'Could not update archived chats.');
     }
   };
   const renameConversation = async (conversation: Conversation) => {
@@ -2284,16 +2503,12 @@ function WorkspaceConversationSidebar({
     if (!window.confirm(`Delete “${title}”? This cannot be undone.`)) return;
     setError(null);
     try {
-      await conversationsQuery.remove(conversation.conversation_id);
-      if (lastCreatedConversationRef.current?.id === conversation.conversation_id) {
-        lastCreatedConversationRef.current = null;
-      }
-      if (conversation.conversation_id === activeConversationId) {
-        const nextConversation = conversations.find(
-          (item) => item.conversation_id !== conversation.conversation_id
-        );
-        onSelect(nextConversation?.conversation_id, nextConversation?.title ?? undefined);
-      }
+      await conversationsQuery.remove(conversation.conversation_id, onDeleted);
+      setOlderChats((current) =>
+        current.filter((chat) => chat.conversation_id !== conversation.conversation_id)
+      );
+      forgetWorkspaceConversation(candidate.projectId, candidate.id, conversation.conversation_id);
+      leaveConversation(conversation.conversation_id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not delete the conversation.');
     }
@@ -2307,7 +2522,7 @@ function WorkspaceConversationSidebar({
           type="button"
           aria-current={selected ? 'page' : undefined}
           title={title}
-          onClick={() => onSelect(conversation.conversation_id, title)}
+          onClick={() => selectConversation(conversation.conversation_id)}
         >
           <MessageSquare aria-hidden="true" />
           <span>{title}</span>
@@ -2319,6 +2534,9 @@ function WorkspaceConversationSidebar({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={() => void archiveConversation(conversation, true)}>
+              Archive
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void renameConversation(conversation)}>
               Rename
             </DropdownMenuItem>
@@ -2348,18 +2566,48 @@ function WorkspaceConversationSidebar({
       </div>
     );
   };
-  const unfiled = conversations.filter(
+  const renderDraft = (draft: WorkspaceChatDraft) => (
+    <WorkspaceChatDraftRow
+      key={draft.key}
+      projectId={candidate.projectId}
+      workspaceId={candidate.id}
+      draftKey={draft.key}
+      selected={navigation.draftKey === draft.key}
+      onSelect={() => {
+        navigation.select({ kind: 'draft', id: draft.key });
+        onSelect();
+      }}
+      onDiscard={() => {
+        forgetWorkspaceChatDraft(candidate.projectId, candidate.id, draft.key);
+        navigation.forget(
+          { kind: 'draft', id: draft.key },
+          latestRecent.current[0]?.conversation_id
+        );
+      }}
+    />
+  );
+  const unfiled = recent.filter(
     (conversation) => !conversationMetadataValue(conversation, 'workspace_folder_id')
   );
+  const unfiledDrafts = navigation.drafts.filter((draft) => !draft.folder);
+  const noConversations =
+    !conversationsQuery.loading &&
+    !conversationsQuery.hasMore &&
+    !recent.length &&
+    !navigation.drafts.length;
 
   return (
-    <section className={composeStyles.conversationSidebar} aria-label="Workspace chat list">
+    <section
+      className={composeStyles.conversationSidebar}
+      aria-label="Workspace chat list"
+      hidden={hidden}
+      inert={hidden}
+    >
       <header>
         <button
           type="button"
           aria-label="New chat"
           className={composeStyles.newChatButton}
-          disabled={!canCreate || busy}
           onClick={() => void createChat()}
         >
           <SquarePen aria-hidden="true" />
@@ -2368,6 +2616,7 @@ function WorkspaceConversationSidebar({
         <button
           type="button"
           aria-label="Collapse conversation panel"
+          ref={collapseButton}
           title="Collapse conversations"
           onClick={onCollapse}
         >
@@ -2384,7 +2633,7 @@ function WorkspaceConversationSidebar({
         {folders.length === 0 ? <p>No folders yet.</p> : null}
         {orderedFolders.map((folder) => {
           const collapsed = collapsedFolders.has(folder.id);
-          const folderConversations = conversations.filter(
+          const folderConversations = recent.filter(
             (conversation) =>
               conversationMetadataValue(conversation, 'workspace_folder_id') === folder.id
           );
@@ -2415,7 +2664,6 @@ function WorkspaceConversationSidebar({
                   type="button"
                   aria-label={`New conversation in ${folder.name}`}
                   title={`New conversation in ${folder.name}`}
-                  disabled={!canCreate || busy}
                   onClick={() => void createChat(folder)}
                 >
                   <Plus aria-hidden="true" />
@@ -2449,19 +2697,72 @@ function WorkspaceConversationSidebar({
                   </DropdownMenuContent>
                 </DropdownMenu>
               </header>
+              {!collapsed
+                ? navigation.drafts
+                    .filter((draft) => draft.folder?.id === folder.id)
+                    .map(renderDraft)
+                : null}
               {!collapsed ? folderConversations.map(renderConversation) : null}
             </section>
           );
         })}
-        {unfiled.length > 0 ? (
+        {unfiledDrafts.length > 0 || unfiled.length > 0 || noConversations ? (
           <div className={composeStyles.conversationSectionLabel}>
             <h2>Recent</h2>
           </div>
         ) : null}
+        {unfiledDrafts.map(renderDraft)}
         {unfiled.map(renderConversation)}
-        {!conversationsQuery.loading &&
-        !conversationsQuery.hasMore &&
-        conversations.length === 0 ? (
+        {conversationsQuery.archivedIds?.length ? (
+          <section className={composeStyles.conversationFolder} aria-label="Archived conversations">
+            <header>
+              <button
+                type="button"
+                aria-expanded={archivedOpen}
+                onClick={() => {
+                  setError(null);
+                  setArchivedOpen(!archivedOpen);
+                }}
+              >
+                {archivedOpen ? (
+                  <ChevronDown aria-hidden="true" />
+                ) : (
+                  <ChevronRight aria-hidden="true" />
+                )}
+                <Archive aria-hidden="true" />
+                <span>Archived chats</span>
+              </button>
+            </header>
+            {archivedOpen
+              ? archived.map((item) => {
+                  const title = item.title?.trim() || NEW_WORKSPACE_CONVERSATION_TITLE;
+                  return (
+                    <div key={item.conversation_id} className={composeStyles.conversationRow}>
+                      <span className={composeStyles.archivedConversationTitle} title={title}>
+                        {title}
+                      </span>
+                      <button
+                        className={composeStyles.restoreChat}
+                        type="button"
+                        aria-label={`Restore ${title}`}
+                        onClick={() => void archiveConversation(item, false)}
+                      >
+                        Restore
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${title}`}
+                        onClick={() => void deleteConversation(item)}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })
+              : null}
+          </section>
+        ) : null}
+        {noConversations ? (
           <p>No conversations yet. Create one to start with a blank chat.</p>
         ) : null}
         {conversationsQuery.hasMore ? (
@@ -3027,6 +3328,90 @@ function formatRelativeTime(value: string | undefined): string {
 
 type DraftSnapshotStatus = 'none' | 'unknown' | 'outdated' | 'matching';
 
+function ComposeReviewAction({
+  activity,
+  controller,
+  savedSchema,
+  requestNavigation,
+  inspectDraft,
+}: DraftReviewInputs & {
+  requestNavigation: ComposeSurfaceControls['requestNavigation'];
+  inspectDraft: () => void;
+}) {
+  const reasonId = useId();
+  const guard = (open: () => void) => requestNavigation(open, inspectDraft);
+  const {
+    prepareReview,
+    preparationError,
+    preparingSchema,
+    newerDraft,
+    hasSavedSchema,
+    schemaPreparation,
+  } = useDraftReviewPreparation({
+    activity,
+    controller,
+    savedSchema,
+    pane: 'changes',
+    fromCompose: true,
+    guardNavigation: guard,
+  });
+  const view = activity.view;
+  const sync = (activity.newActivity ?? view)?.synchronization;
+  let inspectionReason = preparationError;
+  if (sync && (sync.required || sync.currentRefHead !== view?.basis.refHead))
+    inspectionReason = 'The target branch has changed.';
+  else if (newerDraft) inspectionReason = 'A newer draft is available.';
+  else if (activity.awaitingPublishRefresh)
+    inspectionReason = 'The saved changes need to be reloaded.';
+  else if (activity.error)
+    inspectionReason = view
+      ? 'The saved draft could not be refreshed.'
+      : 'The saved draft could not be loaded.';
+  else if (savedSchema.error) inspectionReason = 'The saved Schema could not be checked.';
+  else if (controller.error === REVIEW_DRAFT_CHANGED) inspectionReason = controller.error;
+  if (
+    !schemaPreparation &&
+    !inspectionReason &&
+    !(view?.hasChanges || view?.netDiff.length || view?.fixedReview)
+  )
+    return null;
+  const busy = preparingSchema || controller.busyAction === 'review.prepare';
+  return (
+    <>
+      {inspectionReason ? (
+        <output id={reasonId} className="text-xs text-[var(--text-secondary)]">
+          {inspectionReason}
+        </output>
+      ) : null}
+      <Button
+        size="sm"
+        variant={inspectionReason ? 'canvas-outline' : 'commit'}
+        aria-describedby={inspectionReason ? reasonId : undefined}
+        disabled={
+          busy ||
+          controller.isBusy ||
+          activity.loading ||
+          savedSchema.loading ||
+          Boolean(schemaPreparation)
+        }
+        onClick={() => {
+          if (inspectionReason) requestNavigation(inspectDraft);
+          else guard(() => void prepareReview());
+        }}
+      >
+        {busy
+          ? 'Preparing…'
+          : inspectionReason
+            ? 'Inspect draft'
+            : view?.fixedReview && !hasSavedSchema
+              ? 'Open review'
+              : 'Review changes'}
+      </Button>
+      {schemaPreparation}
+    </>
+  );
+}
+
 function ReviewSurface({
   activity,
   compareScenarioId,
@@ -3045,17 +3430,17 @@ function ReviewSurface({
   setPane: (pane: ReviewPane) => void;
 }) {
   const authoring = activity.view;
-  const newerRevision =
-    activity.newActivity && activity.newActivity.workspaceRevision !== authoring?.workspaceRevision
-      ? activity.newActivity.workspaceRevision
-      : authoring && (controller.candidate.revision ?? -1) > authoring.workspaceRevision
-        ? controller.candidate.revision
-        : undefined;
-  const newerDraft =
-    newerRevision !== undefined ||
-    Boolean(activity.newActivity || authoring?.synchronization?.required);
+  const {
+    newerRevision,
+    newerDraft,
+    hasSavedSchema,
+    preparingSchema,
+    schemaPreparation,
+    preparationError,
+    setPreparationError,
+    prepareReview,
+  } = useDraftReviewPreparation({ activity, controller, savedSchema, pane });
   const snapshot = controller.review.reviewSnapshot;
-  const resolveObjectAddress = useRepositoryObjectAddressResolver();
   const repositoryPath = getCanonicalRepositoryPath(usePathname());
   const snapshotBasis = snapshot?.review?.precondition;
   const inspectedRevision = authoring?.workspaceRevision ?? controller.candidate.revision;
@@ -3080,117 +3465,6 @@ function ReviewSurface({
     [authoring, controller.candidate, controller.review]
   );
   const diagnosticsRequested = useSearchParams().get('schemaDiagnostics') === '1';
-  const router = useRouter();
-  const reviewMounted = useRef(true);
-  useEffect(() => {
-    reviewMounted.current = true;
-    return () => {
-      reviewMounted.current = false;
-    };
-  }, []);
-  const schemaRequests = useWorkspaceSchemaEditingRequests(
-    controller.candidate.projectId,
-    controller.candidate.id
-  );
-  const hasSavedSchema =
-    !newerDraft &&
-    hasUnappliedSchemaEdit(
-      savedSchema.candidate,
-      controller.candidate,
-      authoring?.currentSchema?.schemaHash
-    );
-  const [preparationError, setPreparationError] = useState<string>();
-  const [preparingSchema, setPreparingSchema] = useState(false);
-  const preparationBusy = useRef(false);
-  const [schemaPreparation, setSchemaPreparation] = useState<{
-    revision: number;
-    compositionRevision: number;
-    refHead: string | null;
-    target: SchemaPreparationTarget;
-  }>();
-  const prepareReview = async () => {
-    if (preparationBusy.current || controller.isBusy || savedSchema.loading || savedSchema.error)
-      return;
-    if (newerDraft) {
-      setPreparationError(REVIEW_DRAFT_CHANGED);
-      return;
-    }
-    if (!authoring || activity.loading || activity.awaitingPublishRefresh) {
-      setPreparationError('Load the saved Draft before preparing Review.');
-      return;
-    }
-    preparationBusy.current = true;
-    setPreparingSchema(true);
-    setPreparationError(undefined);
-    try {
-      if (await schemaRequests.hasPendingEdit()) {
-        if (!reviewMounted.current) return;
-        const latest = await schemaRequests.read();
-        if (!reviewMounted.current) return;
-        if (latest.unapplied && latest.edit) {
-          const workspace = latest.preview.workspace;
-          if (workspace?.revision !== authoring.workspaceRevision)
-            throw new Error(REVIEW_DRAFT_CHANGED);
-          if (
-            !hasSavedSchema ||
-            latest.edit.candidateId !== savedSchema.candidate?.candidateId ||
-            latest.edit.revision !== savedSchema.candidate?.revision
-          ) {
-            throw new Error(
-              'The saved Schema candidate changed. Load the latest Draft and Schema.'
-            );
-          }
-          const target: SchemaPreparationTarget = {
-            kind: 'studio',
-            candidateIds: latest.candidateIds,
-            reviewHash: latest.preview.reviewHash,
-            schemaEditCandidate: {
-              candidateId: latest.edit.candidateId,
-              revision: latest.edit.revision,
-            },
-          };
-          setSchemaPreparation({
-            target,
-            revision: authoring.workspaceRevision,
-            compositionRevision: authoring.compositionRevision,
-            refHead: authoring.basis.refHead,
-          });
-          return;
-        }
-        throw new Error('The saved Schema candidate changed. Load the latest Draft and Schema.');
-      }
-      if (hasSavedSchema)
-        throw new Error('The saved Schema candidate changed. Load the latest Draft and Schema.');
-      if (!reviewMounted.current) return;
-      const prepared: { snapshot?: ReviewSnapshotV1 } = {};
-      await controller.prepareReview((snapshot) => {
-        prepared.snapshot = snapshot;
-      }, authoring);
-      const snapshot = prepared.snapshot;
-      if (!snapshot || !reviewMounted.current) return;
-      const address =
-        repositoryPath && /^rvs_[0-9a-f]{32}$/.test(snapshot.snapshotId)
-          ? await resolveObjectAddress(snapshot.projectId, 'review', snapshot.snapshotId)
-          : null;
-      if (!reviewMounted.current) return;
-      router.replace(
-        workspaceReviewHref(snapshot.projectId, snapshot.workspaceId, {
-          snapshotId: snapshot.snapshotId,
-          snapshotNumber: address?.number,
-          repositoryPath: address ? repositoryPath : undefined,
-          branch: snapshot.review.precondition.refName,
-          pane,
-        }),
-        { scroll: false }
-      );
-    } catch (cause) {
-      if (reviewMounted.current)
-        setPreparationError(cause instanceof Error ? cause.message : 'Could not prepare Review.');
-    } finally {
-      preparationBusy.current = false;
-      if (reviewMounted.current) setPreparingSchema(false);
-    }
-  };
   const candidate = authoringReview?.candidate ?? controller.candidate;
   const operations = candidate.yopsDraft.operations;
   const [comparison, setComparison] = useState<{
@@ -3399,11 +3673,9 @@ function ReviewSurface({
           </>
         }
         status={
-          showEmptyWorkbench
-            ? 'Content and Schema changes relative to the draft base.'
-            : fixedReviewHref
-              ? 'This saved Draft has a fixed Review.'
-              : 'Review the saved Draft. Prepare review to freeze this revision and run checks.'
+          fixedReviewHref
+            ? 'A review is available for this saved draft.'
+            : 'Content and Schema changes relative to the draft base.'
         }
         notice={
           newerDraft ||
@@ -3489,8 +3761,7 @@ function ReviewSurface({
             </section>
           ) : hasSavedSchema ? (
             <p className="text-sm text-[var(--text-secondary)]">
-              Saved Schema changes are awaiting preparation. Prepare review to inspect the complete
-              snapshot.
+              Review changes to inspect the saved Schema candidate and its impact on this Draft.
             </p>
           ) : comparisonStatus ? (
             comparisonStatus
@@ -3647,27 +3918,7 @@ function ReviewSurface({
           </div>
         )}
       </WorkspaceReviewWorkbench>
-      {schemaPreparation ? (
-        <SchemaContentPreparationDialog
-          projectId={candidate.projectId}
-          workspaceId={candidate.id}
-          revision={schemaPreparation.revision}
-          inspectedDraft={schemaPreparation}
-          target={schemaPreparation.target}
-          open
-          onOpenChange={(open) => {
-            if (!open) setSchemaPreparation(undefined);
-          }}
-          onPrepared={async () => {
-            if (!reviewMounted.current) return;
-            const savedDraft = await activity.loadLatest();
-            if (!reviewMounted.current) return;
-            if (!savedDraft) throw new Error('The saved Draft could not be loaded.');
-            await controller.refreshFromServer(savedDraft.workspaceRevision);
-            if (reviewMounted.current) setSchemaPreparation(undefined);
-          }}
-        />
-      ) : null}
+      {schemaPreparation}
     </>
   );
 }
@@ -3722,8 +3973,8 @@ function WorkspaceReviewSummary({
           : snapshotStatus === 'unknown'
             ? 'The previous snapshot could not yet be matched to this Draft.'
             : snapshotCurrent
-              ? 'Open the fixed Review to inspect its recorded checks and decision.'
-              : 'Prepare a fixed snapshot to approve and commit here.';
+              ? 'Open the review to see its checks and decision.'
+              : 'Review this draft to see its checks and decide whether to commit.';
   return (
     <section aria-label="Review readiness" className={workbenchStyles.draftChecks}>
       <div>
@@ -3731,19 +3982,19 @@ function WorkspaceReviewSummary({
           {preparing
             ? 'Preparing review'
             : snapshotCurrent
-              ? 'Review prepared'
+              ? 'Review available'
               : snapshotStatus === 'outdated'
                 ? 'Previous snapshot outdated'
                 : snapshotStatus === 'unknown'
                   ? 'Snapshot freshness unconfirmed'
-                  : 'No fixed review selected'}
+                  : 'Draft preview'}
         </h2>
         <p aria-live="polite">{status}</p>
       </div>
       {hasSavedSchema ? (
         <p>
-          Saved Schema changes will be included when preparing this review. Content adjustments may
-          need confirmation.
+          Review the saved Schema candidate and any Content adjustments before adopting it into the
+          draft.
         </p>
       ) : null}
       <WorkspaceReviewValidation
@@ -3774,7 +4025,7 @@ function WorkspaceReviewSummary({
       <div className={workbenchStyles.draftActions}>
         {fixedReviewHref ? (
           <Button asChild size="sm" variant="commit">
-            <NextLink href={fixedReviewHref}>Open fixed review</NextLink>
+            <NextLink href={fixedReviewHref}>Open review</NextLink>
           </Button>
         ) : null}
         <Button
@@ -3790,7 +4041,7 @@ function WorkspaceReviewSummary({
           onClick={onPrepare}
           type="button"
         >
-          {preparing ? 'Preparing…' : 'Prepare review'}
+          {preparing ? 'Preparing…' : fixedReviewHref ? 'Prepare new review' : 'Review changes'}
         </Button>
       </div>
     </section>
@@ -3898,7 +4149,7 @@ function ResultYamlPane({
           matching: 'Matches the prepared snapshot',
           outdated: 'Previous snapshot applies to a different version',
           unknown: 'Snapshot freshness unconfirmed',
-          none: 'No fixed review selected',
+          none: 'Draft preview',
         }[snapshotStatus];
 
   return (

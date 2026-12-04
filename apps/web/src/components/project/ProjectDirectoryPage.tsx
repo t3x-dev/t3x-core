@@ -21,7 +21,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
-import { DiscoverHeader } from '@/components/schemas/DiscoverHeader';
+import { NamespaceHeader, RepositoriesHeader } from '@/components/project/NamespaceHeader';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -571,7 +571,11 @@ function ProjectDirectoryContent({
   useEffect(() => {
     if (deletedView) return;
     markNavigationTiming('repositories', 'shell');
-    if (!error && (displayed.length > 0 || !loading)) markNavigationTiming('repositories', 'ready');
+    if (!error && (displayed.length > 0 || !loading)) {
+      markNavigationTiming('repositories', 'data');
+      const frame = requestAnimationFrame(() => markNavigationTiming('repositories', 'ready'));
+      return () => cancelAnimationFrame(frame);
+    }
   }, [deletedView, displayed.length, error, loading]);
   const allCount = serverFiltering
     ? (unfilteredSize ?? '…')
@@ -623,16 +627,16 @@ function ProjectDirectoryContent({
 
   return (
     <div className={cn(palette.scope, management.shell)}>
-      <DiscoverHeader
-        owner={accessible ? undefined : ownerSlug}
-        namespaceTab={accessible ? undefined : 'repositories'}
-        repositoriesNavigation={accessible}
-        settingsHref={namespaceSettingsHref(
-          accessible ? null : ownerSlug,
-          buildReturnTo(pathname, searchParams)
-        )}
-        contextLabel={accessible ? undefined : isPersonalNamespace ? 'Personal' : 'Organization'}
-      />
+      {accessible ? (
+        <RepositoriesHeader />
+      ) : (
+        <NamespaceHeader
+          owner={ownerSlug}
+          activeTab="repositories"
+          settingsHref={namespaceSettingsHref(ownerSlug, buildReturnTo(pathname, searchParams))}
+          kind={isPersonalNamespace ? 'Personal' : 'Organization'}
+        />
+      )}
 
       <div className={cn(management.content, deletedView && styles.deletedSurface)} ref={pageRef}>
         <main

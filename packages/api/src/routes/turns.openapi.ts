@@ -12,16 +12,24 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import type { ContentBlock } from '@t3x-dev/core';
 import { textFromBlocks } from '@t3x-dev/core';
 import {
+  ConflictError,
+  DraftAuthoringConflictError,
   findConversationById,
   findTurnByHash,
   findTurnChain,
   findTurnsByConversation,
   insertTurn,
+  NotFoundError,
+  SourceIngestionConflictError,
   type Turn,
 } from '@t3x-dev/storage';
+import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { getRequestPrincipal, localDevelopmentRequestPrincipal } from '../lib/request-principal';
+import { saveWorkspaceChatMessage } from '../lib/workspace-chat-message';
+import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, HashParamSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const turnRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
@@ -103,6 +111,63 @@ const TurnResponseSchema = z.object({
 // ============================================================
 // Route Definitions
 // ============================================================
+
+const workspaceMessageRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/workspaces/{workspaceId}/source-chat/messages',
+  tags: ['Workspaces'],
+  summary: 'Save a Workspace chat message and create its conversation on the first send',
+  request: {
+    params: z.object({ projectId: z.string().min(1), workspaceId: z.string().min(1) }),
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              request_id: z.string().trim().min(1).max(200),
+              content: z.string().refine((value) => value.trim().length > 0, 'Message is empty'),
+              conversation_id: z.string().trim().min(1).optional(),
+              title: z.string().trim().min(1).optional(),
+              folder_id: z.string().trim().min(1).optional(),
+              folder_name: z.string().trim().min(1).optional(),
+              if_revision: z.number().int().min(1).optional(),
+              content_blocks: z.array(z.unknown()).optional(),
+            })
+            .strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Confirmed user Turn',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            TurnResponseSchema.extend({ workspace_revision: z.number().int() })
+          ),
+        },
+      },
+    },
+    400: {
+      description: 'Invalid message',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    403: {
+      description: 'Access denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Workspace or chat not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'Request reused with different input or Workspace revision changed',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
 
 // GET /v1/turns - List turns
 const listTurnsRoute = createRoute({
@@ -341,6 +406,52 @@ turnRoutes.openapi(listTurnsRoute, async (c) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     return errorResponse(c, 'LIST_FAILED', message);
+  }
+});
+
+turnRoutes.openapi(workspaceMessageRoute, async (c) => {
+  const { projectId, workspaceId } = c.req.valid('param');
+  const body = c.req.valid('json');
+  if (body.content_blocks) {
+    const error = validateContentBlocks(body.content_blocks);
+    if (error) return errorResponse(c, 'INVALID_REQUEST', error);
+  }
+  const db = await getDB();
+  const access = await assertProjectAccess(c, db, projectId, 'project:edit');
+  if (access instanceof Response) return access;
+  const owner = workspaceOwnerFromContext(c);
+  if (!owner && !isAuthenticationDisabled()) return errorResponse(c, 'FORBIDDEN', 'Access denied');
+  const actor = (getRequestPrincipal(c) ?? localDevelopmentRequestPrincipal()).actor;
+  try {
+    const { turn, workspaceRevision } = await saveWorkspaceChatMessage(
+      db,
+      projectId,
+      workspaceId,
+      owner,
+      actor,
+      {
+        ...body,
+        content_blocks: body.content_blocks as ContentBlock[] | undefined,
+      }
+    );
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(
+      {
+        success: true as const,
+        data: { ...toApiTurn(turn), workspace_revision: workspaceRevision },
+      },
+      200
+    );
+  } catch (error) {
+    if (error instanceof NotFoundError)
+      return errorResponse(c, 'NOT_FOUND', 'Workspace or conversation not found');
+    if (error instanceof ConflictError)
+      return errorResponse(c, 'CONFLICT', error.message, { reason: 'workspace_revision_mismatch' });
+    if (error instanceof SourceIngestionConflictError)
+      return errorResponse(c, 'CONFLICT', error.message, { reason: 'request_id_conflict' });
+    if (error instanceof DraftAuthoringConflictError)
+      return errorResponse(c, 'CONFLICT', error.message);
+    throw error;
   }
 });
 

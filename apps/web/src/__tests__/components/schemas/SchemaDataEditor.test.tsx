@@ -602,7 +602,6 @@ describe('Schema editor lifecycle states', () => {
   it('shows focused Studio entry actions while preserving separate loading, error and empty-definition states', async () => {
     const handlers = callbacks();
     const create = vi.fn();
-    const choose = vi.fn();
     const props = {
       ...handlers,
       revisionKey: 'studio-empty',
@@ -610,7 +609,8 @@ describe('Schema editor lifecycle states', () => {
       workbenchFooter: true,
       loading: false,
       onCreateBlank: create,
-      onChooseSources: choose,
+      browseHref: '/explore/browse?type=schemas&studioTarget=p&workspace=saved',
+      sourceManagement: <button type="button">Manage sources</button>,
     };
     const { rerender } = render(<SchemaDataEditor {...props} loading />);
     expect(screen.getByText('Loading Schema definition…')).toBeVisible();
@@ -629,9 +629,13 @@ describe('Schema editor lifecycle states', () => {
       screen.queryByRole('complementary', { name: 'Schema properties' })
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create schema' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Use an existing schema…' }));
+    expect(screen.getByRole('link', { name: 'Import schema' })).toHaveAttribute(
+      'href',
+      props.browseHref
+    );
+    expect(screen.queryByRole('link', { name: 'Browse schemas' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Manage sources' })).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledOnce();
-    expect(choose).toHaveBeenCalledOnce();
     expect(handlers.onSave).not.toHaveBeenCalled();
     rerender(
       <SchemaDataEditor

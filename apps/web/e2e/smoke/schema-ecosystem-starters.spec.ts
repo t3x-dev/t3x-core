@@ -9,12 +9,13 @@ test('original ecosystem starters are discoverable, filterable and importable at
   try {
     await page.setViewportSize({ width: 1480, height: 960 });
     await page.goto(`/explore?view=discover&type=schemas&studioTarget=${projectId}`, { waitUntil: 'networkidle' });
-    await expect(page.getByRole('heading', { name: 'Curated schemas' })).toBeVisible();
-    await expect(page.getByText('Review image-based service configuration before delivery.')).toBeVisible();
+    const picks = page.getByRole('region', { name: 'Editor’s picks', exact: true });
+    await expect(picks.getByRole('heading', { name: 'Editor’s picks', exact: true })).toBeVisible();
+    await expect(picks.getByText('Make a small service stack readable before you ship it.')).toBeVisible();
     for (const title of ['Product brief', 'Care checklist', 'Compose services'])
-      await expect(page.getByRole('button', { name: `Explore ${title}`, exact: true })).toBeVisible();
+      await expect(picks.getByRole('button', { name: `Explore ${title}`, exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('starters-discover.png'), animations: 'disabled' });
-    await page.getByRole('searchbox', { name: 'Search projects and schemas' }).fill('Care checklist');
+    await page.getByRole('searchbox', { name: 'Search the public catalog', exact: true }).fill('Care checklist');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page).toHaveURL(url => url.pathname === '/explore/browse');
     await expect(page.getByRole('button', { name: 'Explore Care checklist', exact: true })).toBeVisible();

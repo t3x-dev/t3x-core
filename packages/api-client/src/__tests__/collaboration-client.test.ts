@@ -141,11 +141,19 @@ describe('T3xClient collaboration methods', () => {
             display_name: 'Test B3',
             avatar_url: null,
           },
+          {
+            user_id: 'user_oauth',
+            username: null,
+            display_name: 'Test Collaborator',
+            avatar_url: null,
+          },
         ],
       })
     );
     const searchClient = new T3xClient({ baseUrl: 'https://api.example.test', fetch: searchFetch });
-    await searchClient.searchCollaborationUsers('test');
+    await expect(searchClient.searchCollaborationUsers('test')).resolves.toMatchObject({
+      users: [{ username: 'test-b3' }, { username: null, display_name: 'Test Collaborator' }],
+    });
     expect(searchFetch).toHaveBeenCalledWith(
       'https://api.example.test/v1/users/search?q=test',
       expect.objectContaining({ method: 'GET' })

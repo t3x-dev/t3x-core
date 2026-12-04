@@ -217,10 +217,14 @@ test('complex workspace: multiple sources flow through authoring and a safe revi
     expect(authoringPayload.data.basis.refHead).toBeNull();
 
     await page.reload();
-    await page.getByRole('button', { name: 'Open Draft', exact: true }).click();
-    await page.getByRole('tab', { name: 'Review', exact: true }).click();
-    await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('button', { name: 'Prepare review', exact: true }).click();
+    const reviewChanges = page.getByRole('button', { name: 'Review changes', exact: true });
+    await expect(reviewChanges).toBeEnabled();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(reviewChanges).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath('workspace-review-mobile.png'), animations: 'disabled' });
+    await page.setViewportSize({ width: 1041, height: 1258 });
+    await page.screenshot({ path: testInfo.outputPath('workspace-review-entry.png'), animations: 'disabled' });
+    await reviewChanges.click();
     await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
     await page.screenshot({ path: testInfo.outputPath('workspace-review-validated.png') });
     await expect(page.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();

@@ -58,7 +58,7 @@ function VisibilityForm({
   return (
     <>
       <label
-        className="grid gap-1.5 text-sm font-medium text-[var(--text-primary)]"
+        className="grid gap-1.5 text-base font-semibold text-[var(--text-primary)]"
         htmlFor="project-visibility"
       >
         Project visibility
@@ -112,7 +112,7 @@ function VisibilityForm({
         </p>
       ) : null}
 
-      <div className="flex justify-end border-t border-[var(--stroke-divider)] pt-4">
+      <div className="mt-1 flex justify-end border-t border-[var(--stroke-divider)] pt-2">
         <Button
           disabled={
             saving || unchanged || (requiresPublicationConfirmation && !publicationConfirmed)
@@ -138,7 +138,7 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
       id="visibility"
       title="Visibility"
     >
-      <div className="grid gap-4">
+      <div className="grid gap-2">
         {loading ? (
           <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />

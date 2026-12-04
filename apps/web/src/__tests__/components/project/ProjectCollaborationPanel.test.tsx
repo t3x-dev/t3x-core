@@ -140,6 +140,28 @@ describe('ProjectCollaborationPanel', () => {
     );
   });
 
+  it('invites an OAuth user by display name using the selected user ID', async () => {
+    const collaboration = mockCollaboration();
+    collaboration.searchUsers.mockResolvedValue([
+      {
+        user_id: 'user_test_oauth',
+        username: null,
+        display_name: 'OAuth Collaborator',
+        avatar_url: null,
+      },
+    ]);
+    render(<ProjectCollaborationPanel projectId="proj_1" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add people' }));
+    fireEvent.change(screen.getByLabelText('Search users'), { target: { value: 'oauth' } });
+    fireEvent.click(await screen.findByRole('button', { name: /OAuth Collaborator/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add OAuth Collaborator' }));
+
+    await waitFor(() =>
+      expect(collaboration.createInvitation).toHaveBeenCalledWith('user_test_oauth', 'editor')
+    );
+  });
+
   it('stays hidden when the server denies project guest management', () => {
     mockCollaboration({ status: 403, code: 'FORBIDDEN' });
 

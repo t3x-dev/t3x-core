@@ -1,11 +1,56 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import type { APIRequestContext } from '@playwright/test';
 import type { DemoTreeNode } from './open-source-demo-datasets';
 
 export const API_ORIGIN = process.env.API_URL ?? 'http://localhost:8000';
 export const API_BASE = `${API_ORIGIN}/api/v1`;
+
+export async function waitForRequestBudget(
+  request: APIRequestContext,
+  minimumRemaining: number | 'fresh',
+  session?: string
+) {
+  async function readBudget() {
+    const response = await request.get(API_BASE + '/auth/me/credential', {
+      headers: session ? { Authorization: 'Bearer ' + session } : {},
+    });
+    if (![200, 401, 429].includes(response.status())) {
+      throw new Error(`Request budget probe returned HTTP ${response.status()}`);
+    }
+    const headers = response.headers();
+    const limit = Number(headers['x-ratelimit-limit']);
+    const remaining = Number(headers['x-ratelimit-remaining']);
+    const reset = Number(headers['x-ratelimit-reset']) * 1000;
+    if (
+      !Number.isSafeInteger(limit) ||
+      limit <= 0 ||
+      !Number.isSafeInteger(remaining) ||
+      remaining < 0 ||
+      remaining >= limit ||
+      !Number.isSafeInteger(reset) ||
+      reset <= 0
+    ) {
+      throw new Error('Request budget probe returned invalid rate-limit headers');
+    }
+    return { limit, remaining, reset };
+  }
+
+  const budget = await readBudget();
+  // This probe itself uses one request in an otherwise fresh window.
+  const requiredRemaining = minimumRemaining === 'fresh' ? budget.limit - 1 : minimumRemaining;
+  if (budget.remaining >= requiredRemaining) return;
+  const waitMs = budget.reset - Date.now();
+  if (waitMs > 0) await delay(Math.min(61_000, waitMs + 150));
+  if (minimumRemaining === 'fresh') {
+    const next = await readBudget();
+    if (next.reset <= budget.reset || next.remaining === 0) {
+      throw new Error('The request budget did not recover in the next window');
+    }
+  }
+}
 
 interface ApiTreeNode {
   key: string;

@@ -3,11 +3,16 @@ import { T3xApiError } from '@t3x-dev/api-client';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useSchemaReviewFlow } from '@/hooks/schemas/useSchemaReviewFlow';
+import { ApiError } from '@/infrastructure/core';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   prepare: vi.fn(),
   latest: vi.fn(),
+  address: vi.fn(),
+}));
+vi.mock('@/hooks/projects/useRepositoryObjectAddress', () => ({
+  useRepositoryObjectAddressResolver: () => mocks.address,
 }));
 vi.mock('@/infrastructure/sharedApiClient', () => ({
   getSharedApiClient: () => ({
@@ -147,6 +152,20 @@ it('opens an already rejected exact revision without preparing it again', async 
   expect(mocks.prepare).not.toHaveBeenCalled();
 });
 
+it('opens an exact snapshot without a historical number and preserves address access errors', async () => {
+  const previous = snapshot();
+  previous.snapshot.snapshotId = 'rvs_' + 'a'.repeat(32);
+  mocks.latest.mockResolvedValue(previous);
+  const { result } = renderHook(() => useSchemaReviewFlow('p', '/team/repo'));
+  mocks.address.mockRejectedValueOnce(new ApiError('NOT_FOUND', 'Object address not found.'));
+  await expect(result.current.review('w', 7)).resolves.toContain(
+    `reviewSnapshot=${previous.snapshot.snapshotId}`
+  );
+  mocks.address.mockRejectedValueOnce(new ApiError('FORBIDDEN', 'Access denied'));
+  await expect(result.current.review('w', 7)).rejects.toThrow('Access denied');
+  expect(mocks.prepare).not.toHaveBeenCalled();
+});
+
 it('prepares a complete Schema Review instead of reusing an unrelated snapshot', async () => {
   mocks.latest.mockResolvedValueOnce({ ...snapshot(), schema_review: null });
   const { result } = renderHook(() => useSchemaReviewFlow('p'));
@@ -215,6 +234,34 @@ it('coalesces concurrent preparation clicks for the same Workspace', async () =>
   await first;
   expect(mocks.read).toHaveBeenCalledOnce();
   expect(mocks.prepare).toHaveBeenCalledOnce();
+});
+
+it('does not open a pending Review for a different saved revision', async () => {
+  const { result } = renderHook(() => useSchemaReviewFlow('p'));
+  const first = result.current.review('w', 7);
+  await expect(result.current.review('w', 8)).rejects.toThrow('different Draft');
+  await expect(first).resolves.toContain('reviewSnapshot=snapshot-7');
+  expect(mocks.prepare).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { compositionRevision: 2, refHead: 'head-1' },
+  { compositionRevision: 3, refHead: null },
+])('only prepares the confirmed adoption receipt (%j)', async (receipt) => {
+  const { result } = renderHook(() => useSchemaReviewFlow('p'));
+  await expect(result.current.review('w', 7, receipt)).rejects.toThrow('Draft changed');
+  expect(mocks.latest).not.toHaveBeenCalled();
+  expect(mocks.prepare).not.toHaveBeenCalled();
+});
+
+it('blocks Review if the known target head moved beyond the Draft basis', async () => {
+  mocks.read.mockResolvedValueOnce({
+    ...draft(),
+    synchronization: { currentRefHead: 'head-2', required: false },
+  });
+  const { result } = renderHook(() => useSchemaReviewFlow('p'));
+  await expect(result.current.review('w', 7)).rejects.toThrow('branch changed');
+  expect(mocks.prepare).not.toHaveBeenCalled();
 });
 
 it('does not continue preparing after the editor is unmounted', async () => {

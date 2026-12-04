@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import { ExploreExperience } from '@/components/explore/ExploreExperience';
 import { exploreReleasePath } from '@/domain/project/exploreLocation';
+import { ExploreRoute } from '../../ExploreRoute';
 
 type ReleasePageProps = { params: Promise<{ release: string[] }> };
 
@@ -25,7 +25,7 @@ export default async function ExploreSchemaReleasePage({ params }: ReleasePagePr
   const address = await readReleaseAddress(params);
   return (
     <Suspense fallback={<p>Loading Explore…</p>}>
-      <ExploreExperience releaseAddress={address} />
+      <ExploreRoute releaseAddress={address} />
     </Suspense>
   );
 }

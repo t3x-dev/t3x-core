@@ -10,7 +10,9 @@ node tools/official-projects.mjs
 ```
 
 An operator with project creation access to the reserved `t3x-dev` organization
-can import them. The default target is localhost. For an authenticated host, use
+can import them after building the application package
+(`pnpm --filter @t3x-dev/application build`). The default target is localhost.
+For an authenticated host, use
 `T3X_TOKEN` and an HTTPS `--api` URL ending in `/api/v1`.
 
 ```sh
@@ -22,7 +24,11 @@ incomplete presentation uploads and skips completed commits. A changed ref stops
 the import. If creation succeeded but its response was lost, inspect the existing
 project before retrying; the importer refuses to adopt a matching name automatically.
 
-Projects are created private. Publishing, catalog linkage and schema binding are
+Projects are created private. The importer initializes the repository README and
+tags from the pack and attaches its presentation to both example commits. Reruns
+preserve edited repository profiles.
+
+Publishing, catalog linkage and schema binding are
 separate actions. The companion schema reference is informational until explicitly
 bound. T3X avatars identify the author; they do not grant an official verification
 badge. No model, container or deployment is executed by this importer.
@@ -30,3 +36,23 @@ badge. No model, container or deployment is executed by this importer.
 Only mapping-root examples are supported by this initial semantic-content import.
 Native documents with scalar roots and complete Skill file bundles must use a
 lossless adoption path; do not convert them through this importer.
+
+## Initialize a linked Weekly Goals example
+
+With the workspace dependencies and Core package built, use an owner or admin token
+for the selected space. This command creates and publicly publishes one repository,
+one complete Schema release and one fixed Content snapshot.
+
+```sh
+node tools/weekly-goals-example.mjs \
+  --api http://127.0.0.1:18284/api/v1 \
+  --namespace weekly-goals-studio \
+  --receipt /path/to/private/weekly-goals-receipt.json
+```
+
+Set `T3X_TOKEN` in the process environment. Use an existing private directory for the
+receipt. The `schema-example` branch holds the validation sample. The reviewed
+Commit on `main` contains the two demonstration goals under the published Schema.
+The command verifies the three anonymous read paths and prints their Web URLs.
+Reuse the receipt for this API and namespace to verify the same publications on
+later runs. A withdrawn snapshot or private repository requires an operator decision.

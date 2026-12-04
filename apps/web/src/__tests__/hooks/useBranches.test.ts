@@ -9,9 +9,12 @@ vi.mock('@/infrastructure/branches', () => ({
   listBranches: vi.fn(),
 }));
 
+import { useProjectPullRequestsApi } from '@/hooks/projects/useProjectPullRequestsApi';
 import { useBranches } from '@/hooks/shared/useBranches';
 import { createBranch, listBranches } from '@/infrastructure/branches';
+import type { ApiProjectPullRequestDetail } from '@/infrastructure/pullRequests';
 import type { Branch } from '@/infrastructure/types';
+import * as pullRequests from '@/queries/projectPullRequests';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -51,6 +54,49 @@ describe('shared useBranches', () => {
     expect(result.current.branches).toEqual([]);
     expect(result.current.branchHeads).toEqual({});
     unmount();
+  });
+
+  it('invalidates the retained target HEAD after merging a PR while preserving other branches', async () => {
+    const reread = deferred<Awaited<ReturnType<typeof listBranches>>>();
+    vi.mocked(listBranches)
+      .mockResolvedValueOnce({
+        branches: [branch('main', 'before'), branch('feature')],
+        limit: 100,
+        offset: 0,
+      })
+      .mockReturnValueOnce(reread.promise);
+    const merge = vi.spyOn(pullRequests, 'completeProjectPullRequest').mockResolvedValue({
+      merge_commit_id: 'sha256:merged',
+      target_branch: 'main',
+    } as ApiProjectPullRequestDetail);
+    const { result } = renderHook(() => ({
+      inventory: useBranches('project-a', true),
+      api: useProjectPullRequestsApi(),
+    }));
+    await waitForHook();
+    const input = {
+      number: 1,
+      expected_source_commit_id: 'sha256:feature',
+      expected_target_commit_id: 'sha256:before',
+    };
+    await act(async () => {
+      await result.current.api.mergePullRequest('other-project', input);
+    });
+    expect(listBranches).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await result.current.api.mergePullRequest('project-a', input);
+    });
+    expect(result.current.inventory.loading).toBe(true);
+    expect(result.current.inventory.branchHeads).toEqual({ feature: 'sha256:feature' });
+    await act(async () =>
+      reread.resolve({
+        branches: [branch('main', 'merged'), branch('feature')],
+        limit: 100,
+        offset: 0,
+      })
+    );
+    expect(result.current.inventory.branchHeads.main).toBe('sha256:merged');
+    merge.mockRestore();
   });
 
   it('pins a new branch to the requested historical commit', async () => {

@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { AnyDB } from '../adapters';
 import { namespaces, projects, repositoryPaths } from '../schema';
 
@@ -17,11 +18,30 @@ export async function findRepositoryClaim(db: AnyDB, namespaceId: string, name: 
 
 /** Exact indexed address lookup, independent of lists and pagination. */
 export async function resolveRepositoryProject(db: AnyDB, owner: string, name: string) {
+  return (await resolveRepositoryProjectWithAddress(db, owner, name))?.project ?? null;
+}
+
+export async function resolveRepositoryProjectWithAddress(db: AnyDB, owner: string, name: string) {
+  const canonicalNamespace = alias(namespaces, 'canonical_namespace');
+  const canonicalPath = alias(repositoryPaths, 'canonical_repository_path');
   const [row] = await db
-    .select({ project: projects })
+    .select({
+      project: projects,
+      slug: canonicalNamespace.slug,
+      claimedBy: canonicalPath.projectId,
+      resolvable: canonicalPath.resolvable,
+    })
     .from(repositoryPaths)
     .innerJoin(namespaces, eq(namespaces.namespaceId, repositoryPaths.namespaceId))
     .innerJoin(projects, eq(projects.projectId, repositoryPaths.projectId))
+    .leftJoin(canonicalNamespace, eq(canonicalNamespace.namespaceId, projects.namespaceId))
+    .leftJoin(
+      canonicalPath,
+      and(
+        eq(canonicalPath.namespaceId, canonicalNamespace.namespaceId),
+        eq(canonicalPath.nameKey, sql`lower(${projects.name})`)
+      )
+    )
     .where(
       and(
         eq(namespaces.slug, owner.toLowerCase()),
@@ -30,7 +50,7 @@ export async function resolveRepositoryProject(db: AnyDB, owner: string, name: s
         isNull(projects.deletedAt)
       )
     );
-  return row?.project ?? null;
+  return row ? { project: row.project, address: repositoryAddress(row.project, row) } : null;
 }
 
 export async function getRepositoryAddress(

@@ -100,12 +100,19 @@ it('blocks referenced sources from removal and exposes removal in row actions', 
   fireEvent.click(screen.getByRole('menuitem', { name: 'Remove People' }));
   expect(props.onRemove).toHaveBeenCalledExactlyOnceWith('people');
 });
+it('shows only the add action when the project has no sources', () => {
+  render(<SchemaSourceManager {...managerProps()} modules={[]} />);
+  expect(screen.getByText('No sources in this project yet.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add source…' })).toBeEnabled();
+  expect(screen.queryByRole('textbox', { name: 'Filter sources' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Combine selected…' })).not.toBeInTheDocument();
+});
 it('keeps operation failures visible', () => {
   render(<SchemaSourceManager {...managerProps()} modules={[]} error="Could not remove source." />);
   expect(screen.getByRole('complementary', { name: 'Could not update sources' })).toHaveTextContent(
     'Could not remove source.'
   );
-  expect(screen.queryByText(/No sources yet/)).not.toBeInTheDocument();
+  expect(screen.queryByText('No sources in this project yet.')).not.toBeInTheDocument();
 });
 it('explains why combining is unavailable while preserving source management', () => {
   const props = managerProps();
@@ -114,7 +121,7 @@ it('explains why combining is unavailable while preserving source management', (
   const button = screen.getByRole('button', { name: 'Combine selected…' });
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleDescription(reason);
-  expect(screen.getByRole('button', { name: 'Import schema…' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Add source…' })).toBeEnabled();
 });
 function importRelease() {
   return {
@@ -136,16 +143,16 @@ it('imports the exact catalog release into sources inside the same dialog', asyn
   catalog.data.items = [importRelease()];
   const props = managerProps();
   render(<SchemaSourceManager {...props} selection={['tasks']} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Import schema…' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add source…' }));
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
   const definition = screen.getByRole('link', { name: 'View definition (new tab)' });
   const query = new URL(definition.getAttribute('href')!, 'http://localhost').searchParams;
   expect(query.get('catalogVersion')).toBe('2.0.0');
   expect(query.get('catalogHash')).toBe('sha256:pinned');
   expect(query.get('sourceProjectId')).toBe('publisher');
-  fireEvent.click(screen.getByRole('radio', { name: 'Import Notes @ 2.0.0' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Select Notes @ 2.0.0' }));
   expect(props.onImport).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Import source' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to project sources' }));
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Combine selected…' })).toBeVisible()
   );
@@ -163,12 +170,12 @@ it('retains failed imports and selections for retry', async () => {
   const props = managerProps();
   props.onImport.mockRejectedValue(new Error('Permission changed'));
   render(<SchemaSourceManager {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Import schema…' }));
-  fireEvent.click(screen.getByRole('radio', { name: 'Import Notes @ 2.0.0' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Import source' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add source…' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Select Notes @ 2.0.0' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to project sources' }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Permission changed'));
-  expect(screen.getByRole('radio', { name: 'Import Notes @ 2.0.0' })).toBeChecked();
-  expect(screen.getByRole('button', { name: 'Import source' })).toBeEnabled();
+  expect(screen.getByRole('radio', { name: 'Select Notes @ 2.0.0' })).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Add to project sources' })).toBeEnabled();
   expect(props.onOpenChange).not.toHaveBeenCalled();
 });
 it('locks dismissal and duplicate imports while saving', async () => {
@@ -182,17 +189,17 @@ it('locks dismissal and duplicate imports while saving', async () => {
       })
   );
   render(<SchemaSourceManager {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Import schema…' }));
-  fireEvent.click(screen.getByRole('radio', { name: 'Import Notes @ 2.0.0' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Import source' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add source…' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Select Notes @ 2.0.0' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to project sources' }));
   expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
   expect(props.onOpenChange).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Importing…' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Adding…' }));
   expect(props.onImport).toHaveBeenCalledTimes(1);
   finish();
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Import schema…' })).toBeVisible());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Add source…' })).toBeVisible());
 });
 it('keeps the Sources sidebar visible even with no materials and no hide control', () => {
   const props = {

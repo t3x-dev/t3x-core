@@ -53,8 +53,8 @@ describe('Schema YAML editor', () => {
   it('saves advanced settings without closing and preserves input during parent refresh', async () => {
     const { change, onSave, onOpenChange, rerender, props } = setup();
     change(edited);
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft', exact: true }));
-    await waitFor(() => expect(screen.getByText('Candidate saved · not adopted')).toBeVisible());
+    fireEvent.click(screen.getByRole('button', { name: 'Save candidate', exact: true }));
+    await waitFor(() => expect(screen.getByText('Candidate saved')).toBeVisible());
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ rules: [{ id: 'documented', description: 'Human review' }] }),
       'Edit Schema YAML.'
@@ -76,8 +76,8 @@ describe('Schema YAML editor', () => {
     const { change, onSave, onReview } = setup();
     change(source);
     expect(screen.getByRole('alert')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Save draft', exact: true })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save and review' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save candidate', exact: true })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Apply schema and review' })).toBeDisabled();
     expect(onSave).not.toHaveBeenCalled();
     expect(onReview).not.toHaveBeenCalled();
   });
@@ -86,7 +86,7 @@ describe('Schema YAML editor', () => {
     const { change, onSave, onReview } = setup();
     onSave.mockRejectedValue(new Error('Revision conflict'));
     change(edited);
-    fireEvent.click(screen.getByRole('button', { name: 'Save and review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Revision conflict'));
     expect(screen.getByLabelText('Schema definition YAML editor')).toHaveValue(edited);
     expect(onReview).not.toHaveBeenCalled();
@@ -97,14 +97,14 @@ describe('Schema YAML editor', () => {
     const { change, onSave, onReview } = setup();
     onReview.mockRejectedValueOnce(new Error('Network error'));
     change(edited);
-    fireEvent.click(screen.getByRole('button', { name: 'Save and review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
         'Saved. Could not open Review: Network error'
       )
     );
     expect(onSave).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Save and review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
     await waitFor(() => expect(onReview).toHaveBeenCalledTimes(2));
     expect(onSave).toHaveBeenCalledTimes(1);
   });
@@ -132,11 +132,11 @@ describe('Schema YAML editor', () => {
         })
     );
     change(edited);
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save candidate', exact: true }));
     expect(screen.getByLabelText('Schema definition YAML editor')).toHaveAttribute('readonly');
-    fireEvent.click(screen.getByRole('button', { name: 'Save and review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
     expect(onSave).toHaveBeenCalledTimes(1);
     finish();
-    await waitFor(() => expect(screen.getByText('Candidate saved · not adopted')).toBeVisible());
+    await waitFor(() => expect(screen.getByText('Candidate saved')).toBeVisible());
   });
 });

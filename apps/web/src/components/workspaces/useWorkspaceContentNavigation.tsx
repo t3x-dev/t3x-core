@@ -29,24 +29,25 @@ export function useWorkspaceContentNavigation({
   save: () => Promise<boolean>;
   discard: () => void;
 }) {
-  const pending = useRef<(() => void) | null>(null);
+  const pending = useRef<{ navigate: () => void; afterSave: () => void } | null>(null);
   const [open, setOpen] = useState(false);
   const [saveIncomplete, setSaveIncomplete] = useState(false);
   const current = useRef({ dirty, busy });
   current.current = { dirty, busy };
   const skip = useRef(false);
   const skipTraversal = useRef(false);
-  const requestNavigation = useCallback((navigate: () => void) => {
+  const requestNavigation = useCallback((navigate: () => void, afterSave = navigate) => {
     if (!current.current.dirty && !current.current.busy) return navigate();
-    pending.current = navigate;
+    pending.current = { navigate, afterSave };
     setSaveIncomplete(false);
     setOpen(true);
   }, []);
-  const continueNavigation = () => {
-    const navigate = pending.current;
+  const continueNavigation = (saved = false) => {
+    const action = pending.current;
     pending.current = null;
     setOpen(false);
-    navigate?.();
+    if (saved) action?.afterSave();
+    else action?.navigate();
   };
   useEffect(() => {
     if (!dirty) return;
@@ -162,7 +163,7 @@ export function useWorkspaceContentNavigation({
               <Button
                 disabled={busy || !canSave}
                 onClick={async () => {
-                  if (await save()) continueNavigation();
+                  if (await save()) continueNavigation(true);
                   else setSaveIncomplete(true);
                 }}
               >

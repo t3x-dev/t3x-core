@@ -24,8 +24,12 @@ import {
 } from '@/infrastructure/workspaces';
 import type { WorkspaceCandidate, WorkspaceSourceArtifact } from '@/types/workspaces';
 
-export function fetchProjectWorkspaces(projectId: string): Promise<WorkspaceCandidate[]> {
-  return listProjectWorkspaces(projectId);
+export function fetchProjectWorkspaces(
+  projectId: string,
+  branch?: string,
+  signal?: AbortSignal
+): Promise<WorkspaceCandidate[]> {
+  return listProjectWorkspaces(projectId, branch, signal);
 }
 
 export function saveWorkspaceDraft(

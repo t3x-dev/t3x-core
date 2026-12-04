@@ -25,6 +25,7 @@ export const NamespaceActionSchema = z.enum([
   'namespace:members:manage',
   'namespace:invitations:manage',
   'namespace:ownership:transfer',
+  'content:manage',
   'project:create',
   'project:read',
   'project:edit',
@@ -86,10 +87,12 @@ export const CollaborationPrincipalViewSchema = z.discriminatedUnion('kind', [
     .strict(),
 ]);
 
+const CollaborationUsernameSchema = z.string().min(1).max(32);
+
 export const CollaborationUserSearchResultSchema = z
   .object({
     user_id: ResourceIdSchema,
-    username: z.string().min(1).max(32),
+    username: CollaborationUsernameSchema.nullable(),
     display_name: z.string().max(200).nullable(),
     avatar_url: z.url().nullable(),
   })
@@ -100,7 +103,11 @@ export const SearchCollaborationUsersResponseSchema = z
   .strict();
 
 export const ResolveCollaborationUsersResponseSchema = z
-  .object({ users: z.array(CollaborationUserSearchResultSchema).max(100) })
+  .object({
+    users: z
+      .array(CollaborationUserSearchResultSchema.extend({ username: CollaborationUsernameSchema }))
+      .max(100),
+  })
   .strict();
 
 export const NamespaceMembershipSchema = z

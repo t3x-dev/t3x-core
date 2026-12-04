@@ -45,6 +45,7 @@ import {
 import { shortHash } from '@/domain/format/formatters';
 import { checksHref } from '@/domain/project/checks';
 import { summarizeMergeReview } from '@/domain/project/pullRequestMergeReview';
+import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
 import type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,
@@ -53,8 +54,9 @@ import type {
 } from '@/hooks/projects/useProjectPullRequestsApi';
 import { useProjectPullRequestsApi } from '@/hooks/projects/useProjectPullRequestsApi';
 import { usePullRequestChangePreview } from '@/hooks/projects/usePullRequestChangePreview';
+import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { invalidateQueries, useQuery } from '@/hooks/shared/useQuery';
-import { useSessionUserId } from '@/hooks/shared/useSession';
+import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 import createStyles from './ProjectReviewsCreate.module.css';
@@ -578,29 +580,69 @@ export function ProjectReviewsTab({
     else if (hasPreferredDetailTab) setDetailTab(preferredDetailTab);
   }, [requestedTab, preferredDetailTab, hasPreferredDetailTab]);
   const [query, setQuery] = useState('');
+  const [listQuery, setListQuery] = useState('');
+  const searchTerm = query.trim();
+  useEffect(() => {
+    if (searchTerm === listQuery) return;
+    const timer = window.setTimeout(() => setListQuery(searchTerm), 250);
+    return () => window.clearTimeout(timer);
+  }, [listQuery, searchTerm]);
   const userId = useSessionUserId();
+  const readEpoch = useSessionReadEpoch();
   const listPrefix = `project-pull-request-pages:${projectId}`;
-  const listScope = JSON.stringify([userId, projectId, mode, statusFilter, query.trim()]);
+  const listScope = JSON.stringify([userId, projectId, mode, statusFilter, listQuery]);
   const [path, setPath] = useState<{ scope: string; cursors: number[] }>();
   const cursors = path?.scope === listScope ? path.cursors : [];
   const [listVersion, setListVersion] = useState(0);
   const everLoaded = useRef(false);
   const listRead = useQuery({
     enabled: Boolean(projectId && view === 'list'),
-    queryKey: [listPrefix, listScope, cursors.at(-1), listVersion],
+    queryKey: pullRequestListKey(
+      projectId ?? '',
+      mode,
+      statusFilter,
+      listQuery,
+      cursors.at(-1),
+      listVersion
+    ),
+    staleTime: PR_LIST_FRESH_MS,
     queryFn: (signal) =>
       fetchPullRequests(projectId!, {
         limit: 20,
         before: cursors.at(-1),
         status: mode === 'open' ? 'active' : 'merged',
         state: mode === 'open' ? (statusFilter === 'all' ? undefined : statusFilter) : mode,
-        query: query.trim() || undefined,
+        query: listQuery || undefined,
         signal,
       }),
   });
-  const listLoading = listRead.isLoading;
+  const listLoading = listRead.isLoading || (Boolean(projectId) && searchTerm !== listQuery);
   const listError = listRead.error?.message;
+  const displayScope = JSON.stringify([
+    userId,
+    readEpoch,
+    projectId,
+    mode,
+    statusFilter,
+    listVersion,
+  ]);
+  const [previousPage, setPreviousPage] = useState<{
+    scope: string;
+    data: NonNullable<typeof listRead.data>;
+  }>();
+  useEffect(() => {
+    if (listRead.data && !listRead.isLoading && !listRead.error) {
+      setPreviousPage({ scope: displayScope, data: listRead.data });
+    }
+  }, [displayScope, listRead.data, listRead.error, listRead.isLoading]);
+  const displayPage =
+    listRead.data ??
+    (listLoading && !listError && previousPage?.scope === displayScope ? previousPage.data : null);
   const page = listRead.data?.page;
+  useNavigationReadyTiming(
+    'reviews',
+    Boolean(view === 'list' && !listLoading && !listError && listRead.data)
+  );
 
   function invalidateList() {
     if (!projectId) return;
@@ -785,8 +827,8 @@ export function ProjectReviewsTab({
   const selectedPullRequest = pullRequests.find((item) => item.id === selectedId);
 
   const visiblePullRequests = useMemo(() => {
-    if (listRead.data?.page) {
-      return listRead.data.pull_requests.map(
+    if (displayPage?.page) {
+      return displayPage.pull_requests.map(
         (item) =>
           pullRequests.find((entry) => entry.id === item.id && entry.status === item.status) ??
           toProjectPullRequest(item)
@@ -821,7 +863,7 @@ export function ProjectReviewsTab({
     });
   }, [
     closedPullRequests,
-    listRead.data,
+    displayPage,
     mergedPullRequests,
     mode,
     openPullRequests,
@@ -1453,7 +1495,9 @@ export function ProjectReviewsTab({
           ) : null}
           <output aria-live="polite" className={listStyles.resultCount}>
             {listLoading
-              ? 'Loading…'
+              ? displayPage?.pull_requests.length
+                ? 'Updating results…'
+                : 'Loading…'
               : listError
                 ? ''
                 : hasListFilters
@@ -1470,7 +1514,7 @@ export function ProjectReviewsTab({
         id={`${listId}-panel`}
         role="tabpanel"
       >
-        {listLoading ? (
+        {listLoading && !displayPage?.pull_requests.length ? (
           <div aria-hidden="true">
             {[0, 1, 2].map((index) => (
               <div className={listStyles.loadingRow} key={index}>

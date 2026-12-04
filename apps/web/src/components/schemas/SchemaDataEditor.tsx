@@ -3,6 +3,7 @@
 import type { StudioCandidate, StudioPreview } from '@t3x-dev/api-client';
 import { canonicalJson, type YValue } from '@t3x-dev/yops';
 import {
+  BookOpen,
   Box,
   Braces,
   Check,
@@ -18,6 +19,7 @@ import {
   Trash2,
   Type,
 } from 'lucide-react';
+import Link from 'next/link';
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StructureTreeRow, visibleTreeRows } from '@/components/structure/StructureTree';
 import tree from '@/components/structure/StructureTree.module.css';
@@ -125,6 +127,7 @@ export function SchemaDataEditor({
   view = 'data',
   layoutKey = 'schema',
   sources,
+  browseHref,
   sourceManagement,
   provenance,
   sourceIdentities = {},
@@ -135,7 +138,6 @@ export function SchemaDataEditor({
   definitionReceivedAt,
   initiallyDirty = false,
   onCreateBlank,
-  onChooseSources,
   revisionKey,
   pending = false,
   loading = true,
@@ -169,6 +171,7 @@ export function SchemaDataEditor({
   view?: 'data' | 'visual';
   layoutKey?: string;
   sources?: StudioCandidate[];
+  browseHref?: string;
   sourceManagement?: ReactNode;
   provenance?: Pick<StudioPreview, 'schema' | 'origins' | 'sources' | 'nodeProvenance'>;
   sourceIdentities?: Record<string, SchemaSourceIdentity>;
@@ -178,7 +181,6 @@ export function SchemaDataEditor({
   definitionReceivedAt?: number;
   initiallyDirty?: boolean;
   onCreateBlank?: () => void;
-  onChooseSources?: () => void;
   revisionKey: string;
   pending?: boolean;
   loading?: boolean;
@@ -274,6 +276,7 @@ export function SchemaDataEditor({
   ]);
   useEffect(() => {
     if (!definition || loaded.current !== revisionKey) return;
+    markNavigationTiming('schemas', 'data');
     const frame = requestAnimationFrame(() => markNavigationTiming('schemas', 'ready'));
     return () => cancelAnimationFrame(frame);
   }, [definition, revisionKey]);
@@ -686,14 +689,14 @@ export function SchemaDataEditor({
       ) : onCreateBlank ? (
         <>
           <strong>This workspace has no schema</strong>
-          <p>Create a schema, or reuse an existing schema from Schema sources.</p>
+          <p>Start from scratch or import a published schema.</p>
           <div className={styles.emptyActions}>
             <Button size="sm" variant="commit" onClick={onCreateBlank}>
               Create schema
             </Button>
-            {onChooseSources ? (
-              <Button size="sm" variant="canvas-outline" onClick={onChooseSources}>
-                Use an existing schema…
+            {browseHref ? (
+              <Button size="sm" variant="canvas-outline" asChild>
+                <Link href={browseHref}>Import schema</Link>
               </Button>
             ) : null}
           </div>
@@ -960,7 +963,7 @@ export function SchemaDataEditor({
       data-schema-unavailable={schemaUnavailable || undefined}
       data-schema-empty={schemaEmpty || undefined}
     >
-      {schemaUnavailable && sourceManagement ? (
+      {schemaUnavailable && sourceManagement && (sources?.length || previewError) ? (
         <div className={styles.emptyToolbar}>{sourceManagement}</div>
       ) : null}
       {workbenchFooter && view === 'data' ? null : toolbar}
@@ -1068,7 +1071,20 @@ export function SchemaDataEditor({
               disabled={busy || !!disabledReason || !!validationError || stale}
               projectId={projectId}
               sources={view === 'data' ? sources : undefined}
-              sourceManagement={view === 'data' ? sourceManagement : undefined}
+              sourceManagement={
+                view === 'data' && (browseHref || sourceManagement) ? (
+                  <>
+                    {browseHref ? (
+                      <Button variant="canvas-ghost" size="sm" asChild>
+                        <Link href={browseHref}>
+                          <BookOpen size={14} aria-hidden="true" /> Browse schemas
+                        </Link>
+                      </Button>
+                    ) : null}
+                    {sourceManagement}
+                  </>
+                ) : undefined
+              }
               onMove={move}
               onImport={(item, target) => transfer(item.row, target, item)}
               onSelect={select}

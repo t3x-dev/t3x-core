@@ -1,44 +1,84 @@
 import { CheckCircle2, Pencil } from 'lucide-react';
+import type { KeyboardEvent } from 'react';
 import { markInteraction } from '@/utils/interactionTiming';
 import styles from './WorkspaceStageHeader.module.css';
+
+type Stage = 'compose' | 'review';
 
 export function WorkspaceStageNavigation({
   mode,
   onModeChange,
-  label = 'Workspace stage',
-  reviewDisabled = false,
-  hidden = false,
+  tabsId,
 }: {
-  mode?: 'compose' | 'review';
-  onModeChange: (mode: 'compose' | 'review') => void;
-  label?: string;
-  reviewDisabled?: boolean;
-  hidden?: boolean;
+  mode?: Stage;
+  onModeChange: (mode: Stage) => void;
+  tabsId?: string;
 }) {
-  if (hidden) return null;
+  function handleKey(event: KeyboardEvent<HTMLButtonElement>, stage: Stage) {
+    let next: Stage;
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        next = stage === 'compose' ? 'review' : 'compose';
+        break;
+      case 'Home':
+        next = 'compose';
+        break;
+      case 'End':
+        next = 'review';
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    if (next === stage) return;
+    const target = event.currentTarget.ownerDocument.getElementById(`${tabsId}-tab-${next}`);
+    target?.focus();
+    target?.click();
+  }
 
-  return (
-    <div aria-label={label} className={styles.navigation} role="tablist">
+  const buttons = (['compose', 'review'] as const).map((stage) => {
+    const content =
+      stage === 'compose' ? (
+        <>
+          <Pencil aria-hidden="true" /> Compose
+        </>
+      ) : (
+        <>
+          <CheckCircle2 aria-hidden="true" /> Draft preview
+        </>
+      );
+    const activate = () => {
+      if (stage === 'review' && mode !== stage) markInteraction('review', 'click');
+      onModeChange(stage);
+    };
+    return tabsId ? (
       <button
-        aria-selected={mode === 'compose'}
-        onClick={() => onModeChange('compose')}
+        aria-controls={`${tabsId}-panel-${stage}`}
+        aria-selected={mode === stage}
+        id={`${tabsId}-tab-${stage}`}
+        key={stage}
+        onClick={activate}
+        onKeyDown={(event) => handleKey(event, stage)}
         role="tab"
+        tabIndex={mode === stage ? 0 : -1}
         type="button"
       >
-        <Pencil aria-hidden="true" /> Compose
+        {content}
       </button>
-      <button
-        aria-selected={mode === 'review'}
-        disabled={reviewDisabled}
-        onClick={() => {
-          if (mode !== 'review') markInteraction('review', 'click');
-          onModeChange('review');
-        }}
-        role="tab"
-        type="button"
-      >
-        <CheckCircle2 aria-hidden="true" /> Review
+    ) : (
+      <button key={stage} onClick={activate} type="button">
+        {content}
       </button>
+    );
+  });
+  return tabsId ? (
+    <div aria-label="Workspace stage" className={styles.navigation} role="tablist">
+      {buttons}
     </div>
+  ) : (
+    <fieldset aria-label="Workspace stage" className={styles.navigation}>
+      {buttons}
+    </fieldset>
   );
 }

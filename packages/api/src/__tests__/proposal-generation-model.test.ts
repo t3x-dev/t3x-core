@@ -1,4 +1,4 @@
-import { LLMProviderError } from '@t3x-dev/core';
+import { applyNativeYOps, LLMProviderError, NativeYOpSchema } from '@t3x-dev/core';
 import type { YSchema } from '@t3x-dev/yschema';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -184,6 +184,54 @@ describe('managed Workspace Proposal binding', () => {
       { kind: 'receipt', receipt: { providerRequestId: 'repair-request' } },
     ]);
   });
+  it('adds the semantic envelope to a managed first proposal without another model call', async () => {
+    const trees = [
+      {
+        key: 'prd',
+        slots: {},
+        children: [
+          {
+            key: 'requirements',
+            slots: {},
+            children: [
+              {
+                key: 'weather',
+                slots: { title: '天气为晴天', acceptance: '显示天气' },
+                children: [],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const generate = vi.fn<GenerationModel['generate']>(async () => ({
+      output: [
+        {
+          type: 'json',
+          value: {
+            ...draft,
+            changes: [
+              {
+                ...draft.changes[0],
+                operations: [{ set: { path: 'content/trees', value: trees } }],
+              },
+            ],
+          },
+        },
+      ],
+      evidence,
+    }));
+    const result = await invoke(generate).result;
+    const operations = NativeYOpSchema.array().parse(
+      result.value.changes.flatMap((change) => change.operations)
+    );
+    expect(applyNativeYOps({}, operations)).toMatchObject({
+      ok: true,
+      doc: { domain: 't3x.dev/semantic-content', version: 1, content: { trees, relations: [] } },
+    });
+    expect(generate).toHaveBeenCalledOnce();
+  });
+
   it('stops after one repair when the proposal is still invalid', async () => {
     const generate = vi.fn<GenerationModel['generate']>(async () => ({
       output: [{ type: 'json', value: {} }],
@@ -210,7 +258,7 @@ describe('Proposal generation targeted repair', () => {
     vi.resetAllMocks();
     resolveProviderAndModel.mockResolvedValue({
       ok: true,
-      providerId: 'openai',
+      providerId: 'test',
       model: 'test-model',
       provider: { generateStructured },
     });
@@ -277,6 +325,58 @@ describe('Proposal generation targeted repair', () => {
     generateStructured.mockResolvedValue({ data: draft });
     expect((await (await model()).generate(input)).draft).toEqual(draft);
     expect(generateStructured).toHaveBeenCalledTimes(1);
+  });
+
+  it('decodes structured OpenAI values before replaying native operations', async () => {
+    resolveProviderAndModel.mockResolvedValueOnce({
+      ok: true,
+      providerId: 'openai',
+      model: 'gpt-5.4-mini',
+      provider: { generateStructured },
+    });
+    const card = {
+      key: 'weather',
+      slots: { title: '天气为晴天', acceptance: '展示当前天气', priority: 'should' },
+      children: [],
+    };
+    const path = 'content/trees/[key=prd]/children/[key=requirements]/children';
+    const requested = {
+      ...input,
+      authoring: {
+        current: {
+          domain: 't3x.dev/semantic-content',
+          version: 1,
+          content: {
+            trees: [
+              {
+                key: 'prd',
+                slots: {},
+                children: [{ key: 'requirements', slots: {}, children: [] }],
+              },
+            ],
+            relations: [],
+          },
+        },
+      },
+    };
+    generateStructured.mockImplementationOnce(async (_prompt, schema) => ({
+      data: schema.parse({
+        ...draft,
+        alternatives: [],
+        changes: [
+          {
+            ...draft.changes[0],
+            operations: [{ append: { path, value: { valueJson: JSON.stringify(card) } } }],
+          },
+        ],
+      }),
+    }));
+
+    const generated = await (await model()).generate(requested);
+    expect(generated.draft).toMatchObject({
+      changes: [{ operations: [{ append: { path, value: card } }] }],
+    });
+    expect(generateStructured).toHaveBeenCalledOnce();
   });
 
   it('accepts first-card bootstrap operations against an empty Draft', async () => {
@@ -491,6 +591,70 @@ describe('Proposal generation targeted repair', () => {
         },
       },
     ]);
+
+    it('keeps sibling cards from a single batch when one append has an invalid destination', async () => {
+      const rootPath = 'content/trees/[key=prd]';
+      const collection = `${rootPath}/children/[key=requirements]/children`;
+      const append = (path: string, key: string) => ({
+        append: { path, value: { ...item, key } },
+      });
+      const setup = [
+        { set: { path: 'content', value: root([requirements]).content } },
+        { set: { path: 'domain', value: 't3x.dev/semantic-content' } },
+        { set: { path: 'version', value: 1 } },
+      ];
+      const first = append(collection, 'first');
+      const last = append(collection, 'last');
+      generateStructured.mockResolvedValue({
+        data: withOps([
+          ...setup,
+          first,
+          append(`${rootPath}/children/[key=missing]/children`, 'bad'),
+          last,
+        ]),
+      });
+
+      const generated = (await (await model()).generate(input)).draft as typeof draft;
+
+      expect(generated.changes[0]?.operations).toEqual([...setup, first, last]);
+      expect(generated.warnings).toEqual([
+        expect.stringMatching(/Skipped weather operation 5.*missing/u),
+      ]);
+      expect(generateStructured).toHaveBeenCalledOnce();
+    });
+
+    it('drops a creation and its failed follow-up while keeping an independent card', async () => {
+      const path = 'content/trees/[key=prd]/children/[key=requirements]/children';
+      const create = { append: { path, value: item } };
+      const setInvalidSlot = { set: { path: `${path}/[key=export]/slots/acceptance`, value: 42 } };
+      const independent = { append: { path, value: { ...item, key: 'independent' } } };
+      generateStructured.mockResolvedValue({
+        data: {
+          ...draft,
+          changes: [
+            { ...draft.changes[0], id: 'create', operations: [create] },
+            { ...draft.changes[0], id: 'follow-up', operations: [setInvalidSlot] },
+            { ...draft.changes[0], id: 'independent', operations: [independent] },
+          ],
+        },
+      });
+
+      const generated = (
+        await (
+          await model()
+        ).generate({
+          ...input,
+          authoring: { current: root([requirements]) },
+        } as never)
+      ).draft as typeof draft;
+
+      expect(generated.changes).toMatchObject([{ id: 'independent', operations: [independent] }]);
+      expect(generated.warnings).toEqual([
+        expect.stringContaining('Skipped follow-up:'),
+        expect.stringContaining('Skipped create:'),
+      ]);
+      expect(generateStructured).toHaveBeenCalledOnce();
+    });
 
     it.each([
       ['a top-level tree beside the root', 'content/trees', 'UNEXPECTED_ROOT_TREE'],

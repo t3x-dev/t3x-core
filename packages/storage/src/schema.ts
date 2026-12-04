@@ -7,6 +7,7 @@
  * - Supabase (cloud)
  */
 
+import type { ContentSchemaRelease } from '@t3x-dev/application';
 import type { ContentBlock } from '@t3x-dev/core';
 import { sql } from 'drizzle-orm';
 import {
@@ -87,6 +88,59 @@ export const namespaces = pgTable(
     check(
       'namespaces_slug_format',
       sql`${table.slug} ~ '^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$' AND ${table.slug} !~ '--'`
+    ),
+  ]
+);
+
+// Keep source evidence after repository deletion. Only the publishing space owns this row.
+export const contentSnapshots = pgTable(
+  'content_snapshots',
+  {
+    snapshotId: text('snapshot_id').primaryKey(),
+    namespaceId: text('namespace_id')
+      .notNull()
+      .references(() => namespaces.namespaceId, { onDelete: 'restrict' }),
+    sourceProjectId: text('source_project_id').notNull(),
+    commitDigest: text('commit_digest').notNull(),
+    stateDigest: text('state_digest').notNull(),
+    previewDigest: text('preview_digest').notNull(),
+    showSource: boolean('show_source').notNull(),
+    title: text('title').notNull(),
+    summary: text('summary').notNull(),
+    tags: jsonb('tags').$type<string[]>().notNull(),
+    bodyFormat: text('body_format').notNull(),
+    body: jsonb('body').notNull(),
+    bodyHash: text('body_hash').notNull(),
+    schemaStatus: text('schema_status', { enum: ['bound', 'unbound', 'unknown'] }).notNull(),
+    schemaHash: text('schema_hash'),
+    schemaRelease: jsonb('schema_release').$type<ContentSchemaRelease>(),
+    publishedAt: timestamp('published_at', { withTimezone: true, precision: 3 })
+      .notNull()
+      .defaultNow(),
+    publishedBy: text('published_by').notNull(),
+    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true, precision: 3 }),
+    withdrawnBy: text('withdrawn_by'),
+  },
+  (table) => [
+    unique('content_snapshot_confirmation').on(
+      table.namespaceId,
+      table.sourceProjectId,
+      table.previewDigest
+    ),
+    index('idx_content_snapshots_page')
+      .on(table.publishedAt, table.snapshotId)
+      .where(sql`${table.withdrawnAt} IS NULL`),
+    index('idx_content_snapshots_space').on(table.namespaceId, table.publishedAt, table.snapshotId),
+    index('idx_content_snapshots_source')
+      .on(table.sourceProjectId, table.publishedAt, table.snapshotId)
+      .where(sql`${table.showSource} AND ${table.withdrawnAt} IS NULL`),
+    check(
+      'content_snapshots_schema_status_check',
+      sql`${table.schemaStatus} IN ('bound', 'unbound', 'unknown')`
+    ),
+    check(
+      'content_snapshot_withdrawal_audit',
+      sql`(${table.withdrawnAt} IS NULL) = (${table.withdrawnBy} IS NULL)`
     ),
   ]
 );

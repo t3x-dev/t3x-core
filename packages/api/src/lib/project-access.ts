@@ -39,6 +39,7 @@ import {
   type StoredProjectAuthorityFacts,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
+import type { AppEnv } from '../types';
 import { isAuthenticationDisabled } from './auth-config';
 import { logAuthorizationDenial } from './authorization-denial-audit';
 import { createError, type ErrorCode } from './errors';
@@ -383,6 +384,10 @@ export async function assertProjectAccess(
   projectId: string,
   action: ProjectAction = projectActionForRequest(c)
 ) {
+  if (action === 'project:read' && c.req.method === 'GET') {
+    const checked = (c as Context<AppEnv>).get('repositoryReadAccess');
+    if (checked?.projectId === projectId && checked.project) return checked.project;
+  }
   const decision = await assertProjectAccessDecision(c, db, projectId, action);
   return decision instanceof Response ? decision : decision.project;
 }

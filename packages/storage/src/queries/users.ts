@@ -54,7 +54,7 @@ export interface CreateLocalUserInput {
 
 export interface UserSearchProfile {
   id: string;
-  username: string;
+  username: string | null;
   name: string | null;
   avatarUrl: string | null;
 }
@@ -186,7 +186,7 @@ export async function findUserById(db: AnyDB, id: string): Promise<User | null> 
 export async function findUserProfilesByIds(
   db: AnyDB,
   ids: string[]
-): Promise<UserSearchProfile[]> {
+): Promise<(UserSearchProfile & { username: string })[]> {
   if (!ids.length) return [];
   const rows = await db
     .select({
@@ -211,8 +211,13 @@ export async function searchUserProfiles(
   const escaped = normalized.replace(/[%_\\]/g, '\\$&');
   const match = or(ilike(users.username, `%${escaped}%`), ilike(users.name, `%${escaped}%`));
   const where = options.excludeUserId ? and(match, ne(users.id, options.excludeUserId)) : match;
+  const relevance = sql`CASE
+    WHEN ${ilike(users.username, escaped)} THEN 0
+    WHEN ${ilike(users.name, escaped)} THEN 1
+    ELSE 2
+  END`;
 
-  const rows = await db
+  return db
     .select({
       id: users.id,
       username: users.username,
@@ -221,10 +226,8 @@ export async function searchUserProfiles(
     })
     .from(users)
     .where(where)
-    .orderBy(asc(users.username), asc(users.id))
+    .orderBy(relevance, asc(users.username), asc(users.id))
     .limit(Math.min(Math.max(options.limit ?? 8, 1), 20));
-
-  return rows.flatMap((row) => (row.username ? [{ ...row, username: row.username }] : []));
 }
 
 /**

@@ -90,10 +90,7 @@ export function changeCheckRows(
       id: 'replay',
       label: 'Exact replay',
       status: outcomeStatus(checks.replay.observation, checks.replay.outcomes, ['verified']),
-      summary:
-        checks.replay.observation === 'observed'
-          ? `${view.change.operations.length} operations reproduce the reviewed result.`
-          : 'Replay has not run.',
+      summary: replaySummary(checks.replay),
       findings: [],
     },
     {
@@ -293,6 +290,25 @@ function outcomeStatus(
 ): ChangeCheckStatus {
   if (observation !== 'observed' || outcomes.length === 0) return 'missing';
   return outcomes.every((outcome) => passing.includes(outcome)) ? 'passed' : 'failed';
+}
+
+function replaySummary(replay: TransitionGraphViewV1['checks']['replay']): string {
+  if (replay.observation !== 'observed' || !replay.outcomes.length)
+    return 'No replay result was recorded.';
+  const outcomes = [...new Set(replay.outcomes)];
+  const singleResult = {
+    verified: 'Replay reproduced the reviewed result.',
+    false: 'Replay did not reproduce the reviewed result.',
+    unsupported: 'Replay is unsupported for this change.',
+  };
+  const summary =
+    outcomes.length === 1
+      ? singleResult[outcomes[0]]
+      : `Replay checks returned mixed results (${outcomes.map((outcome) => (outcome === 'false' ? 'mismatch' : outcome)).join(', ')}).`;
+  const reasons = (replay.runs ?? []).flatMap(({ predicate }) =>
+    predicate.outcome === 'verified' ? [] : [predicate.reason]
+  );
+  return [summary, ...new Set(reasons)].join(' ');
 }
 
 function validationSummary(view: TransitionGraphViewV1): string {

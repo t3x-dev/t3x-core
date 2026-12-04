@@ -1997,6 +1997,30 @@
     },
     {
       "source": "turns.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-chat/messages",
+      "policy": "project",
+      "rationale": "Save a user Turn within the owned Workspace and link its first conversation atomically.",
+      "action": "project:edit"
+    },
+    {
+      "source": "workspace-chat-history.openapi.ts",
+      "method": "GET",
+      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-chat/archive",
+      "policy": "project",
+      "rationale": "Read chat history for the private Workspace owner.",
+      "action": "project:read"
+    },
+    {
+      "source": "workspace-chat-history.openapi.ts",
+      "method": "PUT",
+      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-chat/archive",
+      "policy": "project",
+      "rationale": "Update the archive preference of a conversation in the owned Workspace.",
+      "action": "project:edit"
+    },
+    {
+      "source": "turns.openapi.ts",
       "method": "GET",
       "path": "/v1/turns",
       "policy": "project",
@@ -2659,6 +2683,14 @@
     },
     {
       "source": "workspace-authoring.openapi.ts",
+      "method": "GET",
+      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/authoring/candidates/{transitionId}/preview",
+      "policy": "project",
+      "rationale": "Read-only projection of the candidate against its pinned Workspace Draft with Transition inspect authority.",
+      "action": "project:read"
+    },
+    {
+      "source": "workspace-authoring.openapi.ts",
       "method": "POST",
       "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/authoring/candidates/{transitionId}/publication",
       "policy": "project",
@@ -2764,6 +2796,94 @@
       "path": "/v1/explore/schema-release",
       "policy": "authenticated",
       "rationale": "Exact release read verifies source project authority, lifecycle, visibility and integrity without a destination."
+    },
+    {
+      "source": "explore.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/projects",
+      "policy": "public",
+      "rationale": "Public introductions for visible, nondeleted projects, independent of caller identity."
+    },
+    {
+      "source": "explore.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/projects/{projectId}",
+      "policy": "public",
+      "rationale": "Public README and introduction only; returns no repository navigation or State."
+    },
+    {
+      "source": "explore.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/schema-release",
+      "policy": "public",
+      "rationale": "Exact, integrity-checked public registry reading; excludes project-owned artifacts and private source references."
+    },
+    {
+      "source": "yschema-composition.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/catalog",
+      "policy": "public",
+      "rationale": "Published public registry metadata only, excluding project-owned releases before pagination."
+    },
+    {
+      "source": "yschema-composition.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/collections",
+      "policy": "public",
+      "rationale": "Editorial collection labels and tags only."
+    },
+    {
+      "source": "content-snapshot-preview.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/content-snapshots/preview",
+      "policy": "project",
+      "action": "project:read",
+      "rationale": "Verify exact committed State under source project read and current publishing namespace content:manage authority."
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/content-snapshots",
+      "policy": "project",
+      "rationale": "Recompute public payload from an authorized source Commit and recheck current namespace content:manage under the publication lock.",
+      "action": "project:read"
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "POST",
+      "path": "/v1/namespaces/{id}/content-snapshots/{snapshotId}/withdraw",
+      "policy": "authenticated",
+      "rationale": "Only the current publishing namespace manager can withdraw this namespace-owned snapshot.",
+      "action": "content:manage"
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "GET",
+      "path": "/v1/namespaces/{id}/content-snapshots",
+      "policy": "authenticated",
+      "rationale": "Current namespace publishing authority lists its own managed publication summaries.",
+      "action": "content:manage"
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/content/{snapshotId}",
+      "policy": "public",
+      "rationale": "Serve only a published independent snapshot with current eligible associations and no private source evidence."
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/content",
+      "policy": "public",
+      "rationale": "Search published Content summaries; filter withdrawal and optional public source association before pagination."
+    },
+    {
+      "source": "explore-editor-picks.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/picks",
+      "policy": "public",
+      "rationale": "Editorial entries identify exact public releases, published snapshots or currently public repositories. Selection grants no additional visibility."
     }
   ]
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  BookOpen,
   Bot,
   Box,
   Circle,
@@ -16,7 +17,8 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { useDeploymentCapabilities } from '@/components/deployment/DeploymentCapabilitiesProvider';
-import { DiscoverHeader } from '@/components/schemas/DiscoverHeader';
+import { RepositoryShortcut } from '@/components/layout/AppHeaderControls';
+import { NamespaceHeader } from '@/components/project/NamespaceHeader';
 import { SettingsReturnLink } from '@/components/settings/SettingsReturnLink';
 import { authorizationPage, connectAgentPage } from '@/domain/mcpDelegation';
 import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
@@ -70,6 +72,13 @@ const NAMESPACE_NAV: SettingsNavItem[] = [
     activePaths: ['/settings/members'],
   },
 ];
+
+const CONTENT_NAV: SettingsNavItem = {
+  href: '/settings/content',
+  label: 'Content snapshots',
+  icon: BookOpen,
+  activePaths: ['/settings/content'],
+};
 
 const DEPLOYMENT_NAV: SettingsNavItem[] = [
   {
@@ -155,7 +164,13 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
     : 'Namespace';
   const groups = [
     { id: 'personal', label: 'Personal', items: PERSONAL_NAV },
-    { id: 'namespace', label: namespaceLabel, items: NAMESPACE_NAV },
+    {
+      id: 'namespace',
+      label: namespaceLabel,
+      items: account?.authorized_actions.includes('content:manage')
+        ? [...NAMESPACE_NAV, CONTENT_NAV]
+        : NAMESPACE_NAV,
+    },
     { id: 'deployment', label: 'Deployment', items: deploymentNav },
     { id: 'automation', label: 'Automations', items: AUTOMATION_NAV },
   ];
@@ -170,12 +185,12 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`${palette.scope} ${styles.accountLayout}`}>
-      <DiscoverHeader
+      <NamespaceHeader
         owner={headerOwner}
-        namespaceTab="settings"
+        activeTab="settings"
         settingsHref={withSettingsContext('/settings', context)}
-        newProjectHref={headerOwner ? `/${encodeURIComponent(headerOwner)}/new` : '/'}
-        contextLabel="Account"
+        action={<RepositoryShortcut owner={headerOwner} />}
+        kind="Account"
       />
       <div className={styles.mobileNavigation}>
         <label htmlFor="settings-destination">Settings</label>

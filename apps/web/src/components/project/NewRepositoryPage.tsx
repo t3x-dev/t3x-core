@@ -9,7 +9,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Loader2, UserRound } from 'lucide-
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
-import { DiscoverHeader } from '@/components/schemas/DiscoverHeader';
+import { NamespaceHeader } from '@/components/project/NamespaceHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { safeExploreReturn } from '@/domain/project/exploreLocation';
@@ -54,8 +54,9 @@ export function NewRepositoryPage() {
   const owners = Array.from(new Set([routeOwner, ...accounts.map((item) => item.namespace.slug)]));
   const visibilityDescription = {
     private: 'Only people with permission can access this repository.',
-    unlisted: 'Anyone with the repository address can access it.',
-    public: 'Anyone can discover and access this repository.',
+    unlisted: 'Hidden from Browse. Opening a direct link requires repository access.',
+    public:
+      'Anyone can read the introduction and README in Browse. Opening the repository requires access.',
   }[visibility];
 
   async function submit(event: FormEvent) {
@@ -89,9 +90,9 @@ export function NewRepositoryPage() {
 
   return (
     <div className={cn(palette.scope, management.shell)}>
-      <DiscoverHeader
+      <NamespaceHeader
         owner={owner}
-        namespaceTab="repositories"
+        activeTab="repositories"
         settingsHref={namespaceSettingsHref(owner, `/${encodeURIComponent(owner)}`)}
       />
       <div className={management.content}>

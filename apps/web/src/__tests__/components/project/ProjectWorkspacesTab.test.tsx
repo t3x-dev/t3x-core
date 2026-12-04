@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   userId: 'user_test_a',
   query: 'tab=workspaces',
   workspaces: [] as WorkspaceCandidate[],
+  workspacesLoading: false,
+  workspacesError: null as string | null,
   branchHeads: { main: null } as Record<string, string | null>,
   push: vi.fn(),
   replace: vi.fn(),
@@ -59,8 +61,8 @@ vi.mock('@/hooks/shared/useBranches', () => ({
 vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
   useProjectWorkspaces: () => ({
     workspaces: mocks.workspaces,
-    loading: false,
-    error: null,
+    loading: mocks.workspacesLoading,
+    error: mocks.workspacesError,
     refresh: mocks.refresh,
     revalidate: vi.fn(),
   }),
@@ -95,6 +97,8 @@ describe('ProjectWorkspacesTab navigation and persisted drafts', () => {
     mocks.userId = 'user_test_a';
     mocks.query = 'tab=workspaces';
     mocks.workspaces = [];
+    mocks.workspacesLoading = false;
+    mocks.workspacesError = null;
     mocks.branchHeads = { main: null };
   });
   it('starts with a clean draft and exposes branch options to Compose', () => {
@@ -110,6 +114,26 @@ describe('ProjectWorkspacesTab navigation and persisted drafts', () => {
   it('gives each authenticated user a private starter Workspace ID', () => {
     render(<ProjectWorkspacesTab projectId="proj_test" />);
     expect(mocks.props.candidates[0].id).toBe('workspace_branch:main:human:user_test_a');
+  });
+  it('waits for the new branch Workspace when the retained inventory only contains main', () => {
+    mocks.query = 'tab=workspaces&branch=feature%2Fnew';
+    mocks.branchHeads = { main: null, 'feature/new': null };
+    mocks.workspaces = [draft('main-draft')];
+    mocks.workspacesLoading = true;
+    const view = render(<ProjectWorkspacesTab projectId="proj_test" />);
+    expect(mocks.props.viewState).toBe('loading');
+
+    mocks.workspacesLoading = false;
+    mocks.workspacesError = 'Could not load workspaces';
+    view.rerender(<ProjectWorkspacesTab projectId="proj_test" />);
+    expect(mocks.props.viewState).toBe('error');
+    expect(mocks.props.errorMessage).toBe(mocks.workspacesError);
+
+    mocks.workspaces = [...mocks.workspaces, draft('server-assigned-id', 'feature/new')];
+    mocks.workspacesError = null;
+    view.rerender(<ProjectWorkspacesTab projectId="proj_test" />);
+    expect(mocks.props.viewState).toBe('ready');
+    expect(mocks.props.selectedWorkspaceId).toBe('server-assigned-id');
   });
   it('opens an explicitly selected saved Workspace while the branch picker is still loading', () => {
     mocks.query = 'tab=workspaces&branch=main&workspace=saved';
@@ -379,7 +403,7 @@ it('does not navigate to a branch after its inventory refresh fails', async () =
   mocks.branchHeads = { main: null };
   mocks.workspaces = [];
   mocks.replace.mockClear();
-  mocks.refresh.mockResolvedValueOnce(undefined).mockResolvedValueOnce(false);
+  mocks.refresh.mockResolvedValueOnce(false);
   render(<ProjectWorkspacesTab projectId="proj_test" />);
   await act(async () => {
     await mocks.props.onWorkspaceBranchChange?.('feature/new');

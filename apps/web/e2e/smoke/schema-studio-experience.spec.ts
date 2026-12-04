@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { finishSchemaReview } from '../fixtures/schema-review';
+import { expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 
@@ -10,6 +10,9 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     const workspaceId = 'studio-target';
+    const repository = await request.get(`${API_BASE}/projects/${projectId}`);
+    expect(repository.ok(), await repository.text()).toBe(true);
+    const branchUrl = `${(await repository.json()).data.canonical_path}/branches/main`;
     const workspace = { id: workspaceId, projectId, title: 'Release planning', targetBranch: 'main', status: 'draft', summary: 'Prepare our product release', updatedAt: new Date().toISOString(), baseCommitHash: null, sourceBundle: [], schemaBindings: [], schemaCandidate: { summary: '', fields: [] }, schemaReview: { verdict: 'ready', summary: '', gaps: [] }, yopsDraft: { id: 'draft', operations: [] }, outputTargets: [] };
     const saved = await request.patch(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`, { data: { workspace } });
     expect(saved.ok(), await saved.text()).toBeTruthy();
@@ -20,9 +23,9 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
       candidates[canonicalName!] = (await response.json()).data.id;
     }
     await page.setViewportSize({ width: 1480, height: 960 });
-    await page.goto(`/project/${projectId}?tab=schemas&schemaView=studio&candidate=${candidates['t3x/prd-core']}`, { waitUntil: 'networkidle' });
+    await page.goto(`${branchUrl}/schemas?workspace=${workspaceId}&candidate=${candidates['t3x/prd-core']}`, { waitUntil: 'networkidle' });
     await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^(Save and review|Review) in Workspace$/ })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Apply schema and review', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: 'Manage sources', exact: true }).click();
     // Legacy V1 requires are suggestions in open V2 composition, not mandatory locks.
     await page.getByRole('checkbox', { name: 'Select Technology Stack for combination' }).check();
@@ -34,7 +37,7 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect((await (await request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`)).json()).data.workspace.schemaBindings).toHaveLength(0);
     await page.screenshot({ path: testInfo.outputPath('studio-desktop.png'), animations: 'disabled' });
-    await page.getByRole('button', { name: 'Schema actions', exact: true }).click();
+    await page.getByRole('button', { name: 'More schema actions', exact: true }).click();
     await page.getByRole('menuitem', { name: 'View draft YAML', exact: true }).click();
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download YAML', exact: true }).click();
@@ -43,8 +46,8 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     for await (const chunk of stream!) yaml += chunk.toString();
     expect(yaml).toContain('system_architecture');
     await page.getByRole('dialog', { name: 'Schema YAML editor' }).getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: /^(Save and review|Review) in Workspace$/ }).click();
-    await finishSchemaReview(page);
+    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
     await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Schema review' })).toContainText('system_architecture');
@@ -68,10 +71,11 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     const workspaceBox = await page.getByRole('region', { name: 'Workspace detail' }).boundingBox();
     expect(workspaceBox!.x + workspaceBox!.width).toBeLessThanOrEqual(390);
     await page.setViewportSize({ width: 1480, height: 960 });
-    await page.goto(`/project/${projectId}?tab=workspaces&workspace=${workspaceId}`, { waitUntil: 'networkidle' });
+    await page.goto(`${branchUrl}/workspaces?workspace=${workspaceId}&workspaceMode=compose`, { waitUntil: 'networkidle' });
     await expect(page.getByRole('region', { name: 'Workspace detail' })).toContainText('Release planning');
     await page.getByRole('button', { name: 'Open Draft', exact: true }).click();
     await page.getByRole('navigation', { name: 'Workspace tools' }).getByRole('button', { name: 'Structure', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Draft subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     await expect(page.getByLabel('Workspace schema')).not.toHaveValue('');
     await page.screenshot({ path: testInfo.outputPath('studio-active.png'), animations: 'disabled' });
     await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();

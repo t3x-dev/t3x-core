@@ -254,6 +254,7 @@ it.each([
   { workspaceRevision: 3 },
   { compositionRevision: 3 },
   { synchronization: { currentRefHead: 'new-head', required: true } },
+  { synchronization: { currentRefHead: 'new-head', required: false } },
 ])('stops Prepare when the fresh Draft differs from the inspected subject (%j)', async (change) => {
   const inspected = {
     workspaceRevision: 2,
@@ -292,6 +293,41 @@ it('requires an explicit Schema binding before preparing the inspected Draft', a
   });
   expect(result.current.error).toContain('Choose and save a Schema');
   expect(mocks.prepare).not.toHaveBeenCalled();
+});
+
+it('only opens the transition snapshot returned for the inspected Draft', async () => {
+  const workspace = candidate();
+  const inspected = {
+    workspaceRevision: 2,
+    compositionRevision: 2,
+    basis: { refName: 'main', refHead: null, baseDigest: 'base' },
+    base: document,
+    current: document,
+    netDiff: [],
+  } as unknown as WorkspaceAuthoringView;
+  const snapshot = {
+    projectId: workspace.projectId,
+    workspaceId: workspace.id,
+    review: { precondition: { workspaceRevision: 2, refName: 'main', refHead: null } },
+    transitionId: 'trn_review',
+    snapshotId: 'rvs_review',
+  };
+  mocks.read.mockResolvedValue(inspected);
+  mocks.latest.mockResolvedValueOnce({ snapshot: { ...snapshot, transitionId: 'different' } });
+  mocks.latest.mockResolvedValueOnce({ snapshot });
+  const onPrepared = vi.fn();
+  const { result } = renderHook(() =>
+    useWorkspaceComposeReviewController({ candidate: workspace })
+  );
+  await act(async () => {
+    expect(await result.current.prepareReview(onPrepared, inspected)).toBe(false);
+  });
+  expect(onPrepared).not.toHaveBeenCalled();
+  await act(async () => {
+    expect(await result.current.prepareReview(onPrepared, inspected)).toBe(true);
+  });
+  expect(onPrepared).toHaveBeenCalledExactlyOnceWith(snapshot);
+  expect(mocks.prepare.mock.calls[1]).toEqual(mocks.prepare.mock.calls[0]);
 });
 it('prepares the complete ordinary YAML Draft through managed Review, never a legacy fallback', async () => {
   mocks.read.mockResolvedValueOnce({

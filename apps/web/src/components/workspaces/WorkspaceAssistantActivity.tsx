@@ -49,6 +49,11 @@ function phaseLabel(
   if (publishing) return 'Verifying and publishing Draft changes…';
   if (publication?.kind === 'no_change') return 'Draft already contains this change';
   if (publication?.action) return 'Draft updated';
+  if (
+    activity.phase === 'complete' &&
+    activity.operations.some((operation) => operation.resultStatus === 'no_change')
+  )
+    return 'No Draft changes';
   if (activity.phase === 'saving') return 'Preparing workspace context…';
   if (activity.phase === 'reading') return 'Reading workspace context…';
   if (activity.phase === 'generating') return 'Generating changes…';
@@ -124,11 +129,23 @@ export function WorkspaceAssistantActivity({
             const done = operation.status === 'completed';
             const Icon = done ? Check : operation.name === 'requestProposal' ? Sparkles : Search;
             return (
-              <div className={styles.step} data-running={!done} key={operation.id}>
-                <Icon aria-hidden="true" />
-                <span>{operationLabels[operation.name] ?? operation.name}</span>
-                {operation.name === 'requestProposal' && done ? (
-                  <small>Candidate created</small>
+              <div key={operation.id}>
+                <div className={styles.step} data-running={!done}>
+                  <Icon aria-hidden="true" />
+                  <span>{operationLabels[operation.name] ?? operation.name}</span>
+                  {operation.name === 'requestProposal' && done ? (
+                    <small>
+                      {operation.resultMessage ??
+                        (operation.transitionId ? 'Candidate created' : null)}
+                    </small>
+                  ) : null}
+                </div>
+                {operation.warnings?.length ? (
+                  <ul>
+                    {operation.warnings.map((warning, index) => (
+                      <li key={`${index}-${warning}`}>{warning}</li>
+                    ))}
+                  </ul>
                 ) : null}
               </div>
             );
@@ -171,9 +188,11 @@ function turnPaths({ action, cards: sourceCards }: PublishedTurnChanges) {
 export function WorkspaceTurnReceipt({
   changes,
   onOpen,
+  label = 'This reply',
 }: {
   changes: PublishedTurnChanges;
   onOpen: () => void;
+  label?: string;
 }) {
   const paths = turnPaths(changes);
   return (
@@ -181,7 +200,7 @@ export function WorkspaceTurnReceipt({
       <GitPullRequest aria-hidden="true" />
       <span className={styles.receiptBody}>
         <strong>
-          This reply ·{' '}
+          {label} ·{' '}
           {paths.length
             ? `${paths.length} changed ${paths.length === 1 ? 'path' : 'paths'}`
             : 'Draft update'}

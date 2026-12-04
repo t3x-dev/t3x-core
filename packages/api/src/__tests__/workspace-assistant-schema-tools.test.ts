@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ProposalGenerationNoChangeError } from '../lib/proposal-generation';
 import { createAssistantCapabilities } from '../lib/workspace-assistant/capabilities';
 import { ASSISTANT_SYSTEM } from '../lib/workspace-assistant/policy';
 
@@ -9,7 +10,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../lib/workspace-assistant/context', () => ({
   assertAssistantContextCurrent: mocks.guard,
 }));
-vi.mock('../lib/proposal-generation', () => ({ generateTransitionProposal: mocks.generate }));
+vi.mock(import('../lib/proposal-generation'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  generateTransitionProposal: mocks.generate,
+}));
 function fixture(confirmedSettingsId?: string) {
   const show = vi.fn(async () => ({ settingsId: 'card', status: 'pending' }));
   const propose = vi.fn(async () => ({
@@ -104,6 +108,17 @@ describe('Schema tool confirmation boundary', () => {
     expect(
       await capabilities.requestProposal.execute({ instruction: 'Edit title' }, 'op')
     ).toMatchObject({ kind: 'content', transitionId: 'content-candidate' });
+  });
+  it('reports a generated no-op without returning a candidate', async () => {
+    const { capabilities } = fixture();
+    mocks.generate.mockRejectedValueOnce(new ProposalGenerationNoChangeError([], true));
+    const result = await capabilities.requestProposal.execute({ instruction: 'Edit title' }, 'op');
+    expect(result).toMatchObject({
+      kind: 'content',
+      status: 'no_change',
+      message: 'The proposed operations did not change the Draft.',
+    });
+    expect(result).not.toHaveProperty('transitionId');
   });
   it('requires the exact confirmation bound to this server request, not a model-invented ID', async () => {
     const unconfirmed = fixture();

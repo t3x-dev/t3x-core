@@ -19,8 +19,10 @@ import {
   ProposalGenerationContextError,
   ProposalGenerationDraftError,
   type ProposalGenerationModel,
+  ProposalGenerationNoChangeError,
   resolveProposalGenerationSources,
 } from '../lib/proposal-generation';
+import { createProposalGenerationModel } from '../lib/proposal-generation-model';
 import { createProposalGenerationPostureProvider } from '../lib/proposal-generation-posture-provider';
 import { verifyTransition } from '../lib/transition-control-plane';
 import { commitTransition, decideTransition } from '../lib/transition-control-plane/lifecycle';
@@ -31,7 +33,10 @@ import {
   publishWorkspaceAuthoringAction,
   readWorkspaceAuthoring,
 } from '../lib/workspace-authoring';
-import { publishWorkspaceGeneration } from '../lib/workspace-generation-publication';
+import {
+  previewWorkspaceGeneration,
+  publishWorkspaceGeneration,
+} from '../lib/workspace-generation-publication';
 import {
   decideWorkspaceTransition,
   WorkspaceTransitionReviewStaleError,
@@ -608,6 +613,245 @@ describe('governed Proposal generation', () => {
       })
     ).rejects.toBeInstanceOf(WorkspaceTransitionReviewStaleError);
   });
+});
+
+it('publishes a first semantic proposal with a complete envelope and an unchanged empty Base', async () => {
+  const data = await fixture('First semantic proposal');
+  const actor = { kind: 'human' as const, id: 'user:compose' };
+  const initialized = await initializeWorkspaceAuthoring(db, {
+    projectId: data.projectId,
+    workspaceId: data.workspaceId,
+    expectedWorkspaceRevision: data.workspace.revision,
+    expectedRefHead: null,
+    actionId: 'init',
+    actor,
+  });
+  const proposed = await generateTransitionProposal({
+    db,
+    projectId: data.projectId,
+    requestId: 'first-semantic',
+    requester: actor,
+    request: {
+      workspaceId: data.workspaceId,
+      expectedRevision: initialized.draft.revision,
+      posture: 'guided',
+      instruction: 'Set the problem in the product summary',
+      sourceMaterialIds: [data.material.id],
+    },
+    resolveModel: async () => ({
+      provider: 'test',
+      model: 'test-model',
+      generate: async (input) => ({
+        draft: {
+          ...draft(),
+          intent: { mode: 'unspecified' },
+          changes: [
+            {
+              ...draft().changes[0],
+              claimedOrigin: 'inferred',
+              evidencePointers: [],
+              basisPointers: [{ kind: 'source', index: 0 }],
+              operations: [
+                {
+                  set: {
+                    path: 'content',
+                    value: {
+                      trees: [
+                        {
+                          key: input.schemaLayout.rootKey,
+                          slots: {},
+                          children: [
+                            {
+                              key: 'summary',
+                              slots: { problem: 'Review the audience' },
+                              children: [],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        usage: { inputTokens: 11, outputTokens: 7 },
+      }),
+    }),
+    inference: inference(data.projectId),
+  });
+  const saved = await publishWorkspaceGeneration({
+    db,
+    projectId: data.projectId,
+    workspaceId: data.workspaceId,
+    transitionId: proposed.view.transitionId,
+    requestId: 'publish-first-semantic',
+    actor,
+  });
+  expect(saved.value.kind).toBe('published');
+  const view = await readWorkspaceAuthoring(db, {
+    projectId: data.projectId,
+    workspaceId: data.workspaceId,
+  });
+  expect(view.base).toEqual({});
+  expect(view.current).toEqual({
+    domain: 't3x.dev/semantic-content',
+    version: 1,
+    content: {
+      trees: [
+        {
+          key: 'prd',
+          slots: {},
+          children: [{ key: 'summary', slots: { problem: 'Review the audience' }, children: [] }],
+        },
+      ],
+      relations: [],
+    },
+  });
+});
+
+it('publishes the applicable groups once and retains the skipped failure for review', async () => {
+  const data = await fixture('Partial generated authoring');
+  const scope = { projectId: data.projectId, workspaceId: data.workspaceId };
+  const actor = { kind: 'human' as const, id: 'user:compose' };
+  const opened = await initializeWorkspaceAuthoring(db, {
+    ...scope,
+    expectedWorkspaceRevision: data.workspace.revision,
+    expectedRefHead: null,
+    actionId: 'init',
+    actor,
+  });
+  const output = {
+    ...draft(),
+    alternatives: [],
+    intent: { mode: 'unspecified' },
+  };
+  const valid = output.changes[0]!;
+  const pointer = {
+    sourceIndex: 0,
+    locator: {
+      scheme: 't3x.text-quote/v1',
+      value: { quote: 'launch audience is enterprise operators', occurrence: 0 },
+    },
+  };
+  const good = { ...valid, evidencePointers: [pointer] };
+  const input = {
+    db,
+    projectId: data.projectId,
+    requester: actor,
+    request: {
+      workspaceId: data.workspaceId,
+      posture: 'guided' as const,
+      instruction: 'Set the launch audience and rollout phase.',
+      sourceMaterialIds: [data.material.id],
+    },
+    inference: inference(data.projectId),
+  };
+  const resolveOutput = (changes: unknown[]) => async () =>
+    createProposalGenerationModel({
+      providerId: 'openai',
+      model: 'gpt-5.4-mini',
+      provider: {
+        generateStructured: async (_prompt, schema) => ({
+          data: schema.parse({ ...output, changes }),
+          usage: { inputTokens: 10, outputTokens: 10 },
+        }),
+      },
+    });
+  const badEvidence = {
+    ...good,
+    id: 'unverified-item',
+    operations: [{ set: { path: 'prd/restriction', value: 'not from the source' } }],
+    evidencePointers: [
+      {
+        ...pointer,
+        locator: { ...pointer.locator, value: { quote: 'invented quote', occurrence: 0 } },
+      },
+    ],
+  };
+  const proposed = await generateTransitionProposal({
+    ...input,
+    requestId: 'partial-test',
+    request: { ...input.request, expectedRevision: opened.draft.revision },
+    resolveModel: resolveOutput([
+      good,
+      { ...good, id: 'unchanged-audience' },
+      badEvidence,
+      {
+        ...good,
+        id: 'malformed-item',
+        operations: [{ set: { path: 'prd/methods', value: { valueJson: '{' } } }],
+      },
+      {
+        ...good,
+        id: 'unavailable-item',
+        operations: [
+          { append: { path: 'missing/children', value: { valueJson: '{"key":"missing"}' } } },
+        ],
+      },
+      {
+        ...good,
+        id: 'rollout',
+        claimedOrigin: 'inferred',
+        reason: 'Use an initial pilot rollout',
+        operations: [{ set: { path: 'prd/rollout', value: 'pilot' } }],
+      },
+    ]),
+  });
+  expect(proposed.view.generation?.warnings).toEqual([
+    expect.stringMatching(/Skipped unchanged-audience:.*did not change/u),
+    expect.stringMatching(/Skipped unverified-item:.*exact Source bytes/u),
+    expect.stringMatching(/Skipped malformed-item:.*invalid JSON/u),
+    expect.stringMatching(/Skipped unavailable-item:.*missing/u),
+  ]);
+  const publication = {
+    ...scope,
+    db,
+    actor,
+    transitionId: proposed.view.transitionId,
+    requestId: 'publish-partial',
+  };
+  const preview = await previewWorkspaceGeneration(publication);
+  expect(preview.compositionRevision).toBe(0);
+  expect(preview.warnings).toEqual(proposed.view.generation?.warnings);
+  expect((await readWorkspaceAuthoring(db, scope)).compositionRevision).toBe(0);
+  const saved = await publishWorkspaceGeneration(publication);
+  expect(saved.value.kind).toBe('published');
+  expect((await publishWorkspaceGeneration(publication)).value.kind).toBe('reused');
+  const view = await readWorkspaceAuthoring(db, scope);
+  expect(view.compositionRevision).toBe(1);
+  expect(view.selected?.cards.map(({ path, before, after }) => ({ path, before, after }))).toEqual(
+    preview.cards.map(({ path, before, after }) => ({ path, before, after }))
+  );
+  expect(view.selected?.after).toEqual({
+    prd: { audience: 'enterprise operators', rollout: 'pilot' },
+  });
+  expect(view.selected?.action.operations).toEqual([
+    { set: { path: 'prd/audience', value: 'enterprise operators' } },
+    { set: { path: 'prd/rollout', value: 'pilot' } },
+  ]);
+  await expect(previewWorkspaceGeneration(publication)).rejects.toThrow('Draft changed');
+  for (const [id, changes] of [
+    ['empty', []],
+    ['already-present', [good]],
+  ] as const) {
+    await expect(
+      generateTransitionProposal({
+        ...input,
+        requestId: id,
+        resolveModel: resolveOutput([...changes]),
+      })
+    ).rejects.toBeInstanceOf(ProposalGenerationNoChangeError);
+  }
+  await expect(
+    generateTransitionProposal({
+      ...input,
+      requestId: 'all-unverified',
+      resolveModel: resolveOutput([badEvidence]),
+    })
+  ).rejects.toThrow('does not resolve to exact Source bytes');
+  expect((await readWorkspaceAuthoring(db, scope)).compositionRevision).toBe(1);
 });
 
 it('generates incrementally over saved manual edits, then publishes one verified action', async () => {

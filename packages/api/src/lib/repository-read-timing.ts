@@ -10,6 +10,8 @@ const detailPath = /^\/api\/v1\/projects\/[^/]+$/;
 const pendingPath = /^\/(?:api\/)?v1\/projects\/[^/]+\/schema-studio\/pending\/[^/]+$/;
 const schemaPreviewPath = /^\/(?:api\/)?v1\/projects\/[^/]+\/schema-studio\/preview$/;
 const repositoryAddressPath = /^\/api\/v1\/repositories\/[^/]+\/[^/]+$/;
+const reviewAndRunPath = /^\/api\/v1\/projects\/[^/]+\/(?:checks|pull-requests)\/?$/;
+const workspaceListPath = /^\/api\/v1\/projects\/[^/]+\/workspaces\/?$/;
 const schemaStartupPath = /^\/api\/v1\/repositories\/[^/]+\/[^/]+\/schema-startup$/;
 const requests = new WeakMap<
   Context,
@@ -28,6 +30,13 @@ export function isProjectDetailRead(c: Context): boolean {
   return c.req.method === 'GET' && detailPath.test(c.req.path);
 }
 
+export function isRepositoryListRead(c: Context): boolean {
+  return (
+    c.req.method === 'GET' &&
+    (reviewAndRunPath.test(c.req.path) || workspaceListPath.test(c.req.path))
+  );
+}
+
 export function isPendingSchemaRead(c: Context): boolean {
   return c.req.method === 'GET' && pendingPath.test(c.req.path);
 }
@@ -42,6 +51,7 @@ export async function repositoryReadTimingMiddleware(c: Context, next: Next) {
     (listPaths.has(c.req.path) ||
       repositoryAddressPath.test(c.req.path) ||
       schemaStartupPath.test(c.req.path) ||
+      isRepositoryListRead(c) ||
       isProjectDetailRead(c) ||
       isPendingSchemaRead(c));
   if (!timedGet && !isSchemaPreviewRead(c)) return next();

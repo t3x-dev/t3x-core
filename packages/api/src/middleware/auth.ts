@@ -88,6 +88,13 @@ function rejectIdentityOverride(c: Context): Response | null {
 
 function isPublicPath(path: string, method?: string): boolean {
   if (
+    method === 'GET' &&
+    /^\/api\/v1\/public\/explore\/(?:catalog|collections|schema-release|picks|(?:projects|content)(?:\/[^/]+)?)$/.test(
+      path
+    )
+  )
+    return true;
+  if (
     (path === '/api/mcp-oauth/metadata' && method === 'GET') ||
     (path === '/api/mcp-oauth/token' && method === 'POST')
   )
