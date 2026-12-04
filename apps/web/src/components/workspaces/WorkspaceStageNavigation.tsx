@@ -6,12 +6,14 @@ export function WorkspaceStageNavigation({
   mode,
   onModeChange,
   label = 'Workspace stage',
+  reviewLabel = 'Review',
   reviewDisabled = false,
   hidden = false,
 }: {
   mode?: 'compose' | 'review';
   onModeChange: (mode: 'compose' | 'review') => void;
   label?: string;
+  reviewLabel?: string;
   reviewDisabled?: boolean;
   hidden?: boolean;
 }) {
@@ -37,7 +39,7 @@ export function WorkspaceStageNavigation({
         role="tab"
         type="button"
       >
-        <CheckCircle2 aria-hidden="true" /> Review
+        <CheckCircle2 aria-hidden="true" /> {reviewLabel}
       </button>
     </div>
   );

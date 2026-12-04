@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { finishSchemaReview } from '../fixtures/schema-review';
+import { expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import {
   API_BASE,
@@ -136,25 +136,24 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     });
     expect(added.ok()).toBe(true);
     const first = (await added.json()).data;
-    const reviewed = await request.post(`${root}/schema-studio/preview`, {
-      data: { candidateIds: [first.id], workspaceId: targetWorkspaceId },
-    });
-    expect(reviewed.ok(), await reviewed.text()).toBe(true);
-    const initial = (await reviewed.json()).data;
-    const applied = await request.post(`${root}/schema-studio/apply`, {
-      data: {
-        candidateIds: [first.id],
-        workspaceId: targetWorkspaceId,
-        ifRevision: initial.workspace.revision,
-        reviewHash: initial.reviewHash,
-      },
-    });
-    expect(applied.ok(), await applied.text()).toBe(true);
+    const selectRelease = async (id: string) => {
+      const selection = { candidateIds: [id], workspaceId: targetWorkspaceId };
+      const reviewed = await request.post(`${root}/schema-studio/preview`, { data: selection });
+      expect(reviewed.ok(), await reviewed.text()).toBe(true);
+      const preview = (await reviewed.json()).data;
+      const applied = await request.post(`${root}/schema-studio/apply`, {
+        data: { ...selection, ifRevision: preview.workspace.revision, reviewHash: preview.reviewHash },
+      });
+      expect(applied.ok(), await applied.text()).toBe(true);
+      return (await applied.json()).data.outcome;
+    };
+    expect(await selectRelease(first.id)).toBe('bound');
     const upgradeCandidateResponse = await request.post(`${root}/schema-studio/candidates`, {
       data: { sourceProjectId: projectId, canonicalName, version: '2.0.0' },
     });
     expect(upgradeCandidateResponse.ok(), await upgradeCandidateResponse.text()).toBe(true);
     const upgradeCandidate = (await upgradeCandidateResponse.json()).data;
+    expect(await selectRelease(upgradeCandidate.id)).toBe('pending_preparation');
     await page.setViewportSize({ width: 1480, height: 960 });
     await page.goto(
       `/project/${projectId}?tab=schemas&schemaView=studio&candidate=${upgradeCandidate.id}&workspace=${encodeURIComponent(targetWorkspaceId)}`,
@@ -163,16 +162,14 @@ test('reviews a real published upgrade and retains the exact target Workspace th
       }
     );
     await expect(page.getByRole('region', { name: 'Schema Studio' })).toBeVisible();
-    await expect(page.getByRole('complementary', { name: 'Available Schema sources' })).toContainText(
-      '2.0.0'
-    );
+    await expect(page.getByRole('textbox', { name: 'Name system_architecture', exact: true })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('upgrade-active.png'),
       animations: 'disabled',
     });
-    await expect(page.getByRole('button', { name: /^(Save and review|Review) in Workspace$/ })).toBeEnabled();
-    await page.getByRole('button', { name: /^(Save and review|Review) in Workspace$/ }).click();
-    await finishSchemaReview(page);
+    await expect(page.getByRole('button', { name: 'Adopt to draft and review', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Adopt to draft and review', exact: true }).click();
+    await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
     await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
     await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
@@ -202,6 +199,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     );
     await page.getByRole('button', { name: 'Open Draft', exact: true }).click();
     await page.getByRole('navigation', { name: 'Workspace tools' }).getByRole('button', { name: 'Structure', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Draft subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     await expect(page.getByLabel('Workspace schema')).not.toHaveValue('');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({

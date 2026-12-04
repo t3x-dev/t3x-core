@@ -321,7 +321,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
     );
 
     expect(screen.getByRole('tab', { name: 'Compose' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Review' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Draft preview' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Source' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Proposal' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Commit' })).not.toBeInTheDocument();
@@ -374,7 +374,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
     });
     expect(within(outcome).getByText('Auditable rollouts')).toBeVisible();
     expect(within(title).getByText('Canary rollout')).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview' }));
 
     expect(screen.getByRole('button', { name: 'Structure' })).toHaveAttribute(
       'aria-current',
@@ -477,7 +477,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
     expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
       baseline.title
     );
-    fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview' }));
 
     expect(screen.queryByRole('combobox', { name: 'Compare scenario' })).not.toBeInTheDocument();
     expect(await screen.findByLabelText('Workspace review structure')).toBeInTheDocument();
@@ -502,7 +502,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview' }));
     fireEvent.click(screen.getByRole('button', { name: 'View in State' }));
 
     expect(mocks.onViewCommitInState).toHaveBeenCalledWith(
@@ -519,11 +519,11 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview' }));
     expect(
       screen.getByText('This draft has no Content or Schema changes to review.')
     ).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Prepare review' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review changes' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Compose' }));
     expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
     expect(mocks.saveDraft).not.toHaveBeenCalled();

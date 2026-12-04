@@ -12,6 +12,8 @@ import { formatUserFacingError } from '@/domain/format/errors';
 import {
   authoringDeterministicValidation,
   authoringReviewDocuments,
+  type InspectedReviewDraft,
+  matchesReviewDraft,
 } from '@/domain/workspaces/authoringReview';
 import { EMPTY_WORKSPACE_REVIEW } from '@/domain/workspaces/changeDecision';
 import {
@@ -139,6 +141,7 @@ export function useWorkspaceComposeReviewController({
   const [hasCollaborationConflict, setHasCollaborationConflict] = useState(false);
   const [assistantPrefill, setAssistantPrefill] = useState<string | null>(null);
   const reviewGenerationRef = useRef(0);
+  const unresolvedReview = useRef<{ subject: string; requestId: string } | null>(null);
   const activeCandidateIdRef = useRef(scopeKey);
   const candidateVersion = JSON.stringify([
     candidate.projectId,
@@ -408,13 +411,7 @@ export function useWorkspaceComposeReviewController({
   );
 
   const prepareReview = useCallback(
-    async (
-      onPrepared?: (snapshot: ReviewSnapshotV1) => void,
-      inspected?: Pick<
-        WorkspaceAuthoringView,
-        'workspaceRevision' | 'compositionRevision' | 'basis' | 'currentSchema'
-      >
-    ) => {
+    async (onPrepared?: (snapshot: ReviewSnapshotV1) => void, inspected?: InspectedReviewDraft) => {
       const isCurrent = captureScope();
       if (!isCurrent() || busyActionRef.current) return false;
       const generation = reviewGenerationRef.current + 1;
@@ -439,20 +436,13 @@ export function useWorkspaceComposeReviewController({
           if (inspected) setLocalError(REVIEW_DRAFT_CHANGED);
           return false;
         }
-        const expectedRevision = inspected?.workspaceRevision ?? workingCandidate.revision;
         if (
-          authoringView?.synchronization?.required ||
+          (inspected && !authoringView) ||
           (authoringView &&
-            expectedRevision !== undefined &&
-            authoringView.workspaceRevision !== expectedRevision) ||
-          (inspected &&
-            (!authoringView ||
-              authoringView.compositionRevision !== inspected.compositionRevision ||
-              authoringView.basis.refName !== inspected.basis.refName ||
-              authoringView.basis.refHead !== inspected.basis.refHead ||
-              authoringView.basis.baseDigest !== inspected.basis.baseDigest ||
-              authoringView.currentSchema?.schemaHash !== inspected.currentSchema?.schemaHash ||
-              authoringView.currentSchema?.status !== inspected.currentSchema?.status))
+            !matchesReviewDraft(
+              authoringView,
+              inspected ?? { workspaceRevision: workingCandidate.revision }
+            ))
         ) {
           throw new Error(REVIEW_DRAFT_CHANGED);
         }
@@ -469,11 +459,22 @@ export function useWorkspaceComposeReviewController({
           throw new Error('The complete Authoring Draft is unavailable. Retry Workspace Review.');
         }
         if (authoringView && documents) {
+          const subject = JSON.stringify([
+            workingCandidate.projectId,
+            workingCandidate.id,
+            authoringView.workspaceRevision,
+            authoringView.compositionRevision,
+            authoringView.basis.refName,
+            authoringView.basis.refHead,
+            authoringView.basis.baseDigest,
+          ]);
+          if (unresolvedReview.current?.subject !== subject)
+            unresolvedReview.current = { subject, requestId: crypto.randomUUID() };
           const reviewed = await getSharedApiClient().workspaces.authoring.prepareReview(
             workingCandidate.projectId,
             workingCandidate.id,
             {
-              request_id: crypto.randomUUID(),
+              request_id: unresolvedReview.current.requestId,
               expected_workspace_revision: (inspected ?? authoringView).workspaceRevision,
               expected_revision: (inspected ?? authoringView).compositionRevision,
               expected_ref_head: (inspected ?? authoringView).basis.refHead,
@@ -504,12 +505,17 @@ export function useWorkspaceComposeReviewController({
             throw new Error('The saved review snapshot is unavailable. Prepare Review again.');
           if (
             inspected &&
-            (latest.snapshot.review.precondition.workspaceRevision !==
-              inspected.workspaceRevision ||
+            (latest.snapshot.projectId !== workingCandidate.projectId ||
+              latest.snapshot.workspaceId !== workingCandidate.id ||
+              latest.snapshot.transitionId !== reviewed.view.transition_id ||
+              latest.snapshot.review.precondition.refName !== inspected.basis.refName ||
+              latest.snapshot.review.precondition.workspaceRevision !==
+                inspected.workspaceRevision ||
               latest.snapshot.review.precondition.refHead !== inspected.basis.refHead)
           ) {
             throw new Error(REVIEW_DRAFT_CHANGED);
           }
+          unresolvedReview.current = null;
           setReview({
             changeProjection: latest?.change_projection ?? null,
             content: documents.current,

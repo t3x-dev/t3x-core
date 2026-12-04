@@ -91,7 +91,7 @@ test.describe('two-account browser collaboration', () => {
       );
       await pageA.getByRole('button', { name: /^Save selected as P/ }).click();
       expect((await saveInitialDraft).ok()).toBe(true);
-      await pageA.getByRole('tab', { name: 'Review', exact: true }).click();
+      await pageA.getByRole('tab', { name: 'Draft preview', exact: true }).click();
       const initialUnsavedDialog = pageA.getByRole('dialog', {
         name: 'Unsaved Content changes',
       });
@@ -105,7 +105,7 @@ test.describe('two-account browser collaboration', () => {
           /\/workspaces\/[^/]+\/authoring\/reviews$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await pageA.getByRole('button', { name: 'Prepare review', exact: true }).click();
+      await pageA.getByRole('button', { name: 'Review changes', exact: true }).click();
       expect((await prepareInitialReview).ok()).toBe(true);
       const commitInitialReview = pageA.waitForResponse(
         (response) =>
@@ -233,14 +233,14 @@ test.describe('two-account browser collaboration', () => {
           /\/workspaces\/[^/]+\/authoring\/reviews$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await pageB.getByRole('tab', { name: 'Review', exact: true }).click();
+      await pageB.getByRole('tab', { name: 'Draft preview', exact: true }).click();
       const unsavedDialog = pageB.getByRole('dialog', { name: 'Unsaved Content changes' });
       if (await unsavedDialog.isVisible()) {
         await unsavedDialog
           .getByRole('button', { name: 'Discard local changes and continue' })
           .click();
       }
-      const prepareButton = pageB.getByRole('button', { name: 'Prepare review', exact: true });
+      const prepareButton = pageB.getByRole('button', { name: 'Review changes', exact: true });
       await expect(prepareButton).toBeVisible();
       await prepareButton.click();
       expect((await prepareReview).ok()).toBe(true);

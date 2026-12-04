@@ -83,7 +83,7 @@ export function WorkspaceReviewValidation({
           <p>
             {prepared
               ? 'Open the fixed review to read its checks.'
-              : 'Prepare review to record checks for this revision.'}
+              : 'Review changes to run checks for this saved revision.'}
           </p>
         ) : (
           <ul className={styles.validationList}>

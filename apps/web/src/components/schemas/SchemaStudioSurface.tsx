@@ -41,7 +41,7 @@ export function SchemaStudioSurface({
   canSave = false,
   onInspect,
   canReview = false,
-  hasUnsavedChanges = false,
+  adoptsSchema = false,
   onUndo,
   canUndo = false,
   onRules,
@@ -74,7 +74,7 @@ export function SchemaStudioSurface({
   canSave?: boolean;
   onInspect?: () => void;
   canReview?: boolean;
-  hasUnsavedChanges?: boolean;
+  adoptsSchema?: boolean;
   onUndo?: () => void;
   canUndo?: boolean;
   onRules?: () => void;
@@ -85,6 +85,11 @@ export function SchemaStudioSurface({
   canDiscardSaved?: boolean;
 }) {
   const fieldHint = useId();
+  const bindingOnly =
+    adoptsSchema &&
+    data?.impact?.status === 'safe' &&
+    data.impact.content.ready === true &&
+    data.impact.items?.every((item) => item.affectedPaths.length === 0);
   return (
     <main
       aria-label="Schema editor"
@@ -108,7 +113,12 @@ export function SchemaStudioSurface({
                 <h1>Schema</h1>
                 <div className={s.workspaceContext}>
                   {branchControl}
-                  {draftStatus ? <output className={s.draftStatus}>{draftStatus}</output> : null}
+                  {draftStatus ? (
+                    <output className={s.draftStatus}>
+                      {draftStatus}
+                      {bindingOnly ? ' · No content migration expected' : ''}
+                    </output>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -154,13 +164,10 @@ export function SchemaStudioSurface({
                         variant="commit"
                         className={s.reviewButton}
                         size="sm"
-                        aria-label={
-                          hasUnsavedChanges ? 'Save and review in Workspace' : 'Review in Workspace'
-                        }
                         disabled={!canReview}
                         onClick={onReview}
                       >
-                        Review
+                        {adoptsSchema ? 'Adopt to draft and review' : 'Review changes'}
                         <ArrowUpRight size={14} aria-hidden="true" />
                       </Button>
                     </span>
@@ -168,9 +175,9 @@ export function SchemaStudioSurface({
                   <TooltipContent>
                     {editorInvalid
                       ? 'Fix the highlighted fields before review.'
-                      : hasUnsavedChanges
-                        ? 'Save Schema changes, then open Review in Workspace.'
-                        : 'Open Review in Workspace.'}
+                      : adoptsSchema
+                        ? 'Updates the Draft Schema. Any required content changes are shown before adoption.'
+                        : 'Inspect the fixed changes and checks for this Draft.'}
                   </TooltipContent>
                 </Tooltip>
               </fieldset>

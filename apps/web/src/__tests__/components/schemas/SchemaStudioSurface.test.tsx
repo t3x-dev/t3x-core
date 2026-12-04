@@ -39,7 +39,7 @@ it('keeps Undo direct and separates editing tools from the next workflow actions
   expect(save).toHaveBeenCalledOnce();
   const next = screen.getByRole('group', { name: 'Schema next steps' });
   fireEvent.click(within(next).getByRole('button', { name: 'Continue in Compose' }));
-  fireEvent.click(within(next).getByRole('button', { name: 'Review in Workspace' }));
+  fireEvent.click(within(next).getByRole('button', { name: 'Review changes' }));
   expect(compose).toHaveBeenCalledOnce();
   expect(review).toHaveBeenCalledOnce();
 });

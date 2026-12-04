@@ -15,6 +15,34 @@ import type { WorkspaceCandidate, WorkspaceYOpsDraftOperation } from '@/types/wo
 import type { WorkspaceYOpsValidationResult, WorkspaceYOpsValue } from '@/types/workspaceYops';
 import { composeValuesEqual } from './composeObjectChanges';
 
+export type InspectedReviewDraft = Pick<
+  WorkspaceAuthoringView,
+  'workspaceRevision' | 'compositionRevision' | 'basis' | 'currentSchema'
+>;
+
+export function matchesReviewDraft(
+  current: WorkspaceAuthoringView,
+  expected: InspectedReviewDraft | { workspaceRevision?: number }
+) {
+  if (
+    (current.synchronization &&
+      (current.synchronization.required ||
+        current.synchronization.currentRefHead !== current.basis.refHead)) ||
+    (expected.workspaceRevision !== undefined &&
+      current.workspaceRevision !== expected.workspaceRevision)
+  )
+    return false;
+  return (
+    !('basis' in expected) ||
+    (current.compositionRevision === expected.compositionRevision &&
+      current.basis.refName === expected.basis.refName &&
+      current.basis.refHead === expected.basis.refHead &&
+      current.basis.baseDigest === expected.basis.baseDigest &&
+      current.currentSchema?.schemaHash === expected.currentSchema?.schemaHash &&
+      current.currentSchema?.status === expected.currentSchema?.status)
+  );
+}
+
 export function generatedActionReasons(action: WorkspaceAuthoringAction): string[] {
   const preparation = action.generation?.preparation;
   if (!preparation || typeof preparation !== 'object' || !('bindings' in preparation)) return [];

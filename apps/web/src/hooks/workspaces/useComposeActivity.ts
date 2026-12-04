@@ -323,6 +323,13 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     };
   }, [enabled, candidate.revision, load, scope]);
 
+  const readCurrentDraft = useCallback(
+    () =>
+      getSharedApiClient().workspaces.authoring.read(candidate.projectId, candidate.id, {
+        limit: 1,
+      }),
+    [candidate.projectId, candidate.id]
+  );
   useEffect(() => {
     if (!enabled) return;
     const isActive = captureScope();
@@ -331,8 +338,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       scope.polling = true;
       const token = ++scope.poll;
       const readVersion = scope.read;
-      void getSharedApiClient()
-        .workspaces.authoring.read(candidate.projectId, candidate.id, { limit: 1 })
+      void readCurrentDraft()
         .then((next) => {
           const inspected = viewRef.current;
           if (!isActive() || token !== scope.poll || readVersion !== scope.read || !inspected)
@@ -363,7 +369,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       scope.polling = false;
       window.clearInterval(timer);
     };
-  }, [cache, cacheKey, candidate.id, candidate.projectId, enabled, captureScope, scope]);
+  }, [cache, cacheKey, readCurrentDraft, enabled, captureScope, scope]);
 
   const reconcile = useCallback(async () => {
     const isCurrent = captureScope();
@@ -824,6 +830,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     refresh: (preserveInspected = false) => void load(preserveInspected).catch(() => {}),
     loadOlder: () => setPageCount((value) => value + 1),
     loadLatest: load,
+    readCurrentDraft,
     inspectNode,
     selectActionNode,
     loadOlderNode,

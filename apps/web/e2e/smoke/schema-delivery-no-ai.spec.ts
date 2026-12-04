@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
-import { finishSchemaReview } from '../fixtures/schema-review';
+import { expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 
 test('no-AI definition adoption, native repair, reviewed decision and exact Commit export', async ({ page, request }, testInfo) => {
@@ -8,11 +8,13 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
   page.setDefaultTimeout(10000);
   const { projectId } = await createTestProject(request, `No AI delivery ${randomUUID().slice(0, 8)}`);
   const workspaceId = 'care-delivery';
-  const path = `/project/${projectId}`;
   const endpoint = `${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`;
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   try {
+    const repository = await request.get(`${API_BASE}/projects/${projectId}`);
+    expect(repository.ok(), await repository.text()).toBe(true);
+    const workspaceUrl = `${(await repository.json()).data.canonical_path}/branches/main/workspaces?workspace=${workspaceId}&workspaceMode=compose`;
     const workspace = { id: workspaceId, projectId, title: 'Daily care', targetBranch: 'main', status: 'draft', summary: '', updatedAt: new Date().toISOString(), baseCommitHash: null, sourceBundle: [], schemaBindings: [], schemaCandidate: { summary: '', fields: [] }, schemaReview: { verdict: 'ready', summary: '', gaps: [] }, yopsDraft: { id: 'care-draft', operations: [] }, outputTargets: [] };
     const saved = await request.patch(endpoint, { data: { workspace } });
     expect(saved.ok(), await saved.text()).toBe(true);
@@ -20,7 +22,7 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await page.goto(`/explore?view=browse&type=schemas&studioTarget=${projectId}`, {
       waitUntil: 'networkidle',
     });
-    await page.getByRole('searchbox', { name: 'Search projects and schemas' }).fill('Care checklist');
+    await page.getByRole('searchbox', { name: 'Search the public catalog' }).fill('Care checklist');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByRole('button', { name: 'Explore Care checklist', exact: true }).click();
     await expect(page).toHaveURL(url => url.pathname === '/explore/schemas/t3x/care-checklist/1.0.0');
@@ -28,15 +30,15 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
     await page.getByRole('button', { name: 'Add & open Studio', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^(Save and review|Review) in Workspace$/ })).toBeEnabled();
-    await page.getByRole('button', { name: /^(Save and review|Review) in Workspace$/ }).click();
-    await finishSchemaReview(page);
+    await expect(page.getByRole('button', { name: 'Adopt to draft and review', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Adopt to draft and review', exact: true }).click();
+    await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve and commit', exact: true })).toBeEnabled();
     const applied = (await (await request.get(endpoint)).json()).data.workspace;
     expect(applied.schemaBindings[0].rootKey).toBe('candidate');
     expect(applied.schemaReview.verdict).toBe('ready');
-    await page.goto(`${path}?tab=workspaces&workspace=${workspaceId}`, { waitUntil: 'networkidle' });
+    await page.goto(workspaceUrl, { waitUntil: 'networkidle' });
     await page.screenshot({ path: testInfo.outputPath('delivery-workspace.png'), animations: 'disabled' });
 
     await page.getByRole('tab', { name: 'Compose', exact: true }).click();
@@ -69,7 +71,7 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await add('water', 'done', 'false');
     await save();
     const browserReview = async () => {
-      await page.getByRole('tab', { name: 'Review', exact: true }).click();
+      await page.getByRole('tab', { name: 'Draft preview', exact: true }).click();
       const unsavedDialog = page.getByRole('dialog', { name: 'Unsaved Content changes' });
       if (await unsavedDialog.isVisible()) {
         await unsavedDialog
@@ -77,7 +79,7 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
           .click();
       }
       const response = page.waitForResponse(response => response.url().endsWith(`/workspaces/${workspaceId}/authoring/reviews`) && response.request().method() === 'POST');
-      await page.getByRole('button', { name: 'Prepare review', exact: true }).click();
+      await page.getByRole('button', { name: 'Review changes', exact: true }).click();
       const result = await response;
       expect(result.ok(), await result.text()).toBe(true);
       await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
@@ -124,10 +126,11 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     expect(retained.ok()).toBe(true);
     expect((await retained.json()).data.snapshot_digest).toBe(incomplete.snapshotDigest);
 
-    await page.goto(`${path}?tab=workspaces&workspace=${workspaceId}`);
+    await page.goto(workspaceUrl);
     await page.getByRole('tab', { name: 'Compose', exact: true }).click();
     await page.getByRole('button', { name: 'Open Draft', exact: true }).click();
     await page.getByRole('navigation', { name: 'Workspace tools' }).getByRole('button', { name: 'Structure', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Draft subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     await expect(page.getByLabel('Workspace schema').locator('option:checked')).toContainText(
       applied.schemaBindings[0].schemaName
     );

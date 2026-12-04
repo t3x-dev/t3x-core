@@ -1026,7 +1026,7 @@ test('reopen a fixed Review after its owner approves and commits on the Web', as
   const preparing = page.waitForResponse(
     (r) => r.request().method() === 'POST' && r.url().endsWith('/authoring/reviews')
   );
-  await page.getByRole('button', { name: 'Prepare review', exact: true }).click();
+  await page.getByRole('button', { name: 'Review changes', exact: true }).click();
   const prepared = await preparing;
   expect(prepared.ok()).toBe(true);
   await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
