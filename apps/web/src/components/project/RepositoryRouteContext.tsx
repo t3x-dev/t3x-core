@@ -139,11 +139,6 @@ export function RepositoryViewData({
   const prefetchSchema = useCallback(
     (branch?: string | null, workspaceId?: string | null) => {
       if (!studioPreviewCache || !projectId || workspaces.error || !(branch || workspaceId)) return;
-      if (
-        initialTarget &&
-        (branch === initialTarget.targetBranch || workspaceId === initialTarget.id)
-      )
-        return;
       const targetId = resolveStudioWorkspaceId(workspaces.workspaces, workspaceId ?? '', branch);
       const target = workspaces.workspaces.find(({ id }) => id === targetId);
       if (
@@ -151,10 +146,13 @@ export function RepositoryViewData({
         (branch && target.targetBranch !== branch) ||
         target.status === 'committed' ||
         target.revision === undefined ||
-        target.schemaActivity?.hasPendingTask !== false
+        (target.id === initialTarget?.id && target.revision === initialTarget.revision)
       )
         return;
-      if (target.schemaActivity.hasEditCandidate) {
+      if (
+        target.schemaActivity?.hasEditCandidate &&
+        target.schemaActivity.hasPendingTask === false
+      ) {
         void prefetchStudioDraft(
           studioPreviewCache,
           userId,
@@ -163,7 +161,11 @@ export function RepositoryViewData({
           target.revision,
           target.targetBranch
         );
-      } else if (target.schemaActivity.hasEditCandidate === false && target.schemaBindings.length) {
+      } else if (
+        target.schemaActivity?.hasEditCandidate === false &&
+        target.schemaBindings.length
+      ) {
+        // The editor can show this bound version read-only while checking pending changes.
         prefetchBoundStudioPreview(
           studioPreviewCache,
           userId,
