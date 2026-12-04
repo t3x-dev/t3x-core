@@ -37,6 +37,7 @@ export async function loadSchemaDocument(
       origin
     );
     endpoint.searchParams.set('branch', route.branch);
+    endpoint.searchParams.set('pending', 'defer');
     if (route.workspace) endpoint.searchParams.set('workspace', route.workspace);
     const upstream = performance.now();
     setupMs = upstream - started;

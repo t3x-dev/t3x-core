@@ -379,7 +379,7 @@ it('does not navigate to a branch after its inventory refresh fails', async () =
   mocks.branchHeads = { main: null };
   mocks.workspaces = [];
   mocks.replace.mockClear();
-  mocks.refresh.mockResolvedValueOnce(undefined).mockResolvedValueOnce(false);
+  mocks.refresh.mockResolvedValueOnce(false);
   render(<ProjectWorkspacesTab projectId="proj_test" />);
   await act(async () => {
     await mocks.props.onWorkspaceBranchChange?.('feature/new');

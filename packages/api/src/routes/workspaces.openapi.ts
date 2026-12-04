@@ -253,6 +253,7 @@ const listWorkspacesRoute = createRoute({
   summary: 'List persisted workspace staged states',
   request: {
     params: projectWorkspacesParams,
+    query: z.object({ branch: z.string().min(1).optional() }),
   },
   responses: {
     200: {
@@ -778,14 +779,15 @@ workspaceRoutes.openapi(getWorkspaceTransitionReviewSnapshotRoute, async (c) => 
 // @ts-expect-error - OpenAPI handler return type
 workspaceRoutes.openapi(listWorkspacesRoute, async (c) => {
   const { projectId } = c.req.valid('param');
+  const { branch } = c.req.valid('query');
   const db = await getDB();
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
   const owner = workspaceOwnerFromContext(c);
   const drafts =
     isAuthenticationDisabled() || !owner
-      ? await listWorkspaceDrafts(db, projectId)
-      : await listWorkspaceDraftsForOwner(db, projectId, owner);
+      ? await listWorkspaceDrafts(db, projectId, branch)
+      : await listWorkspaceDraftsForOwner(db, projectId, owner, branch);
   const workspaces = drafts.flatMap((draft) => {
     const state = draft.workspace_state;
     if (!state) return [];

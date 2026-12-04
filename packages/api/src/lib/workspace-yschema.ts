@@ -22,6 +22,7 @@ export interface WorkspaceYSchemaResolution {
   canonicalName: string | null;
   schema: YSchema | null;
   version?: string;
+  snapshot?: NonNullable<Awaited<ReturnType<typeof findYSchemaCompositionSnapshot>>>;
 }
 
 /**
@@ -53,7 +54,7 @@ export async function resolveWorkspaceYSchema(
       if (snapshot?.compositionHash === expectedCompositionHash) {
         const schema = normalizeYSchemaObject(snapshot.schemaJson);
         if ((await sha256CompositionValue(schema)) === expectedSchemaHash) {
-          return { canonicalName: compositionId, schema, version };
+          return { canonicalName: compositionId, schema, version, snapshot };
         }
       }
     }

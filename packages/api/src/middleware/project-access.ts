@@ -17,6 +17,7 @@ import {
 import {
   isPendingSchemaRead,
   isProjectDetailRead,
+  isRepositoryListRead,
   isSchemaPreviewRead,
   timeRepositoryRead,
 } from '../lib/repository-read-timing';
@@ -65,6 +66,9 @@ export async function projectAccessMiddleware(c: Context<AppEnv>, next: Next) {
 
   if (action === 'project:read' && isPendingSchemaRead(c)) {
     c.set('repositoryReadAccess', { projectId });
+  }
+  if (action === 'project:read' && isRepositoryListRead(c)) {
+    c.set('repositoryReadAccess', { projectId, project: access });
   }
   return next();
 }

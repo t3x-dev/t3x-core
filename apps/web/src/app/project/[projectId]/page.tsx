@@ -12,7 +12,7 @@ import { ProjectReviewsTab } from '@/components/project/ProjectReviewsTab';
 import { ProjectSchemasTab } from '@/components/project/ProjectSchemasTab';
 import { ProjectShell } from '@/components/project/ProjectShell';
 import { ProjectStateTab } from '@/components/project/ProjectStateTab';
-import { ProjectWorkspacesTab } from '@/components/project/ProjectWorkspacesTab';
+import { ProjectWorkspacesEntry } from '@/components/project/ProjectWorkspacesEntry';
 import {
   type ProjectTabId,
   parseProjectTab,
@@ -446,7 +446,7 @@ export function ProjectDetailPageContent({
         return <ProjectSchemasTab projectId={projectId} tab={activeTab} />;
       case 'workspaces':
         return (
-          <ProjectWorkspacesTab
+          <ProjectWorkspacesEntry
             projectId={projectId}
             workspaceBranch={workspaceBranch}
             fixedReview={fixedReview}

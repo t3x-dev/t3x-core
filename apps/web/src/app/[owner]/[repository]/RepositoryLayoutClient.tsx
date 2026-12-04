@@ -29,6 +29,7 @@ import {
 } from '@/components/project/RepositoryRouteContext';
 import { repositoryBranch, repositoryBranchRoute } from '@/domain/project/repoPath';
 import { isRetiredRepositoryLocation } from '@/domain/project/repositoryLocation';
+import { usePrefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
 import { useRepositoryAddress } from '@/hooks/projects/useRepositoryAddress';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import type { SchemaDocumentStartup } from '@/server/schemaDocument';
@@ -193,6 +194,9 @@ function RepositoryLayoutContent({
     !query.has('candidate') &&
     query.get('schemaView') !== 'review';
   const view = viewSuffix.slice(1);
+  usePrefetchPullRequestList(
+    view === 'pull-requests' && address && !address.redirect && !query.get('pr') ? projectId : null
+  );
   const hasProjectTab = !view || PROJECT_TABS.some((tab) => getProjectTabSegment(tab.id) === view);
   const navigationProject =
     hasProjectTab && !creating && !organizationSettings && !retired
@@ -216,6 +220,7 @@ function RepositoryLayoutContent({
       <ProjectDetailProvider
         projectId={detailProjectId ?? null}
         settings={settings}
+        deferStats={settings || view === 'checks' || view === 'pull-requests'}
         initialProject={initialProject}
       >
         <RepositoryViewData
@@ -226,6 +231,11 @@ function RepositoryLayoutContent({
             earlySchemaRead ? (repositoryBranch(pathname, query) ?? undefined) : undefined
           }
           schemaWorkspaceId={earlySchemaRead ? (query.get('workspace') ?? undefined) : undefined}
+          workspaceBranch={
+            liveWorkspace && !query.get('workspace')
+              ? (repositoryBranch(pathname, query) ?? undefined)
+              : undefined
+          }
         >
           {navigationProject ? (
             <RepositoryNavigationShell

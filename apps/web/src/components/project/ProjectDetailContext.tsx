@@ -14,14 +14,16 @@ export function ProjectDetailProvider({
   projectId,
   children,
   settings = false,
+  deferStats = settings,
   initialProject,
 }: {
   projectId: string | null;
   children: ReactNode;
   settings?: boolean;
+  deferStats?: boolean;
   initialProject?: ProjectSummary;
 }) {
-  const detail = useRepositoryProjectDetail(projectId, settings, initialProject);
+  const detail = useRepositoryProjectDetail(projectId, deferStats, initialProject);
   const general = detail.detail;
   useEffect(() => {
     if (settings && general) markNavigationTiming('settings', 'data');

@@ -24,6 +24,10 @@ interface UseQueryResult<T> {
 
 // Simple result cache (capped at 200 entries to prevent unbounded growth)
 const queryCache = new Map<string, { data: unknown; timestamp: number }>();
+const queryPrefetches = new Map<
+  string,
+  { epoch: number; controller: AbortController; result: Promise<unknown> }
+>();
 const QUERY_CACHE_MAX_SIZE = 200;
 const STALE_CLEANUP_MS = 60_000; // Prune entries older than 60s
 let cacheSubscribed = false;
@@ -31,6 +35,61 @@ const accessChanged = new Error('Your access changed. Refresh to load this data.
 
 function getCacheKey(queryKey: unknown[]): string {
   return JSON.stringify(queryKey);
+}
+
+function setCachedQuery(key: string, data: unknown) {
+  const now = Date.now();
+  if (queryCache.size >= QUERY_CACHE_MAX_SIZE) {
+    for (const [k, v] of queryCache) {
+      if (now - v.timestamp > STALE_CLEANUP_MS) queryCache.delete(k);
+    }
+  }
+  if (queryCache.size >= QUERY_CACHE_MAX_SIZE) {
+    const oldest = queryCache.keys().next().value;
+    if (oldest !== undefined) queryCache.delete(oldest);
+  }
+  queryCache.set(key, { data, timestamp: now });
+}
+
+function subscribeQueryCache() {
+  if (cacheSubscribed) return;
+  cacheSubscribed = true;
+  subscribeSessionReadInvalidation(clearQueryCache);
+  let userId = getSessionUserId();
+  subscribeSessionUser(() => {
+    const nextUser = getSessionUserId();
+    if (nextUser !== userId) clearQueryCache();
+    userId = nextUser;
+  });
+}
+
+export function prefetchQuery<T>(
+  queryKey: unknown[],
+  queryFn: (signal: AbortSignal) => Promise<T>,
+  staleTime: number
+): (() => void) | undefined {
+  subscribeQueryCache();
+  const key = getCacheKey([...queryKey, getSessionUserId()]);
+  const cached = queryCache.get(key);
+  if ((cached && Date.now() - cached.timestamp < staleTime) || queryPrefetches.has(key)) return;
+  const epoch = getSessionReadEpoch();
+  const controller = new AbortController();
+  const result = queryFn(controller.signal)
+    .then((data) => {
+      if (!controller.signal.aborted && epoch === getSessionReadEpoch()) setCachedQuery(key, data);
+      return data;
+    })
+    .finally(() => {
+      if (queryPrefetches.get(key)?.controller === controller) queryPrefetches.delete(key);
+    });
+  void result.catch(() => {});
+  queryPrefetches.set(key, { epoch, controller, result });
+  return () => {
+    if (queryPrefetches.get(key)?.controller === controller) {
+      queryPrefetches.delete(key);
+      controller.abort();
+    }
+  };
 }
 
 type QuerySnapshot<T> = {
@@ -91,21 +150,23 @@ export function useQuery<T>({
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      const result = await queryFnRef.current(controller.signal);
+      const prefetch = queryPrefetches.get(cacheKey);
+      const prefetched =
+        prefetch?.epoch === epoch
+          ? await prefetch.result.catch((error: unknown) => {
+              if (!prefetch.controller.signal.aborted) throw error;
+            })
+          : undefined;
+      if (!isCurrent()) return;
+      if (getSessionReadEpoch() !== epoch) throw accessChanged;
+      const result =
+        prefetch?.epoch === epoch && !prefetch.controller.signal.aborted
+          ? (prefetched as T)
+          : await queryFnRef.current(controller.signal);
       if (!isCurrent()) return;
       if (getSessionReadEpoch() !== epoch) throw accessChanged;
       setSnapshot({ key: cacheKey, epoch, data: result, status: 'success', error: null });
-      const now = Date.now();
-      if (queryCache.size >= QUERY_CACHE_MAX_SIZE) {
-        for (const [k, v] of queryCache) {
-          if (now - v.timestamp > STALE_CLEANUP_MS) queryCache.delete(k);
-        }
-      }
-      if (queryCache.size >= QUERY_CACHE_MAX_SIZE) {
-        const oldestKey = queryCache.keys().next().value;
-        if (oldestKey !== undefined) queryCache.delete(oldestKey);
-      }
-      queryCache.set(cacheKey, { data: result, timestamp: now });
+      setCachedQuery(cacheKey, result);
     } catch (err) {
       if (!isCurrent()) return;
       const code = err instanceof Error && 'code' in err ? err.code : undefined;
@@ -126,16 +187,7 @@ export function useQuery<T>({
   }, [cacheKey, enabled, staleTime, userId]);
 
   useEffect(() => {
-    if (!cacheSubscribed) {
-      cacheSubscribed = true;
-      subscribeSessionReadInvalidation(clearQueryCache);
-      let userId = getSessionUserId();
-      subscribeSessionUser(() => {
-        const nextUser = getSessionUserId();
-        if (nextUser !== userId) clearQueryCache();
-        userId = nextUser;
-      });
-    }
+    subscribeQueryCache();
     mountedRef.current = true;
     if (enabled) void fetchData();
     else setSnapshot(undefined);
@@ -150,6 +202,8 @@ export function useQuery<T>({
     if (!mountedRef.current || !enabledRef.current || activeKeyRef.current !== cacheKey) return;
     // Invalidate cache on refetch
     queryCache.delete(cacheKey);
+    queryPrefetches.get(cacheKey)?.controller.abort();
+    queryPrefetches.delete(cacheKey);
     fetchData();
   }, [cacheKey, fetchData]);
 
@@ -166,7 +220,7 @@ export function useQuery<T>({
 // Utility to invalidate cache entries by prefix
 export function invalidateQueries(keyPrefix: string): void {
   const toDelete: string[] = [];
-  for (const key of queryCache.keys()) {
+  for (const key of new Set([...queryCache.keys(), ...queryPrefetches.keys()])) {
     // Match serialized keys where the prefix appears as first or any element
     if (key.startsWith(`["${keyPrefix}"`) || key.includes(`"${keyPrefix}"`)) {
       toDelete.push(key);
@@ -174,15 +228,16 @@ export function invalidateQueries(keyPrefix: string): void {
   }
   for (const key of toDelete) {
     queryCache.delete(key);
+    queryPrefetches.get(key)?.controller.abort();
+    queryPrefetches.delete(key);
   }
 }
 
 // Clear all cache entries (use on project navigation to prevent cross-project stale data)
 export function clearQueryCache(): void {
   queryCache.clear();
+  for (const { controller } of queryPrefetches.values()) controller.abort();
+  queryPrefetches.clear();
 }
 
-// Alias for clarity — clears the entire module-level cache
-export function clearAllCache(): void {
-  queryCache.clear();
-}
+export const clearAllCache = clearQueryCache;

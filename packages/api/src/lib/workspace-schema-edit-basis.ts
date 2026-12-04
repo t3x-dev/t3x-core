@@ -22,6 +22,7 @@ import {
 } from './schema-node-provenance';
 import { resolveStudioSource, schemaSourceAdoptionReason } from './schema-studio';
 import { StudioError } from './schema-studio-preview';
+import type { WorkspaceYSchemaResolution } from './workspace-yschema';
 
 export interface WorkspaceSchemaEditBasis {
   composition?: Record<string, string>;
@@ -124,18 +125,24 @@ export async function resolveWorkspaceSchemaEditBasis(
   db: AnyDB,
   projectId: string,
   workspace: Record<string, unknown>,
-  schema: YSchema
+  schema: YSchema,
+  resolvedSnapshot?: WorkspaceYSchemaResolution['snapshot']
 ): Promise<WorkspaceSchemaEditBasis> {
   const binding = record((workspace.schemaBindings as unknown[])?.[0]);
   const schemaHash = await sha256CompositionValue(schema);
   const snapshot =
     typeof binding.compositionId === 'string' && Number.isInteger(binding.compositionRevision)
-      ? await findYSchemaCompositionSnapshot(db, {
-          project_id: projectId,
-          composition_id: binding.compositionId,
-          composition_revision: Number(binding.compositionRevision),
-          compiled_schema_hash: schemaHash,
-        })
+      ? resolvedSnapshot?.projectId === projectId &&
+        resolvedSnapshot.compositionId === binding.compositionId &&
+        resolvedSnapshot.compositionRevision === binding.compositionRevision &&
+        resolvedSnapshot.compiledSchemaHash === schemaHash
+        ? resolvedSnapshot
+        : await findYSchemaCompositionSnapshot(db, {
+            project_id: projectId,
+            composition_id: binding.compositionId,
+            composition_revision: Number(binding.compositionRevision),
+            compiled_schema_hash: schemaHash,
+          })
       : null;
   if (
     binding.compositionId &&
@@ -210,7 +217,19 @@ export async function resolveWorkspaceSchemaEditBasis(
       'CONFLICT',
       'The bound snapshot has no exact recoverable source provenance.'
     );
-  for (const source of [...parsed.data, ...schemaOriginSources(snapshot?.originsJson ?? {})]) {
+  const sourcesToCheck = new Map(
+    [...parsed.data, ...schemaOriginSources(snapshot?.originsJson ?? {})].map((source) => [
+      JSON.stringify([
+        source.projectId,
+        source.canonicalName,
+        source.version,
+        source.hash,
+        source.artifactVersionId,
+      ]),
+      source,
+    ])
+  );
+  for (const source of sourcesToCheck.values()) {
     const view = await resolveStudioSource(c, db, {
       sourceProjectId: source.projectId,
       canonicalName: source.canonicalName,

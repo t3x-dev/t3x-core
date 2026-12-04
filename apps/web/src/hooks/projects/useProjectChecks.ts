@@ -1,11 +1,23 @@
 import { useEffect } from 'react';
-import { useQuery } from '@/hooks/shared/useQuery';
-import { useSessionUserId } from '@/hooks/shared/useSession';
+import { prefetchQuery, useQuery } from '@/hooks/shared/useQuery';
 import { ApiError } from '@/infrastructure/core';
 import { fetchProjectCheck, fetchProjectChecks } from '@/queries/checks';
 
+const RUN_LIST_FRESH_MS = 5_000;
+
+function projectChecksKey(projectId: string, recordId?: string, apiQuery = '') {
+  return ['project-runs', projectId, recordId, apiQuery];
+}
+
+export function prefetchProjectCheckList(projectId: string) {
+  prefetchQuery(
+    projectChecksKey(projectId),
+    (signal) => fetchProjectChecks(projectId, '', signal),
+    RUN_LIST_FRESH_MS
+  );
+}
+
 export function useProjectChecks(projectId: string, recordId: string | undefined, query: string) {
-  const userId = useSessionUserId();
   const params = new URLSearchParams(query);
   const apiParams = new URLSearchParams();
   for (const name of ['kind', 'workspace', 'pr', 'commit', 'cursor', 'q']) {
@@ -14,8 +26,8 @@ export function useProjectChecks(projectId: string, recordId: string | undefined
   }
   const apiQuery = recordId ? '' : apiParams.toString();
   const { data, error, isLoading, refetch } = useQuery({
-    queryKey: ['project-runs', userId, projectId, recordId, apiQuery],
-    staleTime: 0,
+    queryKey: projectChecksKey(projectId, recordId, apiQuery),
+    staleTime: recordId ? 0 : RUN_LIST_FRESH_MS,
     queryFn: async (signal) =>
       recordId
         ? { records: [await fetchProjectCheck(projectId, recordId, signal)], next_cursor: null }

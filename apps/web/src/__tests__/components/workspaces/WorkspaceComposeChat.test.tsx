@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   WorkspaceComposeChat,
@@ -219,6 +219,7 @@ describe('WorkspaceComposeChat', () => {
       />
     );
 
+    await act(() => vi.dynamicImportSettled());
     expect(await screen.findByRole('heading', { name: 'Source draft' })).toBeInTheDocument();
     expect(screen.getByText('Keep the audit trail readable.')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
@@ -244,6 +245,7 @@ describe('WorkspaceComposeChat', () => {
       />
     );
 
+    await act(() => vi.dynamicImportSettled());
     // Streaming animation splits words into spans; assert the rendered message text.
     const message = await screen.findByText(
       (_, element) =>
