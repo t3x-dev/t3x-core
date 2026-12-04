@@ -9,6 +9,7 @@ vi.mock('@/infrastructure/branches', () => ({
   listBranches: vi.fn(),
 }));
 
+import { buildCommitCreatedDetail, COMMIT_CREATED_EVENT } from '@/hooks/commits/commitEvents';
 import { useProjectPullRequestsApi } from '@/hooks/projects/useProjectPullRequestsApi';
 import { useBranches } from '@/hooks/shared/useBranches';
 import { createBranch, listBranches } from '@/infrastructure/branches';
@@ -142,6 +143,87 @@ function inventory(name: string) {
 function branch(name: string, head = name) {
   return { name, head_commit_hash: `sha256:${head}` } as Branch;
 }
+
+it('checks a retained branch when entering State and supersedes earlier reads on commit', async () => {
+  const entry = deferred<Awaited<ReturnType<typeof listBranches>>>();
+  const second = deferred<Awaited<ReturnType<typeof listBranches>>>();
+  const third = deferred<Awaited<ReturnType<typeof listBranches>>>();
+  const withHead = (head: string) => ({ branches: [branch('main', head)], limit: 100, offset: 0 });
+  vi.mocked(listBranches)
+    .mockResolvedValueOnce(withHead('one'))
+    .mockReturnValueOnce(entry.promise)
+    .mockReturnValueOnce(second.promise)
+    .mockReturnValueOnce(third.promise);
+  const notify = (hash: string) =>
+    window.dispatchEvent(
+      new CustomEvent(COMMIT_CREATED_EVENT, {
+        detail: buildCommitCreatedDetail({ projectId: 'project-a', branch: 'main', hash }),
+      })
+    );
+  const { result, rerender } = renderHook(
+    ({ stateBranch }) => useBranches('project-a', true, undefined, stateBranch),
+    { initialProps: { stateBranch: undefined as string | undefined } }
+  );
+  await waitForHook();
+  rerender({ stateBranch: 'main' });
+  expect(listBranches).toHaveBeenCalledTimes(2);
+  expect(result.current.awaitingStateHead).toBe(true);
+  const beforeCommit = result.current.isStateHeadCurrent;
+  act(() => {
+    notify('sha256:two');
+    expect(beforeCommit()).toBe(false);
+  });
+  act(() => notify('sha256:three'));
+  rerender({ stateBranch: undefined });
+  rerender({ stateBranch: 'main' });
+  expect(listBranches).toHaveBeenCalledTimes(4);
+  await act(async () => third.resolve(withHead('server-tip')));
+  await act(async () => second.resolve(withHead('two')));
+  await act(async () => entry.resolve(withHead('one')));
+  expect(result.current.branchHeads.main).toBe('sha256:server-tip');
+  expect(result.current.awaitingStateHead).toBe(false);
+});
+
+it('finishes the entry check when a concurrent branch creation supersedes its request', async () => {
+  const old = deferred<Awaited<ReturnType<typeof listBranches>>>();
+  vi.mocked(listBranches)
+    .mockResolvedValueOnce(inventory('first'))
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValueOnce(inventory('verified'));
+  vi.mocked(createBranch).mockResolvedValue(branch('feature'));
+  const { result, rerender } = renderHook(
+    ({ stateBranch }) => useBranches('project-a', true, undefined, stateBranch),
+    { initialProps: { stateBranch: undefined as string | undefined } }
+  );
+  await waitForHook();
+  rerender({ stateBranch: 'main' });
+  await act(async () => {
+    await result.current.create('feature', 'main');
+  });
+  await act(async () => old.resolve(inventory('obsolete')));
+  expect(result.current.awaitingStateHead).toBe(false);
+  expect(result.current.branches).toEqual(['verified']);
+});
+
+it('does not treat an earlier ordinary refresh from another view as the State entry read', async () => {
+  const old = deferred<Awaited<ReturnType<typeof listBranches>>>();
+  vi.mocked(listBranches)
+    .mockResolvedValueOnce(inventory('main'))
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValueOnce(inventory('current'));
+  const { result, rerender } = renderHook(
+    ({ stateBranch }) => useBranches('project-a', true, undefined, stateBranch),
+    { initialProps: { stateBranch: undefined as string | undefined } }
+  );
+  await waitForHook();
+  act(() => {
+    void result.current.refresh();
+  });
+  rerender({ stateBranch: 'main' });
+  await waitForHook();
+  await act(async () => old.resolve(inventory('obsolete')));
+  expect(result.current.branches).toEqual(['current']);
+});
 
 it('ignores late project replies, including returning to the same project', async () => {
   const old = deferred<Awaited<ReturnType<typeof listBranches>>>();

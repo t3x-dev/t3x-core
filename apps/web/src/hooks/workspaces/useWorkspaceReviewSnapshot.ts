@@ -10,6 +10,12 @@ import {
 } from 'react';
 import { workspaceCommitBlocker } from '@/domain/workspaces/changeDecision';
 import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
+import { useSessionUserId } from '@/hooks/shared/useSession';
+import {
+  getSessionReadEpoch,
+  getSessionUserId,
+  subscribeSessionReadInvalidation,
+} from '@/infrastructure/session';
 import type {
   WorkspaceTransitionDecisionResponse,
   WorkspaceTransitionOutcome,
@@ -71,7 +77,8 @@ export function useWorkspaceReviewSnapshot(
   workspaceId: string,
   snapshotId: string
 ): WorkspaceReviewSnapshotController {
-  const scope = `${projectId}:${workspaceId}:${snapshotId}`;
+  const userId = useSessionUserId();
+  const scope = JSON.stringify([userId, projectId, workspaceId, snapshotId]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
   const epoch = useRef(0);
@@ -79,14 +86,23 @@ export function useWorkspaceReviewSnapshot(
   const mounted = useRef(false);
   const reading = useRef(false);
   const deciding = useRef(false);
-  const pendingDecision = useRef<DecisionRequest | null>(null);
+  const pendingDecision = useRef<{
+    request: DecisionRequest;
+    submittedFrom?: ReviewSnapshotV1;
+  } | null>(null);
   const [stored, setStored] = useState({ scope, value: initialState });
   const state = stored.scope === scope ? stored.value : initialState;
   const [overrideReason, setOverrideReason] = useState('');
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
-      if (!mounted.current || activeScope.current !== scope || deciding.current) return;
+      if (
+        !mounted.current ||
+        activeScope.current !== scope ||
+        deciding.current ||
+        getSessionUserId() !== userId
+      )
+        return;
       const currentEpoch = epoch.current;
       const token = ++operation.current;
       const isCurrent = () =>
@@ -94,6 +110,7 @@ export function useWorkspaceReviewSnapshot(
         activeScope.current === scope &&
         epoch.current === currentEpoch &&
         operation.current === token &&
+        getSessionUserId() === userId &&
         !signal?.aborted;
       reading.current = true;
       setStored((current) => ({
@@ -117,16 +134,20 @@ export function useWorkspaceReviewSnapshot(
         if (pinned.snapshot.snapshotId !== snapshotId)
           throw new Error('The response belongs to a different Review snapshot.');
         fixed = pinned;
-        pendingDecision.current ??= readDecisionRecovery(
-          projectId,
-          workspaceId,
-          fixed.transition_id
-        );
+        if (!pendingDecision.current) {
+          const request = readDecisionRecovery(projectId, workspaceId, fixed.transition_id);
+          if (request) pendingDecision.current = { request };
+        }
         const confirmRecovery = (result: WorkspaceTransitionReviewSnapshotResponse) => {
-          if (pendingDecision.current && isFinalSnapshot(result)) {
+          const pending = pendingDecision.current;
+          if (pending && isFinalSnapshot(result)) {
+            // A storage-only recovery has no proof of which session submitted it.
+            if (pending.submittedFrom) {
+              assertSameReviewedSubject(pending.submittedFrom, result.snapshot);
+              announceCommit(projectId, result, pending.request);
+            }
             pendingDecision.current = null;
             writeDecisionRecovery(projectId, workspaceId, pinned.transition_id, null);
-            announceCommit(projectId, result);
           }
         };
         confirmRecovery(pinned);
@@ -153,7 +174,7 @@ export function useWorkspaceReviewSnapshot(
             error: pendingDecision.current ? recoveryMessage : null,
             loading: false,
             ...(pendingDecision.current
-              ? { recovery: recoverySummary(pendingDecision.current) }
+              ? { recovery: recoverySummary(pendingDecision.current.request) }
               : {}),
           },
         });
@@ -181,7 +202,7 @@ export function useWorkspaceReviewSnapshot(
               loading: false,
               latestUnavailable: true,
               ...(pendingDecision.current
-                ? { recovery: recoverySummary(pendingDecision.current) }
+                ? { recovery: recoverySummary(pendingDecision.current.request) }
                 : {}),
             },
           };
@@ -190,7 +211,7 @@ export function useWorkspaceReviewSnapshot(
         if (isCurrent()) reading.current = false;
       }
     },
-    [projectId, scope, snapshotId, workspaceId]
+    [projectId, scope, snapshotId, userId, workspaceId]
   );
 
   useEffect(() => {
@@ -201,13 +222,39 @@ export function useWorkspaceReviewSnapshot(
     pendingDecision.current = null;
     setOverrideReason('');
     const controller = new AbortController();
+    const unsubscribe = subscribeSessionReadInvalidation(() => {
+      ++epoch.current;
+      controller.abort();
+      reading.current = false;
+      deciding.current = false;
+      if (pendingDecision.current) {
+        writeDecisionRecovery(
+          projectId,
+          workspaceId,
+          pendingDecision.current.request.transitionId,
+          null
+        );
+        pendingDecision.current = null;
+      }
+      setOverrideReason('');
+      setStored({
+        scope,
+        value: {
+          ...initialState,
+          loading: false,
+          latestUnavailable: true,
+          error: 'Session access changed. Refresh this Review.',
+        },
+      });
+    });
     void load(controller.signal);
     return () => {
+      unsubscribe();
       mounted.current = false;
       ++epoch.current;
       controller.abort();
     };
-  }, [load]);
+  }, [load, projectId, scope, workspaceId]);
 
   const decide = useCallback(
     async (
@@ -217,6 +264,7 @@ export function useWorkspaceReviewSnapshot(
       if (
         !mounted.current ||
         activeScope.current !== scope ||
+        getSessionUserId() !== userId ||
         reading.current ||
         deciding.current ||
         state.loading
@@ -233,7 +281,7 @@ export function useWorkspaceReviewSnapshot(
       if (isFinalSnapshot(data) || (state.laterResult && isFinalSnapshot(state.laterResult)))
         return null;
       const decisionReason = optionalText(decisionReasonInput);
-      const previous = pendingDecision.current;
+      const previous = pendingDecision.current?.request;
       if (
         previous &&
         (previous.outcome !== outcome || previous.decisionReason !== decisionReason)
@@ -269,8 +317,11 @@ export function useWorkspaceReviewSnapshot(
         ...(decisionReason === undefined ? {} : { decisionReason }),
         precondition: preconditionFromSnapshot(snapshot),
       };
-      pendingDecision.current = request;
+      pendingDecision.current = { request, submittedFrom: snapshot };
       writeDecisionRecovery(projectId, workspaceId, request.transitionId, request);
+      const sessionEpoch = getSessionReadEpoch();
+      const sameSession = () =>
+        getSessionUserId() === userId && getSessionReadEpoch() === sessionEpoch;
       const currentEpoch = epoch.current;
       const token = ++operation.current;
       const isCurrent = () =>
@@ -281,7 +332,13 @@ export function useWorkspaceReviewSnapshot(
       deciding.current = true;
       setStored({ scope, value: { ...state, deciding: true, error: null } });
       const finish = (latest: WorkspaceTransitionReviewSnapshotResponse) => {
+        assertSnapshotScope(latest, projectId, workspaceId, request.transitionId);
         assertSameReviewedSubject(snapshot, latest.snapshot);
+        if (!isFinalSnapshot(latest)) throw new Error(recoveryMessage);
+        // Navigation ends this view's ownership, but a verified write still changes its original branch.
+        announceCommit(projectId, latest, request);
+        if (!isCurrent()) return;
+
         pendingDecision.current = null;
         writeDecisionRecovery(projectId, workspaceId, request.transitionId, null);
         setStored({
@@ -294,35 +351,31 @@ export function useWorkspaceReviewSnapshot(
             loading: false,
           },
         });
-        announceCommit(projectId, latest);
       };
       try {
         const response = await decideWorkspaceTransition(projectId, workspaceId, request);
-        if (!isCurrent()) return null;
-        const latest = decisionResponseToSnapshotEnvelope(response);
-        assertSnapshotScope(latest, projectId, workspaceId, request.transitionId);
-        if (!isFinalSnapshot(latest)) throw new Error(recoveryMessage);
+        if (!sameSession()) return null;
+        const latest = decisionResponseToSnapshotEnvelope(response, snapshot, request.outcome);
+        const commitId = committedTransitionId(latest.snapshot.transition);
         finish(latest);
-        const commitId = committedTransitionId(response.transition);
-        return commitId && response.workspace ? { commitId, workspace: response.workspace } : null;
+        return isCurrent() && commitId && response.workspace
+          ? { commitId, workspace: response.workspace }
+          : null;
       } catch (error) {
-        if (!isCurrent()) return null;
+        if (!sameSession()) return null;
         try {
           const latest = await fetchLatestWorkspaceTransitionReviewSnapshot(
             projectId,
             workspaceId,
             request.transitionId
           );
-          if (!isCurrent()) return null;
-          assertSnapshotScope(latest, projectId, workspaceId, request.transitionId);
-          if (isFinalSnapshot(latest)) {
-            finish(latest);
-            return null;
-          }
+          if (!sameSession()) return null;
+          finish(latest);
+          return null;
         } catch {
           // The write may already have succeeded; retain its exact retry identity.
         }
-        if (isCurrent())
+        if (sameSession() && isCurrent())
           setStored({
             scope,
             value: {
@@ -338,11 +391,11 @@ export function useWorkspaceReviewSnapshot(
         if (isCurrent()) deciding.current = false;
       }
     },
-    [projectId, scope, state, workspaceId]
+    [projectId, scope, state, userId, workspaceId]
   );
 
   const retryDecision = useCallback(async () => {
-    const request = pendingDecision.current;
+    const request = pendingDecision.current?.request;
     return request ? decide(request.outcome, request.decisionReason) : null;
   }, [decide]);
 
@@ -367,8 +420,30 @@ function preconditionFromSnapshot(snapshot: ReviewSnapshotV1): WorkspaceTransiti
 }
 
 function decisionResponseToSnapshotEnvelope(
-  decided: WorkspaceTransitionDecisionResponse
+  decided: WorkspaceTransitionDecisionResponse,
+  fixed: ReviewSnapshotV1,
+  outcome: WorkspaceTransitionOutcome
 ): WorkspaceTransitionReviewSnapshotResponse {
+  const receipt = decided.review_snapshot.transition;
+  if (
+    receipt.decision.observation !== 'supplied' ||
+    receipt.decision.outcome !== outcome ||
+    !matchesPrecondition(fixed, decided.precondition)
+  )
+    throw new Error('The result does not match the requested Decision.');
+  if (committedTransitionId(decided.transition) !== committedTransitionId(receipt))
+    throw new Error('The Decision receipt has inconsistent commit evidence.');
+  if (decided.workspace) {
+    const { id, projectId, targetBranch } = decided.workspace;
+    // The server resolves older Workspaces without a target branch to main.
+    const refName = targetBranch?.trim() ? targetBranch : 'main';
+    if (
+      id !== fixed.workspaceId ||
+      projectId !== fixed.projectId ||
+      refName !== fixed.review.precondition.refName
+    )
+      throw new Error('The Decision receipt belongs to a different Workspace.');
+  }
   return {
     snapshot_id: decided.review_snapshot.snapshotId,
     snapshot_digest: decided.review_snapshot.snapshotDigest,
@@ -396,6 +471,9 @@ function assertSnapshotScope(
   transitionId: string
 ) {
   if (
+    data.snapshot_id !== data.snapshot.snapshotId ||
+    data.snapshot_digest !== data.snapshot.snapshotDigest ||
+    data.review_digest !== data.snapshot.review.digest ||
     data.project_id !== projectId ||
     data.workspace_id !== workspaceId ||
     data.transition_id !== transitionId ||
@@ -404,6 +482,14 @@ function assertSnapshotScope(
     data.snapshot.transitionId !== transitionId
   )
     throw new Error('The latest result belongs to a different Review. Refresh this Review.');
+  const commit = committedTransitionId(data.snapshot.transition);
+  const recorded = data.recorded_outcome;
+  if (
+    data.snapshot.objects.commit?.digest !== (commit ?? undefined) ||
+    (recorded?.commit_digest &&
+      (recorded.outcome === 'rejected' || (commit && commit !== recorded.commit_digest)))
+  )
+    throw new Error('The Review has inconsistent commit evidence.');
 }
 
 function withLatestOutcome(
@@ -429,9 +515,24 @@ function isFinalSnapshot(data: WorkspaceTransitionReviewSnapshotResponse) {
   );
 }
 
+function matchesPrecondition(snapshot: ReviewSnapshotV1, other: WorkspaceTransitionPrecondition) {
+  const fixed = snapshot.review.precondition;
+  return (
+    fixed.workspaceRevision === other.workspace_revision &&
+    fixed.refHead === other.ref_head &&
+    fixed.effectDigest === other.effect_digest &&
+    fixed.proposalDigest === other.proposal_digest &&
+    fixed.policyDigest === other.policy_digest &&
+    fixed.statementDigests.length === other.statement_digests.length &&
+    fixed.statementDigests.every((digest, index) => digest === other.statement_digests[index])
+  );
+}
+
 function assertSameReviewedSubject(pinned: ReviewSnapshotV1, latest: ReviewSnapshotV1) {
   if (
     latest.review.digest !== pinned.review.digest ||
+    latest.review.precondition.refName !== pinned.review.precondition.refName ||
+    !matchesPrecondition(pinned, preconditionFromSnapshot(latest)) ||
     latest.objects.base.digest !== pinned.objects.base.digest ||
     latest.objects.result.digest !== pinned.objects.result.digest
   ) {
@@ -439,7 +540,22 @@ function assertSameReviewedSubject(pinned: ReviewSnapshotV1, latest: ReviewSnaps
   }
 }
 
-function announceCommit(projectId: string, data: WorkspaceTransitionReviewSnapshotResponse) {
+function announceCommit(
+  projectId: string,
+  data: WorkspaceTransitionReviewSnapshotResponse,
+  request: DecisionRequest
+) {
+  const decision = data.snapshot.transition.decision;
+  const outcome =
+    data.recorded_outcome?.outcome ??
+    (decision.observation === 'supplied' ? decision.outcome : undefined);
+  if (
+    outcome === 'rejected' ||
+    outcome !== request.outcome ||
+    request.transitionId !== data.transition_id ||
+    !matchesPrecondition(data.snapshot, request.precondition)
+  )
+    return;
   const hash =
     data.recorded_outcome?.commit_digest ?? committedTransitionId(data.snapshot.transition);
   if (hash)

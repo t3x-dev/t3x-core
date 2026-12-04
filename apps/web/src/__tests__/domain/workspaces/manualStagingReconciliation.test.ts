@@ -13,3 +13,18 @@ it('keeps ungrouped edits usable after unrelated branch updates and rejects over
   );
   expect(staged.items[0].card.after).toBe('local');
 });
+
+it('replays a dependent edit only on the confirmed first save and preserves it on conflict', () => {
+  const initial = { title: 'A' };
+  const {
+    items: [first, second],
+  } = stageDraftOps(initial, [
+    { set: { path: 'title', value: 'B' } },
+    { set: { path: 'title', value: 'C' } },
+  ]);
+  expect(() => assertStagedEditsCurrent(initial, [second!])).toThrow('title');
+  const saved = assertStagedEditsCurrent(initial, [first!]);
+  expect(assertStagedEditsCurrent(saved, [second!])).toEqual({ title: 'C' });
+  expect(() => assertStagedEditsCurrent({ title: 'external' }, [second!])).toThrow('title');
+  expect(second!.card).toMatchObject({ before: 'B', after: 'C' });
+});

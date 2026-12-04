@@ -29,6 +29,21 @@ import { WorkspaceActivityCacheContext } from './workspaceActivityCache';
 
 const WORKSPACE_ACTIVITY_FRESH_MS = 30_000;
 
+type SavedDraft = { outcome: WorkspaceAuthoringOutcome; refHead?: string | null };
+
+function compareDraftRevision(view: WorkspaceAuthoringView, saved: SavedDraft) {
+  const workspace = view.workspaceRevision - saved.outcome.workspaceRevision;
+  const content = view.compositionRevision - saved.outcome.compositionRevision;
+  // Only a newer Workspace on a different base can restart its Content history at zero.
+  const renewed =
+    workspace > 0 &&
+    saved.refHead !== undefined &&
+    view.basis?.refHead !== undefined &&
+    view.basis.refHead !== saved.refHead;
+  if (content < 0 && !renewed) return -1;
+  return workspace || content;
+}
+
 function reconciliationFailure(cause: unknown, fallback: string): string {
   if (!(cause instanceof Error)) return fallback;
   const details = (cause as Error & { details?: { issues?: unknown } }).details;
@@ -109,13 +124,10 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
   const [nodeError, setNodeError] = useState<string | null>(null);
   const [nodeCursor, setNodeCursor] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [publishReceipt, setPublishReceipt] = useState<{
-    outcome: WorkspaceAuthoringOutcome;
-    refreshed: boolean;
-  } | null>(null);
-  const latestPublish = useRef<{ scope: typeof scope; outcome: WorkspaceAuthoringOutcome } | null>(
-    null
-  );
+  const [publishReceipt, setPublishReceipt] = useState<
+    (SavedDraft & { refreshed: boolean }) | null
+  >(null);
+  const latestPublish = useRef<(SavedDraft & { scope: typeof scope }) | null>(null);
   const [newActivity, setNewActivity] = useState<WorkspaceAuthoringView | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [reconciliationError, setReconciliationError] = useState<string | null>(null);
@@ -157,6 +169,39 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       ++scope.epoch;
     };
   }, [readCached, scope]);
+  const clearDeniedAccess = useCallback(
+    (cause: unknown) => {
+      if (!(cause instanceof T3xApiError) || ![401, 403, 404].includes(cause.status)) return false;
+      if (scope.active && activeScope.current === scope) {
+        ++scope.epoch;
+        scope.reading = false;
+        scope.polling = false;
+        if (cache) cache.current = null;
+        latestPublish.current = null;
+        setPublishReceipt(null);
+        setNotice(null);
+        setView(null);
+        setActions([]);
+        setCards({});
+        setOperationItems([]);
+        setCursor(null);
+        setNewActivity(null);
+        setNode(null);
+        setNodeLoading(false);
+        setNodeCursor(null);
+        setInspectedAction(null);
+        scope.reconciling = false;
+        setReconciling(false);
+        setReconciliationPreview(null);
+        setReconciliationDeciding(false);
+        setReconciliationError(null);
+        setError(cause.message);
+        setLoading(false);
+      }
+      return true;
+    },
+    [cache, scope]
+  );
   const load = useCallback(
     async (preserveInspected = false) => {
       const isActive = captureScope();
@@ -173,24 +218,20 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
         markInteraction('review', 'request-start');
         const first = await api.read(candidate.projectId, candidate.id);
         if (!isCurrent()) return;
-        const receipt =
-          latestPublish.current?.scope === scope ? latestPublish.current.outcome : null;
-        if (
-          receipt &&
-          (first.workspaceRevision < receipt.workspaceRevision ||
-            first.compositionRevision < receipt.compositionRevision)
-        ) {
+        const receipt = latestPublish.current?.scope === scope ? latestPublish.current : null;
+        const receiptOrder = receipt ? compareDraftRevision(first, receipt) : undefined;
+        if (receiptOrder !== undefined && receiptOrder < 0) {
           throw new Error('The refreshed Draft is older than the confirmed save.');
         }
         const inspected = viewRef.current;
-        const matchesReceipt =
-          receipt &&
-          first.workspaceRevision === receipt.workspaceRevision &&
-          first.compositionRevision === receipt.compositionRevision;
         if (
           preserveInspected &&
           inspected &&
-          !(matchesReceipt && inspected.workspaceRevision < first.workspaceRevision) &&
+          !(
+            receiptOrder === 0 &&
+            (inspected.workspaceRevision < first.workspaceRevision ||
+              inspected.compositionRevision < first.compositionRevision)
+          ) &&
           (first.workspaceRevision !== inspected.workspaceRevision ||
             first.compositionRevision !== inspected.compositionRevision ||
             first.basis?.refHead !== inspected.basis?.refHead ||
@@ -279,15 +320,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       } catch (error) {
         if (!isCurrent()) return;
         if (cache?.current?.key === cacheKey) cache.current = null;
-        if (error instanceof T3xApiError && [401, 403, 404].includes(error.status)) {
-          setView(null);
-          setActions([]);
-          setCards({});
-          setOperationItems([]);
-          setCursor(null);
-          setNewActivity(null);
-        }
-        setError(error instanceof Error ? error.message : 'Cannot load activity');
+        if (!clearDeniedAccess(error))
+          setError(error instanceof Error ? error.message : 'Cannot load activity');
         throw error;
       } finally {
         if (isCurrent()) {
@@ -303,6 +337,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       candidate.projectId,
       enabled,
       pageCount,
+      clearDeniedAccess,
       captureScope,
       revision,
       scope,
@@ -332,9 +367,9 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
   );
   useEffect(() => {
     if (!enabled) return;
-    const isActive = captureScope();
     const timer = window.setInterval(() => {
-      if (document.hidden || scope.polling || scope.reading) return;
+      if (document.hidden || scope.polling || scope.reading || !viewRef.current) return;
+      const isActive = captureScope();
       scope.polling = true;
       const token = ++scope.poll;
       const readVersion = scope.read;
@@ -343,6 +378,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
           const inspected = viewRef.current;
           if (!isActive() || token !== scope.poll || readVersion !== scope.read || !inspected)
             return;
+          const pending = publishReceipt?.refreshed === false ? publishReceipt : null;
+          if (pending && compareDraftRevision(next, pending) <= 0) return;
           if (
             next.workspaceRevision !== inspected.workspaceRevision ||
             next.compositionRevision !== inspected.compositionRevision ||
@@ -357,8 +394,9 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
             setView({ ...inspected, fixedReview: next.fixedReview });
           }
         })
-        .catch(() => {
-          // The inspected snapshot remains readable while connectivity recovers.
+        .catch((cause: unknown) => {
+          if (isActive() && token === scope.poll && readVersion === scope.read)
+            clearDeniedAccess(cause);
         })
         .finally(() => {
           if (token === scope.poll) scope.polling = false;
@@ -369,7 +407,16 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       scope.polling = false;
       window.clearInterval(timer);
     };
-  }, [cache, cacheKey, readCurrentDraft, enabled, captureScope, scope]);
+  }, [
+    cache,
+    cacheKey,
+    readCurrentDraft,
+    enabled,
+    captureScope,
+    clearDeniedAccess,
+    publishReceipt,
+    scope,
+  ]);
 
   const reconcile = useCallback(async () => {
     const isCurrent = captureScope();
@@ -667,6 +714,19 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     [candidate.id, candidate.projectId, enabled, nodeCursor, captureScope, scope]
   );
 
+  const confirmPublish = useCallback(
+    (outcome: WorkspaceAuthoringOutcome, refHead?: string | null) => {
+      const saved = { outcome, refHead };
+      latestPublish.current = { scope, ...saved };
+      setPublishReceipt({ ...saved, refreshed: false });
+      setNewActivity(null);
+      if (cache?.current?.key === cacheKey) cache.current = null;
+      void load(true).catch(() => {
+        // The write is confirmed. The read owns its separate error and retry.
+      });
+    },
+    [cache, cacheKey, load, scope]
+  );
   const publish = useCallback(
     async (
       input:
@@ -691,10 +751,11 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
               expected_ref_head: view.basis.refHead,
             }
       );
-      if (!isCurrent()) return outcome;
-      latestPublish.current = { scope, outcome };
-      setPublishReceipt({ outcome, refreshed: false });
-      if (cache?.current?.key === cacheKey) cache.current = null;
+      if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
+      confirmPublish(
+        outcome,
+        'expected_ref_head' in input ? input.expected_ref_head : view.basis.refHead
+      );
       setNotice(
         outcome.kind === 'no_change'
           ? 'The current Draft already has this value. No action was added.'
@@ -702,12 +763,9 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
             ? 'The original Draft save was confirmed.'
             : 'Saved as a new Draft action.'
       );
-      void load(true).catch(() => {
-        // The write is confirmed. The read owns its separate error and retry.
-      });
       return outcome;
     },
-    [cache, cacheKey, candidate.id, candidate.projectId, load, view, ownsState, captureScope, scope]
+    [candidate.id, candidate.projectId, confirmPublish, view, ownsState, captureScope]
   );
 
   const previewCandidate = useCallback(
@@ -725,6 +783,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       const isCurrent = captureScope();
       if (!enabled || !isCurrent()) throw new Error('Draft activity is not ready');
       const api = getSharedApiClient().workspaces.authoring;
+      const refHead = viewRef.current?.basis?.refHead;
       const outcome = await api
         .publishCandidate(candidate.projectId, candidate.id, transitionId, {
           request_id: requestId,
@@ -761,12 +820,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
           };
         });
       if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
-      latestPublish.current = { scope, outcome };
-      setPublishReceipt({ outcome, refreshed: false });
-      if (cache?.current?.key === cacheKey) cache.current = null;
-      void load(true).catch(() => {
-        // The acknowledgement is authoritative even if the projection cannot refresh.
-      });
+      confirmPublish(outcome, refHead);
       setNotice(
         outcome.kind === 'no_change'
           ? 'This proposal is already reflected in the current Draft.'
@@ -776,7 +830,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       );
       return outcome;
     },
-    [cache, cacheKey, candidate.id, candidate.projectId, load, enabled, captureScope, scope]
+    [candidate.id, candidate.projectId, confirmPublish, enabled, captureScope]
   );
 
   return {
@@ -814,6 +868,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     nodeError: ownsState ? nodeError : null,
     nodeCursor: ownsState ? nodeCursor : null,
     notice: ownsState ? notice : null,
+    clearDeniedAccess,
     savedWorkspaceRevision: ownsState ? publishReceipt?.outcome.workspaceRevision : undefined,
     awaitingPublishRefresh: ownsState && publishReceipt?.refreshed === false,
     newActivity: ownsState ? newActivity : null,

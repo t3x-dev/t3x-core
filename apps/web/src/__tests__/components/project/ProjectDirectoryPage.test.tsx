@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectDirectoryPage } from '@/components/project/ProjectDirectoryPage';
+import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import { checkRepositoryName, fetchDeletedProjects, resolveRepository } from '@/queries/projects';
 import { useProjectStore } from '@/store/projectStore';
 import type { Project } from '@/types/api';
@@ -201,6 +202,11 @@ describe('ProjectDirectoryPage', () => {
     expect(entry?.head).toBe(preloadHead.mock.results[0].value);
     expect(resolveRepository).toHaveBeenCalledExactlyOnceWith('t3x-dev', 'prd-workflow');
     expect(entry?.address).toBe(vi.mocked(resolveRepository).mock.results[0].value);
+    dispatchCommitCreated({ projectId: 'other', branch: 'main', hash: 'unrelated' });
+    dispatchCommitCreated({ projectId: 'proj_prd', branch: 'other', hash: 'unrelated' });
+    expect(entry?.headValidity?.aborted).toBe(false);
+    dispatchCommitCreated({ projectId: 'proj_prd', branch: 'main', hash: 'committed' });
+    expect(entry?.headValidity?.aborted).toBe(true);
   });
 
   it('renders the organization-level repository directory as the app entrypoint', () => {

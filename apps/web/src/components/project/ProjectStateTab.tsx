@@ -254,27 +254,33 @@ export function ProjectStateTab({
       : routeView
   );
   const branchFocus: BranchFocus = repositoryBranch(pathname, searchParams) ?? 'main';
-  const branchScope = JSON.stringify([projectId, branchFocus]);
-  const inspectedHeadByBranchRef = useRef<Record<string, string>>({});
   const addressedCommit = commitAddress?.id ?? (searchParams.get('commit')?.trim() || undefined);
+  const inspectedHead = useMemo<{ hash?: string | null }>(
+    () => ({}),
+    [projectId, branchFocus, addressedCommit]
+  );
   const artifactParam = searchParams.get('artifact')?.trim();
   const artifactCommit = artifactParam === '1' ? addressedCommit : artifactParam || undefined;
   // A card opened over the inspected HEAD keeps the Structure view mounted.
   // A direct preview address can still select its Commit independently of HEAD.
   const focusedCommitHash =
-    addressedCommit ??
-    (artifactCommit === inspectedHeadByBranchRef.current[branchScope] ? undefined : artifactCommit);
+    addressedCommit ?? (artifactCommit === inspectedHead.hash ? undefined : artifactCommit);
   const [pathQuery, setPathQuery] = useState('');
   const [snapshotRefreshVersion, setSnapshotRefreshVersion] = useState(0);
   const [dismissedHeadHash, setDismissedHeadHash] = useState<string | null>(null);
   const [freshnessChecking, setFreshnessChecking] = useState(false);
   const checkingFreshness = useRef(false);
   const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
-  const { branches: projectBranches, workspaces: projectWorkspaces } =
-    useRepositoryViewData(projectId);
+  const { branches: projectBranches, workspaces: projectWorkspaces } = useRepositoryViewData(
+    projectId,
+    undefined,
+    !focusedCommitHash ? branchFocus : undefined
+  );
   const refreshWorkspaces = projectWorkspaces.refresh;
   const {
     branchHeads = EMPTY_BRANCH_HEADS,
+    awaitingStateHead: branchHeadUnverified,
+    isStateHeadCurrent,
     branches,
     create: createBranch,
     loading: branchesLoading,
@@ -289,6 +295,10 @@ export function ProjectStateTab({
     snapshotRefreshVersion === 0
       ? directoryStateEntry.head
       : undefined;
+  const directoryHeadStale = Boolean(directoryHead && directoryStateEntry?.headValidity?.aborted);
+  const awaitingStateHead =
+    branchHeadUnverified || (directoryHeadStale && (branchesLoading || Boolean(branchesError)));
+  const waitingForVerifiedHead = awaitingStateHead && (branchesLoading || !branchesError);
   const { loadCommit } = useCommitByHash();
   const { loadCommits } = useCommitsList();
   const { loadOperations } = useCommitOperations();
@@ -346,42 +356,59 @@ export function ProjectStateTab({
     [branchCreationScope, projectId, replaceRoute, repositoryPath]
   );
 
-  const snapshotTargetHead = focusedCommitHash ?? branchHeads[branchFocus];
+  const snapshotTargetHead =
+    focusedCommitHash ?? (awaitingStateHead ? undefined : branchHeads[branchFocus]);
   const loadedSnapshotScope = useRef('');
   const initialBranchRead = useRef<{
     scope: string;
     promise: Promise<ApiCommit[]>;
     fromDirectory: boolean;
+    isCurrent: () => boolean;
   } | null>(null);
   const waitingForBranch =
-    snapshotTargetHead === undefined &&
-    !inspectedHeadByBranchRef.current[branchScope] &&
-    branchesLoading;
+    snapshotTargetHead === undefined && inspectedHead.hash === undefined && branchesLoading;
 
   useEffect(() => {
     if (initialBranchRead.current?.scope !== selectionScope) initialBranchRead.current = null;
     if (initialBranchRead.current?.fromDirectory && !directoryHead) {
       initialBranchRead.current = null;
       loadedSnapshotScope.current = '';
-      delete inspectedHeadByBranchRef.current[branchScope];
+      delete inspectedHead.hash;
     }
     if (!snapshotEnabled) return;
+    if (initialBranchRead.current && !initialBranchRead.current.isCurrent())
+      initialBranchRead.current = null;
 
     const selectedHead =
-      focusedCommitHash ?? inspectedHeadByBranchRef.current[branchScope] ?? snapshotTargetHead;
+      inspectedHead.hash === undefined
+        ? snapshotTargetHead
+        : (focusedCommitHash ?? inspectedHead.hash);
+    if (selectedHead === undefined && awaitingStateHead) {
+      // This visit still has an unverified pointer, or a commit superseded its first read.
+      initialBranchRead.current = null;
+      if (waitingForVerifiedHead) return;
+    }
     const scopePrefix = `${selectionScope}:`;
     if (loadedSnapshotScope.current === `${scopePrefix}${selectedHead ?? ''}`) return;
     // The branch-filtered endpoint starts at the verified ref head, so the selector
     // inventory can finish independently without starting a second snapshot request.
-    if ((waitingForBranch || directoryHead) && !initialBranchRead.current) {
+    if (
+      !awaitingStateHead &&
+      !directoryHeadStale &&
+      (waitingForBranch || directoryHead) &&
+      !initialBranchRead.current
+    ) {
       initialBranchRead.current = {
         scope: selectionScope,
         promise: directoryHead ?? loadCommits(projectId, branchFocus, 1),
         fromDirectory: Boolean(directoryHead),
+        isCurrent: isStateHeadCurrent,
       };
     }
     const initialRead = initialBranchRead.current?.promise;
     let cancelled = false;
+    const fixedSelection = Boolean(focusedCommitHash) || inspectedHead.hash !== undefined;
+    const canApply = () => !cancelled && (fixedSelection || isStateHeadCurrent());
     const load = async () => {
       setSnapshot({ ...EMPTY_SNAPSHOT, scope: selectionScope });
       try {
@@ -393,12 +420,8 @@ export function ProjectStateTab({
         if (initialRead) {
           const [head] = await initialRead;
           headCommit = head ?? null;
-          // A registered head that changed since the click takes precedence.
-          if (
-            initialRead === directoryHead &&
-            selectedHead !== undefined &&
-            selectedHead !== (head?.hash ?? null)
-          ) {
+          // A registered head that changed during the entry read takes precedence.
+          if (selectedHead !== undefined && selectedHead !== (head?.hash ?? null)) {
             headCommit = selectedHead ? await loadCommit(selectedHead, projectId) : null;
             if (headCommit && headCommit.hash !== selectedHead)
               throw new Error('Branch HEAD response does not match the registered branch pointer.');
@@ -434,11 +457,11 @@ export function ProjectStateTab({
         if (commits.some((commit) => !reachable.has(commit.hash))) {
           throw new Error('Commit response does not match the selected project and branch.');
         }
-        if (!cancelled) {
+        if (canApply()) {
           if (!headCommit && initialRead && initialRead !== directoryHead)
             initialBranchRead.current = null;
-          if (headCommit && !focusedCommitHash && !inspectedHeadByBranchRef.current[branchScope]) {
-            inspectedHeadByBranchRef.current[branchScope] = headCommit.hash;
+          if (!focusedCommitHash && inspectedHead.hash === undefined) {
+            inspectedHead.hash = headCommit?.hash ?? null;
           }
           loadedSnapshotScope.current = `${scopePrefix}${headCommit?.hash ?? ''}`;
           setSnapshot({
@@ -450,7 +473,7 @@ export function ProjectStateTab({
           });
         }
       } catch (error) {
-        if (!cancelled) {
+        if (canApply()) {
           setSnapshot({
             ...EMPTY_SNAPSHOT,
             loading: false,
@@ -467,8 +490,12 @@ export function ProjectStateTab({
     };
   }, [
     branchFocus,
-    branchScope,
+    inspectedHead,
+    awaitingStateHead,
+    waitingForVerifiedHead,
+    isStateHeadCurrent,
     directoryHead,
+    directoryHeadStale,
     waitingForBranch,
     branchesError,
     selectionScope,
@@ -685,8 +712,8 @@ export function ProjectStateTab({
   const latestBranchHeadHash = branchHeads[inspectedBranch] ?? null;
   const availableHeadHash =
     latestBranchHeadHash &&
-    headCommit &&
-    latestBranchHeadHash !== headCommit.hash &&
+    (headCommit || inspectedHead.hash === null) &&
+    latestBranchHeadHash !== headCommit?.hash &&
     latestBranchHeadHash !== dismissedHeadHash
       ? latestBranchHeadHash
       : null;
@@ -753,12 +780,12 @@ export function ProjectStateTab({
   const handleViewLatest = useCallback(() => {
     const latestHash = availableHeadHash ?? latestBranchHeadHash;
     if (!latestHash && !focusedCommitHash) return;
-    if (latestHash) inspectedHeadByBranchRef.current[branchScope] = latestHash;
-    else delete inspectedHeadByBranchRef.current[branchScope];
+    inspectedHead.hash = latestHash ?? undefined;
     setDismissedHeadHash(null);
     if (focusedCommitHash) {
       const params = new URLSearchParams(routeQueryRef.current);
       params.delete('commit');
+      params.set('view', activeView);
       replaceRoute(
         repositoryBranchHref(
           repositoryPath ?? getProjectIdRepoPath(projectId),
@@ -771,9 +798,10 @@ export function ProjectStateTab({
     }
     setSnapshotRefreshVersion((version) => version + 1);
   }, [
+    activeView,
     availableHeadHash,
     latestBranchHeadHash,
-    branchScope,
+    inspectedHead,
     focusedCommitHash,
     repositoryPath,
     projectId,

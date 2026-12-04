@@ -1,4 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
+import { deferred } from '../../src/__tests__/hooks/deferred';
 import {
   API_BASE,
   cleanupProject,
@@ -172,16 +173,15 @@ async function readWorkspace(request: APIRequestContext, fixture: RenewedWorkspa
   return (await response.json()).data.workspace;
 }
 
-async function commitWorkspaceChange(
-  request: APIRequestContext,
-  input: {
-    projectId: string;
-    workspaceId: string;
-    expectedHead: string;
-    path: string;
-    value: unknown;
-  }
-): Promise<string> {
+interface WorkspaceChange {
+  projectId: string;
+  workspaceId: string;
+  expectedHead: string;
+  path: string;
+  value: unknown;
+}
+
+async function prepareWorkspaceChange(request: APIRequestContext, input: WorkspaceChange) {
   const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const endpoint = `${API_BASE}/projects/${input.projectId}/workspaces/${encodeURIComponent(input.workspaceId)}`;
   const currentResponse = await request.get(endpoint);
@@ -208,25 +208,31 @@ async function commitWorkspaceChange(
     },
   });
   expect(review.ok(), await review.text()).toBe(true);
-  const reviewed = (await review.json()).data;
+  return (await review.json()).data.view;
+}
+
+async function commitWorkspaceChange(
+  request: APIRequestContext,
+  input: WorkspaceChange
+): Promise<string> {
+  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const view = await prepareWorkspaceChange(request, input);
   const decision = await request.post(
-    `${API_BASE}/projects/${input.projectId}/transitions/${reviewed.view.transition_id}/decisions`,
+    `${API_BASE}/projects/${input.projectId}/transitions/${view.transition_id}/decisions`,
     {
       data: {
         request_id: `decision-${token}`,
         outcome: 'accepted',
-        precondition: reviewed.view.precondition,
+        precondition: view.precondition,
       },
     }
   );
   if (!decision.ok()) {
-    throw new Error(
-      `${await decision.text()}\nReview: ${JSON.stringify(reviewed.view, null, 2)}`
-    );
+    throw new Error(`${await decision.text()}\nReview: ${JSON.stringify(view, null, 2)}`);
   }
   const decisionData = (await decision.json()).data;
   const committed = await request.post(
-    `${API_BASE}/projects/${input.projectId}/transitions/${reviewed.view.transition_id}/commits`,
+    `${API_BASE}/projects/${input.projectId}/transitions/${view.transition_id}/commits`,
     {
       data: {
         request_id: `commit-${token}`,
@@ -386,3 +392,108 @@ test('post-commit: historical State creates an isolated branch Workspace pinned 
     await cleanupProject(request, fixture.projectId);
   }
 });
+
+for (const order of ['commit before State', 'State before commit'] as const) {
+  test(`post-commit: ${order} discovers the approved title through branch navigation`, async ({
+    page,
+    request,
+  }, testInfo) => {
+    test.setTimeout(60_000);
+    const fixture = await createRenewedWorkspaceFixture(request, order);
+    const newTitle = 'Approved title for the next iteration';
+    const gate = deferred<void>();
+    try {
+      await prepareWorkspaceChange(request, {
+        ...fixture,
+        expectedHead: fixture.commitHash,
+        path: 'prd/title',
+        value: newTitle,
+      });
+      const [heads] = await Promise.all([
+        page.waitForResponse((response) => {
+          const url = new URL(response.url());
+          return url.pathname.endsWith('/api/v1/branches') && url.searchParams.get('project_id') === fixture.projectId;
+        }),
+        page.goto(`${fixture.repoPath}/branches/main/workspaces`),
+      ]);
+      const { branches } = (await heads.json()).data;
+      const main = branches.find((branch: { name: string }) => branch.name === 'main');
+      expect(main?.head_commit_hash).toBe(fixture.commitHash);
+      await page.getByRole('tab', { name: 'Draft preview', exact: true }).click();
+      await page.getByRole('link', { name: 'Open review', exact: true }).click();
+      await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
+      const fixedReviewUrl = page.url();
+      const approve = page.getByRole('button', { name: 'Approve and commit', exact: true });
+      await expect(approve).toBeEnabled();
+      let writes = 0;
+      const documentRequests: string[] = [];
+      page.on('request', (r) => {
+        if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documentRequests.push(r.url());
+        if (r.url().endsWith('/transition/decide') && r.method() === 'POST') writes++;
+      });
+      // Delay only transport. The real server creates the commit and supplies both HEADs.
+      const heldRoute = order === 'State before commit' ? '**/transition/decide' : '**/api/v1/branches?*';
+      await page.route(heldRoute, async (route) => {
+        await gate.promise;
+        await route.continue();
+      });
+      const waitForDecision = () => page.waitForResponse((r) => r.url().endsWith('/transition/decide'));
+      if (order === 'State before commit') {
+        await approve.click();
+        await expect.poll(() => writes).toBe(1);
+      } else {
+        const [decision] = await Promise.all([waitForDecision(), approve.click()]);
+        expect(decision.ok()).toBe(true);
+        await expect(page.getByRole('link', { name: 'View State & export' })).toBeVisible();
+      }
+      await page.getByRole('link', { name: 'State', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.pathname.toLowerCase() === fixture.repoPath);
+      await page.getByRole('tab', { name: 'Structure', exact: true }).click();
+      const fields = page.getByRole('region', { name: 'State structure rows' });
+      if (order === 'State before commit') {
+        await expect(fields.getByText(WORKSPACE_PRD.title, { exact: true })).toBeVisible();
+        const [decision] = await Promise.all([waitForDecision(), gate.resolve()]);
+        expect(decision.ok()).toBe(true);
+        const latest = page.getByRole('button', { name: 'View latest', exact: true });
+        await expect(latest).toBeVisible();
+        await expect(fields.getByText(WORKSPACE_PRD.title, { exact: true })).toBeVisible();
+        await page.screenshot({
+          path: testInfo.outputPath('newer-commit-with-original-title.png'),
+          animations: 'disabled',
+        });
+        await latest.click();
+      } else {
+        await expect(fields.getByText(WORKSPACE_PRD.title, { exact: true })).not.toBeVisible();
+        gate.resolve();
+      }
+      await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath('approved-title-in-structure.png'), animations: 'disabled' });
+      await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+      await expect(page.getByRole('region', { name: 'Committed State' }).getByText(newTitle)).toBeVisible();
+      expect(documentRequests).toEqual([]);
+      expect(writes).toBe(1);
+
+      if (order === 'commit before State') {
+        // A subsequent commit moves main while the original Review and its result remain addressable.
+        const approvedHead = (await readWorkspace(request, fixture)).baseCommitHash;
+        const laterTitle = 'Branch title from a later iteration';
+        const laterHead = await commitWorkspaceChange(request, {
+          ...fixture,
+          expectedHead: approvedHead,
+          path: 'prd/title',
+          value: laterTitle,
+        });
+        expect(laterHead).not.toBe(approvedHead);
+        await page.goto(fixedReviewUrl);
+        await page.getByRole('link', { name: 'View State & export' }).click();
+        await page.getByRole('tab', { name: 'Structure', exact: true }).click();
+        await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
+        await page.getByRole('button', { name: 'View latest', exact: true }).click();
+        await expect(fields.getByText(laterTitle, { exact: true })).toBeVisible();
+      }
+    } finally {
+      gate.resolve();
+      await cleanupProject(request, fixture.projectId);
+    }
+  });
+}

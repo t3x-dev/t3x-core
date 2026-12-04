@@ -726,7 +726,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     assistantPrefill?: string
   ) {
     if (!activityMocks.value) enableComposeActivity();
-    return render(
+    const surface = () => (
       <WorkspaceComposeReviewSurface
         candidate={candidate}
         controller={
@@ -742,6 +742,8 @@ describe('WorkspaceComposeReviewSurface composer', () => {
         onModeChange={vi.fn()}
       />
     );
+    const rendered = render(surface());
+    return { ...rendered, refreshActivity: () => rendered.rerender(surface()) };
   }
 
   it('connects the stage tabs to their panels and follows keyboard navigation', () => {
@@ -847,7 +849,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(savedSchemaMock.refresh).toHaveBeenCalledOnce();
   });
 
-  it('opens a separate shared Details card for each recorded operation field', () => {
+  it('opens a separate shared Details card for each recorded operation field and closes it on access loss', () => {
     enableComposeActivity();
     const after = { acceptance: 'Remind users', priority: 'should', title: 'Learning reminder' };
     const path = 'requirements/learning_reminder';
@@ -881,7 +883,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
         })),
       },
     ];
-    renderCompose();
+    const { refreshActivity } = renderCompose();
     openInspector();
     fireEvent.click(screen.getByRole('tab', { name: 'All changes' }));
     fireEvent.click(screen.getByText(/P-01 · YOp 1/));
@@ -898,6 +900,26 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       expect(within(details).getByText('Selected action · A1 · YOp 1')).toBeVisible();
       fireEvent.click(screen.getByRole('button', { name: 'Back to changes' }));
     }
+    fireEvent.click(screen.getByRole('button', { name: `Inspect title: ${path}/title` }));
+    expect(screen.getByRole('region', { name: 'Selected change details' })).toHaveTextContent(
+      after.title
+    );
+    const activity = activityMocks.value!;
+    const inspected = activity.view;
+    activity.view = null;
+    activity.actions = [];
+    activity.cards = {};
+    activity.operationItems = [];
+    activity.error = 'Workspace access revoked';
+    refreshActivity();
+    expect(screen.queryByRole('region', { name: 'Selected change details' })).toBeNull();
+    const changes = screen.getByRole('region', { name: 'Generated card list' });
+    expect(within(changes).getByText('Workspace access revoked')).toBeVisible();
+    expect(screen.queryByText(after.title, { exact: true })).toBeNull();
+    activity.view = inspected;
+    activity.error = null;
+    refreshActivity();
+    expect(screen.queryByRole('region', { name: 'Selected change details' })).toBeNull();
   });
 
   it('restores the change scope and stage on return, with explicit URL stages taking priority', () => {
@@ -1027,6 +1049,74 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       createAssistantConversation,
     } as unknown as ReturnType<typeof useComposeActivity>;
   }
+
+  it('removes the inspected Content node and retries a confirmed read without guarding an empty working copy', async () => {
+    enableComposeActivity();
+    const activity = activityMocks.value!;
+    activity.view!.current = { title: 'old value' };
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    const onModeChange = vi.fn();
+    const refreshFromServer = vi.fn().mockResolvedValue(undefined);
+    const controller = {
+      candidate,
+      isBusy: false,
+      materialSources: [],
+      refreshFromServer,
+    } as unknown as WorkspaceComposeReviewController;
+    const element = () => (
+      <WorkspaceComposeReviewSurface
+        candidate={candidate}
+        controller={controller}
+        mode="compose"
+        onModeChange={onModeChange}
+      />
+    );
+    const { rerender } = render(element());
+    openInspector();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
+        name: 'Structure',
+      })
+    );
+    const draft = screen.getByRole('region', { name: 'Current Draft' });
+    fireEvent.click(within(draft).getByRole('button', { name: 'Select content title' }));
+    expect(within(draft).getByRole('button', { name: 'Ask AI' })).toBeVisible();
+    activity.awaitingPublishRefresh = true;
+    activity.savedWorkspaceRevision = 2;
+    activity.loading = true;
+    rerender(element());
+    expect(draft).toHaveTextContent(/save confirmed/i);
+    expect(within(draft).queryByText('old value')).toBeNull();
+    expect(within(draft).queryByRole('button', { name: 'Ask AI' })).toBeNull();
+    expect(within(draft).queryByText(/Content r1/)).toBeNull();
+    activity.loading = false;
+    activity.error = 'The refreshed Draft is older than the confirmed save.';
+    rerender(element());
+    expect(draft).toHaveTextContent(activity.error);
+    fireEvent.click(within(draft).getByRole('button', { name: 'Retry refresh' }));
+    await waitFor(() => expect(refreshFromServer).toHaveBeenCalledWith(2));
+    expect(activity.loadLatest).toHaveBeenCalledWith(true);
+    expect(activity.publish).not.toHaveBeenCalled();
+    // A subsequent retry can fail after Content was verified and is still on screen.
+    activity.awaitingPublishRefresh = false;
+    activity.error = 'Unable to revalidate the saved Content';
+    rerender(element());
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
+        name: 'Changes',
+      })
+    );
+    const changes = screen.getByRole('region', { name: 'Generated card list' });
+    expect(within(changes).queryByRole('button', { name: 'Retry', exact: true })).toBeNull();
+    fireEvent.click(within(changes).getByRole('button', { name: 'Retry refresh' }));
+    await waitFor(() => expect(refreshFromServer).toHaveBeenCalledTimes(2));
+    expect(activity.loadLatest).toHaveBeenLastCalledWith(true);
+    expect(activity.refresh).not.toHaveBeenCalled();
+    expect(activity.publish).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview', exact: true }));
+    expect(screen.queryByRole('dialog', { name: 'Unsaved Content changes' })).toBeNull();
+    expect(onModeChange).toHaveBeenCalled();
+  });
 
   it('opens branch reconciliation on a separate comparison page', () => {
     enableComposeActivity();
@@ -2305,7 +2395,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     );
     const draftSidebar = screen.getByRole('region', { name: 'Current Draft' });
     expect(within(draftSidebar).getByText('30')).toBeVisible();
-    expect(within(draftSidebar).getByText(/ungrouped local changes/)).toBeVisible();
+    expect(within(draftSidebar).getByText(/ungrouped local change/)).toBeVisible();
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'Advanced tools' }), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit Draft' }));
@@ -2368,7 +2458,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(await within(guard).findByText(/Local changes remain/)).toBeVisible();
     fireEvent.click(within(guard).getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByRole('tab', { name: 'Compose' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText(/Changes saved, but the Draft could not refresh/)).toBeVisible();
+    expect(await screen.findByText(/Workspace read failed/)).toBeVisible();
     expect(refreshFromServer).toHaveBeenCalledOnce();
     expect(publish.mock.calls).toEqual([publish.mock.calls[0], publish.mock.calls[0]]);
     expect(
@@ -2378,9 +2468,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       screen.queryByRole('checkbox', { name: 'Include Allocation in the next P' })
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }));
-    await waitFor(() =>
-      expect(screen.queryByText(/Changes saved, but the Draft could not refresh/)).toBeNull()
-    );
+    await waitFor(() => expect(screen.queryByText(/Workspace read failed/)).toBeNull());
     expect(publish).toHaveBeenCalledTimes(2);
   });
 
