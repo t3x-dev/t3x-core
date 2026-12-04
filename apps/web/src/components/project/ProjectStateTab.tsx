@@ -785,6 +785,7 @@ export function ProjectStateTab({
     if (focusedCommitHash) {
       const params = new URLSearchParams(routeQueryRef.current);
       params.delete('commit');
+      params.set('view', activeView);
       replaceRoute(
         repositoryBranchHref(
           repositoryPath ?? getProjectIdRepoPath(projectId),
@@ -797,6 +798,7 @@ export function ProjectStateTab({
     }
     setSnapshotRefreshVersion((version) => version + 1);
   }, [
+    activeView,
     availableHeadHash,
     latestBranchHeadHash,
     inspectedHead,

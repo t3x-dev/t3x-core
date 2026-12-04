@@ -1757,6 +1757,41 @@ describe('ProjectStateTab', () => {
     expect(hookMocks.refreshWorkspaces).not.toHaveBeenCalled();
   });
 
+  it('keeps Structure when View latest is clicked before its tab navigation settles', async () => {
+    const repositoryPath = '/t3x-dev/test-project';
+    const returnTo = `${repositoryPath}/reviews/17`;
+    navigationMocks.pathname = `${repositoryPath}/commits/42`;
+    navigationMocks.search = new URLSearchParams({ view: 'overview', returnTo }).toString();
+    navigationMocks.router.replace.mockImplementationOnce(() => {});
+    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+    hookMocks.loadCommit.mockImplementation(async (hash) =>
+      hash === PRD_COMMIT.hash ? PRD_COMMIT : PARENT_COMMIT
+    );
+    const props = { projectId: 'proj_test', projectName: 'Test Project', repositoryPath };
+    const view = render(
+      <ProjectStateTab {...props} commitAddress={{ id: PARENT_COMMIT.hash, number: '42' }} />
+    );
+    await within(screen.getByRole('tabpanel', { name: 'Overview' })).findByText(
+      PARENT_COMMIT.message!
+    );
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Structure', exact: true }), { button: 0 });
+    expect(screen.getByRole('region', { name: 'State structure rows' })).toHaveTextContent(
+      'Find a meal'
+    );
+    expect(new URLSearchParams(navigationMocks.search).get('view')).toBe('overview');
+    fireEvent.click(screen.getByRole('button', { name: 'View latest' }));
+    expect(navigationMocks.router.replace).toHaveBeenLastCalledWith(
+      `${repositoryPath}?${new URLSearchParams({ view: 'structure', returnTo })}`,
+      { scroll: false }
+    );
+    view.rerender(<ProjectStateTab {...props} />);
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'State structure rows' })).toHaveTextContent(
+        'Office workers'
+      )
+    );
+  });
+
   it('announces a newer branch HEAD while keeping the inspected commit pinned until View latest', async () => {
     const newerHead: ApiCommit = {
       ...PRD_COMMIT,
