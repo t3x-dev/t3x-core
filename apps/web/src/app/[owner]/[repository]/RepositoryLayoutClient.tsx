@@ -15,8 +15,8 @@ import {
   ProjectDetailProvider,
   useRepositoryProjectDetail,
 } from '@/components/project/ProjectDetailContext';
-import type { ProjectShellProject } from '@/components/project/ProjectShell';
-import { ProjectShell, ProjectShellLayoutContext } from '@/components/project/ProjectShell';
+import { ProjectShell, type ProjectShellProject } from '@/components/project/ProjectShell';
+import { ProjectShellLayoutContext } from '@/components/project/ProjectShellLayoutContext';
 import {
   getProjectTabSegment,
   PROJECT_TABS,
