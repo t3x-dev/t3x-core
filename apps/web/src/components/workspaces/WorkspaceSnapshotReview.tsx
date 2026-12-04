@@ -1,7 +1,7 @@
 'use client';
 
 import type { TransitionViewV1 } from '@t3x-dev/core';
-import { Box, GitBranch, Loader2, RefreshCw } from 'lucide-react';
+import { Box, CheckCircle2, GitBranch, Loader2, Pencil, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -38,7 +38,6 @@ import {
 } from './WorkspaceReviewWorkbench';
 import { WorkspaceSchemaDiagnostics } from './WorkspaceSchemaDiagnostics';
 import stageStyles from './WorkspaceStageHeader.module.css';
-import { WorkspaceStageNavigation } from './WorkspaceStageNavigation';
 
 export function WorkspaceSnapshotReview({
   projectId,
@@ -262,12 +261,14 @@ export function WorkspaceSnapshotReview({
               {branch}
             </span>
           ) : null}
-          <WorkspaceStageNavigation
-            mode="review"
-            onModeChange={(mode) => {
-              if (mode === 'compose') router.push(composeHref);
-            }}
-          />
+          <nav aria-label="Workspace stage" className={stageStyles.navigation}>
+            <Link href={composeHref}>
+              <Pencil aria-hidden="true" /> Compose
+            </Link>
+            <Link aria-current="page" href={reviewHref}>
+              <CheckCircle2 aria-hidden="true" /> Review
+            </Link>
+          </nav>
           <div className={stageStyles.meta}>
             <Link className={stageStyles.chatToggle} href={workspaceHref}>
               Current draft

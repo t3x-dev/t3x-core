@@ -47,6 +47,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -281,6 +282,7 @@ export function WorkspaceComposeReviewSurface({
   onCreateBranch,
   onModeChange,
 }: WorkspaceComposeReviewSurfaceProps) {
+  const stageTabsId = useId();
   const composeControls = useRef<ComposeSurfaceControls | null>(null);
   const reconciliationPreparationStarted = useRef(false);
   const pathname = usePathname();
@@ -600,6 +602,7 @@ export function WorkspaceComposeReviewSurface({
           )}
         >
           <WorkspaceStageHeader
+            tabsId={workspaceTool ? undefined : stageTabsId}
             branchOptions={branchOptions}
             candidate={controller.candidate ?? candidate}
             mode={
@@ -697,30 +700,46 @@ export function WorkspaceComposeReviewSurface({
               )}
             </>
           ) : null}
-          {!workspaceTool && !legacyContentEdit && mode === 'review' ? (
-            <ReviewSurface
-              key={`${candidate.projectId}:${candidate.id}`}
-              activity={activity}
-              compareScenarioId=""
-              controller={controller}
-              pane={reviewPane}
-              savedSchema={savedSchema}
-              setPane={setReviewPane}
-              onModeChange={setSurfaceMode}
-            />
-          ) : null}
-          {mode === 'compose' || legacyContentEdit ? (
-            <ComposeSurface
-              key={`${candidate.projectId}:${candidate.id}`}
-              activity={activity}
-              authoringBootstrap={authoringBootstrap}
-              controlsRef={composeControls}
-              candidate={controller.candidate ?? candidate}
-              controller={controller}
-              hidden={Boolean(workspaceTool)}
-              savedSchema={savedSchema}
-            />
-          ) : null}
+          <div
+            aria-labelledby={`${stageTabsId}-tab-review`}
+            className={stageHeaderStyles.stagePanel}
+            hidden={Boolean(workspaceTool) || legacyContentEdit || mode !== 'review'}
+            id={`${stageTabsId}-panel-review`}
+            role="tabpanel"
+          >
+            {!workspaceTool && !legacyContentEdit && mode === 'review' ? (
+              <ReviewSurface
+                key={`${candidate.projectId}:${candidate.id}`}
+                activity={activity}
+                compareScenarioId=""
+                controller={controller}
+                pane={reviewPane}
+                savedSchema={savedSchema}
+                setPane={setReviewPane}
+                onModeChange={setSurfaceMode}
+              />
+            ) : null}
+          </div>
+          <div
+            aria-labelledby={`${stageTabsId}-tab-compose`}
+            className={stageHeaderStyles.stagePanel}
+            hidden={Boolean(workspaceTool) || (mode !== 'compose' && !legacyContentEdit)}
+            id={`${stageTabsId}-panel-compose`}
+            role="tabpanel"
+          >
+            {mode === 'compose' || legacyContentEdit ? (
+              <ComposeSurface
+                key={`${candidate.projectId}:${candidate.id}`}
+                activity={activity}
+                authoringBootstrap={authoringBootstrap}
+                controlsRef={composeControls}
+                candidate={controller.candidate ?? candidate}
+                controller={controller}
+                hidden={Boolean(workspaceTool)}
+                savedSchema={savedSchema}
+              />
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -796,7 +815,9 @@ function WorkspaceStageHeader({
   requestNavigation,
   onEditDraft,
   reviewAction,
+  tabsId,
 }: {
+  tabsId?: string;
   reviewAction?: ReactNode;
   branchOptions: string[];
   candidate: WorkspaceCandidate;
@@ -849,7 +870,7 @@ function WorkspaceStageHeader({
         </div>
         <WorkspaceStageNavigation
           mode={mode}
-          reviewLabel="Draft preview"
+          tabsId={tabsId}
           onModeChange={(nextMode) => {
             const navigate = () => onModeChange(nextMode);
             if (requestNavigation) requestNavigation(navigate);
@@ -3317,31 +3338,55 @@ function ComposeReviewAction({
   requestNavigation: ComposeSurfaceControls['requestNavigation'];
   inspectDraft: () => void;
 }) {
+  const reasonId = useId();
   const guard = (open: () => void) => requestNavigation(open, inspectDraft);
-  const { prepareReview, preparationError, preparingSchema, newerDraft, schemaPreparation } =
-    useDraftReviewPreparation({
-      activity,
-      controller,
-      savedSchema,
-      pane: 'changes',
-      fromCompose: true,
-      guardNavigation: guard,
-    });
+  const {
+    prepareReview,
+    preparationError,
+    preparingSchema,
+    newerDraft,
+    hasSavedSchema,
+    schemaPreparation,
+  } = useDraftReviewPreparation({
+    activity,
+    controller,
+    savedSchema,
+    pane: 'changes',
+    fromCompose: true,
+    guardNavigation: guard,
+  });
   const view = activity.view;
+  const sync = (activity.newActivity ?? view)?.synchronization;
+  let inspectionReason = preparationError;
+  if (sync && (sync.required || sync.currentRefHead !== view?.basis.refHead))
+    inspectionReason = 'The target branch has changed.';
+  else if (newerDraft) inspectionReason = 'A newer draft is available.';
+  else if (activity.awaitingPublishRefresh)
+    inspectionReason = 'The saved changes need to be reloaded.';
+  else if (activity.error)
+    inspectionReason = view
+      ? 'The saved draft could not be refreshed.'
+      : 'The saved draft could not be loaded.';
+  else if (savedSchema.error) inspectionReason = 'The saved Schema could not be checked.';
+  else if (controller.error === REVIEW_DRAFT_CHANGED) inspectionReason = controller.error;
   if (
     !schemaPreparation &&
-    !preparationError &&
+    !inspectionReason &&
     !(view?.hasChanges || view?.netDiff.length || view?.fixedReview)
   )
     return null;
   const busy = preparingSchema || controller.busyAction === 'review.prepare';
-  const needsInspection =
-    newerDraft || Boolean(activity.error || activity.awaitingPublishRefresh || savedSchema.error);
   return (
     <>
+      {inspectionReason ? (
+        <output id={reasonId} className="text-xs text-[var(--text-secondary)]">
+          {inspectionReason}
+        </output>
+      ) : null}
       <Button
         size="sm"
-        variant="commit"
+        variant={inspectionReason ? 'canvas-outline' : 'commit'}
+        aria-describedby={inspectionReason ? reasonId : undefined}
         disabled={
           busy ||
           controller.isBusy ||
@@ -3350,24 +3395,18 @@ function ComposeReviewAction({
           Boolean(schemaPreparation)
         }
         onClick={() => {
-          if (needsInspection) requestNavigation(inspectDraft);
+          if (inspectionReason) requestNavigation(inspectDraft);
           else guard(() => void prepareReview());
         }}
       >
-        {busy ? 'Preparing…' : 'Review changes'}
+        {busy
+          ? 'Preparing…'
+          : inspectionReason
+            ? 'Inspect draft'
+            : view?.fixedReview && !hasSavedSchema
+              ? 'Open review'
+              : 'Review changes'}
       </Button>
-      {preparationError ? (
-        <span role="alert">
-          {preparationError}{' '}
-          <button
-            type="button"
-            className="underline"
-            onClick={() => requestNavigation(inspectDraft)}
-          >
-            Inspect Draft
-          </button>
-        </span>
-      ) : null}
       {schemaPreparation}
     </>
   );
@@ -3634,11 +3673,9 @@ function ReviewSurface({
           </>
         }
         status={
-          showEmptyWorkbench
-            ? 'Content and Schema changes relative to the draft base.'
-            : fixedReviewHref
-              ? 'This saved Draft has a fixed Review.'
-              : 'Review changes to check this saved revision and open its fixed snapshot.'
+          fixedReviewHref
+            ? 'A review is available for this saved draft.'
+            : 'Content and Schema changes relative to the draft base.'
         }
         notice={
           newerDraft ||
@@ -3936,8 +3973,8 @@ function WorkspaceReviewSummary({
           : snapshotStatus === 'unknown'
             ? 'The previous snapshot could not yet be matched to this Draft.'
             : snapshotCurrent
-              ? 'Open the fixed Review to inspect its recorded checks and decision.'
-              : 'Prepare a fixed snapshot to approve and commit here.';
+              ? 'Open the review to see its checks and decision.'
+              : 'Review this draft to see its checks and decide whether to commit.';
   return (
     <section aria-label="Review readiness" className={workbenchStyles.draftChecks}>
       <div>
@@ -3945,19 +3982,19 @@ function WorkspaceReviewSummary({
           {preparing
             ? 'Preparing review'
             : snapshotCurrent
-              ? 'Review prepared'
+              ? 'Review available'
               : snapshotStatus === 'outdated'
                 ? 'Previous snapshot outdated'
                 : snapshotStatus === 'unknown'
                   ? 'Snapshot freshness unconfirmed'
-                  : 'No fixed review selected'}
+                  : 'Draft preview'}
         </h2>
         <p aria-live="polite">{status}</p>
       </div>
       {hasSavedSchema ? (
         <p>
-          Saved Schema changes will be included when preparing this review. Content adjustments may
-          need confirmation.
+          Review the saved Schema candidate and any Content adjustments before adopting it into the
+          draft.
         </p>
       ) : null}
       <WorkspaceReviewValidation
@@ -3988,7 +4025,7 @@ function WorkspaceReviewSummary({
       <div className={workbenchStyles.draftActions}>
         {fixedReviewHref ? (
           <Button asChild size="sm" variant="commit">
-            <NextLink href={fixedReviewHref}>Open fixed review</NextLink>
+            <NextLink href={fixedReviewHref}>Open review</NextLink>
           </Button>
         ) : null}
         <Button
@@ -4112,7 +4149,7 @@ function ResultYamlPane({
           matching: 'Matches the prepared snapshot',
           outdated: 'Previous snapshot applies to a different version',
           unknown: 'Snapshot freshness unconfirmed',
-          none: 'No fixed review selected',
+          none: 'Draft preview',
         }[snapshotStatus];
 
   return (

@@ -82,6 +82,7 @@ export function SchemaContentPreparationDialog({
 }) {
   const scope = JSON.stringify([projectId, workspaceId, revision, target, open]);
   const pathsId = useId();
+  const headingId = useId();
   const preparation = useSchemaContentPreparation(projectId, workspaceId);
   const epoch = useRef(0);
   const saving = useRef(false);
@@ -244,10 +245,16 @@ export function SchemaContentPreparationDialog({
   const Heading = embedded ? 'h1' : DialogTitle;
   if (continueToReview && saved) {
     return (
-      <PreparationShell open={open} embedded={embedded} busy={busy} onOpenChange={onOpenChange}>
+      <PreparationShell
+        headingId={headingId}
+        open={open}
+        embedded={embedded}
+        busy={busy}
+        onOpenChange={onOpenChange}
+      >
         <div className="space-y-3 p-6">
-          <Heading className={stepTitleClass}>
-            Schema adopted in Draft r{saved.workspaceRevision}
+          <Heading {...(embedded ? { id: headingId } : {})} className={stepTitleClass}>
+            Schema applied to draft r{saved.workspaceRevision}
           </Heading>
           {error ? (
             <p role="alert" className="text-sm text-[var(--status-error)]">
@@ -259,7 +266,7 @@ export function SchemaContentPreparationDialog({
           {error ? (
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
-                Back to editing
+                {embedded ? 'Back to schema' : 'Close'}
               </Button>
               <Button variant="commit" disabled={busy} onClick={() => void prepare()}>
                 Retry review
@@ -287,7 +294,13 @@ export function SchemaContentPreparationDialog({
     ),
   });
   return (
-    <PreparationShell open={open} embedded={embedded} busy={busy} onOpenChange={onOpenChange}>
+    <PreparationShell
+      headingId={headingId}
+      open={open}
+      embedded={embedded}
+      busy={busy}
+      onOpenChange={onOpenChange}
+    >
       <Header className="shrink-0 border-b border-[var(--stroke-divider)] bg-[var(--surface-elevated)] px-6 py-4 pr-12 text-left">
         <div className="flex items-start gap-3">
           <span
@@ -302,12 +315,11 @@ export function SchemaContentPreparationDialog({
                 Schema · Edit → Adapt content → Review
               </p>
             ) : null}
-            <Heading className="text-base font-semibold">
+            <Heading {...(embedded ? { id: headingId } : {})} className="text-base font-semibold">
               {continueToReview ? 'Update content for this schema' : 'Prepare Schema content'}
             </Heading>
             <Description className="max-w-3xl text-xs leading-relaxed">
-              Adapt existing content to the new Schema, preview the result, then save both together
-              as one Draft revision. Nothing is published or committed here.
+              Preview how the schema changes affect existing content.
             </Description>
           </div>
         </div>
@@ -687,16 +699,17 @@ export function SchemaContentPreparationDialog({
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--stroke-divider)] bg-[var(--surface-elevated)] px-6 py-3">
-        <p className="mr-auto text-xs text-[var(--text-tertiary)]">
-          Saving updates the Draft. Commit happens after Review.
+        <p id={`${headingId}-effect`} className="mr-auto text-xs text-[var(--text-secondary)]">
+          Applies the schema and content changes to the workspace draft.
         </p>
         <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
-          {embedded ? 'Back to editing' : 'Cancel'}
+          {embedded ? 'Back to schema' : 'Cancel'}
         </Button>
         <Button variant="outline" disabled={busy || !!saved} onClick={() => void preview()}>
           Preview changes
         </Button>
         <Button
+          aria-describedby={saved ? undefined : `${headingId}-effect`}
           disabled={busy || (!saved && !review?.data.canPrepare)}
           onClick={() => void prepare()}
           variant="commit"
@@ -704,7 +717,7 @@ export function SchemaContentPreparationDialog({
           {saved
             ? 'Refresh Draft'
             : continueToReview
-              ? 'Adopt to draft and review'
+              ? 'Apply changes and review'
               : 'Save prepared Draft'}
         </Button>
       </div>
@@ -713,12 +726,14 @@ export function SchemaContentPreparationDialog({
 }
 
 function PreparationShell({
+  headingId,
   children,
   open,
   embedded,
   busy,
   onOpenChange,
 }: {
+  headingId: string;
   children: ReactNode;
   open: boolean;
   embedded: boolean;
@@ -727,10 +742,7 @@ function PreparationShell({
 }) {
   if (embedded)
     return open ? (
-      <section
-        aria-label="Update content for this schema"
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
-      >
+      <section aria-labelledby={headingId} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {children}
       </section>
     ) : null;

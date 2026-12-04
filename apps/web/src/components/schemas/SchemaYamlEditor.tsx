@@ -3,7 +3,7 @@
 import { StudioSchemaEditLocalContributionSchema } from '@t3x-dev/api-client';
 import { dump, JSON_SCHEMA, load } from 'js-yaml';
 import { Download } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -38,6 +38,7 @@ export function SchemaYamlEditor({
   onSave: (definition: Record<string, unknown>, intent: string) => Promise<void>;
   onReview: () => Promise<void>;
 }) {
+  const reviewHint = useId();
   const [yaml, setYaml] = useState('');
   const [baseline, setBaseline] = useState('');
   const [needsSave, setNeedsSave] = useState(false);
@@ -211,8 +212,8 @@ export function SchemaYamlEditor({
           <DialogTitle className="text-sm font-medium leading-5">Schema YAML editor</DialogTitle>
           <DialogDescription className="text-xs leading-4">
             {autoSave
-              ? 'Valid edits save as a candidate. Adoption and Review remain separate.'
-              : 'Edit this workspace’s schema draft. Save to keep editing, or save and review your changes.'}
+              ? 'Valid edits are saved automatically as a schema candidate.'
+              : 'Save your edits as a schema candidate.'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[200px_minmax(0,1fr)] sm:grid-rows-1">
@@ -225,10 +226,10 @@ export function SchemaYamlEditor({
               <p className="break-words text-[var(--text-secondary)]">{workspaceTitle}</p>
             </div>
             <div className="min-w-0 space-y-2">
-              <h3 className="font-medium">Draft status</h3>
+              <h3 className="font-medium">Candidate status</h3>
               <output className="block text-[var(--text-secondary)]" aria-live="polite">
                 {busy === 'review'
-                  ? 'Saving and preparing Review…'
+                  ? 'Opening review…'
                   : busy
                     ? 'Saving…'
                     : saveFailure
@@ -238,7 +239,7 @@ export function SchemaYamlEditor({
                           ? 'Unsaved · resolve Schema checks'
                           : 'Unsaved changes'
                         : hasSaved.current
-                          ? 'Candidate saved · not adopted'
+                          ? 'Candidate saved'
                           : 'No unsaved changes'}
               </output>
             </div>
@@ -317,7 +318,7 @@ export function SchemaYamlEditor({
                 disabled={!!busy || !parsed.definition}
                 onClick={() => void save(false, true)}
               >
-                Save draft and close
+                Save candidate and close
               </Button>
             </>
           ) : (
@@ -328,16 +329,22 @@ export function SchemaYamlEditor({
                 disabled={!!busy || !parsed.definition || !dirty}
                 onClick={() => void save()}
               >
-                {saveFailure ? 'Retry save' : autoSave ? 'Save now' : 'Save draft'}
+                {saveFailure ? 'Retry save' : autoSave ? 'Save now' : 'Save candidate'}
               </Button>
-              <Button
-                size="sm"
-                variant="commit"
-                disabled={!!busy || !parsed.definition}
-                onClick={() => void save(true)}
-              >
-                Adopt to draft and review
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <span id={reviewHint} className="text-xs text-[var(--text-secondary)]">
+                  Updates the workspace draft.
+                </span>
+                <Button
+                  size="sm"
+                  variant="commit"
+                  aria-describedby={reviewHint}
+                  disabled={!!busy || !parsed.definition}
+                  onClick={() => void save(true)}
+                >
+                  Apply schema and review
+                </Button>
+              </div>
             </>
           )}
         </div>

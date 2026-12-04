@@ -30,8 +30,8 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
     await page.getByRole('button', { name: 'Add & open Studio', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Adopt to draft and review', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Adopt to draft and review', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Apply schema and review', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
     await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve and commit', exact: true })).toBeEnabled();

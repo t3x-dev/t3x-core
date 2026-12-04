@@ -63,12 +63,12 @@ test('saved snapshot → edit → Review → commit → edit again, including em
       await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
       await page.getByRole('link', { name: 'Schema', exact: true }).click();
       await expect(page.getByText(/^Committed · /)).toBeVisible();
-      await expect(page.getByRole('button', { name: /^(Adopt to draft and review|Review changes)$/ })).toBeDisabled();
+      await expect(page.getByRole('button', { name: /^(Apply schema and review|Review changes)$/ })).toBeDisabled();
     };
     // Dirty Review saves the exact definition and reviews unchanged empty content.
     await page.getByRole('textbox', { name: 'Name item/title', exact: true }).click();
     await page.getByLabel('Type item/title', { exact: true }).selectOption('number');
-    await page.getByRole('button', { name: 'Adopt to draft and review', exact: true }).click();
+    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
     await expectFixedSchemaReview(page);
     await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     await expect(
@@ -85,7 +85,7 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Type item/title', { exact: true })).toHaveValue('string');
-    await page.getByRole('button', { name: 'Adopt to draft and review', exact: true }).click();
+    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
     await expectFixedSchemaReview(page);
     await commit();
 
@@ -102,21 +102,21 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     await page.getByLabel('Required item', { exact: true }).check();
     await page.getByRole('textbox', { name: 'Name item/title', exact: true }).click();
     await page.getByLabel('Required item/title', { exact: true }).check();
-    await page.getByRole('button', { name: 'Adopt to draft and review', exact: true }).click();
+    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
     const repair = page.getByRole('region', { name: 'Update content for this schema', exact: true });
     await expect(repair).toBeVisible();
-    await expect(repair.getByRole('button', { name: 'Adopt to draft and review', exact: true })).toBeDisabled();
+    await expect(repair.getByRole('button', { name: 'Apply changes and review', exact: true })).toBeDisabled();
     await repair.getByRole('button', { name: 'Add node item', exact: true }).click();
     await repair.getByRole('button', { name: 'Preview changes' }).click();
     await repair.getByRole('button', { name: 'Fill item/title', exact: true }).click();
     await repair.getByLabel('Value for item/title', { exact: true }).fill('User supplied title');
     await repair.getByRole('button', { name: 'Preview changes' }).click();
-    await expect(repair.getByRole('button', { name: 'Adopt to draft and review', exact: true })).toBeEnabled();
+    await expect(repair.getByRole('button', { name: 'Apply changes and review', exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('required-content-repair.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: testInfo.outputPath('required-content-mobile.png'), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await repair.getByRole('button', { name: 'Adopt to draft and review', exact: true }).click();
+    await repair.getByRole('button', { name: 'Apply changes and review', exact: true }).click();
     await expect(repair).toBeHidden();
     await expectFixedSchemaReview(page);
     await commit();
@@ -158,7 +158,7 @@ test('new empty project adopts the unmodified Skill Schema, commits, and stays e
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/project/${projectId}?tab=schemas&schemaView=studio&workspace=${workspaceId}&branch=main&candidate=${candidate.id}`);
     await expect(page.getByLabel('Required activation', { exact: true })).toBeChecked();
-    const adopt = page.getByRole('button', { name: 'Adopt to draft and review', exact: true });
+    const adopt = page.getByRole('button', { name: 'Apply schema and review', exact: true });
     await expect(adopt).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('schema-adopt-review-entry.png'), animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -167,7 +167,7 @@ test('new empty project adopts the unmodified Skill Schema, commits, and stays e
     await adopt.click();
     await page.setViewportSize({ width: 1440, height: 1000 });
     await expectFixedSchemaReview(page);
-    await page.getByText('Validation', { exact: true }).click();
+    await page.locator('summary').getByText('Checks', { exact: true }).click();
     await expect(page.getByText('Not applicable: no business content is being submitted. Required fields apply when content is added.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve and commit', exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('initial-skill-review.png'), fullPage: true });

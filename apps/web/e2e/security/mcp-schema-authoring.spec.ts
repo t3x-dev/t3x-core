@@ -26,8 +26,8 @@ type Activity = DraftVersion & {
   currentSchema: { schemaHash: string | null; definition: Record<string, unknown> | null };
 };
 
-async function submitPreparation(page: Page, path: string, previewHash: string) {
-  const save = page.getByRole('button', { name: 'Adopt to draft and review', exact: true });
+async function submitPreparation(page: Page, path: string, previewHash: string, action: 'Apply schema and review' | 'Apply changes and review') {
+  const save = page.getByRole('button', { name: action, exact: true });
   const response = page.waitForResponse(
     (result) =>
       result.request().method() === 'POST' && new URL(result.url()).pathname === `/api/v1${path}`
@@ -162,7 +162,7 @@ test('saved Schema candidate, read-only stdio preview, explicit Web adoption, an
     expect(await activity()).toEqual(unattached);
 
     await page.goto(studioUrl);
-    await submitPreparation(page, preparePath, initialPreview.previewHash);
+    await submitPreparation(page, preparePath, initialPreview.previewHash, 'Apply schema and review');
     const adopted = await activity();
     expect(adopted.currentSchema.schemaHash).toBe(initialPreview.schemaHash);
     expect(adopted.current).toEqual(unattached.current);
@@ -265,8 +265,8 @@ test('saved Schema candidate, read-only stdio preview, explicit Web adoption, an
     expect(confirmedPreview.after).toMatchObject({ candidate: { item: { title: 'Retained' } } });
 
     await page.goto(studioUrl);
-    const save = page.getByRole('button', { name: 'Adopt to draft and review', exact: true });
-    await save.click();
+    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    const save = page.getByRole('button', { name: 'Apply changes and review', exact: true });
     await expect(page.getByRole('heading', { name: 'Update content for this schema' })).toBeVisible();
     await expect(save).toBeDisabled();
     await page.getByText('Advanced content edits', { exact: true }).click();
@@ -285,7 +285,7 @@ test('saved Schema candidate, read-only stdio preview, explicit Web adoption, an
       path: testInfo.outputPath('schema-adoption-preview.png'),
       animations: 'disabled',
     });
-    const exactRequest = await submitPreparation(page, preparePath, confirmedPreview.previewHash);
+    const exactRequest = await submitPreparation(page, preparePath, confirmedPreview.previewHash, 'Apply changes and review');
     expect(await owner.actor('POST', preparePath, exactRequest)).toMatchObject({
       outcome: 'reused',
     });

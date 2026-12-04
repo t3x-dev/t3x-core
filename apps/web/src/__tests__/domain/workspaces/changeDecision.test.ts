@@ -148,6 +148,51 @@ function view({
 }
 
 describe('changeCheckRows', () => {
+  it.each([
+    { outcomes: [], status: 'missing', summary: 'No replay result was recorded.' },
+    { outcomes: ['verified'], status: 'passed', summary: 'Replay reproduced the reviewed result.' },
+    {
+      outcomes: ['false'],
+      status: 'failed',
+      summary: 'Replay did not reproduce the reviewed result. Result digest differs.',
+    },
+    {
+      outcomes: ['unsupported'],
+      status: 'failed',
+      summary: 'Replay is unsupported for this change. Codec is unknown.',
+    },
+    {
+      outcomes: ['verified', 'false', 'unsupported'],
+      status: 'failed',
+      summary:
+        'Replay checks returned mixed results (verified, mismatch, unsupported). Result digest differs. Codec is unknown.',
+    },
+  ] as const)('describes recorded replay outcomes $outcomes and their reasons', ({
+    outcomes,
+    status,
+    summary,
+  }) => {
+    const current = view();
+    current.checks.replay = {
+      observation: outcomes.length ? 'observed' : 'no_statement_observed',
+      outcomes: [...outcomes],
+      runs: outcomes.map((outcome) => ({
+        predicate:
+          outcome === 'verified'
+            ? { outcome }
+            : {
+                outcome,
+                reason: outcome === 'false' ? 'Result digest differs.' : 'Codec is unknown.',
+              },
+      })) as TransitionGraphViewV1['checks']['replay']['runs'],
+      unsupportedProfiles: [],
+    };
+    expect(changeCheckRows(current).find((row) => row.id === 'replay')).toMatchObject({
+      status,
+      summary,
+    });
+  });
+
   it('summarises a failed AI source-support check by its error findings', () => {
     const rows = changeCheckRows(view());
 

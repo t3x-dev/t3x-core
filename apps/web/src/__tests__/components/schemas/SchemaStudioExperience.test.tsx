@@ -11,7 +11,9 @@ function saveNow() {
   const yamlSave = screen.queryByRole('button', { name: 'Save now', exact: true });
   if (yamlSave) return yamlSave;
   if (!screen.queryByRole('menuitem', { name: 'Save now', exact: true })) {
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), {
+      key: 'Enter',
+    });
   }
   return screen.getByRole('menuitem', { name: 'Save now', exact: true });
 }
@@ -1288,7 +1290,8 @@ it.each([
     mocks.fullReview.mockRejectedValueOnce(new Error('Snapshot unavailable.'));
   }
   render(<SchemaStudioExperience projectId="p" />);
-  const adopt = screen.getByRole('button', { name: 'Adopt to draft and review' });
+  const adopt = screen.getByRole('button', { name: 'Apply schema and review' });
+  expect(adopt).toHaveAccessibleDescription('Updates the workspace draft.');
   await waitFor(() => expect(adopt).toBeEnabled());
   expect(mocks.prepareContent).not.toHaveBeenCalled();
   fireEvent.click(adopt);
@@ -1301,10 +1304,13 @@ it.each([
     return;
   }
   if (scenario === 'content changes') {
-    await screen.findByRole('heading', { name: 'Update content for this schema' });
+    const migration = await screen.findByRole('region', { name: 'Update content for this schema' });
+    expect(
+      within(migration).getByRole('button', { name: 'Apply changes and review' })
+    ).toHaveAccessibleDescription('Applies the schema and content changes to the workspace draft.');
     expect(mocks.prepareContent).not.toHaveBeenCalled();
     expect(mocks.fullReview).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Adopt to draft and review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply changes and review' }));
   }
   await waitFor(() =>
     expect(mocks.prepareContent).toHaveBeenCalledWith(
@@ -1317,7 +1323,8 @@ it.each([
     )
   );
   if (scenario === 'failed review') {
-    await screen.findByRole('heading', { name: 'Schema adopted in Draft r4' });
+    const applied = await screen.findByRole('region', { name: 'Schema applied to draft r4' });
+    expect(within(applied).getByRole('button', { name: 'Back to schema' })).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('Snapshot unavailable');
     fireEvent.click(screen.getByRole('button', { name: 'Retry review' }));
   }
@@ -1375,7 +1382,7 @@ it('opens public publication from the checked saved candidate without applying o
   render(<SchemaStudioExperience projectId="p" />);
   await waitFor(() => expect(studioReviewAction()).toBeEnabled());
   closeSources();
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
   fireEvent.click(screen.getByRole('menuitem', { name: 'Publish to public catalog…' }));
   expect(
     await screen.findByRole('dialog', { name: 'Publish schema to public catalog' })
@@ -1782,7 +1789,7 @@ it('protects unsaved edits before switching branches', async () => {
 });
 
 function selectSchemaAction(name: string) {
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
   fireEvent.click(screen.getByRole('menuitem', { name, exact: true }));
 }
 
@@ -1797,7 +1804,9 @@ function closeSources() {
 }
 function yamlAction() {
   if (!screen.queryByRole('menuitem', { name: 'View draft YAML' })) {
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), {
+      key: 'Enter',
+    });
   }
   return screen.getByRole('menuitem', { name: 'View draft YAML' });
 }
@@ -1816,7 +1825,7 @@ it('keeps sources beside the fields and opens YAML directly without nested panel
   closeSources();
   expect(screen.getByRole('complementary', { name: 'Available Schema sources' })).toBeVisible();
   expect(screen.queryByText('Draft Schema: team/base · 1.0')).not.toBeInTheDocument();
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
   expect(
     screen.queryByRole('menuitemcheckbox', { name: 'Schema sources' })
   ).not.toBeInTheDocument();
@@ -1831,7 +1840,7 @@ it('keeps sources beside the fields and opens YAML directly without nested panel
   expect(screen.getByLabelText('Schema definition YAML editor')).toBeVisible();
   expect(screen.queryByText('Definition details')).not.toBeInTheDocument();
   expect(screen.queryByText('Advanced editing')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Adopt to draft and review' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Apply schema and review' })).toBeVisible();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
 });
@@ -1869,11 +1878,11 @@ it('downloads the candidate as YAML without applying it', () => {
 });
 
 function studioReviewAction() {
-  return screen.getByRole('button', { name: /^(Review changes|Adopt to draft and review)$/ });
+  return screen.getByRole('button', { name: /^(Review changes|Apply schema and review)$/ });
 }
 
 function openChecks() {
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
   fireEvent.click(screen.getByRole('menuitem', { name: 'View checks and impact' }));
 }
 
@@ -1984,14 +1993,14 @@ it('refreshes the clean Draft after a no-change Review response and disables ano
   render(<SchemaStudioExperience projectId="p" />);
   fireEvent.click(
     screen.getByRole('button', {
-      name: /^(Review changes|Adopt to draft and review)$/,
+      name: /^(Review changes|Apply schema and review)$/,
       exact: true,
     })
   );
   await waitFor(() =>
     expect(
       screen.getByRole('button', {
-        name: /^(Review changes|Adopt to draft and review)$/,
+        name: /^(Review changes|Apply schema and review)$/,
         exact: true,
       })
     ).toBeDisabled()
@@ -2001,7 +2010,7 @@ it('refreshes the clean Draft after a no-change Review response and disables ano
   expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
   fireEvent.click(
     screen.getByRole('button', {
-      name: /^(Review changes|Adopt to draft and review)$/,
+      name: /^(Review changes|Apply schema and review)$/,
       exact: true,
     })
   );
@@ -2040,7 +2049,7 @@ it('prepares a changed source contract even when its field diff is empty', async
   };
   render(<SchemaStudioExperience projectId="p" />);
   const review = screen.getByRole('button', {
-    name: /^(Review changes|Adopt to draft and review)$/,
+    name: /^(Review changes|Apply schema and review)$/,
     exact: true,
   });
   expect(review).toBeEnabled();
@@ -2307,7 +2316,7 @@ it('groups editing tools separately from next steps and opens global rules from 
   expect(screen.getByText('Autosave on')).toBeVisible();
   expect(
     within(screen.getByRole('group', { name: 'Schema next steps' })).getByRole('button', {
-      name: /^(Review changes|Adopt to draft and review)$/,
+      name: /^(Review changes|Apply schema and review)$/,
     })
   ).toBeVisible();
   expect(screen.getAllByRole('button', { name: 'Undo last change' })).toHaveLength(1);
@@ -2359,7 +2368,7 @@ it.each([
     });
   }
   if (invalid) expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
   expect(screen.getByRole('menuitem', { name: 'Discard all unsaved changes' })).not.toHaveAttribute(
     'aria-disabled',
     'true'
@@ -2443,7 +2452,7 @@ function setupSavedDraftDiscard(contentChanged = false) {
 }
 
 function openSavedDraftDiscard() {
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
   fireEvent.click(screen.getByRole('menuitem', { name: 'Discard saved Schema draft…' }));
   return screen.getByRole('dialog', { name: 'Discard saved Schema draft?' });
 }
@@ -2452,7 +2461,7 @@ it('allows abandoning a saved source combination even without local undo history
   setupSavedDraftDiscard();
   expectSaveEnabled(false);
   expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Schema actions' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
   expect(screen.getByRole('menuitem', { name: 'Discard all unsaved changes' })).toHaveAttribute(
     'aria-disabled',
     'true'
@@ -2493,7 +2502,7 @@ it.each([
   expectSaveEnabled(false);
   expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
   const review = screen.getByRole('button', {
-    name: /^(Review changes|Adopt to draft and review)$/,
+    name: /^(Review changes|Apply schema and review)$/,
   });
   if (contentChanged) expect(review).toBeEnabled();
   else expect(review).toBeDisabled();
@@ -2583,7 +2592,7 @@ it('carries unsaved fields into YAML, saves in place, and returns to the saved f
   await waitFor(() =>
     expect(
       within(screen.getByRole('dialog', { name: 'Schema YAML editor' })).getByText(
-        'Candidate saved · not adopted'
+        'Candidate saved'
       )
     ).toBeVisible()
   );
@@ -2608,7 +2617,7 @@ it('carries unsaved fields into YAML, saves in place, and returns to the saved f
   await waitFor(() =>
     expect(
       within(screen.getByRole('dialog', { name: 'Schema YAML editor' })).getByText(
-        'Candidate saved · not adopted'
+        'Candidate saved'
       )
     ).toBeVisible()
   );
@@ -2639,7 +2648,7 @@ it('saves the field draft before reviewing the exact new YAML candidate revision
   });
   fireEvent.click(screen.getByLabelText('Required checklist/title'));
   openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Adopt to draft and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
   await waitFor(() =>
     expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('reviewSnapshot=exact-review'))
   );
@@ -2660,14 +2669,14 @@ it('retains a saved YAML revision when Review fails and retries without saving a
   setupYamlDraft();
   mocks.fullReview.mockRejectedValueOnce(new Error('Review unavailable'));
   openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Adopt to draft and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
   await waitFor(() =>
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Saved. Could not open Review: Review unavailable'
     )
   );
   expect(screen.getByRole('dialog', { name: 'Schema YAML editor' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Adopt to draft and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
   await waitFor(() =>
     expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('reviewSnapshot=exact-review'))
   );
@@ -2679,7 +2688,7 @@ it('sends blocked YAML candidates to Review diagnostics without applying them', 
   mocks.livePreview.mockResolvedValue({ ...mocks.data, report: { valid: false, issues: [] } });
   fireEvent.click(screen.getByLabelText('Required checklist/title'));
   openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Adopt to draft and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
   await waitFor(() =>
     expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('schemaDiagnostics=1'))
   );
@@ -2696,7 +2705,7 @@ it('previews adoption against the exact saved YAML candidate before changing the
     workspace: { id: 'workspace_branch:main', revision: 4, binding: null, changes: [] },
   });
   openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Adopt to draft and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
   await waitFor(() =>
     expect(mocks.contentPreview).toHaveBeenCalledWith(
       'workspace_branch:main',

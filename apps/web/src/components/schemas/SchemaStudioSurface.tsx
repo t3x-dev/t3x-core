@@ -85,6 +85,7 @@ export function SchemaStudioSurface({
   canDiscardSaved?: boolean;
 }) {
   const fieldHint = useId();
+  const reviewHint = useId();
   const bindingOnly =
     adoptsSchema &&
     data?.impact?.status === 'safe' &&
@@ -157,29 +158,37 @@ export function SchemaStudioSurface({
                   </TooltipTrigger>
                   <TooltipContent>Continue editing content in Compose.</TooltipContent>
                 </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex" tabIndex={editorInvalid ? 0 : undefined}>
-                      <Button
-                        variant="commit"
-                        className={s.reviewButton}
-                        size="sm"
-                        disabled={!canReview}
-                        onClick={onReview}
-                      >
-                        {adoptsSchema ? 'Adopt to draft and review' : 'Review changes'}
-                        <ArrowUpRight size={14} aria-hidden="true" />
-                      </Button>
+                <div className="flex flex-col items-center gap-1">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-flex" tabIndex={editorInvalid ? 0 : undefined}>
+                        <Button
+                          variant="commit"
+                          className={s.reviewButton}
+                          size="sm"
+                          aria-describedby={adoptsSchema ? reviewHint : undefined}
+                          disabled={!canReview}
+                          onClick={onReview}
+                        >
+                          {adoptsSchema ? 'Apply schema and review' : 'Review changes'}
+                          <ArrowUpRight size={14} aria-hidden="true" />
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {editorInvalid
+                        ? 'Fix the highlighted fields before review.'
+                        : adoptsSchema
+                          ? 'Check any required content changes before applying the schema.'
+                          : 'Inspect the fixed changes and checks for this Draft.'}
+                    </TooltipContent>
+                  </Tooltip>
+                  {adoptsSchema ? (
+                    <span id={reviewHint} className="text-xs text-[var(--text-secondary)]">
+                      Updates the workspace draft.
                     </span>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {editorInvalid
-                      ? 'Fix the highlighted fields before review.'
-                      : adoptsSchema
-                        ? 'Updates the Draft Schema. Any required content changes are shown before adoption.'
-                        : 'Inspect the fixed changes and checks for this Draft.'}
-                  </TooltipContent>
-                </Tooltip>
+                  ) : null}
+                </div>
               </fieldset>
               {sourceHref ? (
                 <Link href={sourceHref} className={s.navLink}>
@@ -188,7 +197,7 @@ export function SchemaStudioSurface({
               ) : null}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="canvas-outline" size="sm" aria-label="Schema actions">
+                  <Button variant="canvas-outline" size="sm" aria-label="More schema actions">
                     More <ChevronDown size={14} aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>

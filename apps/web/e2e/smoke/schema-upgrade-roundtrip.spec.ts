@@ -167,8 +167,8 @@ test('reviews a real published upgrade and retains the exact target Workspace th
       path: testInfo.outputPath('upgrade-active.png'),
       animations: 'disabled',
     });
-    await expect(page.getByRole('button', { name: 'Adopt to draft and review', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Adopt to draft and review', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Apply schema and review', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
     await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
     await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);

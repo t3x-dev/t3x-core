@@ -20,7 +20,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { WorkspaceStageNavigation } from '@/components/workspaces/WorkspaceStageNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import {
   getCanonicalRepositoryPath,
@@ -1363,21 +1362,6 @@ export function SchemaStudioExperience({
       if (isCurrent()) setApplying(false);
     }
   }
-  function showReview() {
-    if (!persistedTarget) return;
-    const navigate = () =>
-      router.push(
-        schemaReviewHref(
-          projectId,
-          persistedTarget.id,
-          !dataDirty && workflow.matchesReview ? reviewStatus.latest?.snapshot_id : undefined,
-          target?.targetBranch,
-          repositoryPath
-        )
-      );
-    if (navigationRef.current) navigationRef.current.requestNavigation(navigate);
-    else navigate();
-  }
   const sourceHref = schemaSourceHref(
     params?.get('returnTo') ?? null,
     projectId,
@@ -1698,22 +1682,7 @@ export function SchemaStudioExperience({
       ) : null}
       <SchemaStudioSurface
         hidden={!!preparation}
-        navigation={
-          <>
-            <WorkspaceStageNavigation
-              label="Schema workflow"
-              hidden
-              mode="compose"
-              reviewDisabled={
-                !persistedTarget || applying || reviewStatus.loading || Boolean(reviewStatus.error)
-              }
-              onModeChange={(mode) => {
-                if (mode === 'review') showReview();
-              }}
-            />
-            {navigation}
-          </>
-        }
+        navigation={navigation}
         contextLocked={dataDirty || definitionOpen || applying}
         editorInvalid={editorInvalid}
         onLocateError={() => navigationRef.current?.focusError?.()}
@@ -1936,7 +1905,7 @@ export function SchemaStudioExperience({
         }
         draftStatus={
           saveState.status === 'saved' && workflow.candidateChanged
-            ? 'Candidate · not adopted'
+            ? 'Candidate saved'
             : workflow.rejected
               ? 'Changes rejected · draft kept'
               : workflow.matchesReview && workflow.hasChanges && !editorInvalid && !dataDirty

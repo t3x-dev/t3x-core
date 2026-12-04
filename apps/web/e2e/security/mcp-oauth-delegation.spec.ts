@@ -573,7 +573,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
           workspaceMode: 'review',
         });
         await reviewPage.goto(`${root}/branches/main/workspaces?${query}`);
-        const open = reviewPage.getByRole('link', { name: 'Open fixed review' });
+        const open = reviewPage.getByRole('link', { name: 'Open review', exact: true });
         const path = '/reviews/' + protectedReview.review.address_number;
         await expect(open).toHaveAttribute('href', new RegExp(path + '(?:\\?|$)'));
         await reviewPage.screenshot({

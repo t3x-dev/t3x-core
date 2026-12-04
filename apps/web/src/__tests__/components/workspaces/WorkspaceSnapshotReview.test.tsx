@@ -170,7 +170,6 @@ describe('WorkspaceSnapshotReview', () => {
     expect(
       await screen.findByRole('heading', { name: 'Review · Fixed snapshot · Workspace r3' })
     ).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Review' })).toHaveAttribute('aria-selected', 'true');
     const checks = new URL(
       screen.getByRole('link', { name: 'View run' }).getAttribute('href')!,
       'http://localhost'
@@ -180,8 +179,9 @@ describe('WorkspaceSnapshotReview', () => {
     expect(back.searchParams.get('reviewPane')).toBe('yaml');
     expect(screen.queryByRole('link', { name: 'View History' })).not.toBeInTheDocument();
     expect(decide).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('tab', { name: 'Compose' }));
-    expect(push).toHaveBeenCalledWith(
+    expect(screen.getByRole('link', { name: 'Review', current: 'page' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Compose' })).toHaveAttribute(
+      'href',
       '/project/proj_1?tab=workspaces&workspace=workspace_prd_handoff&workspaceMode=compose&branch=feature%2Frelease'
     );
     const summary = screen.getByRole('region', { name: 'Change summary' });

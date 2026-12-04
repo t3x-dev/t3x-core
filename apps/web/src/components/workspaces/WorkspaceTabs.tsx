@@ -90,19 +90,17 @@ export function WorkspaceTabs(props: WorkspaceTabsProps) {
   });
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" role="tabpanel">
-      <WorkspaceComposeReviewSurface
-        branchOptions={props.branchOptions}
-        candidate={props.candidate}
-        controller={controller}
-        mode={mode}
-        onBranchChange={props.onWorkspaceBranchChange}
-        onCreateBranch={props.onCreateWorkspaceBranch}
-        onModeChange={(nextMode) =>
-          props.onWorkflowTabChange?.(nextMode === 'compose' ? 'chat' : 'validation')
-        }
-      />
-    </div>
+    <WorkspaceComposeReviewSurface
+      branchOptions={props.branchOptions}
+      candidate={props.candidate}
+      controller={controller}
+      mode={mode}
+      onBranchChange={props.onWorkspaceBranchChange}
+      onCreateBranch={props.onCreateWorkspaceBranch}
+      onModeChange={(nextMode) =>
+        props.onWorkflowTabChange?.(nextMode === 'compose' ? 'chat' : 'validation')
+      }
+    />
   );
 }
 

@@ -5,6 +5,13 @@ import { type ReactNode, useState } from 'react';
 import type { ChangeCheckRow } from '@/domain/workspaces/changeDecision';
 import styles from './WorkspaceReviewWorkbench.module.css';
 
+const statusLabel: Record<ChangeCheckRow['status'], string> = {
+  missing: 'Not run',
+  not_applicable: 'Not applicable',
+  passed: 'Passed',
+  failed: 'Failed',
+};
+
 /** Displays recorded check projections; never determines permission to commit. */
 export function WorkspaceReviewValidation({
   checks,
@@ -48,7 +55,7 @@ export function WorkspaceReviewValidation({
   return (
     <details className={styles.validation}>
       <summary>
-        <strong>Validation</strong>
+        <strong>Checks</strong>
         <Icon size={15} aria-hidden="true" className={running ? 'animate-spin' : undefined} />
         <span
           data-status={
@@ -69,7 +76,7 @@ export function WorkspaceReviewValidation({
       </summary>
       <div className={styles.validationBody}>
         <div className={styles.validationTools}>
-          <fieldset aria-label="Filter validation checks">
+          <fieldset aria-label="Filter checks">
             <button type="button" aria-pressed={!failedOnly} onClick={() => setFailedOnly(false)}>
               All ({checks.length})
             </button>
@@ -90,18 +97,10 @@ export function WorkspaceReviewValidation({
             {checks
               .filter((check) => !failedOnly || check.status === 'failed')
               .map((check) => (
-                <li key={check.id} aria-label={`${check.label}: ${check.status}`}>
+                <li key={check.id} aria-label={`${check.label}: ${statusLabel[check.status]}`}>
                   <div>
                     <strong>{check.label}</strong>
-                    <span data-status={check.status}>
-                      {check.status === 'missing'
-                        ? 'Not run'
-                        : check.status === 'not_applicable'
-                          ? 'Not applicable'
-                          : check.status === 'passed'
-                            ? 'Passed'
-                            : 'Failed'}
-                    </span>
+                    <span data-status={check.status}>{statusLabel[check.status]}</span>
                   </div>
                   <p>{check.summary}</p>
                   {check.findings.length ? (
