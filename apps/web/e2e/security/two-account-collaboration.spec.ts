@@ -162,11 +162,6 @@ test.describe('two-account browser collaboration', () => {
           new URL(response.url()).pathname.endsWith('/api/v1/branches') &&
           response.request().method() === 'POST'
       );
-      const branchWorkspaceReady = pageB.waitForResponse(
-        (response) =>
-          /\/workspaces\/[^/]+\/authoring$/.test(new URL(response.url()).pathname) &&
-          response.request().method() === 'GET'
-      );
       await pageB
         .getByRole('menuitem', { name: `Create branch ${branchName} from main`, exact: true })
         .click();
@@ -175,11 +170,10 @@ test.describe('two-account browser collaboration', () => {
         (url) =>
           url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspaces`)
       );
-      expect((await branchWorkspaceReady).ok()).toBe(true);
 
       const evidenceFileName = `browser-collaboration-${runId}.txt`;
       const sourcesButton = pageB.getByRole('button', { name: /Workspace sources/ });
-      await pageB.waitForTimeout(300);
+      await expect(sourcesButton).toBeEnabled();
       await sourcesButton.press('Enter');
       const fileChooser = pageB.waitForEvent('filechooser');
       await pageB.getByRole('menuitem', { name: 'Add source', exact: true }).click();

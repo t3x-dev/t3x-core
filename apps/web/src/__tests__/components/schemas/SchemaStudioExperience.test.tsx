@@ -2737,7 +2737,7 @@ it('creates a branch from Schema and opens its workspace with stale editor selec
   expect(url.pathname).toContain('schema');
   expect(url.pathname).toBe('/team/project/branches/feature%2Fnew/schemas');
   expect(url.searchParams.has('branch')).toBe(false);
-  expect(url.searchParams.get('workspace')).toBe('workspace_branch:feature%2Fnew');
+  expect(url.searchParams.has('workspace')).toBe(false);
   expect(url.searchParams.has('candidate')).toBe(false);
   expect(url.searchParams.has('mode')).toBe(false);
 });

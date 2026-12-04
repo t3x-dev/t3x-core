@@ -495,10 +495,11 @@ export function SchemaStudioExperience({
     if (!isCurrent()) return;
     await workspaces.refresh();
     if (!isCurrent()) return;
-    const next = getProjectWorkspaceStarterCandidate(projectId, [], created.name);
     const navigate = () => {
       if (isCurrent())
-        router.push(schemaWorkspaceHref(pathname, query, next, true), { scroll: false });
+        router.push(schemaWorkspaceHref(pathname, query, { targetBranch: created.name }, true), {
+          scroll: false,
+        });
     };
     if (navigationRef.current) navigationRef.current.requestNavigation(navigate);
     else navigate();
