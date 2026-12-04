@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { deferred } from '../../src/__tests__/hooks/deferred';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { expect, test } from '../fixtures/test';
 
@@ -18,8 +19,8 @@ for (const variant of [
     const id = 'draft-refresh';
     const path = `/projects/${projectId}/workspaces/${id}`;
     const endpoint = API_BASE + path;
-    const contentGate = Promise.withResolvers<void>();
-    const metadataGate = Promise.withResolvers<void>();
+    const contentGate = deferred<void>();
+    const metadataGate = deferred<void>();
     try {
       const seeded = await request.patch(endpoint, {
         data: {

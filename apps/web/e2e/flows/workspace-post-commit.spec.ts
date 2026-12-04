@@ -1,4 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
+import { deferred } from '../../src/__tests__/hooks/deferred';
 import {
   API_BASE,
   cleanupProject,
@@ -400,7 +401,7 @@ for (const order of ['commit before State', 'State before commit'] as const) {
     test.setTimeout(60_000);
     const fixture = await createRenewedWorkspaceFixture(request, order);
     const newTitle = 'Approved title for the next iteration';
-    const gate = Promise.withResolvers<void>();
+    const gate = deferred<void>();
     try {
       await prepareWorkspaceChange(request, {
         ...fixture,

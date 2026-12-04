@@ -14,6 +14,7 @@ import {
   fetchLatestWorkspaceTransitionReviewSnapshot,
   fetchWorkspaceTransitionReviewSnapshot,
 } from '@/queries/workspaces';
+import { deferred } from '../deferred';
 import { cleanupRoots, renderHook } from '../renderHook';
 
 vi.mock('@/queries/workspaces', () => ({
@@ -692,7 +693,7 @@ it.each([
 ] as const)('handles a Decision that finishes after leaving the fixed Review: %s', async (scenario) => {
   const fixed = snapshotEnvelope('reviewing');
   vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockResolvedValue(fixed);
-  const pending = Promise.withResolvers<Awaited<ReturnType<typeof decideWorkspaceTransition>>>();
+  const pending = deferred<Awaited<ReturnType<typeof decideWorkspaceTransition>>>();
   vi.mocked(decideWorkspaceTransition).mockReturnValueOnce(pending.promise);
   const commitCreated = vi.fn();
   window.addEventListener('t3x:commit-created', commitCreated);
@@ -781,7 +782,7 @@ it('keeps the next project Review intact when the previous project commits', asy
   vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockImplementation(async (projectId) =>
     projectId === fixed.project_id ? fixed : next
   );
-  const pending = Promise.withResolvers<Awaited<ReturnType<typeof decideWorkspaceTransition>>>();
+  const pending = deferred<Awaited<ReturnType<typeof decideWorkspaceTransition>>>();
   vi.mocked(decideWorkspaceTransition).mockReturnValueOnce(pending.promise);
   const { result } = renderHook(() => {
     const [project, setProject] = useState(fixed.project_id);
@@ -815,7 +816,7 @@ it('keeps the next project Review intact when the previous project commits', asy
 it('clears the mounted Review on session invalidation and discards its subsequent Decision receipt', async () => {
   const fixed = snapshotEnvelope('reviewing');
   vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockResolvedValue(fixed);
-  const pending = Promise.withResolvers<Awaited<ReturnType<typeof decideWorkspaceTransition>>>();
+  const pending = deferred<Awaited<ReturnType<typeof decideWorkspaceTransition>>>();
   vi.mocked(decideWorkspaceTransition).mockReturnValueOnce(pending.promise);
   const { result } = renderHook(() =>
     useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
