@@ -1028,6 +1028,58 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     } as unknown as ReturnType<typeof useComposeActivity>;
   }
 
+  it('removes the inspected Content node and retries a confirmed read without guarding an empty working copy', async () => {
+    enableComposeActivity();
+    const activity = activityMocks.value!;
+    activity.view!.current = { title: 'old value' };
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    const onModeChange = vi.fn();
+    const refreshFromServer = vi.fn().mockResolvedValue(undefined);
+    const controller = {
+      candidate,
+      isBusy: false,
+      materialSources: [],
+      refreshFromServer,
+    } as unknown as WorkspaceComposeReviewController;
+    const element = () => (
+      <WorkspaceComposeReviewSurface
+        candidate={candidate}
+        controller={controller}
+        mode="compose"
+        onModeChange={onModeChange}
+      />
+    );
+    const { rerender } = render(element());
+    openInspector();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
+        name: 'Structure',
+      })
+    );
+    const draft = screen.getByRole('region', { name: 'Current Draft' });
+    fireEvent.click(within(draft).getByRole('button', { name: 'Select content title' }));
+    expect(within(draft).getByRole('button', { name: 'Ask AI' })).toBeVisible();
+    activity.awaitingPublishRefresh = true;
+    activity.savedWorkspaceRevision = 2;
+    activity.loading = true;
+    rerender(element());
+    expect(draft).toHaveTextContent(/save confirmed/i);
+    expect(within(draft).queryByText('old value')).toBeNull();
+    expect(within(draft).queryByRole('button', { name: 'Ask AI' })).toBeNull();
+    expect(within(draft).queryByText(/Content r1/)).toBeNull();
+    activity.loading = false;
+    activity.error = 'The refreshed Draft is older than the confirmed save.';
+    rerender(element());
+    expect(draft).toHaveTextContent(activity.error);
+    fireEvent.click(within(draft).getByRole('button', { name: 'Retry refresh' }));
+    await waitFor(() => expect(refreshFromServer).toHaveBeenCalledWith(2));
+    expect(activity.loadLatest).toHaveBeenCalledWith(true);
+    expect(activity.publish).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview', exact: true }));
+    expect(screen.queryByRole('dialog', { name: 'Unsaved Content changes' })).toBeNull();
+    expect(onModeChange).toHaveBeenCalled();
+  });
+
   it('opens branch reconciliation on a separate comparison page', () => {
     enableComposeActivity();
     activityMocks.value!.newActivity = {
@@ -2305,7 +2357,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     );
     const draftSidebar = screen.getByRole('region', { name: 'Current Draft' });
     expect(within(draftSidebar).getByText('30')).toBeVisible();
-    expect(within(draftSidebar).getByText(/ungrouped local changes/)).toBeVisible();
+    expect(within(draftSidebar).getByText(/ungrouped local change/)).toBeVisible();
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'Advanced tools' }), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit Draft' }));
@@ -2368,7 +2420,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(await within(guard).findByText(/Local changes remain/)).toBeVisible();
     fireEvent.click(within(guard).getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByRole('tab', { name: 'Compose' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText(/Changes saved, but the Draft could not refresh/)).toBeVisible();
+    expect(await screen.findByText(/Workspace read failed/)).toBeVisible();
     expect(refreshFromServer).toHaveBeenCalledOnce();
     expect(publish.mock.calls).toEqual([publish.mock.calls[0], publish.mock.calls[0]]);
     expect(
@@ -2378,9 +2430,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       screen.queryByRole('checkbox', { name: 'Include Allocation in the next P' })
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }));
-    await waitFor(() =>
-      expect(screen.queryByText(/Changes saved, but the Draft could not refresh/)).toBeNull()
-    );
+    await waitFor(() => expect(screen.queryByText(/Workspace read failed/)).toBeNull());
     expect(publish).toHaveBeenCalledTimes(2);
   });
 

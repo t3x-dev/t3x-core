@@ -23,6 +23,8 @@ export function WorkspaceCurrentDraft({
   current,
   revision,
   loading,
+  awaitingRefresh,
+  refreshFeedback,
   error,
   enabled,
   stagedCount = 0,
@@ -40,6 +42,8 @@ export function WorkspaceCurrentDraft({
   current: unknown;
   revision?: number;
   loading?: boolean;
+  awaitingRefresh?: boolean;
+  refreshFeedback?: ReactNode;
   error?: string | null;
   enabled: boolean;
   stagedCount?: number;
@@ -124,7 +128,7 @@ export function WorkspaceCurrentDraft({
       <div className={styles.currentDraftBody}>
         {stagedCount > 0 ? (
           <p className={styles.currentDraftNotice}>
-            Includes {stagedCount} ungrouped local changes · not saved
+            {stagedCount} ungrouped local {stagedCount === 1 ? 'change' : 'changes'} · not saved
           </p>
         ) : null}
         <section
@@ -132,6 +136,7 @@ export function WorkspaceCurrentDraft({
           className={styles.currentDraftSection}
         >
           {!onSubjectChange ? <h3>Content</h3> : null}
+          {refreshFeedback}
           {error ? <p role="alert">{error}</p> : null}
           {current !== undefined ? (
             <CurrentDraftContentTree
@@ -140,7 +145,7 @@ export function WorkspaceCurrentDraft({
               onSelect={setSelectedContent}
               selectedPath={selectedContent}
             />
-          ) : (
+          ) : awaitingRefresh ? null : (
             <p>
               {loading
                 ? 'Loading current Draft…'
