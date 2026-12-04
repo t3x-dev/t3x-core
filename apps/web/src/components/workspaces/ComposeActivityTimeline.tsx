@@ -259,7 +259,7 @@ export function ComposeActivityTimeline({
         <p className={styles.message}>Loading change activity…</p>
       </>
     );
-  if (activity.error && !(activity.awaitingPublishRefresh && activity.view))
+  if (activity.error && activity.savedWorkspaceRevision === undefined)
     return (
       <>
         <SchemaTimeline event={schemaEvent} />

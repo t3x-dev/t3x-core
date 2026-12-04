@@ -726,7 +726,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     assistantPrefill?: string
   ) {
     if (!activityMocks.value) enableComposeActivity();
-    return render(
+    const surface = () => (
       <WorkspaceComposeReviewSurface
         candidate={candidate}
         controller={
@@ -742,6 +742,8 @@ describe('WorkspaceComposeReviewSurface composer', () => {
         onModeChange={vi.fn()}
       />
     );
+    const rendered = render(surface());
+    return { ...rendered, refreshActivity: () => rendered.rerender(surface()) };
   }
 
   it('connects the stage tabs to their panels and follows keyboard navigation', () => {
@@ -847,7 +849,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(savedSchemaMock.refresh).toHaveBeenCalledOnce();
   });
 
-  it('opens a separate shared Details card for each recorded operation field', () => {
+  it('opens a separate shared Details card for each recorded operation field and closes it on access loss', () => {
     enableComposeActivity();
     const after = { acceptance: 'Remind users', priority: 'should', title: 'Learning reminder' };
     const path = 'requirements/learning_reminder';
@@ -881,7 +883,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
         })),
       },
     ];
-    renderCompose();
+    const { refreshActivity } = renderCompose();
     openInspector();
     fireEvent.click(screen.getByRole('tab', { name: 'All changes' }));
     fireEvent.click(screen.getByText(/P-01 · YOp 1/));
@@ -898,6 +900,26 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       expect(within(details).getByText('Selected action · A1 · YOp 1')).toBeVisible();
       fireEvent.click(screen.getByRole('button', { name: 'Back to changes' }));
     }
+    fireEvent.click(screen.getByRole('button', { name: `Inspect title: ${path}/title` }));
+    expect(screen.getByRole('region', { name: 'Selected change details' })).toHaveTextContent(
+      after.title
+    );
+    const activity = activityMocks.value!;
+    const inspected = activity.view;
+    activity.view = null;
+    activity.actions = [];
+    activity.cards = {};
+    activity.operationItems = [];
+    activity.error = 'Workspace access revoked';
+    refreshActivity();
+    expect(screen.queryByRole('region', { name: 'Selected change details' })).toBeNull();
+    const changes = screen.getByRole('region', { name: 'Generated card list' });
+    expect(within(changes).getByText('Workspace access revoked')).toBeVisible();
+    expect(screen.queryByText(after.title, { exact: true })).toBeNull();
+    activity.view = inspected;
+    activity.error = null;
+    refreshActivity();
+    expect(screen.queryByRole('region', { name: 'Selected change details' })).toBeNull();
   });
 
   it('restores the change scope and stage on return, with explicit URL stages taking priority', () => {
@@ -1074,6 +1096,22 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.click(within(draft).getByRole('button', { name: 'Retry refresh' }));
     await waitFor(() => expect(refreshFromServer).toHaveBeenCalledWith(2));
     expect(activity.loadLatest).toHaveBeenCalledWith(true);
+    expect(activity.publish).not.toHaveBeenCalled();
+    // A subsequent retry can fail after Content was verified and is still on screen.
+    activity.awaitingPublishRefresh = false;
+    activity.error = 'Unable to revalidate the saved Content';
+    rerender(element());
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
+        name: 'Changes',
+      })
+    );
+    const changes = screen.getByRole('region', { name: 'Generated card list' });
+    expect(within(changes).queryByRole('button', { name: 'Retry', exact: true })).toBeNull();
+    fireEvent.click(within(changes).getByRole('button', { name: 'Retry refresh' }));
+    await waitFor(() => expect(refreshFromServer).toHaveBeenCalledTimes(2));
+    expect(activity.loadLatest).toHaveBeenLastCalledWith(true);
+    expect(activity.refresh).not.toHaveBeenCalled();
     expect(activity.publish).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('tab', { name: 'Draft preview', exact: true }));
     expect(screen.queryByRole('dialog', { name: 'Unsaved Content changes' })).toBeNull();

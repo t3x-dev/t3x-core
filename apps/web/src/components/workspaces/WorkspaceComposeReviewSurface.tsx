@@ -1098,6 +1098,7 @@ function ComposeSurface({
     setCommitSelection(null);
   }, [commitScope]);
   const [activitySelection, setActivitySelection] = useState<ComposeActivitySelection | null>(null);
+  if (activitySelection && !activity.view) setActivitySelection(null);
   const [schemaSelection, setSchemaSelection] = useState<{
     workspaceId: string;
     settingsId: string;
@@ -1593,7 +1594,7 @@ function ComposeSurface({
         ?.focus()
     );
   };
-  const showingDetails = (activity.enabled || Boolean(selectedSchema)) && sidePanel === 'history';
+  const showingDetails = Boolean(activitySelection || selectedSchema) && sidePanel === 'history';
   const showSelectedChat = () => {
     setMobileChats(false);
     setSidePanel('chat');
