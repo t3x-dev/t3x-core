@@ -16,12 +16,18 @@ vi.mock('next/link', () => ({
   default: ({
     href,
     onNavigate,
+    prefetch,
     scroll: _scroll,
     ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & { onNavigate?: () => void; scroll?: boolean }) => (
+  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
+    onNavigate?: () => void;
+    prefetch?: boolean;
+    scroll?: boolean;
+  }) => (
     <a
       {...props}
       href={href}
+      data-prefetch={prefetch}
       onClick={(event) => {
         event.preventDefault();
         onNavigate?.();
@@ -88,6 +94,28 @@ function Repository({
     </RepositoryViewData>
   );
 }
+
+it('prefetches Schema in view and other common routes on pointer or keyboard intent', () => {
+  render(<Repository workspaceId="draft-1" />);
+  const tab = (name: string) => screen.getByRole('link', { name });
+
+  expect(tab('State')).toHaveAttribute('data-prefetch', 'false');
+  expect(tab('Schema')).toHaveAttribute('data-prefetch', 'true');
+  expect(tab('Schema')).toHaveAttribute('href', '/team/repo/schemas?workspace=draft-1');
+  for (const name of ['Workspace', 'Run', 'Pull requests', 'Community', 'Settings']) {
+    expect(tab(name)).toHaveAttribute('data-prefetch', 'false');
+  }
+
+  for (const name of ['Workspace', 'Pull requests']) {
+    fireEvent.mouseEnter(tab(name));
+    expect(tab(name)).toHaveAttribute('data-prefetch', 'true');
+  }
+  fireEvent.focus(tab('Run'));
+  expect(tab('Run')).toHaveAttribute('data-prefetch', 'true');
+  fireEvent.mouseEnter(tab('Settings'));
+  expect(tab('Settings')).toHaveAttribute('data-prefetch', 'false');
+  expect(readPreview).not.toHaveBeenCalled();
+});
 
 it('starts the exact bound preview on Schema navigation and shares it with the destination', async () => {
   let finish: (data: Awaited<ReturnType<typeof previewStudioSelection>>) => void = () => {};

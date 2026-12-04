@@ -14,6 +14,7 @@ import {
   Settings,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
 import styles from '@/components/layout/AppHeader.module.css';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
@@ -62,6 +63,7 @@ export function RepositoryNavigation({
   activeTab: ProjectTabId;
 }) {
   const prefetchSchema = usePrefetchRepositorySchema();
+  const [prefetchHref, setPrefetchHref] = useState<string>();
 
   function tabHref(tab: ProjectTabId) {
     if (tab === 'settings') return settingsHref;
@@ -85,10 +87,23 @@ export function RepositoryNavigation({
       {PROJECT_TABS.map((tab) => {
         const Icon = tabIcons[tab.id];
         const selected = tab.id === activeTab || (tab.id === 'discover' && activeTab === 'browse');
+        const href = tabHref(tab.id);
+        const canPrefetch = !selected && !projectIdNavigation;
+        const prefetchOnIntent =
+          canPrefetch && (tab.id === 'workspaces' || tab.id === 'reviews' || tab.id === 'checks');
+        const prefetch =
+          canPrefetch &&
+          (tab.id === 'state' ||
+            tab.id === 'schemas' ||
+            (prefetchOnIntent && prefetchHref === href));
+        const warmRoute = prefetchOnIntent ? () => setPrefetchHref(href) : undefined;
         return (
           <Link
             key={tab.id}
-            href={tabHref(tab.id)}
+            href={href}
+            prefetch={prefetch}
+            onMouseEnter={warmRoute}
+            onFocus={warmRoute}
             onNavigate={() => {
               if (selected) return;
               beginNavigationTiming(tab.id);
