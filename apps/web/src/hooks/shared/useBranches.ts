@@ -8,9 +8,9 @@
  * metadata and must not surface as switchable branches.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { COMMIT_CREATED_EVENT, isCommitCreatedForProject } from '@/hooks/commits/commitEvents';
+import { subscribeProjectCommits } from '@/hooks/commits/commitEvents';
 import { createBranch, listBranches } from '@/infrastructure/branches';
 import type { Branch } from '@/infrastructure/types';
 
@@ -28,6 +28,8 @@ export interface UseBranchesResult {
   branches: string[];
   loading: boolean;
   hasFullList?: boolean;
+  awaitingStateHead: boolean;
+  isStateHeadCurrent: () => boolean;
   error: string | null;
   refresh: () => Promise<boolean>;
   create: (name: string, parentBranch: string, headCommitHash?: string) => Promise<Branch>;
@@ -36,18 +38,42 @@ export interface UseBranchesResult {
 export function useBranches(
   projectId: string | null,
   enabled: boolean,
-  initialBranch?: { name: string; headCommitHash: string | null }
+  initialBranch?: { name: string; headCommitHash: string | null },
+  stateBranch?: string
 ): UseBranchesResult {
   const scope = useMemo(
-    () => ({ active: true, read: 0, completedRead: 0, creates: new Map<string, object>() }),
+    () => ({
+      active: true,
+      read: 0,
+      pendingRead: 0,
+      completedRead: 0,
+      invalidated: new Map<string, number>(),
+      creates: new Map<string, object>(),
+    }),
     [projectId, enabled]
   );
+  // Only a reread caused by a known change to this branch can stand in for entering again.
+  const entryRead = useMemo(() => {
+    if (!stateBranch) return 0;
+    const invalidated = scope.invalidated.get(stateBranch) ?? 0;
+    if (scope.pendingRead && invalidated > scope.completedRead) return scope.pendingRead;
+    return scope.read + 1;
+  }, [scope, stateBranch]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
+  const lastInvalidation = stateBranch ? (scope.invalidated.get(stateBranch) ?? 0) : 0;
+  const isStateHeadCurrent = useCallback(
+    () =>
+      scope.active &&
+      activeScope.current === scope &&
+      (!stateBranch || (scope.invalidated.get(stateBranch) ?? 0) === lastInvalidation),
+    [scope, stateBranch, lastInvalidation]
+  );
   const [snapshot, setSnapshot] = useState<{
     scope: typeof scope;
     branches: string[];
     branchHeads: Record<string, string | null>;
+    verifiedRead: number;
     loading: boolean;
     error: string | null;
   }>();
@@ -56,6 +82,8 @@ export function useBranches(
     async (invalidated?: { branch: string }) => {
       if (!projectId || !enabled || !scope.active || activeScope.current !== scope) return false;
       const request = ++scope.read;
+      scope.pendingRead = request;
+      if (invalidated) scope.invalidated.set(invalidated.branch, request);
       const isCurrent = () =>
         scope.active && activeScope.current === scope && request === scope.read;
       setSnapshot((current) => {
@@ -70,6 +98,7 @@ export function useBranches(
           scope,
           branches: previous?.branches ?? (initialBranch ? [initialBranch.name] : []),
           branchHeads,
+          verifiedRead: previous?.verifiedRead ?? 0,
           loading: true,
           error: previous?.error ?? null,
         };
@@ -85,6 +114,7 @@ export function useBranches(
           branchHeads: Object.fromEntries(
             registeredBranches.map((branch) => [branch.name, branch.head_commit_hash ?? null])
           ),
+          verifiedRead: request,
           loading: false,
           error: null,
         });
@@ -95,35 +125,45 @@ export function useBranches(
             scope,
             branches: current?.scope === scope ? current.branches : [],
             branchHeads: current?.scope === scope ? current.branchHeads : {},
+            verifiedRead: current?.scope === scope ? current.verifiedRead : 0,
             loading: false,
             error: formatUserFacingError(cause, 'Could not load branches.'),
           }));
         return false;
+      } finally {
+        if (scope.pendingRead === request) scope.pendingRead = 0;
       }
     },
     [projectId, enabled, initialBranch, scope]
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     scope.active = true;
+    const unsubscribe =
+      enabled && projectId
+        ? subscribeProjectCommits(projectId, (branch) => void refresh({ branch }))
+        : undefined;
     if (!initialBranch) void refresh();
     return () => {
+      unsubscribe?.();
       scope.active = false;
+      scope.pendingRead = 0;
       ++scope.read;
     };
-  }, [initialBranch, refresh, scope]);
+  }, [enabled, initialBranch, projectId, refresh, scope]);
 
+  const current = enabled && projectId && snapshot?.scope === scope ? snapshot : undefined;
+  const verifiedRead = current?.verifiedRead ?? 0;
+  const requiredRead = Math.max(entryRead, lastInvalidation);
+  const awaitingStateHead =
+    verifiedRead < requiredRead && Boolean(entryRead > 1 || initialBranch || lastInvalidation);
   useEffect(() => {
-    if (!enabled || !projectId) return;
-    const onCommitCreated = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail;
-      if (isCommitCreatedForProject(detail, projectId) && detail.branch) {
-        void refresh({ branch: detail.branch });
-      }
-    };
-    window.addEventListener(COMMIT_CREATED_EVENT, onCommitCreated);
-    return () => window.removeEventListener(COMMIT_CREATED_EVENT, onCommitCreated);
-  }, [enabled, projectId, refresh]);
+    if (
+      requiredRead > scope.read ||
+      (requiredRead > scope.completedRead && !scope.pendingRead && !current?.error)
+    )
+      void refresh();
+  }, [requiredRead, refresh, scope, current?.loading, current?.error]);
 
   const create = useCallback(
     async (name: string, parentBranch: string, headCommitHash?: string) => {
@@ -146,6 +186,7 @@ export function useBranches(
           return branch;
         // A list started before this acknowledgement may omit the new branch.
         ++scope.read;
+        scope.pendingRead = 0;
         setSnapshot((current) => ({
           scope,
           branches: dedupSortedBranches([
@@ -161,6 +202,7 @@ export function useBranches(
                 ? current.branchHeads[branch.name]
                 : (branch.head_commit_hash ?? null),
           },
+          verifiedRead: current?.scope === scope ? current.verifiedRead : 0,
           loading: false,
           error: current?.scope === scope ? current.error : null,
         }));
@@ -172,14 +214,15 @@ export function useBranches(
     [projectId, enabled, scope]
   );
 
-  const current = enabled && projectId && snapshot?.scope === scope ? snapshot : undefined;
   return {
     branchHeads:
       current?.branchHeads ??
       (initialBranch ? { [initialBranch.name]: initialBranch.headCommitHash } : {}),
     branches: current?.branches ?? (initialBranch ? [initialBranch.name] : []),
     loading: Boolean(enabled && projectId && (current?.loading ?? !initialBranch)),
-    hasFullList: scope.completedRead > 0,
+    hasFullList: verifiedRead > 0,
+    awaitingStateHead,
+    isStateHeadCurrent,
     error: current?.error ?? null,
     refresh,
     create,

@@ -9,6 +9,7 @@ const stateHookMocks = vi.hoisted(() => ({
   loadCommits: vi.fn(),
   loadCommit: vi.fn(),
   branchHeads: { main: null } as Record<string, string | null>,
+  isStateHeadCurrent: () => true,
   loadOperations: vi.fn(),
   refreshBranches: vi.fn(),
   refreshWorkspaces: vi.fn(),
@@ -100,6 +101,8 @@ vi.mock('@/hooks/shared/useBranches', () => ({
   useBranches: () => ({
     branches: ['main'],
     branchHeads: stateHookMocks.branchHeads,
+    awaitingStateHead: false,
+    isStateHeadCurrent: stateHookMocks.isStateHeadCurrent,
     create: vi.fn(),
     loading: false,
     refresh: stateHookMocks.refreshBranches,

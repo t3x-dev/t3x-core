@@ -8,6 +8,7 @@ import { waitFor } from '@testing-library/react';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
+import { invalidateSessionReads, setSessionUser } from '@/infrastructure/session';
 import {
   decideWorkspaceTransition,
   fetchLatestWorkspaceTransitionReviewSnapshot,
@@ -120,7 +121,11 @@ describe('useWorkspaceReviewSnapshot', () => {
     });
     vi.mocked(decideWorkspaceTransition).mockResolvedValue({
       ...decisionEnvelope('committed'),
-      workspace: { id: 'workspace_prd_handoff', projectId: 'proj_1' },
+      workspace: {
+        id: loaded.workspace_id,
+        projectId: loaded.project_id,
+        targetBranch: loaded.snapshot.review.precondition.refName,
+      },
     } as never);
     const commitCreated = vi.fn();
     window.addEventListener('t3x:commit-created', commitCreated);
@@ -343,7 +348,11 @@ it('serializes rapid decisions and keeps refresh from replacing an in-flight dec
     expect(fetchWorkspaceTransitionReviewSnapshot).toHaveBeenCalledTimes(reads);
     finish({
       ...decisionEnvelope('committed'),
-      workspace: { id: 'workspace_prd_handoff' },
+      workspace: {
+        id: loaded.workspace_id,
+        projectId: loaded.project_id,
+        targetBranch: loaded.snapshot.review.precondition.refName,
+      },
     } as never);
     await first;
   });
@@ -445,12 +454,15 @@ it('shows frozen content while the decision loads and retains the confirmed resu
 it.each([
   'transition',
   'subject',
+  'branch',
 ])('keeps the fixed Review when latest changes its %s', async (difference) => {
   const fixed = snapshotEnvelope('reviewing');
   const other = snapshotEnvelope('committed');
   if (difference === 'transition') {
     other.transition_id = 'trn_other';
     other.snapshot.transitionId = 'trn_other';
+  } else if (difference === 'branch') {
+    other.snapshot.review.precondition.refName = 'other';
   } else {
     other.snapshot.objects.result.digest = `sha256:${'f'.repeat(64)}`;
   }
@@ -529,9 +541,9 @@ it('locks an uncertain Decision to its original outcome, reason and precondition
     await result.current.load();
   });
   expect(result.current.state.recovery).toBeDefined();
-  vi.mocked(decideWorkspaceTransition).mockResolvedValueOnce(
-    decisionEnvelope('committed') as never
-  );
+  const overridden = decisionEnvelope('committed');
+  overridden.transition.decision.outcome = 'overridden';
+  vi.mocked(decideWorkspaceTransition).mockResolvedValueOnce(overridden as never);
   await act(async () => {
     await result.current.retryDecision?.();
   });
@@ -579,6 +591,50 @@ it('retains an uncertain original Decision after remount and does not switch its
   expect(window.sessionStorage.length).toBe(0);
 });
 
+it.each([
+  'same mounted Review',
+  'new account',
+  'invalidated session',
+] as const)('announces an uncertain Decision confirmed by a later read only in its issuing session: %s', async (session) => {
+  const fixed = snapshotEnvelope('reviewing');
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockResolvedValue(fixed);
+  vi.mocked(decideWorkspaceTransition).mockRejectedValueOnce(new TypeError('Response lost'));
+  const openReview = () =>
+    renderHook(() =>
+      useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
+    );
+  const commitCreated = vi.fn();
+  window.addEventListener('t3x:commit-created', commitCreated);
+  try {
+    let hook = openReview();
+    await waitFor(() => expect(hook.result.current.state.loading).toBe(false));
+    await act(() => hook.result.current.decide('accepted'));
+    expect(hook.result.current.state.recovery).toBeDefined();
+    vi.mocked(fetchLatestWorkspaceTransitionReviewSnapshot).mockResolvedValueOnce(
+      finalEnvelope('committed')
+    );
+    if (session === 'same mounted Review') {
+      await act(() => hook.result.current.load());
+    } else {
+      hook.unmount();
+      if (session === 'new account')
+        setSessionUser({ id: 'next-account', name: null, username: null });
+      else invalidateSessionReads();
+      hook = openReview();
+    }
+    await waitFor(() =>
+      expect(hook.result.current.state.laterResult?.change_projection.status).toBe('committed')
+    );
+    expect(hook.result.current.state.data?.snapshot_id).toBe(fixed.snapshot_id);
+    expect(hook.result.current.state.recovery).toBeUndefined();
+    expect(commitCreated).toHaveBeenCalledTimes(session === 'same mounted Review' ? 1 : 0);
+    expect(decideWorkspaceTransition).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener('t3x:commit-created', commitCreated);
+    window.localStorage.removeItem('t3x-user');
+  }
+});
+
 it('ignores an old latest result when the active Workspace changes', async () => {
   const fixed = snapshotEnvelope('reviewing');
   const next = snapshotEnvelope('reviewing');
@@ -619,21 +675,30 @@ it('ignores an old latest result when the active Workspace changes', async () =>
   expect(result.current.review.state.data?.change_projection.status).toBe('reviewing');
 });
 
-it('does not publish a late Decision or commit event after unmount', async () => {
+it.each([
+  'same session',
+  'account changed',
+  'session invalidated',
+  'different branch',
+  'different result',
+  'different project',
+  'different workspace',
+  'unrelated workspace projection',
+  'different transition',
+  'no commit',
+  'lost response',
+  'recorded commit only',
+  'inconsistent recorded commit',
+] as const)('handles a Decision that finishes after leaving the fixed Review: %s', async (scenario) => {
   const fixed = snapshotEnvelope('reviewing');
   vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockResolvedValue(fixed);
-  let finish!: (value: ReturnType<typeof decisionEnvelope>) => void;
-  vi.mocked(decideWorkspaceTransition).mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finish = (value) => resolve(value as never);
-      })
-  );
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof decideWorkspaceTransition>>>();
+  vi.mocked(decideWorkspaceTransition).mockReturnValueOnce(pending.promise);
   const commitCreated = vi.fn();
   window.addEventListener('t3x:commit-created', commitCreated);
   try {
     const hook = renderHook(() =>
-      useWorkspaceReviewSnapshot('proj_1', 'workspace_prd_handoff', fixed.snapshot_id)
+      useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
     );
     await waitFor(() => expect(hook.result.current.state.loading).toBe(false));
     let decision!: Promise<unknown>;
@@ -641,15 +706,138 @@ it('does not publish a late Decision or commit event after unmount', async () =>
       decision = hook.result.current.decide('accepted');
     });
     hook.unmount();
-    await act(async () => {
-      finish(decisionEnvelope('committed'));
-      await decision;
-    });
-    expect(commitCreated).not.toHaveBeenCalled();
-    expect(window.sessionStorage.length).toBe(1);
+    // The new page owns its UI and may hold a newer recovery record.
+    const key = window.sessionStorage.key(0)!;
+    window.sessionStorage.setItem(key, 'newer request');
+    const receipt = {
+      ...decisionEnvelope('committed'),
+      workspace: {
+        id: fixed.workspace_id,
+        projectId: fixed.project_id,
+        targetBranch: fixed.snapshot.review.precondition.refName,
+      },
+    };
+    if (scenario === 'account changed') {
+      setSessionUser({ id: 'another-user', name: null, username: null });
+    }
+    if (scenario === 'session invalidated') invalidateSessionReads();
+    if (scenario === 'different branch')
+      receipt.review_snapshot.review.precondition.refName = 'other';
+    if (scenario === 'different result') receipt.review_snapshot.objects.result.digest = 'other';
+    if (scenario === 'different project') receipt.review_snapshot.projectId = 'other';
+    if (scenario === 'different workspace') receipt.review_snapshot.workspaceId = 'other';
+    if (scenario === 'unrelated workspace projection') receipt.workspace.id = 'other';
+    if (scenario === 'different transition') receipt.transition_id = 'other';
+    if (scenario === 'no commit') receipt.transition.history = { observation: 'not_committed' };
+
+    if (
+      scenario === 'lost response' ||
+      scenario === 'recorded commit only' ||
+      scenario === 'inconsistent recorded commit'
+    ) {
+      const latest =
+        scenario === 'recorded commit only' ? structuredClone(fixed) : finalEnvelope('committed');
+      if (scenario !== 'lost response')
+        latest.recorded_outcome = {
+          outcome: 'accepted',
+          decision_digest: receipt.decision_digest,
+          commit_digest:
+            scenario === 'recorded commit only'
+              ? receipt.review_snapshot.objects.commit!.digest
+              : 'other',
+        };
+      vi.mocked(fetchLatestWorkspaceTransitionReviewSnapshot).mockResolvedValueOnce(latest);
+      pending.reject(new TypeError('Response lost'));
+    } else {
+      pending.resolve(receipt as never);
+    }
+    expect(await decision).toBeNull();
+    if (
+      scenario === 'same session' ||
+      scenario === 'lost response' ||
+      scenario === 'recorded commit only'
+    ) {
+      expect(commitCreated).toHaveBeenCalledOnce();
+      expect(commitCreated.mock.calls[0]?.[0].detail).toMatchObject({
+        projectId: fixed.project_id,
+        branch: fixed.snapshot.review.precondition.refName,
+        payload: { hash: receipt.review_snapshot.objects.commit?.digest },
+      });
+    } else {
+      expect(commitCreated).not.toHaveBeenCalled();
+    }
+    expect(window.sessionStorage.getItem(key)).toBe('newer request');
+    expect(decideWorkspaceTransition).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener('t3x:commit-created', commitCreated);
+    window.localStorage.removeItem('t3x-user');
+  }
+});
+
+it('keeps the next project Review intact when the previous project commits', async () => {
+  const fixed = snapshotEnvelope('reviewing');
+  const next = structuredClone(fixed);
+  next.project_id = next.snapshot.projectId = 'new-project';
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockImplementation(async (projectId) =>
+    projectId === fixed.project_id ? fixed : next
+  );
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof decideWorkspaceTransition>>>();
+  vi.mocked(decideWorkspaceTransition).mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() => {
+    const [project, setProject] = useState(fixed.project_id);
+    return {
+      review: useWorkspaceReviewSnapshot(project, fixed.workspace_id, fixed.snapshot_id),
+      setProject,
+    };
+  });
+  await waitFor(() => expect(result.current.review.state.loading).toBe(false));
+  let decision!: Promise<unknown>;
+  act(() => {
+    decision = result.current.review.decide('accepted');
+    result.current.setProject(next.project_id);
+  });
+  await waitFor(() => expect(result.current.review.state.data?.project_id).toBe(next.project_id));
+  const commitCreated = vi.fn();
+  window.addEventListener('t3x:commit-created', commitCreated);
+  try {
+    pending.resolve(decisionEnvelope('committed') as never);
+    expect(await decision).toBeNull();
+    expect(commitCreated.mock.calls.map(([event]) => event.detail.projectId)).toEqual([
+      fixed.project_id,
+    ]);
+    expect(result.current.review.state.data).toEqual(next);
+    expect(result.current.review.state.laterResult).toBeUndefined();
   } finally {
     window.removeEventListener('t3x:commit-created', commitCreated);
   }
+});
+
+it('clears the mounted Review on session invalidation and discards its subsequent Decision receipt', async () => {
+  const fixed = snapshotEnvelope('reviewing');
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockResolvedValue(fixed);
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof decideWorkspaceTransition>>>();
+  vi.mocked(decideWorkspaceTransition).mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
+  );
+  await waitFor(() => expect(result.current.state.loading).toBe(false));
+  let decision!: Promise<unknown>;
+  act(() => {
+    decision = result.current.decide('accepted');
+  });
+  act(() => invalidateSessionReads());
+  expect(result.current.state).toMatchObject({
+    data: null,
+    deciding: false,
+    latestUnavailable: true,
+  });
+  pending.resolve(decisionEnvelope('committed') as never);
+  expect(await decision).toBeNull();
+  expect(result.current.state.laterResult).toBeUndefined();
+  expect(await result.current.retryDecision?.()).toBeNull();
+  expect(window.sessionStorage.length).toBe(0);
+  expect(decideWorkspaceTransition).toHaveBeenCalledTimes(1);
+  expect(fetchLatestWorkspaceTransitionReviewSnapshot).toHaveBeenCalledTimes(1);
 });
 
 function finalEnvelope(

@@ -43,6 +43,7 @@ import { DEFAULT_OWNER_SLUG, getProjectRepoPath } from '@/domain/project/repoPat
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import { namespaceSettingsHref } from '@/domain/settingsLocation';
 import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
+import { subscribeProjectCommits } from '@/hooks/commits/commitEvents';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
 import { REPOSITORY_DIRECTORY_PAGE_SIZE } from '@/hooks/projects/repositoryDirectory';
 import { repositoryMutationError } from '@/hooks/projects/useDeletedProjects';
@@ -88,6 +89,16 @@ function useOpenDirectoryRepository() {
     if (!details[project.id]) cacheProject(project);
     recordRecentProjectOpen(project.id);
     if (project.canonical_path && project.path_status !== 'pending_migration') {
+      const ttl = 15_000;
+      const changed = new AbortController();
+      const headValidity = AbortSignal.any([changed.signal, AbortSignal.timeout(ttl)]);
+      subscribeProjectCommits(
+        project.id,
+        (branch) => {
+          if (branch === 'main') changed.abort();
+        },
+        headValidity
+      );
       const head = loadCommits(project.id, 'main', 1);
       const address = prefetchDirectoryRepositoryAddress(project.canonical_path);
       // The destination may never mount, or the address may resolve to another project.
@@ -98,8 +109,9 @@ function useOpenDirectoryRepository() {
           project,
           userId,
           readEpoch,
-          expiresAt: Date.now() + 15_000,
+          expiresAt: Date.now() + ttl,
           head,
+          headValidity,
           address,
         },
       });
