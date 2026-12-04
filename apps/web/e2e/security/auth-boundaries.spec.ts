@@ -49,7 +49,9 @@ test.describe('authenticated browser boundaries', () => {
 
   test('redirects unauthenticated visitors and registers a browser session', async ({ page }) => {
     await page.goto('/');
-    await expect(page).toHaveURL(/\/login\?callbackUrl=%2F$/);
+    await expect(page).toHaveURL('/explore');
+    await page.goto('/onboarding/namespace');
+    await expect(page).toHaveURL('/login?callbackUrl=%2Fonboarding%2Fnamespace');
 
     await page.getByRole('link', { name: 'Create account', exact: true }).click();
     await page.getByLabel('Username').fill(alice.username);

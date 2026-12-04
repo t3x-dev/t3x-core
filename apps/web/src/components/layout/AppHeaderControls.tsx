@@ -26,7 +26,7 @@ export function RepositoryShortcut({ owner }: { owner?: string | null }) {
   const Icon = owner ? Plus : FolderGit2;
   return (
     <Button asChild variant="outline" size="sm" className={styles.create}>
-      <Link href={href} aria-label={label} title={label}>
+      <Link href={href} prefetch={false} aria-label={label} title={label}>
         <Icon aria-hidden="true" />
         <span className={styles.createLabel}>{label}</span>
       </Link>
@@ -45,11 +45,19 @@ function ExploreLinks({
 }) {
   return (
     <>
-      <Link href={discoverHref} aria-current={current === 'discover' ? 'page' : undefined}>
+      <Link
+        href={discoverHref}
+        prefetch={false}
+        aria-current={current === 'discover' ? 'page' : undefined}
+      >
         Discover
         <NavigationFeedback />
       </Link>
-      <Link href={browseHref} aria-current={current === 'browse' ? 'page' : undefined}>
+      <Link
+        href={browseHref}
+        prefetch={false}
+        aria-current={current === 'browse' ? 'page' : undefined}
+      >
         Browse
         <NavigationFeedback />
       </Link>
@@ -124,6 +132,7 @@ export function AppHeaderControls({
         <ExploreLinks current={current} discoverHref={discoverHref} browseHref={browseHref} />
         <Link
           href="/repositories"
+          prefetch={false}
           aria-current={current === 'repositories' ? 'page' : undefined}
           onNavigate={() => beginNavigationTiming('repositories')}
           onPointerEnter={prefetchRepositories}
@@ -139,6 +148,7 @@ export function AppHeaderControls({
           <Button asChild variant="ghost" size="icon-sm" className={styles.account}>
             <Link
               href="/invitations"
+              prefetch={false}
               onClick={() => markInteraction('invitations', 'click')}
               aria-label={hasPendingInvitations ? 'Invitations, pending' : 'Invitations'}
               title="Invitations"
@@ -152,7 +162,12 @@ export function AppHeaderControls({
           </Button>
         )}
         <Button asChild variant="ghost" size="icon-sm" className={styles.account}>
-          <Link href="/settings/profile" aria-label="Account settings" title="Account settings">
+          <Link
+            href="/settings/profile"
+            prefetch={false}
+            aria-label="Account settings"
+            title="Account settings"
+          >
             <CircleUserRound aria-hidden="true" />
           </Link>
         </Button>
