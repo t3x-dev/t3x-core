@@ -1,5 +1,6 @@
 import type { MergeDecision } from '@t3x-dev/core';
 import { useCallback } from 'react';
+import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import {
   completeProjectPullRequest,
   dismissProjectPullRequest,
@@ -53,7 +54,7 @@ export function useProjectPullRequestsApi() {
   }, []);
 
   const mergePullRequest = useCallback(
-    (
+    async (
       projectId: string,
       input: {
         expected_source_commit_id: string;
@@ -63,12 +64,20 @@ export function useProjectPullRequestsApi() {
         message?: string;
       }
     ) => {
-      return completeProjectPullRequest(projectId, input.number, {
+      const merged = await completeProjectPullRequest(projectId, input.number, {
         expected_source_commit_id: input.expected_source_commit_id,
         expected_target_commit_id: input.expected_target_commit_id,
         decisions: input.decisions,
         message: input.message,
       });
+      if (merged.merge_commit_id) {
+        dispatchCommitCreated({
+          projectId,
+          hash: merged.merge_commit_id,
+          branch: merged.target_branch,
+        });
+      }
+      return merged;
     },
     []
   );

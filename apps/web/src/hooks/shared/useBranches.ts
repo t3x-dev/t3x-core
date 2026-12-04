@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatUserFacingError } from '@/domain/format/errors';
+import { COMMIT_CREATED_EVENT, isCommitCreatedForProject } from '@/hooks/commits/commitEvents';
 import { createBranch, listBranches } from '@/infrastructure/branches';
 import type { Branch } from '@/infrastructure/types';
 
@@ -51,50 +52,57 @@ export function useBranches(
     error: string | null;
   }>();
 
-  const refresh = useCallback(async () => {
-    if (!projectId || !enabled || !scope.active || activeScope.current !== scope) return false;
-    const request = ++scope.read;
-    const isCurrent = () => scope.active && activeScope.current === scope && request === scope.read;
-    setSnapshot((current) => ({
-      scope,
-      branches:
-        current?.scope === scope ? current.branches : initialBranch ? [initialBranch.name] : [],
-      branchHeads:
-        current?.scope === scope
-          ? current.branchHeads
-          : initialBranch
-            ? { [initialBranch.name]: initialBranch.headCommitHash }
-            : {},
-      loading: true,
-      error: current?.scope === scope ? current.error : null,
-    }));
-    try {
-      const branchData = await listBranches(projectId);
-      if (!isCurrent()) return false;
-      const registeredBranches = (branchData.branches ?? []) as Branch[];
-      scope.completedRead = request;
-      setSnapshot({
-        scope,
-        branches: dedupSortedBranches(registeredBranches.map((branch) => branch.name)),
-        branchHeads: Object.fromEntries(
-          registeredBranches.map((branch) => [branch.name, branch.head_commit_hash ?? null])
-        ),
-        loading: false,
-        error: null,
-      });
-      return true;
-    } catch (cause) {
-      if (isCurrent())
-        setSnapshot((current) => ({
+  const refresh = useCallback(
+    async (invalidated?: { branch: string }) => {
+      if (!projectId || !enabled || !scope.active || activeScope.current !== scope) return false;
+      const request = ++scope.read;
+      const isCurrent = () =>
+        scope.active && activeScope.current === scope && request === scope.read;
+      setSnapshot((current) => {
+        const previous = current?.scope === scope ? current : undefined;
+        const branchHeads = {
+          ...(previous?.branchHeads ??
+            (initialBranch ? { [initialBranch.name]: initialBranch.headCommitHash } : {})),
+        };
+        // A State view opened before this read completes must not pin the superseded HEAD.
+        if (invalidated?.branch) delete branchHeads[invalidated.branch];
+        return {
           scope,
-          branches: current?.scope === scope ? current.branches : [],
-          branchHeads: current?.scope === scope ? current.branchHeads : {},
+          branches: previous?.branches ?? (initialBranch ? [initialBranch.name] : []),
+          branchHeads,
+          loading: true,
+          error: previous?.error ?? null,
+        };
+      });
+      try {
+        const branchData = await listBranches(projectId);
+        if (!isCurrent()) return false;
+        const registeredBranches = (branchData.branches ?? []) as Branch[];
+        scope.completedRead = request;
+        setSnapshot({
+          scope,
+          branches: dedupSortedBranches(registeredBranches.map((branch) => branch.name)),
+          branchHeads: Object.fromEntries(
+            registeredBranches.map((branch) => [branch.name, branch.head_commit_hash ?? null])
+          ),
           loading: false,
-          error: formatUserFacingError(cause, 'Could not load branches.'),
-        }));
-      return false;
-    }
-  }, [projectId, enabled, initialBranch, scope]);
+          error: null,
+        });
+        return true;
+      } catch (cause) {
+        if (isCurrent())
+          setSnapshot((current) => ({
+            scope,
+            branches: current?.scope === scope ? current.branches : [],
+            branchHeads: current?.scope === scope ? current.branchHeads : {},
+            loading: false,
+            error: formatUserFacingError(cause, 'Could not load branches.'),
+          }));
+        return false;
+      }
+    },
+    [projectId, enabled, initialBranch, scope]
+  );
 
   useEffect(() => {
     scope.active = true;
@@ -104,6 +112,18 @@ export function useBranches(
       ++scope.read;
     };
   }, [initialBranch, refresh, scope]);
+
+  useEffect(() => {
+    if (!enabled || !projectId) return;
+    const onCommitCreated = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (isCommitCreatedForProject(detail, projectId) && detail.branch) {
+        void refresh({ branch: detail.branch });
+      }
+    };
+    window.addEventListener(COMMIT_CREATED_EVENT, onCommitCreated);
+    return () => window.removeEventListener(COMMIT_CREATED_EVENT, onCommitCreated);
+  }, [enabled, projectId, refresh]);
 
   const create = useCallback(
     async (name: string, parentBranch: string, headCommitHash?: string) => {
