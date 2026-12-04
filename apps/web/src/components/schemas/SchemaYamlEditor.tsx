@@ -3,7 +3,7 @@
 import { StudioSchemaEditLocalContributionSchema } from '@t3x-dev/api-client';
 import { dump, JSON_SCHEMA, load } from 'js-yaml';
 import { Download } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -38,7 +38,6 @@ export function SchemaYamlEditor({
   onSave: (definition: Record<string, unknown>, intent: string) => Promise<void>;
   onReview: () => Promise<void>;
 }) {
-  const reviewHint = useId();
   const [yaml, setYaml] = useState('');
   const [baseline, setBaseline] = useState('');
   const [needsSave, setNeedsSave] = useState(false);
@@ -331,20 +330,14 @@ export function SchemaYamlEditor({
               >
                 {saveFailure ? 'Retry save' : autoSave ? 'Save now' : 'Save candidate'}
               </Button>
-              <div className="flex flex-wrap items-center gap-2">
-                <span id={reviewHint} className="text-xs text-[var(--text-secondary)]">
-                  Updates the workspace draft.
-                </span>
-                <Button
-                  size="sm"
-                  variant="commit"
-                  aria-describedby={reviewHint}
-                  disabled={!!busy || !parsed.definition}
-                  onClick={() => void save(true)}
-                >
-                  Apply schema and review
-                </Button>
-              </div>
+              <Button
+                size="sm"
+                variant="commit"
+                disabled={!!busy || !parsed.definition}
+                onClick={() => void save(true)}
+              >
+                Apply schema and review
+              </Button>
             </>
           )}
         </div>

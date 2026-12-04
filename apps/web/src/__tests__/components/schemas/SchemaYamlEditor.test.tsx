@@ -52,9 +52,6 @@ const edited =
 describe('Schema YAML editor', () => {
   it('saves advanced settings without closing and preserves input during parent refresh', async () => {
     const { change, onSave, onOpenChange, rerender, props } = setup();
-    expect(
-      screen.getByRole('button', { name: 'Apply schema and review' })
-    ).toHaveAccessibleDescription('Updates the workspace draft.');
     change(edited);
     fireEvent.click(screen.getByRole('button', { name: 'Save candidate', exact: true }));
     await waitFor(() => expect(screen.getByText('Candidate saved')).toBeVisible());

@@ -1291,7 +1291,6 @@ it.each([
   }
   render(<SchemaStudioExperience projectId="p" />);
   const adopt = screen.getByRole('button', { name: 'Apply schema and review' });
-  expect(adopt).toHaveAccessibleDescription('Updates the workspace draft.');
   await waitFor(() => expect(adopt).toBeEnabled());
   expect(mocks.prepareContent).not.toHaveBeenCalled();
   fireEvent.click(adopt);
