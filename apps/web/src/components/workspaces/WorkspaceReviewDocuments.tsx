@@ -238,7 +238,7 @@ export function WorkspaceReviewSchemaView({
           <p>
             {frozen
               ? 'The complete Schema comparison is unavailable for this snapshot.'
-              : 'Prepare review to compare the exact Base and Draft Schema. Preview shows the current applied definition.'}
+              : 'Review changes to compare the Base and Draft Schema. Preview shows the currently applied definition.'}
           </p>
         )
       ) : pane === 'yaml' ? (

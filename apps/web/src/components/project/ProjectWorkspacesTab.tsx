@@ -112,6 +112,7 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
     requestedWorkspaceId ? undefined : (branch ?? undefined)
   );
   const revalidateWorkspaces = projectWorkspaces.revalidate;
+  const refreshWorkspaces = projectWorkspaces.refresh;
   useEffect(() => revalidateWorkspaces(), [revalidateWorkspaces]);
   const { getUser } = useSession();
   const sessionUserId = getUser()?.id ?? null;
@@ -177,7 +178,8 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
           : null);
 
   const workbenchLoading =
-    (projectWorkspaces.loading && projectWorkspaces.workspaces.length === 0) ||
+    (projectWorkspaces.loading &&
+      (projectWorkspaces.workspaces.length === 0 || (branch && !hasMatchingPersistedWorkspace))) ||
     (Boolean(branch) && branchesLoading && !branchKnown && !hasMatchingPersistedWorkspace);
 
   useEffect(() => {
@@ -239,9 +241,11 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
       if (!isCurrent()) return;
       await createBranch(name, fromBranch);
       if (!isCurrent()) return;
+      await refreshWorkspaces();
+      if (!isCurrent()) return;
       await handleWorkspaceBranchChange(name, requestNavigation);
     },
-    [captureNavigation, createBranch, handleWorkspaceBranchChange]
+    [captureNavigation, createBranch, refreshWorkspaces, handleWorkspaceBranchChange]
   );
 
   const handleViewCommitInState = useCallback(

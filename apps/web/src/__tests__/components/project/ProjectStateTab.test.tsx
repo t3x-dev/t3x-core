@@ -1026,6 +1026,8 @@ describe('ProjectStateTab', () => {
   });
 
   it('creates a branch through the server without overwriting its inherited Schema with a client Draft', async () => {
+    const inventory = deferred<void>();
+    hookMocks.refreshWorkspaces.mockReturnValueOnce(inventory.promise);
     renderStateTab();
     await screen.findByRole('link', { name: 'PRD audience handoff committed' });
     fireEvent.click(screen.getByRole('button', { name: /Switch branches\/tags/ }));
@@ -1035,9 +1037,10 @@ describe('ProjectStateTab', () => {
     fireEvent.click(
       screen.getByRole('menuitem', { name: /Create branch feature\/new-schema from main/ })
     );
-    await waitFor(() =>
-      expect(hookMocks.createBranch).toHaveBeenCalledWith('feature/new-schema', 'main')
-    );
+    await waitFor(() => expect(hookMocks.refreshWorkspaces).toHaveBeenCalled());
+    expect(hookMocks.createBranch).toHaveBeenCalledWith('feature/new-schema', 'main');
+    expect(navigationMocks.router.push).not.toHaveBeenCalled();
+    await act(async () => inventory.resolve());
     expect(hookMocks.saveDraft).not.toHaveBeenCalled();
     expect(navigationMocks.router.push).toHaveBeenCalledWith(
       '/project/proj_test?branch=feature%2Fnew-schema&tab=workspaces'

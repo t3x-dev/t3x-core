@@ -25,6 +25,7 @@ const allowedProjectActions = new Set([
   'project:transfer',
 ]);
 const allowedNamespaceActions = new Set([
+  'content:manage',
   'namespace:members:read',
   'namespace:members:manage',
   'namespace:invitations:manage',
@@ -35,7 +36,10 @@ const approvedPublicRoutes = new Set([
   'app.ts::GET /openapi.json',
   'auth-local.openapi.ts::POST /v1/auth/login',
   'auth-local.openapi.ts::POST /v1/auth/register',
+  'content-snapshots.openapi.ts::GET /v1/public/explore/content',
+  'content-snapshots.openapi.ts::GET /v1/public/explore/content/{snapshotId}',
   'deployment-capabilities.openapi.ts::GET /v1/deployment/capabilities',
+  'explore-editor-picks.openapi.ts::GET /v1/public/explore/picks',
   'explore.openapi.ts::GET /v1/public/explore/projects',
   'explore.openapi.ts::GET /v1/public/explore/projects/{projectId}',
   'explore.openapi.ts::GET /v1/public/explore/schema-release',

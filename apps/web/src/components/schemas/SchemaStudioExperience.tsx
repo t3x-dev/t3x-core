@@ -20,7 +20,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { WorkspaceStageNavigation } from '@/components/workspaces/WorkspaceStageNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import {
   getCanonicalRepositoryPath,
@@ -41,13 +40,22 @@ import {
   pruneSchemaMappings,
   type SchemaSourceMappings,
 } from '@/domain/schemas/schemaSourceMappings';
-import { schemaWorkflowStatus } from '@/domain/schemas/schemaWorkflowStatus';
+import {
+  assertSchemaPreparationDraft,
+  schemaPreparationKeepsContent,
+  schemaWorkflowStatus,
+} from '@/domain/schemas/schemaWorkflowStatus';
 import { studioPublicationBlocker } from '@/domain/schemas/studioPublication';
 import {
   listStudioDraftWorkspaces,
   listStudioWorkspacesForBranches,
   resolveStudioWorkspaceId,
 } from '@/domain/workspaces/studioTargets';
+import {
+  type PreparedSchemaDraft,
+  type SchemaPreparationAttempt,
+  useSchemaContentPreparation,
+} from '@/hooks/schemas/useSchemaContentPreparation';
 import { useSchemaDraftStatus } from '@/hooks/schemas/useSchemaDraftStatus';
 import { useSchemaReviewFlow } from '@/hooks/schemas/useSchemaReviewFlow';
 import { useSchemaReviewStatus } from '@/hooks/schemas/useSchemaReviewStatus';
@@ -231,7 +239,7 @@ export function SchemaStudioExperience({
   }>();
   const [selection, setSelection] = useState<string[]>([]);
   const navigationRef = useRef<SchemaEditorNavigation | null>(null);
-  const reviewFlow = useSchemaReviewFlow(projectId);
+  const reviewFlow = useSchemaReviewFlow(projectId, repositoryPath);
   const requestedWorkspaceId = params?.get('workspace') ?? '';
   const requestedBranch = repositoryBranch(pathname, params);
   const query = params?.toString() ?? '';
@@ -298,7 +306,7 @@ export function SchemaStudioExperience({
     candidateId: string;
     revision: number;
   }>();
-  const yamlSavedRef = useRef<
+  const lastSavedEdit = useRef<
     | {
         candidateId: string;
         revision: number;
@@ -312,6 +320,10 @@ export function SchemaStudioExperience({
     workspaceId: string;
     revision: number;
     target: SchemaPreparationTarget;
+    inspectedDraft?: { compositionRevision: number; refHead: string | null };
+    attempt: SchemaPreparationAttempt;
+    saved?: PreparedSchemaDraft;
+    error?: string;
   }>();
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string>();
@@ -483,10 +495,11 @@ export function SchemaStudioExperience({
     if (!isCurrent()) return;
     await workspaces.refresh();
     if (!isCurrent()) return;
-    const next = getProjectWorkspaceStarterCandidate(projectId, [], created.name);
     const navigate = () => {
       if (isCurrent())
-        router.push(schemaWorkspaceHref(pathname, query, next, true), { scroll: false });
+        router.push(schemaWorkspaceHref(pathname, query, { targetBranch: created.name }, true), {
+          scroll: false,
+        });
     };
     if (navigationRef.current) navigationRef.current.requestNavigation(navigate);
     else navigate();
@@ -519,6 +532,7 @@ export function SchemaStudioExperience({
     persistedTarget?.targetBranch,
     initialMatches ? initialSchema?.candidate : undefined
   );
+  const contentPreparation = useSchemaContentPreparation(projectId, workspaceId);
   const currentBinding = persistedTarget?.schemaBindings?.[0];
   const creatingBlank = blankWorkspace === workspaceId;
   const draftState = useSchemaDraftStatus(
@@ -1045,7 +1059,7 @@ export function SchemaStudioExperience({
   const activeReviewScope = useRef(reviewScope);
   activeReviewScope.current = reviewScope;
 
-  async function openReview(savedEdit?: NonNullable<typeof yamlSavedRef.current>) {
+  async function openReview(savedEdit?: NonNullable<typeof lastSavedEdit.current>) {
     if (applying || (!savedEdit && (editorInvalid || !canReview))) return;
     if (!persistedTarget) return inspectDefinition();
     setApplying(true);
@@ -1053,27 +1067,17 @@ export function SchemaStudioExperience({
     const targetId = persistedTarget.id;
     const isCurrent = () => mounted.current && activeReviewScope.current === reviewScope;
     try {
-      const edit = savedEdit
-        ? { candidateId: savedEdit.candidateId, revision: savedEdit.revision }
-        : savedCandidateRef;
-      const expectedRevision = savedEdit?.workspaceRevision ?? persistedTarget.revision;
-      if (!savedEdit && dataDirty) {
-        if (!(await navigationRef.current?.save?.())) return;
-        await workspaces.refresh();
-        if (!isCurrent()) return;
-        router.push(
-          schemaReviewHref(
-            projectId,
-            targetId,
-            undefined,
-            persistedTarget.targetBranch,
-            repositoryPath
-          )
-        );
-        return;
+      let candidate = savedEdit;
+      if (!candidate && dataDirty) {
+        if (!(await navigationRef.current?.save?.()) || !isCurrent()) return;
+        candidate = lastSavedEdit.current;
+        if (!candidate) throw new Error('Could not identify the saved Schema candidate.');
       }
-      if (!isCurrent()) return;
-      await reviewFlow.ensureAuthoring(targetId, expectedRevision);
+      const edit = candidate
+        ? { candidateId: candidate.candidateId, revision: candidate.revision }
+        : savedCandidateRef;
+      const expectedRevision = candidate?.workspaceRevision ?? persistedTarget.revision;
+      const authoringRevision = await reviewFlow.ensureAuthoring(targetId, expectedRevision);
       if (!isCurrent()) return;
       const fresh = await reviewFlow.preview({
         workspaceId: targetId,
@@ -1086,12 +1090,24 @@ export function SchemaStudioExperience({
         inspectDefinition(!!savedEdit);
         return;
       }
-      if (!fresh.workspace) throw new Error('The target Workspace is unavailable.');
-      if (persistedTarget.authoringLedger && fresh.workspace.revision !== expectedRevision) {
+      if (fresh.workspace?.id !== targetId) throw new Error('The target Workspace is unavailable.');
+      if (
+        fresh.workspace.revision !== authoringRevision ||
+        (!candidate &&
+          (data?.schemaHash !== fresh.schemaHash ||
+            data?.selectionHash !== fresh.selectionHash ||
+            (data?.workspace?.revision === authoringRevision &&
+              data.reviewHash !== fresh.reviewHash)))
+      ) {
         throw new Error('The Draft changed. Refresh before preparing review.');
       }
+      const revision = fresh.workspace.revision;
+      const inspected = draftView?.workspaceRevision === revision ? draftView : undefined;
+      const inspectedDraft = inspected
+        ? { compositionRevision: inspected.compositionRevision, refHead: inspected.basis.refHead }
+        : undefined;
       const freshWorkflow = schemaWorkflowStatus({
-        draft: draftView?.workspaceRevision === fresh.workspace.revision ? draftView : undefined,
+        draft: inspected,
         preview: fresh,
         hasDefinition: true,
       });
@@ -1102,12 +1118,43 @@ export function SchemaStudioExperience({
           reviewHash: fresh.reviewHash,
           ...(edit ? { schemaEditCandidate: edit } : {}),
         };
+        const input = { target, ifRevision: revision, commands: [], confirmedChanges: [] };
+        const plan = await contentPreparation.preview(input);
+        if (!isCurrent()) return;
+        assertSchemaPreparationDraft(plan, revision, inspectedDraft);
+        if (plan.schemaHash !== fresh.schemaHash)
+          throw new Error('The Schema changed. Reopen the candidate before adopting it.');
+        const attempt = {
+          data: plan,
+          input,
+          requestId: `schema-preparation:${crypto.randomUUID()}`,
+        };
+        const migration = { workspaceId: targetId, revision, target, inspectedDraft, attempt };
         if (savedEdit) setDefinitionOpen(false);
-        setPreparation({ workspaceId: targetId, revision: fresh.workspace.revision, target });
+        if ((!candidate && !adoptsSchema) || !schemaPreparationKeepsContent(plan)) {
+          setPreparation(migration);
+          return;
+        }
+        let saved: PreparedSchemaDraft | undefined;
+        try {
+          saved = await contentPreparation.prepare(attempt);
+          if (!isCurrent()) return;
+          const href = await reviewFlow.review(targetId, saved.workspaceRevision, saved);
+          if (isCurrent()) router.push(href);
+        } catch (cause) {
+          if (isCurrent()) {
+            const message = cause instanceof Error ? cause.message : 'Could not prepare Review.';
+            setPreparation({
+              ...migration,
+              saved,
+              error: saved ? `Draft saved. ${message}` : message,
+            });
+          }
+        }
         return;
       }
       if (!isCurrent()) return;
-      const href = await reviewFlow.review(targetId, fresh.workspace.revision);
+      const href = await reviewFlow.review(targetId, revision, inspectedDraft);
       if (isCurrent()) {
         if (savedEdit) setDefinitionOpen(false);
         router.push(href);
@@ -1169,11 +1216,13 @@ export function SchemaStudioExperience({
     await workspaces.refresh();
     if (!mounted.current || activeReviewScope.current !== scope)
       throw new Error('The Schema editing context changed. Reopen the Draft.');
-    return {
+    const receipt = {
       candidateId: saved.candidate.candidateId,
       revision: saved.candidate.revision,
       workspaceRevision: saved.workspaceRevision,
     };
+    lastSavedEdit.current = receipt;
+    return receipt;
   }
 
   function changeDefinitionOpen(open: boolean) {
@@ -1207,6 +1256,9 @@ export function SchemaStudioExperience({
   const workflow = reviewStatus.latest
     ? schemaWorkflowStatus({ ...workflowInput, latest: reviewStatus.latest })
     : draftWorkflow;
+  const adoptsSchema =
+    !!persistedTarget &&
+    (dataDirty || workflow.candidateChanged || data?.impact?.content.ready === false);
   const publishBlocker =
     editorUnavailable ||
     !recoveredDefinitionReady ||
@@ -1234,7 +1286,7 @@ export function SchemaStudioExperience({
     !draftState.error &&
     !reviewStatus.loading &&
     !reviewStatus.error &&
-    (persistedTarget ? workflow.hasNewChanges : selection.length > 0);
+    (persistedTarget ? workflow.hasChanges && !workflow.rejected : selection.length > 0);
   const canDiscardSaved = Boolean(
     persistedTarget &&
       persistedTarget.revision !== undefined &&
@@ -1310,21 +1362,6 @@ export function SchemaStudioExperience({
       discarding.current = false;
       if (isCurrent()) setApplying(false);
     }
-  }
-  function showReview() {
-    if (!persistedTarget) return;
-    const navigate = () =>
-      router.push(
-        schemaReviewHref(
-          projectId,
-          persistedTarget.id,
-          !dataDirty && workflow.matchesReview ? reviewStatus.latest?.snapshot_id : undefined,
-          target?.targetBranch,
-          repositoryPath
-        )
-      );
-    if (navigationRef.current) navigationRef.current.requestNavigation(navigate);
-    else navigate();
   }
   const sourceHref = schemaSourceHref(
     params?.get('returnTo') ?? null,
@@ -1646,22 +1683,7 @@ export function SchemaStudioExperience({
       ) : null}
       <SchemaStudioSurface
         hidden={!!preparation}
-        navigation={
-          <>
-            <WorkspaceStageNavigation
-              label="Schema workflow"
-              hidden
-              mode="compose"
-              reviewDisabled={
-                !persistedTarget || applying || reviewStatus.loading || Boolean(reviewStatus.error)
-              }
-              onModeChange={(mode) => {
-                if (mode === 'review') showReview();
-              }}
-            />
-            {navigation}
-          </>
-        }
+        navigation={navigation}
         contextLocked={dataDirty || definitionOpen || applying}
         editorInvalid={editorInvalid}
         onLocateError={() => navigationRef.current?.focusError?.()}
@@ -1884,7 +1906,7 @@ export function SchemaStudioExperience({
         }
         draftStatus={
           saveState.status === 'saved' && workflow.candidateChanged
-            ? 'Candidate · not adopted'
+            ? 'Candidate saved'
             : workflow.rejected
               ? 'Changes rejected · draft kept'
               : workflow.matchesReview && workflow.hasChanges && !editorInvalid && !dataDirty
@@ -1935,7 +1957,7 @@ export function SchemaStudioExperience({
                 : basePreview.data.schemaHash,
               initial: structuredClone(initial),
             });
-          yamlSavedRef.current = undefined;
+          lastSavedEdit.current = undefined;
           setYamlInitial(structuredClone(initial));
           setDefinitionOpen(true);
         }}
@@ -1980,7 +2002,7 @@ export function SchemaStudioExperience({
         canDiscardSaved={canDiscardSaved}
         onInspect={() => inspectDefinition()}
         canReview={canReview}
-        hasUnsavedChanges={dataDirty}
+        adoptsSchema={adoptsSchema}
       />
       {sourceManager}
       <Dialog
@@ -2032,12 +2054,11 @@ export function SchemaStudioExperience({
           initialDefinition={yamlInitial}
           initiallyDirty={dataDirty}
           onSave={async (definition, intent) => {
-            const saved = await saveDefinition(
+            await saveDefinition(
               definition,
               intent,
               pruneSchemaMappings(sourceMappings, definition)
             );
-            yamlSavedRef.current = saved;
             setEditorBase((current) =>
               current ? { ...current, initial: structuredClone(definition) } : current
             );
@@ -2046,8 +2067,8 @@ export function SchemaStudioExperience({
             setEditorReset((value) => value + 1);
           }}
           onReview={async () => {
-            if (!yamlSavedRef.current) throw new Error('Save the Schema before reviewing.');
-            await openReview(yamlSavedRef.current);
+            if (!lastSavedEdit.current) throw new Error('Save the Schema before reviewing.');
+            await openReview(lastSavedEdit.current);
           }}
         />
       ) : null}
@@ -2057,24 +2078,23 @@ export function SchemaStudioExperience({
           workspaceId={preparation.workspaceId}
           revision={preparation.revision}
           target={preparation.target}
+          inspectedDraft={preparation.inspectedDraft}
+          initialAttempt={preparation.attempt}
+          initialSaved={preparation.saved}
+          initialError={preparation.error}
+          continueToReview
           open
           embedded
           onOpenChange={(open) => {
             if (!open) setPreparation(undefined);
           }}
-          onPrepared={async () => {
-            await workspaces.refresh();
-            if (mounted.current && activeReviewScope.current === reviewScope) {
-              router.push(
-                schemaReviewHref(
-                  projectId,
-                  preparation.workspaceId,
-                  undefined,
-                  target?.targetBranch,
-                  repositoryPath
-                )
-              );
-            }
+          onPrepared={async (saved) => {
+            const href = await reviewFlow.review(
+              preparation.workspaceId,
+              saved.workspaceRevision,
+              saved
+            );
+            if (mounted.current && activeReviewScope.current === reviewScope) router.push(href);
           }}
         />
       ) : null}

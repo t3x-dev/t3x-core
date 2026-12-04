@@ -503,10 +503,147 @@ describe('WorkspaceComposeReviewSurface composer', () => {
         onModeChange={onModeChange}
       />
     );
-    fireEvent.click(screen.getByRole('tab', { name: 'Review', exact: true }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview', exact: true }));
     expect(onModeChange).toHaveBeenCalledWith('review');
     expect(schemaEditingMocks.hasPendingEdit).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: 'Edit Workspace Draft' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    'prepare',
+    'existing',
+    'newer draft',
+    'changed schema',
+    'existing with newer content',
+    'existing with moved branch',
+    'existing with changed binding',
+    'superseded snapshot',
+  ] as const)('starts a fixed Content Review from Compose using the inspected revision (%s)', async (scenario) => {
+    enableComposeActivity();
+    const view = activityMocks.value!.view!;
+    const candidate = {
+      ...getProjectWorkspaceStarterCandidate('proj_1'),
+      revision: view.workspaceRevision,
+    };
+    view.hasChanges = true;
+    const staleExisting =
+      scenario === 'existing with newer content' ||
+      scenario === 'existing with moved branch' ||
+      scenario === 'existing with changed binding' ||
+      scenario === 'superseded snapshot';
+    if (scenario === 'existing' || staleExisting) {
+      view.fixedReview = { snapshotId: 'rvs_existing', number: '3' };
+      const current = structuredClone(view);
+      if (scenario === 'existing with newer content') current.workspaceRevision++;
+      if (scenario === 'existing with moved branch')
+        current.synchronization = { currentRefHead: 'new-branch-head', required: true };
+      if (scenario === 'existing with changed binding')
+        current.currentSchema = {
+          status: 'unbound',
+          schemaHash: null,
+          definition: null,
+          bindings: [],
+        };
+      if (scenario === 'superseded snapshot') current.fixedReview = { snapshotId: 'rvs_newer' };
+      activityMocks.value!.readCurrentDraft = vi.fn().mockResolvedValue(current);
+    }
+    if (scenario === 'newer draft')
+      activityMocks.value!.newActivity = { ...view, workspaceRevision: view.workspaceRevision + 1 };
+    if (scenario === 'changed schema') {
+      schemaEditingMocks.hasPendingEdit.mockResolvedValue(true);
+      schemaEditingMocks.read.mockResolvedValue({
+        unapplied: true,
+        edit: { candidateId: 'updated', revision: 2 },
+        preview: { workspace: { revision: view.workspaceRevision } },
+      });
+    }
+    const prepareReview = vi.fn(async (prepared) => {
+      prepared({
+        projectId: candidate.projectId,
+        workspaceId: candidate.id,
+        snapshotId: 'rvs_new',
+        review: { precondition: { refName: 'main' } },
+      });
+      return true;
+    });
+    const onModeChange = vi.fn();
+    render(
+      <WorkspaceComposeReviewSurface
+        candidate={candidate}
+        controller={
+          {
+            candidate,
+            isBusy: false,
+            materialSources: [],
+            prepareReview,
+          } as unknown as WorkspaceComposeReviewController
+        }
+        mode="compose"
+        onModeChange={onModeChange}
+      />
+    );
+    expect(prepareReview).not.toHaveBeenCalled();
+    const start = screen.getByRole('button', {
+      name:
+        scenario === 'newer draft'
+          ? 'Inspect draft'
+          : view.fixedReview
+            ? 'Open review'
+            : 'Review changes',
+    });
+    if (scenario === 'newer draft')
+      expect(start).toHaveAccessibleDescription('A newer draft is available.');
+    fireEvent.click(start);
+    fireEvent.click(start);
+    if (scenario === 'newer draft') {
+      expect(onModeChange).toHaveBeenCalledWith('review');
+      expect(prepareReview).not.toHaveBeenCalled();
+    } else if (scenario === 'changed schema') {
+      expect(
+        await screen.findByRole('button', { name: 'Inspect draft' })
+      ).toHaveAccessibleDescription(/Schema candidate changed/);
+      expect(prepareReview).not.toHaveBeenCalled();
+      expect(navigationMocks.push).not.toHaveBeenCalled();
+    } else if (staleExisting) {
+      expect(
+        await screen.findByRole('button', { name: 'Inspect draft' })
+      ).toHaveAccessibleDescription(/Draft or branch changed/);
+      expect(prepareReview).not.toHaveBeenCalled();
+      expect(navigationMocks.push).not.toHaveBeenCalled();
+      expect(navigationMocks.replace).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() =>
+        expect(navigationMocks.push).toHaveBeenCalledWith(
+          expect.stringContaining(
+            scenario === 'existing' ? '/reviews/3' : 'reviewSnapshot=rvs_new'
+          ),
+          { scroll: false }
+        )
+      );
+      expect(navigationMocks.replace).not.toHaveBeenCalled();
+      expect(onModeChange).not.toHaveBeenCalledWith('review');
+      if (scenario === 'prepare')
+        expect(prepareReview).toHaveBeenCalledExactlyOnceWith(expect.any(Function), view);
+      else expect(prepareReview).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    ['refresh failed', 'The saved draft could not be refreshed.'],
+    ['saved changes', 'The saved changes need to be reloaded.'],
+    ['schema unavailable', 'The saved Schema could not be checked.'],
+  ])('explains why the draft needs inspection (%s)', (reason, explanation) => {
+    enableComposeActivity();
+    activityMocks.value!.view!.hasChanges = true;
+    if (reason === 'refresh failed') activityMocks.value!.error = 'Refresh failed';
+    if (reason === 'saved changes') activityMocks.value!.awaitingPublishRefresh = true;
+    if (reason === 'schema unavailable') savedSchemaMock.error = 'Candidate unavailable';
+    renderCompose();
+    const inspect = screen.getByRole('button', { name: 'Inspect draft' });
+    expect(inspect).toHaveAccessibleDescription(explanation);
+    fireEvent.click(inspect);
+    expect(schemaEditingMocks.hasPendingEdit).not.toHaveBeenCalled();
+    expect(navigationMocks.push).not.toHaveBeenCalled();
   });
 
   it('moves Draft structure and commit history into the right-side workspace tools', () => {
@@ -606,6 +743,49 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       />
     );
   }
+
+  it('connects the stage tabs to their panels and follows keyboard navigation', () => {
+    enableComposeActivity();
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    const controller = {
+      candidate,
+      isBusy: false,
+      materialSources: [],
+      review: {},
+      scenarios: { options: [] },
+    } as unknown as WorkspaceComposeReviewController;
+    const onModeChange = vi.fn();
+    const surface = (mode: 'compose' | 'review') => (
+      <WorkspaceComposeReviewSurface
+        candidate={candidate}
+        controller={controller}
+        mode={mode}
+        onModeChange={onModeChange}
+      />
+    );
+    const { rerender } = render(surface('compose'));
+    const compose = screen.getByRole('tab', { name: 'Compose' });
+    const preview = screen.getByRole('tab', { name: 'Draft preview' });
+    const composePanel = screen.getByRole('tabpanel', { name: 'Compose' });
+    expect(compose.getAttribute('aria-controls')).toBe(composePanel.id);
+    expect(document.getElementById(preview.getAttribute('aria-controls')!)).not.toBeVisible();
+    expect(compose.tabIndex).toBe(0);
+    expect(preview.tabIndex).toBe(-1);
+    compose.focus();
+    fireEvent.keyDown(compose, { key: 'ArrowRight' });
+    expect(preview).toHaveFocus();
+    expect(onModeChange).toHaveBeenCalledWith('review');
+
+    rerender(surface('review'));
+    const previewPanel = screen.getByRole('tabpanel', { name: 'Draft preview' });
+    expect(preview.getAttribute('aria-controls')).toBe(previewPanel.id);
+    expect(composePanel).not.toBeVisible();
+    expect(preview.tabIndex).toBe(0);
+    expect(compose.tabIndex).toBe(-1);
+    fireEvent.keyDown(preview, { key: 'ArrowLeft' });
+    expect(compose).toHaveFocus();
+    expect(onModeChange).toHaveBeenLastCalledWith('compose');
+  });
 
   it.each([
     0, 1,
@@ -725,7 +905,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     const first = renderCompose();
     openInspector();
     fireEvent.click(screen.getByRole('tab', { name: 'All changes' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Review', exact: true }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview', exact: true }));
     first.unmount();
     const onModeChange = vi.fn();
     const ui = (
@@ -2100,12 +2280,18 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(
       screen.getByRole('checkbox', { name: 'Include Allocation in the next P' })
     ).toBeChecked();
+    const inspect = screen.getByRole('button', { name: 'Inspect draft' });
+    expect(inspect).toHaveAccessibleDescription('The target branch has changed.');
+    fireEvent.click(inspect);
+    expect(screen.getByRole('dialog', { name: 'Unsaved Content changes' })).toBeVisible();
+    expect(schemaEditingMocks.hasPendingEdit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview branch changes' }));
     expect(screen.getByRole('dialog', { name: 'Unsaved Content changes' })).toBeVisible();
     expect(navigationMocks.push).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing', exact: true }));
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Review', exact: true }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview', exact: true }));
     expect(screen.getByRole('dialog', { name: 'Unsaved Content changes' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing', exact: true }));
     expect(publish).not.toHaveBeenCalled();
@@ -2174,7 +2360,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(refreshFromServer).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Include Allocation in the next P' }));
     expect(retryOriginal).toBeEnabled();
-    fireEvent.click(screen.getByRole('tab', { name: 'Review', exact: true }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview', exact: true }));
     const guard = screen.getByRole('dialog', { name: 'Unsaved Content changes' });
     fireEvent.click(
       within(guard).getByRole('button', { name: 'Retry original save and continue' })
@@ -2480,7 +2666,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(inspectWithoutHistory).toBeDisabled();
     fireEvent.click(inspectWithoutHistory);
     expect(prepareReview).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('tab', { name: 'Review' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview' }));
     expect(prepareReview).not.toHaveBeenCalled();
     expect(onModeChange).toHaveBeenCalledWith('review');
     expect(navigationMocks.replace).toHaveBeenLastCalledWith(
@@ -2554,13 +2740,20 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       screen.queryByRole('navigation', { name: 'Workspace navigation' })
     ).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Review views' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Review' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Draft preview' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
     expect(screen.queryByRole('button', { name: 'Validation' })).not.toBeInTheDocument();
     expect(document.querySelector('.workspace-rendered-review-theme')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Continue to decision' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Draft preview' })).toBeVisible();
+    expect(
+      screen.getByText('Review this draft to see its checks and decide whether to commit.')
+    ).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'YAML' }));
     expect(screen.getByLabelText('YAML code view')).toHaveTextContent(
-      'Saved Draft · No fixed review selected'
+      'Saved Draft · Draft preview'
     );
     expect(within(screen.getByLabelText('YAML code view')).getByRole('heading')).toHaveTextContent(
       candidate.revision === undefined
@@ -2711,8 +2904,8 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(decide).not.toHaveBeenCalled();
     expect(screen.getByText(/Workspace r13 is available/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Workspace draft r12/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Prepare review' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare review' }));
+    expect(screen.getByRole('button', { name: 'Review changes' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
     expect(prepareReview).not.toHaveBeenCalled();
     expect(screen.getByLabelText('YAML code view')).toHaveTextContent('Inspected');
     fireEvent.click(screen.getByRole('button', { name: 'Load latest Draft' }));
@@ -2737,7 +2930,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       });
       return true;
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
     await waitFor(() =>
       expect(navigationMocks.replace).toHaveBeenCalledWith(
         `/project/proj_1?tab=workspaces&workspace=${encodeURIComponent(candidate.id)}&workspaceMode=review&branch=feature%2Freview&reviewSnapshot=rvs_new&reviewPane=yaml`,
@@ -2972,7 +3165,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(snapshotMocks.list).not.toHaveBeenCalled();
   });
 
-  it('links the inspected saved Draft to its existing fixed Review until the Draft changes', () => {
+  it('links the inspected Draft to its fixed Review and can explicitly prepare another', async () => {
     enableComposeActivity();
     const candidate = getProjectWorkspaceStarterCandidate('proj_1');
     const view = activityMocks.value!.view!;
@@ -3000,15 +3193,20 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       />
     );
     const { rerender } = render(surface());
-    expect(screen.getByRole('link', { name: 'Open fixed review' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open review' })).toHaveAttribute(
       'href',
       expect.stringContaining('/reviews/3')
     );
     expect(screen.getByText('Recorded in fixed review')).toBeInTheDocument();
+    expect(controller.prepareReview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare new review' }));
+    await waitFor(() =>
+      expect(controller.prepareReview).toHaveBeenCalledExactlyOnceWith(expect.any(Function), view)
+    );
     activityMocks.value!.newActivity = { ...view, workspaceRevision: view.workspaceRevision + 1 };
     rerender(surface());
-    expect(screen.queryByRole('link', { name: 'Open fixed review' })).toBeNull();
-    expect(controller.prepareReview).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: 'Open review' })).toBeNull();
+    expect(controller.prepareReview).toHaveBeenCalledOnce();
   });
 
   it('shows the matching saved action and original YOps beside a selected Review diff', () => {
@@ -3373,11 +3571,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       tool === 'delivery' ? 'review' : 'compose'
     );
     expect(screen.queryByRole('navigation', { name: 'Review views' })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Review' })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByRole('tab', { name: 'Compose' })).toHaveAttribute(
-      'aria-selected',
-      tool === 'delivery' ? 'false' : 'true'
-    );
+    const stages = screen.getByRole('group', { name: 'Workspace stage' });
+    expect(within(stages).getByRole('button', { name: 'Draft preview' })).toBeVisible();
+    expect(within(stages).getByRole('button', { name: 'Compose' })).toBeVisible();
     fireEvent.click(
       screen.getByRole('button', {
         name: tool === 'delivery' ? 'Back to Review' : 'Back to Compose',
@@ -3817,7 +4013,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(within(review).queryByText('Not prepared')).toBeNull();
     fireEvent.click(within(review).getByRole('button', { name: 'Edit in Compose' }));
     expect(onModeChange).toHaveBeenCalledWith('compose');
-    expect(screen.queryByRole('button', { name: 'Prepare review' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review changes' })).not.toBeInTheDocument();
     expect(screen.queryByText(/天气为晴天/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Compose' }));
     expect(onModeChange).toHaveBeenCalledWith('compose');

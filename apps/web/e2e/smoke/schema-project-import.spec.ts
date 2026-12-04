@@ -16,7 +16,7 @@ test('import a release into this Workspace, then combine another release with ex
     return (await response.json()).data;
   };
   const browse = async (title: string) => {
-    await page.getByRole('searchbox', { name: 'Search projects and schemas' }).fill(title);
+    await page.getByRole('searchbox', { name: 'Search the public catalog' }).fill(title);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByRole('button', { name: `Explore ${title}`, exact: true }).click();
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();

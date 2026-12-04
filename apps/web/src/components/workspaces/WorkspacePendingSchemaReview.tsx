@@ -89,8 +89,8 @@ export function WorkspacePendingSchemaReview({
       {preview || !inspectedSchema ? (
         <p className="text-sm text-[var(--text-secondary)]">
           Saved Schema candidate r{candidate.revision} · awaiting preparation. Changes compare the
-          currently applied Workspace Schema with this candidate. Prepare review to adapt Content
-          and freeze the complete snapshot.
+          currently applied Workspace Schema with this candidate. Review changes to inspect Content
+          adaptations before adopting the candidate.
         </p>
       ) : null}
       {current?.error ? (

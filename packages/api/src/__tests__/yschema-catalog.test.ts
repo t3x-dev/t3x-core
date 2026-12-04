@@ -4,6 +4,8 @@ import {
   deleteProject,
   insertProject,
   listYSchemaCatalogReleases,
+  projects,
+  updateProject,
   updateYSchemaArtifactIdentity,
   upsertYSchemaArtifactVersion,
 } from '@t3x-dev/storage';
@@ -36,13 +38,17 @@ async function publish(
     tags?: string[];
     provides?: string[];
     kind?: 'schema' | 'core' | 'module';
+    namespace?: string;
+    registry?: Record<string, string>;
+    creator?: string;
+    canonicalName?: string;
   } = {}
 ) {
   const version = options.version ?? '1.0.0';
   const result = await upsertYSchemaArtifactVersion(db, {
     artifact_id: `catalog-${name}`,
     artifact_version_id: `catalog-${name}-${version}`,
-    canonical_name: `catalog/${name}`,
+    canonical_name: options.canonicalName ?? `catalog/${name}`,
     display_name: `Display ${name}`,
     description: 'A faithful author description',
     family: 'custom-world',
@@ -50,9 +56,12 @@ async function publish(
     tags: options.tags ?? ['research', 'ecosystem:custom-tool'],
     visibility: options.visibility ?? 'community',
     owner_project_id: options.owner,
+    publisher_namespace_id: options.namespace,
+    created_by: options.creator,
     version,
     status: options.status ?? 'published',
     manifest_json: {
+      ...(options.registry ? { registry: options.registry } : {}),
       license: 'Apache-2.0',
       contribution: {
         nodes: {
@@ -118,6 +127,7 @@ beforeAll(async () => {
   await publish('tag-only', { tags: ['declared.preview', 'kubernetes', 'research'] });
   await publish('literal_%', { tags: ['custom-tag'] });
 });
+
 afterAll(async () => cleanup?.());
 
 async function page(query = '', project?: string) {
@@ -433,4 +443,67 @@ it('serves reviewed exact public picks independently of recency and rejects mixe
       .set({ visibility: 'official' })
       .where(eq(yschemaArtifacts.artifactId, before.identity.artifactId));
   }
+});
+
+it('pages exact public versions linked to a live public introduction and never guesses legacy provenance', async () => {
+  const origin = await insertProject(db, { name: 'schema-work-origin', ownerId: 'work-publisher' });
+  const id = origin.projectId;
+  const query = async (cursor?: string) => {
+    const params = new URLSearchParams({
+      publicSourceProjectId: id,
+      limit: '1',
+      ...(cursor ? { cursor } : {}),
+    });
+    const response = await app.request(`/v1/public/explore/catalog?${params}`);
+    expect(response.status).toBe(200);
+    return SchemaCatalogPageSchema.parse((await response.json()).data);
+  };
+  const publishWork = (name: string, options: Parameters<typeof publish>[1]) =>
+    publish(name, { ...options, canonicalName: `test-works/${name}` });
+  const namespace = origin.namespaceId!;
+  const registry = { publisherNamespaceId: namespace, sourceProjectId: id };
+  await publishWork('linked', { namespace, registry, version: '1' });
+  await publishWork('linked', { namespace, registry, version: '2' });
+  await publishWork('linked', {
+    namespace,
+    registry: { publisherNamespaceId: namespace },
+    version: '3',
+    creator: `project:${id}`,
+  });
+  await publishWork('not-live', { namespace, registry, status: 'draft' });
+  await publishWork('legacy-owner', { owner: id, visibility: 'private', tags: [id] });
+  await publishWork('other-publisher', {
+    namespace,
+    registry: { ...registry, publisherNamespaceId: 'other' },
+  });
+  expect((await query()).items).toEqual([]);
+  await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, id));
+  const first = await query();
+  expect(first.items.map((item) => item.release.version)).toEqual(['2']);
+  await updateProject(db, id, { name: 'renamed-schema-work-origin' });
+  const second = await query(first.next_cursor!);
+  expect(second.items.map((item) => item.release.version)).toEqual(['1']);
+  expect(second.has_more).toBe(false);
+  await db
+    .update(yschemaArtifacts)
+    .set({ lifecycleStatus: 'archived' })
+    .where(eq(yschemaArtifacts.artifactId, 'catalog-linked'));
+  expect((await query()).items).toEqual([]);
+  await db
+    .update(yschemaArtifacts)
+    .set({ lifecycleStatus: 'active' })
+    .where(eq(yschemaArtifacts.artifactId, 'catalog-linked'));
+  for (const visibility of ['unlisted', 'private'] as const) {
+    await db.update(projects).set({ visibility }).where(eq(projects.projectId, id));
+    expect((await query(first.next_cursor!)).items).toEqual([]);
+  }
+  await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, id));
+  expect((await query()).items).toHaveLength(1);
+  await deleteProject(db, id);
+  expect((await query()).items).toEqual([]);
+  // The public registry release remains readable in the general directory after source deletion.
+  const release = await app.request(
+    '/v1/public/explore/catalog?canonical_name=test-works%2Flinked'
+  );
+  expect(SchemaCatalogPageSchema.parse((await release.json()).data).items).toHaveLength(3);
 });

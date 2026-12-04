@@ -369,6 +369,11 @@ const catalogRoute = createRoute({
 const visitorCatalogRoute = createRoute({
   ...catalogRoute,
   path: '/v1/public/explore/catalog',
+  request: {
+    query: CatalogQuerySchema.extend({
+      publicSourceProjectId: z.string().trim().min(1).max(256).optional(),
+    }),
+  },
   summary: 'Read registry-published definitions available to visitors',
 });
 const projectCatalogRoute = createRoute({
@@ -750,7 +755,7 @@ yschemaCompositionRoutes.openapi(projectCatalogRoute, async (c) => {
 async function readSchemaCatalog(
   c: Context,
   db: AnyDB,
-  query: z.infer<typeof CatalogQuerySchema>,
+  query: z.infer<typeof CatalogQuerySchema> & { publicSourceProjectId?: string },
   scope?: 'visitor' | { projectId: string; permissionMs: number }
 ) {
   const project = typeof scope === 'object' ? scope : undefined;
@@ -774,6 +779,7 @@ async function readSchemaCatalog(
           await listYSchemaCatalogReleases(db, {
             ...query,
             registry_only: registryOnly,
+            public_source_project_id: query.publicSourceProjectId,
             project_id: project?.projectId,
             any_tags: catalogCollections.find((item) => item.id === query.collection)?.tags,
           })

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { waitForRequestBudget } from '../fixtures/api-helpers';
 
 const authEnabled = process.env.T3X_E2E_AUTH_ENABLED === '1';
 const runId = `${Date.now()}-${process.pid}`;
@@ -21,8 +22,11 @@ test.describe('two-account browser collaboration', () => {
 
   test('creates, invites, commits, opens a pull request, and merges using only the UI', async ({
     browser,
+    request,
   }, testInfo) => {
     test.setTimeout(180_000);
+    // Earlier authenticated scenarios use the same loopback IP as server-side session checks.
+    await waitForRequestBudget(request, 'fresh');
     const contextA = await browser.newContext({
       extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.10' },
     });
@@ -91,7 +95,7 @@ test.describe('two-account browser collaboration', () => {
       );
       await pageA.getByRole('button', { name: /^Save selected as P/ }).click();
       expect((await saveInitialDraft).ok()).toBe(true);
-      await pageA.getByRole('tab', { name: 'Review', exact: true }).click();
+      await pageA.getByRole('tab', { name: 'Draft preview', exact: true }).click();
       const initialUnsavedDialog = pageA.getByRole('dialog', {
         name: 'Unsaved Content changes',
       });
@@ -105,7 +109,7 @@ test.describe('two-account browser collaboration', () => {
           /\/workspaces\/[^/]+\/authoring\/reviews$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await pageA.getByRole('button', { name: 'Prepare review', exact: true }).click();
+      await pageA.getByRole('button', { name: 'Review changes', exact: true }).click();
       expect((await prepareInitialReview).ok()).toBe(true);
       const commitInitialReview = pageA.waitForResponse(
         (response) =>
@@ -162,11 +166,6 @@ test.describe('two-account browser collaboration', () => {
           new URL(response.url()).pathname.endsWith('/api/v1/branches') &&
           response.request().method() === 'POST'
       );
-      const branchWorkspaceReady = pageB.waitForResponse(
-        (response) =>
-          /\/workspaces\/[^/]+\/authoring$/.test(new URL(response.url()).pathname) &&
-          response.request().method() === 'GET'
-      );
       await pageB
         .getByRole('menuitem', { name: `Create branch ${branchName} from main`, exact: true })
         .click();
@@ -175,11 +174,10 @@ test.describe('two-account browser collaboration', () => {
         (url) =>
           url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspaces`)
       );
-      expect((await branchWorkspaceReady).ok()).toBe(true);
 
       const evidenceFileName = `browser-collaboration-${runId}.txt`;
       const sourcesButton = pageB.getByRole('button', { name: /Workspace sources/ });
-      await pageB.waitForTimeout(300);
+      await expect(sourcesButton).toBeEnabled();
       await sourcesButton.press('Enter');
       const fileChooser = pageB.waitForEvent('filechooser');
       await pageB.getByRole('menuitem', { name: 'Add source', exact: true }).click();
@@ -233,14 +231,14 @@ test.describe('two-account browser collaboration', () => {
           /\/workspaces\/[^/]+\/authoring\/reviews$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await pageB.getByRole('tab', { name: 'Review', exact: true }).click();
+      await pageB.getByRole('tab', { name: 'Draft preview', exact: true }).click();
       const unsavedDialog = pageB.getByRole('dialog', { name: 'Unsaved Content changes' });
       if (await unsavedDialog.isVisible()) {
         await unsavedDialog
           .getByRole('button', { name: 'Discard local changes and continue' })
           .click();
       }
-      const prepareButton = pageB.getByRole('button', { name: 'Prepare review', exact: true });
+      const prepareButton = pageB.getByRole('button', { name: 'Review changes', exact: true });
       await expect(prepareButton).toBeVisible();
       await prepareButton.click();
       expect((await prepareReview).ok()).toBe(true);

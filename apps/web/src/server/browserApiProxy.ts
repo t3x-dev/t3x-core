@@ -5,6 +5,7 @@ const SESSION_COOKIE = 't3x-session';
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const LOGIN_PATHS = new Set(['v1/auth/login', 'v1/auth/register']);
+const sessionChecks = new Map<string, ReturnType<typeof checkHumanSession>>();
 
 function upstreamOrigin() {
   return process.env.T3X_API_URL || 'http://localhost:8000';
@@ -12,6 +13,16 @@ function upstreamOrigin() {
 
 export async function verifyHumanSession(session: string | undefined) {
   if (!session) return 'guest';
+  const pending = sessionChecks.get(session);
+  if (pending) return pending;
+
+  // Route prefetches can overlap a navigation. A later request must observe revocation.
+  const check = checkHumanSession(session).finally(() => sessionChecks.delete(session));
+  sessionChecks.set(session, check);
+  return check;
+}
+
+async function checkHumanSession(session: string) {
   try {
     const response = await fetch(new URL('/api/v1/auth/me/credential', upstreamOrigin()), {
       headers: { Authorization: `Bearer ${session}` },

@@ -12,14 +12,14 @@ export async function ensureSchemaAuthoring(
   const workspace = saved.workspace as unknown as WorkspaceCandidate;
   if (expectedWorkspaceRevision !== undefined && workspace.revision !== expectedWorkspaceRevision)
     throw new Error('The Draft changed. Refresh before preparing review.');
-  if (!workspace.authoringLedger) {
-    if (workspace.revision === undefined) throw new Error('Workspace revision is unavailable.');
-    await api.authoring.initialize(projectId, workspaceId, {
-      request_id: crypto.randomUUID(),
-      expected_workspace_revision: workspace.revision,
-      expected_ref_head: workspace.baseCommitHash,
-    });
-  }
+  if (workspace.revision === undefined) throw new Error('Workspace revision is unavailable.');
+  if (workspace.authoringLedger) return workspace.revision;
+  const initialized = await api.authoring.initialize(projectId, workspaceId, {
+    request_id: crypto.randomUUID(),
+    expected_workspace_revision: workspace.revision,
+    expected_ref_head: workspace.baseCommitHash,
+  });
+  return initialized.workspaceRevision;
 }
 
 export type SchemaWorkspaceReviewInput = Parameters<

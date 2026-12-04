@@ -34,12 +34,13 @@ export function schemaSourceHref(
 export function schemaWorkspaceHref(
   pathname: string,
   query: string,
-  workspace: { id: string; targetBranch: string },
+  workspace: { id?: string; targetBranch: string },
   switching = false
 ) {
   const params = new URLSearchParams(query);
   params.delete('schemaView');
-  params.set('workspace', workspace.id);
+  if (workspace.id) params.set('workspace', workspace.id);
+  else params.delete('workspace');
   params.set('branch', workspace.targetBranch);
   if (switching) {
     params.delete('candidate');

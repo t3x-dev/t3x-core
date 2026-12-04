@@ -122,6 +122,7 @@ describe('proxy auth gating', () => {
   it.each([
     '/explore',
     '/explore/browse',
+    '/explore/content/cs_fixed',
     '/explore/schemas/t3x/backup-plan/1.0.0',
   ])('allows the public Explore page %s without sharing cached member responses', async (path) => {
     const response = await proxy(createRequest(path));

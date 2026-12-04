@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { SchemaStudioSurface } from '@/components/schemas/SchemaStudioSurface';
 
 const openMore = () => {
-  const trigger = screen.getByRole('button', { name: 'Schema actions' });
+  const trigger = screen.getByRole('button', { name: 'More schema actions' });
   trigger.focus();
   fireEvent.keyDown(trigger, { key: 'Enter' });
   return screen.getByRole('menu');
@@ -39,7 +39,7 @@ it('keeps Undo direct and separates editing tools from the next workflow actions
   expect(save).toHaveBeenCalledOnce();
   const next = screen.getByRole('group', { name: 'Schema next steps' });
   fireEvent.click(within(next).getByRole('button', { name: 'Continue in Compose' }));
-  fireEvent.click(within(next).getByRole('button', { name: 'Review in Workspace' }));
+  fireEvent.click(within(next).getByRole('button', { name: 'Review changes' }));
   expect(compose).toHaveBeenCalledOnce();
   expect(review).toHaveBeenCalledOnce();
 });
@@ -77,7 +77,9 @@ it('groups More by purpose, keeps discard scopes distinct and does not duplicate
   expect(discardSaved).toHaveBeenCalledOnce();
   openMore();
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Schema actions' })).toHaveFocus());
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'More schema actions' })).toHaveFocus()
+  );
 });
 
 it('retains disabled reasons and guards after moving actions into groups', () => {

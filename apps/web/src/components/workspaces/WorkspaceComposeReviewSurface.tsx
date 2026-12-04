@@ -1,7 +1,5 @@
 import {
   type PublishWorkspaceAuthoringInput,
-  type ReviewSnapshotV1,
-  type SchemaPreparationTarget,
   T3xApiError,
   type TransitionProtocolValue,
 } from '@t3x-dev/api-client';
@@ -44,11 +42,12 @@ import {
 } from 'lucide-react';
 import NextLink from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import type { ChangeEvent, CSSProperties, FormEvent, RefObject } from 'react';
+import type { ChangeEvent, CSSProperties, FormEvent, ReactNode, RefObject } from 'react';
 import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -59,7 +58,6 @@ import { DOCUMENT_SOURCE_ACCEPTED_TYPES } from '@/components/import/documentAcce
 import { balancedRailWidth } from '@/components/project/repositoryWorkbenchLayout';
 import { StateBranchControls } from '@/components/project/StateBranchControls';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
-import { SchemaContentPreparationDialog } from '@/components/schemas/SchemaContentPreparationDialog';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -139,7 +137,6 @@ import {
   workspaceSchemaChoiceId,
 } from '@/domain/workspaces/schemaBindings';
 import { WorkspaceMaterialInventoryContext } from '@/hooks/materials/useProjectMaterials';
-import { useRepositoryObjectAddressResolver } from '@/hooks/projects/useRepositoryObjectAddress';
 import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
@@ -162,7 +159,6 @@ import {
   type WorkspaceComposeReviewController,
 } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
 import { useWorkspaceConversations } from '@/hooks/workspaces/useWorkspaceConversations';
-import { useWorkspaceSchemaEditingRequests } from '@/hooks/workspaces/useWorkspaceSchemaEditingRequests';
 import { validateWorkspaceCandidateYOps } from '@/hooks/workspaces/useWorkspaceYOps';
 import { useChatStore } from '@/store/chatStore';
 import type { ApiCommit, Conversation } from '@/types/api';
@@ -191,6 +187,7 @@ import {
   ComposeChangeReason,
   ComposeNodeHistoryPanel,
 } from './ComposeNodeHistoryPanel';
+import { type DraftReviewInputs, useDraftReviewPreparation } from './useDraftReviewPreparation';
 import { useWorkspaceContentNavigation } from './useWorkspaceContentNavigation';
 import {
   type CommitChangeInspection,
@@ -285,6 +282,7 @@ export function WorkspaceComposeReviewSurface({
   onCreateBranch,
   onModeChange,
 }: WorkspaceComposeReviewSurfaceProps) {
+  const stageTabsId = useId();
   const composeControls = useRef<ComposeSurfaceControls | null>(null);
   const reconciliationPreparationStarted = useRef(false);
   const pathname = usePathname();
@@ -346,8 +344,8 @@ export function WorkspaceComposeReviewSurface({
   );
   const syncRequired = (activity.newActivity ?? activity.view)?.synchronization?.required;
 
-  const requestNavigation = (navigate: () => void) => {
-    if (composeControls.current) composeControls.current.requestNavigation(navigate);
+  const requestNavigation = (navigate: () => void, afterSave?: () => void) => {
+    if (composeControls.current) composeControls.current.requestNavigation(navigate, afterSave);
     else navigate();
   };
 
@@ -604,6 +602,7 @@ export function WorkspaceComposeReviewSurface({
           )}
         >
           <WorkspaceStageHeader
+            tabsId={workspaceTool ? undefined : stageTabsId}
             branchOptions={branchOptions}
             candidate={controller.candidate ?? candidate}
             mode={
@@ -617,6 +616,18 @@ export function WorkspaceComposeReviewSurface({
             onCreateBranch={onCreateBranch}
             onModeChange={setSurfaceMode}
             requestNavigation={requestNavigation}
+            reviewAction={
+              !workspaceTool && !legacyContentEdit && mode === 'compose' ? (
+                <ComposeReviewAction
+                  key={JSON.stringify([candidate.projectId, candidate.id])}
+                  controller={controller}
+                  activity={activity}
+                  savedSchema={savedSchema}
+                  requestNavigation={requestNavigation}
+                  inspectDraft={() => setSurfaceMode('review')}
+                />
+              ) : undefined
+            }
             onEditDraft={
               !workspaceTool && mode === 'compose'
                 ? () => composeControls.current?.editDraft()
@@ -689,30 +700,46 @@ export function WorkspaceComposeReviewSurface({
               )}
             </>
           ) : null}
-          {!workspaceTool && !legacyContentEdit && mode === 'review' ? (
-            <ReviewSurface
-              key={`${candidate.projectId}:${candidate.id}`}
-              activity={activity}
-              compareScenarioId=""
-              controller={controller}
-              pane={reviewPane}
-              savedSchema={savedSchema}
-              setPane={setReviewPane}
-              onModeChange={setSurfaceMode}
-            />
-          ) : null}
-          {mode === 'compose' || legacyContentEdit ? (
-            <ComposeSurface
-              key={`${candidate.projectId}:${candidate.id}`}
-              activity={activity}
-              authoringBootstrap={authoringBootstrap}
-              controlsRef={composeControls}
-              candidate={controller.candidate ?? candidate}
-              controller={controller}
-              hidden={Boolean(workspaceTool)}
-              savedSchema={savedSchema}
-            />
-          ) : null}
+          <div
+            aria-labelledby={`${stageTabsId}-tab-review`}
+            className={stageHeaderStyles.stagePanel}
+            hidden={Boolean(workspaceTool) || legacyContentEdit || mode !== 'review'}
+            id={`${stageTabsId}-panel-review`}
+            role="tabpanel"
+          >
+            {!workspaceTool && !legacyContentEdit && mode === 'review' ? (
+              <ReviewSurface
+                key={`${candidate.projectId}:${candidate.id}`}
+                activity={activity}
+                compareScenarioId=""
+                controller={controller}
+                pane={reviewPane}
+                savedSchema={savedSchema}
+                setPane={setReviewPane}
+                onModeChange={setSurfaceMode}
+              />
+            ) : null}
+          </div>
+          <div
+            aria-labelledby={`${stageTabsId}-tab-compose`}
+            className={stageHeaderStyles.stagePanel}
+            hidden={Boolean(workspaceTool) || (mode !== 'compose' && !legacyContentEdit)}
+            id={`${stageTabsId}-panel-compose`}
+            role="tabpanel"
+          >
+            {mode === 'compose' || legacyContentEdit ? (
+              <ComposeSurface
+                key={`${candidate.projectId}:${candidate.id}`}
+                activity={activity}
+                authoringBootstrap={authoringBootstrap}
+                controlsRef={composeControls}
+                candidate={controller.candidate ?? candidate}
+                controller={controller}
+                hidden={Boolean(workspaceTool)}
+                savedSchema={savedSchema}
+              />
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -787,7 +814,11 @@ function WorkspaceStageHeader({
   onModeChange,
   requestNavigation,
   onEditDraft,
+  reviewAction,
+  tabsId,
 }: {
+  tabsId?: string;
+  reviewAction?: ReactNode;
   branchOptions: string[];
   candidate: WorkspaceCandidate;
   mode?: WorkspaceSurfaceMode;
@@ -839,6 +870,7 @@ function WorkspaceStageHeader({
         </div>
         <WorkspaceStageNavigation
           mode={mode}
+          tabsId={tabsId}
           onModeChange={(nextMode) => {
             const navigate = () => onModeChange(nextMode);
             if (requestNavigation) requestNavigation(navigate);
@@ -846,6 +878,7 @@ function WorkspaceStageHeader({
           }}
         />
         <div className={stageHeaderStyles.meta}>
+          {reviewAction}
           <WorkspaceToolsMenu candidate={candidate} onEditDraft={onEditDraft} />
         </div>
       </div>
@@ -908,7 +941,7 @@ function WorkspaceToolsMenu({
 }
 
 type ComposeSurfaceControls = {
-  requestNavigation: (navigate: () => void) => void;
+  requestNavigation: (navigate: () => void, afterSave?: () => void) => void;
   editDraft: () => void;
 };
 
@@ -1506,11 +1539,11 @@ function ComposeSurface({
     setSchemaCandidateEpoch((value) => value + 1);
   };
   useImperativeHandle(controlsRef, () => ({
-    requestNavigation: (navigate) =>
+    requestNavigation: (navigate, afterSave) =>
       contentNavigation.requestNavigation(() => {
         setCommitSelection(null);
         navigate();
-      }),
+      }, afterSave),
     editDraft: () => {
       setFocusSchemaPath(undefined);
       void openStructure(draftSubject === 'schema' ? 'schema' : 'structure');
@@ -3295,6 +3328,90 @@ function formatRelativeTime(value: string | undefined): string {
 
 type DraftSnapshotStatus = 'none' | 'unknown' | 'outdated' | 'matching';
 
+function ComposeReviewAction({
+  activity,
+  controller,
+  savedSchema,
+  requestNavigation,
+  inspectDraft,
+}: DraftReviewInputs & {
+  requestNavigation: ComposeSurfaceControls['requestNavigation'];
+  inspectDraft: () => void;
+}) {
+  const reasonId = useId();
+  const guard = (open: () => void) => requestNavigation(open, inspectDraft);
+  const {
+    prepareReview,
+    preparationError,
+    preparingSchema,
+    newerDraft,
+    hasSavedSchema,
+    schemaPreparation,
+  } = useDraftReviewPreparation({
+    activity,
+    controller,
+    savedSchema,
+    pane: 'changes',
+    fromCompose: true,
+    guardNavigation: guard,
+  });
+  const view = activity.view;
+  const sync = (activity.newActivity ?? view)?.synchronization;
+  let inspectionReason = preparationError;
+  if (sync && (sync.required || sync.currentRefHead !== view?.basis.refHead))
+    inspectionReason = 'The target branch has changed.';
+  else if (newerDraft) inspectionReason = 'A newer draft is available.';
+  else if (activity.awaitingPublishRefresh)
+    inspectionReason = 'The saved changes need to be reloaded.';
+  else if (activity.error)
+    inspectionReason = view
+      ? 'The saved draft could not be refreshed.'
+      : 'The saved draft could not be loaded.';
+  else if (savedSchema.error) inspectionReason = 'The saved Schema could not be checked.';
+  else if (controller.error === REVIEW_DRAFT_CHANGED) inspectionReason = controller.error;
+  if (
+    !schemaPreparation &&
+    !inspectionReason &&
+    !(view?.hasChanges || view?.netDiff.length || view?.fixedReview)
+  )
+    return null;
+  const busy = preparingSchema || controller.busyAction === 'review.prepare';
+  return (
+    <>
+      {inspectionReason ? (
+        <output id={reasonId} className="text-xs text-[var(--text-secondary)]">
+          {inspectionReason}
+        </output>
+      ) : null}
+      <Button
+        size="sm"
+        variant={inspectionReason ? 'canvas-outline' : 'commit'}
+        aria-describedby={inspectionReason ? reasonId : undefined}
+        disabled={
+          busy ||
+          controller.isBusy ||
+          activity.loading ||
+          savedSchema.loading ||
+          Boolean(schemaPreparation)
+        }
+        onClick={() => {
+          if (inspectionReason) requestNavigation(inspectDraft);
+          else guard(() => void prepareReview());
+        }}
+      >
+        {busy
+          ? 'Preparing…'
+          : inspectionReason
+            ? 'Inspect draft'
+            : view?.fixedReview && !hasSavedSchema
+              ? 'Open review'
+              : 'Review changes'}
+      </Button>
+      {schemaPreparation}
+    </>
+  );
+}
+
 function ReviewSurface({
   activity,
   compareScenarioId,
@@ -3313,17 +3430,17 @@ function ReviewSurface({
   setPane: (pane: ReviewPane) => void;
 }) {
   const authoring = activity.view;
-  const newerRevision =
-    activity.newActivity && activity.newActivity.workspaceRevision !== authoring?.workspaceRevision
-      ? activity.newActivity.workspaceRevision
-      : authoring && (controller.candidate.revision ?? -1) > authoring.workspaceRevision
-        ? controller.candidate.revision
-        : undefined;
-  const newerDraft =
-    newerRevision !== undefined ||
-    Boolean(activity.newActivity || authoring?.synchronization?.required);
+  const {
+    newerRevision,
+    newerDraft,
+    hasSavedSchema,
+    preparingSchema,
+    schemaPreparation,
+    preparationError,
+    setPreparationError,
+    prepareReview,
+  } = useDraftReviewPreparation({ activity, controller, savedSchema, pane });
   const snapshot = controller.review.reviewSnapshot;
-  const resolveObjectAddress = useRepositoryObjectAddressResolver();
   const repositoryPath = getCanonicalRepositoryPath(usePathname());
   const snapshotBasis = snapshot?.review?.precondition;
   const inspectedRevision = authoring?.workspaceRevision ?? controller.candidate.revision;
@@ -3348,117 +3465,6 @@ function ReviewSurface({
     [authoring, controller.candidate, controller.review]
   );
   const diagnosticsRequested = useSearchParams().get('schemaDiagnostics') === '1';
-  const router = useRouter();
-  const reviewMounted = useRef(true);
-  useEffect(() => {
-    reviewMounted.current = true;
-    return () => {
-      reviewMounted.current = false;
-    };
-  }, []);
-  const schemaRequests = useWorkspaceSchemaEditingRequests(
-    controller.candidate.projectId,
-    controller.candidate.id
-  );
-  const hasSavedSchema =
-    !newerDraft &&
-    hasUnappliedSchemaEdit(
-      savedSchema.candidate,
-      controller.candidate,
-      authoring?.currentSchema?.schemaHash
-    );
-  const [preparationError, setPreparationError] = useState<string>();
-  const [preparingSchema, setPreparingSchema] = useState(false);
-  const preparationBusy = useRef(false);
-  const [schemaPreparation, setSchemaPreparation] = useState<{
-    revision: number;
-    compositionRevision: number;
-    refHead: string | null;
-    target: SchemaPreparationTarget;
-  }>();
-  const prepareReview = async () => {
-    if (preparationBusy.current || controller.isBusy || savedSchema.loading || savedSchema.error)
-      return;
-    if (newerDraft) {
-      setPreparationError(REVIEW_DRAFT_CHANGED);
-      return;
-    }
-    if (!authoring || activity.loading || activity.awaitingPublishRefresh) {
-      setPreparationError('Load the saved Draft before preparing Review.');
-      return;
-    }
-    preparationBusy.current = true;
-    setPreparingSchema(true);
-    setPreparationError(undefined);
-    try {
-      if (await schemaRequests.hasPendingEdit()) {
-        if (!reviewMounted.current) return;
-        const latest = await schemaRequests.read();
-        if (!reviewMounted.current) return;
-        if (latest.unapplied && latest.edit) {
-          const workspace = latest.preview.workspace;
-          if (workspace?.revision !== authoring.workspaceRevision)
-            throw new Error(REVIEW_DRAFT_CHANGED);
-          if (
-            !hasSavedSchema ||
-            latest.edit.candidateId !== savedSchema.candidate?.candidateId ||
-            latest.edit.revision !== savedSchema.candidate?.revision
-          ) {
-            throw new Error(
-              'The saved Schema candidate changed. Load the latest Draft and Schema.'
-            );
-          }
-          const target: SchemaPreparationTarget = {
-            kind: 'studio',
-            candidateIds: latest.candidateIds,
-            reviewHash: latest.preview.reviewHash,
-            schemaEditCandidate: {
-              candidateId: latest.edit.candidateId,
-              revision: latest.edit.revision,
-            },
-          };
-          setSchemaPreparation({
-            target,
-            revision: authoring.workspaceRevision,
-            compositionRevision: authoring.compositionRevision,
-            refHead: authoring.basis.refHead,
-          });
-          return;
-        }
-        throw new Error('The saved Schema candidate changed. Load the latest Draft and Schema.');
-      }
-      if (hasSavedSchema)
-        throw new Error('The saved Schema candidate changed. Load the latest Draft and Schema.');
-      if (!reviewMounted.current) return;
-      const prepared: { snapshot?: ReviewSnapshotV1 } = {};
-      await controller.prepareReview((snapshot) => {
-        prepared.snapshot = snapshot;
-      }, authoring);
-      const snapshot = prepared.snapshot;
-      if (!snapshot || !reviewMounted.current) return;
-      const address =
-        repositoryPath && /^rvs_[0-9a-f]{32}$/.test(snapshot.snapshotId)
-          ? await resolveObjectAddress(snapshot.projectId, 'review', snapshot.snapshotId)
-          : null;
-      if (!reviewMounted.current) return;
-      router.replace(
-        workspaceReviewHref(snapshot.projectId, snapshot.workspaceId, {
-          snapshotId: snapshot.snapshotId,
-          snapshotNumber: address?.number,
-          repositoryPath: address ? repositoryPath : undefined,
-          branch: snapshot.review.precondition.refName,
-          pane,
-        }),
-        { scroll: false }
-      );
-    } catch (cause) {
-      if (reviewMounted.current)
-        setPreparationError(cause instanceof Error ? cause.message : 'Could not prepare Review.');
-    } finally {
-      preparationBusy.current = false;
-      if (reviewMounted.current) setPreparingSchema(false);
-    }
-  };
   const candidate = authoringReview?.candidate ?? controller.candidate;
   const operations = candidate.yopsDraft.operations;
   const [comparison, setComparison] = useState<{
@@ -3667,11 +3673,9 @@ function ReviewSurface({
           </>
         }
         status={
-          showEmptyWorkbench
-            ? 'Content and Schema changes relative to the draft base.'
-            : fixedReviewHref
-              ? 'This saved Draft has a fixed Review.'
-              : 'Review the saved Draft. Prepare review to freeze this revision and run checks.'
+          fixedReviewHref
+            ? 'A review is available for this saved draft.'
+            : 'Content and Schema changes relative to the draft base.'
         }
         notice={
           newerDraft ||
@@ -3757,8 +3761,7 @@ function ReviewSurface({
             </section>
           ) : hasSavedSchema ? (
             <p className="text-sm text-[var(--text-secondary)]">
-              Saved Schema changes are awaiting preparation. Prepare review to inspect the complete
-              snapshot.
+              Review changes to inspect the saved Schema candidate and its impact on this Draft.
             </p>
           ) : comparisonStatus ? (
             comparisonStatus
@@ -3915,27 +3918,7 @@ function ReviewSurface({
           </div>
         )}
       </WorkspaceReviewWorkbench>
-      {schemaPreparation ? (
-        <SchemaContentPreparationDialog
-          projectId={candidate.projectId}
-          workspaceId={candidate.id}
-          revision={schemaPreparation.revision}
-          inspectedDraft={schemaPreparation}
-          target={schemaPreparation.target}
-          open
-          onOpenChange={(open) => {
-            if (!open) setSchemaPreparation(undefined);
-          }}
-          onPrepared={async () => {
-            if (!reviewMounted.current) return;
-            const savedDraft = await activity.loadLatest();
-            if (!reviewMounted.current) return;
-            if (!savedDraft) throw new Error('The saved Draft could not be loaded.');
-            await controller.refreshFromServer(savedDraft.workspaceRevision);
-            if (reviewMounted.current) setSchemaPreparation(undefined);
-          }}
-        />
-      ) : null}
+      {schemaPreparation}
     </>
   );
 }
@@ -3990,8 +3973,8 @@ function WorkspaceReviewSummary({
           : snapshotStatus === 'unknown'
             ? 'The previous snapshot could not yet be matched to this Draft.'
             : snapshotCurrent
-              ? 'Open the fixed Review to inspect its recorded checks and decision.'
-              : 'Prepare a fixed snapshot to approve and commit here.';
+              ? 'Open the review to see its checks and decision.'
+              : 'Review this draft to see its checks and decide whether to commit.';
   return (
     <section aria-label="Review readiness" className={workbenchStyles.draftChecks}>
       <div>
@@ -3999,19 +3982,19 @@ function WorkspaceReviewSummary({
           {preparing
             ? 'Preparing review'
             : snapshotCurrent
-              ? 'Review prepared'
+              ? 'Review available'
               : snapshotStatus === 'outdated'
                 ? 'Previous snapshot outdated'
                 : snapshotStatus === 'unknown'
                   ? 'Snapshot freshness unconfirmed'
-                  : 'No fixed review selected'}
+                  : 'Draft preview'}
         </h2>
         <p aria-live="polite">{status}</p>
       </div>
       {hasSavedSchema ? (
         <p>
-          Saved Schema changes will be included when preparing this review. Content adjustments may
-          need confirmation.
+          Review the saved Schema candidate and any Content adjustments before adopting it into the
+          draft.
         </p>
       ) : null}
       <WorkspaceReviewValidation
@@ -4042,7 +4025,7 @@ function WorkspaceReviewSummary({
       <div className={workbenchStyles.draftActions}>
         {fixedReviewHref ? (
           <Button asChild size="sm" variant="commit">
-            <NextLink href={fixedReviewHref}>Open fixed review</NextLink>
+            <NextLink href={fixedReviewHref}>Open review</NextLink>
           </Button>
         ) : null}
         <Button
@@ -4058,7 +4041,7 @@ function WorkspaceReviewSummary({
           onClick={onPrepare}
           type="button"
         >
-          {preparing ? 'Preparing…' : 'Prepare review'}
+          {preparing ? 'Preparing…' : fixedReviewHref ? 'Prepare new review' : 'Review changes'}
         </Button>
       </div>
     </section>
@@ -4166,7 +4149,7 @@ function ResultYamlPane({
           matching: 'Matches the prepared snapshot',
           outdated: 'Previous snapshot applies to a different version',
           unknown: 'Snapshot freshness unconfirmed',
-          none: 'No fixed review selected',
+          none: 'Draft preview',
         }[snapshotStatus];
 
   return (

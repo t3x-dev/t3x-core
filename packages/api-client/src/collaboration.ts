@@ -25,6 +25,7 @@ export const NamespaceActionSchema = z.enum([
   'namespace:members:manage',
   'namespace:invitations:manage',
   'namespace:ownership:transfer',
+  'content:manage',
   'project:create',
   'project:read',
   'project:edit',

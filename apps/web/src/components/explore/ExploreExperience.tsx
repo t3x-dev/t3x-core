@@ -7,7 +7,6 @@ import {
   Braces,
   Check,
   Grid2X2,
-  Layers,
   List,
   Search,
   SlidersHorizontal,
@@ -18,6 +17,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
+import { PublicContentReading } from '@/components/content/PublicContentReading';
 import { RepositoryMark, RepositoryTag } from '@/components/project/RepositoryIdentity';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { CatalogLogo } from '@/components/schemas/CatalogLogo';
@@ -25,18 +25,25 @@ import { SchemaReleasePage } from '@/components/schemas/SchemaReleasePage';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import {
   type ExploreView,
+  exploreContentPath,
   exploreListHref,
   exploreReleasePath,
 } from '@/domain/project/exploreLocation';
+import { useBrowseReturn } from '@/hooks/explore/useBrowseReturn';
+import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import {
   useExploreRelease,
   usePublicProject,
   usePublicProjects,
 } from '@/hooks/explore/useExploreData';
+import { useExploreEditorPicks } from '@/hooks/explore/useExploreEditorPicks';
 import { useSchemaCatalog, useSchemaCollections } from '@/hooks/schemas/useSchemaCatalog';
 import palette from '@/styles/management-palette.module.css';
+import { ContentCard } from './ContentCard';
+import { DiscoveryTopics } from './DiscoveryTopics';
 import styles from './ExploreExperience.module.css';
 import { ExploreHeader } from './ExploreHeader';
+import { PublicProjectWorks } from './PublicProjectWorks';
 
 const schemaFilters = [
   'tags',
@@ -68,11 +75,15 @@ function releaseLocation(pathname: string, params: URLSearchParams, view: Explor
 
 export function ExploreExperience({
   viewer,
+  sessionScope = viewer,
   releaseAddress,
+  snapshotId,
   pageView,
 }: {
   viewer: ExploreViewer;
+  sessionScope?: string;
   releaseAddress?: ReleaseAddress;
+  snapshotId?: string;
   pageView?: ExploreView;
 }) {
   const search = useSearchParams();
@@ -80,52 +91,49 @@ export function ExploreExperience({
   const query = search.toString();
   const params = new URLSearchParams(query);
   const view = pageView ?? (params.get('view') === 'browse' ? 'browse' : 'discover');
+  const requestedType = params.get('type');
   const type =
-    params.get('type') === 'projects'
-      ? 'projects'
-      : params.get('type') === 'schemas'
-        ? 'schemas'
-        : 'all';
+    requestedType === 'projects' || requestedType === 'schemas' || requestedType === 'content'
+      ? requestedType
+      : 'all';
+  const showSchemas = type === 'all' || type === 'schemas';
+  const showProjects = type === 'all' || type === 'projects';
+  const showContent = type === 'all' || type === 'content';
   const layout = params.get('layout') === 'list' ? 'list' : 'grid';
-  const release = releaseAddress || params.has('catalogName');
+  const release = !snapshotId && (releaseAddress || params.has('catalogName'));
   const legacyListHref =
-    !release && (params.has('view') || params.get('type') === 'all')
+    !release && !snapshotId && (params.has('view') || params.get('type') === 'all')
       ? exploreListHref(view, params)
       : undefined;
   const { replace } = router;
   useEffect(() => {
     if (legacyListHref) replace(`${legacyListHref}${window.location.hash}`, { scroll: false });
   }, [legacyListHref, replace]);
-  const project = params.get('project');
+  const project = !snapshotId && params.get('project');
+  const listing = !release && !project && !snapshotId;
   const [searchText, setSearchText] = useState(params.get('q') ?? '');
   const routeSearch = params.get('q') ?? '';
+  const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => setSearchText(routeSearch), [routeSearch]);
   const browseQuery = new URLSearchParams({ limit: view === 'discover' ? '8' : '24' });
   if (routeSearch) browseQuery.set('q', routeSearch);
   for (const key of schemaFilters) if (params.get(key)) browseQuery.set(key, params.get(key)!);
-  const catalog = useSchemaCatalog(
-    null,
-    browseQuery.toString(),
-    !release && !project && type !== 'projects',
-    viewer
-  );
-  const picks = useSchemaCatalog(
-    null,
-    'selection=editor-picks&limit=3',
-    !release && !project && view === 'discover' && type !== 'projects',
-    viewer
-  );
-  const collections = useSchemaCollections(
-    !release && !project && (view === 'discover' || type !== 'projects'),
-    viewer
-  );
+  const catalog = useSchemaCatalog(null, browseQuery.toString(), listing && showSchemas, 'guest');
+  const picks = useExploreEditorPicks(type, listing && view === 'discover');
+  const collections = useSchemaCollections(listing && showSchemas, viewer);
   const projectQuery = new URLSearchParams({ limit: view === 'discover' ? '6' : '24' });
   if (routeSearch) projectQuery.set('q', routeSearch);
   if (params.get('projectTag')) projectQuery.set('tag', params.get('projectTag')!);
-  const projects = usePublicProjects(
-    projectQuery.toString(),
-    !release && !project && type !== 'schemas',
-    viewer
+  const projects = usePublicProjects(projectQuery.toString(), listing && showProjects, viewer);
+  const contentQuery = new URLSearchParams({ limit: view === 'browse' ? '24' : '6' });
+  if (routeSearch) contentQuery.set('q', routeSearch);
+  if (params.get('contentTag')) contentQuery.set('tag', params.get('contentTag')!);
+  const content = useContentCatalog(contentQuery.toString(), listing && showContent);
+  const browseReturn = useBrowseReturn(
+    view === 'browse' && listing
+      ? JSON.stringify([sessionScope, exploreListHref(view, params)])
+      : null,
+    { schemas: catalog, projects, content }
   );
   function navigate(updates: Record<string, string | undefined>) {
     const next = new URLSearchParams(query);
@@ -137,6 +145,7 @@ export function ExploreExperience({
     router.push(exploreListHref(nextView, next), { scroll: false });
   }
   function openRelease(item: SchemaCatalogItem) {
+    browseReturn.remember();
     const pathname = !item.identity.ownerProjectId
       ? exploreReleasePath(item.identity.canonicalName, item.release.version)
       : undefined;
@@ -152,6 +161,14 @@ export function ExploreExperience({
       schemaView: 'release',
     });
   }
+  function openSnapshot(id: string) {
+    browseReturn.remember();
+    router.push(releaseLocation(exploreContentPath(id), params, view), { scroll: false });
+  }
+  function openProject(projectId: string) {
+    browseReturn.remember();
+    navigate({ project: projectId });
+  }
   function back() {
     navigate(Object.fromEntries([...releaseKeys, 'project'].map((key) => [key, undefined])));
   }
@@ -166,12 +183,16 @@ export function ExploreExperience({
   }
   function reset() {
     navigate(
-      Object.fromEntries([...schemaFilters, 'projectTag', 'q'].map((key) => [key, undefined]))
+      Object.fromEntries(
+        [...schemaFilters, 'projectTag', 'contentTag', 'q'].map((key) => [key, undefined])
+      )
     );
   }
-  const returnTo = releaseAddress
-    ? releaseLocation(releaseAddress.pathname, params, view)
-    : exploreListHref(view, params);
+  const returnTo = snapshotId
+    ? releaseLocation(exploreContentPath(snapshotId), params, view)
+    : releaseAddress
+      ? releaseLocation(releaseAddress.pathname, params, view)
+      : exploreListHref(view, params);
   const viewLabel = view === 'browse' ? 'Browse' : 'Discover';
   const backLabel = `Back to ${viewLabel}`;
   return (
@@ -183,7 +204,9 @@ export function ExploreExperience({
         discoverHref={viewHref('discover')}
         browseHref={viewHref('browse')}
       />
-      {release ? (
+      {snapshotId ? (
+        <PublicContentReading snapshotId={snapshotId} onBack={back} backLabel={backLabel} />
+      ) : release ? (
         <ExactRelease
           viewer={viewer}
           address={releaseAddress}
@@ -201,14 +224,14 @@ export function ExploreExperience({
           backLabel={backLabel}
         />
       ) : (
-        <main className={styles.scroll} aria-label={viewLabel}>
+        <main ref={browseReturn.scroller} className={styles.scroll} aria-label={viewLabel}>
           <div className={styles.page}>
             <header className={styles.toolbar}>
               <form className={styles.search} onSubmit={submit}>
                 <Search size={17} aria-hidden="true" />
                 <input
-                  aria-label="Search projects and schemas"
-                  placeholder="Search projects and schemas…"
+                  aria-label="Search the public catalog"
+                  placeholder="Search the public catalog…"
                   value={searchText}
                   onChange={(event) => setSearchText(event.target.value)}
                   type="search"
@@ -218,7 +241,7 @@ export function ExploreExperience({
                 </button>
               </form>
               <fieldset className={styles.types} aria-label="Catalog type">
-                {(['all', 'projects', 'schemas'] as const).map((value) => (
+                {(['all', 'schemas', 'content', 'projects'] as const).map((value) => (
                   <button
                     key={value}
                     type="button"
@@ -234,9 +257,11 @@ export function ExploreExperience({
               <>
                 <div className={styles.heading}>
                   <div>
-                    <span className={styles.eyebrow}>EXPLORE T3X</span>
                     <h1>Find a starting point.</h1>
-                    <p>Discover schemas to shape your next project, and projects to learn from.</p>
+                    <p>
+                      Explore published examples, read a fixed snapshot, or see how a project is
+                      organized.
+                    </p>
                   </div>
                   {viewer === 'member' && (
                     <Link href="/repositories" className={styles.textLink}>
@@ -244,30 +269,46 @@ export function ExploreExperience({
                     </Link>
                   )}
                 </div>
-                {type !== 'projects' ? (
-                  <section className={styles.section} aria-label="Curated schemas">
-                    <SectionHeading
-                      title="Curated schemas"
-                      note="Selected by T3X"
-                      action={() => navigate({ view: 'browse', type: 'schemas' })}
-                    />
-                    <Feedback data={picks} empty="No curated releases are available right now." />
+                {(picks.loading || picks.error || !!picks.data?.items.length) && (
+                  <section className={styles.section} aria-label="Editor’s picks">
+                    <SectionHeading title="Editor’s picks" />
+                    <Feedback data={picks} empty="No selected works are available." />
                     <div className={styles.featureGrid}>
-                      {picks.data?.items.map((item) => (
-                        <SchemaCard
-                          viewer={viewer}
-                          key={item.release.artifactVersionId}
-                          item={item}
-                          featured
-                          onOpen={openRelease}
-                        />
-                      ))}
+                      {picks.data?.items.map((pick) => {
+                        if (pick.kind === 'schema')
+                          return (
+                            <SchemaCard
+                              viewer={viewer}
+                              key={pick.item.release.artifactVersionId}
+                              item={pick.item}
+                              featured={pick}
+                              onOpen={openRelease}
+                            />
+                          );
+                        if (pick.kind === 'content')
+                          return (
+                            <ContentCard
+                              key={pick.item.snapshotId}
+                              item={pick.item}
+                              editorial={pick}
+                              onOpen={() => openSnapshot(pick.item.snapshotId)}
+                            />
+                          );
+                        return (
+                          <ProjectCard
+                            key={pick.item.projectId}
+                            item={pick.item}
+                            editorial={pick}
+                            onOpen={() => openProject(pick.item.projectId)}
+                          />
+                        );
+                      })}
                     </div>
                   </section>
-                ) : null}
+                )}
                 <div className={styles.discoveryBody}>
                   <div className={styles.sections}>
-                    {type !== 'projects' ? (
+                    {showSchemas ? (
                       <section aria-label="Recently published schemas">
                         <SectionHeading
                           title="Recently published"
@@ -288,11 +329,30 @@ export function ExploreExperience({
                         </div>
                       </section>
                     ) : null}
-                    {type !== 'schemas' ? (
+                    {showContent && (
+                      <section aria-label="Recent Content snapshots">
+                        <SectionHeading
+                          title="Content snapshots"
+                          note="Recently published"
+                          action={() => navigate({ view: 'browse', type: 'content' })}
+                        />
+                        <Feedback data={content} empty="No public snapshots yet." />
+                        <div className={styles.rows}>
+                          {content.data?.items.map((item) => (
+                            <ContentCard
+                              key={item.snapshotId}
+                              item={item}
+                              row
+                              onOpen={() => openSnapshot(item.snapshotId)}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                    {showProjects ? (
                       <section aria-label="Public projects">
                         <SectionHeading
                           title="Public projects"
-                          note="From the community"
                           action={() => navigate({ view: 'browse', type: 'projects' })}
                         />
                         <Feedback
@@ -304,40 +364,19 @@ export function ExploreExperience({
                             <ProjectCard
                               key={item.projectId}
                               item={item}
-                              onOpen={() => navigate({ project: item.projectId })}
+                              onOpen={() => openProject(item.projectId)}
                             />
                           ))}
                         </div>
                       </section>
                     ) : null}
                   </div>
-                  <aside className={styles.collections}>
-                    <span className={styles.eyebrow}>FIND YOUR NEXT IDEA</span>
-                    <h2>Explore by topic</h2>
-                    <p>A few places to start. Follow the topic that fits your project.</p>
-                    {collections.map((collection, index) => (
-                      <button
-                        type="button"
-                        key={collection.id}
-                        onClick={() =>
-                          navigate({ view: 'browse', type: 'schemas', collection: collection.id })
-                        }
-                      >
-                        <span className={styles.topicIcon} data-tone={index % 4}>
-                          <Layers size={18} />
-                        </span>
-                        <span>{collection.title}</span>
-                        <ArrowRight size={14} />
-                      </button>
-                    ))}
-                    <div className={styles.tip}>
-                      <Braces size={22} />
-                      <h3>From discovery to your Studio</h3>
-                      <p>
-                        Choose a release, save it to a project, then review it with your Workspace.
-                      </p>
-                    </div>
-                  </aside>
+                  <DiscoveryTopics
+                    schemas={showSchemas ? collections : []}
+                    content={showContent ? content.data?.items : undefined}
+                    projects={showProjects ? projects.data?.items : undefined}
+                    onSelect={navigate}
+                  />
                 </div>
               </>
             ) : (
@@ -352,65 +391,85 @@ export function ExploreExperience({
                       Reset
                     </button>
                   </div>
-                  {type !== 'projects' ? (
-                    <>
-                      <fieldset>
-                        <legend>TOPIC · SCHEMAS</legend>
-                        <button
-                          className={styles.filterOption}
-                          type="button"
-                          aria-pressed={!params.has('collection')}
-                          onClick={() => navigate({ collection: undefined })}
-                        >
-                          All topics {!params.has('collection') && <Check size={14} />}
-                        </button>
-                        {collections.map((item) => (
+                  <button
+                    className={styles.mobileFilters}
+                    type="button"
+                    aria-expanded={filtersOpen}
+                    aria-controls="browse-filter-options"
+                    onClick={() => setFiltersOpen((open) => !open)}
+                  >
+                    {filtersOpen ? 'Hide filters' : 'Show filters'}
+                  </button>
+                  <div
+                    id="browse-filter-options"
+                    className={styles.filterOptions}
+                    data-expanded={filtersOpen}
+                  >
+                    {showSchemas ? (
+                      <>
+                        <fieldset>
+                          <legend>TOPIC · SCHEMAS</legend>
                           <button
                             className={styles.filterOption}
-                            key={item.id}
                             type="button"
-                            aria-pressed={params.get('collection') === item.id}
-                            onClick={() => navigate({ collection: item.id })}
+                            aria-pressed={!params.has('collection')}
+                            onClick={() => navigate({ collection: undefined })}
                           >
-                            {item.title}
-                            {params.get('collection') === item.id && <Check size={14} />}
+                            All topics {!params.has('collection') && <Check size={14} />}
                           </button>
-                        ))}
-                      </fieldset>
-                      <label className={styles.filterLabel}>
-                        KIND · SCHEMAS
-                        <select
-                          value={params.get('kind') ?? ''}
-                          onChange={(event) => navigate({ kind: event.target.value || undefined })}
-                        >
-                          <option value="">All definitions</option>
-                          <option value="schema">Schema</option>
-                          <option value="core">Core</option>
-                          <option value="module">Module</option>
-                        </select>
-                      </label>
+                          {collections.map((item) => (
+                            <button
+                              className={styles.filterOption}
+                              key={item.id}
+                              type="button"
+                              aria-pressed={params.get('collection') === item.id}
+                              onClick={() => navigate({ collection: item.id })}
+                            >
+                              {item.title}
+                              {params.get('collection') === item.id && <Check size={14} />}
+                            </button>
+                          ))}
+                        </fieldset>
+                        <label className={styles.filterLabel}>
+                          KIND · SCHEMAS
+                          <select
+                            value={params.get('kind') ?? ''}
+                            onChange={(event) =>
+                              navigate({ kind: event.target.value || undefined })
+                            }
+                          >
+                            <option value="">All definitions</option>
+                            <option value="schema">Schema</option>
+                            <option value="core">Core</option>
+                            <option value="module">Module</option>
+                          </select>
+                        </label>
+                        <FilterInput
+                          label="Publisher · schemas"
+                          value={params.get('publisher') ?? ''}
+                          onApply={(value) => navigate({ publisher: value || undefined })}
+                        />
+                      </>
+                    ) : null}
+                    {showProjects ? (
                       <FilterInput
-                        label="Publisher · schemas"
-                        value={params.get('publisher') ?? ''}
-                        onApply={(value) => navigate({ publisher: value || undefined })}
+                        label="Tag · projects"
+                        value={params.get('projectTag') ?? ''}
+                        onApply={(value) => navigate({ projectTag: value || undefined })}
                       />
-                    </>
-                  ) : null}
-                  {type !== 'schemas' ? (
-                    <FilterInput
-                      label="Tag · projects"
-                      value={params.get('projectTag') ?? ''}
-                      onApply={(value) => navigate({ projectTag: value || undefined })}
-                    />
-                  ) : null}
-                  <p className={styles.filterNote}>
-                    Published schemas and public projects. Newest releases and projects appear
-                    first.
-                  </p>
+                    ) : null}
+                    {showContent && (
+                      <FilterInput
+                        label="Tag · content"
+                        value={params.get('contentTag') ?? ''}
+                        onApply={(value) => navigate({ contentTag: value || undefined })}
+                      />
+                    )}
+                  </div>
                 </aside>
                 <div className={styles.results}>
                   <div className={styles.resultHeading}>
-                    <h1>Browse {type === 'all' ? 'projects and schemas' : type}</h1>
+                    <h1>{type === 'all' ? 'Browse the public catalog' : `Browse ${type}`}</h1>
                     <fieldset className={styles.viewSwitch} aria-label="Display">
                       <button
                         type="button"
@@ -433,8 +492,9 @@ export function ExploreExperience({
                   <div className={styles.applied}>
                     {[
                       'q',
-                      ...(type === 'projects' ? [] : schemaFilters),
-                      ...(type === 'schemas' ? [] : ['projectTag']),
+                      ...(showSchemas ? schemaFilters : []),
+                      ...(showProjects ? ['projectTag'] : []),
+                      ...(showContent ? ['contentTag'] : []),
                     ]
                       .filter((key) => params.has(key))
                       .map((key) => (
@@ -443,12 +503,19 @@ export function ExploreExperience({
                           key={key}
                           onClick={() => navigate({ [key]: undefined })}
                         >
-                          {key === 'q' ? 'Search' : key}: {params.get(key)}
+                          {key === 'q'
+                            ? 'Search'
+                            : key === 'contentTag'
+                              ? 'Content tag'
+                              : key === 'projectTag'
+                                ? 'Project tag'
+                                : `Schema ${key}`}
+                          : {params.get(key)}
                           <X size={12} />
                         </button>
                       ))}
                   </div>
-                  {type !== 'projects' ? (
+                  {showSchemas ? (
                     <section aria-label="Schema results">
                       <SectionHeading
                         title="Schemas"
@@ -472,7 +539,27 @@ export function ExploreExperience({
                       <LoadMore data={catalog} />
                     </section>
                   ) : null}
-                  {type !== 'schemas' ? (
+                  {showContent && (
+                    <section aria-label="Content results">
+                      <SectionHeading
+                        title="Content snapshots"
+                        note={`Loaded ${content.data?.items.length ?? 0}`}
+                      />
+                      <Feedback data={content} empty="No public snapshots match these filters." />
+                      <div className={layout === 'list' ? styles.rows : styles.cardGrid}>
+                        {content.data?.items.map((item) => (
+                          <ContentCard
+                            key={item.snapshotId}
+                            item={item}
+                            row={layout === 'list'}
+                            onOpen={() => openSnapshot(item.snapshotId)}
+                          />
+                        ))}
+                      </div>
+                      <LoadMore data={content} />
+                    </section>
+                  )}
+                  {showProjects ? (
                     <section aria-label="Project results">
                       <SectionHeading
                         title="Public projects"
@@ -485,7 +572,7 @@ export function ExploreExperience({
                             key={item.projectId}
                             item={item}
                             row={layout === 'list'}
-                            onOpen={() => navigate({ project: item.projectId })}
+                            onOpen={() => openProject(item.projectId)}
                           />
                         ))}
                       </div>
@@ -554,13 +641,13 @@ function FilterInput({
 function SchemaCard({
   viewer,
   item,
-  featured = false,
+  featured,
   row = false,
   onOpen,
 }: {
   viewer: ExploreViewer;
   item: SchemaCatalogItem;
-  featured?: boolean;
+  featured?: { reason: string; editor: string };
   row?: boolean;
   onOpen: (item: SchemaCatalogItem) => void;
 }) {
@@ -594,7 +681,7 @@ function SchemaCard({
           )}
           <span>
             <Sparkles size={13} />
-            Editor’s pick
+            Selected by {featured.editor}
           </span>
         </div>
       ) : null}
@@ -602,15 +689,28 @@ function SchemaCard({
         <div className={styles.cardHead}>
           <CatalogLogo item={item} loadPresentation={viewer === 'member'} />
           <div className={styles.titleBlock}>
-            <button type="button" className={styles.title} onClick={() => onOpen(item)}>
+            <button
+              type="button"
+              className={styles.title}
+              data-browse-focus={`schema-title:${item.release.artifactVersionId}`}
+              onClick={() => onOpen(item)}
+            >
               {name}
             </button>
-            <span>{item.identity.publisher}</span>
+            <span>
+              {item.identity.visibility === 'official' && !item.identity.ownerProjectId
+                ? item.definition.provides?.some((capability) =>
+                    capability.startsWith('t3x.starter.')
+                  )
+                  ? 'Official example'
+                  : 'Official definition'
+                : item.identity.publisher}
+            </span>
           </div>
           <span className={styles.version}>{item.release.version}</span>
         </div>
         <p className={styles.description}>
-          {item.identity.description || item.editorial?.reason || 'A published schema definition.'}
+          {featured?.reason || item.identity.description || 'A published schema definition.'}
         </p>
         <div className={styles.tags}>
           {item.identity.tags
@@ -625,7 +725,12 @@ function SchemaCard({
             <Braces size={13} />
             {item.definition.pathCount} paths
           </span>
-          <button type="button" aria-label={`Explore ${name}`} onClick={() => onOpen(item)}>
+          <button
+            type="button"
+            data-browse-focus={`schema-open:${item.release.artifactVersionId}`}
+            aria-label={`Explore ${name}`}
+            onClick={() => onOpen(item)}
+          >
             Explore <ArrowRight size={14} />
           </button>
         </div>
@@ -635,20 +740,33 @@ function SchemaCard({
 }
 function ProjectCard({
   item,
+  editorial,
   row = false,
   onOpen,
 }: {
   item: PublicProject;
+  editorial?: { reason: string; editor: string };
   row?: boolean;
   onOpen: () => void;
 }) {
   return (
     <article className={`${styles.card} ${row ? styles.row : ''}`}>
       <div className={styles.cardBody}>
+        {editorial && (
+          <span className={styles.editorCredit}>
+            <Sparkles size={13} />
+            Selected by {editorial.editor}
+          </span>
+        )}
         <div className={styles.cardHead}>
           <RepositoryMark id={item.projectId} icon={item.icon} className={styles.projectIcon} />
           <div className={styles.titleBlock}>
-            <button type="button" className={styles.title} onClick={onOpen}>
+            <button
+              type="button"
+              className={styles.title}
+              data-browse-focus={`project-title:${item.projectId}`}
+              onClick={onOpen}
+            >
               {item.name}
             </button>
             <span>{item.namespace || 'Community'}</span>
@@ -656,7 +774,9 @@ function ProjectCard({
           <span className={styles.version}>Public</span>
         </div>
         <p className={styles.description}>
-          {item.description || 'Explore this public project and its introduction.'}
+          {editorial?.reason ||
+            item.description ||
+            'Explore this public project and its introduction.'}
         </p>
         <div className={styles.projectTags}>
           {item.tags.slice(0, 3).map((tag) => (
@@ -668,7 +788,12 @@ function ProjectCard({
             <BookOpen size={13} />
             Project
           </span>
-          <button type="button" onClick={onOpen} aria-label={`Explore ${item.name}`}>
+          <button
+            type="button"
+            data-browse-focus={`project-open:${item.projectId}`}
+            onClick={onOpen}
+            aria-label={`Explore ${item.name}`}
+          >
             Explore <ArrowRight size={14} />
           </button>
         </div>
@@ -840,7 +965,7 @@ function PublicProjectReading({
                 </Link>
               ) : (
                 <p className={styles.accessNote}>
-                  This introduction is public. Project contents require access from its owner.
+                  This introduction is public. Repository State and history require project access.
                 </p>
               )}
             </header>
@@ -855,6 +980,7 @@ function PublicProjectReading({
                 <p>The owner hasn’t added an introduction yet.</p>
               )}
             </section>
+            <PublicProjectWorks projectId={project.projectId} />
           </>
         )}
       </div>

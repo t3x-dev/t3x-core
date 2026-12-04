@@ -3,6 +3,7 @@
 import type { RepositoryIcon } from '@t3x-dev/api-client';
 import { Eye, GitCommit, History, Pencil, TableProperties } from 'lucide-react';
 import Link from 'next/link';
+import { PublishContentButton } from '@/components/content/PublishContentButton';
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
 import { StateExportButton } from '@/components/shared/StateExportButton';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -18,6 +19,7 @@ import frameStyles from './StatePageFrame.module.css';
 export function StatePageToolbar({
   projectId,
   projectName,
+  repositoryNamespace,
   repositoryIcon,
   branch,
   branchOptions,
@@ -35,6 +37,7 @@ export function StatePageToolbar({
 }: {
   projectId: string;
   projectName: string;
+  repositoryNamespace?: string;
   repositoryIcon?: RepositoryIcon | null;
   historical: boolean;
   branch: string;
@@ -78,6 +81,13 @@ export function StatePageToolbar({
             ) : null}
           </div>
           <div className={`${overviewStyles.actions} ${inspectionStyles.headerActions}`}>
+            {headCommit?.project_id === projectId && repositoryNamespace ? (
+              <PublishContentButton
+                projectId={projectId}
+                namespace={repositoryNamespace}
+                commitDigest={headCommit.hash}
+              />
+            ) : null}
             {headCommit ? (
               <StateExportButton
                 key={headCommit.hash}

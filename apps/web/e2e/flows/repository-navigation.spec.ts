@@ -56,6 +56,7 @@ test('State opens History and Commit with its inline parent Diff and a complete 
     const targetRow = page.getByRole('button').filter({ hasText: 'Repository navigation revision' });
     await expect(targetRow).toContainText('Repository navigation revision');
     await targetRow.click();
+    await expect(page).toHaveURL((url) => /\/history\/\d+$/.test(url.pathname));
 
     await expect(
       page.getByRole('heading', { name: 'Repository navigation revision', exact: true })

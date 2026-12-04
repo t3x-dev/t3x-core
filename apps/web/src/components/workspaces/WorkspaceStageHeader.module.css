@@ -68,12 +68,13 @@
   border-radius: var(--radius-md);
   background: var(--surface-app);
 }
-.navigation button {
+.navigation :is(button, a) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 28px;
-  width: 96px;
+  min-width: 96px;
+  white-space: nowrap;
   flex: none;
   justify-content: center;
   padding: 0 10px;
@@ -81,12 +82,12 @@
   color: var(--text-secondary);
   font-size: 13px;
 }
-.navigation button[aria-selected="true"] {
+.navigation :is([aria-selected="true"], [aria-current="page"]) {
   background: var(--surface-card);
   color: var(--text-primary);
   font-weight: 600;
 }
-.navigation button:focus-visible {
+.navigation :is(button, a):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -132,8 +133,16 @@
 }
 
 @media (max-width: 480px) {
-  .headerContent .navigation button {
-    width: auto;
+  .headerContent .navigation :is(button, a) {
+    min-width: 0;
     padding-inline: 8px;
   }
+}
+
+.stagePanel:not([hidden]) {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }

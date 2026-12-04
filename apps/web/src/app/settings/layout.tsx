@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  BookOpen,
   Bot,
   Box,
   Circle,
@@ -71,6 +72,13 @@ const NAMESPACE_NAV: SettingsNavItem[] = [
     activePaths: ['/settings/members'],
   },
 ];
+
+const CONTENT_NAV: SettingsNavItem = {
+  href: '/settings/content',
+  label: 'Content snapshots',
+  icon: BookOpen,
+  activePaths: ['/settings/content'],
+};
 
 const DEPLOYMENT_NAV: SettingsNavItem[] = [
   {
@@ -156,7 +164,13 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
     : 'Namespace';
   const groups = [
     { id: 'personal', label: 'Personal', items: PERSONAL_NAV },
-    { id: 'namespace', label: namespaceLabel, items: NAMESPACE_NAV },
+    {
+      id: 'namespace',
+      label: namespaceLabel,
+      items: account?.authorized_actions.includes('content:manage')
+        ? [...NAMESPACE_NAV, CONTENT_NAV]
+        : NAMESPACE_NAV,
+    },
     { id: 'deployment', label: 'Deployment', items: deploymentNav },
     { id: 'automation', label: 'Automations', items: AUTOMATION_NAV },
   ];
