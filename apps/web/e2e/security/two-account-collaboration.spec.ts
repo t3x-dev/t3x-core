@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { waitForRequestBudget } from '../fixtures/api-helpers';
 
 const authEnabled = process.env.T3X_E2E_AUTH_ENABLED === '1';
 const runId = `${Date.now()}-${process.pid}`;
@@ -21,8 +22,11 @@ test.describe('two-account browser collaboration', () => {
 
   test('creates, invites, commits, opens a pull request, and merges using only the UI', async ({
     browser,
+    request,
   }, testInfo) => {
     test.setTimeout(180_000);
+    // Earlier authenticated scenarios use the same loopback IP as server-side session checks.
+    await waitForRequestBudget(request, 'fresh');
     const contextA = await browser.newContext({
       extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.10' },
     });
