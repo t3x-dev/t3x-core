@@ -27,6 +27,7 @@ import {
   type ProjectTabId,
   projectTabKeepsWorkspace,
 } from './projectTabModel';
+import { usePrefetchRepositorySchema } from './RepositoryRouteContext';
 
 const tabIcons: Record<ProjectTabId, LucideIcon> = {
   state: Database,
@@ -60,6 +61,8 @@ export function RepositoryNavigation({
   workspaceId?: string | null;
   activeTab: ProjectTabId;
 }) {
+  const prefetchSchema = usePrefetchRepositorySchema();
+
   function tabHref(tab: ProjectTabId) {
     if (tab === 'settings') return settingsHref;
     const params = new URLSearchParams();
@@ -90,6 +93,11 @@ export function RepositoryNavigation({
               if (selected) return;
               beginNavigationTiming(tab.id);
               if (tab.id === 'settings') onSettingsNavigate();
+              if (tab.id === 'schemas')
+                prefetchSchema?.(
+                  branch ?? (workspaceId || projectIdNavigation ? null : 'main'),
+                  workspaceId
+                );
               if (tab.id === 'reviews' && projectId) prefetchPullRequestList(projectId);
               if (tab.id === 'checks' && projectId) prefetchProjectCheckList(projectId);
               if (tab.id === 'workspaces') preloadProjectWorkspaces();
