@@ -220,6 +220,7 @@ test('signed-in Studio preserves community releases while enforcing destination 
         .getByRole('complementary', { name: 'Available Schema sources' })
         .getByText('Community release definition')
     ).toBeVisible();
+    await page.getByRole('button', { name: 'Start editing schema', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Apply schema and review', exact: true })).toBeEnabled();
     await page.screenshot({
       path: testInfo.outputPath('studio-community-release.png'),
