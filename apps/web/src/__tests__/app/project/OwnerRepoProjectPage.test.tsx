@@ -222,10 +222,16 @@ it('uses authorized document data without starting the repository or inventory r
   expect(screen.getByTestId('view-data')).not.toHaveTextContent('owned-main');
 });
 
-it('keeps a single repository navigation mounted during loading across all seven tabs', async () => {
+it('uses a standalone loading indicator before a repository shell is available', () => {
+  render(<RepositoryLoading />);
+  expect(screen.getByText('Loading repository view...')).toBeVisible();
+});
+
+it('keeps the repository navigation and content frame mounted during loading across all seven tabs', async () => {
   mocks.query = '';
   const view = render(<OwnerRepoProjectPage />);
   const navigation = await screen.findByRole('navigation', { name: 'Project views' });
+  const content = screen.getByRole('main');
 
   for (const [name, segments] of [
     ['Schema', ['branches', 'main', 'schemas']],
@@ -243,7 +249,9 @@ it('keeps a single repository navigation mounted during loading across all seven
       </OwnerRepoProjectPage>
     );
     expect(screen.getByRole('navigation', { name: 'Project views' })).toBe(navigation);
-    expect(screen.getByText('Loading repository view...')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toBe(content);
+    expect(content).toContainElement(screen.getByText('Loading view…'));
+    expect(screen.queryByText('Loading repository view...')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
   }
 
@@ -259,6 +267,8 @@ it('keeps a single repository navigation mounted during loading across all seven
     </OwnerRepoProjectPage>
   );
   expect(screen.getByRole('navigation', { name: 'Project views' })).toBe(navigation);
+  expect(screen.getByRole('main')).toBe(content);
+  expect(screen.queryByText('Loading view…')).not.toBeInTheDocument();
   expect(screen.getByText('Repository content')).toBeInTheDocument();
   expect(document.title).toBe('Commit #1 · alice/Repo · T3X');
   expect(mocks.resolve).toHaveBeenCalledOnce();
@@ -373,7 +383,7 @@ it('starts the exact bound Schema while the repository page and branch list are 
       <RepositoryLoading />
     </OwnerRepoProjectPage>
   );
-  expect(screen.getByText('Loading repository view...')).toBeInTheDocument();
+  expect(screen.getByText('Loading view…')).toBeInTheDocument();
   await waitFor(() =>
     expect(mocks.previewStudioSelection).toHaveBeenCalledExactlyOnceWith('proj_outside_list', {
       candidateIds: [],

@@ -2,7 +2,7 @@
 
 import type { RepositoryProfile } from '@t3x-dev/api-client';
 import Link from 'next/link';
-import { createContext, type ReactNode, useContext, useEffect } from 'react';
+import { type ReactNode, useContext, useEffect } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import headerStyles from '@/components/layout/AppHeader.module.css';
 import {
@@ -16,12 +16,11 @@ import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { rememberRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
 import { NamespaceLink } from './NamespaceHeader';
+import { ProjectShellLayoutContext } from './ProjectShellLayoutContext';
 import { RepositoryMark } from './RepositoryIdentity';
 import { RepositoryNavigation } from './RepositoryNavigation';
 import workbench from './RepositoryWorkbench.module.css';
 import { repositoryWorkbenchTracks } from './repositoryWorkbenchLayout';
-
-export const ProjectShellLayoutContext = createContext(false);
 
 export interface ProjectShellProject {
   id?: string;
