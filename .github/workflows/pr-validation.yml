@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Check, build, and test
+  checks:
+    name: Core checks and build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -107,16 +107,89 @@ jobs:
           DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
         run: pnpm test:security-smoke
 
-      - name: Run tests
+      - name: Run tools and package tests
         env:
           DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
-        run: pnpm test
+        run: pnpm test:ci:packages
 
       # Preserve test evidence during registry outages without weakening the
       # required check. Audit failure still fails this job, even if tests pass.
       - name: Audit production dependencies
         if: ${{ !cancelled() }}
         run: pnpm audit:prod
+
+  web-tests:
+    name: Web tests (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Cache Turbo shard
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-web-test-${{ runner.os }}-${{ matrix.shard }}-of-2-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            turbo-web-test-${{ runner.os }}-${{ matrix.shard }}-of-2-${{ github.ref_name }}-
+            turbo-web-test-${{ runner.os }}-${{ matrix.shard }}-of-2-dev-
+            turbo-web-test-${{ runner.os }}-${{ matrix.shard }}-of-2-main-
+            turbo-web-test-${{ runner.os }}-${{ matrix.shard }}-of-2-
+            turbo-${{ runner.os }}-dev-
+            turbo-${{ runner.os }}-main-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Web test shard
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
+          T3X_TEST_SHARD: ${{ matrix.shard }}/2
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm exec turbo run test:ci --filter=t3x-webui
+
+  validate:
+    name: Check, build, and test
+    needs: [checks, web-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all validation jobs
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          WEB_TESTS_RESULT: ${{ needs.web-tests.result }}
+        run: |
+          test "$CHECKS_RESULT" = success
+          test "$WEB_TESTS_RESULT" = success
 
   standards:
     name: Standards matrix
