@@ -76,6 +76,7 @@ export function RepositoryViewData({
   active,
   children,
   projectId,
+  stateBranch,
   schemaBranch,
   schemaWorkspaceId,
   workspaceBranch,
@@ -84,6 +85,7 @@ export function RepositoryViewData({
   active: boolean;
   children: ReactNode;
   projectId: string | null;
+  stateBranch?: string;
   schemaBranch?: string;
   schemaWorkspaceId?: string;
   workspaceBranch?: string;
@@ -126,7 +128,8 @@ export function RepositoryViewData({
   const branches = useBranches(
     projectId,
     enabled,
-    initialTarget ? (initialSchema?.branch ?? undefined) : undefined
+    initialTarget ? (initialSchema?.branch ?? undefined) : undefined,
+    stateBranch
   );
   const workspaces = useProjectWorkspaces(projectId, enabled, initialWorkspaces, listBranch);
   const loadSchemaInventory = initialTarget
@@ -229,17 +232,25 @@ export function RepositoryViewData({
   );
 }
 
-export function useRepositoryBranches(projectId: string | null, enabled: boolean) {
+export function useRepositoryBranches(
+  projectId: string | null,
+  enabled: boolean,
+  stateBranch?: string
+) {
   const context = useContext(RepositoryViewDataContext);
   const shared = context?.projectId === projectId ? context : null;
-  const branches = useBranches(projectId, enabled && !shared);
+  const branches = useBranches(projectId, enabled && !shared, undefined, stateBranch);
   return shared?.branches ?? branches;
 }
 
-export function useRepositoryViewData(projectId: string, workspaceBranch?: string) {
+export function useRepositoryViewData(
+  projectId: string,
+  workspaceBranch?: string,
+  stateBranch?: string
+) {
   const context = useContext(RepositoryViewDataContext);
   const shared = context?.projectId === projectId ? context : null;
-  const branches = useRepositoryBranches(projectId, true);
+  const branches = useRepositoryBranches(projectId, true, stateBranch);
   const workspaces = useProjectWorkspaces(projectId, !shared, undefined, workspaceBranch);
   return { ...shared, branches, workspaces: shared?.workspaces ?? workspaces };
 }

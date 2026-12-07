@@ -18,6 +18,8 @@ import type { WorkspaceCandidate } from '@/types/workspaces';
 const hookMocks = vi.hoisted(() => ({
   branchHeads: {} as Record<string, string | null>,
   branchesLoading: false,
+  awaitingStateHead: false,
+  isStateHeadCurrent: vi.fn(),
   branchesError: null as string | null,
   nativeView: null as unknown,
   commitChanges: {
@@ -132,6 +134,8 @@ vi.mock('@/hooks/shared/useBranches', () => ({
     branches: ['main', 'feature/prd-audience'],
     create: hookMocks.createBranch,
     loading: hookMocks.branchesLoading,
+    awaitingStateHead: hookMocks.awaitingStateHead,
+    isStateHeadCurrent: hookMocks.isStateHeadCurrent,
     error: hookMocks.branchesError,
     refresh: hookMocks.refreshBranches,
   }),
@@ -510,6 +514,8 @@ function setupHookMocks() {
   hookMocks.committedSchema = { loading: false, snapshot: null, retry: vi.fn() };
   hookMocks.branchHeads = {};
   hookMocks.branchesLoading = false;
+  hookMocks.awaitingStateHead = false;
+  hookMocks.isStateHeadCurrent.mockReturnValue(true);
   hookMocks.branchesError = null;
   hookMocks.loadCommit.mockResolvedValue(PRD_COMMIT);
   hookMocks.createBranch.mockResolvedValue({
@@ -861,6 +867,50 @@ describe('ProjectStateTab', () => {
     expect(screen.getByTestId('state-page-footer')).toHaveTextContent('Test Project');
   });
 
+  it('does not pin a cached HEAD during the entry check', async () => {
+    hookMocks.branchHeads = { main: PARENT_COMMIT.hash };
+    hookMocks.branchesLoading = true;
+    hookMocks.awaitingStateHead = true;
+    const view = renderStateTab();
+    expect(hookMocks.loadCommit).not.toHaveBeenCalled();
+    expect(hookMocks.loadCommits).not.toHaveBeenCalled();
+    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+    hookMocks.branchesLoading = false;
+    hookMocks.awaitingStateHead = false;
+    hookMocks.loadCommit.mockImplementation(async (hash) =>
+      hash === PRD_COMMIT.hash ? PRD_COMMIT : PARENT_COMMIT
+    );
+    view.updateSearch('view=structure');
+    expect(await screen.findByRole('region', { name: 'State structure rows' })).toHaveTextContent(
+      'Office workers'
+    );
+    expect(screen.queryByRole('button', { name: 'View latest' })).not.toBeInTheDocument();
+  });
+
+  it('discards an unresolved initial HEAD when a commit invalidates that read', async () => {
+    const old = deferred<ApiCommit[]>();
+    hookMocks.branchesLoading = true;
+    hookMocks.loadCommits.mockReturnValueOnce(old.promise);
+    const view = renderStateTab();
+    // The event and the obsolete completion can run before React commits another render.
+    hookMocks.isStateHeadCurrent.mockReturnValue(false);
+    await act(async () => old.resolve([PARENT_COMMIT]));
+    expect(screen.queryByRole('link', { name: PARENT_COMMIT.message })).not.toBeInTheDocument();
+    hookMocks.awaitingStateHead = true;
+    view.updateSearch('');
+    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+    hookMocks.awaitingStateHead = false;
+    hookMocks.branchesLoading = false;
+    hookMocks.isStateHeadCurrent.mockReturnValue(true);
+    hookMocks.loadCommit.mockImplementation(async (hash) =>
+      hash === PRD_COMMIT.hash ? PRD_COMMIT : PARENT_COMMIT
+    );
+    view.updateSearch('view=structure');
+    expect(await screen.findByRole('region', { name: 'State structure rows' })).toHaveTextContent(
+      'Office workers'
+    );
+  });
+
   it('renders the exact branch head while the branch selector is still loading', async () => {
     hookMocks.branchesLoading = true;
     const head = deferred<ApiCommit[]>();
@@ -910,6 +960,82 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('button', { name: 'Retry branches' })).toBeVisible();
     expect(hookMocks.loadCommits).not.toHaveBeenCalled();
     expect(hookMocks.loadCommit).not.toHaveBeenCalledWith(PRD_COMMIT.hash, 'proj_test');
+  });
+
+  it('revalidates a directory prefetch invalidated before the repository subscribed', async () => {
+    const directoryStateEntry = {
+      project: { id: 'proj_test' } as ProjectSummary,
+      userId: null,
+      readEpoch: 0,
+      expiresAt: Date.now() + 15_000,
+      head: Promise.resolve([PARENT_COMMIT]),
+      headValidity: AbortSignal.abort(),
+    };
+    const state = () => (
+      <RepositoryAddressContext.Provider
+        value={{ current: null, retry: () => {}, directoryStateEntry }}
+      >
+        <ProjectStateTab initialView="structure" projectId="proj_test" projectName="Test Project" />
+      </RepositoryAddressContext.Provider>
+    );
+    hookMocks.branchesLoading = true;
+    const view = render(state());
+    await act(async () => {});
+    expect(screen.queryByRole('link', { name: PARENT_COMMIT.message })).not.toBeInTheDocument();
+    expect(hookMocks.loadCommits).not.toHaveBeenCalled();
+    hookMocks.branchesLoading = false;
+    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+    hookMocks.loadCommit.mockImplementation(async (hash) =>
+      hash === PRD_COMMIT.hash ? PRD_COMMIT : PARENT_COMMIT
+    );
+    view.rerender(state());
+    expect(await screen.findByRole('region', { name: 'State structure rows' })).toHaveTextContent(
+      'Office workers'
+    );
+    expect(screen.queryByRole('button', { name: 'View latest' })).not.toBeInTheDocument();
+  });
+
+  it('advertises the first commit on an inspected empty branch', async () => {
+    hookMocks.branchHeads = { main: null };
+    const view = renderStateTab();
+    expect(await screen.findByText('No commit on this branch')).toBeVisible();
+    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+    hookMocks.loadCommit.mockImplementation(async (hash) =>
+      hash === PRD_COMMIT.hash ? PRD_COMMIT : PARENT_COMMIT
+    );
+    view.updateSearch('view=structure');
+    expect(screen.getByText('No commit on this branch')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'View latest' }));
+    expect(await screen.findByRole('region', { name: 'State structure rows' })).toHaveTextContent(
+      'Office workers'
+    );
+  });
+
+  it('keeps an inspected directory snapshot after its prefetch is invalidated', async () => {
+    const changed = new AbortController();
+    const directoryStateEntry = {
+      project: { id: 'proj_test' } as ProjectSummary,
+      userId: null,
+      readEpoch: 0,
+      expiresAt: Date.now() + 15_000,
+      head: Promise.resolve([PARENT_COMMIT]),
+      headValidity: changed.signal,
+    };
+    const state = () => (
+      <RepositoryAddressContext.Provider
+        value={{ current: null, retry: () => {}, directoryStateEntry }}
+      >
+        <ProjectStateTab initialView="structure" projectId="proj_test" projectName="Test Project" />
+      </RepositoryAddressContext.Provider>
+    );
+    hookMocks.branchHeads = { main: PARENT_COMMIT.hash };
+    const view = render(state());
+    expect(await screen.findByRole('link', { name: PARENT_COMMIT.message })).toBeVisible();
+    changed.abort();
+    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+    view.rerender(state());
+    expect(screen.getByRole('link', { name: PARENT_COMMIT.message })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'View latest' })).toBeVisible();
   });
 
   it('reuses a confirmed empty directory HEAD while branch metadata catches up', async () => {
@@ -1629,6 +1755,41 @@ describe('ProjectStateTab', () => {
     await waitFor(() => expect(hookMocks.refreshBranches).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Just now')).toBeInTheDocument();
     expect(hookMocks.refreshWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it('keeps Structure when View latest is clicked before its tab navigation settles', async () => {
+    const repositoryPath = '/t3x-dev/test-project';
+    const returnTo = `${repositoryPath}/reviews/17`;
+    navigationMocks.pathname = `${repositoryPath}/commits/42`;
+    navigationMocks.search = new URLSearchParams({ view: 'overview', returnTo }).toString();
+    navigationMocks.router.replace.mockImplementationOnce(() => {});
+    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+    hookMocks.loadCommit.mockImplementation(async (hash) =>
+      hash === PRD_COMMIT.hash ? PRD_COMMIT : PARENT_COMMIT
+    );
+    const props = { projectId: 'proj_test', projectName: 'Test Project', repositoryPath };
+    const view = render(
+      <ProjectStateTab {...props} commitAddress={{ id: PARENT_COMMIT.hash, number: '42' }} />
+    );
+    await within(screen.getByRole('tabpanel', { name: 'Overview' })).findByText(
+      PARENT_COMMIT.message!
+    );
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Structure', exact: true }), { button: 0 });
+    expect(screen.getByRole('region', { name: 'State structure rows' })).toHaveTextContent(
+      'Find a meal'
+    );
+    expect(new URLSearchParams(navigationMocks.search).get('view')).toBe('overview');
+    fireEvent.click(screen.getByRole('button', { name: 'View latest' }));
+    expect(navigationMocks.router.replace).toHaveBeenLastCalledWith(
+      `${repositoryPath}?${new URLSearchParams({ view: 'structure', returnTo })}`,
+      { scroll: false }
+    );
+    view.rerender(<ProjectStateTab {...props} />);
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'State structure rows' })).toHaveTextContent(
+        'Office workers'
+      )
+    );
   });
 
   it('announces a newer branch HEAD while keeping the inspected commit pinned until View latest', async () => {

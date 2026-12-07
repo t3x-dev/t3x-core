@@ -436,7 +436,11 @@ it('announces a newer revision without replacing the inspected Draft', async () 
   unmount();
 });
 
-it('acknowledges a save before refresh and rejects a read older than the receipt', async () => {
+it.each([
+  'published',
+  'reused',
+  'no_change',
+])('acknowledges %s before refresh and rejects a read older than the receipt', async (kind) => {
   const first = {
     actions: [],
     netDiff: [],
@@ -447,9 +451,13 @@ it('acknowledges a save before refresh and rejects a read older than the receipt
     basis: { refHead: null },
   };
   const refresh = deferred<unknown>();
-  const outcome = { kind: 'published', workspaceRevision: 2, compositionRevision: 2 };
+  const outcome = {
+    kind,
+    workspaceRevision: kind === 'no_change' ? 1 : 2,
+    compositionRevision: kind === 'no_change' ? 1 : 2,
+  };
   read.mockReset().mockResolvedValueOnce(first).mockReturnValueOnce(refresh.promise);
-  publish.mockResolvedValueOnce(outcome);
+  publish.mockReset().mockResolvedValueOnce(outcome);
   const workspace = { id: 'ws', projectId: 'p', revision: 1 } as WorkspaceCandidate;
   const { result } = renderHook(() => useComposeActivity(workspace, true));
   await waitFor(() => expect(result.current.view).toEqual(first));
@@ -461,8 +469,12 @@ it('acknowledges a save before refresh and rejects a read older than the receipt
   expect(result.current.awaitingPublishRefresh).toBe(true);
   await act(async () => refresh.reject(new Error('Read failed')));
   expect(result.current.error).toBe('Read failed');
-  expect(result.current.notice).toContain('Saved');
-  read.mockResolvedValueOnce(first);
+  expect(result.current.savedWorkspaceRevision).toBe(outcome.workspaceRevision);
+  read.mockResolvedValueOnce({
+    ...first,
+    workspaceRevision: outcome.workspaceRevision + 1,
+    compositionRevision: 0,
+  });
   await act(async () => {
     await expect(result.current.loadLatest()).rejects.toThrow('older than the confirmed save');
   });
@@ -473,6 +485,51 @@ it('acknowledges a save before refresh and rejects a read older than the receipt
   });
   expect(result.current.awaitingPublishRefresh).toBe(false);
   expect(publish).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  'switch',
+  'revocation',
+])('isolates a confirmed save and its delayed reads after %s', async (change) => {
+  const first = {
+    actions: [],
+    netDiff: [],
+    selected: null,
+    nextBeforeSequence: null,
+    workspaceRevision: 1,
+    compositionRevision: 1,
+    basis: { refHead: null },
+    current: { title: 'private workspace' },
+  };
+  const late = deferred<unknown>();
+  const outcome = { kind: 'published', workspaceRevision: 2, compositionRevision: 2 };
+  read.mockReset().mockResolvedValueOnce(first).mockReturnValueOnce(late.promise);
+  publish.mockReset().mockResolvedValueOnce(outcome);
+  const workspace = { id: 'ws', projectId: 'p', revision: 1 } as WorkspaceCandidate;
+  const { result, rerender } = renderHook((candidate) => useComposeActivity(candidate, true), {
+    initialProps: workspace,
+  });
+  await waitFor(() => expect(result.current.view).toEqual(first));
+  await act(async () => {
+    await result.current.publish({ request_id: 'save', operations: [] });
+  });
+  expect(result.current.awaitingPublishRefresh).toBe(true);
+  if (change === 'switch') {
+    read.mockResolvedValueOnce({ ...first, current: { title: 'next workspace' } });
+    rerender({ ...workspace, id: 'next' });
+    await waitFor(() => expect(result.current.view?.current).toEqual({ title: 'next workspace' }));
+  } else {
+    read.mockRejectedValueOnce(new T3xApiError('FORBIDDEN', 'Access revoked', 403));
+    await act(async () => {
+      await expect(result.current.loadLatest(true)).rejects.toThrow('Access revoked');
+    });
+    expect(result.current.view).toBeNull();
+  }
+  await act(async () => late.resolve({ ...first, ...outcome }));
+  expect(result.current.view?.current).not.toEqual(first.current);
+  expect(result.current.awaitingPublishRefresh).toBe(false);
+  expect(result.current.savedWorkspaceRevision).toBeUndefined();
+  expect(publish).toHaveBeenCalledOnce();
 });
 
 it('keeps one Draft activity poll in flight when a reply takes multiple intervals', async () => {
@@ -753,4 +810,43 @@ it.each([
     request_id: 'publication',
   });
   unmount();
+});
+
+it('offers a renewed Workspace with a new base even when its Content revision restarts at zero', async () => {
+  const first = {
+    actions: [],
+    netDiff: [],
+    selected: null,
+    nextBeforeSequence: null,
+    workspaceRevision: 2,
+    compositionRevision: 1,
+    basis: { refHead: null },
+    current: { title: 'original' },
+  };
+  const renewed = {
+    ...first,
+    workspaceRevision: 4,
+    compositionRevision: 0,
+    basis: { refHead: 'C2' },
+    current: { title: 'committed' },
+  };
+  read.mockReset().mockResolvedValueOnce(first).mockResolvedValue(renewed);
+  publish
+    .mockReset()
+    .mockResolvedValueOnce({ kind: 'published', workspaceRevision: 3, compositionRevision: 2 });
+  const candidate = { id: 'ws', projectId: 'p', revision: 2 } as WorkspaceCandidate;
+  const { result } = renderHook(() => useComposeActivity(candidate, true));
+  await waitFor(() => expect(result.current.view).toEqual(first));
+  await act(async () => {
+    await result.current.publish({ request_id: 'save', operations: [] });
+  });
+  expect(result.current.awaitingPublishRefresh).toBe(true);
+  expect(result.current.newActivity).toEqual(renewed);
+  expect(result.current.view).toEqual(first);
+  await act(async () => {
+    await result.current.loadLatest();
+  });
+  expect(result.current.awaitingPublishRefresh).toBe(false);
+  expect(result.current.view).toEqual(renewed);
+  expect(publish).toHaveBeenCalledOnce();
 });

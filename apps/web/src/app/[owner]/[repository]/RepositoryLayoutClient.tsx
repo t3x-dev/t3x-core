@@ -227,6 +227,11 @@ function RepositoryLayoutContent({
           active={viewNeedsData}
           initialSchema={initial}
           projectId={projectId}
+          stateBranch={
+            ['', '/state'].includes(viewSuffix) && !query.get('commit')
+              ? (repositoryBranch(pathname, query) ?? 'main')
+              : undefined
+          }
           schemaBranch={
             earlySchemaRead ? (repositoryBranch(pathname, query) ?? undefined) : undefined
           }

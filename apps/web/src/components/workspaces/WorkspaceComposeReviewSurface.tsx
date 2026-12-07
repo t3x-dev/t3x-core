@@ -1098,6 +1098,7 @@ function ComposeSurface({
     setCommitSelection(null);
   }, [commitScope]);
   const [activitySelection, setActivitySelection] = useState<ComposeActivitySelection | null>(null);
+  if (activitySelection && !activity.view) setActivitySelection(null);
   const [schemaSelection, setSchemaSelection] = useState<{
     workspaceId: string;
     settingsId: string;
@@ -1116,8 +1117,41 @@ function ComposeSurface({
     cardIds: Set<string>;
   } | null>(null);
   const savingContent = useRef(false);
-  const [saveRefreshError, setSaveRefreshError] = useState(false);
-  const publishedCurrent = activity.view?.current;
+  const [workspaceRefreshError, setWorkspaceRefreshError] = useState<string | null>(null);
+  const [readingWorkspace, setReadingWorkspace] = useState(false);
+  const [retryingRefresh, setRetryingRefresh] = useState(false);
+  const confirmedSave = activity.savedWorkspaceRevision !== undefined;
+  const contentRefreshError = confirmedSave ? activity.error : null;
+  const metadataError = activity.view ? workspaceRefreshError : null;
+  const refreshError = [contentRefreshError, metadataError].filter(Boolean).join(' ');
+  const saveBlocked = Boolean(
+    activity.awaitingPublishRefresh ||
+      readingWorkspace ||
+      retryingRefresh ||
+      refreshError ||
+      (confirmedSave && activity.newActivity)
+  );
+  const publishedCurrent = activity.awaitingPublishRefresh ? undefined : activity.view?.current;
+  const refreshWorkspace = useCallback(
+    async (minimumRevision?: number) => {
+      setReadingWorkspace(true);
+      try {
+        await controller.refreshFromServer(minimumRevision);
+        setWorkspaceRefreshError(null);
+      } catch (cause) {
+        if (cause instanceof T3xApiError && activity.clearDeniedAccess(cause)) {
+          setWorkspaceRefreshError(null);
+        } else {
+          setWorkspaceRefreshError(
+            cause instanceof Error ? cause.message : 'Could not read Workspace metadata.'
+          );
+        }
+      } finally {
+        setReadingWorkspace(false);
+      }
+    },
+    [controller.refreshFromServer, activity.clearDeniedAccess]
+  );
   const workingCopy = useMemo(() => {
     if (publishedCurrent === undefined) return { document: undefined, error: null };
     try {
@@ -1156,7 +1190,7 @@ function ComposeSurface({
     );
   }, []);
   const saveSelectedAsP = useCallback(async () => {
-    if (savingContent.current || activity.awaitingPublishRefresh || saveRefreshError) return false;
+    if (savingContent.current || saveBlocked) return false;
     const selected = selectedStagedItems(staged);
     if (!saveAttempt.current && !selected.length) {
       setStructureError('Select at least one ungrouped change to save as a P.');
@@ -1186,11 +1220,7 @@ function ComposeSurface({
       const outcome = await activity.publish(input);
       saveAttempt.current = null;
       setStaged((current) => current.filter((item) => !cardIds.has(item.id)));
-      try {
-        await controller.refreshFromServer(outcome.workspaceRevision);
-      } catch {
-        setSaveRefreshError(true);
-      }
+      void refreshWorkspace(outcome.workspaceRevision);
       return stagedRef.current.every((item) => cardIds.has(item.id));
     } catch (cause) {
       if (
@@ -1213,16 +1243,13 @@ function ComposeSurface({
       savingContent.current = false;
       setStructurePending(false);
     }
-  }, [activity, controller, staged, publishedCurrent, saveRefreshError]);
+  }, [activity, refreshWorkspace, staged, publishedCurrent, saveBlocked]);
   const contentNavigation = useWorkspaceContentNavigation({
     dirty: staged.length > 0 || dialogInput || nodeInput,
     unapplied: dialogInput || nodeInput,
     busy: structurePending,
     retryOriginal: Boolean(saveAttempt.current),
-    canSave:
-      !activity.awaitingPublishRefresh &&
-      !saveRefreshError &&
-      (Boolean(saveAttempt.current) || staged.some((item) => item.selected)),
+    canSave: !saveBlocked && (Boolean(saveAttempt.current) || staged.some((item) => item.selected)),
     error: structureError,
     save: saveSelectedAsP,
     discard: () => {
@@ -1239,21 +1266,61 @@ function ComposeSurface({
       pending: structurePending,
       error: structureError,
       retryOriginal: Boolean(saveAttempt.current),
-      blocked: activity.awaitingPublishRefresh || saveRefreshError,
+      blocked: saveBlocked,
       onToggle: toggleStaged,
       onSaveSelected: () => void saveSelectedAsP(),
     }),
     [
-      activity.awaitingPublishRefresh,
       staged,
       publishedCurrent,
       structurePending,
       structureError,
-      saveRefreshError,
+      saveBlocked,
       toggleStaged,
       saveSelectedAsP,
     ]
   );
+  const refreshSavedDraft = async (adoptNewer: boolean) => {
+    if (retryingRefresh || readingWorkspace) return;
+    setRetryingRefresh(true);
+    try {
+      // A retry can discover a newer version. Only Load latest adopts it.
+      await activity.loadLatest(!adoptNewer);
+      if (confirmedSave || metadataError) {
+        await refreshWorkspace(
+          (adoptNewer ? activity.newActivity?.workspaceRevision : undefined) ??
+            activity.savedWorkspaceRevision
+        );
+      }
+    } catch {
+      // The authoring read retains its error. Retry metadata once Content is readable.
+    } finally {
+      setRetryingRefresh(false);
+    }
+  };
+  const refreshFeedback =
+    activity.awaitingPublishRefresh || activity.newActivity || refreshError ? (
+      <div className={composeStyles.newActivity} role={refreshError ? 'alert' : 'status'}>
+        <span>
+          {activity.awaitingPublishRefresh || refreshError ? 'Save confirmed. ' : ''}
+          {activity.newActivity
+            ? `New activity · Workspace r${activity.newActivity.workspaceRevision} · Content r${activity.newActivity.compositionRevision}. `
+            : activity.awaitingPublishRefresh && !contentRefreshError
+              ? 'Reading the saved Draft… '
+              : ''}
+          {refreshError}
+        </span>
+        {activity.newActivity || refreshError ? (
+          <button
+            type="button"
+            disabled={activity.loading || readingWorkspace || retryingRefresh}
+            onClick={() => void refreshSavedDraft(Boolean(activity.newActivity))}
+          >
+            {activity.newActivity ? 'Load latest' : 'Retry refresh'}
+          </button>
+        ) : null}
+      </div>
+    ) : null;
   const openStructure = (view: 'structure' | 'yaml' | 'schema') => {
     setStructureError(null);
     setDraftSubject(view === 'schema' ? 'schema' : 'content');
@@ -1527,7 +1594,7 @@ function ComposeSurface({
         ?.focus()
     );
   };
-  const showingDetails = (activity.enabled || Boolean(selectedSchema)) && sidePanel === 'history';
+  const showingDetails = Boolean(activitySelection || selectedSchema) && sidePanel === 'history';
   const showSelectedChat = () => {
     setMobileChats(false);
     setSidePanel('chat');
@@ -1884,9 +1951,15 @@ function ComposeSurface({
                 key={candidate.id}
                 candidate={candidate}
                 current={workingCurrent}
-                revision={activity.compositionRevision}
+                revision={
+                  activity.awaitingPublishRefresh ? undefined : activity.compositionRevision
+                }
                 loading={activity.loading}
-                error={workingCopy.error ?? activity.error}
+                awaitingRefresh={activity.awaitingPublishRefresh}
+                refreshFeedback={
+                  showDraftStructure && draftSubject === 'content' ? refreshFeedback : null
+                }
+                error={workingCopy.error ?? (contentRefreshError ? null : activity.error)}
                 enabled={activity.enabled}
                 stagedCount={staged.length}
                 authoring={activity.view}
@@ -2044,37 +2117,9 @@ function ComposeSurface({
                 <p role="alert">{schemaSettings.error}</p>
               ) : null}
               {workingCopy.error ? <p role="alert">{workingCopy.error}</p> : null}
-              {saveRefreshError || (activity.awaitingPublishRefresh && activity.error) ? (
-                <div role="alert">
-                  Changes saved, but the Draft could not refresh.{' '}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void Promise.all([
-                        activity.loadLatest(),
-                        controller.refreshFromServer(activity.savedWorkspaceRevision),
-                      ]).then(
-                        () => setSaveRefreshError(false),
-                        () => setSaveRefreshError(true)
-                      )
-                    }
-                  >
-                    Retry refresh
-                  </button>
-                </div>
-              ) : activity.notice ? (
+              {refreshFeedback}
+              {activity.notice && !activity.awaitingPublishRefresh && !workspaceRefreshError ? (
                 <output>{activity.notice}</output>
-              ) : null}
-              {activity.newActivity ? (
-                <output className={composeStyles.newActivity}>
-                  <span>
-                    New activity · Content r{activity.newActivity.compositionRevision}. Your
-                    inspected node remains open.
-                  </span>
-                  <button onClick={() => void activity.loadLatest()} type="button">
-                    Load latest
-                  </button>
-                </output>
               ) : null}
               <ProposedDraftPanel
                 activity={activity}
@@ -3360,9 +3405,9 @@ function ComposeReviewAction({
   let inspectionReason = preparationError;
   if (sync && (sync.required || sync.currentRefHead !== view?.basis.refHead))
     inspectionReason = 'The target branch has changed.';
-  else if (newerDraft) inspectionReason = 'A newer draft is available.';
-  else if (activity.awaitingPublishRefresh)
+  else if (activity.awaitingPublishRefresh && !activity.newActivity)
     inspectionReason = 'The saved changes need to be reloaded.';
+  else if (newerDraft) inspectionReason = 'A newer draft is available.';
   else if (activity.error)
     inspectionReason = view
       ? 'The saved draft could not be refreshed.'
