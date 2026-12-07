@@ -23,6 +23,10 @@
     "./repository-state-transition": {
       "types": "./dist/lib/repository-state-transition.d.ts",
       "import": "./dist/lib/repository-state-transition.js"
+    },
+    "./weekly-goals-example": {
+      "types": "./dist/weekly-goals-example.d.ts",
+      "import": "./dist/weekly-goals-example.js"
     }
   },
   "main": "dist/index.js",
@@ -34,7 +38,7 @@
     "access": "restricted"
   },
   "scripts": {
-    "build": "node scripts/run-tsup.mjs src/index.ts src/app.ts src/lib/model-runtime-contract.ts src/lib/repository-state-transition.ts src/lib/mcp-oauth.ts --format esm --dts --clean",
+    "build": "node scripts/run-tsup.mjs src/index.ts src/app.ts src/lib/model-runtime-contract.ts src/lib/repository-state-transition.ts src/lib/mcp-oauth.ts src/weekly-goals-example.ts --format esm --dts --clean",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "test:auth-smoke": "vitest run src/__tests__/auth-boundary.smoke.test.ts src/__tests__/auth-websocket.smoke.test.ts",
