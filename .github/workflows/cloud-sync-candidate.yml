@@ -6,6 +6,7 @@ on:
     paths:
       - 'apps/runner/**'
       - 'apps/web/**'
+      - 'examples/official-projects/weekly-goals/project.json'
       - 'packages/api/**'
       - 'packages/api-client/**'
       - 'packages/application/**'

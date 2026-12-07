@@ -36,6 +36,7 @@ COPY packages/application/ ./packages/application/
 COPY packages/storage/ ./packages/storage/
 COPY packages/api-client/ ./packages/api-client/
 COPY packages/api/ ./packages/api/
+COPY examples/official-projects/weekly-goals/project.json ./examples/official-projects/weekly-goals/project.json
 COPY apps/api/ ./apps/api/
 COPY apps/runner/ ./apps/runner/
 
