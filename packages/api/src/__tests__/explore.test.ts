@@ -1,6 +1,7 @@
 import {
   type AnyDB,
   deleteProject,
+  findProjectById,
   insertProject,
   namespaceMemberships,
   projectGrants,
@@ -122,11 +123,67 @@ it('exposes only public nondeleted introductions, filters before paging, and nev
   });
   expect(JSON.stringify(page)).not.toMatch(/NEVER_PUBLIC|readme|metadata/);
   const detail = await app.request(`/v1/explore/projects/${publicId}`);
-  expect((await detail.json()).data).toMatchObject({ readme: '# Garden', repositoryPath: null });
+  const introduced = (await detail.json()).data;
+  expect(introduced).toMatchObject({
+    readme: '# Garden',
+    repositoryPath: null,
+    access: {
+      readable: ['overview', 'published-schemas', 'published-content'],
+      actions: [],
+    },
+  });
+  expect(JSON.stringify(introduced)).not.toContain('NEVER_PUBLIC');
   const all = (await (await app.request('/v1/explore/projects')).json()).data;
   expect(all.items.map((p: { projectId: string }) => p.projectId)).toEqual([publicId]);
   expect((await app.request(`/v1/explore/projects/${ownId}`)).status).toBe(404);
   expect((await app.request('/v1/explore/projects?cursor=not-valid')).status).toBe(400);
+});
+it('projects current repository rights without widening the public introduction', async () => {
+  const grantId = 'explore-public-access';
+  await db.insert(projectGrants).values({
+    grantId,
+    projectId: publicId,
+    namespaceId: (await findProjectById(db, publicId))!.namespaceId!,
+    principalKind: 'human',
+    principalId: 'explorer',
+    role: 'viewer',
+    status: 'active',
+  });
+  try {
+    const detail = async () =>
+      (await (await app.request(`/v1/explore/projects/${publicId}`)).json()).data;
+    expect(await detail()).toMatchObject({
+      access: {
+        readable: [
+          'overview',
+          'published-schemas',
+          'published-content',
+          'state',
+          'branches',
+          'history',
+        ],
+        actions: [],
+      },
+      repositoryPath: `/project/${publicId}`,
+    });
+    await db
+      .update(projectGrants)
+      .set({ role: 'editor' })
+      .where(eq(projectGrants.grantId, grantId));
+    expect((await detail()).access.actions).toEqual(['edit-repository']);
+    await db.update(projectGrants).set({ role: 'admin' }).where(eq(projectGrants.grantId, grantId));
+    expect((await detail()).access.actions).toEqual(['edit-repository', 'open-settings']);
+    await db
+      .update(projectGrants)
+      .set({ status: 'revoked', revokedAt: new Date() })
+      .where(eq(projectGrants.grantId, grantId));
+    expect(await detail()).toMatchObject({
+      repositoryPath: null,
+      access: { readable: ['overview', 'published-schemas', 'published-content'], actions: [] },
+    });
+  } finally {
+    await db.delete(projectGrants).where(eq(projectGrants.grantId, grantId));
+  }
 });
 it('serves guest introductions and published registry definitions through the authenticated deployment', async () => {
   const anon = new Hono<AppEnv>();

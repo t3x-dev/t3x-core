@@ -96,6 +96,10 @@ beforeEach(() => {
     tags: ['plants'],
     readme: '# A public introduction',
     repositoryPath: null,
+    access: {
+      readable: ['overview', 'published-schemas', 'published-content'],
+      actions: [],
+    },
   });
   mocks.release.mockResolvedValue({
     item,
@@ -210,6 +214,13 @@ it('shows a public introduction without inventing permission to open project con
   render(<ExploreExperience viewer="member" />);
   expect(await screen.findByText('# A public introduction')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Open project' })).not.toBeInTheDocument();
+  const views = within(screen.getByRole('navigation', { name: 'Public project views' }));
+  expect(views.getByRole('link', { name: 'Published Schema' })).toHaveAttribute(
+    'href',
+    '#schema-versions'
+  );
+  expect(views.queryByRole('link', { name: /State|History|Settings/ })).toBeNull();
+  expect(screen.getByText('Not declared for this repository')).toBeVisible();
   const navigation = within(screen.getByRole('navigation', { name: 'Global' }));
   expect(navigation.getByRole('link', { name: 'Browse' })).toHaveAttribute(
     'href',
@@ -342,8 +353,19 @@ it('clears the member project and keeps guests within the public introduction', 
     projectId: 'public',
     name: 'Garden',
     tags: [],
-    repositoryPath: '/alice/garden',
+    repositoryPath: '/project/public',
     readme: 'Member introduction',
+    access: {
+      readable: [
+        'overview',
+        'published-schemas',
+        'published-content',
+        'state',
+        'branches',
+        'history',
+      ],
+      actions: ['edit-repository', 'open-settings'],
+    },
   });
   let finish!: (value: unknown) => void;
   mocks.guestProject.mockImplementation(
@@ -353,18 +375,37 @@ it('clears the member project and keeps guests within the public introduction', 
       })
   );
   const view = render(<ExploreExperience viewer="member" />);
-  expect(await screen.findByRole('link', { name: 'Open project' })).toBeVisible();
+  expect(await screen.findByRole('link', { name: 'State & branches' })).toHaveAttribute(
+    'href',
+    '/project/public'
+  );
+  expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute(
+    'href',
+    '/project/public/history'
+  );
+  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+    'href',
+    '/project/public/settings'
+  );
+  expect(screen.getByRole('link', { name: 'Edit in workspace' })).toHaveAttribute(
+    'href',
+    '/project/public?tab=workspaces'
+  );
   view.rerender(<ExploreExperience viewer="guest" />);
   expect(screen.queryByText('Member introduction')).toBeNull();
-  expect(screen.queryByRole('link', { name: 'Open project' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'State & branches' })).toBeNull();
   finish({
     projectId: 'public',
     name: 'Garden',
     tags: [],
     repositoryPath: null,
     readme: 'Public introduction',
+    access: {
+      readable: ['overview', 'published-schemas', 'published-content'],
+      actions: [],
+    },
   });
-  expect(await screen.findByText('Public introduction')).toBeVisible();
+  expect(await screen.findByText('Public introduction', { selector: 'p' })).toBeVisible();
 });
 
 it('keeps Projects discovery inside public projects', async () => {

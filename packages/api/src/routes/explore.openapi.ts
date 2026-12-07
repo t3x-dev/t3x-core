@@ -211,20 +211,36 @@ async function projectIntroduction(c: Context, projectId: string, visitor: boole
   c.header('Cache-Control', 'private, no-store');
   if (!project || project.visibility !== 'public')
     return errorResponse(c, 'NOT_FOUND', 'Public project unavailable');
-  const [address, access] = await Promise.all([
+  const [address, authorized] = await Promise.all([
     getRepositoryAddress(db, project),
-    visitor
-      ? undefined
-      : evaluateProjectAccess(db, project.projectId, getProjectAccessPrincipal(c), 'project:read', {
-          allowLocalBypass: isAuthenticationDisabled(),
-        }),
+    visitor ? undefined : listAuthorizedProjectActionsForPage(c, db, [project.projectId]),
   ]);
-  const card = publicCard(project, address.namespace, access?.allowed ?? false);
+  const actions = authorized?.get(project.projectId) ?? [];
+  const canRead = actions.includes('project:read');
+  const canOpenSettings = actions.some(
+    (action) => action !== 'project:read' && action !== 'project:edit'
+  );
+  const card = publicCard(project, address.namespace, canRead);
   const { repository_profile } = projectMetadataFields(project.metadataJson);
   return c.json(
     {
       success: true as const,
-      data: PublicProjectDetailSchema.parse({ ...card, readme: repository_profile.readme }),
+      data: PublicProjectDetailSchema.parse({
+        ...card,
+        readme: repository_profile.readme,
+        access: {
+          readable: [
+            'overview',
+            'published-schemas',
+            'published-content',
+            ...(canRead ? (['state', 'branches', 'history'] as const) : []),
+          ],
+          actions: [
+            ...(actions.includes('project:edit') ? (['edit-repository'] as const) : []),
+            ...(canOpenSettings ? (['open-settings'] as const) : []),
+          ],
+        },
+      }),
     },
     200
   );

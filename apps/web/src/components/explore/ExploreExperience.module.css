@@ -686,6 +686,47 @@
   line-height: 1.7;
   margin: 10px 0 16px;
 }
+.projectMetadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 18px 0;
+  font-size: 12px;
+}
+.projectMetadata div {
+  display: grid;
+  gap: 3px;
+}
+.projectMetadata dt {
+  color: var(--text-tertiary);
+}
+.projectMetadata dd {
+  color: var(--text-primary);
+  font-weight: 550;
+}
+.projectNavigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  border-bottom: 1px solid var(--stroke-divider);
+  margin-bottom: 26px;
+}
+.projectNavigation a {
+  padding: 10px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 550;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.projectNavigation a:hover,
+.projectNavigation a:focus-visible {
+  color: var(--accent-commit);
+  border-bottom-color: var(--accent-commit);
+}
+.projectDetail section[id] {
+  scroll-margin-top: 20px;
+}
 .primaryLink {
   display: inline-flex;
   align-items: center;
@@ -702,8 +743,7 @@
   margin-top: 24px;
 }
 .readme {
-  border-top: 1px solid var(--stroke-divider);
-  padding-top: 26px;
+  padding-top: 0;
 }
 .readme h2 {
   display: flex;

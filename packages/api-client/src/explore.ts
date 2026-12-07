@@ -16,7 +16,24 @@ export const PublicProjectSchema = z
     repositoryPath: z.string().nullable(),
   })
   .strict();
-export const PublicProjectDetailSchema = PublicProjectSchema.extend({ readme: z.string() });
+export const PublicProjectDetailSchema = PublicProjectSchema.extend({
+  readme: z.string(),
+  access: z
+    .object({
+      readable: z.array(
+        z.enum([
+          'overview',
+          'published-schemas',
+          'published-content',
+          'state',
+          'branches',
+          'history',
+        ])
+      ),
+      actions: z.array(z.enum(['edit-repository', 'open-settings'])),
+    })
+    .strict(),
+});
 export const PublicProjectPageSchema = z.object({
   items: z.array(PublicProjectSchema),
   next_cursor: z.string().nullable(),

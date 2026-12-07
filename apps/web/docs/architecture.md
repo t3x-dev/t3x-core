@@ -158,6 +158,8 @@ new and changed WebUI links. This section records the current entry points.
   these addresses, public project introductions, and exact public Schema
   release links. Guest reads use the public Explore API projection. Repository
   State and project-scoped releases require their existing access checks.
+  Public Project introduction and permission-based navigation follow the
+  [Explore contract](explore.md#e-01-public-project-introduction-and-navigation).
 - With authentication enabled, `/` sends visitors to Discover. A signed-in
   user continues to their personal namespace or its setup. An expired session
   on a public page resumes guest browsing. A protected destination requires

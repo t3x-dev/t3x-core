@@ -945,31 +945,64 @@ function PublicProjectReading({
         )}
         {project && (
           <>
-            <header className={styles.projectHero}>
-              <span className={styles.eyebrow}>
-                PUBLIC PROJECT · {project.namespace || 'COMMUNITY'}
-              </span>
+            <header className={styles.projectHero} id="overview">
               <div className={styles.projectHeroHeading}>
                 <RepositoryMark id={project.projectId} icon={project.icon} />
                 <h1>{project.name}</h1>
               </div>
               <p>{project.description}</p>
+              <dl className={styles.projectMetadata}>
+                <div>
+                  <dt>Publisher</dt>
+                  <dd>{project.namespace ?? 'Unavailable'}</dd>
+                </div>
+                <div>
+                  <dt>License</dt>
+                  <dd>Not declared for this repository</dd>
+                </div>
+                <div>
+                  <dt>Visibility</dt>
+                  <dd>Public introduction</dd>
+                </div>
+              </dl>
               <div className={styles.projectTags}>
                 {project.tags.map((tag) => (
                   <RepositoryTag key={tag} name={tag} />
                 ))}
               </div>
-              {viewer === 'member' && project.repositoryPath ? (
-                <Link className={styles.primaryLink} href={project.repositoryPath}>
-                  Open project <ArrowRight size={16} />
-                </Link>
-              ) : (
+              {!project.access.readable.includes('state') && (
                 <p className={styles.accessNote}>
                   This introduction is public. Repository State and history require project access.
                 </p>
               )}
             </header>
-            <section className={styles.readme}>
+            <nav className={styles.projectNavigation} aria-label="Public project views">
+              <a href="#overview">Overview</a>
+              {project.access.readable.includes('published-schemas') && (
+                <a href="#schema-versions">Published Schema</a>
+              )}
+              {project.access.readable.includes('published-content') && (
+                <a href="#content-snapshots">Published Content</a>
+              )}
+              {project.repositoryPath && project.access.readable.includes('state') && (
+                <Link href={project.repositoryPath}>State &amp; branches</Link>
+              )}
+              {project.repositoryPath && project.access.readable.includes('history') && (
+                <Link href={`${project.repositoryPath}/history`}>History</Link>
+              )}
+              {project.repositoryPath && project.access.actions.includes('open-settings') && (
+                <Link href={`${project.repositoryPath}/settings`}>Settings</Link>
+              )}
+            </nav>
+            {project.repositoryPath && project.access.actions.includes('edit-repository') && (
+              <Link
+                className={styles.primaryLink}
+                href={`${project.repositoryPath}?tab=workspaces`}
+              >
+                Edit in workspace <ArrowRight size={16} />
+              </Link>
+            )}
+            <section className={styles.readme} id="introduction">
               <h2>
                 <BookOpen size={18} />
                 Introduction
