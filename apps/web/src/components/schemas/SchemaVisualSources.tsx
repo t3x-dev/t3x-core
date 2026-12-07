@@ -99,19 +99,21 @@ export function SchemaVisualSource({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const preview = useStudioPreview(projectId, { candidateIds: open ? [candidate.id] : [] });
+  const displayedPreview = preview.data ?? (studio ? preview.refreshingData : undefined);
+  const refreshing = Boolean(displayedPreview && !preview.data);
   const related = relations.filter((relation) => relatesToSource(relation, candidate));
-  const items = preview.data
-    ? schemaFieldRows(preview.data.schema).filter(
+  const items = displayedPreview
+    ? schemaFieldRows(displayedPreview.schema).filter(
         (row) => row.kind === 'node' || row.definition.type === 'object'
       )
     : [];
-  const baseMatchesSource = !!preview.data && isSourceBase(sourceBase, preview.data);
+  const baseMatchesSource = !!displayedPreview && isSourceBase(sourceBase, displayedPreview);
   const relatedItems = new Set(
     related.flatMap((relation) => {
       const matches = items.filter(
         (row) =>
-          preview.data &&
-          sourceContainsRelation(relation, candidate, row, preview.data, baseMatchesSource)
+          displayedPreview &&
+          sourceContainsRelation(relation, candidate, row, displayedPreview, baseMatchesSource)
       );
       // A scalar field points to its nearest source object, not every enclosing node.
       const nearest = matches.sort((a, b) => b.location.length - a.location.length)[0];
@@ -122,6 +124,7 @@ export function SchemaVisualSource({
     <details
       className={styles.sourceGroup}
       open={open}
+      aria-busy={refreshing || undefined}
       data-studio={studio || undefined}
       data-related={related.length > 0 || undefined}
     >
@@ -170,11 +173,11 @@ export function SchemaVisualSource({
               <p>{preview.error}</p>
             </details>
           </Alert>
-        ) : !preview.data ? (
+        ) : !displayedPreview ? (
           <output>Loading source…</output>
-        ) : !preview.data.adoption.allowed ? (
-          <p>{preview.data.adoption.reason ?? 'This source cannot be imported.'}</p>
-        ) : !preview.data.report.valid ? (
+        ) : !displayedPreview.adoption.allowed ? (
+          <p>{displayedPreview.adoption.reason ?? 'This source cannot be imported.'}</p>
+        ) : !displayedPreview.report.valid ? (
           <p>Resolve this source's definition checks before importing.</p>
         ) : (
           items.map((row) => (
@@ -182,8 +185,8 @@ export function SchemaVisualSource({
               studio={studio}
               related={relatedItems.has(row.path)}
               key={row.path}
-              item={{ candidateId: candidate.id, row, preview: preview.data! }}
-              disabled={disabled || !preview.data!.adoption.allowed}
+              item={{ candidateId: candidate.id, row, preview: displayedPreview }}
+              disabled={disabled || refreshing}
               selected={selected?.candidateId === candidate.id && selected.row.path === row.path}
               onSelect={onSelect}
             />

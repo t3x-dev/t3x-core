@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import type { StudioCandidate, StudioSchemaEditCandidate } from '@t3x-dev/api-client';
+import type {
+  StudioCandidate,
+  StudioPreview,
+  StudioSchemaEditCandidate,
+  StudioSchemaEditCandidateRead,
+} from '@t3x-dev/api-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { dump, load } from 'js-yaml';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -74,6 +79,7 @@ const mocks = vi.hoisted(() => ({
     baseSources?: StudioSchemaEditCandidate['baseSources'];
     baseDefinition?: StudioSchemaEditCandidate['baseDefinition'];
     authoringDraft?: StudioSchemaEditCandidate['authoringDraft'];
+    draftPreview?: StudioSchemaEditCandidateRead['draftPreview'];
   },
   previewInputs: [] as unknown[],
   workspaces: [] as Array<{
@@ -2558,6 +2564,45 @@ function setupYamlDraft() {
   };
   return render(<SchemaStudioExperience projectId="p" />);
 }
+
+it('continues saving Fields edited while its previous Schema save is in flight', async () => {
+  mocks.query = 'workspace=workspace_branch%3Amain';
+  const { rerender } = setupYamlDraft();
+  const candidate = {
+    candidateId: 'schema-edit',
+    revision: 1,
+    localContribution: {},
+    origin: { channel: 'studio' },
+  };
+  let finishFirstSave!: () => void;
+  mocks.saveSchemaEdit.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishFirstSave = () => {
+          mocks.schemaEditCandidate = {
+            ...candidate,
+            draftPreview: { candidateIds: [], saved: mocks.data as StudioPreview },
+          };
+          resolve({ candidate, workspaceRevision: 3 });
+        };
+      })
+  );
+  const type = screen.getByLabelText('Type checklist/title');
+  fireEvent.change(type, { target: { value: 'number' } });
+  fireEvent.click(saveNow());
+  await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1));
+  fireEvent.change(type, { target: { value: 'boolean' } });
+
+  await act(async () => finishFirstSave());
+  rerender(<SchemaStudioExperience projectId="p" />);
+  expect(screen.getByLabelText('Type checklist/title')).toHaveValue('boolean');
+  fireEvent.click(saveNow());
+  await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(2));
+  expect(mocks.saveSchemaEdit.mock.lastCall?.[0]).toMatchObject({
+    ifRevision: 1,
+    schemaDefinition: { nodes: { checklist: { slots: { title: { type: 'boolean' } } } } },
+  });
+});
 
 it('retains unsaved YAML and rejects saving after its Workspace is committed elsewhere', async () => {
   const main = boundWorkspace();

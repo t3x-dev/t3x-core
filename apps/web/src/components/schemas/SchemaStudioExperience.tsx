@@ -596,7 +596,9 @@ export function SchemaStudioExperience({
     currentBinding?.schemaHash ?? null,
     persistedTarget?.baseCommitHash ?? null,
   ]);
-  const editIdentity = `${projectId}:${workspaceId}:${recoveredCandidateKey}:${savedEditIsApplied}:${boundRevision}`;
+  const editIdentityFor = (candidateKey: string, applied: boolean) =>
+    `${projectId}:${workspaceId}:${candidateKey}:${applied}:${boundRevision}`;
+  const editIdentity = editIdentityFor(recoveredCandidateKey, savedEditIsApplied);
   const currentRestore = sourceRestore?.key === editIdentity ? sourceRestore : undefined;
   const restoringSources = Boolean(currentRestore && !currentRestore.error);
   const missingEditSources = (schemaEdit.candidate?.baseSources ?? []).filter(
@@ -1212,6 +1214,15 @@ export function SchemaStudioExperience({
         candidateId: saved.candidate.candidateId,
         revision: saved.candidate.revision,
       });
+    } else {
+      // The editor already owns the newer edits; only acknowledge its saved revision.
+      setRecoveredEditIdentity(
+        editIdentityFor(
+          `${saved.candidate.candidateId}:${saved.candidate.revision}`,
+          !!currentBinding?.schemaHash &&
+            saved.candidate.authoringDraft?.resultSchemaHash === currentBinding.schemaHash
+        )
+      );
     }
     await workspaces.refresh();
     if (!mounted.current || activeReviewScope.current !== scope)
