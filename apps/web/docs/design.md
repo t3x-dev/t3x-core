@@ -25,11 +25,18 @@ what the UI can do and what its states mean.
   for the same concept across views. Show the current location and make page
   destinations, filters, and view switches recognizable. Follow the
   [navigation rules](architecture.md#url-and-navigation-rules).
-- **Make state and consequences visible.** Name the effect and scope of an
-  action. Show pending work, confirmed outcomes, and actionable failures near
-  the affected content. Keep consequential feedback available in the workflow.
-  Follow the [failure and recovery contract](business.md#b-05-failure-and-recovery-feedback)
-  for covered writes.
+- **Make state and consequences visible.** Each task-facing read or write
+  identifies its object and version where applicable. Name an action's scope.
+  Design loading, confirmed empty, unavailable and stale read states where
+  they apply. For writes, distinguish not sent, in flight, refused, outcome
+  unknown and acknowledged. A failed refresh does not make retained data
+  current. A lost write response does not prove success or failure. Keep usable
+  input and confirmed outcomes visible near the affected content. Offer only
+  supported recovery actions; when none exists, say so. Follow the exact
+  [read and refresh](architecture.md#a-02-read-refresh-and-invalidation) and
+  [write outcome](architecture.md#a-03-write-acknowledgement-and-recovery)
+  contracts; use the [failure and recovery feedback](business.md#b-05-failure-and-recovery-feedback)
+  contract for its covered workflow.
 - **Keep controls stable and usable.** Hover, loading, and count changes should
   preserve the position of nearby controls. Let content reflow for long
   labels, text enlargement, and small screens. Keep key content and actions
@@ -194,11 +201,14 @@ to adjust density before reducing type size.
 
 1. Identify the task, primary action, object or version, and evidence the user
    needs. Check that wording and available actions match the governing contracts.
-2. Review the affected states, including content extremes and failure or
-   recovery where relevant. In grayscale, check page and card boundaries and
-   object and status recognition. With optional disclosure closed, check that
-   the user can still complete the main task. Check that layout and alignment
-   survive longer content, narrower widths, and larger text.
+2. Review the affected states, including content extremes, loading, confirmed
+   empty, failed or stale reads, unconfirmed writes, and recovery where
+   relevant. Check that retained data keeps its original identity and that
+   recovery does not imply an unsupported server capability. In grayscale,
+   check page and card boundaries and object and status recognition. With
+   optional disclosure closed, check that the user can still complete the main
+   task. Check that layout and alignment survive longer content, narrower
+   widths, and larger text.
 3. For visual changes, inspect rendered screenshots from the intended checkout
    for the relevant content states, widths, and themes. Check interactions such
    as focus, keyboard navigation, and recovery with the appropriate separate
