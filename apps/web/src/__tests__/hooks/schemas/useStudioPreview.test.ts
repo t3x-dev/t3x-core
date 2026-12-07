@@ -78,8 +78,10 @@ describe('Studio preview ownership', () => {
     await waitFor(() => expect(result.current.data?.reviewHash).toBe('old'));
     act(() => window.dispatchEvent(new Event('focus')));
     expect(result.current.data).toBeUndefined();
+    expect(result.current.refreshingData?.reviewHash).toBe('old');
     await waitFor(() => expect(result.current.error).toBe('Source no longer authorized'));
     expect(result.current.data).toBeUndefined();
+    expect(result.current.refreshingData).toBeUndefined();
   });
 });
 

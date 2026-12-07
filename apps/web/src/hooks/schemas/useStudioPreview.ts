@@ -19,6 +19,7 @@ const standaloneReads = createStudioPreviewCache();
 
 type PreviewRead = {
   data?: StudioPreview;
+  refreshingData?: StudioPreview;
   receivedAt?: number;
   error?: string;
 };
@@ -151,8 +152,16 @@ export function useStudioPreview(
       if (mode === 'retry') {
         cache?.snapshots.delete(key);
         (cache ?? standaloneReads).requests.delete(key);
+        setResult(undefined);
       }
-      if (mode === 'retry' || (mode === 'focus' && !exactSnapshot)) setResult(undefined);
+      if (mode === 'focus' && !exactSnapshot) {
+        setResult((previous) => {
+          if (previous?.key !== key) return undefined;
+          const refreshingData = previous.data ?? previous.refreshingData;
+          // Keep the exact source available for display while its authority is rechecked.
+          return refreshingData ? { key, refreshingData } : undefined;
+        });
+      }
       const request = readStudioPreview(cache, key);
       void request.then(
         (data) => {
@@ -184,9 +193,10 @@ export function useStudioPreview(
     current?.data ?? (!current?.error ? (initial ?? cachedPreview(cache, key)) : undefined);
   return {
     data,
+    refreshingData: current?.refreshingData,
     receivedAt: current?.receivedAt,
     error: current?.error,
-    loading: available && !data && !current,
+    loading: available && !data && !current?.error,
     refresh,
   };
 }
