@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
-import { toContent } from '../official-projects.mjs';
+import { toContent } from './example-content.mjs';
 
 export async function commitLinkedExample({
   request,
@@ -47,7 +47,7 @@ export async function commitLinkedExample({
     assert.equal(view.currentSchema.schemaHash, preview.schemaHash);
     const root = view.currentSchema.bindings[0].rootKey;
     assert.ok(root, 'The published Schema binding must specify the content root');
-    const { createRepositorySemanticState } = await import('../../packages/core/dist/index.js');
+    const { createRepositorySemanticState } = await import('@t3x-dev/core');
     const document = createRepositorySemanticState(toContent({ [root]: demonstration })).value;
     if (!isDeepStrictEqual(view.current, document)) {
       assert.deepEqual(view.current, {}, 'Preserve existing workspace edits');
