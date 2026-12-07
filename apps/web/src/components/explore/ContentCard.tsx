@@ -1,5 +1,7 @@
 import type { PublicContentSummary } from '@t3x-dev/api-client';
 import { ArrowRight, FileText, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { exploreTagHref } from '@/domain/project/exploreLocation';
 import styles from './ExploreExperience.module.css';
 
 export function ContentCard({
@@ -41,7 +43,9 @@ export function ContentCard({
         )}
         <div className={styles.tags}>
           {item.tags.slice(0, 3).map((tag) => (
-            <span key={tag}>{tag}</span>
+            <Link key={tag} href={exploreTagHref('content', tag)}>
+              {tag}
+            </Link>
           ))}
         </div>
         <div className={styles.cardFoot}>

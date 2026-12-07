@@ -1,6 +1,8 @@
+import { normalizeCatalogTags } from '@t3x-dev/application';
 import { and, desc, eq, exists, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import {
+  namespaces,
   projects,
   yschemaArtifactCapabilities,
   yschemaArtifacts,
@@ -39,7 +41,7 @@ export interface YSchemaCatalogRelease {
     description: string | null;
     tags: string[];
     family: string;
-    publisher: string;
+    publisher: string | null;
     ownerProjectId: string | null;
     visibility: string;
     metadataRevision: number;
@@ -79,7 +81,19 @@ export async function listYSchemaCatalogReleases(
   const v = yschemaArtifactVersions;
   const cap = yschemaArtifactCapabilities;
   const limit = Math.min(Math.max(options.limit ?? 24, 1), 100);
-  const publisher = sql<string>`split_part(${a.canonicalName}, '/', 1)`;
+  const publisher = sql<string | null>`coalesce(
+    (select publisher_space.slug from ${namespaces} as publisher_space
+      where publisher_space.namespace_id = ${a.publisherNamespaceId}),
+    (select owner_space.slug from ${projects} as owner_project
+      join ${namespaces} as owner_space on owner_space.namespace_id = owner_project.namespace_id
+      where owner_project.project_id = ${a.ownerProjectId}),
+    case when ${a.visibility} = 'official' then 't3x' else null end
+  )`;
+  const storedTags = sql`case when jsonb_typeof(${a.tags}) = 'array' then ${a.tags} else '[]'::jsonb end`;
+  const hasTag = (tag: string) => sql<boolean>`exists (
+    select 1 from jsonb_array_elements_text(${storedTags}) as catalog_tag(name)
+    where lower(btrim(catalog_tag.name)) = lower(btrim(${tag}))
+  )`;
   const displayName = sql<string | null>`coalesce(${a.displayName}, case
     when jsonb_typeof(${v.manifestJson}->'title') = 'string'
     and length(${v.manifestJson}->>'title') <= 256 then ${v.manifestJson}->>'title' else null end)`;
@@ -133,22 +147,30 @@ export async function listYSchemaCatalogReleases(
   if (options.q) {
     const pattern = `%${options.q.replace(/[%_\\]/g, '\\$&')}%`;
     conditions.push(
-      or(ilike(a.canonicalName, pattern), ilike(displayName, pattern), ilike(description, pattern))
+      or(
+        ilike(a.canonicalName, pattern),
+        ilike(displayName, pattern),
+        ilike(description, pattern),
+        ilike(publisher, pattern),
+        sql<boolean>`exists (
+          select 1 from jsonb_array_elements_text(${storedTags}) as catalog_tag(name)
+          where catalog_tag.name ilike ${pattern}
+        )`
+      )
     );
   }
   if (options.family) conditions.push(eq(a.family, options.family));
   if (options.kind) conditions.push(eq(a.kind, options.kind));
-  if (options.publisher) conditions.push(eq(publisher, options.publisher));
+  if (options.publisher)
+    conditions.push(sql<boolean>`lower(${publisher}) = lower(${options.publisher})`);
   for (const tag of [
     ...(options.tags ?? []),
     ...(options.ecosystem ? [`ecosystem:${options.ecosystem}`] : []),
   ]) {
-    conditions.push(sql`${a.tags} @> ${JSON.stringify([tag])}::jsonb`);
+    conditions.push(hasTag(tag));
   }
   if (options.any_tags?.length) {
-    conditions.push(
-      or(...options.any_tags.map((tag) => sql`${a.tags} @> ${JSON.stringify([tag])}::jsonb`))
-    );
+    conditions.push(or(...options.any_tags.map(hasTag)));
   }
   if (options.capability) {
     conditions.push(
@@ -249,7 +271,7 @@ export async function listYSchemaCatalogReleases(
         canonicalName: row.canonicalName,
         displayName: row.displayName,
         description: row.description,
-        tags: row.tags,
+        tags: normalizeCatalogTags(row.tags),
         family: row.family,
         publisher: row.publisher,
         ownerProjectId: row.ownerProjectId,

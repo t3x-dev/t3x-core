@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   catalog: vi.fn(),
   project: vi.fn(),
   release: vi.fn(),
+  tags: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(api.query),
@@ -22,6 +23,7 @@ vi.mock('@/infrastructure/explore', () => ({
   fetchGuestRelease: api.release,
   readGuestExplore: vi.fn().mockResolvedValue({ items: [], next_cursor: null, has_more: false }),
   fetchExploreRelease: api.release,
+  fetchPublicCatalogTags: api.tags,
 }));
 vi.mock('@/infrastructure/schemaCatalog', () => ({
   fetchGuestCatalog: api.catalog,
@@ -32,7 +34,13 @@ function page<T>(item: T, cursor: string | null) {
   return { items: [item], next_cursor: cursor, has_more: !!cursor };
 }
 function project(name: string) {
-  return { name, projectId: name, tags: [] };
+  return {
+    name,
+    projectId: name,
+    tags: [],
+    readme: '',
+    access: { readable: ['overview'], actions: [] },
+  };
 }
 function schema(name: string) {
   return {
@@ -44,6 +52,7 @@ function schema(name: string) {
 beforeEach(() => {
   sessionStorage.clear();
   vi.resetAllMocks();
+  api.tags.mockResolvedValue({ items: [] });
   api.projects.mockImplementation(async (query) =>
     query.includes('cursor=')
       ? page(project('second-project'), null)

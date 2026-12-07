@@ -2,6 +2,7 @@ import {
   type AnyDB,
   contentSnapshots,
   insertProject,
+  listPublicCatalogTagSuggestions,
   namespaceMemberships,
   projectGrants,
   projects,
@@ -120,6 +121,42 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.unstubAllEnvs();
   await cleanup?.();
+});
+
+it('normalizes Content tags and matches legacy case variants in hints, search and exact filters', async () => {
+  const request = {
+    ...input('Tag identity snapshot'),
+    tags: [' CaseLabel ', 'caselabel', ' ', 'Reseach'],
+  };
+  const previewResponse = await author.request(`${endpoint()}/preview`, post(request));
+  expect(previewResponse.status).toBe(200);
+  const previewBody = (await previewResponse.json()).data;
+  expect(previewBody.publication.tags).toEqual(['CaseLabel', 'Reseach']);
+  const confirmed = await author.request(
+    endpoint(),
+    post({ ...request, previewDigest: previewBody.previewDigest })
+  );
+  expect(confirmed.status).toBe(200);
+  const id = (await confirmed.json()).data.snapshotId;
+  await db
+    .update(contentSnapshots)
+    .set({ tags: [' CaseLabel ', 'CASELABEL', 'Reseach'] })
+    .where(eq(contentSnapshots.snapshotId, id));
+  const detail = (await (await anon.request(`${reader}/${id}`)).json()).data;
+  expect(detail.tags).toEqual(['CaseLabel', 'Reseach']);
+  const search = async (query: string) =>
+    (await (await anon.request(`${reader}?${query}`)).json()).data.items;
+  expect(
+    (await search('tag=caselabel&q=CaseLabel')).map(
+      (item: { snapshotId: string }) => item.snapshotId
+    )
+  ).toEqual([id]);
+  expect(
+    (await search(`q=${detail.publisher.slug}`)).map(
+      (item: { snapshotId: string }) => item.snapshotId
+    )
+  ).toEqual([id]);
+  expect(await listPublicCatalogTagSuggestions(db, 'content', 'caselabel')).toEqual(['CaseLabel']);
 });
 
 it('rechecks live roles and credential scopes for confirmation, management and withdrawal', async () => {

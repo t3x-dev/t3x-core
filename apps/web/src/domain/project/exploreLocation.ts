@@ -8,6 +8,11 @@ export function exploreListHref(view: ExploreView, query?: URLSearchParams): str
   return `${pathname}${params.size ? `?${params}` : ''}`;
 }
 
+export function exploreTagHref(type: 'schemas' | 'content' | 'projects', tag: string): string {
+  const key = type === 'schemas' ? 'tags' : type === 'content' ? 'contentTag' : 'projectTag';
+  return exploreListHref('browse', new URLSearchParams({ type, [key]: tag }));
+}
+
 function releaseSegment(value: string) {
   return /^[a-z0-9._-]+$/i.test(value) && value !== '.' && value !== '..';
 }

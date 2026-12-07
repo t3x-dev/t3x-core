@@ -47,7 +47,9 @@ const ok = (data: unknown) => Response.json({ success: true, data });
 function transport(respond: ResponseFor) {
   const mock = vi.fn(async (path: RequestInfo | URL, options?: RequestInit) => {
     expect(options?.credentials).toBe('omit');
-    return respond(new URL(String(path), 'http://localhost'));
+    const url = new URL(String(path), 'http://localhost');
+    if (url.pathname === base + 'tags') return ok({ items: ['survey'] });
+    return respond(url);
   });
   vi.stubGlobal('fetch', mock);
   return mock;
@@ -83,6 +85,10 @@ it.each([
     return ok(page([first], 'page-two'));
   });
   const list = listing();
+  expect(await screen.findByRole('link', { name: 'survey' })).toHaveAttribute(
+    'href',
+    '/explore/browse?type=content&contentTag=survey'
+  );
   fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
   const title = await screen.findByRole('button', { name: second.title, exact: true });
   title.focus();

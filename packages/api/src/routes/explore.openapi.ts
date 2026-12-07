@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
   ExploreSchemaReleaseSchema,
+  PublicCatalogTagSuggestionsSchema,
   PublicProjectDetailSchema,
   PublicProjectPageSchema,
   SchemaTargetPageSchema,
@@ -11,6 +12,7 @@ import {
   findProjects,
   getRepositoryAddress,
   getRepositoryAddresses,
+  listPublicCatalogTagSuggestions,
   listYSchemaCatalogReleases,
 } from '@t3x-dev/storage';
 import { sha256CompositionValue } from '@t3x-dev/yschema';
@@ -101,6 +103,30 @@ const visitorProjectRoute = createRoute({
   ...publicProjectRoute,
   path: '/v1/public/explore/projects/{projectId}',
 });
+const publicTagSuggestionsRoute = createRoute({
+  method: 'get',
+  path: '/v1/public/explore/tags',
+  tags: ['Explore'],
+  summary: 'Suggest tags from currently public works of one object type',
+  request: {
+    query: z
+      .object({
+        type: z.enum(['schemas', 'content', 'projects']),
+        q: z.string().trim().max(64).optional(),
+        limit: z.coerce.number().int().min(1).max(50).default(20),
+      })
+      .strict(),
+  },
+  responses: {
+    ...errors,
+    200: {
+      description: 'Case-insensitive tag identities with first stored spelling',
+      content: {
+        'application/json': { schema: SuccessResponseSchema(PublicCatalogTagSuggestionsSchema) },
+      },
+    },
+  },
+});
 const schemaTargetsRoute = createRoute({
   method: 'get',
   path: '/v1/explore/schema-targets',
@@ -173,7 +199,8 @@ async function projectIntroductions(
     findProjects(db, {
       ...query,
       visibility: 'public',
-      public_description_limit: visitor ? descriptionLimit : undefined,
+      directory_search: true,
+      public_description_limit: descriptionLimit,
     })
   );
   const ids = page.items.map((project) => project.projectId);
@@ -204,6 +231,16 @@ exploreRoutes.openapi(publicProjectsRoute, (c) =>
 exploreRoutes.openapi(visitorProjectsRoute, (c) =>
   projectIntroductions(c, c.req.valid('query'), true)
 );
+exploreRoutes.openapi(publicTagSuggestionsRoute, async (c) => {
+  const query = c.req.valid('query');
+  const db = await getDB();
+  const items = await listPublicCatalogTagSuggestions(db, query.type, query.q, query.limit);
+  c.header('Cache-Control', 'private, no-store');
+  return c.json(
+    { success: true as const, data: PublicCatalogTagSuggestionsSchema.parse({ items }) },
+    200
+  );
+});
 
 async function projectIntroduction(c: Context, projectId: string, visitor: boolean) {
   const db = await getDB();

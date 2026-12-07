@@ -16,7 +16,7 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useId, useState } from 'react';
 import { PublicContentReading } from '@/components/content/PublicContentReading';
 import { RepositoryMark, RepositoryTag } from '@/components/project/RepositoryIdentity';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
@@ -28,11 +28,13 @@ import {
   exploreContentPath,
   exploreListHref,
   exploreReleasePath,
+  exploreTagHref,
 } from '@/domain/project/exploreLocation';
 import { useBrowseReturn } from '@/hooks/explore/useBrowseReturn';
 import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import {
   useExploreRelease,
+  usePublicCatalogTags,
   usePublicProject,
   usePublicProjects,
 } from '@/hooks/explore/useExploreData';
@@ -445,6 +447,12 @@ export function ExploreExperience({
                           </select>
                         </label>
                         <FilterInput
+                          label="Tag · schemas"
+                          value={params.get('tags') ?? ''}
+                          suggestionType="schemas"
+                          onApply={(value) => navigate({ tags: value || undefined })}
+                        />
+                        <FilterInput
                           label="Publisher · schemas"
                           value={params.get('publisher') ?? ''}
                           onApply={(value) => navigate({ publisher: value || undefined })}
@@ -455,6 +463,7 @@ export function ExploreExperience({
                       <FilterInput
                         label="Tag · projects"
                         value={params.get('projectTag') ?? ''}
+                        suggestionType="projects"
                         onApply={(value) => navigate({ projectTag: value || undefined })}
                       />
                     ) : null}
@@ -462,6 +471,7 @@ export function ExploreExperience({
                       <FilterInput
                         label="Tag · content"
                         value={params.get('contentTag') ?? ''}
+                        suggestionType="content"
                         onApply={(value) => navigate({ contentTag: value || undefined })}
                       />
                     )}
@@ -612,14 +622,27 @@ function SectionHeading({
 function FilterInput({
   label,
   value,
+  suggestionType,
   onApply,
 }: {
   label: string;
   value: string;
+  suggestionType?: 'schemas' | 'content' | 'projects';
   onApply: (value: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
+  const [hintQuery, setHintQuery] = useState(value);
+  const listId = useId();
   useEffect(() => setDraft(value), [value]);
+  useEffect(() => {
+    const timeout = setTimeout(() => setHintQuery(draft), 180);
+    return () => clearTimeout(timeout);
+  }, [draft]);
+  const suggestions = usePublicCatalogTags(
+    suggestionType ?? 'schemas',
+    hintQuery,
+    Boolean(suggestionType)
+  ).data?.items;
   return (
     <form
       className={styles.filterLabel}
@@ -630,7 +653,19 @@ function FilterInput({
     >
       <label>
         {label}
-        <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Any" />
+        <input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="Any"
+          list={suggestions?.length ? listId : undefined}
+        />
+        {suggestions?.length ? (
+          <datalist id={listId}>
+            {suggestions.map((tag) => (
+              <option key={tag} value={tag} />
+            ))}
+          </datalist>
+        ) : null}
       </label>
       <button type="submit">
         Apply <ArrowRight size={13} />
@@ -698,13 +733,14 @@ function SchemaCard({
               {name}
             </button>
             <span>
+              {item.identity.publisher ?? 'Publisher unavailable'}
               {item.identity.visibility === 'official' && !item.identity.ownerProjectId
                 ? item.definition.provides?.some((capability) =>
                     capability.startsWith('t3x.starter.')
                   )
-                  ? 'Official example'
-                  : 'Official definition'
-                : item.identity.publisher}
+                  ? ' · Official example'
+                  : ' · Official definition'
+                : null}
             </span>
           </div>
           <span className={styles.version}>{item.release.version}</span>
@@ -717,7 +753,9 @@ function SchemaCard({
             .filter((tag) => !tag.startsWith('ecosystem:'))
             .slice(0, 3)
             .map((tag) => (
-              <span key={tag}>{tag}</span>
+              <Link key={tag} href={exploreTagHref('schemas', tag)}>
+                {tag}
+              </Link>
             ))}
         </div>
         <div className={styles.cardFoot}>
@@ -769,7 +807,7 @@ function ProjectCard({
             >
               {item.name}
             </button>
-            <span>{item.namespace || 'Community'}</span>
+            <span>{item.namespace ?? 'Publisher unavailable'}</span>
           </div>
           <span className={styles.version}>Public</span>
         </div>
@@ -780,7 +818,9 @@ function ProjectCard({
         </p>
         <div className={styles.projectTags}>
           {item.tags.slice(0, 3).map((tag) => (
-            <RepositoryTag key={tag} name={tag} />
+            <Link key={tag} href={exploreTagHref('projects', tag)}>
+              <RepositoryTag name={tag} />
+            </Link>
           ))}
         </div>
         <div className={styles.cardFoot}>
@@ -967,7 +1007,9 @@ function PublicProjectReading({
               </dl>
               <div className={styles.projectTags}>
                 {project.tags.map((tag) => (
-                  <RepositoryTag key={tag} name={tag} />
+                  <Link key={tag} href={exploreTagHref('projects', tag)}>
+                    <RepositoryTag name={tag} />
+                  </Link>
                 ))}
               </div>
               {!project.access.readable.includes('state') && (

@@ -9,6 +9,7 @@ import { CatalogLogo } from '@/components/schemas/CatalogLogo';
 import { Button } from '@/components/ui/button';
 import { accountAccessHref } from '@/domain/authCallback';
 import type { ExploreViewer } from '@/domain/exploreViewer';
+import { exploreTagHref } from '@/domain/project/exploreLocation';
 import { useSchemaIntroduction } from '@/hooks/schemas/useSchemaCatalog';
 import styles from './SchemaReleasePage.module.css';
 
@@ -121,18 +122,25 @@ function ReleaseReading({
             </div>
             <h1 className={styles.title}>{name}</h1>
             <p className={styles.subtitle}>
-              {item.identity.canonicalName} · {item.release.version} · {item.identity.publisher}
+              {item.identity.canonicalName} · {item.release.version} ·{' '}
+              {item.identity.publisher ?? 'Publisher unavailable'}
             </p>
             {item.identity.description ? (
               <p className={styles.description}>{item.identity.description}</p>
             ) : null}
             {tags.length ? (
               <div className={styles.tags}>
-                {tags.map((tag) => (
-                  <span className={styles.tag} key={tag}>
-                    {tag}
-                  </span>
-                ))}
+                {tags.map((tag) =>
+                  item.identity.ownerProjectId ? (
+                    <span className={styles.tag} key={tag}>
+                      {tag}
+                    </span>
+                  ) : (
+                    <Link className={styles.tag} href={exploreTagHref('schemas', tag)} key={tag}>
+                      {tag}
+                    </Link>
+                  )
+                )}
               </div>
             ) : null}
           </div>
@@ -319,7 +327,7 @@ function ReleaseReading({
             </div>
             <div>
               <dt>Publisher</dt>
-              <dd>{item.identity.publisher}</dd>
+              <dd>{item.identity.publisher ?? 'Publisher unavailable'}</dd>
             </div>
             <div>
               <dt>Definition</dt>

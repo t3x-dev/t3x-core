@@ -6,6 +6,7 @@ import {
   fetchGuestProject,
   fetchGuestProjects,
   fetchGuestRelease,
+  fetchPublicCatalogTags,
   fetchPublicProject,
   fetchPublicProjects,
   fetchSchemaTargets,
@@ -121,6 +122,17 @@ export function useSchemaTargets(query: string) {
 }
 export function usePublicProject(projectId: string, viewer: ExploreViewer) {
   return useExploreResource(viewer === 'guest' ? fetchGuestProject : fetchPublicProject, projectId);
+}
+export function usePublicCatalogTags(
+  type: 'schemas' | 'content' | 'projects',
+  query: string,
+  enabled: boolean
+) {
+  return useExploreResource(
+    fetchPublicCatalogTags,
+    `type=${type}&q=${encodeURIComponent(query)}&limit=20`,
+    enabled
+  );
 }
 export function useExploreRelease(query: string, enabled: boolean, viewer: ExploreViewer) {
   return useExploreResource(

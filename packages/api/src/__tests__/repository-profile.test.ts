@@ -104,7 +104,7 @@ describe('project-scoped repository information', () => {
     expect(initialized.name).toBe('Final-Repo');
     expect(initialized.repository_profile).toEqual({
       readme: '# Final-Repo\n\nActual description\n',
-      tags: ['中文', 'Custom', 'custom'],
+      tags: ['中文', 'Custom'],
     });
     expect((await read(initialized.project_id)).repository_profile).toEqual(
       initialized.repository_profile
@@ -141,10 +141,18 @@ describe('project-scoped repository information', () => {
     expect((await read(id)).repository_profile).toEqual({ readme: '# Revised', tags: ['中文'] });
     expect((await put(id, { repository_profile: { tags: [' 新 ', '新'] } })).status).toBe(200);
     expect((await read(id)).repository_profile).toEqual({ readme: '# Revised', tags: ['新'] });
+    expect(
+      (await put(id, { repository_profile: { tags: ['新', ' Design ', 'design'] } })).status
+    ).toBe(200);
+    expect((await put(id, { repository_profile: { tags: ['DESIGN', '新'] } })).status).toBe(200);
+    expect((await read(id)).repository_profile).toEqual({
+      readme: '# Revised',
+      tags: ['Design', '新'],
+    });
     expect((await put(id, { name: 'Renamed' })).status).toBe(200);
     expect((await read(id)).repository_profile.readme).toBe('# Revised');
     expect((await put(id, { repository_profile: { readme: '' } })).status).toBe(200);
-    expect((await read(id)).repository_profile).toEqual({ readme: '', tags: ['新'] });
+    expect((await read(id)).repository_profile).toEqual({ readme: '', tags: ['Design', '新'] });
     expect((await put(id, { repository_profile: { tags: [] } })).status).toBe(200);
     const after = await findProjectById(db, id);
     expect(after).toMatchObject({

@@ -2,7 +2,7 @@
 
 ## Scope
 
-This document owns the WebUI's public reading and navigation behavior for Explore.
+This document owns the public catalog semantics and WebUI reading behavior for Explore.
 It does not grant repository access or change publication authority. Current
 namespace membership and project grants are evaluated by the server under the
 [Namespace Authority contract](../../../docs/architecture/namespace-authority-v1.md).
@@ -37,3 +37,28 @@ revoked-grant projections. Confirm private source fields never appear in public
 responses. Check the rendered introduction and narrow layout separately from
 business-flow acceptance; direct protected routes and writes remain server
 authorized.
+
+## E-02: Tags, publisher and search
+
+- Schema tags belong to the artifact identity, Content tags to the fixed snapshot,
+  and Project tags to the repository profile. Saving a tag list trims whitespace,
+  drops blanks, and treats case variants as one identity. The first accepted
+  spelling in that list is displayed; artifact metadata and Project profile edits
+  retain the existing spelling for an identity they keep. Similar spellings remain distinct.
+  Public readers normalize historical tag lists without changing stored history.
+- Public tag suggestions include only currently eligible works of the requested
+  object type. Suggestions, keyword matching and exact tag filters use the same
+  case-insensitive tag identity. A tag on a public card or detail links to Browse
+  results of that object type. Schema Topic group membership remains a separate
+  editorial mapping.
+- Schema Publisher comes from its stored publishing namespace; project-owned
+  definitions use their current repository namespace, and built-in official
+  definitions use the system identity `t3x`. An old community artifact with no
+  recorded publisher reports that identity as unavailable. The canonical name
+  prefix never grants or substitutes a Publisher identity. Content Publisher is
+  the snapshot's publishing namespace; Project Publisher is its namespace.
+- Keyword search covers the public name, description or summary, actual
+  Publisher, and tags for each object type. Project introductions show at most
+  4096 Unicode characters of description; guest and signed-in public catalog
+  searches match only that same visible prefix. Internal project searches retain
+  their own scope.

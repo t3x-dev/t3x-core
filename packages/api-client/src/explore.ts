@@ -39,6 +39,7 @@ export const PublicProjectPageSchema = z.object({
   next_cursor: z.string().nullable(),
   has_more: z.boolean(),
 });
+export const PublicCatalogTagSuggestionsSchema = z.strictObject({ items: z.array(z.string()) });
 export const SchemaTargetSchema = z.object({
   projectId: z.string(),
   name: z.string(),

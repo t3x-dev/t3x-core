@@ -290,7 +290,7 @@ export const StudioPublishInputSchema = z
     license: z
       .enum(['Apache-2.0', 'MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'CC0-1.0'])
       .optional(),
-    tags: z.array(z.string().trim().min(1).max(80)).max(40).default([]),
+    tags: z.array(z.string().trim().max(80)).max(40).default([]),
   })
   .strict();
 export const StudioPublishResultSchema = z.object({

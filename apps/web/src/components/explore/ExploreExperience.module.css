@@ -248,13 +248,21 @@
   flex-wrap: wrap;
   gap: 5px;
 }
-.tags span {
+.tags span,
+.tags a {
   background: var(--management-control-hover);
   color: var(--text-secondary);
   border-radius: 5px;
   padding: 3px 6px;
   font-size: 10px;
   overflow-wrap: anywhere;
+}
+.tags a:hover,
+.tags a:focus-visible,
+.projectTags a:hover,
+.projectTags a:focus-visible {
+  color: var(--accent-commit);
+  outline-offset: 2px;
 }
 .cardFoot {
   display: flex;

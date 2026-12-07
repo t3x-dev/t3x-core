@@ -2,7 +2,9 @@ import { SchemaCatalogPageSchema } from '@t3x-dev/api-client';
 import {
   type AnyDB,
   deleteProject,
+  insertPersonalNamespace,
   insertProject,
+  listPublicCatalogTagSuggestions,
   listYSchemaCatalogReleases,
   projects,
   updateProject,
@@ -21,6 +23,7 @@ let db: AnyDB;
 let cleanup: () => Promise<void>;
 let projectId: string;
 let otherProjectId: string;
+let publisherNamespaceId: string;
 vi.mock('../lib/db', () => ({ getDB: vi.fn(() => Promise.resolve(db)) }));
 
 import { yschemaCompositionRoutes } from '../routes/yschema-composition.openapi';
@@ -56,7 +59,7 @@ async function publish(
     tags: options.tags ?? ['research', 'ecosystem:custom-tool'],
     visibility: options.visibility ?? 'community',
     owner_project_id: options.owner,
-    publisher_namespace_id: options.namespace,
+    publisher_namespace_id: options.namespace ?? (options.owner ? undefined : publisherNamespaceId),
     created_by: options.creator,
     version,
     status: options.status ?? 'published',
@@ -94,6 +97,7 @@ beforeAll(async () => {
   db = setup.db;
   cleanup = setup.cleanup;
   expect(await registry.ensureBuiltInYSchemaArtifacts(db)).toBeGreaterThan(0);
+  publisherNamespaceId = (await insertPersonalNamespace(db, { slug: 'catalog' })).namespaceId;
   projectId = (
     await insertProject(db, {
       ...testData.project({ name: 'Catalog owner' }),
@@ -132,7 +136,9 @@ afterAll(async () => cleanup?.());
 
 async function page(query = '', project?: string) {
   const path = project ? `/v1/projects/${project}/yschema/catalog` : '/v1/yschema/catalog';
-  const response = await app.request(`${path}?publisher=catalog&${query}`);
+  const response = await app.request(
+    `${path}?${project ? 'family=custom-world' : 'publisher=catalog'}&${query}`
+  );
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('private, no-store');
   return SchemaCatalogPageSchema.parse((await response.json()).data);
@@ -506,4 +512,54 @@ it('pages exact public versions linked to a live public introduction and never g
     '/v1/public/explore/catalog?canonical_name=test-works%2Flinked'
   );
   expect(SchemaCatalogPageSchema.parse((await release.json()).data).items).toHaveLength(3);
+});
+
+it('uses the stored publisher and one tag identity for search, filter and suggestions', async () => {
+  const artifact = await publish('identity-check', {
+    canonicalName: 'pretender/identity-check',
+    namespace: publisherNamespaceId,
+    tags: [' CaseLabel ', 'CASELABEL', ' ', 'Reseach'],
+  });
+  try {
+    expect(artifact.tags).toEqual(['CaseLabel', 'Reseach']);
+    await db
+      .update(yschemaArtifacts)
+      .set({ tags: [' CaseLabel ', 'caselabel', 'Reseach'] })
+      .where(eq(yschemaArtifacts.artifactId, artifact.artifactId));
+    const result = await listYSchemaCatalogReleases(db, {
+      registry_only: true,
+      canonical_name: 'pretender/identity-check',
+      publisher: 'catalog',
+      tags: ['CASELABEL'],
+      q: 'CaseLabel',
+    });
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].identity).toMatchObject({
+      publisher: 'catalog',
+      tags: ['CaseLabel', 'Reseach'],
+    });
+    expect(
+      (
+        await listYSchemaCatalogReleases(db, {
+          registry_only: true,
+          canonical_name: 'pretender/identity-check',
+          q: 'catalog',
+        })
+      ).items
+    ).toHaveLength(1);
+    expect(
+      (
+        await listYSchemaCatalogReleases(db, {
+          registry_only: true,
+          canonical_name: 'pretender/identity-check',
+          publisher: 'pretender',
+        })
+      ).items
+    ).toEqual([]);
+    expect(await listPublicCatalogTagSuggestions(db, 'schemas', 'caselabel')).toEqual([
+      'CaseLabel',
+    ]);
+  } finally {
+    await db.delete(yschemaArtifacts).where(eq(yschemaArtifacts.artifactId, artifact.artifactId));
+  }
 });

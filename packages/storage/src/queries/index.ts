@@ -5,7 +5,6 @@
  * All functions take a database instance as first parameter.
  */
 
-// Agent Drafts (formerly drafts_v2)
 export {
   type AgentDraftStatus,
   adoptAgentDraft,
@@ -178,6 +177,11 @@ export {
   type WorkspaceDraftInput,
   type WorkspaceOwner,
 } from './drafts';
+// Agent Drafts (formerly drafts_v2)
+export {
+  listPublicCatalogTagSuggestions,
+  type PublicCatalogTagKind,
+} from './explore-tag-suggestions';
 // Extraction Feedback (Anchoring L4)
 export {
   type AdaptiveFeedbackStats,

@@ -1,3 +1,4 @@
+import { normalizeCatalogTags } from '@t3x-dev/application';
 import { and, desc, eq, ilike, inArray, lt, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import {
@@ -110,7 +111,7 @@ export async function upsertYSchemaArtifactVersion(
       kind: input.kind,
       displayName: input.display_name ?? null,
       description: input.description ?? null,
-      tags: input.tags ?? [],
+      tags: normalizeCatalogTags(input.tags ?? []),
       ownerProjectId: input.owner_project_id ?? null,
       publisherNamespaceId: input.publisher_namespace_id ?? null,
       visibility: input.visibility,
@@ -203,7 +204,9 @@ export async function updateYSchemaArtifactIdentity(
     .set({
       ...(input.display_name !== undefined ? { displayName: input.display_name } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
-      ...(input.tags !== undefined ? { tags: input.tags } : {}),
+      ...(input.tags !== undefined
+        ? { tags: normalizeCatalogTags(input.tags, artifact.tags) }
+        : {}),
       lifecycleStatus,
       archivedAt:
         lifecycleStatus === 'archived'
@@ -573,7 +576,7 @@ function joinedArtifactView(
     kind: artifact.kind,
     displayName: artifact.displayName,
     description: artifact.description,
-    tags: artifact.tags,
+    tags: normalizeCatalogTags(artifact.tags),
     lifecycleStatus: artifact.lifecycleStatus,
     archivedAt: artifact.archivedAt,
     metadataRevision: artifact.metadataRevision,

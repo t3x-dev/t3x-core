@@ -7,7 +7,7 @@ import {
   StatePresentationSchema,
   WorkspaceSchemaPendingSchema,
 } from '@t3x-dev/api-client';
-import { createStatePresentation } from '@t3x-dev/application';
+import { createStatePresentation, normalizeCatalogTags } from '@t3x-dev/application';
 import {
   type AnyDB,
   ConflictError,
@@ -201,7 +201,7 @@ const PublishWorkspaceCompositionRequestSchema = z
       .enum(['Apache-2.0', 'MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'CC0-1.0'])
       .optional(),
     presentation_ref: PublishPresentationReferenceSchema.optional(),
-    tags: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
+    tags: z.array(z.string().trim().max(80)).max(40).optional(),
   })
   .strict()
   .openapi('PublishWorkspaceYSchemaCompositionRequest');
@@ -477,7 +477,7 @@ const UpdateSchemaIdentityRequestSchema = z
     if_revision: z.number().int().positive(),
     display_name: z.string().trim().min(1).max(80).optional(),
     description: z.string().trim().max(500).optional(),
-    tags: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
+    tags: z.array(z.string().trim().max(80)).max(40).optional(),
   })
   .strict();
 
@@ -1663,12 +1663,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 function projectSchemaTags(tags: string[] | undefined, source = 'team'): string[] {
-  return Array.from(
-    new Set([
-      ...(tags ?? []).filter((tag) => !tag.toLowerCase().startsWith('source:')),
-      `source:${source}`,
-    ])
-  ).sort();
+  return normalizeCatalogTags([
+    ...(tags ?? []).filter((tag) => !tag.toLowerCase().startsWith('source:')),
+    `source:${source}`,
+  ]).sort();
 }
 
 async function findCompositionComparison({

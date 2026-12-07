@@ -7,11 +7,10 @@ import {
 } from '../repository-profile';
 
 describe('repository profile contract', () => {
-  it('normalizes tags without changing case, Unicode or first occurrence order', () => {
+  it('normalizes tags by case-insensitive identity and keeps first spelling', () => {
     expect(RepositoryTagsSchema.parse([' 中文 ', '', 'Dev', '中文', 'dev', '  '])).toEqual([
       '中文',
       'Dev',
-      'dev',
     ]);
     expect(RepositoryTagsSchema.parse(Array(40).fill('same'))).toEqual(['same']);
     expect(RepositoryTagsSchema.parse(['😀'.repeat(64)])).toHaveLength(1);

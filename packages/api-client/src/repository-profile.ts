@@ -15,7 +15,16 @@ export const RepositoryReadmeSchema = z
 // Normalize before checking limits; preserve case and first occurrence order.
 export const RepositoryTagsSchema = z
   .array(z.string())
-  .transform((tags) => [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))])
+  .transform((tags) => {
+    const seen = new Set<string>();
+    return tags.flatMap((value) => {
+      const tag = value.trim();
+      const key = tag.toLowerCase();
+      if (!key || seen.has(key)) return [];
+      seen.add(key);
+      return [tag];
+    });
+  })
   .pipe(
     z
       .array(
@@ -29,7 +38,7 @@ export const RepositoryTagsSchema = z
       .max(REPOSITORY_TAGS_MAX_COUNT, 'Use at most 32 tags.')
   )
   .describe(
-    'At most 32 tags of 64 Unicode characters after trimming, ignoring blanks and exact duplicates. Case and order are preserved. An empty array clears tags.'
+    'At most 32 tags of 64 Unicode characters after trimming. Blanks and case-insensitive duplicates are ignored; the first spelling and order are preserved. An empty array clears tags.'
   );
 
 export const RepositoryIconKeySchema = z.enum([

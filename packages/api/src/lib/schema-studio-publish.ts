@@ -1,5 +1,5 @@
 import type { StudioPublishInput, StudioPublishResult } from '@t3x-dev/api-client';
-import { parseWorkspaceSchemaEditCandidate } from '@t3x-dev/application';
+import { normalizeCatalogTags, parseWorkspaceSchemaEditCandidate } from '@t3x-dev/application';
 import {
   type AnyDB,
   findProjectById,
@@ -87,7 +87,7 @@ export async function publishStudioSchema(
         candidateId: candidate.candidateId,
         revision: candidate.revision,
       });
-      const tags = [...new Set(input.tags)].sort();
+      const tags = normalizeCatalogTags(input.tags).sort();
       const sourceViews = await Promise.all(
         preview.sources.map((source) =>
           resolveStudioSource(c, tx, {

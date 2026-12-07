@@ -3,7 +3,11 @@ import { canonicalJson, type YValue } from '@t3x-dev/yops';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { StateSemanticReader, StateValueReader } from '@/components/project/StateValueReader';
-import { exploreListHref, exploreReleasePath } from '@/domain/project/exploreLocation';
+import {
+  exploreListHref,
+  exploreReleasePath,
+  exploreTagHref,
+} from '@/domain/project/exploreLocation';
 import styles from './ContentReading.module.css';
 
 export function ContentReading({
@@ -43,7 +47,9 @@ export function ContentReading({
         {tags.length > 0 && (
           <ul aria-label="Tags" className={styles.tags}>
             {tags.map((tag) => (
-              <li key={tag}>{tag}</li>
+              <li key={tag}>
+                {detail ? <Link href={exploreTagHref('content', tag)}>{tag}</Link> : tag}
+              </li>
             ))}
           </ul>
         )}

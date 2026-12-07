@@ -142,9 +142,14 @@
   border: 1px solid var(--stroke-divider);
   padding: 5px 10px;
   color: var(--text-secondary);
+  text-decoration: none;
   font:
     500 12px / 1 "Inter",
     sans-serif;
+}
+.tag:hover,
+.tag:focus-visible {
+  color: var(--accent-commit);
 }
 
 .section {

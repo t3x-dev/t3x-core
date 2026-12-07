@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   catalog: vi.fn(),
   collections: vi.fn(),
+  tags: vi.fn(),
   publicProjects: vi.fn(),
   publicProject: vi.fn(),
   release: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock('@/infrastructure/explore', () => ({
   fetchGuestProject: mocks.guestProject,
   fetchGuestRelease: mocks.guestRelease,
   fetchSchemaTargets: vi.fn(),
+  fetchPublicCatalogTags: mocks.tags,
 }));
 vi.mock('@/hooks/schemas/useSchemaCatalog', () => ({
   useSchemaCatalog: mocks.catalog,
@@ -74,6 +76,7 @@ beforeEach(() => {
     data: { items: [item], has_more: false },
     retry: vi.fn(),
   });
+  mocks.tags.mockResolvedValue({ items: ['care', 'plants'] });
   mocks.publicProjects.mockResolvedValue({
     items: [
       {
@@ -115,7 +118,15 @@ it('uses real editorial releases and public projects while retaining visual card
   expect(container.querySelector('img[src*="care.jpg"]')).not.toBeNull();
   const picks = within(screen.getByRole('region', { name: 'Editor’s picks' }));
   expect(picks.getByText('Make daily care repeatable.')).toBeVisible();
-  expect(picks.getByText('Official example')).toBeVisible();
+  expect(picks.getByText('t3x · Official example')).toBeVisible();
+  expect(picks.getByRole('link', { name: 'care' })).toHaveAttribute(
+    'href',
+    '/explore/browse?type=schemas&tags=care'
+  );
+  expect(screen.getAllByRole('link', { name: 'plants' })[0]).toHaveAttribute(
+    'href',
+    '/explore/browse?type=projects&projectTag=plants'
+  );
   expect(picks.queryByRole('button', { name: 'Browse all' })).toBeNull();
   expect(screen.queryByText('128')).not.toBeInTheDocument();
   fireEvent.click(screen.getAllByRole('button', { name: 'Explore Care checklist' })[0]);
@@ -159,6 +170,16 @@ it('sends filters to the schema server while keeping public project paging indep
     { scroll: false }
   );
   expect(screen.queryByRole('navigation', { name: 'Explore views' })).not.toBeInTheDocument();
+});
+it('requests matching tag suggestions for the selected catalog type', async () => {
+  mocks.query = 'view=browse&type=schemas';
+  render(<ExploreExperience viewer="guest" />);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Tag · schemas' }), {
+    target: { value: 'Care' },
+  });
+  await waitFor(() =>
+    expect(mocks.tags).toHaveBeenCalledWith('type=schemas&q=Care&limit=20', expect.any(AbortSignal))
+  );
 });
 it('resolves a release directly even when it is not on a loaded catalog page', async () => {
   mocks.query = 'catalogName=t3x%2Fcare-checklist&catalogVersion=1.0.0&catalogHash=sha256%3Aexact';

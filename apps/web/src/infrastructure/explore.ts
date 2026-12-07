@@ -1,5 +1,6 @@
 import {
   ExploreSchemaReleaseSchema,
+  PublicCatalogTagSuggestionsSchema,
   PublicProjectDetailSchema,
   PublicProjectPageSchema,
   SchemaTargetPageSchema,
@@ -20,6 +21,10 @@ export async function readGuestExplore(path: string, signal?: AbortSignal) {
 
 export async function fetchGuestProjects(query: string, signal?: AbortSignal) {
   return PublicProjectPageSchema.parse(await readGuestExplore(`projects?${query}`, signal));
+}
+
+export async function fetchPublicCatalogTags(query: string, signal?: AbortSignal) {
+  return PublicCatalogTagSuggestionsSchema.parse(await readGuestExplore(`tags?${query}`, signal));
 }
 
 export async function fetchGuestProject(projectId: string, signal?: AbortSignal) {
