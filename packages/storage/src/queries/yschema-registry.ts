@@ -192,7 +192,7 @@ export async function updateYSchemaArtifactIdentity(
     .where(
       and(
         eq(yschemaArtifacts.artifactId, input.artifact_id),
-        input.project_id
+        input.project_id !== undefined
           ? and(
               eq(yschemaArtifacts.ownerProjectId, input.project_id),
               inArray(yschemaArtifacts.kind, ['schema', 'core'])
