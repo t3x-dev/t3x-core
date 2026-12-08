@@ -1,5 +1,19 @@
 import { normalizeCatalogTags } from '@t3x-dev/application';
-import { and, desc, eq, exists, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  gt,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  notExists,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { AnyDB } from '../adapters';
 import {
   namespaces,
@@ -17,6 +31,8 @@ export interface ListYSchemaCatalogOptions {
   registry_only?: boolean;
   /** Explicit public provenance on this exact version, while the source introduction is public. */
   public_source_project_id?: string;
+  /** Browse projection: one newest still-eligible release per artifact before pagination. */
+  latest_per_artifact?: boolean;
   q?: string;
   canonical_name?: string;
   exact_version?: string;
@@ -79,6 +95,7 @@ export async function listYSchemaCatalogReleases(
 ): Promise<CursorPage<YSchemaCatalogRelease>> {
   const a = yschemaArtifacts;
   const v = yschemaArtifactVersions;
+  const newer = alias(yschemaArtifactVersions, 'newer_catalog_version');
   const cap = yschemaArtifactCapabilities;
   const limit = Math.min(Math.max(options.limit ?? 24, 1), 100);
   const publisher = sql<string | null>`coalesce(
@@ -125,6 +142,29 @@ export async function listYSchemaCatalogReleases(
           .where(and(eq(projects.projectId, a.ownerProjectId), isNull(projects.deletedAt)))
       )
     ),
+    options.latest_per_artifact
+      ? notExists(
+          db
+            .select({ id: newer.artifactVersionId })
+            .from(newer)
+            .where(
+              and(
+                eq(newer.artifactId, a.artifactId),
+                inArray(newer.status, ['active', 'published']),
+                options.public_source_project_id
+                  ? sql`${newer.manifestJson}#>>'{registry,sourceProjectId}' = ${options.public_source_project_id}`
+                  : undefined,
+                or(
+                  gt(newer.createdAt, v.createdAt),
+                  and(
+                    eq(newer.createdAt, v.createdAt),
+                    gt(newer.artifactVersionId, v.artifactVersionId)
+                  )
+                )
+              )
+            )
+        )
+      : undefined,
   ];
   if (options.public_source_project_id) {
     conditions.push(

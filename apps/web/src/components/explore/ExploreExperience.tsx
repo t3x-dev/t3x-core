@@ -118,6 +118,7 @@ export function ExploreExperience({
   const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => setSearchText(routeSearch), [routeSearch]);
   const browseQuery = new URLSearchParams({ limit: view === 'discover' ? '8' : '24' });
+  browseQuery.set('group', 'artifact');
   if (routeSearch) browseQuery.set('q', routeSearch);
   for (const key of schemaFilters) if (params.get(key)) browseQuery.set(key, params.get(key)!);
   const catalog = useSchemaCatalog(null, browseQuery.toString(), listing && showSchemas, 'guest');
@@ -411,6 +412,12 @@ export function ExploreExperience({
                       <>
                         <fieldset>
                           <legend>TOPIC · SCHEMAS</legend>
+                          {type === 'all' ? (
+                            <p className={styles.filterScope}>
+                              Topic filters Schemas only; Content and Projects keep their own
+                              results.
+                            </p>
+                          ) : null}
                           <button
                             className={styles.filterOption}
                             type="button"
@@ -441,9 +448,9 @@ export function ExploreExperience({
                             }
                           >
                             <option value="">All definitions</option>
-                            <option value="schema">Schema</option>
-                            <option value="core">Core</option>
-                            <option value="module">Module</option>
+                            <option value="schema">Schema · complete definition</option>
+                            <option value="core">Core · composition base</option>
+                            <option value="module">Module · composition extension</option>
                           </select>
                         </label>
                         <FilterInput
@@ -734,6 +741,12 @@ function SchemaCard({
             </button>
             <span>
               {item.identity.publisher ?? 'Publisher unavailable'}
+              {' · '}
+              {item.release.kind === 'core'
+                ? 'Core'
+                : item.release.kind === 'module'
+                  ? 'Module'
+                  : 'Schema'}
               {item.identity.visibility === 'official' && !item.identity.ownerProjectId
                 ? item.definition.provides?.some((capability) =>
                     capability.startsWith('t3x.starter.')

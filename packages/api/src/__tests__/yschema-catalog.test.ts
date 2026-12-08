@@ -112,6 +112,7 @@ beforeAll(async () => {
   ).projectId;
   await publish('public', { provides: ['declared.preview', 'declared.extra'], kind: 'module' });
   await publish('public', { version: '2.0.0', provides: ['declared.preview'], kind: 'module' });
+  await publish('public', { version: '3.0.0', status: 'draft', kind: 'module' });
   await publish('private', { owner: projectId, visibility: 'private' });
   await publish('team', { owner: projectId, visibility: 'team' });
   await publish('other', { owner: otherProjectId, visibility: 'private' });
@@ -143,6 +144,35 @@ async function page(query = '', project?: string) {
   expect(response.headers.get('cache-control')).toBe('private, no-store');
   return SchemaCatalogPageSchema.parse((await response.json()).data);
 }
+async function browsePage(query = '') {
+  const response = await app.request(
+    `/v1/public/explore/catalog?publisher=catalog&group=artifact&${query}`
+  );
+  expect(response.status).toBe(200);
+  return SchemaCatalogPageSchema.parse((await response.json()).data);
+}
+it('groups public Browse by artifact before pagination and keeps exact release versions', async () => {
+  const expected = (await browsePage()).items;
+  expect(expected.map((item) => item.identity.canonicalName).sort()).toEqual([
+    'catalog/literal_%',
+    'catalog/public',
+    'catalog/tag-only',
+  ]);
+  expect(
+    expected.find((item) => item.identity.canonicalName === 'catalog/public')?.release.version
+  ).toBe('2.0.0');
+  let current = await browsePage('limit=1');
+  const seen = [...current.items];
+  while (current.has_more) {
+    current = await browsePage(`limit=1&cursor=${encodeURIComponent(current.next_cursor!)}`);
+    seen.push(...current.items);
+  }
+  expect(seen.map((item) => item.release.artifactVersionId)).toEqual(
+    expected.map((item) => item.release.artifactVersionId)
+  );
+  expect(new Set(seen.map((item) => item.identity.artifactId)).size).toBe(seen.length);
+  expect((await browsePage('kind=core')).items).toHaveLength(0);
+});
 it('seeds once and serves public and project catalogs without registry initialization', async () => {
   expect(await registry.ensureBuiltInYSchemaArtifacts(db)).toBe(0);
   const initialize = vi.spyOn(registry, 'ensureBuiltInYSchemaArtifacts');

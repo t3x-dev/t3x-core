@@ -541,6 +541,12 @@
   letter-spacing: 0.04em;
   margin-bottom: 10px;
 }
+.filterScope {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
 .filterOption {
   display: flex;
   justify-content: space-between;

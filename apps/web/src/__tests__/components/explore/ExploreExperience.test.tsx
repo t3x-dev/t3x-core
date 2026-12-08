@@ -118,7 +118,7 @@ it('uses real editorial releases and public projects while retaining visual card
   expect(container.querySelector('img[src*="care.jpg"]')).not.toBeNull();
   const picks = within(screen.getByRole('region', { name: 'Editor’s picks' }));
   expect(picks.getByText('Make daily care repeatable.')).toBeVisible();
-  expect(picks.getByText('t3x · Official example')).toBeVisible();
+  expect(picks.getByText('t3x · Schema · Official example')).toBeVisible();
   expect(picks.getByRole('link', { name: 'care' })).toHaveAttribute(
     'href',
     '/explore/browse?type=schemas&tags=care'
@@ -139,8 +139,10 @@ it('sends filters to the schema server while keeping public project paging indep
   render(<ExploreExperience viewer="member" />);
   await waitFor(() => expect(mocks.publicProjects).toHaveBeenCalled());
   const schemaQuery = new URLSearchParams(mocks.catalog.mock.calls[0][1]);
+  expect(schemaQuery.get('group')).toBe('artifact');
   expect(schemaQuery.get('publisher')).toBe('alice');
   expect(schemaQuery.get('q')).toBe('garden');
+  expect(screen.getByText(/Topic filters Schemas only/)).toBeVisible();
   const projectQuery = new URLSearchParams(mocks.publicProjects.mock.calls[0][0]);
   expect(projectQuery.get('tag')).toBe('plants');
   expect(projectQuery.has('publisher')).toBe(false);

@@ -62,3 +62,23 @@ authorized.
   4096 Unicode characters of description; guest and signed-in public catalog
   searches match only that same visible prefix. Internal project searches retain
   their own scope.
+
+## E-03: Browse results and exact Schema releases
+
+- Public Browse and recent Discover Schema lists show one work per artifact. Its
+  representative is the newest active or published release by publication
+  timestamp, with stable version ID ordering for equal timestamps. Filtering
+  for public eligibility and grouping happen before pagination. Draft,
+  deprecated, archived, private, and unavailable releases cannot represent a
+  public work. Other catalog readers may still list every eligible version.
+- A result card displays the work's current public identity and the selected
+  release's definition type and version. Opening, sharing, or using that card
+  resolves the exact version and verifies its stored hash; later publications
+  do not retarget an older link.
+- Browse sections identify Schemas, Content snapshots, and Public Projects
+  separately. In All, Topic filters only Schemas; Content and Projects retain
+  their independent filters and results. The existing seven Topic mappings
+  remain editorial aliases pending a separate mapping decision.
+- `schema` denotes a complete published definition, `core` a base definition
+  for composition, and `module` an extension for composition. These are
+  definition types, not Topic groups or runtime compatibility claims.

@@ -372,6 +372,7 @@ const visitorCatalogRoute = createRoute({
   request: {
     query: CatalogQuerySchema.extend({
       publicSourceProjectId: z.string().trim().min(1).max(256).optional(),
+      group: z.literal('artifact').optional(),
     }),
   },
   summary: 'Read registry-published definitions available to visitors',
@@ -755,7 +756,10 @@ yschemaCompositionRoutes.openapi(projectCatalogRoute, async (c) => {
 async function readSchemaCatalog(
   c: Context,
   db: AnyDB,
-  query: z.infer<typeof CatalogQuerySchema> & { publicSourceProjectId?: string },
+  query: z.infer<typeof CatalogQuerySchema> & {
+    publicSourceProjectId?: string;
+    group?: 'artifact';
+  },
   scope?: 'visitor' | { projectId: string; permissionMs: number }
 ) {
   const project = typeof scope === 'object' ? scope : undefined;
@@ -779,6 +783,7 @@ async function readSchemaCatalog(
           await listYSchemaCatalogReleases(db, {
             ...query,
             registry_only: registryOnly,
+            latest_per_artifact: registryOnly && query.group === 'artifact',
             public_source_project_id: query.publicSourceProjectId,
             project_id: project?.projectId,
             any_tags: catalogCollections.find((item) => item.id === query.collection)?.tags,
