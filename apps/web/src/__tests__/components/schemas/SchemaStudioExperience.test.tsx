@@ -2635,11 +2635,26 @@ it('keeps saving Fields edited while the acknowledged save refreshes the Workspa
   });
   fireEvent.click(saveNow());
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+  mocks.schemaEditLoading = true;
+  mocks.previewResult = () => undefined;
   rerender(<SchemaStudioExperience projectId="p" />);
+  mocks.previewInputs.length = 0;
   fireEvent.change(screen.getByLabelText('Type checklist/title'), {
     target: { value: 'boolean' },
   });
+  expect(mocks.previewInputs).not.toContainEqual(
+    expect.objectContaining({ schemaDefinition: expect.any(Object) })
+  );
+
+  mocks.schemaEditLoading = false;
+  mocks.previewResult = undefined;
   await act(async () => finishRefresh());
+  expect(mocks.previewInputs).toContainEqual(
+    expect.objectContaining({
+      schemaDefinition: expect.any(Object),
+      baseSchemaHash: 'definition-hash',
+    })
+  );
 
   expect(screen.getByLabelText('Type checklist/title')).toHaveValue('boolean');
   expectSaveEnabled(true);
