@@ -1538,6 +1538,7 @@ export function SchemaStudioExperience({
   );
 
   const retrySchema = () => {
+    if (pendingSchema.error) pendingSchema.refresh();
     void workspaces.refresh();
     void candidates.refresh();
     void schemaEdit.refresh();

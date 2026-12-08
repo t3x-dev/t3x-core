@@ -261,3 +261,57 @@ it('uses a supplied saved draft preview without issuing a separate preview reque
   act(() => window.dispatchEvent(new Event('focus')));
   expect(read).not.toHaveBeenCalled();
 });
+
+it('previews only the latest local definition in a burst of edits', async () => {
+  vi.useFakeTimers();
+  const definition = { schemaHash: 'final-preview' } as never;
+  const read = vi.mocked(previewStudioSelection).mockReset().mockResolvedValue(definition);
+  const { result, rerender, unmount } = renderHook(
+    ({ text }) =>
+      useStudioPreview('p', { candidateIds: ['source'], schemaDefinition: { title: text } }),
+    { initialProps: { text: 'a' } }
+  );
+  try {
+    for (const text of ['ab', 'abc', 'abcd', 'final']) {
+      await act(async () => vi.advanceTimersByTimeAsync(50));
+      rerender({ text });
+    }
+    act(() => window.dispatchEvent(new Event('focus')));
+    expect(read).not.toHaveBeenCalled();
+    expect(result.current.loading).toBe(true);
+    expect(result.current.data).toBeUndefined();
+
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+
+    expect(read).toHaveBeenCalledExactlyOnceWith('p', {
+      candidateIds: ['source'],
+      schemaDefinition: { title: 'final' },
+    });
+    expect(result.current.data).toBe(definition);
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});
+
+it('shares a pending preview when Retry is clicked twice', async () => {
+  let finish!: (data: never) => void;
+  const definition = { schemaHash: 'verified-preview' } as never;
+  const read = vi
+    .mocked(previewStudioSelection)
+    .mockReset()
+    .mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+  const { result } = renderHook(() => useStudioPreview('p', { candidateIds: ['source'] }));
+  act(() => {
+    result.current.refresh();
+    result.current.refresh();
+  });
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(async () => finish(definition));
+  expect(result.current.data).toBe(definition);
+});

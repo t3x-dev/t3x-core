@@ -54,6 +54,8 @@ const mocks = vi.hoisted(() => ({
   pendingSchema: { status: 'none', pending: null } as unknown,
   pathname: '/team/project/schemas',
   pendingSchemaLoading: false,
+  pendingSchemaError: undefined as string | undefined,
+  refreshPendingSchema: vi.fn(),
   readPendingSchema: vi.fn(),
   query: 'candidate=provider',
   candidatesLoading: false,
@@ -225,7 +227,8 @@ vi.mock('@/hooks/schemas/useWorkspaceSchemaPending', () => ({
     return {
       data: mocks.pendingSchema,
       loading: mocks.pendingSchemaLoading,
-      refresh: vi.fn(),
+      error: mocks.pendingSchemaError,
+      refresh: mocks.refreshPendingSchema,
     };
   },
 }));
@@ -289,6 +292,8 @@ beforeEach(() => {
   mocks.schemaEditCandidate = null;
   mocks.pendingSchema = { status: 'none', pending: null };
   mocks.pendingSchemaLoading = false;
+  mocks.pendingSchemaError = undefined;
+  mocks.refreshPendingSchema.mockReset();
   mocks.readPendingSchema.mockReset();
   mocks.readReviewStatus.mockReset();
   mocks.previewInputs = [];
@@ -3170,4 +3175,14 @@ it('keeps load recovery visible when an unresolved target hides the editor', () 
   );
   fireEvent.click(screen.getByRole('button', { name: 'Retry loading Schema' }));
   expect(mocks.refresh).toHaveBeenCalledOnce();
+});
+
+it('rechecks pending changes when Retry follows a rate-limited pending Schema read', () => {
+  const { rerender } = setupYamlDraft();
+  mocks.pendingSchemaError = 'API key rate limit exceeded. Please try again later.';
+  rerender(<SchemaStudioExperience projectId="p" />);
+
+  expect(studioReviewAction()).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry loading Schema' }));
+  expect(mocks.refreshPendingSchema).toHaveBeenCalledOnce();
 });
