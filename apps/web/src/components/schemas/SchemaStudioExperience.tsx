@@ -590,6 +590,7 @@ export function SchemaStudioExperience({
   );
   const recoveredSelection = useRef('');
   const [recoveredEditIdentity, setRecoveredEditIdentity] = useState('');
+  const [acknowledgedEditIdentity, setAcknowledgedEditIdentity] = useState('');
   const [usingSavedCandidate, setUsingSavedCandidate] = useState(false);
   const activeCandidate = usingSavedCandidate && !savedEditIsApplied ? schemaEdit.candidate : null;
   const boundRevision = JSON.stringify([
@@ -599,6 +600,8 @@ export function SchemaStudioExperience({
   const editIdentityFor = (candidateKey: string, applied: boolean) =>
     `${projectId}:${workspaceId}:${candidateKey}:${applied}:${boundRevision}`;
   const editIdentity = editIdentityFor(recoveredCandidateKey, savedEditIsApplied);
+  const editReady =
+    recoveredEditIdentity === editIdentity || acknowledgedEditIdentity === editIdentity;
   const currentRestore = sourceRestore?.key === editIdentity ? sourceRestore : undefined;
   const restoringSources = Boolean(currentRestore && !currentRestore.error);
   const missingEditSources = (schemaEdit.candidate?.baseSources ?? []).filter(
@@ -614,7 +617,7 @@ export function SchemaStudioExperience({
     !schemaEdit.loading &&
     !candidates.loading &&
     !candidates.error &&
-    recoveredEditIdentity !== editIdentity &&
+    !editReady &&
     !savedEditIsApplied &&
     !savedEditUsesBinding &&
     !draftPreview &&
@@ -796,11 +799,8 @@ export function SchemaStudioExperience({
       : {}),
   };
   const recoveredPreview =
-    activeCandidate && recoveredEditIdentity === editIdentity && matchesDraftSelection
-      ? draftPreview
-      : undefined;
-  const recoveringDraft =
-    schemaEdit.loading || Boolean(draftPreview && recoveredEditIdentity !== editIdentity);
+    activeCandidate && editReady && matchesDraftSelection ? draftPreview : undefined;
+  const recoveringDraft = schemaEdit.loading || Boolean(draftPreview && !editReady);
   const basePreview = useStudioPreview(
     projectId,
     recoveringDraft ? { candidateIds: [] } : previewInput,
@@ -815,7 +815,7 @@ export function SchemaStudioExperience({
   const hasSchemaEdit = hasLocalContribution || !!savedCandidateRef || !!schemaDefinition;
   const localPreview = useStudioPreview(
     projectId,
-    hasSchemaEdit && (!savedCandidateRef || recoveredEditIdentity === editIdentity)
+    hasSchemaEdit && (!savedCandidateRef || editReady)
       ? {
           ...previewInput,
           ...(savedCandidateRef
@@ -862,7 +862,7 @@ export function SchemaStudioExperience({
       ? data.sources[0]
       : undefined;
   // Do not initialize Data with the base result while a saved edit is being recovered.
-  const recoveredDefinitionReady = !schemaEdit.loading && recoveredEditIdentity === editIdentity;
+  const recoveredDefinitionReady = !schemaEdit.loading && editReady;
   const checkingPendingSchema = pendingSchema.loading || Boolean(pendingSchema.error);
   const canInspectBoundDefinition =
     recoveredDefinitionReady &&
@@ -1206,6 +1206,14 @@ export function SchemaStudioExperience({
     });
     if (!mounted.current || activeReviewScope.current !== scope)
       throw new Error('The Schema editing context changed. Reopen the Draft.');
+    // The read for the new Workspace revision may finish after the editor accepts more input.
+    setAcknowledgedEditIdentity(
+      editIdentityFor(
+        `${saved.candidate.candidateId}:${saved.candidate.revision}`,
+        !!currentBinding?.schemaHash &&
+          saved.candidate.authoringDraft?.resultSchemaHash === currentBinding.schemaHash
+      )
+    );
     await workspaces.refresh();
     if (!mounted.current || activeReviewScope.current !== scope)
       throw new Error('The Schema editing context changed. Reopen the Draft.');
@@ -1217,15 +1225,6 @@ export function SchemaStudioExperience({
         candidateId: saved.candidate.candidateId,
         revision: saved.candidate.revision,
       });
-    } else {
-      // The editor already owns the newer edits; only acknowledge its saved revision.
-      setRecoveredEditIdentity(
-        editIdentityFor(
-          `${saved.candidate.candidateId}:${saved.candidate.revision}`,
-          !!currentBinding?.schemaHash &&
-            saved.candidate.authoringDraft?.resultSchemaHash === currentBinding.schemaHash
-        )
-      );
     }
     const receipt = {
       candidateId: saved.candidate.candidateId,

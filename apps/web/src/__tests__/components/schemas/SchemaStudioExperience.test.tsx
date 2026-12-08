@@ -2652,6 +2652,48 @@ it('keeps saving Fields edited while the acknowledged save refreshes the Workspa
   expect(studioReviewAction()).toBeEnabled();
 });
 
+it('continues saving Fields edited while rereading an already acknowledged candidate', async () => {
+  mocks.query = 'workspace=workspace_branch%3Amain';
+  const { rerender } = setupYamlDraft();
+  mocks.saveSchemaEdit.mockImplementationOnce(async (input) => {
+    mocks.schemaEditLoading = true;
+    const preview = { ...(mocks.data as StudioPreview), schema: input.schemaDefinition };
+    mocks.data = preview;
+    return {
+      candidate: {
+        candidateId: 'schema-edit',
+        revision: 1,
+        localContribution: {},
+        origin: { channel: 'studio' },
+      },
+      workspaceRevision: 3,
+    };
+  });
+  const type = () => screen.getByLabelText('Type checklist/title');
+  fireEvent.change(type(), { target: { value: 'number' } });
+  fireEvent.click(saveNow());
+  await waitFor(() => expect(screen.getByText('All changes saved')).toBeVisible());
+
+  fireEvent.change(type(), { target: { value: 'boolean' } });
+  mocks.schemaEditLoading = false;
+  mocks.schemaEditCandidate = {
+    candidateId: 'schema-edit',
+    revision: 1,
+    localContribution: {},
+    origin: { channel: 'studio' },
+    draftPreview: { candidateIds: [], saved: mocks.data as StudioPreview },
+  };
+  rerender(<SchemaStudioExperience projectId="p" />);
+
+  expect(type()).toHaveValue('boolean');
+  expectSaveEnabled(true);
+  await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(2), { timeout: 3000 });
+  expect(mocks.saveSchemaEdit.mock.lastCall?.[0]).toMatchObject({
+    ifRevision: 1,
+    schemaDefinition: { nodes: { checklist: { slots: { title: { type: 'boolean' } } } } },
+  });
+});
+
 it('retains unsaved YAML and rejects saving after its Workspace is committed elsewhere', async () => {
   const main = boundWorkspace();
   const { rerender } = setupYamlDraft();
