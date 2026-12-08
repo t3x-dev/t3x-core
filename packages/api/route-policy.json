@@ -2370,6 +2370,22 @@
     },
     {
       "source": "yschema-composition.openapi.ts",
+      "method": "PATCH",
+      "path": "/v1/namespaces/{namespaceId}/yschemas/{artifactId}",
+      "policy": "authenticated",
+      "rationale": "Requires namespace:update authority and exact namespace ownership of the public Schema.",
+      "action": "namespace:update"
+    },
+    {
+      "source": "yschema-composition.openapi.ts",
+      "method": "POST",
+      "path": "/v1/namespaces/{namespaceId}/yschemas/{artifactId}/{action}",
+      "policy": "authenticated",
+      "rationale": "Requires namespace:update authority and exact namespace ownership of the public Schema.",
+      "action": "namespace:update"
+    },
+    {
+      "source": "yschema-composition.openapi.ts",
       "method": "GET",
       "path": "/v1/yschema/artifacts",
       "policy": "authenticated",

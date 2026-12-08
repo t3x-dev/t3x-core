@@ -158,6 +158,7 @@ export interface PublishedSchemaVersionManifest extends Record<string, unknown> 
   archivedAt?: string | null;
   metadataRevision?: number;
   ownerProjectId?: string | null;
+  publisherNamespaceId?: string | null;
   updatedAt?: string;
   tags?: string[];
   schema?: Record<string, unknown>;

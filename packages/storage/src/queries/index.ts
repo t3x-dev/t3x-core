@@ -725,6 +725,7 @@ export {
 } from './yschema-catalog';
 export {
   type FindYSchemaArtifactVersionInput,
+  findPublicYSchemaIdentity,
   findYSchemaArtifactVersion,
   findYSchemaCompositionSnapshot,
   type ListProjectYSchemaVersionHistoryOptions,

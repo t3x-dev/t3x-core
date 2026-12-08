@@ -12,6 +12,7 @@ import {
   type AnyDB,
   ConflictError,
   decodeCursor,
+  findNamespaceById,
   findProjectById,
   findStatePresentation,
   findWorkspaceDraft,
@@ -39,6 +40,7 @@ import {
 import type { Context } from 'hono';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { assertNamespaceAccess } from '../lib/namespace-access';
 import { assertProjectAccess } from '../lib/project-access';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
 import { readSchemaEditorPicks } from '../lib/schema-editor-picks';
@@ -542,6 +544,79 @@ const setSchemaLifecycleRoute = createRoute({
   },
 });
 
+const PublicSchemaIdentityParamsSchema = z.object({
+  namespaceId: z.string().min(1),
+  artifactId: z.string().min(1),
+});
+
+const updatePublicSchemaIdentityRoute = createRoute({
+  method: 'patch',
+  path: '/v1/namespaces/{namespaceId}/yschemas/{artifactId}',
+  tags: ['YSchema'],
+  summary: 'Manage the catalog metadata of a namespace-owned public Schema',
+  request: {
+    params: PublicSchemaIdentityParamsSchema,
+    body: {
+      required: true,
+      content: { 'application/json': { schema: UpdateSchemaIdentityRequestSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Updated public Schema identity',
+      content: { 'application/json': { schema: SuccessResponseSchema(z.any()) } },
+    },
+    403: {
+      description: 'Namespace management denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Namespace unavailable',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'Metadata revision conflict',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+const setPublicSchemaLifecycleRoute = createRoute({
+  method: 'post',
+  path: '/v1/namespaces/{namespaceId}/yschemas/{artifactId}/{action}',
+  tags: ['YSchema'],
+  summary: 'Archive or restore a namespace-owned public Schema',
+  request: {
+    params: PublicSchemaIdentityParamsSchema.extend({ action: z.enum(['archive', 'restore']) }),
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: z.object({ if_revision: z.number().int().positive() }).strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Updated public Schema lifecycle',
+      content: { 'application/json': { schema: SuccessResponseSchema(z.any()) } },
+    },
+    403: {
+      description: 'Namespace management denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Namespace unavailable',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'Metadata revision conflict',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
 const previewCompositionRoute = createRoute({
   method: 'post',
   path: '/v1/yschema/compositions/preview',
@@ -912,6 +987,46 @@ yschemaCompositionRoutes.openapi(setSchemaLifecycleRoute, async (c) => {
   if (!updated) {
     return errorResponse(c, 'CONFLICT', 'Schema metadata changed or the Schema is unavailable.');
   }
+  return c.json({ success: true as const, data: artifactViewToManifest(updated) }, 200);
+});
+
+yschemaCompositionRoutes.openapi(updatePublicSchemaIdentityRoute, async (c) => {
+  const { namespaceId, artifactId } = c.req.valid('param');
+  const input = c.req.valid('json');
+  const db = await getDB();
+  const namespace = await findNamespaceById(db, namespaceId);
+  if (!namespace) return errorResponse(c, 'NOT_FOUND', 'Namespace unavailable.');
+  const access = await assertNamespaceAccess(c, db, namespace, 'namespace:update');
+  if (access instanceof Response) return access;
+  const updated = await updateYSchemaArtifactIdentity(db, {
+    artifact_id: artifactId,
+    publisher_namespace_id: namespaceId,
+    if_revision: input.if_revision,
+    display_name: input.display_name,
+    description: input.description,
+    tags: input.tags ? normalizeCatalogTags(input.tags) : undefined,
+  });
+  if (!updated)
+    return errorResponse(c, 'CONFLICT', 'Schema metadata changed or the Schema is unavailable.');
+  return c.json({ success: true as const, data: artifactViewToManifest(updated) }, 200);
+});
+
+yschemaCompositionRoutes.openapi(setPublicSchemaLifecycleRoute, async (c) => {
+  const { namespaceId, artifactId, action } = c.req.valid('param');
+  const input = c.req.valid('json');
+  const db = await getDB();
+  const namespace = await findNamespaceById(db, namespaceId);
+  if (!namespace) return errorResponse(c, 'NOT_FOUND', 'Namespace unavailable.');
+  const access = await assertNamespaceAccess(c, db, namespace, 'namespace:update');
+  if (access instanceof Response) return access;
+  const updated = await updateYSchemaArtifactIdentity(db, {
+    artifact_id: artifactId,
+    publisher_namespace_id: namespaceId,
+    if_revision: input.if_revision,
+    lifecycle_status: action === 'archive' ? 'archived' : 'active',
+  });
+  if (!updated)
+    return errorResponse(c, 'CONFLICT', 'Schema metadata changed or the Schema is unavailable.');
   return c.json({ success: true as const, data: artifactViewToManifest(updated) }, 200);
 });
 

@@ -178,3 +178,19 @@ authorized.
   with an exact version link. Public catalog and visitor detail must resolve
   that same name, version, and hash. Current association visibility is checked
   again when a visitor reads the release.
+
+## E-10: Published Schema metadata
+
+- A public Schema identity belongs to its publishing namespace. Only a member
+  with `namespace:update` may change its display name, description, tags, or
+  active/archived state. The server also verifies the exact namespace ownership
+  and a metadata revision before writing. The originating project does not own
+  this public identity.
+- Catalog, search, and visitor detail read the current identity metadata.
+  Publishing another version under the same name inherits that metadata; its
+  visitor preview displays the inherited values. Managers can edit the shared
+  identity after publication. A metadata edit never rewrites a version manifest,
+  definition hash, or exact version link.
+- Archiving removes every version from the public catalog and visitor detail;
+  restoring makes the same exact releases available again. Publishing a new
+  version while the identity is archived requires restoring it first.

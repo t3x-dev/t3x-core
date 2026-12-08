@@ -91,6 +91,44 @@ export async function setProjectYSchemaLifecycle(
   return handleResponse(response);
 }
 
+export async function updatePublicYSchemaIdentity(
+  namespaceId: string,
+  artifactId: string,
+  input: { ifRevision: number; displayName: string; description: string; tags: string[] }
+): Promise<PublishedSchemaVersionManifest> {
+  const response = await fetchWithTimeout(
+    `${API_V1}/namespaces/${encodeURIComponent(namespaceId)}/yschemas/${encodeURIComponent(artifactId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        if_revision: input.ifRevision,
+        display_name: input.displayName,
+        description: input.description,
+        tags: input.tags,
+      }),
+    }
+  );
+  return handleResponse(response);
+}
+
+export async function setPublicYSchemaLifecycle(
+  namespaceId: string,
+  artifactId: string,
+  action: 'archive' | 'restore',
+  ifRevision: number
+): Promise<PublishedSchemaVersionManifest> {
+  const response = await fetchWithTimeout(
+    `${API_V1}/namespaces/${encodeURIComponent(namespaceId)}/yschemas/${encodeURIComponent(artifactId)}/${action}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ if_revision: ifRevision }),
+    }
+  );
+  return handleResponse(response);
+}
+
 export async function loadWorkspaceYSchemaComposition(
   projectId: string,
   workspaceId: string

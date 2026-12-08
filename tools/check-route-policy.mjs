@@ -26,6 +26,7 @@ const allowedProjectActions = new Set([
 ]);
 const allowedNamespaceActions = new Set([
   'content:manage',
+  'namespace:update',
   'namespace:members:read',
   'namespace:members:manage',
   'namespace:invitations:manage',

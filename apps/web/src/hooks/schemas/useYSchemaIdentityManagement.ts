@@ -3,7 +3,9 @@
 import { useCallback } from 'react';
 import {
   setProjectYSchemaLifecycle,
+  setPublicYSchemaLifecycle,
   updateProjectYSchemaIdentity,
+  updatePublicYSchemaIdentity,
 } from '@/infrastructure/schemaComposition';
 import type { SchemaFamilyPreview } from '@/types/schemas';
 
@@ -20,10 +22,17 @@ export function useYSchemaIdentityManagement(projectId: string, refresh: () => P
       ) {
         return;
       }
-      await updateProjectYSchemaIdentity(projectId, family.artifactId, {
-        ifRevision: family.metadataRevision,
-        ...update,
-      });
+      if (family.ownerProjectId === null && family.publisherNamespaceId) {
+        await updatePublicYSchemaIdentity(family.publisherNamespaceId, family.artifactId, {
+          ifRevision: family.metadataRevision,
+          ...update,
+        });
+      } else {
+        await updateProjectYSchemaIdentity(projectId, family.artifactId, {
+          ifRevision: family.metadataRevision,
+          ...update,
+        });
+      }
       await refresh();
     },
     [projectId, refresh]
@@ -38,12 +47,21 @@ export function useYSchemaIdentityManagement(projectId: string, refresh: () => P
       ) {
         return;
       }
-      await setProjectYSchemaLifecycle(
-        projectId,
-        family.artifactId,
-        action,
-        family.metadataRevision
-      );
+      if (family.ownerProjectId === null && family.publisherNamespaceId) {
+        await setPublicYSchemaLifecycle(
+          family.publisherNamespaceId,
+          family.artifactId,
+          action,
+          family.metadataRevision
+        );
+      } else {
+        await setProjectYSchemaLifecycle(
+          projectId,
+          family.artifactId,
+          action,
+          family.metadataRevision
+        );
+      }
       await refresh();
     },
     [projectId, refresh]

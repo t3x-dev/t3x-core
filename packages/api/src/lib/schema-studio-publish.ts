@@ -8,6 +8,7 @@ import {
   type AnyDB,
   findNamespaceById,
   findProjectById,
+  findPublicYSchemaIdentity,
   findWorkspaceDraft,
   listPublicSchemaContentCases,
   publishYSchemaArtifactVersion,
@@ -130,6 +131,14 @@ async function preparePublication(
         revision: candidate.revision,
       });
       const tags = normalizeCatalogTags(input.tags).sort();
+      const inheritedIdentity = await findPublicYSchemaIdentity(tx, input.canonicalName);
+      if (inheritedIdentity && inheritedIdentity.publisherNamespaceId !== publisherNamespaceId)
+        throw new StudioError('CONFLICT', 'This Schema name belongs to another publishing space.');
+      if (inheritedIdentity?.lifecycleStatus === 'archived')
+        throw new StudioError('CONFLICT', 'Restore this Schema before publishing a new version.');
+      const publicTitle = inheritedIdentity?.displayName ?? input.title;
+      const publicDescription = inheritedIdentity?.description ?? input.description;
+      const publicTags = inheritedIdentity?.tags ?? tags;
       const sourceViews = await Promise.all(
         preview.sources.map((source) =>
           resolveStudioSource(c, tx, {
@@ -163,12 +172,12 @@ async function preparePublication(
         apiVersion: 't3x.dev/yschema-blueprint/v1',
         canonicalName: input.canonicalName,
         version: input.version,
-        title: input.title,
-        description: input.description,
+        title: publicTitle,
+        description: publicDescription,
         status: 'published',
         source: 'community',
         license: input.license ?? 'Apache-2.0',
-        tags,
+        tags: publicTags,
         blueprint: {
           compositionApiVersion: 't3x.dev/yschema-composition/v2',
           compositionId: `studio:${preview.selectionHash}`,
@@ -231,10 +240,10 @@ async function preparePublication(
             version: input.version,
             artifactHash: hash,
             schemaHash,
-            title: input.title,
-            description: input.description,
+            title: publicTitle,
+            description: publicDescription,
             publisher: publisher.slug,
-            tags,
+            tags: publicTags,
             license: manifest.license,
             releaseNotes: input.releaseNotes,
             definition: publicManifest.schema ?? {},
@@ -259,9 +268,9 @@ async function preparePublication(
         status: 'published',
         manifest_json: manifest,
         artifact_hash: hash,
-        display_name: input.title,
-        description: input.description,
-        tags,
+        display_name: publicTitle,
+        description: publicDescription,
+        tags: publicTags,
         path_count: countPaths(schema.nodes),
         provides: [],
         requires: [],
