@@ -23,6 +23,9 @@ import {
   stopTimeoutChecker,
 } from '@t3x-dev/api';
 import { resolveApiAuthenticationMode, resolveApiHost } from './network.js';
+import { installProcessDiagnostics, recordProcessDiagnostic } from './processDiagnostics.js';
+
+installProcessDiagnostics();
 
 function loadEnvLocal(): void {
   // Load env from monorepo root (unified config)
@@ -78,7 +81,8 @@ pinoLogger.info(
 // so database closure is guaranteed even if these don't fire.
 let cleanupInterval: ReturnType<typeof setInterval> | null = null;
 
-const shutdown = async () => {
+const shutdown = async (signal: NodeJS.Signals) => {
+  recordProcessDiagnostic('shutdown_signal', { signal });
   pinoLogger.info('Shutting down...');
   stopTimeoutChecker();
   if (cleanupInterval) {
@@ -163,6 +167,9 @@ async function start() {
 
     return server;
   } catch (error) {
+    recordProcessDiagnostic('startup_failed', {
+      error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+    });
     pinoLogger.fatal({ err: error }, 'Failed to start server');
     process.exit(1);
   }
