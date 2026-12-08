@@ -38,6 +38,18 @@
 .reading summary {
   cursor: pointer;
 }
+.reading details button {
+  justify-self: start;
+  margin: 8px 8px 8px 0;
+  padding: 5px 10px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 5px;
+  font-size: 0.8125rem;
+}
+.reading details button:hover,
+.reading details button:focus-visible {
+  border-color: var(--accent-commit);
+}
 .reading pre {
   max-height: 24rem;
   overflow: auto;

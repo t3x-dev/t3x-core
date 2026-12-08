@@ -33,7 +33,7 @@ export function PublicContentReading({
         {result.data && (
           <>
             <p className="mb-2 mt-6 text-sm text-[var(--text-secondary)]">
-              Content snapshot ·{' '}
+              Fixed published snapshot ·{' '}
               <time dateTime={result.data.publishedAt}>
                 {new Date(result.data.publishedAt).toLocaleDateString()}
               </time>

@@ -144,3 +144,19 @@ authorized.
   source availability on every write, including an idempotent retry. A missing
   release, hash conflict, lost grant, or unavailable candidate is reported
   without claiming that the release was successfully added.
+
+## E-08: Fixed public Content reading
+
+- A public Content detail reads one published snapshot ID. Its title, summary,
+  publisher, tags, timestamp, semantic trees, relations, and raw JSON all refer
+  to that same fixed record. The reader may expand structure and copy the public
+  payload; opening it does not load a repository Draft or Review.
+- `unbound` means the snapshot had no Schema, `unknown` means the binding could
+  not be established, and `bound` with no public release means the recorded
+  binding has no currently available exact public version. Only a release that
+  still matches the stored canonical name, version, and hash gets a link.
+- A source repository link appears only while the snapshot allows source
+  disclosure and that repository is currently public and available. A source
+  rename updates its public label; a visibility change or deletion hides the
+  association without changing the fixed body. Withdrawing the snapshot removes
+  its public detail and catalog entry.

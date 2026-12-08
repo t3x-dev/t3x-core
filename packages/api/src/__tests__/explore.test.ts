@@ -24,6 +24,7 @@ vi.mock('../lib/db', () => ({ getDB: () => Promise.resolve(db) }));
 
 import { ensureBuiltInYSchemaArtifacts } from '../lib/yschema-artifact-registry';
 import { authMiddleware } from '../middleware/auth';
+import { contentSnapshotRoutes } from '../routes/content-snapshots.openapi';
 import { exploreRoutes } from '../routes/explore.openapi';
 import { schemaStudioRoutes } from '../routes/schema-studio.openapi';
 import { yschemaCompositionRoutes } from '../routes/yschema-composition.openapi';
@@ -241,6 +242,7 @@ it('serves guest introductions and published registry definitions through the au
   const anon = new Hono<AppEnv>();
   anon.use('*', authMiddleware);
   anon.route('/api', exploreRoutes);
+  anon.route('/api', contentSnapshotRoutes);
   anon.route('/api', yschemaCompositionRoutes);
   vi.stubEnv('AUTH_DISABLED', 'false');
   const base = '/api/v1/public/explore';
@@ -392,15 +394,38 @@ it('serves guest introductions and published registry definitions through the au
     );
     expect(cases['e06-private-source-case']).toMatchObject({ sourceProject: null });
     expect(cases['e06-public-case']).toMatchObject({ sourceProject: { projectId: publicId } });
+    const readContent = async () =>
+      (await (await anon.request(`${base}/content/e06-public-case`)).json()).data;
+    expect(await readContent()).toMatchObject({
+      schemaStatus: 'bound',
+      schemaRelease: exactSchema,
+      sourceProject: { projectId: publicId },
+    });
     await db
       .update(projects)
       .set({ visibility: 'private' })
       .where(eq(projects.projectId, publicId));
+    expect(await readContent()).toMatchObject({
+      schemaRelease: exactSchema,
+      sourceProject: null,
+    });
     const hiddenSource = (await (await anon.request(address)).json()).data.contentCases;
     expect(
       hiddenSource.find((entry: { snapshotId: string }) => entry.snapshotId === 'e06-public-case')
     ).toMatchObject({ sourceProject: null });
     await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, publicId));
+    await db
+      .update(yschemaArtifactVersions)
+      .set({ status: 'draft' })
+      .where(eq(yschemaArtifactVersions.artifactVersionId, `${name}-1`));
+    expect(await readContent()).toMatchObject({
+      schemaStatus: 'bound',
+      schemaRelease: null,
+    });
+    await db
+      .update(yschemaArtifactVersions)
+      .set({ status: 'published' })
+      .where(eq(yschemaArtifactVersions.artifactVersionId, `${name}-1`));
     expect(JSON.stringify(released.data)).not.toContain('PRIVATE_');
     expect((await anon.request(`${address}&expectedHash=sha256:${'0'.repeat(64)}`)).status).toBe(
       404

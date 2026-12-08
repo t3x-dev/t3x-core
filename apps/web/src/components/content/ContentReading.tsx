@@ -1,7 +1,9 @@
+'use client';
+
 import type { ContentSnapshotPublication } from '@t3x-dev/api-client';
 import { canonicalJson, type YValue } from '@t3x-dev/yops';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { StateSemanticReader, StateValueReader } from '@/components/project/StateValueReader';
 import {
   exploreListHref,
@@ -19,10 +21,15 @@ export function ContentReading({
 }) {
   const Title = detail ? 'h1' : 'h2';
   const { title, summary, tags, publisher, schemaRelease, sourceProject } = publication;
+  const [copyStatus, setCopyStatus] = useState('');
   // PostgreSQL may return JSON object keys in a different order than the preview.
   const body: ContentSnapshotPublication['body'] = useMemo(
     () => JSON.parse(canonicalJson(publication.body as YValue)),
     [publication.body]
+  );
+  const rawPayload = useMemo(
+    () => JSON.stringify({ ...publication, body }, null, 2),
+    [publication, body]
   );
   const schemaHref =
     schemaRelease &&
@@ -98,7 +105,21 @@ export function ContentReading({
         )}
         <details>
           <summary>Exact public payload</summary>
-          <pre>{JSON.stringify({ ...publication, body }, null, 2)}</pre>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(rawPayload);
+                setCopyStatus('Copied');
+              } catch {
+                setCopyStatus('Copy unavailable');
+              }
+            }}
+          >
+            Copy JSON
+          </button>
+          {copyStatus && <output>{copyStatus}</output>}
+          <pre>{rawPayload}</pre>
         </details>
       </section>
     </article>

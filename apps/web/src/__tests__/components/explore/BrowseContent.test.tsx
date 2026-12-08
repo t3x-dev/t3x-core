@@ -180,6 +180,69 @@ it('keeps Schema, Content and repository filters in their own public requests', 
 });
 
 it.each([
+  ['unbound', 'This version had no Schema binding.'],
+  ['unknown', 'The Schema binding for this version could not be established.'],
+  ['bound', 'This version used a Schema. A matching public release is unavailable.'],
+] as const)('explains %s binding without guessing a release', async (status, explanation) => {
+  route.query = '';
+  transport((url) => {
+    expect(url.pathname).toBe(base + 'content/second');
+    return ok({ ...detail, schemaStatus: status });
+  });
+  snapshot();
+  expect(await screen.findByText(explanation)).toBeVisible();
+  expect(screen.getByText(/Fixed published snapshot/)).toBeVisible();
+  expect(screen.queryByRole('link', { name: /Schema ·/ })).toBeNull();
+});
+
+it('reads and copies one fixed payload with its exact public links', async () => {
+  route.query = '';
+  const clipboard = vi.fn(async (_value: string) => {});
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: clipboard },
+  });
+  transport((url) => {
+    expect(url.pathname).toBe(base + 'content/second');
+    return ok({
+      ...detail,
+      body: {
+        ...detail.body,
+        relations: [{ from: 'observation', to: 'observation', type: 'follows' }],
+      },
+      schemaStatus: 'bound',
+      schemaRelease: {
+        canonicalName: 'science/observation',
+        version: '1.2.0',
+        artifactHash: `sha256:${'2'.repeat(64)}`,
+      },
+      sourceProject: { projectId: 'public-source', name: 'Source repository' },
+    });
+  });
+  snapshot();
+  expect(await screen.findByText('heron', { exact: true })).toBeVisible();
+  expect(screen.getByText('follows', { exact: true })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'science/observation 1.2.0' })).toHaveAttribute(
+    'href',
+    '/explore/schemas/science/observation/1.2.0'
+  );
+  expect(screen.getByRole('link', { name: 'Source repository' })).toHaveAttribute(
+    'href',
+    '/explore/browse?project=public-source'
+  );
+  fireEvent.click(screen.getByText('Exact public payload'));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
+  await waitFor(() => expect(clipboard).toHaveBeenCalledOnce());
+  const copied = JSON.parse(clipboard.mock.calls[0]![0]);
+  expect(copied).toMatchObject({
+    snapshotId: 'second',
+    body: { trees: [{ slots: { bird: 'heron' } }], relations: [{ type: 'follows' }] },
+    schemaRelease: { version: '1.2.0' },
+  });
+  expect(screen.getByText('Copied')).toBeVisible();
+});
+
+it.each([
   'missing',
   'mismatch',
 ])('does not substitute another revision on an unavailable direct link (%s)', async (condition) => {
