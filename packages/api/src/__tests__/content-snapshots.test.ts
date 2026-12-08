@@ -286,6 +286,48 @@ it('confirms concurrent retries once, preserves A after B, and never exposes a p
   );
 });
 
+it('edits only active snapshot metadata and keeps its fixed body through source visibility changes', async () => {
+  await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, sourceId));
+  const snapshotId = await publish('Original notes');
+  const path = `${management()}/${snapshotId}`;
+  const original = (await (await anon.request(`${reader}/${snapshotId}`)).json()).data;
+  expect(original.sourceProject).toMatchObject({ projectId: sourceId });
+  const metadata = {
+    title: 'Updated notes',
+    summary: 'A revised introduction',
+    tags: ['Research', 'research'],
+  };
+  expect(
+    (await asUser('editor').request(path, { ...post(metadata), method: 'PATCH' })).status
+  ).toBe(403);
+  const updated = await manager.request(path, { ...post(metadata), method: 'PATCH' });
+  expect(updated.status).toBe(200);
+  expect((await updated.json()).data).toEqual({ snapshotId, status: 'published' });
+  const detail = (await (await anon.request(`${reader}/${snapshotId}`)).json()).data;
+  expect(detail).toMatchObject({
+    snapshotId,
+    title: metadata.title,
+    summary: metadata.summary,
+    tags: ['Research'],
+    body: original.body,
+    bodyHash: original.bodyHash,
+    schemaStatus: original.schemaStatus,
+    sourceProject: original.sourceProject,
+  });
+  expect(
+    (await (await anon.request(`${reader}?q=Updated&tag=research`)).json()).data.items
+  ).toEqual([expect.objectContaining({ snapshotId, title: metadata.title })]);
+  expect((await (await anon.request(`${reader}?q=Original`)).json()).data.items).toEqual([]);
+  await db.update(projects).set({ visibility: 'private' }).where(eq(projects.projectId, sourceId));
+  const hiddenSource = (await (await anon.request(`${reader}/${snapshotId}`)).json()).data;
+  expect(hiddenSource.sourceProject).toBeNull();
+  expect(hiddenSource.body).toEqual(original.body);
+  expect(hiddenSource.bodyHash).toBe(original.bodyHash);
+  expect((await manager.request(`${path}/withdraw`, post())).status).toBe(200);
+  expect((await manager.request(path, { ...post(metadata), method: 'PATCH' })).status).toBe(404);
+  expect((await anon.request(`${reader}/${snapshotId}`)).status).toBe(404);
+});
+
 it('paginates only live summaries and hides links after rename, visibility change, deletion and withdrawal', async () => {
   await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, sourceId));
   const first = await publish('Shared work 1');

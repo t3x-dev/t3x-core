@@ -64,6 +64,36 @@ export async function withdrawContentSnapshot(
   return existing ? receipt(existing) : null;
 }
 
+/** Edit presentation metadata only; the fixed body and publication identity are untouched. */
+export async function updateContentSnapshotMetadata(
+  db: AnyDB,
+  namespaceId: string,
+  snapshotId: string,
+  input: { title: string; summary: string; tags: string[] }
+) {
+  const identity = and(
+    eq(snapshots.namespaceId, namespaceId),
+    eq(snapshots.snapshotId, snapshotId),
+    isNull(snapshots.withdrawnAt)
+  );
+  const [current] = await db
+    .select({ tags: snapshots.tags })
+    .from(snapshots)
+    .where(identity)
+    .for('update');
+  if (!current) return null;
+  const [updated] = await db
+    .update(snapshots)
+    .set({
+      title: input.title,
+      summary: input.summary,
+      tags: normalizeCatalogTags(input.tags, current.tags),
+    })
+    .where(identity)
+    .returning(receiptColumns);
+  return updated ? receipt(updated) : null;
+}
+
 const summary = {
   snapshotId: snapshots.snapshotId,
   title: snapshots.title,

@@ -2889,6 +2889,14 @@
     },
     {
       "source": "content-snapshots.openapi.ts",
+      "method": "PATCH",
+      "path": "/v1/namespaces/{id}/content-snapshots/{snapshotId}",
+      "policy": "authenticated",
+      "rationale": "Only the current publishing namespace manager can edit public metadata of its active snapshot.",
+      "action": "content:manage"
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
       "method": "GET",
       "path": "/v1/namespaces/{id}/content-snapshots",
       "policy": "authenticated",

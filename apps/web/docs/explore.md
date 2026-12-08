@@ -210,3 +210,17 @@ authorized.
   Public detail reads the saved body and metadata. Schema and source links are
   checked against current public availability when read; their disappearance
   does not change the fixed body.
+
+## E-12: Published Content metadata
+
+- A current publishing namespace manager with `content:manage` may edit an
+  active snapshot's title, summary, and tags from its published works list.
+  The server checks the exact namespace ownership under the namespace lock.
+  Withdrawn snapshots cannot be edited or read publicly.
+- Metadata edits update the catalog, search, and visitor detail for that one
+  snapshot. They do not change its ID, fixed body, body hash, Commit evidence,
+  Schema binding, publication time, or link. Changing the body requires a new
+  publication from an exact Commit, producing another snapshot ID.
+- Source repository visibility affects only the currently eligible public
+  source association. A source becoming private or unavailable does not remove
+  or rewrite a published snapshot's fixed body or public metadata.
