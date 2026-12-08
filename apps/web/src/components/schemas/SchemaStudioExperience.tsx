@@ -1206,6 +1206,9 @@ export function SchemaStudioExperience({
     });
     if (!mounted.current || activeReviewScope.current !== scope)
       throw new Error('The Schema editing context changed. Reopen the Draft.');
+    await workspaces.refresh();
+    if (!mounted.current || activeReviewScope.current !== scope)
+      throw new Error('The Schema editing context changed. Reopen the Draft.');
     setUsingSavedCandidate(true);
     setLocalContribution(structuredClone(saved.candidate.localContribution));
     if (localEditVersion.current === version) {
@@ -1224,9 +1227,6 @@ export function SchemaStudioExperience({
         )
       );
     }
-    await workspaces.refresh();
-    if (!mounted.current || activeReviewScope.current !== scope)
-      throw new Error('The Schema editing context changed. Reopen the Draft.');
     const receipt = {
       candidateId: saved.candidate.candidateId,
       revision: saved.candidate.revision,
