@@ -813,9 +813,15 @@ export function SchemaStudioExperience({
   );
   const hasLocalContribution = contributionHasContent(localContribution);
   const hasSchemaEdit = hasLocalContribution || !!savedCandidateRef || !!schemaDefinition;
+  const savedBaseHash = recoveredPreview && activeCandidate?.authoringDraft?.base.schemaHash;
+  const localBaseSchemaHash =
+    editorBase?.hash ??
+    basePreview.data?.schemaHash ??
+    (typeof savedBaseHash === 'string' ? savedBaseHash : undefined);
+  const waitingForLocalBase = !!schemaDefinition && !savedCandidateRef && !localBaseSchemaHash;
   const localPreview = useStudioPreview(
     projectId,
-    hasSchemaEdit && (!savedCandidateRef || editReady)
+    hasSchemaEdit && !recoveringDraft && !waitingForLocalBase && (!savedCandidateRef || editReady)
       ? {
           ...previewInput,
           ...(savedCandidateRef
@@ -824,7 +830,7 @@ export function SchemaStudioExperience({
               ? {
                   schemaDefinition,
                   sourceMappings,
-                  baseSchemaHash: editorBase?.hash ?? basePreview.data?.schemaHash,
+                  baseSchemaHash: localBaseSchemaHash,
                 }
               : { localContribution }),
         }
@@ -836,7 +842,7 @@ export function SchemaStudioExperience({
       ? recoveredPreview?.saved
       : undefined
   );
-  const preview = hasSchemaEdit ? localPreview : basePreview;
+  const preview = hasSchemaEdit && !waitingForLocalBase ? localPreview : basePreview;
   const data = preview.data;
   const sourcePins = useMemo(
     () => [
@@ -1199,7 +1205,7 @@ export function SchemaStudioExperience({
         ? {
             schemaDefinition: contribution,
             sourceMappings: pruneSchemaMappings(mappings, contribution),
-            baseSchemaHash: editorBase?.hash ?? basePreview.data?.schemaHash,
+            baseSchemaHash: localBaseSchemaHash,
             ...(!usingSavedCandidate && schemaEdit.candidate ? { rebase: true } : {}),
           }
         : {}),
