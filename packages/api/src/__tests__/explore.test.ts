@@ -479,16 +479,18 @@ it('pages editable destinations without selecting readonly projects and rechecks
     expectedHash: hash,
     sourceProjectId: sourceId,
   };
-  const add = () =>
+  const add = (input = body) =>
     app.request(`/v1/projects/${ownId}/schema-studio/candidates`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(input),
     });
   const one = (await (await add()).json()).data;
   const two = (await (await add()).json()).data;
   expect(one).toBeDefined();
   expect(two).toEqual(one);
+  expect((await add({ ...body, expectedHash: `sha256:${'0'.repeat(64)}` })).status).toBe(409);
+  expect((await add({ ...body, version: '2.0.0' })).status).toBe(404);
   const membership = await db
     .select()
     .from(namespaceMemberships)

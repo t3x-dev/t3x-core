@@ -128,3 +128,19 @@ authorized.
   that snapshot permits showing its source and the repository is currently
   public and available. A private or withdrawn source is never exposed through
   the example projection.
+
+## E-07: Use an exact Schema version
+
+- An anonymous reader signs in with the current exact release URL as the local
+  callback, including its Browse context. After sign-in, the same release is
+  read again under current publication and authorization before any use action.
+- The destination picker lists only projects for which the current reader has
+  `project:edit`. Filtering and pagination remain active even if a page contains
+  no eligible rows after the server's final authority check. An existing
+  Workspace target is rechecked before importing; otherwise the selected exact
+  release is saved as a Studio candidate for the chosen project.
+- Candidate creation pins the canonical name, version, source identity, and
+  expected hash. The server rechecks destination edit authority and current
+  source availability on every write, including an idempotent retry. A missing
+  release, hash conflict, lost grant, or unavailable candidate is reported
+  without claiming that the release was successfully added.
