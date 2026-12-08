@@ -18,6 +18,15 @@
     --state-card-bg: oklch(from var(--surface-elevated) l 0 0);
   }
 }
+:global(:root:not(.dark)) .palette {
+  --state-scroll-bg: #fff;
+  --state-panel-bg: #fff;
+  --state-card-bg: #fff;
+
+  & thead {
+    --surface-panel: var(--state-panel-bg);
+  }
+}
 .scroll {
   display: flex;
   flex-direction: column;
