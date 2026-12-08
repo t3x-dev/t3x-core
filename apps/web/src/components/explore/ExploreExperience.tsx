@@ -249,7 +249,9 @@ export function ExploreExperience({
                     key={value}
                     type="button"
                     aria-pressed={type === value}
-                    onClick={() => navigate({ type: value === 'all' ? undefined : value })}
+                    onClick={() =>
+                      navigate({ view: 'browse', type: value === 'all' ? undefined : value })
+                    }
                   >
                     {value[0].toUpperCase() + value.slice(1)}
                   </button>
@@ -380,6 +382,14 @@ export function ExploreExperience({
                     projects={showProjects ? projects.data?.items : undefined}
                     onSelect={navigate}
                   />
+                  {showSchemas && collections.error && (
+                    <div role="alert" className={styles.feedback}>
+                      Schema topics unavailable: {collections.error}
+                      <button type="button" onClick={collections.retry}>
+                        Try topics again
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
             ) : (
@@ -787,8 +797,14 @@ function SchemaCard({
           </div>
           <span className={styles.version}>{item.release.version}</span>
         </div>
+        {featured && (
+          <p className={styles.editorialReason}>
+            <span>Why selected</span>
+            <span>{featured.reason}</span>
+          </p>
+        )}
         <p className={styles.description}>
-          {featured?.reason || item.identity.description || 'A published schema definition.'}
+          {item.identity.description || 'A published schema definition.'}
         </p>
         <div className={styles.tags}>
           {item.identity.tags
@@ -853,10 +869,14 @@ function ProjectCard({
           </div>
           <span className={styles.version}>Public</span>
         </div>
+        {editorial && (
+          <p className={styles.editorialReason}>
+            <span>Why selected</span>
+            <span>{editorial.reason}</span>
+          </p>
+        )}
         <p className={styles.description}>
-          {editorial?.reason ||
-            item.description ||
-            'Explore this public project and its introduction.'}
+          {item.description || 'Explore this public project and its introduction.'}
         </p>
         <div className={styles.projectTags}>
           {item.tags.slice(0, 3).map((tag) => (

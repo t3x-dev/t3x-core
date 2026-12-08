@@ -38,9 +38,13 @@ export function ContentCard({
             <span>{item.publisher.slug}</span>
           </div>
         </div>
-        {(editorial || item.summary) && (
-          <p className={styles.description}>{editorial?.reason || item.summary}</p>
+        {editorial && (
+          <p className={styles.editorialReason}>
+            <span>Why selected</span>
+            <span>{editorial.reason}</span>
+          </p>
         )}
+        {item.summary && <p className={styles.description}>{item.summary}</p>}
         <div className={styles.tags}>
           {item.tags.slice(0, 3).map((tag) => (
             <Link key={tag} href={exploreTagHref('content', tag)}>

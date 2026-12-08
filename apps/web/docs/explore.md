@@ -94,3 +94,16 @@ authorized.
   scroll position, and original control when that item remains eligible. The
   page re-reads rows under current public access instead of persisting old
   public data in the browser. A withdrawn item is not restored as a result.
+
+## E-05: Discover entry and editorial selections
+
+- Discover's object categories and typed topics open the corresponding Browse
+  results. Schema Topic aliases remain the existing editorial mapping;
+  Content and Project topics are public tags of their own object type.
+- A featured Schema pins an exact version and hash, Content pins a fixed
+  snapshot, and Project pins its public identity. The public API resolves each
+  selection under current publication and visibility rules, omitting any
+  withdrawn, archived, private, deleted, or mismatched target. The editor and
+  reviewed reason are shown as editorial context, separately from the author's
+  public description or summary. New official identities or placement policies
+  require their separate decision.

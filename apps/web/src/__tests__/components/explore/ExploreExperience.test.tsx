@@ -122,6 +122,8 @@ it('uses real editorial releases and public projects while retaining visual card
   expect(container.querySelector('img[src*="care.jpg"]')).not.toBeNull();
   const picks = within(screen.getByRole('region', { name: 'Editor’s picks' }));
   expect(picks.getByText('Make daily care repeatable.')).toBeVisible();
+  expect(picks.getByText('Why selected')).toBeVisible();
+  expect(picks.getByText('An everyday routine.')).toBeVisible();
   expect(picks.getByText('t3x · Schema · Official example')).toBeVisible();
   expect(picks.getByRole('link', { name: 'care' })).toHaveAttribute(
     'href',
@@ -137,6 +139,15 @@ it('uses real editorial releases and public projects while retaining visual card
   const route = new URL(mocks.push.mock.calls.at(-1)![0], 'http://local');
   expect(route.pathname).toBe('/explore/schemas/t3x/care-checklist/1.0.0');
   expect(route.search).toBe('');
+});
+it('takes Discover category choices to typed Browse results', () => {
+  render(<ExploreExperience viewer="member" />);
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Catalog type' })).getByRole('button', {
+      name: 'Content',
+    })
+  );
+  expect(mocks.push).toHaveBeenCalledWith('/explore/browse?type=content', { scroll: false });
 });
 it('sends filters to the schema server while keeping public project paging independent', async () => {
   mocks.query = 'view=browse&type=all&q=garden&publisher=alice&projectTag=plants';
@@ -492,16 +503,23 @@ it('opens fixed Content and project recommendations and scopes both tag links to
       { kind: 'project', item: project, reason: 'Read the greenhouse project log.', editor: 'T3X' },
     ],
   });
-  mocks.content.mockResolvedValue({ items: [snapshot], has_more: false, next_cursor: null });
+  mocks.content.mockResolvedValue({
+    items: [snapshot, { ...snapshot, snapshotId: 'another', tags: ['Field'] }],
+    has_more: false,
+    next_cursor: null,
+  });
   render(<ExploreExperience viewer="member" />);
   const picks = within(await screen.findByRole('region', { name: 'Editor’s picks' }));
   expect(await picks.findByText('Compare outdoor planting dates.')).toBeVisible();
   expect(picks.getByText('Read the greenhouse project log.')).toBeVisible();
+  expect(picks.getAllByText('Why selected')).toHaveLength(2);
+  expect(picks.getByText('Plant notes')).toBeVisible();
   fireEvent.click(picks.getByRole('button', { name: 'Explore Garden guide' }));
   expect(mocks.push).toHaveBeenLastCalledWith('/explore/content/cs_garden', { scroll: false });
   fireEvent.click(picks.getByRole('button', { name: 'Explore Garden beds' }));
   expect(mocks.push).toHaveBeenLastCalledWith('/explore?project=garden', { scroll: false });
   const topics = within(screen.getByRole('complementary', { name: 'Browse by topic' }));
+  expect(topics.getAllByRole('button', { name: 'field' })).toHaveLength(1);
   fireEvent.click(topics.getByRole('button', { name: 'field' }));
   expect(mocks.push).toHaveBeenLastCalledWith('/explore/browse?type=content&contentTag=field', {
     scroll: false,

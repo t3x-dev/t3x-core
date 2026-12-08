@@ -144,8 +144,9 @@ it('resolves each configured stable target under its own public contract and rem
   const introduction = (
     await (await app.request(publicBase + '/projects/' + repo.projectId)).json()
   ).data;
-  const { readme: _, ...publicCard } = introduction;
+  const { readme: _, access: _access, ...publicCard } = introduction;
   expect(visible[1].item).toEqual(publicCard);
+  expect('access' in visible[1].item).toBe(false);
   expect(await read('content')).toEqual([visible[0]]);
   expect(await read('projects')).toEqual([visible[1]]);
   expect(await read('schemas')).toEqual([visible[2]]);

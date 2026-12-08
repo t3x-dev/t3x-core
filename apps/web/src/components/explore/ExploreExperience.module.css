@@ -242,6 +242,21 @@
   overflow: hidden;
   min-height: 39px;
 }
+.editorialReason {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.editorialReason span:first-child {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 .tags,
 .projectTags {
   display: flex;
