@@ -194,3 +194,19 @@ authorized.
 - Archiving removes every version from the public catalog and visitor detail;
   restoring makes the same exact releases available again. Publishing a new
   version while the identity is archived requires restoring it first.
+
+## E-11: Content publication preview
+
+- The author starts at an exact committed source and confirms its Commit digest
+  alongside the public title, summary, publishing space, and tags. The space
+  comes from current repository ownership and `content:manage` authority, not
+  a client-selected identity. Tags use the shared public input and identity rules.
+- The server builds a fixed semantic body from that Commit and projects only a
+  currently public exact Schema release and an eligible public source link.
+  The visitor preview shows the body, metadata, binding status, and visible
+  links. Confirmation recomputes the same publication inside its transaction
+  and checks the preview digest before saving; a change requires a new preview.
+- Confirmation returns a snapshot ID and a direct fixed public detail link.
+  Public detail reads the saved body and metadata. Schema and source links are
+  checked against current public availability when read; their disappearance
+  does not change the fixed body.

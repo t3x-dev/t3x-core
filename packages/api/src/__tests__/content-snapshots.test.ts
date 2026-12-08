@@ -123,6 +123,33 @@ afterEach(async () => {
   await cleanup?.();
 });
 
+it('publishes the exact visitor preview as a fixed public detail', async () => {
+  const request = input('Fixed field guide');
+  const previewResponse = await author.request(`${endpoint()}/preview`, post(request));
+  expect(previewResponse.status).toBe(200);
+  const prepared = (await previewResponse.json()).data;
+  expect(prepared.publication).toMatchObject({
+    title: request.title,
+    summary: request.summary,
+    tags: request.tags,
+    publisher: { namespaceId: spaceId },
+    sourceProject: null,
+    body,
+  });
+  const confirmed = await author.request(
+    endpoint(),
+    post({ ...request, previewDigest: prepared.previewDigest })
+  );
+  expect(confirmed.status).toBe(200);
+  const snapshotId = (await confirmed.json()).data.snapshotId;
+  const detailResponse = await anon.request(`${reader}/${snapshotId}`);
+  expect(detailResponse.status).toBe(200);
+  const detail = (await detailResponse.json()).data;
+  expect(detail).toMatchObject(prepared.publication);
+  expect(detail.snapshotId).toBe(snapshotId);
+  expect(detail.bodyHash).toBe(prepared.publication.bodyHash);
+});
+
 it('normalizes Content tags and matches legacy case variants in hints, search and exact filters', async () => {
   const request = {
     ...input('Tag identity snapshot'),

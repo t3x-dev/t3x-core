@@ -38,6 +38,9 @@
 .reading summary {
   cursor: pointer;
 }
+.reading details {
+  min-width: 0;
+}
 .reading details button {
   justify-self: start;
   margin: 8px 8px 8px 0;
@@ -51,6 +54,7 @@
   border-color: var(--accent-commit);
 }
 .reading pre {
+  max-width: 100%;
   max-height: 24rem;
   overflow: auto;
   padding: 12px;
