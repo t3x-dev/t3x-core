@@ -224,3 +224,18 @@ authorized.
 - Source repository visibility affects only the currently eligible public
   source association. A source becoming private or unavailable does not remove
   or rewrite a published snapshot's fixed body or public metadata.
+
+## E-13: Project public introduction maintenance
+
+- Repository name, description, README, and tags are maintained through the
+  existing project edit operation. The server requires `project:edit` for each
+  write, regardless of visibility. Editing this profile does not create a
+  business Commit or alter historical State.
+- Publication uses the existing explicit visibility operation. A public
+  repository's introduction, directory, keyword search, and tag filters read
+  the current saved profile; an edit appears on the next public read. Returning
+  the repository to private removes it from public reading and discovery.
+- A visitor can read the public introduction and eligible published works, but
+  receives no repository path, State, branches, history, or private metadata
+  without the corresponding current repository permission. The owner can open
+  the public introduction from visibility settings after publication.

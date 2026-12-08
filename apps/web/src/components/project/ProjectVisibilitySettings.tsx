@@ -1,6 +1,7 @@
 'use client';
 
 import { Eye, Globe2, Loader2, LockKeyhole } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useProjectVisibility } from '@/hooks/projects/useProjectVisibility';
@@ -39,7 +40,9 @@ function VisibilityForm({
   error,
   save,
   saving,
+  projectId,
 }: {
+  projectId: string;
   clearError: () => void;
   currentVisibility: ProjectVisibility;
   error: string | null;
@@ -113,6 +116,14 @@ function VisibilityForm({
       ) : null}
 
       <div className="mt-1 flex justify-end border-t border-[var(--stroke-divider)] pt-2">
+        {currentVisibility === 'public' ? (
+          <Link
+            className="mr-auto self-center text-sm text-[var(--accent-commit)] underline"
+            href={`/explore/browse?project=${encodeURIComponent(projectId)}`}
+          >
+            Open public introduction
+          </Link>
+        ) : null}
         <Button
           disabled={
             saving || unchanged || (requiresPublicationConfirmation && !publicationConfirmed)
@@ -146,6 +157,7 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
           </div>
         ) : currentVisibility ? (
           <VisibilityForm
+            projectId={projectId}
             clearError={clearError}
             currentVisibility={currentVisibility}
             error={error}

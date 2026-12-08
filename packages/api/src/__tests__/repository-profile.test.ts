@@ -225,6 +225,58 @@ describe('project-scoped repository information', () => {
     expect((await read(id)).repository_profile).toEqual({ ...p.repository_profile, icon: null });
   });
 
+  it('keeps edited repository information, public introduction, and discovery in sync', async () => {
+    const p = await create({ name: 'Introduction', metadata: { secret: 'NEVER_PUBLIC' } });
+    const id = p.project_id;
+    const outsider = appFor('profile-outsider');
+    const detailPath = `/v1/explore/projects/${id}`;
+    expect((await outsider.request(detailPath)).status).toBe(404);
+    expect(
+      (await put(id, { repository_profile: { readme: '# Public guide', tags: [' Trail '] } }))
+        .status
+    ).toBe(200);
+    expect((await put(id, { metadata: { description: 'A trail guide' } })).status).toBe(200);
+    await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, id));
+
+    const detail = await outsider.request(detailPath);
+    expect(detail.status).toBe(200);
+    const introduction = (await detail.json()).data;
+    expect(introduction).toMatchObject({
+      projectId: id,
+      description: 'A trail guide',
+      readme: '# Public guide',
+      tags: ['Trail'],
+      repositoryPath: null,
+      access: { readable: ['overview', 'published-schemas', 'published-content'] },
+    });
+    expect(JSON.stringify(introduction)).not.toContain('NEVER_PUBLIC');
+    const results = await outsider.request('/v1/explore/projects?tag=trail&q=guide');
+    expect(
+      (await results.json()).data.items.map((item: { projectId: string }) => item.projectId)
+    ).toContain(id);
+
+    expect((await put(id, { repository_profile: { tags: ['Trail', ' Field '] } })).status).toBe(
+      200
+    );
+    expect((await put(id, { metadata: { description: 'Field notes' } })).status).toBe(200);
+    expect(
+      (
+        await outsider.request('/v1/explore/projects?tag=trail&q=guide').then((r) => r.json())
+      ).data.items.map((item: { projectId: string }) => item.projectId)
+    ).not.toContain(id);
+    const updated = (await (await outsider.request(detailPath)).json()).data;
+    expect(updated).toMatchObject({ description: 'Field notes', tags: ['Trail', 'Field'] });
+    expect(updated.readme).toBe('# Public guide');
+
+    await db.update(projects).set({ visibility: 'private' }).where(eq(projects.projectId, id));
+    expect((await outsider.request(detailPath)).status).toBe(404);
+    expect(
+      (await (await outsider.request('/v1/explore/projects?tag=field')).json()).data.items.map(
+        (item: { projectId: string }) => item.projectId
+      )
+    ).not.toContain(id);
+  });
+
   it('searches saved tags in the namespace before paginating', async () => {
     const first = await create({
       name: 'Tag-first',

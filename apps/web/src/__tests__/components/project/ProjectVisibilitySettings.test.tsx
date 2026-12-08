@@ -44,6 +44,9 @@ describe('ProjectVisibilitySettings', () => {
     );
     expect(screen.getByRole('button', { name: 'Save visibility' })).toBeDisabled();
     expect(screen.getByText(/Public discovery and managed-AI grants are separate/)).toBeVisible();
+    expect(
+      screen.queryByRole('link', { name: 'Open public introduction' })
+    ).not.toBeInTheDocument();
   });
 
   it('requires explicit publication confirmation and sends compare-and-set input', async () => {
@@ -74,6 +77,10 @@ describe('ProjectVisibilitySettings', () => {
     );
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Project visibility updated');
     expect(select).toHaveValue('public');
+    expect(screen.getByRole('link', { name: 'Open public introduction' })).toHaveAttribute(
+      'href',
+      '/explore/browse?project=project-1'
+    );
   });
 
   it('renders a useful hosted capacity denial without copying plan numbers', async () => {
