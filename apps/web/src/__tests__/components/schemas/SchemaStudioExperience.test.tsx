@@ -1386,7 +1386,8 @@ it('opens public publication from the checked saved candidate without applying o
   expect(
     await screen.findByRole('dialog', { name: 'Publish schema to public catalog' })
   ).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Publish publicly' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Preview as visitor' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Publish publicly' })).toBeDisabled();
   expect(mocks.apply).not.toHaveBeenCalled();
   expect(mocks.publish).not.toHaveBeenCalled();
   expect(mocks.push).not.toHaveBeenCalled();

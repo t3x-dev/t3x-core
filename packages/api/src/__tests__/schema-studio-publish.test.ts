@@ -44,11 +44,13 @@ vi.mock('../lib/project-access', () => ({
     denied.has(`${id}:${action}`) ? new Response('denied', { status: 403 }) : { projectId: id },
 }));
 
+import { exploreRoutes } from '../routes/explore.openapi';
 import { schemaStudioRoutes } from '../routes/schema-studio.openapi';
 import { yschemaCompositionRoutes } from '../routes/yschema-composition.openapi';
 
 const app = new Hono();
 app.route('/', schemaStudioRoutes);
+app.route('/', exploreRoutes);
 app.route('/', yschemaCompositionRoutes);
 function request(action: string, body: unknown, method = 'POST', projectId = target) {
   return app.request(`/v1/projects/${projectId}/schema-studio/${action}`, {
@@ -190,7 +192,34 @@ it('publishes a public namespace-owned Schema without mutating Workspace or upst
   const { input, preview } = await prepare('private-release');
   expect(preview.impact?.canPublish).toBe(true);
   const before = await findWorkspaceDraft(db, target, 'private-release');
-  const result = await request('publish/private-release', input);
+  const publicPreviewResponse = await request('publish/private-release/preview', input);
+  expect(publicPreviewResponse.status).toBe(200);
+  const publicPreview = (await publicPreviewResponse.json()).data;
+  expect(publicPreview).toMatchObject({
+    canonicalName: input.canonicalName,
+    version: input.version,
+    title: input.title,
+    description: input.description,
+    releaseNotes: input.releaseNotes,
+    schemaHash: expect.any(String),
+    definition: { nodes: { advantage: contribution.nodes.advantage } },
+    contentCases: [],
+  });
+  expect(JSON.stringify(publicPreview)).not.toContain(source);
+  expect(JSON.stringify(publicPreview)).not.toContain('authoringDraft');
+  expect(await findWorkspaceDraft(db, target, 'private-release')).toEqual(before);
+  expect(
+    (
+      await request('publish/private-release', {
+        ...input,
+        expectedArtifactHash: `sha256:${'0'.repeat(64)}`,
+      })
+    ).status
+  ).toBe(409);
+  const result = await request('publish/private-release', {
+    ...input,
+    expectedArtifactHash: publicPreview.artifactHash,
+  });
   expect(result.status).toBe(200);
   const release = (await result.json()).data;
   const stored = await findYSchemaArtifactVersion(db, {
@@ -220,6 +249,20 @@ it('publishes a public namespace-owned Schema without mutating Workspace or upst
     registry: { schemaHash: release.schemaHash, compiledSchemaHash: preview.schemaHash },
   });
   expect(await sha256CompositionValue(stored!.manifest)).toBe(release.source.hash);
+  expect(release.source.hash).toBe(publicPreview.artifactHash);
+  const publicDetail = await app.request(
+    `/v1/public/explore/schema-release?${new URLSearchParams({ canonicalName: input.canonicalName, version: input.version, expectedHash: publicPreview.artifactHash })}`
+  );
+  expect(publicDetail.status).toBe(200);
+  const visitor = (await publicDetail.json()).data;
+  expect(visitor.artifactHash).toBe(publicPreview.artifactHash);
+  expect(visitor.manifest.schema).toMatchObject(publicPreview.definition);
+  expect(visitor.item.identity).toMatchObject({
+    displayName: publicPreview.title,
+    description: publicPreview.description,
+    publisher: publicPreview.publisher,
+    tags: publicPreview.tags,
+  });
   expect(stored!.manifest.blueprint).not.toHaveProperty('authoringDraft');
   expect(stored!.manifest.blueprint).not.toHaveProperty('localContribution');
   expect(JSON.stringify(stored!.manifest)).not.toContain('team/publish-base');
@@ -433,6 +476,7 @@ it('rechecks authority, candidate/review/workspace freshness and refuses client 
   }
   denied.add(`${target}:project:edit`);
   expect((await request('publish/guarded-release', input)).status).toBe(403);
+  expect((await request('publish/guarded-release/preview', input)).status).toBe(403);
   denied.delete(`${target}:project:edit`);
   denied.add(`${source}:project:edit`);
   expect((await request('publish/guarded-release', input)).status).toBe(403);

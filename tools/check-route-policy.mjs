@@ -43,6 +43,7 @@ const approvedPublicRoutes = new Set([
   'explore.openapi.ts::GET /v1/public/explore/projects',
   'explore.openapi.ts::GET /v1/public/explore/projects/{projectId}',
   'explore.openapi.ts::GET /v1/public/explore/schema-release',
+  'explore.openapi.ts::GET /v1/public/explore/tags',
   'health.openapi.ts::GET /health',
   'llm.openapi.ts::GET /v1/llm/models',
   'mcp-delegations.openapi.ts::GET /mcp-oauth/metadata',

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PublicContentSummarySchema } from './content-snapshots';
 import { SchemaNodeProvenanceSchema, StudioSourceSchema } from './schema-provenance';
 
 export { StudioSourceSchema } from './schema-provenance';
@@ -287,6 +288,7 @@ export const StudioPublishInputSchema = z
     title: z.string().trim().min(1).max(80),
     description: z.string().trim().max(500).default(''),
     releaseNotes: z.string().trim().max(1000).default(''),
+    expectedArtifactHash: digest.optional(),
     license: z
       .enum(['Apache-2.0', 'MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'CC0-1.0'])
       .optional(),
@@ -301,6 +303,26 @@ export const StudioPublishResultSchema = z.object({
 });
 export type StudioPublishInput = z.infer<typeof StudioPublishInputSchema>;
 export type StudioPublishResult = z.infer<typeof StudioPublishResultSchema>;
+
+export const StudioPublishPreviewSchema = z.object({
+  canonicalName: z.string(),
+  version: z.string(),
+  artifactHash: digest,
+  schemaHash: digest,
+  title: z.string(),
+  description: z.string(),
+  publisher: z.string(),
+  tags: z.array(z.string()),
+  license: z.string(),
+  releaseNotes: z.string(),
+  definition: z.record(z.string(), z.unknown()),
+  contentCases: z.array(
+    PublicContentSummarySchema.extend({
+      sourceProject: z.strictObject({ projectId: z.string(), name: z.string() }).nullable(),
+    })
+  ),
+});
+export type StudioPublishPreview = z.infer<typeof StudioPublishPreviewSchema>;
 
 export const WorkspaceSchemaPendingSchema = z
   .object({

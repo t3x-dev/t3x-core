@@ -160,3 +160,21 @@ authorized.
   rename updates its public label; a visibility change or deletion hides the
   association without changing the fixed body. Withdrawing the snapshot removes
   its public detail and catalog entry.
+
+## E-09: Schema publication preview
+
+- Publication starts from a saved, checked Studio candidate and its exact
+  Workspace revision and review hash. The author enters the public identifier,
+  version, display name, description, tags, release notes, and license. The
+  publishing namespace is derived from current repository ownership and
+  authorization, never chosen by client text.
+- The server previews the same normalized release manifest it will publish,
+  projected through the visitor field whitelist. The preview shows the actual
+  publisher, public definition, and any currently eligible exact Content cases
+  and source links. A changed field or checked candidate requires a new preview.
+  Confirmation pins the preview's artifact hash; a changed publication is
+  rejected before writing.
+- A successful confirmation returns the immutable release identity and hash
+  with an exact version link. Public catalog and visitor detail must resolve
+  that same name, version, and hash. Current association visibility is checked
+  again when a visitor reads the release.
