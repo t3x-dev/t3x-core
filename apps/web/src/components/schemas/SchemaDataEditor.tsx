@@ -242,6 +242,7 @@ export function SchemaDataEditor({
   const validationError = fieldError || rulesError;
   const busy = pending || (!autoSave && saving) || !definition;
   const stale = dirty && !(autoSave && loading) && loaded.current !== revisionKey;
+  const saveConflict = stale || saveFailure?.status === 'conflict';
   const latestEdit = useRef({ definition, sourceMappings, intent });
   latestEdit.current = { definition, sourceMappings, intent };
   const alive = useRef(true);
@@ -967,25 +968,21 @@ export function SchemaDataEditor({
         <div className={styles.emptyToolbar}>{sourceManagement}</div>
       ) : null}
       {workbenchFooter && view === 'data' ? null : toolbar}
-      {stale || saveFailure ? (
+      {(saveConflict ? !externalActions : !!saveFailure) ? (
         <Alert
-          title={
-            stale || saveFailure?.status === 'conflict'
-              ? 'Schema changed elsewhere'
-              : 'Could not save Schema'
-          }
+          title={saveConflict ? 'Schema changed elsewhere' : 'Could not save Schema'}
           tone="error"
           layout="banner"
           actions={
-            !stale && saveFailure?.status !== 'conflict' ? (
+            saveConflict ? undefined : (
               <Button size="sm" variant="outline" disabled={!canSave} onClick={() => void save()}>
                 Retry save
               </Button>
-            ) : undefined
+            )
           }
         >
           <p>
-            {stale || saveFailure?.status === 'conflict'
+            {saveConflict
               ? 'Your edits are kept. Review the newer version before saving. To reload it, discard your local edits from More.'
               : 'Your edits are kept in this editor.'}
           </p>
