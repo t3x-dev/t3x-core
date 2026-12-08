@@ -1,15 +1,15 @@
 'use client';
-import type { SchemaCatalogItem, SchemaReleaseReading } from '@t3x-dev/api-client';
-import { dump } from 'js-yaml';
-import { ArrowLeft, ChevronDown } from 'lucide-react';
+import type { ExploreSchemaRelease, SchemaCatalogItem } from '@t3x-dev/api-client';
+import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { AddToStudio } from '@/components/schemas/AddToStudio';
 import { CatalogLogo } from '@/components/schemas/CatalogLogo';
+import { SchemaDefinitionReader } from '@/components/schemas/SchemaDefinitionReader';
 import { Button } from '@/components/ui/button';
 import { accountAccessHref } from '@/domain/authCallback';
 import type { ExploreViewer } from '@/domain/exploreViewer';
-import { exploreTagHref } from '@/domain/project/exploreLocation';
+import { exploreContentPath, exploreTagHref } from '@/domain/project/exploreLocation';
 import { useSchemaIntroduction } from '@/hooks/schemas/useSchemaCatalog';
 import styles from './SchemaReleasePage.module.css';
 
@@ -25,8 +25,15 @@ export function SchemaReleasePage({
   branch,
   onBack,
   backLabel,
+  versions = [],
+  onVersionChange,
+  versionsLoading,
+  versionsError,
+  onVersionsRetry,
+  hasMoreVersions,
+  onMoreVersions,
 }: {
-  release?: SchemaReleaseReading & { item: SchemaCatalogItem };
+  release?: ExploreSchemaRelease;
   viewer: ExploreViewer;
   loading: boolean;
   error?: string;
@@ -37,6 +44,13 @@ export function SchemaReleasePage({
   returnTo: string;
   onBack: () => void;
   backLabel?: string;
+  versions?: Array<{ version: string; hash: string }>;
+  onVersionChange?: (version: string) => void;
+  versionsLoading?: boolean;
+  versionsError?: string;
+  onVersionsRetry?: () => void;
+  hasMoreVersions?: boolean;
+  onMoreVersions?: () => void;
 }) {
   return (
     <div className={styles.root}>
@@ -63,6 +77,13 @@ export function SchemaReleasePage({
             targetProjectId={targetProjectId}
             workspaceId={workspaceId}
             branch={branch}
+            versions={versions}
+            onVersionChange={onVersionChange}
+            versionsLoading={versionsLoading}
+            versionsError={versionsError}
+            onVersionsRetry={onVersionsRetry}
+            hasMoreVersions={hasMoreVersions}
+            onMoreVersions={onMoreVersions}
           />
         ) : null}
       </div>
@@ -79,14 +100,28 @@ function ReleaseReading({
   targetProjectId,
   workspaceId,
   branch,
+  versions,
+  onVersionChange,
+  versionsLoading,
+  versionsError,
+  onVersionsRetry,
+  hasMoreVersions,
+  onMoreVersions,
 }: {
-  release: SchemaReleaseReading & { item: SchemaCatalogItem };
+  release: ExploreSchemaRelease;
   viewer: ExploreViewer;
   onAdded: () => void;
   projectId: string | null;
   targetProjectId?: string;
   workspaceId?: string;
   branch?: string;
+  versions: Array<{ version: string; hash: string }>;
+  onVersionChange?: (version: string) => void;
+  versionsLoading?: boolean;
+  versionsError?: string;
+  onVersionsRetry?: () => void;
+  hasMoreVersions?: boolean;
+  onMoreVersions?: () => void;
   returnTo: string;
 }) {
   const { item, manifest } = release;
@@ -101,7 +136,8 @@ function ReleaseReading({
   const readme = release.readme ? stripLeadingTitle(release.readme, name) : undefined;
   const nodes = readDefinitionNodes(manifest, item.definition.nodes ?? []);
   const examples = readExamples(manifest.starter, nodes);
-  const yaml = releaseYaml(manifest);
+  const definition = asRecord(manifest.schema) ?? asRecord(manifest.contribution) ?? { nodes: {} };
+  const releaseNotes = asRecord(manifest.registry)?.releaseNotes;
   const tags = item.identity.tags.filter((tag) => !tag.startsWith('ecosystem:'));
   const ecosystem = item.identity.tags
     .find((tag) => tag.startsWith('ecosystem:'))
@@ -127,6 +163,36 @@ function ReleaseReading({
             </p>
             {item.identity.description ? (
               <p className={styles.description}>{item.identity.description}</p>
+            ) : null}
+            {onVersionChange ? (
+              <div className={styles.versionPicker}>
+                <label htmlFor="schema-release-version">Version</label>
+                <select
+                  id="schema-release-version"
+                  onChange={(event) => onVersionChange(event.target.value)}
+                  value={item.release.version}
+                >
+                  {!versions.some((version) => version.version === item.release.version) ? (
+                    <option value={item.release.version}>{item.release.version}</option>
+                  ) : null}
+                  {versions.map((version) => (
+                    <option key={`${version.version}:${version.hash}`} value={version.version}>
+                      {version.version}
+                    </option>
+                  ))}
+                </select>
+                {versionsLoading ? <span>Loading versions…</span> : null}
+                {versionsError ? (
+                  <button onClick={onVersionsRetry} type="button">
+                    Retry versions
+                  </button>
+                ) : null}
+                {hasMoreVersions ? (
+                  <button onClick={onMoreVersions} type="button">
+                    More versions
+                  </button>
+                ) : null}
+              </div>
             ) : null}
             {tags.length ? (
               <div className={styles.tags}>
@@ -165,75 +231,18 @@ function ReleaseReading({
           </section>
         ) : null}
 
-        <section className={styles.section} aria-label="Definition">
-          <div>
-            <h2>What this schema defines</h2>
-            <p className={styles.lede}>
-              {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · {item.definition.pathCount}{' '}
-              declared paths. Review the contract before adding it to Studio.
-            </p>
-          </div>
-          {nodes.length ? (
-            <div className={styles.nodeGrid}>
-              {nodes.map((node) => (
-                <section className={styles.nodeCard} key={node.path}>
-                  <header className={styles.nodeHead}>
-                    <div>
-                      <strong>{node.path}</strong>
-                      <span>
-                        {node.slots.length} {node.slots.length === 1 ? 'field' : 'fields'}
-                      </span>
-                    </div>
-                    <div className={styles.badges}>
-                      {node.required ? (
-                        <span className={`${styles.badge} ${styles.badgeRequired}`}>Required</span>
-                      ) : null}
-                      {node.repeated ? (
-                        <span className={`${styles.badge} ${styles.badgeRepeat}`}>Named set</span>
-                      ) : null}
-                    </div>
-                  </header>
-                  {node.slots.length ? (
-                    <table className={styles.fields}>
-                      <caption className="sr-only">Fields in {node.path}</caption>
-                      <thead>
-                        <tr>
-                          <th>Field</th>
-                          <th>Type</th>
-                          <th>Use</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {node.slots.map((slot) => (
-                          <tr key={slot.name}>
-                            <td>{slot.name}</td>
-                            <td>
-                              <span className={styles.type}>{slot.type}</span>
-                              {slot.enumValues?.length ? (
-                                <span className={styles.enum}>
-                                  {slot.enumValues.map((value) => (
-                                    <i key={value}>{value}</i>
-                                  ))}
-                                </span>
-                              ) : null}
-                            </td>
-                            <td>{slot.required ? 'required' : 'optional'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <p className={styles.lede} style={{ padding: '14px 16px' }}>
-                      No declared fields.
-                    </p>
-                  )}
-                </section>
-              ))}
-            </div>
-          ) : (
-            <p className={styles.lede}>No structured nodes are published for this release.</p>
-          )}
-        </section>
+        {typeof releaseNotes === 'string' && releaseNotes.trim() ? (
+          <section className={styles.section} aria-label="Release notes">
+            <h2>Release notes</h2>
+            <p className={styles.lede}>{releaseNotes}</p>
+          </section>
+        ) : null}
+
+        <SchemaDefinitionReader
+          definition={definition}
+          key={item.release.hash}
+          version={item.release.version}
+        />
 
         {examples.length ? (
           <section className={styles.section} aria-label="Example">
@@ -264,16 +273,21 @@ function ReleaseReading({
           </section>
         ) : null}
 
-        {yaml ? (
-          <details className={styles.source}>
-            <summary>
-              {viewer === 'guest' ? 'Inspect published definition' : 'Inspect source YAML'}
-              <ChevronDown aria-hidden="true" className="size-4" />
-            </summary>
-            <pre>
-              <code>{yaml}</code>
-            </pre>
-          </details>
+        {release.contentCases?.length ? (
+          <section className={styles.section} aria-label="Public Content examples">
+            <h2>Public Content using this version</h2>
+            {release.contentCases?.map((example) => (
+              <div className={styles.exampleCard} key={example.snapshotId}>
+                <Link href={exploreContentPath(example.snapshotId)}>{example.title}</Link>
+                <p className={styles.lede}>{example.summary}</p>
+                {example.sourceProject ? (
+                  <Link href={`/project/${encodeURIComponent(example.sourceProject.projectId)}`}>
+                    Source repository · {example.sourceProject.name}
+                  </Link>
+                ) : null}
+              </div>
+            ))}
+          </section>
         ) : null}
       </article>
 
@@ -467,28 +481,4 @@ function asStringList(value: unknown): string[] {
 function stripLeadingTitle(readme: string, title: string): string {
   const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return readme.replace(new RegExp(`^#\\s+${escaped}\\s*\\n+`, 'i'), '').trim();
-}
-
-const RELEASE_YAML_LEAD_KEYS = [
-  'apiVersion',
-  'canonicalName',
-  'version',
-  'title',
-  'description',
-  'contribution',
-  'schema',
-  'starter',
-] as const;
-
-function releaseYaml(manifest: Record<string, unknown> | undefined): string | null {
-  if (!manifest) return null;
-  const { readme: _readme, ...rest } = manifest;
-  const ordered: Record<string, unknown> = {};
-  for (const key of RELEASE_YAML_LEAD_KEYS) {
-    if (key in rest) ordered[key] = rest[key];
-  }
-  for (const [key, value] of Object.entries(rest)) {
-    if (!(key in ordered)) ordered[key] = value;
-  }
-  return dump(ordered, { lineWidth: 100, noRefs: true, sortKeys: false }).trimEnd();
 }

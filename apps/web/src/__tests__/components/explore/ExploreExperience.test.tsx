@@ -239,7 +239,12 @@ it('resolves a release directly even when it is not on a loaded catalog page', a
       scroll: false,
     })
   );
-  expect(mocks.catalog.mock.calls.every((call) => call[2] === false)).toBe(true);
+  expect(mocks.catalog).toHaveBeenCalledWith(
+    null,
+    'canonical_name=t3x%2Fcare-checklist&limit=100',
+    true,
+    'guest'
+  );
   expect(screen.getByRole('button', { name: 'Use Schema' })).toBeEnabled();
   const navigation = within(screen.getByRole('navigation', { name: 'Global' }));
   expect(navigation.getByRole('link', { name: 'Browse' })).toHaveAttribute(

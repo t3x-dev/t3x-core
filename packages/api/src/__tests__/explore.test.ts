@@ -1,5 +1,6 @@
 import {
   type AnyDB,
+  contentSnapshots,
   deleteProject,
   findProjectById,
   insertPersonalNamespace,
@@ -271,12 +272,16 @@ it('serves guest introductions and published registry definitions through the au
           nodes: {
             record: {
               required: true,
-              slots: { owner: { type: 'string', default: 'PRIVATE_DEFAULT' } },
+              slots: {
+                owner: { type: 'string', minLength: 1, default: 'PRIVATE_DEFAULT' },
+                count: { type: 'integer', minimum: 0, enum: [0, 1] },
+              },
+              children: { child: { repeated: true, slots: { label: { type: 'string' } } } },
             },
           },
         },
         blueprint: { authoring: { workspaceId: 'PRIVATE_WORKSPACE' } },
-        registry: { sourceProjectId: 'PRIVATE_SOURCE' },
+        registry: { sourceProjectId: 'PRIVATE_SOURCE', releaseNotes: 'First release' },
         starter: { hidden: 'PRIVATE_STARTER' },
       };
       const artifactHash = await sha256CompositionValue(manifest);
@@ -301,6 +306,47 @@ it('serves guest introductions and published registry definitions through the au
     const name = 'visitor/public-release';
     const artifactHash = await publish(name, 'published');
     await publish('visitor/draft-release', 'draft');
+    const exactSchema = { canonicalName: name, version: '1.0.0', artifactHash };
+    await db.insert(contentSnapshots).values([
+      {
+        snapshotId: 'e06-public-case',
+        namespaceId: publisher.namespaceId,
+        sourceProjectId: publicId,
+        commitDigest: `sha256:${'1'.repeat(64)}`,
+        stateDigest: `sha256:${'2'.repeat(64)}`,
+        previewDigest: `sha256:${'3'.repeat(64)}`,
+        showSource: true,
+        title: 'Public case',
+        summary: 'Visible source',
+        tags: [],
+        bodyFormat: 't3x.semantic-content/v1',
+        body: { trees: [], relations: [] },
+        bodyHash: `sha256:${'4'.repeat(64)}`,
+        schemaStatus: 'bound',
+        schemaHash: artifactHash,
+        schemaRelease: exactSchema,
+        publishedBy: 'test',
+      },
+      {
+        snapshotId: 'e06-private-source-case',
+        namespaceId: publisher.namespaceId,
+        sourceProjectId: sourceId,
+        commitDigest: `sha256:${'5'.repeat(64)}`,
+        stateDigest: `sha256:${'6'.repeat(64)}`,
+        previewDigest: `sha256:${'7'.repeat(64)}`,
+        showSource: true,
+        title: 'Private source case',
+        summary: 'Hidden source',
+        tags: [],
+        bodyFormat: 't3x.semantic-content/v1',
+        body: { trees: [], relations: [] },
+        bodyHash: `sha256:${'8'.repeat(64)}`,
+        schemaStatus: 'bound',
+        schemaHash: artifactHash,
+        schemaRelease: exactSchema,
+        publishedBy: 'test',
+      },
+    ]);
     const list = await (
       await anon.request(`${base}/catalog?publisher=schema-publisher&limit=1`)
     ).json();
@@ -326,11 +372,35 @@ it('serves guest introductions and published registry definitions through the au
       readme: '# Published definition',
       manifest: {
         contribution: {
-          nodes: { record: { required: true, slots: { owner: { type: 'string' } } } },
+          nodes: {
+            record: {
+              required: true,
+              slots: {
+                owner: { type: 'string', minLength: 1 },
+                count: { type: 'integer', minimum: 0, enum: [0, 1] },
+              },
+              children: { child: { repeated: true } },
+            },
+          },
         },
+        registry: { releaseNotes: 'First release' },
       },
       item: { presentationRef: null, identity: { ownerProjectId: null } },
     });
+    const cases = Object.fromEntries(
+      released.data.contentCases.map((entry: { snapshotId: string }) => [entry.snapshotId, entry])
+    );
+    expect(cases['e06-private-source-case']).toMatchObject({ sourceProject: null });
+    expect(cases['e06-public-case']).toMatchObject({ sourceProject: { projectId: publicId } });
+    await db
+      .update(projects)
+      .set({ visibility: 'private' })
+      .where(eq(projects.projectId, publicId));
+    const hiddenSource = (await (await anon.request(address)).json()).data.contentCases;
+    expect(
+      hiddenSource.find((entry: { snapshotId: string }) => entry.snapshotId === 'e06-public-case')
+    ).toMatchObject({ sourceProject: null });
+    await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, publicId));
     expect(JSON.stringify(released.data)).not.toContain('PRIVATE_');
     expect((await anon.request(`${address}&expectedHash=sha256:${'0'.repeat(64)}`)).status).toBe(
       404
@@ -357,6 +427,7 @@ it('serves guest introductions and published registry definitions through the au
     ).json();
     expect(starter.data.manifest.starter).toBeDefined();
     expect(starter.data.manifest.contribution.nodes).toBeDefined();
+    await db.delete(contentSnapshots).where(eq(contentSnapshots.schemaHash, artifactHash));
   } finally {
     vi.unstubAllEnvs();
   }

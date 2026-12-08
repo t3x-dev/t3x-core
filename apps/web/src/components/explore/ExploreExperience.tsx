@@ -973,7 +973,8 @@ function ExactRelease({
   onBack: () => void;
   backLabel: string;
 }) {
-  const { replace } = useRouter();
+  const router = useRouter();
+  const { replace } = router;
   const query = new URLSearchParams({
     canonicalName: address?.canonicalName ?? params.get('catalogName') ?? '',
     version: address?.version ?? params.get('catalogVersion') ?? '',
@@ -991,6 +992,16 @@ function ExactRelease({
     viewer === 'guest' && (query.has('sourceProjectId') || query.has('catalogProjectId'));
   const result = useExploreRelease(query.toString(), valid && !privateSource, viewer);
   const item = result.data?.item;
+  const versionQuery = new URLSearchParams({
+    canonical_name: query.get('canonicalName') ?? '',
+    limit: '100',
+  });
+  const versions = useSchemaCatalog(
+    null,
+    versionQuery.toString(),
+    !!item && !item.identity.ownerProjectId,
+    'guest'
+  );
   const canonicalPath =
     !address &&
     !params.has('sourceProjectId') &&
@@ -1024,6 +1035,23 @@ function ExactRelease({
         returnTo={canonicalHref ?? returnTo}
         onBack={onBack}
         backLabel={backLabel}
+        versions={versions.data?.items.map((version) => ({
+          version: version.release.version,
+          hash: version.release.hash,
+        }))}
+        versionsLoading={versions.loading}
+        versionsError={versions.error}
+        onVersionsRetry={versions.retry}
+        hasMoreVersions={versions.data?.has_more}
+        onMoreVersions={() => void versions.loadMore()}
+        onVersionChange={
+          item && !item.identity.ownerProjectId
+            ? (version) => {
+                const path = exploreReleasePath(item.identity.canonicalName, version);
+                if (path) router.push(releaseLocation(path, params, view), { scroll: false });
+              }
+            : undefined
+        }
       />
     </div>
   );

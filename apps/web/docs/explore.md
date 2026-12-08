@@ -107,3 +107,24 @@ authorized.
   reviewed reason are shown as editorial context, separately from the author's
   public description or summary. New official identities or placement policies
   require their separate decision.
+
+## E-06: Exact Schema version reading
+
+- The public reading resolves an exact published Schema version and verifies its
+  stored hash. Its structured view and YAML view use the same public definition.
+  That definition includes nodes, nested children, fields, required keys,
+  enums, valid constraints, relation types, and rules. Registry provenance,
+  private source references, authoring records, and unpublished starter data
+  are excluded from the visitor response. Legacy field defaults remain excluded
+  from that projection under the existing privacy boundary.
+- Version selection lists currently public releases of the same artifact.
+  Selecting one changes the exact reading URL and reloads its definition,
+  example, release notes, and use target together. The repository's version
+  browser and Explore share the read-only definition renderer; their write and
+  navigation actions remain outside it. Reading does not create a Draft or
+  Review.
+- Public Content examples match the exact canonical name, version, and hash
+  and remain published at read time. A source repository link appears only when
+  that snapshot permits showing its source and the repository is currently
+  public and available. A private or withdrawn source is never exposed through
+  the example projection.

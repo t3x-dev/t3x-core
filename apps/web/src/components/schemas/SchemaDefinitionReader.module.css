@@ -1,0 +1,155 @@
+.reader {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 16px;
+  background: var(--surface-card);
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.toolbar h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.toolbar p {
+  margin: 4px 0 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.actions button {
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 8px;
+  background: var(--surface-app);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.actions button[aria-pressed="true"] {
+  border-color: var(--accent-commit);
+  color: var(--accent-commit);
+}
+.body {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+.metadata {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.metadata div {
+  display: grid;
+  grid-template-columns: minmax(100px, 150px) minmax(0, 1fr);
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.metadata dt {
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+.metadata dd {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.search {
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.search input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 8px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+}
+.nodeList {
+  display: grid;
+  gap: 8px;
+}
+.node,
+.field {
+  min-width: 0;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 10px;
+}
+.node summary,
+.field summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.node summary strong,
+.field summary strong {
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+.node summary span,
+.field summary span {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+.nodeBody {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.field {
+  background: var(--surface-panel);
+}
+.field .metadata {
+  padding: 0 12px 12px;
+}
+.extra {
+  min-width: 0;
+}
+.extra h3,
+.source h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.extra pre,
+.source pre {
+  max-height: 540px;
+  overflow: auto;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.source {
+  min-width: 0;
+  padding: 16px;
+}
+@media (max-width: 600px) {
+  .metadata div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

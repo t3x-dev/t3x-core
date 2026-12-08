@@ -1,20 +1,19 @@
+import { load } from 'js-yaml';
 import type { ReactNode } from 'react';
 import { SchemaChangesView } from '@/components/schemas/SchemaChangesView';
+import { SchemaDefinitionReader } from '@/components/schemas/SchemaDefinitionReader';
 import { SchemaRelationsView } from '@/components/schemas/SchemaRelationsView';
 import { SchemaRulesView } from '@/components/schemas/SchemaRulesView';
-import { SchemaStructureView } from '@/components/schemas/SchemaStructureView';
 import { SchemaVersionBadge } from '@/components/schemas/SchemaVersionBadge';
-import { SchemaYamlView } from '@/components/schemas/SchemaYamlView';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { SchemaReleasePreview } from '@/types/schemas';
 
-export type SchemaDetailView = 'changes' | 'relations' | 'rules' | 'structure' | 'yaml';
+export type SchemaDetailView = 'changes' | 'relations' | 'rules' | 'structure';
 
 const DETAIL_VIEWS: Array<{ id: SchemaDetailView; label: string }> = [
   { id: 'structure', label: 'Structure' },
   { id: 'relations', label: 'Relations' },
   { id: 'rules', label: 'Rules' },
-  { id: 'yaml', label: 'Canonical YAML' },
   { id: 'changes', label: 'Changes' },
 ];
 
@@ -40,6 +39,11 @@ export function SchemaReleaseDetail({
     return true;
   });
   const activeViewLabel = visibleViews.find((view) => view.id === activeView)?.label ?? activeView;
+  const parsed = load(release.canonicalYaml);
+  const definition =
+    parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : { nodes: {} };
 
   return (
     <section
@@ -93,16 +97,48 @@ export function SchemaReleaseDetail({
         </TabsList>
 
         <TabsContent className="m-0 min-h-0 flex-1 p-4" value="structure">
-          <SchemaStructureView release={release} />
+          <div className="grid gap-4">
+            <SchemaDefinitionReader
+              definition={definition}
+              key={release.id}
+              version={release.version}
+              sourceLabel="Canonical YAML"
+            />
+            <dl className="grid gap-2 rounded-[var(--radius-md)] border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-3 text-xs text-[var(--text-secondary)] min-[721px]:grid-cols-2">
+              <div>
+                <dt className="font-semibold">Canonical name</dt>
+                <dd className="mt-1 break-all font-mono">{release.canonicalName}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold">Schema hash</dt>
+                <dd className="mt-1 break-all font-mono">{release.schemaHash}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold">Updated</dt>
+                <dd className="mt-1">{release.updatedLabel}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold">Author</dt>
+                <dd className="mt-1">{release.releasedBy ?? 'Schema working group'}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold">Usage</dt>
+                <dd className="mt-1">
+                  {release.usedByCommitCount} commits · {release.usedByWorkspaceCount} Workspaces
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold">Version note</dt>
+                <dd className="mt-1">{release.migrationSummary}</dd>
+              </div>
+            </dl>
+          </div>
         </TabsContent>
         <TabsContent className="m-0 min-h-0 flex-1 p-4" value="relations">
           <SchemaRelationsView release={release} />
         </TabsContent>
         <TabsContent className="m-0 min-h-0 flex-1 p-4" value="rules">
           <SchemaRulesView release={release} />
-        </TabsContent>
-        <TabsContent className="m-0 min-h-0 flex-1 p-4" value="yaml">
-          <SchemaYamlView release={release} />
         </TabsContent>
         <TabsContent className="m-0 min-h-0 flex-1 p-4" value="changes">
           <SchemaChangesView comparisonBaseRelease={comparisonBaseRelease} release={release} />

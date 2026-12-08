@@ -129,6 +129,25 @@
     sans-serif;
 }
 
+.versionPicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.versionPicker select,
+.versionPicker button {
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 8px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+}
+
 .tags {
   display: flex;
   flex-wrap: wrap;

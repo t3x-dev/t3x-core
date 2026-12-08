@@ -187,3 +187,34 @@ export async function readPublicContentSnapshot(db: AnyDB, snapshotId: string) {
     ? { ...row, tags: normalizeCatalogTags(row.tags), publishedAt: row.publishedAt.toISOString() }
     : null;
 }
+
+/** Fixed, still-public examples of one exact published Schema release. */
+export async function listPublicSchemaContentCases(
+  db: AnyDB,
+  release: { canonicalName: string; version: string; artifactHash: string }
+) {
+  const rows = await db
+    .select({
+      ...summary,
+      sourceProject: { projectId: projects.projectId, name: projects.name },
+    })
+    .from(snapshots)
+    .innerJoin(namespaces, eq(namespaces.namespaceId, snapshots.namespaceId))
+    .leftJoin(projects, visibleSource)
+    .where(
+      and(
+        published,
+        eq(snapshots.schemaStatus, 'bound'),
+        sql`${snapshots.schemaRelease}->>'canonicalName' = ${release.canonicalName}`,
+        sql`${snapshots.schemaRelease}->>'version' = ${release.version}`,
+        sql`${snapshots.schemaRelease}->>'artifactHash' = ${release.artifactHash}`
+      )
+    )
+    .orderBy(desc(snapshots.publishedAt), desc(snapshots.snapshotId))
+    .limit(6);
+  return rows.map((row) => ({
+    ...row,
+    tags: normalizeCatalogTags(row.tags),
+    publishedAt: row.publishedAt.toISOString(),
+  }));
+}
