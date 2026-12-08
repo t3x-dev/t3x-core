@@ -7,6 +7,7 @@ import type {
 import { canonicalJson } from '@t3x-dev/yops';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useSessionReadEpoch } from '@/hooks/shared/useSession';
+import { ApiError } from '@/infrastructure/core';
 import {
   readStudioSchemaEditCandidate,
   saveStudioSchemaEditCandidate,
@@ -26,7 +27,8 @@ export function useStudioSchemaEditCandidate(
   workspaceRevision?: number,
   confirmedEmpty = false,
   previewBranch?: string,
-  initial?: StudioSchemaEditCandidateRead
+  initial?: StudioSchemaEditCandidateRead,
+  refreshWorkspace?: () => Promise<void>
 ) {
   const sessionId = useRef(getSessionUser()?.id ?? null);
   const sameSession = () => (getSessionUser()?.id ?? null) === sessionId.current;
@@ -117,7 +119,14 @@ export function useStudioSchemaEditCandidate(
             )
           : undefined;
       const candidate = await (cacheKey
-        ? readStudioDraft(cache, cacheKey)
+        ? readStudioDraft(cache, cacheKey).catch(async (error: unknown) => {
+            if (!(error instanceof ApiError && error.code === 'CONFLICT') || !refreshWorkspace)
+              throw error;
+            if (!isCurrent()) return null;
+            // A save can advance the Workspace between the inventory and candidate reads.
+            await refreshWorkspace();
+            return isCurrent() ? readStudioDraft(cache, cacheKey) : null;
+          })
         : readStudioSchemaEditCandidate(projectId, workspaceId));
       if (!isCurrent()) return;
       const prefetched = cacheKey ? cachedStudioDraft(cache, cacheKey) : undefined;
@@ -136,7 +145,7 @@ export function useStudioSchemaEditCandidate(
         });
       }
     }
-  }, [cache, key, previewBranch, previewRevision, projectId, workspaceId]);
+  }, [cache, key, previewBranch, previewRevision, projectId, refreshWorkspace, workspaceId]);
 
   useEffect(() => {
     mounted.current = true;

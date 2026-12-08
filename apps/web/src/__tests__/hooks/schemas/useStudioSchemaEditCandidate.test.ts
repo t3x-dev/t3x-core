@@ -8,6 +8,7 @@ import {
   StudioPreviewCacheContext,
 } from '@/hooks/schemas/studioPreviewCache';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
+import { ApiError } from '@/infrastructure/core';
 import { invalidateSessionReads } from '@/infrastructure/session';
 import { deferred } from '../deferred';
 
@@ -41,6 +42,54 @@ it('does not replace a newer refresh with an older response', async () => {
   await act(async () => result.current.refresh());
   await act(async () => old.resolve({ revision: 2 }));
   expect(result.current.candidate?.revision).toBe(3);
+});
+
+it('refreshes the Workspace and retries the exact candidate read after a transient conflict', async () => {
+  const conflict = new ApiError('CONFLICT', 'The Workspace changed.');
+  const candidate = { candidateId: 'edit', revision: 2 };
+  mocks.read.mockRejectedValueOnce(conflict).mockResolvedValueOnce(candidate);
+  const refreshWorkspace = vi.fn(async () => {});
+  const { result } = renderHook(() =>
+    useStudioSchemaEditCandidate(
+      'project',
+      'workspace',
+      7,
+      false,
+      'main',
+      undefined,
+      refreshWorkspace
+    )
+  );
+
+  await waitFor(() => expect(result.current.candidate).toBe(candidate));
+  expect(refreshWorkspace).toHaveBeenCalledTimes(1);
+  expect(mocks.read.mock.calls).toEqual([
+    ['project', 'workspace', 7],
+    ['project', 'workspace', 7],
+  ]);
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it('stops after one recheck if the exact Workspace revision remains unavailable', async () => {
+  mocks.read.mockRejectedValue(new ApiError('CONFLICT', 'The Workspace changed.'));
+  const refreshWorkspace = vi.fn(async () => {});
+  const { result } = renderHook(() =>
+    useStudioSchemaEditCandidate(
+      'project',
+      'workspace',
+      7,
+      false,
+      'main',
+      undefined,
+      refreshWorkspace
+    )
+  );
+
+  await waitFor(() => expect(result.current.error).toBe('The Workspace changed.'));
+  expect(refreshWorkspace).toHaveBeenCalledTimes(1);
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+  expect(result.current.candidate).toBeNull();
+  expect(mocks.save).not.toHaveBeenCalled();
 });
 
 it('does not overwrite a saved candidate with a read started before the save', async () => {

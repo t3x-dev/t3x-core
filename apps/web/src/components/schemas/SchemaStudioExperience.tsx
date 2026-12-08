@@ -530,7 +530,8 @@ export function SchemaStudioExperience({
     persistedTarget?.revision,
     schemaActivity?.hasEditCandidate === false,
     persistedTarget?.targetBranch,
-    initialMatches ? initialSchema?.candidate : undefined
+    initialMatches ? initialSchema?.candidate : undefined,
+    workspaces.refresh
   );
   const contentPreparation = useSchemaContentPreparation(projectId, workspaceId);
   const currentBinding = persistedTarget?.schemaBindings?.[0];
