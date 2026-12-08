@@ -103,6 +103,44 @@ it('does not overwrite a saved candidate with a read started before the save', a
   expect(result.current.candidate?.revision).toBe(3);
 });
 
+it.each([
+  8, 9,
+])('acknowledges a write even if the same Workspace has already been read at revision %s', async (observedRevision) => {
+  const savedCandidate = { candidateId: 'edit', revision: 3 };
+  const observedCandidate =
+    observedRevision === 8 ? savedCandidate : { candidateId: 'edit', revision: 4 };
+  const save = deferred<unknown>();
+  mocks.read.mockResolvedValueOnce(null).mockResolvedValue(observedCandidate);
+  mocks.save.mockReturnValueOnce(save.promise);
+  const { result, rerender } = renderHook(
+    ({ revision }) => useStudioSchemaEditCandidate('project', 'workspace', revision, false, 'main'),
+    { initialProps: { revision: 7 } }
+  );
+  await waitFor(() => expect(result.current.loading).toBe(false));
+
+  let pending!: ReturnType<typeof result.current.save>;
+  act(() => {
+    pending = result.current.save(saveInput);
+  });
+  const observedOutcome = pending.then(
+    (reply) => ({ reply }),
+    (error: unknown) => ({ error })
+  );
+  rerender({ revision: observedRevision });
+  await waitFor(() => expect(result.current.candidate).toBe(observedCandidate));
+  const coalesced = result.current.save({ ...saveInput, retryKey: 'double-click' });
+  void coalesced.catch(() => {});
+
+  const reply = { candidate: savedCandidate, workspaceRevision: 8 };
+  await act(async () => save.resolve(reply));
+
+  expect(await observedOutcome).toEqual({ reply });
+  expect(coalesced).toBe(pending);
+  expect(mocks.save).toHaveBeenCalledTimes(1);
+  expect(result.current.pending).toBe(false);
+  expect(result.current.candidate).toBe(observedCandidate);
+});
+
 it('refreshes a second editor of the same Workspace after a manual save', async () => {
   mocks.read.mockResolvedValue({ candidateId: 'edit', revision: 1 });
   const { result } = renderHook(() => ({
