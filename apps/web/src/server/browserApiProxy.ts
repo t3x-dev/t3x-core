@@ -155,13 +155,31 @@ export async function proxyBrowserApi(request: Request, path: string[]): Promise
     : await request.blob();
   const headersToForward = upstreamHeaders(request, session);
   if (route === 'v1/mcp-delegations/consent') headersToForward.delete('referer');
-  const upstream = await fetch(target, {
-    method: request.method,
-    headers: headersToForward,
-    body: body && body.size > 0 ? body : undefined,
-    redirect: 'manual',
-    signal: request.signal,
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(target, {
+      method: request.method,
+      headers: headersToForward,
+      body: body && body.size > 0 ? body : undefined,
+      redirect: 'manual',
+      signal: request.signal,
+    });
+  } catch (error) {
+    if (request.signal.aborted || !(error instanceof TypeError)) throw error;
+    return Response.json(
+      {
+        success: false,
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'The T3X API is unavailable. Try again shortly.',
+        },
+      },
+      {
+        status: 503,
+        headers: { 'cache-control': 'no-store', 'x-t3x-request-failure': 'SERVICE_UNAVAILABLE' },
+      }
+    );
+  }
 
   if (LOGIN_PATHS.has(route) && upstream.ok) {
     const payload = (await upstream.json()) as {
