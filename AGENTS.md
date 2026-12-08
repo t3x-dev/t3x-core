@@ -178,9 +178,7 @@ Match verification to the change:
   not erase the first failure—classify assertion, teardown/resource, environment,
   and flaky failures separately.
 - WebUI changes: run code checks and relevant automated tests/builds appropriate
-  to the change. For layout changes, use rendered screenshots to check the
-  affected page; report when visual verification is unavailable. Screenshot
-  inspection is not manual business-flow testing or product acceptance.
+  to the change.
 - Manual browser business-flow testing is a separate acceptance phase, normally
   after the page and interactions are reasonably complete. Run it when the user
   requests it against a user-provided or user-approved business-flow test

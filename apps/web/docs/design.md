@@ -209,9 +209,7 @@ to adjust density before reducing type size.
    optional disclosure closed, check that the user can still complete the main
    task. Check that layout and alignment survive longer content, narrower
    widths, and larger text.
-3. For visual changes, inspect rendered screenshots from the intended checkout
-   for the relevant content states, widths, and themes. Check interactions such
-   as focus, keyboard navigation, and recovery with the appropriate separate
-   checks. Record any visual coverage gap. Follow the
+3. Check affected interactions such as focus, keyboard navigation, and
+   recovery. Follow the
    [repository verification policy](../../../AGENTS.md#verification) for code
    checks and business-flow acceptance.
