@@ -3,12 +3,14 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ExploreExperience } from '@/components/explore/ExploreExperience';
+import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const api = vi.hoisted(() => ({
   query: '',
   push: vi.fn(),
   projects: vi.fn(),
   catalog: vi.fn(),
+  collections: vi.fn(),
   project: vi.fn(),
   release: vi.fn(),
   tags: vi.fn(),
@@ -27,8 +29,8 @@ vi.mock('@/infrastructure/explore', () => ({
 }));
 vi.mock('@/infrastructure/schemaCatalog', () => ({
   fetchGuestCatalog: api.catalog,
-  fetchGuestCollections: vi.fn().mockResolvedValue([]),
-  fetchSchemaCollections: vi.fn().mockResolvedValue([]),
+  fetchGuestCollections: api.collections,
+  fetchSchemaCollections: api.collections,
 }));
 function page<T>(item: T, cursor: string | null) {
   return { items: [item], next_cursor: cursor, has_more: !!cursor };
@@ -52,6 +54,8 @@ function schema(name: string) {
 beforeEach(() => {
   sessionStorage.clear();
   vi.resetAllMocks();
+  clearQueryCache();
+  api.collections.mockResolvedValue([]);
   api.tags.mockResolvedValue({ items: [] });
   api.projects.mockImplementation(async (query) =>
     query.includes('cursor=')
@@ -71,6 +75,20 @@ beforeEach(() => {
     artifactHash: 'hash',
     manifest: {},
   });
+});
+
+it('retries a failed Topic list without resetting Schema results', async () => {
+  api.query = 'type=schemas';
+  api.collections
+    .mockRejectedValueOnce(new Error('Topic request failed'))
+    .mockResolvedValueOnce([{ id: 'work-life', title: 'Work & Life' }]);
+  render(<ExploreExperience viewer="member" pageView="browse" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Topic request failed');
+  expect(screen.getByRole('button', { name: 'first-schema', exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Try topics again' }));
+  expect(await screen.findByRole('button', { name: 'Work & Life' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'first-schema', exact: true })).toBeVisible();
+  expect(api.collections).toHaveBeenCalledTimes(2);
 });
 
 it.each([
@@ -119,6 +137,38 @@ it.each([
   expect(screen.queryByRole('button', { name: /^first-/ })).toBeNull();
   await waitFor(() => expect(screen.getByRole('main', { name: 'Browse' }).scrollTop).toBe(740));
   expect(screen.getByRole('button', { name, exact: true })).toHaveFocus();
+});
+
+it.each([
+  'projects',
+  'schemas',
+])('retries a failed %s next page without losing the loaded page', async (type) => {
+  api.query = `type=${type}`;
+  const fetchPage = type === 'schemas' ? api.catalog : api.projects;
+  const first = type === 'schemas' ? schema('first-schema') : project('first-project');
+  const second = type === 'schemas' ? schema('second-schema') : project('second-project');
+  let failNext = true;
+  fetchPage.mockImplementation(async (query: string) => {
+    if (!query.includes('cursor=')) return page(first, 'next');
+    if (failNext) {
+      failNext = false;
+      throw new Error('Temporary outage');
+    }
+    return page(second, null);
+  });
+  render(<ExploreExperience viewer="member" pageView="browse" />);
+  const firstName = type === 'schemas' ? 'first-schema' : 'first-project';
+  const secondName = type === 'schemas' ? 'second-schema' : 'second-project';
+  expect(await screen.findByRole('button', { name: firstName, exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+  expect(await screen.findByRole('button', { name: 'Retry next page' })).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('Temporary outage');
+  expect(screen.getByRole('button', { name: firstName, exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry next page' }));
+  expect(await screen.findByRole('button', { name: secondName, exact: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: firstName, exact: true })).toBeVisible();
+  expect(fetchPage.mock.calls.filter(([query]) => !query.includes('cursor='))).toHaveLength(1);
+  expect(fetchPage.mock.calls.filter(([query]) => query.includes('cursor='))).toHaveLength(2);
 });
 
 it.each([

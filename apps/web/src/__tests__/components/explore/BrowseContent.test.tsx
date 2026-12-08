@@ -123,6 +123,35 @@ it.each([
   expect(calls.filter((url) => url.searchParams.get('cursor') === 'page-two')).toHaveLength(2);
 });
 
+it('retries a failed Content page without clearing published snapshots', async () => {
+  let failNext = true;
+  const fetch = transport((url) => {
+    expect(url.pathname).toBe(base + 'content');
+    if (!url.searchParams.has('cursor')) return ok(page([first], 'page-two'));
+    if (failNext) {
+      failNext = false;
+      return Response.json(
+        { success: false, error: { message: 'Temporary outage' } },
+        { status: 500 }
+      );
+    }
+    return ok(page([second]));
+  });
+  listing();
+  expect(await screen.findByRole('button', { name: first.title, exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+  expect(await screen.findByRole('button', { name: 'Retry next page' })).toBeVisible();
+  expect(screen.getByRole('button', { name: first.title, exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry next page' }));
+  expect(await screen.findByRole('button', { name: second.title, exact: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: first.title, exact: true })).toBeVisible();
+  const calls = fetch.mock.calls
+    .map(([path]) => new URL(String(path), 'http://local'))
+    .filter((url) => url.pathname === base + 'content');
+  expect(calls.filter((url) => !url.searchParams.has('cursor'))).toHaveLength(1);
+  expect(calls.filter((url) => url.searchParams.get('cursor') === 'page-two')).toHaveLength(2);
+});
+
 it('keeps Schema, Content and repository filters in their own public requests', async () => {
   route.query = 'q=field&publisher=schema-team&contentTag=survey&projectTag=botany';
   const fetch = transport((url) =>
@@ -142,7 +171,12 @@ it('keeps Schema, Content and repository filters in their own public requests', 
   };
   expect(paramsFor('content')).toEqual({ q: 'field', limit: '24', tag: 'survey' });
   expect(paramsFor('projects')).toEqual({ q: 'field', limit: '24', tag: 'botany' });
-  expect(paramsFor('catalog')).toEqual({ q: 'field', limit: '24', publisher: 'schema-team' });
+  expect(paramsFor('catalog')).toEqual({
+    q: 'field',
+    limit: '24',
+    group: 'artifact',
+    publisher: 'schema-team',
+  });
 });
 
 it.each([

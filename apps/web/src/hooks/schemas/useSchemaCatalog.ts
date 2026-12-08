@@ -93,7 +93,8 @@ export function useSchemaCatalog(
   }
   return {
     data: current?.data,
-    error: current?.error,
+    error: current?.data ? undefined : current?.error,
+    moreError: current?.data ? current.error : undefined,
     loading: enabled && !current,
     morePending,
     loadMore,
@@ -105,7 +106,7 @@ const collectionReads = new Map<string, ReturnType<typeof fetchSchemaCollections
 export function useSchemaCollections(enabled: boolean, viewer: ExploreViewer) {
   const userId = useSessionUserId();
   const key = JSON.stringify([viewer, userId]);
-  const { data } = useQuery({
+  const { data, error, isLoading, refetch } = useQuery({
     queryKey: ['explore-schema-collections', viewer, userId],
     enabled,
     queryFn: () => {
@@ -118,7 +119,7 @@ export function useSchemaCollections(enabled: boolean, viewer: ExploreViewer) {
       return request;
     },
   });
-  return data ?? [];
+  return { items: data ?? [], error: error?.message, loading: isLoading, retry: refetch };
 }
 export function useSchemaIntroduction(reference?: SchemaReleasePresentationReference | null) {
   const projectId = reference?.projectId;

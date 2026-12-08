@@ -106,7 +106,13 @@ export function useExplorePage<
       }
     }
   }
-  return { ...first, data, error: current?.error ?? first.error, morePending: pending, loadMore };
+  return {
+    ...first,
+    data,
+    moreError: current?.error,
+    morePending: pending,
+    loadMore,
+  };
 }
 
 export function usePublicProjects(query: string, enabled: boolean, viewer: ExploreViewer) {

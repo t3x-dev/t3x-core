@@ -69,7 +69,11 @@ beforeEach(() => {
     items: [{ kind: 'schema', item, reason: item.editorial.reason, editor: 'T3X' }],
   });
   mocks.content.mockResolvedValue({ items: [], has_more: false, next_cursor: null });
-  mocks.collections.mockReturnValue([{ id: 'work-life', title: 'Work & Life', tags: ['care'] }]);
+  mocks.collections.mockReturnValue({
+    items: [{ id: 'work-life', title: 'Work & Life', tags: ['care'] }],
+    loading: false,
+    retry: vi.fn(),
+  });
   mocks.introduction.mockReturnValue({});
   mocks.catalog.mockReturnValue({
     loading: false,
@@ -172,6 +176,34 @@ it('sends filters to the schema server while keeping public project paging indep
     { scroll: false }
   );
   expect(screen.queryByRole('navigation', { name: 'Explore views' })).not.toBeInTheDocument();
+});
+it('distinguishes an empty Schema directory from a filter with no matches', () => {
+  mocks.query = 'type=schemas';
+  mocks.catalog.mockReturnValue({
+    loading: false,
+    data: { items: [], has_more: false },
+    retry: vi.fn(),
+  });
+  const view = render(<ExploreExperience viewer="guest" pageView="browse" />);
+  expect(screen.getByText('No public schemas yet.')).toBeVisible();
+  mocks.query = 'type=schemas&collection=work-life';
+  view.rerender(<ExploreExperience viewer="guest" pageView="browse" />);
+  expect(screen.getByText(/No schemas match these filters/)).toBeVisible();
+});
+it('shows a failed Topic request and retries it separately from Schema results', () => {
+  mocks.query = 'type=schemas';
+  const retry = vi.fn();
+  mocks.collections.mockReturnValue({
+    items: [],
+    loading: false,
+    error: 'Offline',
+    retry,
+  });
+  render(<ExploreExperience viewer="guest" pageView="browse" />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Topics unavailable: Offline');
+  expect(screen.getByRole('button', { name: 'Care checklist' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Try topics again' }));
+  expect(retry).toHaveBeenCalledOnce();
 });
 it('requests matching tag suggestions for the selected catalog type', async () => {
   mocks.query = 'view=browse&type=schemas';

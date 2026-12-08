@@ -375,7 +375,7 @@ export function ExploreExperience({
                     ) : null}
                   </div>
                   <DiscoveryTopics
-                    schemas={showSchemas ? collections : []}
+                    schemas={showSchemas ? collections.items : []}
                     content={showContent ? content.data?.items : undefined}
                     projects={showProjects ? projects.data?.items : undefined}
                     onSelect={navigate}
@@ -426,7 +426,18 @@ export function ExploreExperience({
                           >
                             All topics {!params.has('collection') && <Check size={14} />}
                           </button>
-                          {collections.map((item) => (
+                          {collections.loading && (
+                            <output className={styles.feedback}>Loading topics…</output>
+                          )}
+                          {collections.error && (
+                            <div role="alert" className={styles.feedback}>
+                              Topics unavailable: {collections.error}
+                              <button type="button" onClick={collections.retry}>
+                                Try topics again
+                              </button>
+                            </div>
+                          )}
+                          {collections.items.map((item) => (
                             <button
                               className={styles.filterOption}
                               key={item.id}
@@ -540,7 +551,11 @@ export function ExploreExperience({
                       />
                       <Feedback
                         data={catalog}
-                        empty="No schemas match these filters. Try another topic or clear the filters."
+                        empty={
+                          routeSearch || schemaFilters.some((key) => params.has(key))
+                            ? 'No schemas match these filters. Try another topic or clear the filters.'
+                            : 'No public schemas yet.'
+                        }
                       />
                       <div className={layout === 'list' ? styles.rows : styles.cardGrid}>
                         {catalog.data?.items.map((item) => (
@@ -562,7 +577,14 @@ export function ExploreExperience({
                         title="Content snapshots"
                         note={`Loaded ${content.data?.items.length ?? 0}`}
                       />
-                      <Feedback data={content} empty="No public snapshots match these filters." />
+                      <Feedback
+                        data={content}
+                        empty={
+                          routeSearch || params.has('contentTag')
+                            ? 'No public snapshots match these filters.'
+                            : 'No public Content snapshots yet.'
+                        }
+                      />
                       <div className={layout === 'list' ? styles.rows : styles.cardGrid}>
                         {content.data?.items.map((item) => (
                           <ContentCard
@@ -582,7 +604,14 @@ export function ExploreExperience({
                         title="Public projects"
                         note={`Loaded ${projects.data?.items.length ?? 0}`}
                       />
-                      <Feedback data={projects} empty="No public projects match these filters." />
+                      <Feedback
+                        data={projects}
+                        empty={
+                          routeSearch || params.has('projectTag')
+                            ? 'No public projects match these filters.'
+                            : 'No public projects yet.'
+                        }
+                      />
                       <div className={layout === 'list' ? styles.rows : styles.cardGrid}>
                         {projects.data?.items.map((item) => (
                           <ProjectCard
@@ -881,18 +910,30 @@ function Feedback({ data, empty }: { data: FeedbackData; empty: string }) {
 function LoadMore({
   data,
 }: {
-  data: { data?: { has_more: boolean }; morePending: boolean; loadMore: () => Promise<void> };
+  data: {
+    data?: { has_more: boolean };
+    morePending: boolean;
+    moreError?: string;
+    loadMore: () => Promise<void>;
+  };
 }) {
   return data.data?.has_more ? (
-    <button
-      className={styles.loadMore}
-      type="button"
-      disabled={data.morePending}
-      onClick={() => void data.loadMore()}
-    >
-      {data.morePending ? 'Loading…' : 'Load more'}
-      <ArrowRight size={14} />
-    </button>
+    <>
+      {data.moreError && (
+        <div role="alert" className={styles.feedback}>
+          Could not load the next page: {data.moreError}
+        </div>
+      )}
+      <button
+        className={styles.loadMore}
+        type="button"
+        disabled={data.morePending}
+        onClick={() => void data.loadMore()}
+      >
+        {data.morePending ? 'Loading…' : data.moreError ? 'Retry next page' : 'Load more'}
+        <ArrowRight size={14} />
+      </button>
+    </>
   ) : null;
 }
 function ExactRelease({

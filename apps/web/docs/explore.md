@@ -82,3 +82,15 @@ authorized.
 - `schema` denotes a complete published definition, `core` a base definition
   for composition, and `module` an extension for composition. These are
   definition types, not Topic groups or runtime compatibility claims.
+
+## E-04: Browse loading and return state
+
+- Schema, Content, and Project sections load and paginate independently. A
+  failed first page, a failed Topic list, and a failed later page have separate
+  feedback and retry actions. A later-page retry resumes from that page's
+  cursor and preserves every successfully loaded row. An empty public directory
+  is distinguished from a filtered search with no matches.
+- Returning from a detail restores the Browse query, layout, paging depth,
+  scroll position, and original control when that item remains eligible. The
+  page re-reads rows under current public access instead of persisting old
+  public data in the browser. A withdrawn item is not restored as a result.
