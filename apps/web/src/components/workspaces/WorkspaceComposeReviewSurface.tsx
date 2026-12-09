@@ -633,6 +633,11 @@ export function WorkspaceComposeReviewSurface({
                 ? () => composeControls.current?.editDraft()
                 : undefined
             }
+            onResetContent={
+              !workspaceTool && mode === 'compose' && !syncRequired && activity.actions.length
+                ? () => composeControls.current?.openContentReset()
+                : undefined
+            }
           />
           {syncRequired ? (
             <Alert
@@ -814,6 +819,7 @@ function WorkspaceStageHeader({
   onModeChange,
   requestNavigation,
   onEditDraft,
+  onResetContent,
   reviewAction,
   tabsId,
 }: {
@@ -834,6 +840,7 @@ function WorkspaceStageHeader({
   onModeChange: (mode: WorkspaceSurfaceMode) => void;
   requestNavigation?: (navigate: () => void) => void;
   onEditDraft?: () => void;
+  onResetContent?: () => void;
 }) {
   const selectedBranch = candidate.targetBranch || 'main';
   const availableBranches = Array.from(
@@ -879,7 +886,11 @@ function WorkspaceStageHeader({
         />
         <div className={stageHeaderStyles.meta}>
           {reviewAction}
-          <WorkspaceToolsMenu candidate={candidate} onEditDraft={onEditDraft} />
+          <WorkspaceToolsMenu
+            candidate={candidate}
+            onEditDraft={onEditDraft}
+            onResetContent={onResetContent}
+          />
         </div>
       </div>
     </header>
@@ -889,9 +900,11 @@ function WorkspaceStageHeader({
 function WorkspaceToolsMenu({
   candidate,
   onEditDraft,
+  onResetContent,
 }: {
   candidate: WorkspaceCandidate;
   onEditDraft?: () => void;
+  onResetContent?: () => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -922,6 +935,9 @@ function WorkspaceToolsMenu({
             <Pencil aria-hidden="true" className="mr-2 size-4" /> Edit Draft
           </DropdownMenuItem>
         ) : null}
+        {onResetContent ? (
+          <DropdownMenuItem onSelect={onResetContent}>Reset Draft Content…</DropdownMenuItem>
+        ) : null}
         {hasYamlSource ? (
           <>
             <DropdownMenuLabel>Compose tools</DropdownMenuLabel>
@@ -943,6 +959,7 @@ function WorkspaceToolsMenu({
 type ComposeSurfaceControls = {
   requestNavigation: (navigate: () => void, afterSave?: () => void) => void;
   editDraft: () => void;
+  openContentReset: () => void;
 };
 
 function ComposeSurface({
@@ -1112,6 +1129,7 @@ function ComposeSurface({
   stagedRef.current = staged;
   const [dialogInput, setDialogInput] = useState(false);
   const [nodeInput, setNodeInput] = useState(false);
+  const [contentResetOpen, setContentResetOpen] = useState(false);
   const saveAttempt = useRef<{
     input: PublishWorkspaceAuthoringInput;
     cardIds: Set<string>;
@@ -1605,6 +1623,7 @@ function ComposeSurface({
     await activity.loadLatest();
     setSchemaCandidateEpoch((value) => value + 1);
   };
+  const hasLocalContent = staged.length > 0 || dialogInput || nodeInput || structurePending;
   useImperativeHandle(controlsRef, () => ({
     requestNavigation: (navigate, afterSave) =>
       contentNavigation.requestNavigation(() => {
@@ -1614,6 +1633,10 @@ function ComposeSurface({
     editDraft: () => {
       setFocusSchemaPath(undefined);
       void openStructure(draftSubject === 'schema' ? 'schema' : 'structure');
+    },
+    openContentReset: () => {
+      setContentResetOpen(true);
+      if (!hasLocalContent) void activity.prepareReconciliation('reset_content');
     },
   }));
 
@@ -2170,6 +2193,58 @@ function ComposeSurface({
         </section>
       </aside>
       {contentNavigation.dialog}
+      <Dialog
+        open={contentResetOpen}
+        onOpenChange={(open) => {
+          if (!activity.reconciliationDeciding) setContentResetOpen(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset Draft Content?</DialogTitle>
+            <DialogDescription>
+              Restore Content to the Draft Base. Sources, the Schema draft, and recorded Reviews are
+              kept.
+            </DialogDescription>
+          </DialogHeader>
+          {hasLocalContent ? (
+            <output>Save or discard local Content edits before resetting.</output>
+          ) : activity.reconciling ? (
+            <output>Preparing Content reset…</output>
+          ) : activity.reconciliationError ? (
+            <p role="alert">{activity.reconciliationError}</p>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={activity.reconciliationDeciding}
+              onClick={() => setContentResetOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={
+                hasLocalContent ||
+                activity.reconciling ||
+                activity.reconciliationDeciding ||
+                !activity.reconciliationPreview
+              }
+              onClick={() => {
+                void activity.decideReconciliation('reset_content').then((reset) => {
+                  if (!reset) return;
+                  setActivitySelection(null);
+                  setContentResetOpen(false);
+                });
+              }}
+            >
+              {activity.reconciliationDeciding ? 'Resetting…' : 'Reset Content'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {fieldDialog && activity.enabled ? (
         <ComposeFieldDialog
           key={candidate.id}

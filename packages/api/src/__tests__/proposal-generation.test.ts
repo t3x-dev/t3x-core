@@ -4,10 +4,13 @@ import {
   bindTransitionPolicy,
   createMaterial,
   ensureMainBranch,
+  getLatestTransitionReviewSnapshot,
+  getTransitionRefHead,
   insertConversation,
   insertProject,
   insertTurn,
   resolveTransitionProposalGraph,
+  saveWorkspaceSchemaPreparation,
   TransitionRequestConflictError,
   upsertWorkspaceDraft,
 } from '@t3x-dev/storage';
@@ -38,6 +41,10 @@ import {
   previewWorkspaceGeneration,
   publishWorkspaceGeneration,
 } from '../lib/workspace-generation-publication';
+import {
+  decideWorkspaceReconciliation,
+  prepareWorkspaceReconciliation,
+} from '../lib/workspace-reconciliation';
 import {
   decideWorkspaceTransition,
   WorkspaceTransitionReviewStaleError,
@@ -1038,6 +1045,56 @@ it.each([
   });
   expect(reviewed.view.transition.checks.runner.outcomes).toEqual(['passed']);
   expect(reviewed.view.transition.checks.validation.outcomes).toEqual(['passed']);
+
+  if (exact) {
+    const fixedReview = await getLatestTransitionReviewSnapshot(db, scope);
+    expect(fixedReview).not.toBeNull();
+    const beforeReset = await saveWorkspaceSchemaPreparation(db, {
+      ...scope,
+      expectedRevision: saved.draft.revision,
+      schemaEditCandidate: { candidateId: 'pending-schema', revision: 1 },
+    });
+    const precondition = {
+      ...scope,
+      expectedWorkspaceRevision: beforeReset.revision,
+      expectedRefHead: null,
+    };
+    const preview = await prepareWorkspaceReconciliation(db, precondition);
+    const input = {
+      ...precondition,
+      actor,
+      requestId: 'reset-content',
+      preparationDigest: preview.preparationDigest,
+      action: 'reset_content' as const,
+    };
+    await expect(
+      decideWorkspaceReconciliation(db, {
+        ...input,
+        expectedWorkspaceRevision: saved.draft.revision,
+      })
+    ).rejects.toThrow();
+    const reset = await decideWorkspaceReconciliation(db, input);
+    expect(reset.value.kind).toBe('discarded');
+    expect(reset.draft.workspace_state).toMatchObject({
+      authoringLedger: { base: {}, actions: [], compositionRevision: 0 },
+      sourceBundle: beforeReset.workspace_state?.sourceBundle,
+      schemaBindings: beforeReset.workspace_state?.schemaBindings,
+      schemaEditCandidate: beforeReset.workspace_state?.schemaEditCandidate,
+      authoringReconciliations: [
+        { outcome: 'reset_content', ledger: beforeReset.workspace_state?.authoringLedger },
+      ],
+    });
+    const current = await readWorkspaceAuthoring(db, scope);
+    expect(current).toMatchObject({ current: {}, actions: [], netDiff: [] });
+    expect(current.fixedReview).toBeUndefined();
+    expect(await getLatestTransitionReviewSnapshot(db, scope)).toEqual(fixedReview);
+    expect(
+      (await getTransitionRefHead(db, { projectId: scope.projectId, refName: 'main' })).head
+    ).toBeNull();
+    const retry = await decideWorkspaceReconciliation(db, input);
+    expect(retry.value.kind).toBe('reused');
+    expect(retry.draft.revision).toBe(reset.draft.revision);
+  }
 });
 
 it('generates incrementally over saved manual edits, then publishes one verified action', async () => {

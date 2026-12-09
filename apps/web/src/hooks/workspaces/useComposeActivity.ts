@@ -29,17 +29,19 @@ import { WorkspaceActivityCacheContext } from './workspaceActivityCache';
 
 const WORKSPACE_ACTIVITY_FRESH_MS = 30_000;
 
-type SavedDraft = { outcome: WorkspaceAuthoringOutcome; refHead?: string | null };
+type SavedDraft = { outcome: WorkspaceAuthoringOutcome; basis?: WorkspaceAuthoringView['basis'] };
 
 function compareDraftRevision(view: WorkspaceAuthoringView, saved: SavedDraft) {
   const workspace = view.workspaceRevision - saved.outcome.workspaceRevision;
   const content = view.compositionRevision - saved.outcome.compositionRevision;
-  // Only a newer Workspace on a different base can restart its Content history at zero.
+  // A newer Workspace can restart its Content revisions after a base change or Content reset.
   const renewed =
     workspace > 0 &&
-    saved.refHead !== undefined &&
-    view.basis?.refHead !== undefined &&
-    view.basis.refHead !== saved.refHead;
+    saved.basis &&
+    (view.basis.refHead !== saved.basis.refHead ||
+      (view.basis.contentEpoch !== undefined &&
+        saved.basis.contentEpoch !== undefined &&
+        view.basis.contentEpoch !== saved.basis.contentEpoch));
   if (content < 0 && !renewed) return -1;
   return workspace || content;
 }
@@ -464,45 +466,56 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     }
   }, [candidate.id, candidate.projectId, load, enabled, captureScope, scope]);
 
-  const prepareReconciliation = useCallback(async () => {
-    const isCurrent = captureScope();
-    if (!enabled || !isCurrent() || scope.reconciling) return null;
-    scope.reconciling = true;
-    setReconciling(true);
-    setReconciliationError(null);
-    try {
-      const api = getSharedApiClient().workspaces.authoring;
-      const latest = await api.read(candidate.projectId, candidate.id);
-      if (!isCurrent()) return null;
-      if (!latest.synchronization?.required) {
-        setReconciliationPreview(null);
-        setNotice('Workspace already matches the latest branch head.');
+  const prepareReconciliation = useCallback(
+    async (action?: 'reset_content') => {
+      const isCurrent = captureScope();
+      if (!enabled || !isCurrent() || scope.reconciling) return null;
+      scope.reconciling = true;
+      setReconciling(true);
+      setReconciliationError(null);
+      setReconciliationPreview(null);
+      try {
+        const api = getSharedApiClient().workspaces.authoring;
+        const latest =
+          action === 'reset_content'
+            ? viewRef.current
+            : await api.read(candidate.projectId, candidate.id);
+        if (!isCurrent() || !latest) return null;
+        if (action === 'reset_content' && latest.synchronization?.required) {
+          throw new Error('Sync the branch before resetting Draft Content.');
+        }
+        if (action !== 'reset_content' && !latest.synchronization?.required) {
+          setNotice('Workspace already matches the latest branch head.');
+          return null;
+        }
+        const preview = await api.prepareReconciliation(candidate.projectId, candidate.id, {
+          expected_workspace_revision: latest.workspaceRevision,
+          expected_ref_head: latest.synchronization
+            ? latest.synchronization.currentRefHead
+            : latest.basis.refHead,
+        });
+        if (!isCurrent()) return null;
+        setReconciliationPreview(preview);
+        return preview;
+      } catch (cause) {
+        if (!isCurrent()) return null;
+        setReconciliationError(
+          reconciliationFailure(cause, 'Could not preview Workspace synchronization')
+        );
         return null;
+      } finally {
+        if (isCurrent()) {
+          scope.reconciling = false;
+          setReconciling(false);
+        }
       }
-      const preview = await api.prepareReconciliation(candidate.projectId, candidate.id, {
-        expected_workspace_revision: latest.workspaceRevision,
-        expected_ref_head: latest.synchronization.currentRefHead,
-      });
-      if (!isCurrent()) return null;
-      setReconciliationPreview(preview);
-      return preview;
-    } catch (cause) {
-      if (!isCurrent()) return null;
-      setReconciliationError(
-        reconciliationFailure(cause, 'Could not preview Workspace synchronization')
-      );
-      return null;
-    } finally {
-      if (isCurrent()) {
-        scope.reconciling = false;
-        setReconciling(false);
-      }
-    }
-  }, [candidate.id, candidate.projectId, enabled, captureScope, scope]);
+    },
+    [candidate.id, candidate.projectId, enabled, captureScope, scope]
+  );
 
   const decideReconciliation = useCallback(
     async (
-      action: 'adopt' | 'cancel' | 'discard' | 'resolve',
+      action: 'adopt' | 'cancel' | 'discard' | 'resolve' | 'reset_content',
       resolutions?: WorkspaceReconciliationResolution[]
     ) => {
       const isCurrent = captureScope();
@@ -538,18 +551,26 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
           }
         );
         if (!isCurrent()) return false;
-        await load();
+        let resetRefreshFailed = false;
+        await load().catch((error: unknown) => {
+          if (action !== 'reset_content') throw error;
+          resetRefreshFailed = true;
+        });
         if (!isCurrent()) return false;
         reconciliationDecisionRequest.current = null;
         setReconciliationPreview(null);
         setNotice(
-          action === 'adopt'
-            ? 'Workspace synced to the latest branch while preserving your non-conflicting edits.'
-            : action === 'resolve'
-              ? 'Every conflict was resolved and the complete result passed Schema validation.'
-              : action === 'discard'
-                ? 'Workspace edits discarded. The Draft now matches the latest branch.'
-                : 'Synchronization cancelled. Your Draft and its original Base are unchanged.'
+          action === 'reset_content'
+            ? resetRefreshFailed
+              ? 'Draft Content reset. Refresh the Workspace to see the result.'
+              : 'Draft Content reset to its Base.'
+            : action === 'adopt'
+              ? 'Workspace synced to the latest branch while preserving your non-conflicting edits.'
+              : action === 'resolve'
+                ? 'Every conflict was resolved and the complete result passed Schema validation.'
+                : action === 'discard'
+                  ? 'Workspace edits discarded. The Draft now matches the latest branch.'
+                  : 'Synchronization cancelled. Your Draft and its original Base are unchanged.'
         );
         return outcome.kind !== 'no_change' || action === 'cancel';
       } catch (cause) {
@@ -715,8 +736,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
   );
 
   const confirmPublish = useCallback(
-    (outcome: WorkspaceAuthoringOutcome, refHead?: string | null) => {
-      const saved = { outcome, refHead };
+    (outcome: WorkspaceAuthoringOutcome, basis?: WorkspaceAuthoringView['basis']) => {
+      const saved = { outcome, basis };
       latestPublish.current = { scope, ...saved };
       setPublishReceipt({ ...saved, refreshed: false });
       setNewActivity(null);
@@ -754,7 +775,9 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
       confirmPublish(
         outcome,
-        'expected_ref_head' in input ? input.expected_ref_head : view.basis.refHead
+        'expected_ref_head' in input
+          ? { ...view.basis, refHead: input.expected_ref_head }
+          : view.basis
       );
       setNotice(
         outcome.kind === 'no_change'
@@ -783,7 +806,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       const isCurrent = captureScope();
       if (!enabled || !isCurrent()) throw new Error('Draft activity is not ready');
       const api = getSharedApiClient().workspaces.authoring;
-      const refHead = viewRef.current?.basis?.refHead;
+      const basis = viewRef.current?.basis;
       const outcome = await api
         .publishCandidate(candidate.projectId, candidate.id, transitionId, {
           request_id: requestId,
@@ -820,7 +843,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
           };
         });
       if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
-      confirmPublish(outcome, refHead);
+      confirmPublish(outcome, basis);
       setNotice(
         outcome.kind === 'no_change'
           ? 'This proposal is already reflected in the current Draft.'

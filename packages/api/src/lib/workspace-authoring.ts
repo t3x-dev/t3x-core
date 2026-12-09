@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   AssistantSchemaSettingsViewSchema,
   WorkspaceSchemaDefinitionSnapshotSchema,
@@ -656,7 +657,12 @@ export async function readWorkspaceAuthoring(
     fixedReview,
     workspaceRevision: draft.revision,
     compositionRevision: ledger.compositionRevision,
-    basis: { refName: basis.refName, refHead: basis.refHead, baseDigest: basis.baseDigest },
+    basis: {
+      refName: basis.refName,
+      refHead: basis.refHead,
+      baseDigest: basis.baseDigest,
+      contentEpoch: createHash('sha256').update(basis.initialization.facts).digest('hex'),
+    },
     synchronization: { currentRefHead: head.head, required: head.head !== basis.refHead },
     sources: (Array.isArray(draft.workspace_state?.sourceBundle)
       ? draft.workspace_state.sourceBundle

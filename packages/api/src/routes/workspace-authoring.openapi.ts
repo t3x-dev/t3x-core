@@ -266,7 +266,7 @@ const decideReconciliation = createRoute({
               expected_workspace_revision: z.number().int().positive(),
               expected_ref_head: RefHead,
               preparation_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
-              action: z.enum(['adopt', 'cancel', 'discard', 'resolve']),
+              action: z.enum(['adopt', 'cancel', 'discard', 'resolve', 'reset_content']),
               resolutions: z
                 .array(
                   z.discriminatedUnion('choice', [
