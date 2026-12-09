@@ -44,3 +44,14 @@ it('keeps local and machine actors without looking up a user profile', () => {
   expect(result.current('service:generator')).toBe('Generator');
   expect(identity.resolveCollaborationUsers).not.toHaveBeenCalled();
 });
+
+it('uses fallback labels for recorded users when local authentication is disabled', () => {
+  vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'true');
+  try {
+    const { result } = renderHook(() => useActorLabel(['user:user_a1']));
+    expect(result.current('user:user_a1')).toBe('User a1');
+    expect(identity.resolveCollaborationUsers).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
