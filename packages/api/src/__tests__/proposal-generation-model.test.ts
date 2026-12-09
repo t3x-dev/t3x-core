@@ -93,7 +93,7 @@ describe('managed Workspace Proposal binding', () => {
       generate,
     });
   }
-  function invoke(generate: GenerationModel['generate']) {
+  function invoke(generate: GenerationModel['generate'], generationInput = input) {
     const target = managed(generate);
     let generation = 0;
     const settle = vi.fn(allowAllInferenceAdmissionPolicy.settle);
@@ -115,7 +115,7 @@ describe('managed Workspace Proposal binding', () => {
         resolvedModel: target.model,
         invoke,
       });
-    return { result: target.generateMetered(input, meter), settle };
+    return { result: target.generateMetered(generationInput, meter), settle };
   }
   it('uses the admitted identity and existing draft validation with actual upstream evidence', async () => {
     const generate = vi.fn<GenerationModel['generate']>(async () => ({
@@ -142,6 +142,77 @@ describe('managed Workspace Proposal binding', () => {
       providerReportedCost: evidence.providerReportedCost,
       usage: evidence.usage,
     });
+  });
+  it('repairs a milestone whose cited source supports its title but omits its sequence', async () => {
+    const schema: YSchema = {
+      nodes: {
+        milestones: {
+          repeated: true,
+          slots: { title: { type: 'string' }, sequence: { type: 'integer' } },
+          requiredSlots: ['title', 'sequence'],
+        },
+      },
+    };
+    const title = '完成试用访谈';
+    const change = {
+      ...draft.changes[0],
+      id: 'add-milestone',
+      claimedOrigin: 'source_backed',
+      operations: [
+        {
+          append: {
+            path: 'content/trees/[key=prd]/children/[key=milestones]/children',
+            value: { key: 'interview', slots: { title, sequence: 1 }, children: [] },
+          },
+        },
+      ],
+      evidencePointers: [
+        { sourceIndex: 0, locator: { scheme: 't3x.text-quote/v1', value: { quote: title } } },
+      ],
+    };
+    const generationInput = {
+      ...input,
+      yschema: { ...input.yschema, value: schema },
+      schemaLayout: semanticSchemaLayout(schema, 'prd'),
+      instruction: '根据来源生成里程碑，按计划排序。',
+      sources: [{ content: `里程碑：${title}。` }],
+      authoring: {
+        ...input.authoring!,
+        current: {
+          domain: 't3x.dev/semantic-content',
+          version: 1,
+          content: {
+            trees: [
+              { key: 'prd', slots: {}, children: [{ key: 'milestones', slots: {}, children: [] }] },
+            ],
+            relations: [],
+          },
+        },
+      },
+    } as ProposalGenerationModelInput;
+    const corrected = {
+      ...change,
+      claimedOrigin: 'inferred',
+      basisPointers: [{ kind: 'source', index: 0 }],
+      assumptions: ['The sequence is a planning suggestion.'],
+    };
+    const generate = vi
+      .fn<GenerationModel['generate']>()
+      .mockResolvedValueOnce({
+        output: [{ type: 'json', value: { ...draft, changes: [change] } }],
+        evidence,
+      })
+      .mockResolvedValueOnce({
+        output: [{ type: 'json', value: { ...draft, changes: [corrected] } }],
+        evidence,
+      });
+
+    await expect(invoke(generate, generationInput).result).resolves.toMatchObject({
+      value: { changes: [corrected] },
+      attempt: { attemptIndex: 1 },
+    });
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(generate.mock.calls[1][0].request.messages)).toContain('add-milestone');
   });
   it.each([
     'invalid operations',
