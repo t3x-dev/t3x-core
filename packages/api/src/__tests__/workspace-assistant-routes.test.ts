@@ -372,6 +372,7 @@ describe('Workspace Assistant streaming boundary', () => {
         provider: 'managed',
         model: 'balanced',
         allow_proposal: true,
+        posture: 'guided',
       }),
     });
     const transcript = await response.text();

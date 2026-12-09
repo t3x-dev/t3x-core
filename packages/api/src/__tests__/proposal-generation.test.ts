@@ -33,6 +33,7 @@ import {
   publishWorkspaceAuthoringAction,
   readWorkspaceAuthoring,
 } from '../lib/workspace-authoring';
+import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
 import {
   previewWorkspaceGeneration,
   publishWorkspaceGeneration,
@@ -93,11 +94,10 @@ function policy() {
   });
 }
 
-async function fixture(name: string) {
+async function fixture(name: string, sourceText = 'The launch audience is enterprise operators.') {
   const project = await insertProject(db, testData.project({ name }));
   await ensureMainBranch(db, project.projectId);
   const workspaceId = `ws_${name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '_')}`;
-  const sourceText = 'The launch audience is enterprise operators.';
   const material = await createMaterial(db, {
     project_id: project.projectId,
     source_type: 'document',
@@ -852,6 +852,192 @@ it('publishes the applicable groups once and retains the skipped failure for rev
     })
   ).rejects.toThrow('does not resolve to exact Source bytes');
   expect((await readWorkspaceAuthoring(db, scope)).compositionRevision).toBe(1);
+});
+
+it.each([
+  'repair',
+  'persistent',
+  'exact',
+  'source_only',
+] as const)('checks mixed-provenance milestones before publication and through Review (%s)', async (scenario) => {
+  const exact = scenario === 'exact';
+  const sourceOnly = scenario === 'source_only';
+  const firstTitle = '完成试用访谈';
+  const secondTitle = '发布试用版';
+  const data = await fixture(
+    `Milestone source support ${scenario}`,
+    `${firstTitle}${exact ? ' 1' : ''}。 ${secondTitle} 2。`
+  );
+  const scope = { projectId: data.projectId, workspaceId: data.workspaceId };
+  const actor = { kind: 'human' as const, id: 'user:compose' };
+  const opened = await initializeWorkspaceAuthoring(db, {
+    ...scope,
+    actionId: 'initialize',
+    actor,
+    expectedWorkspaceRevision: data.workspace.revision,
+    expectedRefHead: null,
+  });
+  const seeded = await publishWorkspaceAuthoringAction(db, {
+    ...scope,
+    actionId: 'manual-prd',
+    actor,
+    channel: 'manual',
+    expectedRevision: 0,
+    expectedWorkspaceRevision: opened.draft.revision,
+    expectedRefHead: null,
+    operations: [
+      { set: { path: 'domain', value: 't3x.dev/semantic-content' } },
+      { set: { path: 'version', value: 1 } },
+      {
+        set: {
+          path: 'content',
+          value: {
+            trees: [
+              {
+                key: 'prd',
+                slots: {},
+                children: [
+                  {
+                    key: 'summary',
+                    slots: {
+                      problem: 'Prepare a pilot',
+                      audience: 'Operators',
+                      outcome: 'Review the pilot',
+                    },
+                    children: [],
+                  },
+                  {
+                    key: 'requirements',
+                    slots: {},
+                    children: [
+                      {
+                        key: 'pilot',
+                        slots: {
+                          title: 'Review the first draft',
+                          priority: 'must',
+                          acceptance: ['Display the draft'],
+                        },
+                        children: [],
+                      },
+                    ],
+                  },
+                  { key: 'milestones', slots: {}, children: [] },
+                ],
+              },
+            ],
+            relations: [],
+          },
+        },
+      },
+    ],
+  });
+  const append = (id: string, title: string, sequence: number, quote: string) => ({
+    ...draft().changes[0],
+    id,
+    operations: [
+      {
+        append: {
+          path: 'content/trees/[key=prd]/children/[key=milestones]/children',
+          value: { key: id, slots: { title, sequence }, children: [] },
+        },
+      },
+    ],
+    evidencePointers: [
+      { sourceIndex: 0, locator: { scheme: 't3x.text-quote/v1', value: { quote } } },
+    ],
+  });
+  const interview = append('interview', firstTitle, 1, exact ? `${firstTitle} 1` : firstTitle);
+  const launch = append('launch', secondTitle, 2, `${secondTitle} 2`);
+  const generateStructured = vi.fn().mockImplementation(async (_prompt, schema) => {
+    const firstAttempt = generateStructured.mock.calls.length === 1;
+    const revise = !firstAttempt && (scenario === 'repair' || sourceOnly);
+    const changes =
+      firstAttempt && scenario === 'repair'
+        ? [
+            {
+              ...interview,
+              id: 'add-milestones',
+              operations: [...interview.operations, ...launch.operations],
+              evidencePointers: [...interview.evidencePointers, ...launch.evidencePointers],
+            },
+          ]
+        : [
+            revise
+              ? {
+                  ...interview,
+                  claimedOrigin: 'inferred',
+                  basisPointers: [{ kind: 'source', index: 0 }],
+                  assumptions: ['Sequence 1 is proposed.'],
+                }
+              : interview,
+            launch,
+          ];
+    return {
+      data: schema.parse({
+        ...draft(),
+        posture: sourceOnly ? 'source_only' : 'guided',
+        intent: { mode: 'unspecified' },
+        rationale: { mode: 'unspecified' },
+        changes,
+      }),
+      usage: { inputTokens: 12, outputTokens: 8 },
+    };
+  });
+  const proposed = await generateTransitionProposal({
+    db,
+    ...scope,
+    requestId: 'generate-milestones',
+    requester: actor,
+    request: {
+      workspaceId: data.workspaceId,
+      expectedRevision: seeded.draft.revision,
+      posture: sourceOnly ? 'source_only' : 'guided',
+      instruction: 'Generate milestones from the material.',
+      sourceMaterialIds: [data.material.id],
+    },
+    resolveModel: async () =>
+      createProposalGenerationModel({
+        providerId: 'test',
+        model: 'test-model',
+        provider: { generateStructured },
+      }),
+    inference: inference(data.projectId),
+  });
+  expect(generateStructured).toHaveBeenCalledTimes(exact ? 1 : 2);
+  if (scenario === 'repair') {
+    expect(JSON.stringify(generateStructured.mock.calls[1]![0])).toContain(
+      'add-milestones: Some introduced values have no verbatim support'
+    );
+  }
+  const kept = exact || scenario === 'repair';
+  expect(proposed.view.generation?.groups.map(({ id, origin }) => ({ id, origin }))).toEqual([
+    ...(kept ? [{ id: 'interview', origin: exact ? 'source_backed' : 'inferred' }] : []),
+    { id: 'launch', origin: 'source_backed' },
+  ]);
+  if (!kept) {
+    expect(proposed.view.generation?.warnings).toContainEqual(
+      expect.stringContaining('Skipped interview')
+    );
+  }
+  const saved = await publishWorkspaceGeneration({
+    db,
+    ...scope,
+    actor,
+    transitionId: proposed.view.transitionId,
+    requestId: 'publish-milestones',
+  });
+  expect(saved.value.kind).toBe('published');
+  const reviewed = await prepareWorkspaceAuthoringReview({
+    db,
+    ...scope,
+    actor,
+    requestId: 'review-milestones',
+    expectedWorkspaceRevision: saved.draft.revision,
+    expectedRevision: 2,
+    expectedRefHead: null,
+  });
+  expect(reviewed.view.transition.checks.runner.outcomes).toEqual(['passed']);
+  expect(reviewed.view.transition.checks.validation.outcomes).toEqual(['passed']);
 });
 
 it('generates incrementally over saved manual edits, then publishes one verified action', async () => {
