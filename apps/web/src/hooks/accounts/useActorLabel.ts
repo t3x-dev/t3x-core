@@ -19,7 +19,7 @@ export function useActorLabel(actorIds: readonly (string | undefined)[] = []) {
         await Promise.all(batches.map((ids) => client.resolveCollaborationUsers(ids)))
       ).flatMap(({ users }) => users);
     },
-    enabled: userIds.length > 0,
+    enabled: userIds.length > 0 && process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() !== 'true',
     staleTime: 60_000,
   }).data;
 

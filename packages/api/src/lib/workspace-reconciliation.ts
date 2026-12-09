@@ -493,7 +493,7 @@ export async function decideWorkspaceReconciliation(
     expectedWorkspaceRevision: number;
     expectedRefHead: string | null;
     preparationDigest: string;
-    action: 'adopt' | 'cancel' | 'discard' | 'resolve';
+    action: 'adopt' | 'cancel' | 'discard' | 'resolve' | 'reset_content';
     resolutions?: WorkspaceReconciliationResolution[];
   }
 ) {
@@ -524,7 +524,11 @@ export async function decideWorkspaceReconciliation(
       throw new DraftAuthoringConflictError(
         'Reconciliation preparation changed; prepare a new preview before deciding'
       );
-    if (preparation.baseHead === preparation.currentRefHead)
+    const resettingContent = input.action === 'reset_content';
+    const sameHead = preparation.baseHead === preparation.currentRefHead;
+    if (resettingContent && !sameHead)
+      throw new DraftAuthoringConflictError('Sync the branch before resetting Draft Content');
+    if (sameHead && (!resettingContent || current.ledger.actions.length === 0))
       return {
         workspace: null,
         value: { kind: 'no_change' as const, preparationDigest: input.preparationDigest },
@@ -575,6 +579,21 @@ export async function decideWorkspaceReconciliation(
           authoringReconciliations: [...history, audit],
         },
         value: { kind: 'cancelled' as const, preparationDigest: input.preparationDigest },
+      };
+    }
+
+    if (resettingContent) {
+      return {
+        workspace: {
+          ...workspace,
+          authoringLedger: createDraftActionLedger(current.ledger.base),
+          authoringBasis: {
+            ...current.basis,
+            initialization: { requestId: input.requestId, facts },
+          },
+          authoringReconciliations: [...history, audit],
+        },
+        value: { kind: 'discarded' as const, preparationDigest: input.preparationDigest },
       };
     }
 

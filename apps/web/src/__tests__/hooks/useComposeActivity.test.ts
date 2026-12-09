@@ -487,6 +487,41 @@ it.each([
   expect(publish).toHaveBeenCalledTimes(1);
 });
 
+it('accepts a newer Content epoch at the same branch head after a confirmed save', async () => {
+  const first = {
+    actions: [],
+    netDiff: [],
+    selected: null,
+    nextBeforeSequence: null,
+    workspaceRevision: 1,
+    compositionRevision: 1,
+    basis: { refHead: null, contentEpoch: 'original' },
+  };
+  const outcome = { kind: 'published', workspaceRevision: 2, compositionRevision: 2 };
+  read
+    .mockReset()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce({ ...first, ...outcome });
+  publish.mockReset().mockResolvedValueOnce(outcome);
+  const workspace = { id: 'ws', projectId: 'p', revision: 1 } as WorkspaceCandidate;
+  const { result } = renderHook(() => useComposeActivity(workspace, true));
+  await waitFor(() => expect(result.current.view).toEqual(first));
+  await act(async () => {
+    await result.current.publish({ request_id: 'save', operations: [] });
+  });
+  const reset = {
+    ...first,
+    workspaceRevision: 3,
+    compositionRevision: 0,
+    basis: { refHead: null, contentEpoch: 'reset' },
+  };
+  read.mockResolvedValueOnce(reset);
+  await act(async () => {
+    await result.current.loadLatest();
+  });
+  expect(result.current.view).toEqual(reset);
+});
+
 it.each([
   'switch',
   'revocation',
