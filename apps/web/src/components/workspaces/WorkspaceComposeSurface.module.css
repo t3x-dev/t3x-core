@@ -14,7 +14,7 @@
   flex: 1;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface-panel);
+  background: var(--design-page-fill, var(--surface-panel));
 }
 .reviewToolbar {
   display: flex;
@@ -291,7 +291,10 @@
   width: 100%;
   grid-template-columns:
     calc(48px + (var(--draft-width) - 48px) * var(--compose-chats-open))
-    minmax(320px, 1fr) calc(var(--discussion-width) * var(--compose-draft-open));
+    minmax(var(--compose-chat-min, 320px), 1fr) calc(
+      var(--discussion-width) *
+      var(--compose-draft-open)
+    );
   grid-template-rows: max-content max-content minmax(0, 1fr);
   overflow-x: auto;
   overflow-y: hidden;
@@ -3241,7 +3244,7 @@ button.currentDraftRow:hover {
     transition: display var(--transition-normal) allow-discrete;
   }
   .generatedChangesPanel {
-    width: calc(var(--discussion-width) - 1px);
+    width: calc(var(--discussion-width) - var(--inspector-inline-borders, 1px));
   }
 }
 @media (max-width: 840px) {
@@ -3494,10 +3497,11 @@ button.currentDraftRow:hover {
 }
 
 :global(html[data-design]) .composeBoard {
-  background: var(--surface-panel);
+  background: var(--design-page-fill, var(--surface-panel));
 }
 :global(html[data-design]) .chatPanel,
-:global(html[data-design]) .currentDraftSidebar {
+:global(html[data-design]) .currentDraftSidebar,
+:global(html:is([data-design="design1"], [data-design="design2"])) .discussionSidebar {
   border: 1px solid var(--stroke-default);
   border-radius: var(--design-radius);
   background: var(--surface-card);
@@ -3505,5 +3509,37 @@ button.currentDraftRow:hover {
 @media (min-width: 1000px) {
   :global(html[data-design]) .chatPanel {
     margin: 8px;
+  }
+}
+
+:global(html:is([data-design="design1"], [data-design="design2"]))
+  .workspaceTheme:has([role="tabpanel"]:not([hidden]) > .composeBoard) {
+  background-color: var(--design-page-fill, var(--surface-card));
+}
+:global(html[data-design="design2"]) .composeBoard {
+  /* The rails reserve chat space; let the middle track absorb narrow-window rounding and gutters. */
+  --compose-chat-min: 0px;
+}
+/* Keep the outer gutters outside the measured, resizable grid. */
+:global(html:is([data-design="design1"], [data-design="design2"])) .composeBoard {
+  width: auto;
+  margin-inline: var(--repo-page-space, 8px);
+}
+:global(html:is([data-design="design1"], [data-design="design2"])) .currentDraftSidebar,
+:global(html:is([data-design="design1"], [data-design="design2"])) .chatPanel,
+:global(html:is([data-design="design1"], [data-design="design2"])) .discussionSidebar {
+  margin-block: 8px;
+}
+:global(html:is([data-design="design1"], [data-design="design2"])) .discussionSidebar {
+  --inspector-inline-borders: 2px;
+}
+@media (width > 840px) {
+  :global(html:is([data-design="design1"], [data-design="design2"])) .chatPanel {
+    margin-inline: 8px 0;
+  }
+  :global(html:is([data-design="design1"], [data-design="design2"]))
+    .composeBoard[data-inspector-open]
+    .chatPanel {
+    margin-inline-end: 8px;
   }
 }

@@ -42,5 +42,5 @@
 :global(html[data-design]) .page {
   --schema-panel-bg: var(--surface-panel);
   --schema-card-bg: var(--surface-card);
-  background: var(--surface-panel);
+  background: var(--design-page-fill, var(--surface-panel));
 }

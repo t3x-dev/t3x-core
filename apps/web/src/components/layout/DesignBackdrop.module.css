@@ -1,0 +1,68 @@
+/* One viewport behind the route shells keeps the artwork continuous at their edges. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: var(--design-panel);
+}
+.backdrop[data-backdrop="design1"] {
+  background-image:
+    radial-gradient(ellipse at 92% 22%, light-dark(#dfbf8c, #503a2a), transparent 60%),
+    radial-gradient(ellipse at 0% 82%, light-dark(#f2d8af, #443426), transparent 58%);
+}
+.mesh {
+  width: 100%;
+  height: 100%;
+}
+
+/* The CSS projection in Magic UI's Retro Grid, scaled to the viewport. */
+.backdrop[data-backdrop="design2"] {
+  --grid-line: light-dark(#417e664b, #72df9c48);
+  background-image: radial-gradient(
+    ellipse at 72% 42%,
+    light-dark(#c1dfca, #293e33),
+    transparent 63%
+  );
+  perspective: 420px;
+  perspective-origin: 62% 40%;
+}
+.grid {
+  position: absolute;
+  inset: 39% -90% -100%;
+  transform-origin: center top;
+  transform: rotateX(61deg);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 54px 54px;
+  mask-image: linear-gradient(transparent, black 18%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html[data-reduced-motion="false"]) .grid {
+    animation: grid-arrival 4s ease-out both;
+  }
+}
+@keyframes grid-arrival {
+  from {
+    background-position: 0 -54px;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Firefly's fullscreen wallpaper treatment with a local illustration and portrait crop. */
+.backdrop[data-backdrop="design3"] {
+  --sky-wash: light-dark(#ecf2ffbc, #131d3882);
+  background-image: linear-gradient(var(--sky-wash), var(--sky-wash)), var(--design-sky);
+  background-size: cover;
+  background-position: var(--sky-position);
+  background-repeat: no-repeat;
+}
+@media (forced-colors: active) {
+  .backdrop {
+    display: none;
+  }
+}

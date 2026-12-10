@@ -537,7 +537,7 @@
 
 :global(html[data-design]) .listPage {
   padding-top: 16px;
-  background: var(--surface-panel);
+  background: var(--design-page-fill, var(--surface-panel));
 }
 :global(html[data-design]) .controls {
   margin: 14px 0;
@@ -660,7 +660,7 @@
   padding: 8px;
 }
 .reviewBrowser nav {
-  background: #17211b;
+  background: var(--design-paper);
 }
 .reviewBrowser nav button {
   display: grid;
@@ -668,12 +668,15 @@
   text-align: left;
   gap: 2px;
   padding: 10px;
-  color: #d1ded5;
+  color: var(--text-secondary);
   border-radius: 4px;
 }
+.reviewBrowser nav button:hover {
+  background: var(--management-control-hover);
+}
 .reviewBrowser nav button[aria-pressed="true"] {
-  background: #2c4636;
-  color: #c5f2cf;
+  background: var(--repo-selected);
+  color: var(--design-banner-ink);
 }
 .reviewBrowser nav small {
   font-family: var(--font-mono, monospace);
@@ -708,4 +711,18 @@
     max-height: 160px;
     overflow: auto;
   }
+}
+
+:global(html[data-design="design2"]) .listPage {
+  --design-banner: var(--repo-banner);
+  padding: var(--repo-page-space);
+}
+:global(html[data-design="design2"]) .controls {
+  margin: 12px 0;
+}
+:global(html[data-design="design2"]) .empty,
+:global(html[data-design="design2"]) .tableWrap[aria-busy="true"] > div[aria-hidden] {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+  background: var(--surface-card);
 }

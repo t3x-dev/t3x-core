@@ -287,7 +287,7 @@
 }
 
 :global(html[data-design]) .app {
-  background: var(--surface-panel);
+  background: var(--design-page-fill, var(--surface-panel));
 }
 :global(html[data-design]) .canvas,
 :global(html[data-design]) .dataEditor {

@@ -933,7 +933,7 @@ a.startCard:hover h4 {
   min-height: 72px;
 }
 :global(html[data-design]) .root {
-  background: var(--surface-panel);
+  background: var(--design-page-fill, var(--surface-panel));
 }
 :global(html[data-design]) .sidebar > :is(.about, .version, .stateContent) {
   border-radius: var(--design-radius);

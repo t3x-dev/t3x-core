@@ -5,7 +5,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface-panel);
+  background: var(--design-page-fill, var(--surface-panel));
   color: var(--text-primary);
 }
 .scroll {
@@ -927,10 +927,6 @@
   padding: 14px 20px;
   border-left: 4px solid #a9e9b4;
 }
-:global([data-design="design2"]) .page .heading::before,
-:global([data-design="design2"]) .page .resultHeading::before {
-  display: none;
-}
 :global([data-design="design2"]) .section {
   align-self: start;
   min-width: 0;
@@ -995,7 +991,7 @@
   background: var(--design-panel);
 }
 :global([data-design="design3"]) .shell {
-  background: var(--design-ground);
+  background: var(--design-page-fill, var(--design-ground));
 }
 :global([data-design="design3"]) .sectionHeading > span {
   padding: 3px 9px;

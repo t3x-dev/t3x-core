@@ -351,3 +351,45 @@
     grid-column: 2;
   }
 }
+
+:global(html[data-design="design2"]) .page {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: var(--repo-page-space);
+}
+:global(html[data-design="design2"])
+  .page
+  :is(.intro, .destination, .objects, .collaborators, .future) {
+  padding: 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+  background: var(--surface-card);
+}
+:global(html[data-design="design2"]) .destinationList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  border: 0;
+  overflow: visible;
+}
+:global(html[data-design="design2"]) .destinationCopy {
+  grid-template-columns: minmax(0, 1fr);
+}
+:global(html[data-design="design2"]) .page .destination:is(:hover, :focus-visible) {
+  border-color: var(--design-link);
+  background: var(--management-control-hover);
+}
+:global(html[data-design="design2"]) .layout {
+  align-items: start;
+  gap: 12px;
+  margin: 0;
+}
+@media (min-width: 900px) {
+  :global(html[data-design="design2"]) .layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  :global(html[data-design="design2"]) .future {
+    grid-column: 1 / -1;
+  }
+}

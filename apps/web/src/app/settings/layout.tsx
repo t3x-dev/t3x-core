@@ -273,8 +273,10 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
           ) : null}
         </aside>
         <div className={styles.content}>
-          <SettingsReturnLink />
-          {children}
+          <div className={styles.contentFlow}>
+            <SettingsReturnLink />
+            {children}
+          </div>
         </div>
       </div>
     </div>

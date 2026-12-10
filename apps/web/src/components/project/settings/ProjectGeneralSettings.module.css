@@ -14,7 +14,7 @@
   margin-inline: auto;
   padding: var(--settings-gap) var(--settings-gap) 56px;
   color: var(--text-primary);
-  background: var(--design-panel, var(--surface-canvas));
+  background: var(--design-page-fill, var(--design-panel, var(--surface-canvas)));
 }
 .sidebar {
   grid-area: nav;
@@ -206,7 +206,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
   grid-template-areas: "title" "nav" "content";
-  background: var(--design-ground);
+  background: var(--design-page-fill, var(--design-ground));
 }
 :global([data-design="design3"]) .sidebar {
   position: static;

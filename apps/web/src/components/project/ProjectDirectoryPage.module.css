@@ -441,7 +441,7 @@
 
 .desktop,
 .desktop > div {
-  background: var(--design-ground);
+  background: var(--design-page-fill, var(--design-ground));
 }
 .desktop .page {
   max-width: 1336px;
@@ -641,19 +641,9 @@
   background: var(--accent-commit-soft);
   color: var(--accent-commit);
 }
-.desktop[data-layout="design2"]
-  :is(
-    .directoryHeading,
-    .directoryHeading h1 span,
-    .directoryHeading .namespaceContext,
-    .deletedLink,
-    .viewTabs button,
-    .resultLine
-  ) {
-  color: #e5f1e9;
-}
 .desktop[data-layout="design2"] .viewTabs button[aria-current] {
-  border-color: #a4dfad;
+  border-color: var(--design-link);
+  color: var(--design-link);
 }
 .desktop[data-layout="design2"] .toolbar {
   margin-top: 12px;
@@ -674,9 +664,9 @@
   align-content: start;
   gap: 4px;
   padding: 7px;
-  border: 1px solid #46554c;
+  border: 1px solid var(--design-line);
   border-radius: var(--design-radius);
-  background: #171e1a;
+  background: var(--design-paper);
 }
 .repositoryIndex button {
   display: flex;
@@ -687,7 +677,7 @@
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
-  color: #c6d9cc;
+  color: var(--text-secondary);
   text-align: left;
 }
 .repositoryIndex button > span:nth-child(2) {
@@ -699,10 +689,12 @@
   margin-left: auto;
   flex: none;
 }
+.repositoryIndex button:hover {
+  background: var(--management-control-hover);
+}
 .repositoryIndex button[aria-pressed="true"] {
-  border-color: #496f54;
-  background: #253e2d;
-  color: #caf6d5;
+  background: var(--repo-selected);
+  color: var(--design-banner-ink);
 }
 .repositoryRow[data-layout="design2"] {
   grid-template-columns: 44px minmax(0, 1fr);
@@ -885,17 +877,12 @@
 .toolbar .filterToggle {
   display: none;
 }
-.desktop[data-layout="design2"] .viewTabs span {
-  color: #b6cabe;
-}
 .desktop[data-layout="design2"] .directoryHeading {
+  --design-banner: var(--repo-banner);
   min-height: 66px;
   margin: 0;
   padding: 12px 18px;
   border-left: 4px solid #99e5a9;
-}
-.desktop[data-layout="design2"] .directoryHeading::before {
-  display: none;
 }
 .desktop[data-layout="design2"] .directoryHeading .titleRow h1 {
   font-size: clamp(24px, 2vw, 30px);
@@ -909,12 +896,7 @@
 }
 .desktop[data-layout="design2"] .directoryHeading .namespaceContext {
   margin: 0;
-  color: #b6cabe;
-}
-.desktop[data-layout="design2"] .pagination {
-  background: var(--design-ground);
-  color: #c9dacc;
-  border-color: #516054;
+  color: var(--design-banner-ink);
 }
 .desktop[data-layout="design2"] .pagination button {
   color: var(--text-primary);
@@ -1074,13 +1056,13 @@
 }
 .desktop[data-layout="design2"] .recent {
   padding: 12px 16px;
-  border: 1px solid #46574c;
+  border: 1px solid var(--design-line);
   border-radius: 8px;
-  background: #223029;
+  background: color-mix(in srgb, var(--design-link) 8%, var(--design-panel));
 }
 .desktop[data-layout="design2"] .recent h2,
 .desktop[data-layout="design2"] .recent h2 svg {
-  color: #d9efe1;
+  color: var(--text-primary);
 }
 .desktop[data-layout="design3"] .recent {
   padding: 14px;

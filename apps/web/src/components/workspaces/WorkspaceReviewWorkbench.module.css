@@ -230,6 +230,12 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.sidebarContent .draftChecks {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sidebarContent .draftActions {
+  grid-area: auto / 1;
+}
 .selection {
   border-top: 1px solid var(--stroke-divider);
   padding: 12px 16px;
@@ -252,6 +258,28 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+.yamlPair[data-single-card] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--radius-md);
+  background: var(--stroke-divider);
+}
+.yamlPair[data-single-card] > section {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-card);
+}
+.yamlPair[data-single-card] > section > h2 {
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+}
+.yamlPair[data-single-card] .codeFrame {
+  flex: 1;
 }
 .yamlPair section {
   min-width: 0;
@@ -691,6 +719,9 @@
   padding-top: 14px;
   background: var(--design-ground);
 }
+:global(html[data-design="design1"]) .heading {
+  flex-shrink: 0;
+}
 :global(html[data-design]) .heading {
   margin: 0 clamp(12px, 2vw, 24px) 12px;
 }
@@ -700,6 +731,9 @@
 }
 :global(html[data-design]) .toolbar {
   margin-inline: clamp(12px, 2vw, 24px);
+}
+:global(html[data-design="design1"]) .heading + .toolbar {
+  margin-block: 8px;
 }
 :global(html[data-design]) .comparisonTree,
 :global(html[data-design]) .comparisonDetails,

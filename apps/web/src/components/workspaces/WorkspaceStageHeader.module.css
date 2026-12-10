@@ -146,3 +146,10 @@
   flex: 1;
   flex-direction: column;
 }
+
+:global(html[data-design="design2"]) .header {
+  margin: var(--repo-page-space) var(--repo-page-space) 0;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+  background: var(--design-paper);
+}

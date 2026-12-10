@@ -98,9 +98,9 @@
   }
 }
 
-:global(html[data-design="design1"]) .shell,
+:global(html[data-design]) .shell,
 :global(html[data-design]) .shell > main {
-  background: var(--surface-panel);
+  background: var(--design-page-fill, var(--surface-panel));
 }
 :global([data-design="design3"]) .shell > header > nav {
   gap: 8px;
@@ -111,14 +111,14 @@
 }
 @media (min-width: 1200px) {
   :global([data-design="design2"]) .shell > header > nav {
-    background: #18211c;
+    background: var(--design-paper);
     padding-block: 18px;
   }
   :global([data-design="design2"]) .shell > header > nav a {
-    color: #cedbd1;
+    color: var(--text-secondary);
   }
   :global([data-design="design2"]) .shell > header > nav a[aria-current] {
-    background: #324738;
-    color: #c7f1cd;
+    background: var(--repo-selected);
+    color: var(--design-banner-ink);
   }
 }

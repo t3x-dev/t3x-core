@@ -120,6 +120,25 @@
   background: var(--surface-card);
 }
 
+.contentFlow {
+  display: contents;
+}
+
+:global([data-design="design1"]) .content {
+  height: auto;
+  min-height: 0;
+  margin-block: 20px;
+  background: var(--design-paper);
+  border: 1px solid var(--design-line);
+  border-radius: var(--design-radius);
+  box-shadow: var(--design-lift);
+}
+
+/* Size each route to its content so the return link and page share one scroll area. */
+:global([data-design="design1"]) .contentFlow {
+  display: flow-root;
+}
+
 .accountLayout :is(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
@@ -130,6 +149,10 @@
 }
 
 @media (max-width: 760px) {
+  :global([data-design="design1"]) .content {
+    margin-block: 12px;
+  }
+
   .shell {
     padding-inline: 0;
   }
@@ -188,7 +211,7 @@
 }
 
 .accountLayout {
-  background: var(--design-panel, var(--surface-card));
+  background: var(--design-page-fill, var(--design-panel, var(--surface-card)));
 }
 .groupBar {
   display: flex;

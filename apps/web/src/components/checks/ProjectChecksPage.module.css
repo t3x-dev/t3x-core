@@ -376,3 +376,38 @@
 :global([data-design="design1"]) .list {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
 }
+
+:global(html[data-design="design2"]) .page {
+  padding: var(--repo-page-space);
+}
+:global(html[data-design="design2"]) .header,
+:global(html[data-design="design2"]) .empty,
+:global(html[data-design="design2"]) .items,
+:global(html[data-design="design2"]) .runGroup {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+  background: var(--surface-card);
+}
+:global(html[data-design="design2"]) .header {
+  margin-bottom: 12px;
+  padding: 14px 18px;
+}
+:global(html[data-design="design2"]) .list {
+  overflow: visible;
+  border: 0;
+}
+:global(html[data-design="design2"]) .runGroup {
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  background: var(--surface-panel);
+}
+:global(html[data-design="design2"]) .runGroup > summary {
+  padding: 5px 8px;
+}
+:global(html[data-design="design2"]) .runGroup > .row {
+  margin-top: 6px;
+}
+:global(html[data-design="design2"]) .page :is(.summary, .items, .detail) {
+  padding: 16px;
+}

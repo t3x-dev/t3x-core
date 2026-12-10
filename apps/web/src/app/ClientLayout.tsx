@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { ThemeProvider } from 'next-themes';
 import { useEffect } from 'react';
 import { DeploymentCapabilitiesProvider } from '@/components/deployment/DeploymentCapabilitiesProvider';
+import { DesignBackdrop } from '@/components/layout/DesignBackdrop';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { showToast } from '@/components/layout/Toast';
 import { SettingsModal } from '@/components/settings/SettingsModal';
@@ -95,7 +96,8 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
           children
         ) : (
           <ErrorBoundary>
-            <div className="flex min-h-screen bg-background">
+            <div className="design-app flex min-h-screen bg-background">
+              <DesignBackdrop design={design} />
               <a
                 href="#main-content"
                 className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground focus:shadow-lg"

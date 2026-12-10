@@ -112,7 +112,7 @@
 }
 
 :global(html[data-design]) .palette {
-  --state-scroll-bg: var(--surface-panel);
+  --state-scroll-bg: var(--design-page-fill, var(--surface-panel));
   --state-panel-bg: var(--surface-panel);
   --state-card-bg: var(--surface-card);
 }

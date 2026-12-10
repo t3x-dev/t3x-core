@@ -24,6 +24,9 @@ html[data-design="design1"] {
 }
 html[data-design="design2"] {
   --design-page-inset: 0px;
+  --repo-page-space: clamp(12px, 1.5vw, 24px);
+  --repo-banner: light-dark(#395e4e, #141a19);
+  --repo-selected: light-dark(#3f6551, #304c3b);
   --design-ground: light-dark(#272d2c, #111615);
   --design-panel: light-dark(#e9ede7, #202725);
   --design-paper: light-dark(#fbfcf7, #242e2b);
@@ -47,6 +50,8 @@ html[data-design="design2"] {
 }
 html[data-design="design3"] {
   --design-page-inset: clamp(10px, 1.5%, 32px);
+  --design-sky: url("./twilight.webp");
+  --sky-position: 65% center;
   --design-ground: light-dark(#dde7fb, #111d37);
   --design-panel: light-dark(#eef3ff, #1a2944);
   --design-paper: light-dark(#fcfdff, #223453);
@@ -109,6 +114,21 @@ html[data-design] {
 html[data-design].dark {
   color-scheme: dark;
 }
+/* The route canvases share the backdrop. Cards and controls keep their own material. */
+.design-app {
+  isolation: isolate;
+  --design-page-fill: transparent;
+}
+html[data-design="design1"] [data-state-view="overview"],
+html[data-design="design1"] [data-state-view="overview"] footer {
+  background-color: transparent;
+}
+@media (orientation: portrait) {
+  html[data-design="design3"] {
+    --sky-position: 84% center;
+  }
+}
+
 /* Keep the selected action accent independent of the material palette. */
 html[data-design][data-accent-color="purple"] {
   --accent-commit: light-dark(#653aa6, #ceaaf7);
@@ -143,6 +163,25 @@ html[data-design] [data-design-banner]::before {
   pointer-events: none;
   background-image: var(--design-motif);
   mask-image: linear-gradient(90deg, transparent, black 45%);
+}
+html[data-design="design3"] [data-design-banner]::before {
+  inset: 0;
+  mask-image: none;
+  background-image: linear-gradient(95deg, #122650f2, #15296023 85%), var(--design-sky);
+  background-size: cover;
+  background-position:
+    center,
+    70% 35%;
+}
+html[data-design="design2"] [data-design-banner]::before {
+  inset: 0 0 0 35%;
+  background-color: #254c3999;
+  background-image:
+    linear-gradient(64deg, transparent 49%, #91e7b34d 50%, transparent 51%),
+    linear-gradient(to top, #91e7b345 1px, transparent 1px);
+  background-size:
+    46px 100%,
+    100% 18px;
 }
 html[data-design] [data-design-banner] :is(h1, h2) {
   margin: 0;
