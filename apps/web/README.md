@@ -10,6 +10,7 @@ see the repository's [stability summary](../../docs/stability.md).
 | [Agent guide](AGENTS.md) | Task scope, required reading and verification |
 | [Architecture](docs/architecture.md) | Module boundaries, state ownership, transport and frontend contracts |
 | [Business contracts](docs/business.md) | Core objects, workflow rules and frontend business contracts |
+| [Schema and Instance](docs/schema-instance.md) | Diagrams of the domain model, user actions and change states |
 | [Explore contracts](docs/explore.md) | Public reading, Project introduction and permission-based navigation |
 | [Design principles](docs/design.md) | Page priorities, layout, visual semantics, accessibility and design review |
 | [Repository guide](../../AGENTS.md) | Project-wide architecture and development constraints |
