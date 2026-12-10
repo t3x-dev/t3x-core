@@ -301,7 +301,7 @@
 }
 @media (max-width: 800px) {
   .page {
-    padding: 0 16px 24px;
+    padding: 0 var(--design-panel-inset, 16px) 24px;
   }
 }
 @media (max-width: 760px) {
@@ -361,4 +361,18 @@
 .runGroup > summary span {
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+:global(html[data-design]) .list {
+  display: grid;
+  gap: 10px;
+}
+:global(html[data-design]) .row {
+  padding: 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+}
+:global([data-design="design1"]) .list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
 }

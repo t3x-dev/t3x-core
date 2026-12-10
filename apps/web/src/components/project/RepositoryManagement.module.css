@@ -1,6 +1,6 @@
 /* Shared only by the repository directory, creation form, deleted list and
    their portals. Existing management neutrals and dark tokens remain intact. */
-:global(:root:not(.dark)) .scope {
+:global(:root:not(.dark):not([data-design])) .scope {
   --accent-commit-soft: #ddf4ff;
   --status-success-muted: #dafbe1;
 }

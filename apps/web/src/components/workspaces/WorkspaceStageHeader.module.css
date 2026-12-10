@@ -8,7 +8,7 @@
   background: var(--surface-panel);
 }
 .scrollGutter {
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: var(--design-scrollbar-gutter, stable both-edges);
 }
 .headerContent {
   display: flex;
@@ -19,7 +19,7 @@
   min-width: 0;
   max-width: var(--repo-page-max-width, 1264px);
   margin-inline: auto;
-  padding: 16px var(--project-page-gutter, 24px) 10px;
+  padding: 16px var(--design-toolbar-inset, var(--project-page-gutter, 24px)) 10px;
 }
 .identity {
   display: flex;

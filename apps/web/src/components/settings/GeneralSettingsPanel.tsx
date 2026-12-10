@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, Check, Copy } from 'lucide-react';
+import { Building2, Check, Copy, Fingerprint, Link2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -36,7 +36,7 @@ export function GeneralSettingsPanel() {
           <span>/</span>
           <strong>General</strong>
         </nav>
-        <header className={styles.titleRow}>
+        <header className={styles.titleRow} data-design-banner>
           <h1>General</h1>
           {namespace && (
             <span className={styles.organizationBadge}>
@@ -48,31 +48,40 @@ export function GeneralSettingsPanel() {
 
         {!namespace && <NamespaceSettingsRecovery context={context} />}
         {namespace ? (
-          <>
-            <p>
-              These details come from your namespace account. Editing organization policy is not
-              supported here yet.
-            </p>
-            <section aria-label="Organization settings" className={styles.settingsCard}>
+          <div className={styles.cardGrid}>
+            <section
+              aria-label="Organization settings"
+              className={styles.settingsCard}
+              data-design-card
+            >
+              <h2 className={styles.cardTitle}>
+                <Fingerprint aria-hidden="true" size={21} /> Namespace identity
+              </h2>
               <div className={styles.formRows}>
                 <div className={styles.formRow}>
                   <label htmlFor="organization-name">Namespace name</label>
                   <div className={styles.controlGroup}>
                     <input id="organization-name" readOnly value={namespace.display_name} />
-                    <p>Read from the active namespace.</p>
+                    <p>Read-only</p>
                   </div>
                 </div>
                 <div className={styles.formRow}>
                   <label htmlFor="organization-slug">Namespace slug</label>
                   <div className={styles.controlGroup}>
                     <input id="organization-slug" readOnly value={namespace.slug} />
-                    <p>Used in project URLs. Changing it is not supported here.</p>
+                    <p>Used in project URLs.</p>
                   </div>
                 </div>
               </div>
             </section>
-            <section aria-labelledby="organization-urls-title" className={styles.urlsCard}>
-              <h2 id="organization-urls-title">Namespace URL</h2>
+            <section
+              aria-labelledby="organization-urls-title"
+              className={styles.urlsCard}
+              data-design-card
+            >
+              <h2 className={styles.cardTitle} id="organization-urls-title">
+                <Link2 aria-hidden="true" size={21} /> Namespace URL
+              </h2>
               <div className={styles.formRow}>
                 <label htmlFor="canonical-url">Path</label>
                 <div className={styles.controlGroup}>
@@ -90,11 +99,11 @@ export function GeneralSettingsPanel() {
                       )}
                     </button>
                   </div>
-                  <p>Copy a link on this server to the namespace directory.</p>
+                  <p>Link to this namespace.</p>
                 </div>
               </div>
             </section>
-          </>
+          </div>
         ) : null}
       </div>
     </div>

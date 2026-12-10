@@ -97,7 +97,7 @@ export function WorkspaceReviewWorkbench({
 }) {
   return (
     <section className={styles.workbench} aria-label="Workspace Review">
-      <header className={styles.heading}>
+      <header className={styles.heading} data-design-banner>
         <div>
           <h1>{title}</h1>
           <p>{status}</p>
@@ -111,7 +111,7 @@ export function WorkspaceReviewWorkbench({
       ) : null}
       {notice ? <div className={styles.notice}>{notice}</div> : null}
       {!hideNavigation ? (
-        <div className={styles.toolbar}>
+        <div className={styles.toolbar} data-design-tools>
           <nav className={styles.subjects} aria-label="Review subject">
             {SUBJECTS.map((item) => (
               <button

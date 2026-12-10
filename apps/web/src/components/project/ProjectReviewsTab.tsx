@@ -58,6 +58,7 @@ import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTimin
 import { invalidateQueries, useQuery } from '@/hooks/shared/useQuery';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import { useSettingsStore } from '@/store/settingsStore';
 import { cn } from '@/utils/cn';
 import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
@@ -547,6 +548,8 @@ export function ProjectReviewsTab({
     saveMergeDecision,
   } = useProjectPullRequestsApi();
   const [pullRequests, setPullRequests] = useState(() => (projectId ? [] : INITIAL_PULL_REQUESTS));
+  const design = useSettingsStore((state) => state.designVariant);
+  const [previewId, setPreviewId] = useState<string>();
   const listId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const [baseBranches, setBaseBranches] = useState(() => (projectId ? [] : BASE_BRANCHES));
@@ -1385,12 +1388,35 @@ export function ProjectReviewsTab({
     );
   }
 
+  const preview = visiblePullRequests.find((pr) => pr.id === previewId) ?? visiblePullRequests[0];
+
+  function renderRow(pullRequest: ProjectPullRequest) {
+    return (
+      <li key={pullRequest.id}>
+        <PullRequestRow
+          highlighted={pullRequest.id === highlightedId}
+          onOpen={() => openPullRequest(pullRequest)}
+          pullRequest={pullRequest}
+        />
+        {design === 'design3' && projectId ? (
+          <Link
+            className={listStyles.checkLink}
+            aria-label={`Checks for PR #${pullRequest.number}`}
+            prefetch={false}
+            href={`${repositoryPath ? `${repositoryPath}/pull-requests?` : `/project/${encodeURIComponent(projectId)}?tab=pull-requests&`}pr=${pullRequest.number}&prTab=checks`}
+          >
+            <ShieldCheck size={14} aria-hidden="true" /> Checks
+          </Link>
+        ) : null}
+      </li>
+    );
+  }
+
   return (
     <section className={listStyles.listPage}>
-      <header className={listStyles.pageHeader}>
+      <header className={listStyles.pageHeader} data-design-banner>
         <div>
           <h1>Pull requests</h1>
-          <p>Review proposed changes and follow their progress.</p>
         </div>
         <Button
           aria-label="Create PR"
@@ -1407,7 +1433,7 @@ export function ProjectReviewsTab({
         </Button>
       </header>
 
-      <div className={listStyles.controls}>
+      <div className={listStyles.controls} data-design-tools>
         <div
           aria-label="Pull request states"
           className={listStyles.modes}
@@ -1533,17 +1559,69 @@ export function ProjectReviewsTab({
             </Button>
           </section>
         ) : visiblePullRequests.length > 0 ? (
-          <ul className={listStyles.rows}>
-            {visiblePullRequests.map((pullRequest) => (
-              <li key={pullRequest.id}>
-                <PullRequestRow
-                  highlighted={pullRequest.id === highlightedId}
-                  onOpen={() => openPullRequest(pullRequest)}
-                  pullRequest={pullRequest}
-                />
-              </li>
-            ))}
-          </ul>
+          design === 'design3' && mode === 'open' ? (
+            <div className={listStyles.reviewBoard}>
+              {[
+                { label: 'Needs attention', bucket: 'attention' },
+                { label: 'In progress', bucket: 'progress' },
+                { label: 'Ready', bucket: 'ready' },
+              ].map(({ label, bucket }) => {
+                const items = visiblePullRequests.filter((pr) => readinessLane(pr) === bucket);
+                return (
+                  <section key={bucket} aria-label={label} data-lane={bucket}>
+                    <header>
+                      <h2>{label}</h2>
+                      <span>{items.length}</span>
+                    </header>
+                    {items.length ? (
+                      <ul className={listStyles.rows}>{items.map(renderRow)}</ul>
+                    ) : (
+                      <p className={listStyles.blankLane}>No matching PRs</p>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          ) : design === 'design2' && preview ? (
+            <div className={listStyles.reviewBrowser}>
+              <nav aria-label="Pull request index">
+                {visiblePullRequests.map((pr) => (
+                  <button
+                    key={pr.id}
+                    type="button"
+                    aria-pressed={pr.id === preview.id}
+                    onClick={() => setPreviewId(pr.id)}
+                  >
+                    <small>
+                      #{pr.number}
+                      {pr.id === highlightedId && ' · New'}
+                    </small>
+                    <strong>{pr.title}</strong>
+                  </button>
+                ))}
+              </nav>
+              <article aria-label="Pull request preview">
+                <ListReadinessBadge pullRequest={preview} />
+                <h2>{preview.title}</h2>
+                <p className={listStyles.previewBranches}>
+                  <code>{preview.sourceBranch}</code>
+                  <ArrowRight size={14} aria-hidden="true" />
+                  <code>{preview.targetBranch}</code>
+                </p>
+                {preview.description && <p>{preview.description}</p>}
+                <p className={listStyles.previewBranches}>
+                  {preview.author && <span>{preview.author} · </span>}
+                  <time dateTime={preview.updatedAtIso}>{preview.updatedAt}</time>
+                </p>
+                <Button variant="outline" onClick={() => openPullRequest(preview)}>
+                  Open PR #{preview.number}
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Button>
+              </article>
+            </div>
+          ) : (
+            <ul className={listStyles.rows}>{visiblePullRequests.map(renderRow)}</ul>
+          )
         ) : (
           <section className={listStyles.empty}>
             {hasListFilters ? (
@@ -1649,6 +1727,12 @@ function ModeButton({
   );
 }
 
+function readinessLane(pr: ProjectPullRequest) {
+  if (pr.status === 'blocked' || (pr.status === 'ready' && pr.readinessCurrent === false))
+    return 'attention';
+  return pr.status === 'ready' ? 'ready' : 'progress';
+}
+
 function PullRequestRow({
   highlighted,
   onOpen,
@@ -1658,9 +1742,11 @@ function PullRequestRow({
   onOpen: () => void;
   pullRequest: ProjectPullRequest;
 }) {
+  const metaId = useId();
   return (
     <button
-      aria-label={`View PR #${pullRequest.number}: ${pullRequest.title}, ${LIST_STATUS_LABELS[pullRequest.status]}`}
+      aria-label={`View PR #${pullRequest.number}: ${pullRequest.title}`}
+      aria-describedby={metaId}
       className={listStyles.row}
       onClick={onOpen}
       type="button"
@@ -1695,7 +1781,7 @@ function PullRequestRow({
           ) : null}
         </span>
       </span>
-      <span className={listStyles.rowMeta}>
+      <span id={metaId} className={listStyles.rowMeta}>
         <ListReadinessBadge pullRequest={pullRequest} />
         <time
           className={listStyles.updated}
@@ -1749,7 +1835,15 @@ function ListReadinessBadge({ pullRequest }: { pullRequest: ProjectPullRequest }
         aria-hidden="true"
         className={pullRequest.status === 'checking' ? listStyles.checking : undefined}
       />
-      {outdated ? 'Checks outdated' : LIST_STATUS_LABELS[pullRequest.status]}
+      {outdated ? (
+        <>
+          <span>{pullRequest.status === 'ready' ? 'Previously ready' : 'Previously blocked'}</span>
+          <span aria-hidden="true">·</span>
+          <span>Checks outdated</span>
+        </>
+      ) : (
+        LIST_STATUS_LABELS[pullRequest.status]
+      )}
     </span>
   );
 }

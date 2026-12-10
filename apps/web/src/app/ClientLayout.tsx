@@ -48,6 +48,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
   const setProjectNotify = useProjectStore((state) => state.setNotifyCallback);
   const setCanvasNotify = useCanvasStore((state) => state.setNotifyCallback);
   const setPinsNotify = usePinsStore((state) => state.setNotifyCallback);
+  const design = useSettingsStore((s) => s.designVariant);
   const density = useSettingsStore((s) => s.density);
   const accentColor = useSettingsStore((s) => s.accentColor);
   const reducedMotion = useSettingsStore((s) => s.reducedMotion);
@@ -57,6 +58,10 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
   useEffect(() => {
     cleanupLegacyKeys();
   }, [cleanupLegacyKeys]);
+
+  useEffect(() => {
+    document.documentElement.dataset.design = design;
+  }, [design]);
 
   // Sync density attribute to document
   useEffect(() => {

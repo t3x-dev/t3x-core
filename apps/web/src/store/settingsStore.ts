@@ -5,6 +5,7 @@ export type UserExperience = 'general' | 'developer';
 export type ViewMode = 'canvas' | 'timeline';
 export type Density = 'compact' | 'comfortable';
 export type AccentColor = 'blue' | 'purple' | 'teal';
+export type DesignVariant = 'design1' | 'design2' | 'design3';
 export const DEFAULT_LOCAL_WORKSPACE_NAME = 'Local user';
 const LEGACY_LOCAL_WORKSPACE_NAME = 'Local Workspace';
 export type LocalWorkspaceAvatarColor =
@@ -21,6 +22,7 @@ interface SettingsState {
   developerMode: boolean;
   userExperience: UserExperience;
   defaultView: ViewMode;
+  designVariant: DesignVariant;
   density: Density;
   accentColor: AccentColor;
   reducedMotion: boolean;
@@ -31,6 +33,7 @@ interface SettingsState {
   toggleDeveloperMode: () => void;
   setUserExperience: (experience: UserExperience) => void;
   setDefaultView: (view: ViewMode) => void;
+  setDesignVariant: (designVariant: DesignVariant) => void;
   setDensity: (density: Density) => void;
   setAccentColor: (accentColor: AccentColor) => void;
   setReducedMotion: (reducedMotion: boolean) => void;
@@ -51,6 +54,7 @@ export const useSettingsStore = create<SettingsState>()(
       developerMode: false,
       userExperience: 'general',
       defaultView: 'timeline',
+      designVariant: 'design1',
       density: 'comfortable',
       accentColor: 'blue',
       reducedMotion: false,
@@ -65,6 +69,7 @@ export const useSettingsStore = create<SettingsState>()(
       setUserExperience: (experience) =>
         set({ userExperience: experience, developerMode: experience === 'developer' }),
       setDefaultView: (view) => set({ defaultView: view }),
+      setDesignVariant: (designVariant) => set({ designVariant }),
       setDensity: (density) => set({ density }),
       setAccentColor: (accentColor) => set({ accentColor }),
       setReducedMotion: (reducedMotion) => set({ reducedMotion }),
@@ -77,6 +82,7 @@ export const useSettingsStore = create<SettingsState>()(
         developerMode: state.developerMode,
         userExperience: state.userExperience,
         defaultView: state.defaultView,
+        designVariant: state.designVariant,
         density: state.density,
         accentColor: state.accentColor,
         reducedMotion: state.reducedMotion,

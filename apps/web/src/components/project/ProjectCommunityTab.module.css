@@ -31,7 +31,7 @@
 
 .destinationList,
 .layout {
-  max-width: 960px;
+  max-width: var(--design-panel-width, 960px);
 }
 
 .destinationList {
@@ -333,7 +333,7 @@
 
 @media (max-width: 800px) {
   .page {
-    padding: 0 16px 32px;
+    padding: 0 var(--design-panel-inset, 16px) 32px;
   }
 }
 

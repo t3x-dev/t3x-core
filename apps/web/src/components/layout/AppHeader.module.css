@@ -330,3 +330,32 @@
   color: var(--accent-commit);
   background-color: var(--surface-secondary);
 }
+
+:global(html[data-design]) .header {
+  background: var(--surface-card);
+}
+.phase {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 12px;
+}
+.phase > span {
+  color: var(--text-secondary);
+  font: 600 10px / 1.25 var(--font-sans, system-ui);
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  padding-inline: 4px;
+}
+.phase a {
+  min-height: 31px;
+  border: 0;
+  border-radius: 7px;
+}
+:global([data-design="design1"]) .tab[aria-current="page"] {
+  border-color: var(--design-link);
+  color: var(--design-link);
+}

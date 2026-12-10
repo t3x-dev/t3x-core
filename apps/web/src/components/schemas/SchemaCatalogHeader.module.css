@@ -16,7 +16,7 @@
   width: 100%;
   min-width: 0;
   overflow: hidden;
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: var(--design-scrollbar-gutter, stable both-edges);
   padding-block: 16px 18px;
   min-height: 88px;
   flex-shrink: 0;
@@ -26,7 +26,7 @@
   min-width: 0;
   max-width: var(--project-page-max-width, 1264px);
   margin-inline: auto;
-  padding-inline: var(--project-page-gutter, 24px);
+  padding-inline: var(--design-toolbar-inset, var(--project-page-gutter, 24px));
 }
 
 .header:has(.slot:empty) {
@@ -37,4 +37,10 @@
   .header {
     padding-bottom: 12px;
   }
+}
+
+:global(html[data-design]) .page {
+  --schema-panel-bg: var(--surface-panel);
+  --schema-card-bg: var(--surface-card);
+  background: var(--surface-panel);
 }

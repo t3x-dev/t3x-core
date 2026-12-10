@@ -7,7 +7,7 @@
 }
 .workspaceContent {
   /* Keep both stages and their shared header on the same page grid. */
-  --project-page-max-width: 1680px;
+  --project-page-max-width: var(--design-panel-width, 1680px);
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -3491,4 +3491,19 @@ button.currentDraftRow:hover {
 
 .currentDraftSection > .savedSchemaNotice {
   margin-bottom: 12px;
+}
+
+:global(html[data-design]) .composeBoard {
+  background: var(--surface-panel);
+}
+:global(html[data-design]) .chatPanel,
+:global(html[data-design]) .currentDraftSidebar {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+  background: var(--surface-card);
+}
+@media (min-width: 1000px) {
+  :global(html[data-design]) .chatPanel {
+    margin: 8px;
+  }
 }

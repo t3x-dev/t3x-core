@@ -10,7 +10,7 @@
   margin-inline: auto;
   min-width: 0;
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--design-panel-width, 1120px);
 }
 
 .breadcrumb {

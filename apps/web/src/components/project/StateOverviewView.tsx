@@ -158,7 +158,7 @@ export function StateOverviewView({
     historyHref && currentCommit ? historyCommitHref(historyHref, currentCommit) : undefined;
 
   const projectHeader = (
-    <header className={styles.projectHeader}>
+    <header className={styles.projectHeader} data-design-banner>
       <h1>{projectName}</h1>
       <span>{projectOwner}</span>
       <span className={styles.visibility}>
@@ -197,7 +197,7 @@ export function StateOverviewView({
           </div>
         )}
         <div className={styles.informationLayout}>
-          <div className={styles.mainColumn}>
+          <div className={styles.mainColumn} data-design-card>
             <section
               aria-label={version ? 'Version introduction' : 'Repository information'}
               className={styles.readmeContent}

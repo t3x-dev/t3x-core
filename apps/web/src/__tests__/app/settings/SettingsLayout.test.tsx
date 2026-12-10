@@ -5,6 +5,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsLayout from '@/app/settings/layout';
+import { useSettingsStore } from '@/store/settingsStore';
 
 let mockPathname = '/settings';
 let mockSearchParams = new URLSearchParams();
@@ -79,6 +80,22 @@ describe('SettingsLayout', () => {
     mockPathname = '/settings';
     mockSearchParams = new URLSearchParams();
     mockPush.mockClear();
+    useSettingsStore.setState({ designVariant: 'design1' });
+  });
+
+  it('keeps every settings group reachable from the horizontal navigation in design3', () => {
+    useSettingsStore.setState({ designVariant: 'design3' });
+    mockSearchParams = new URLSearchParams({ namespace: 'team-b', returnTo: '/team-b' });
+    renderLayout();
+    const sections = screen.getByRole('navigation', { name: 'Settings sections' });
+    expect(within(sections).getByRole('link', { name: 'Personal' })).toHaveAttribute(
+      'href',
+      '/settings/profile?namespace=team-b&returnTo=%2Fteam-b'
+    );
+    expect(within(sections).getAllByRole('link')).toHaveLength(4);
+    expect(within(sections).getByRole('link', { current: true })).toHaveTextContent('Team B');
+    expect(screen.getByRole('link', { name: 'Members' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'API tokens' })).toBeNull();
   });
 
   it('keeps the requested namespace and directory return when navigating to Members', () => {

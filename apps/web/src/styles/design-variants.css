@@ -1,0 +1,208 @@
+/* Each design owns its materials. Light and Dark still control reading surfaces. */
+html[data-design="design1"] {
+  --design-page-inset: max(12px, 3%);
+  --design-ground: light-dark(#eee7d7, #27221d);
+  --design-panel: light-dark(#f6f1e6, #312a22);
+  --design-paper: light-dark(#fffcf4, #3b3126);
+  --design-ink: light-dark(#302820, #fff0d9);
+  --design-muted: light-dark(#65594c, #d0beaa);
+  --design-line: light-dark(#ccbd9f, #66523e);
+  --design-link: light-dark(#793c22, #ffb590);
+  --design-display: Georgia, "Times New Roman", serif;
+  --design-radius: 14px;
+  --design-lift: 0 3px 0 color-mix(in srgb, var(--design-line) 64%, transparent);
+  --design-banner: light-dark(#ebd5a8, #4c392b);
+  --design-banner-ink: light-dark(#35291d, #ffeacd);
+  --design-motif: repeating-radial-gradient(
+    ellipse at 114% 134%,
+    transparent 0 8px,
+    #91683960 9px 10px,
+    transparent 11px 18px
+  );
+  --design-solid: #543321;
+  --design-on-solid: #fff4dc;
+}
+html[data-design="design2"] {
+  --design-page-inset: 0px;
+  --design-ground: light-dark(#272d2c, #111615);
+  --design-panel: light-dark(#e9ede7, #202725);
+  --design-paper: light-dark(#fbfcf7, #242e2b);
+  --design-ink: light-dark(#18221e, #eaf4eb);
+  --design-muted: light-dark(#485951, #b3c5bb);
+  --design-line: light-dark(#aebdb2, #40544a);
+  --design-link: light-dark(#206345, #97e6b5);
+  --design-display: var(--font-sans, system-ui), sans-serif;
+  --design-radius: 8px;
+  --design-lift: 0 3px 8px #0a100f28;
+  --design-banner: #141a19;
+  --design-banner-ink: #edfff0;
+  --design-motif: repeating-linear-gradient(
+    120deg,
+    transparent 0 9px,
+    #91e7b343 10px 11px,
+    transparent 12px 21px
+  );
+  --design-solid: #b5f8bc;
+  --design-on-solid: #142c1e;
+}
+html[data-design="design3"] {
+  --design-page-inset: clamp(10px, 1.5%, 32px);
+  --design-ground: light-dark(#dde7fb, #111d37);
+  --design-panel: light-dark(#eef3ff, #1a2944);
+  --design-paper: light-dark(#fcfdff, #223453);
+  --design-ink: light-dark(#152b53, #ecf3ff);
+  --design-muted: light-dark(#495d80, #b2c6ea);
+  --design-line: light-dark(#b1c5e9, #405b85);
+  --design-link: light-dark(#1747c2, #9dbfff);
+  --design-display: var(--font-sans, system-ui), sans-serif;
+  --design-radius: 19px;
+  --design-lift: 0 7px 18px -10px #1e46866b;
+  --design-banner: #1641bf;
+  --design-banner-ink: white;
+  --design-motif: repeating-radial-gradient(
+    circle at 88% 144%,
+    transparent 0 15px,
+    #c8e8ff69 16px 18px,
+    transparent 19px 29px
+  );
+  --design-solid: #193da8;
+  --design-on-solid: white;
+}
+html[data-design] {
+  color-scheme: light;
+  --surface-app: var(--design-ground);
+  --surface-canvas: var(--design-ground);
+  --surface-panel: var(--design-panel);
+  --surface-card: var(--design-paper);
+  --surface-elevated: var(--design-paper);
+  --text-primary: var(--design-ink);
+  --text-secondary: var(--design-muted);
+  --text-tertiary: var(--design-muted);
+  --stroke-default: var(--design-line);
+  --stroke-divider: color-mix(in srgb, var(--design-line) 66%, var(--design-paper));
+  --stroke-strong: color-mix(in srgb, var(--design-line) 75%, var(--design-ink));
+  --accent-commit: var(--design-link);
+  --accent-commit-soft: color-mix(in srgb, var(--design-link) 11%, var(--design-paper));
+  --on-accent: light-dark(white, #151a21);
+  --background: var(--design-panel);
+  --foreground: var(--design-ink);
+  --card: var(--design-paper);
+  --card-foreground: var(--design-ink);
+  --popover: var(--design-paper);
+  --popover-foreground: var(--design-ink);
+  --secondary: var(--design-panel);
+  --secondary-foreground: var(--design-ink);
+  --muted: var(--design-panel);
+  --muted-foreground: var(--design-muted);
+  --border: var(--design-line);
+  --input: var(--stroke-strong);
+  --surface-primary: var(--surface-card);
+  --surface-secondary: var(--management-control-bg);
+  --status-danger: var(--status-error);
+  --management-header-bg: var(--design-panel);
+  --management-control-bg: var(--design-paper);
+  --management-control-hover: var(--accent-commit-soft);
+  --management-selected-bg: var(--accent-commit-soft);
+  --workspace-panel: var(--design-paper);
+  --sidebar-panel: var(--design-panel);
+}
+html[data-design].dark {
+  color-scheme: dark;
+}
+/* Keep the selected action accent independent of the material palette. */
+html[data-design][data-accent-color="purple"] {
+  --accent-commit: light-dark(#653aa6, #ceaaf7);
+}
+html[data-design][data-accent-color="teal"] {
+  --accent-commit: light-dark(#086960, #8ee0ce);
+}
+
+html[data-design] [data-design-banner] {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  min-width: 0;
+  min-height: 100px;
+  padding: clamp(16px, 2.1vw, 30px);
+  border: 1px solid color-mix(in srgb, var(--design-banner-ink) 22%, var(--design-banner));
+  border-radius: var(--design-radius);
+  background: var(--design-banner);
+  color: var(--design-banner-ink);
+  box-shadow: var(--design-lift);
+}
+html[data-design] [data-design-banner]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 47%;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: var(--design-motif);
+  mask-image: linear-gradient(90deg, transparent, black 45%);
+}
+html[data-design] [data-design-banner] :is(h1, h2) {
+  margin: 0;
+  font: 650 clamp(24px, 2.65vw, 39px) / 1.12 var(--design-display);
+  letter-spacing: -0.045em;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+html[data-design] [data-design-banner] > div > p {
+  color: inherit;
+  opacity: 0.85;
+}
+html[data-design] [data-design-card] {
+  min-width: 0;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+  background-color: var(--surface-card);
+  color: var(--text-primary);
+  box-shadow: var(--design-lift);
+}
+html[data-design] [data-design-tools] {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  padding: 10px clamp(10px, 1.3vw, 18px);
+}
+@media (max-width: 600px) {
+  html[data-design] [data-design-banner] {
+    min-height: 78px;
+    padding: 14px;
+  }
+  html[data-design] [data-design-banner] :is(h1, h2) {
+    font-size: 24px;
+  }
+}
+
+html[data-design="design2"] {
+  --surface-app: var(--design-panel);
+  --surface-canvas: var(--design-panel);
+}
+html[data-design] [data-design-banner] [data-slot="button"] {
+  background: var(--design-paper);
+  color: var(--design-ink);
+  border: 1px solid var(--design-line);
+}
+
+/* The frame measures its containing pane, including when repository navigation is a grid rail. */
+html:is([data-design="design1"], [data-design="design2"])
+[data-page-frame]:not([data-page-frame="workbench"]) {
+  --design-panel-width: 100%;
+  --project-page-max-width: 100%;
+  --repo-page-max-width: 100%;
+  width: calc(100% - 2 * var(--design-page-inset));
+  min-width: 0;
+  max-width: none;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+
+html[data-design="design1"] [data-page-frame="directory"] {
+  padding-inline: 0;
+}

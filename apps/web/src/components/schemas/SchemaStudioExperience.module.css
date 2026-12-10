@@ -7,7 +7,7 @@
   width: 100%;
   padding-bottom: 20px;
   overflow: auto;
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: var(--design-scrollbar-gutter, stable both-edges);
   color: var(--text-primary);
   font-size: 13px;
 }
@@ -284,4 +284,16 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+:global(html[data-design]) .app {
+  background: var(--surface-panel);
+}
+:global(html[data-design]) .canvas,
+:global(html[data-design]) .dataEditor {
+  background: var(--surface-card);
+  border-radius: var(--design-radius);
+}
+:global(html[data-design]) .canvas {
+  box-shadow: var(--design-lift);
 }
