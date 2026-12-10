@@ -1,6 +1,15 @@
 'use client';
 
-import { Check, Copy, FileText, GitBranch, GitCommitHorizontal, Pencil } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  FileText,
+  Fingerprint,
+  GitBranch,
+  GitCommitHorizontal,
+  Layers,
+  Pencil,
+} from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -142,115 +151,119 @@ export function ProjectGeneralSettings({
       aria-labelledby="general-heading"
       tabIndex={-1}
     >
-      <h2 id="general-heading">General</h2>
-      <form className={styles.details} onSubmit={handleSubmit}>
-        <SettingsField
-          hint="Shown in the header and in links."
-          htmlFor="settings-repo-name"
-          label="Repository name"
-        >
-          <Input
-            aria-invalid={error && !trimmedName ? 'true' : undefined}
-            disabled={saving}
-            readOnly={!canEdit}
-            id="settings-repo-name"
-            maxLength={4096}
-            onChange={(event) => {
-              setName(event.target.value);
-              setError(null);
-            }}
-            value={name}
-          />
-          {nameEdited ? <RepositoryNameFeedback check={nameCheck} /> : null}
-          {slugChanges && (
-            <p className="mt-1.5 text-xs text-[var(--status-warning)]">
-              Previous repository addresses will remain reserved and redirect to this repository.
-            </p>
-          )}
-        </SettingsField>
-
-        <SettingsField
-          hint="A short summary for people visiting the project."
-          htmlFor="settings-repo-description"
-          label="Description"
-        >
-          <div className={styles.descriptionField}>
-            <Textarea
-              className="min-h-[76px] resize-y"
+      <div className={styles.editorCard}>
+        <h2 id="general-heading">General</h2>
+        <form className={styles.details} onSubmit={handleSubmit}>
+          <SettingsField
+            hint="Shown in the header and in links."
+            htmlFor="settings-repo-name"
+            label="Repository name"
+          >
+            <Input
+              aria-invalid={error && !trimmedName ? 'true' : undefined}
               disabled={saving}
               readOnly={!canEdit}
-              id="settings-repo-description"
-              maxLength={DESCRIPTION_LIMIT}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Add a description"
-              value={description}
+              id="settings-repo-name"
+              maxLength={4096}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError(null);
+              }}
+              value={name}
             />
-            <p className="text-right text-xs tabular-nums text-[var(--text-secondary)]">
-              {description.length} / {DESCRIPTION_LIMIT}
+            {nameEdited ? <RepositoryNameFeedback check={nameCheck} /> : null}
+            {slugChanges && (
+              <p className="mt-1.5 text-xs text-[var(--status-warning)]">
+                Previous repository addresses will remain reserved and redirect to this repository.
+              </p>
+            )}
+          </SettingsField>
+
+          <SettingsField
+            hint="A short summary for people visiting the project."
+            htmlFor="settings-repo-description"
+            label="Description"
+          >
+            <div className={styles.descriptionField}>
+              <Textarea
+                className="min-h-[76px] resize-y"
+                disabled={saving}
+                readOnly={!canEdit}
+                id="settings-repo-description"
+                maxLength={DESCRIPTION_LIMIT}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Add a description"
+                value={description}
+              />
+              <p className="text-right text-xs tabular-nums text-[var(--text-secondary)]">
+                {description.length} / {DESCRIPTION_LIMIT}
+              </p>
+            </div>
+          </SettingsField>
+
+          {error ? (
+            <p
+              className="rounded-lg bg-[var(--status-error)]/10 px-3 py-2 text-xs text-[var(--status-error)]"
+              role="alert"
+            >
+              {error}
             </p>
+          ) : null}
+
+          <div className={styles.actions}>
+            {dirty ? <span className={styles.unsaved}>You have unsaved changes</span> : null}
+            <Button
+              disabled={!canEdit || !dirty || saving}
+              onClick={() => {
+                setName(project.name);
+                setDescription(savedDescription);
+                setError(null);
+              }}
+              type="button"
+              variant="outline"
+            >
+              Discard
+            </Button>
+            <Button
+              disabled={!canEdit || !dirty || saving || (nameEdited && !nameCheck.canSubmit)}
+              type="submit"
+            >
+              {saving ? 'Saving…' : 'Save changes'}
+            </Button>
           </div>
-        </SettingsField>
-
-        {error ? (
-          <p
-            className="rounded-lg bg-[var(--status-error)]/10 px-3 py-2 text-xs text-[var(--status-error)]"
-            role="alert"
-          >
-            {error}
-          </p>
-        ) : null}
-
-        <div className={styles.actions}>
-          {dirty ? <span className={styles.unsaved}>You have unsaved changes</span> : null}
-          <Button
-            disabled={!canEdit || !dirty || saving}
-            onClick={() => {
-              setName(project.name);
-              setDescription(savedDescription);
-              setError(null);
-            }}
-            type="button"
-            variant="outline"
-          >
-            Discard
-          </Button>
-          <Button
-            disabled={!canEdit || !dirty || saving || (nameEdited && !nameCheck.canSubmit)}
-            type="submit"
-          >
-            {saving ? 'Saving…' : 'Save changes'}
-          </Button>
-        </div>
-      </form>
-
-      <div className={styles.referenceInfo}>
-        <div className={styles.identifiers}>
-          <h3>Identifiers</h3>
-          <SettingsField hint="Stable and read-only." label="Project ID">
-            <CopyValue label="project ID" value={project.project_id} />
-          </SettingsField>
-          <SettingsField hint="Keeps working if the project is renamed." label="Stable link">
-            <CopyValue label="stable link" value={stableLink} />
-          </SettingsField>
-        </div>
-        <div className={styles.contents}>
-          <h3>Contents</h3>
-          {hasStats ? (
-            <RepositoryStats project={project} />
-          ) : (
-            <>
-              {statsError ? <p role="alert">{statsError}</p> : null}
-              <Button disabled={statsLoading} onClick={onLoadStats} type="button" variant="outline">
-                {statsLoading
-                  ? 'Loading repository counts…'
-                  : statsError
-                    ? 'Retry repository counts'
-                    : 'Load repository counts'}
-              </Button>
-            </>
-          )}
-        </div>
+        </form>
       </div>
+
+      <section className={styles.identifiers} aria-labelledby="repository-identifiers">
+        <h3 id="repository-identifiers">
+          <Fingerprint aria-hidden="true" size={18} /> Identifiers
+        </h3>
+        <SettingsField hint="Stable and read-only." label="Project ID">
+          <CopyValue label="project ID" value={project.project_id} />
+        </SettingsField>
+        <SettingsField hint="Keeps working if the project is renamed." label="Stable link">
+          <CopyValue label="stable link" value={stableLink} />
+        </SettingsField>
+      </section>
+      <section className={styles.contents} aria-labelledby="repository-contents">
+        <h3 id="repository-contents">
+          <Layers aria-hidden="true" size={18} /> Contents
+        </h3>
+        {hasStats ? (
+          <RepositoryStats project={project} />
+        ) : (
+          <>
+            {statsError ? <p role="alert">{statsError}</p> : null}
+            <Button disabled={statsLoading} onClick={onLoadStats} type="button" variant="outline">
+              {statsLoading
+                ? 'Loading repository counts…'
+                : statsError
+                  ? 'Retry repository counts'
+                  : 'Load repository counts'}
+            </Button>
+          </>
+        )}
+      </section>
     </section>
   );
 }

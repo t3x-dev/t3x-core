@@ -106,7 +106,7 @@ function ReleaseReading({
     .find((tag) => tag.startsWith('ecosystem:'))
     ?.replace('ecosystem:', '');
   return (
-    <div className={styles.layout}>
+    <div className={styles.layout} data-page-frame>
       <article className={styles.article}>
         <header className={styles.hero}>
           <CatalogLogo item={item} size="hero" loadPresentation={viewer === 'member'} />

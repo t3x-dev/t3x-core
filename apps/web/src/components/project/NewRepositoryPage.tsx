@@ -96,7 +96,7 @@ export function NewRepositoryPage() {
         settingsHref={namespaceSettingsHref(owner, `/${encodeURIComponent(owner)}`)}
       />
       <div className={management.content}>
-        <main className={cn(management.scope, styles.page)}>
+        <main data-page-frame="directory" className={cn(management.scope, styles.page)}>
           <div className={styles.backRow}>
             <Link href={returnTo ?? `/${routeOwner}`} className={management.backLink}>
               <ArrowLeft aria-hidden="true" className="size-4" />{' '}

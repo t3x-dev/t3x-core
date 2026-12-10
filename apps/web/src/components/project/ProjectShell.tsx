@@ -153,6 +153,7 @@ export function ProjectShell({
         </output>
       )}
       <main
+        data-page-frame="workbench"
         className={
           immersive ||
           activeTab === 'state' ||

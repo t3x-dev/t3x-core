@@ -12,7 +12,7 @@
   width: 100%;
   max-width: var(--project-page-max-width, 1264px);
   margin: 0 auto;
-  padding: 0 24px 16px;
+  padding: 0 var(--design-panel-inset, 24px) 16px;
 }
 .root > .page {
   min-height: 100%;
@@ -881,7 +881,7 @@ a.startCard:hover h4 {
 }
 @media (max-width: 760px) {
   .page {
-    padding: 0 20px 16px;
+    padding: 0 var(--design-panel-inset, 20px) 16px;
   }
   .informationLayout {
     grid-template-columns: minmax(0, 1fr);
@@ -925,4 +925,50 @@ a.startCard:hover h4 {
   max-width: none;
   flex: 1;
   min-height: 0;
+}
+
+:global(html[data-design]) .projectHeader {
+  justify-content: flex-start;
+  margin-block: 12px;
+  min-height: 72px;
+}
+:global(html[data-design]) .root {
+  background: var(--design-page-fill, var(--surface-panel));
+}
+:global(html[data-design]) .sidebar > :is(.about, .version, .stateContent) {
+  border-radius: var(--design-radius);
+  box-shadow: var(--design-lift);
+  background: var(--surface-card);
+}
+:global(html[data-design]) .readmeHeader {
+  background: var(--surface-panel);
+}
+@media (min-width: 900px) {
+  :global([data-design="design1"]) .informationLayout {
+    grid-template-columns: minmax(0, 1.45fr) minmax(240px, 1fr);
+  }
+  :global([data-design="design2"]) .informationLayout {
+    grid-template-columns: minmax(220px, 28%) minmax(0, 1fr);
+  }
+  :global([data-design="design2"]) .sidebar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  :global([data-design="design2"]) .mainColumn {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  :global([data-design="design3"]) .informationLayout {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  :global([data-design="design3"]) .sidebar {
+    display: contents;
+  }
+  :global([data-design="design3"]) .mainColumn {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  :global([data-design="design3"]) .sidebar > section {
+    grid-row: 1;
+  }
 }

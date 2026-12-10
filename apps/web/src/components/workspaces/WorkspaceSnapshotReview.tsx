@@ -467,6 +467,12 @@ export function WorkspaceSnapshotReview({
           ) : (
             <>
               <WorkspaceReviewComparison
+                operations={view.change.operations}
+                reviewRationale={
+                  view.claims.rationale.mode !== 'unspecified'
+                    ? view.claims.rationale.value
+                    : undefined
+                }
                 before={schemaReview?.baseContent}
                 after={schemaReview?.draftContent}
                 subject="Content"

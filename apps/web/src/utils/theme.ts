@@ -16,7 +16,14 @@
 // BRAND COLORS
 // =============================================================================
 
+// The paper shader consumes ordered color stops as concrete colors.
+const paperBackdrop = {
+  light: ['#fff9e9', '#d8b981', '#f5e8cd', '#eccba1', '#fbf1d9'],
+  dark: ['#28221e', '#503a2a', '#332a23', '#5b4231', '#3b2e23'],
+};
+
 export const brand = {
+  paperBackdrop,
   // Primary Blue - Represents committed/stable state
   blue: {
     50: '#eff6ff',

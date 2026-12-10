@@ -66,6 +66,7 @@ export function WorkspaceReviewWorkbench({
   notice,
   pane,
   onPaneChange,
+  viewAction,
   hideNavigation = false,
   loading = false,
   subject,
@@ -75,6 +76,7 @@ export function WorkspaceReviewWorkbench({
   contentStatus,
   sidebar,
   readiness,
+  readinessBelowDetails = false,
   children,
 }: {
   title: ReactNode;
@@ -83,6 +85,7 @@ export function WorkspaceReviewWorkbench({
   details?: ReactNode;
   notice?: ReactNode;
   pane: WorkspaceReviewPane;
+  viewAction?: ReactNode;
   hideNavigation?: boolean;
   loading?: boolean;
   onPaneChange: (pane: WorkspaceReviewPane) => void;
@@ -93,25 +96,31 @@ export function WorkspaceReviewWorkbench({
   contentStatus?: ReactNode;
   sidebar?: ReactNode;
   readiness: ReactNode;
+  readinessBelowDetails?: boolean;
   children: ReactNode;
 }) {
+  const inSidebar = readinessBelowDetails && Boolean(sidebar);
+  const reviewActions = readiness ? (
+    <section
+      className={inSidebar ? undefined : styles.readiness}
+      aria-label="Review checks and actions"
+    >
+      {readiness}
+    </section>
+  ) : null;
   return (
     <section className={styles.workbench} aria-label="Workspace Review">
-      <header className={styles.heading}>
+      <header className={styles.heading} data-design-banner>
         <div>
           <h1>{title}</h1>
           <p>{status}</p>
         </div>
         <div className={styles.actions}>{actions}</div>
       </header>
-      {readiness ? (
-        <section className={styles.readiness} aria-label="Review checks and actions">
-          {readiness}
-        </section>
-      ) : null}
+      {!inSidebar && reviewActions}
       {notice ? <div className={styles.notice}>{notice}</div> : null}
       {!hideNavigation ? (
-        <div className={styles.toolbar}>
+        <div className={styles.toolbar} data-design-tools>
           <nav className={styles.subjects} aria-label="Review subject">
             {SUBJECTS.map((item) => (
               <button
@@ -130,6 +139,7 @@ export function WorkspaceReviewWorkbench({
               </button>
             ))}
           </nav>
+          {viewAction}
           <nav className={styles.views} aria-label="Review views">
             {VIEWS.map(({ id, label, detail, icon: Icon }) => (
               <button
@@ -173,7 +183,10 @@ export function WorkspaceReviewWorkbench({
         </div>
         {sidebar ? (
           <aside className={styles.sidebar} aria-label="Review Details">
-            <div className={styles.sidebarContent}>{sidebar}</div>
+            <div className={styles.sidebarContent}>
+              {sidebar}
+              {inSidebar && reviewActions}
+            </div>
           </aside>
         ) : null}
       </div>
