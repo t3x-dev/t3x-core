@@ -14,11 +14,13 @@ import {
 } from './studioPreviewCache';
 
 const PREVIEW_FRESH_MS = 30_000;
+const EDIT_PREVIEW_DELAY_MS = 250;
 const MAX_CACHED_PREVIEWS = 8;
 const standaloneReads = createStudioPreviewCache();
 
 type PreviewRead = {
   data?: StudioPreview;
+  refreshingData?: StudioPreview;
   receivedAt?: number;
   error?: string;
 };
@@ -133,12 +135,16 @@ export function useStudioPreview(
   const cache = useContext(StudioPreviewCacheContext);
   const key = studioPreviewKey(userId, projectId, input, workspaceRevision, branch);
   const available = Boolean(input.candidateIds.length || input.workspaceId);
+  const previewsLocalEdits = Boolean(input.schemaDefinition || input.localContribution);
   const [result, setResult] = useState<PreviewRead & { key: string }>();
   const current = result?.key === key ? result : undefined;
   const readEpoch = useRef(0);
+  const pendingEditPreview = useRef<number | undefined>(undefined);
 
   const load = useCallback(
     (mode: 'initial' | 'focus' | 'retry') => {
+      window.clearTimeout(pendingEditPreview.current);
+      pendingEditPreview.current = undefined;
       const epoch = ++readEpoch.current;
       if (!available) return;
       const exactSnapshot =
@@ -150,9 +156,16 @@ export function useStudioPreview(
       }
       if (mode === 'retry') {
         cache?.snapshots.delete(key);
-        (cache ?? standaloneReads).requests.delete(key);
+        setResult(undefined);
       }
-      if (mode === 'retry' || (mode === 'focus' && !exactSnapshot)) setResult(undefined);
+      if (mode === 'focus' && !exactSnapshot) {
+        setResult((previous) => {
+          if (previous?.key !== key) return undefined;
+          const refreshingData = previous.data ?? previous.refreshingData;
+          // Keep the exact source available for display while its authority is rechecked.
+          return refreshingData ? { key, refreshingData } : undefined;
+        });
+      }
       const request = readStudioPreview(cache, key);
       void request.then(
         (data) => {
@@ -171,22 +184,32 @@ export function useStudioPreview(
     [available, cache, initial, key]
   );
   useEffect(() => {
-    load('initial');
-    const focus = () => load('focus');
-    if (available) window.addEventListener('focus', focus);
+    if (!available) return;
+    if (previewsLocalEdits) {
+      pendingEditPreview.current = window.setTimeout(() => load('initial'), EDIT_PREVIEW_DELAY_MS);
+    } else {
+      load('initial');
+    }
+    const focus = () => {
+      if (pendingEditPreview.current === undefined) load('focus');
+    };
+    window.addEventListener('focus', focus);
     return () => {
       ++readEpoch.current;
+      window.clearTimeout(pendingEditPreview.current);
+      pendingEditPreview.current = undefined;
       window.removeEventListener('focus', focus);
     };
-  }, [available, load]);
+  }, [available, load, previewsLocalEdits]);
   const refresh = useCallback(() => load('retry'), [load]);
   const data =
     current?.data ?? (!current?.error ? (initial ?? cachedPreview(cache, key)) : undefined);
   return {
     data,
+    refreshingData: current?.refreshingData,
     receivedAt: current?.receivedAt,
     error: current?.error,
-    loading: available && !data && !current,
+    loading: available && !data && !current?.error,
     refresh,
   };
 }

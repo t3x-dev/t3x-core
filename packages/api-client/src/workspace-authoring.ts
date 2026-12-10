@@ -61,7 +61,7 @@ export interface WorkspaceAuthoringView {
   fixedReview?: { snapshotId: string; number?: string };
   workspaceRevision: number;
   compositionRevision: number;
-  basis: { refName: string; refHead: string | null; baseDigest: string };
+  basis: { refName: string; refHead: string | null; baseDigest: string; contentEpoch?: string };
   synchronization?: { currentRefHead: string | null; required: boolean };
   sources?: Array<{
     id: string;
@@ -189,7 +189,7 @@ export interface WorkspaceReconciliationDecisionInput {
   expected_workspace_revision: number;
   expected_ref_head: string | null;
   preparation_digest: string;
-  action: 'adopt' | 'cancel' | 'discard' | 'resolve';
+  action: 'adopt' | 'cancel' | 'discard' | 'resolve' | 'reset_content';
   resolutions?: WorkspaceReconciliationResolution[];
 }
 export interface RestoreWorkspaceContentInput {

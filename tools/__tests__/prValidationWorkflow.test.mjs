@@ -32,9 +32,8 @@ test('audit cannot prevent test execution or weaken the required validation chec
   const workflow = yaml.load(
     readFileSync(new URL('.github/workflows/pr-validation.yml', root), 'utf8')
   );
-  const job = workflow.jobs.validate;
+  const job = workflow.jobs.checks;
   const auditSteps = job.steps.filter((step) => step.run === 'pnpm audit:prod');
-  assert.equal(job.name, 'Check, build, and test');
   assert.equal(job['continue-on-error'], undefined);
   assert.equal(job.if, undefined);
   assert.equal(auditSteps.length, 1);
@@ -42,7 +41,7 @@ test('audit cannot prevent test execution or weaken the required validation chec
   assert.match(audit.if, /^\$\{\{ !cancelled\(\) \}\}$/);
   assert.equal(audit['continue-on-error'], undefined);
   assert.equal(job.steps.at(-1), audit);
-  for (const command of ['pnpm build', 'pnpm test:security-smoke', 'pnpm test']) {
+  for (const command of ['pnpm build', 'pnpm test:security-smoke', 'pnpm test:ci:packages']) {
     const index = job.steps.findIndex((step) => step.run === command);
     assert.ok(index >= 0, `${command} must remain in validation`);
     assert.ok(index < job.steps.indexOf(audit), `${command} must run before audit`);
@@ -71,7 +70,7 @@ test('production dependency audit blocks high-severity advisories', () => {
   assert.equal(packageJson.scripts['audit:prod'], 'pnpm audit --prod --audit-level high');
 });
 
-test('PR validation runs the authenticated security smoke before the full suite', () => {
+test('PR validation runs the authenticated security smoke before the package suite', () => {
   const workflow = readFileSync(new URL('.github/workflows/pr-validation.yml', root), 'utf8');
   const packageJson = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
   const apiPackageJson = JSON.parse(
@@ -91,7 +90,8 @@ test('PR validation runs the authenticated security smoke before the full suite'
     /^ {6}- name: Run authenticated security smoke\n(?: {8}.+\n)+ {8}run: pnpm test:security-smoke$/m
   );
   assert.ok(
-    workflow.indexOf('run: pnpm test:security-smoke') < workflow.indexOf('run: pnpm test\n')
+    workflow.indexOf('run: pnpm test:security-smoke') <
+      workflow.indexOf('run: pnpm test:ci:packages\n')
   );
 });
 
@@ -104,7 +104,10 @@ test('specialist checks retain PR and manual eligibility alongside the required 
   assert.deepEqual(triggers.push, { branches: ['dev'] });
   assert.ok('merge_group' in triggers);
   assert.ok('workflow_dispatch' in triggers);
-  assert.equal(jobs.validate.needs, undefined);
+  for (const job of [jobs.checks, jobs['web-tests']]) {
+    assert.equal(job.needs, undefined);
+    assert.equal(job.if, undefined);
+  }
 
   for (const job of [jobs.standards, jobs['independent-verifier']]) {
     assert.equal(
@@ -122,6 +125,110 @@ test('specialist checks retain PR and manual eligibility alongside the required 
     api.if,
     /github\.event_name == 'pull_request' && needs\.api-changes\.outputs\.relevant == 'true'/
   );
+});
+
+test('the required check succeeds only when both upstream jobs succeed', () => {
+  const workflow = yaml.load(
+    readFileSync(new URL('.github/workflows/pr-validation.yml', root), 'utf8')
+  );
+  const job = workflow.jobs.validate;
+  assert.equal(job.name, 'Check, build, and test');
+  assert.deepEqual([...job.needs].sort(), ['checks', 'web-tests']);
+  assert.match(job.if, /^(?:\$\{\{\s*)?always\(\)(?:\s*\}\})?$/);
+  assert.equal(job['continue-on-error'], undefined);
+  const steps = job.steps.filter((step) => step.run);
+  assert.equal(steps.length, 1);
+  const gate = steps[0];
+  assert.equal(gate['continue-on-error'], undefined);
+  assert.equal(gate.if, undefined);
+  const env = { ...job.env, ...gate.env };
+  assert.match(env.CHECKS_RESULT, /^\$\{\{ needs\.checks\.result \}\}$/);
+  assert.match(env.WEB_TESTS_RESULT, /^\$\{\{ needs\.web-tests\.result \}\}$/);
+
+  for (const checks of ['success', 'failure', 'cancelled', 'skipped', '']) {
+    for (const web of ['success', 'failure', 'cancelled', 'skipped', '']) {
+      const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', gate.run], {
+        env: { ...process.env, CHECKS_RESULT: checks, WEB_TESTS_RESULT: web },
+        encoding: 'utf8',
+      });
+      assert.equal(result.error, undefined);
+      assert.equal(
+        result.status === 0,
+        checks === 'success' && web === 'success',
+        `checks=${checks || '<empty>'}, web-tests=${web || '<empty>'}: ${result.stderr}`
+      );
+    }
+  }
+});
+
+test('Web tests cover both shards without waiting for the production build', () => {
+  const workflow = yaml.load(
+    readFileSync(new URL('.github/workflows/pr-validation.yml', root), 'utf8')
+  );
+  const job = workflow.jobs['web-tests'];
+  assert.equal(job.needs, undefined);
+  assert.equal(job.if, undefined);
+  assert.equal(job['continue-on-error'], undefined);
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.deepEqual(job.strategy.matrix, { shard: [1, 2] });
+  const runs = job.steps.filter((step) => step.run);
+  const suite = runs.find((step) => step.run === 'pnpm exec turbo run test:ci --filter=t3x-webui');
+  assert.ok(suite, 'every shard must run the complete Web test selection');
+  assert.equal(suite.if, undefined);
+  assert.equal(suite['continue-on-error'], undefined);
+  const env = { ...job.env, ...suite.env };
+  assert.match(env.T3X_TEST_SHARD, /^\$\{\{ matrix\.shard \}\}\/2$/);
+  assert.ok(env.DATABASE_URL, 'route tests still need an isolated database service');
+  assert.ok(job.services.postgres);
+
+  const turbo = JSON.parse(readFileSync(new URL('turbo.json', root), 'utf8'));
+  const task = turbo.tasks['t3x-webui#test:ci'];
+  assert.deepEqual(task.dependsOn, ['^build']);
+  assert.equal(task.cache, true);
+  assert.deepEqual(task.outputs, []);
+  for (const variable of [...turbo.tasks.test.env, 'T3X_TEST_SHARD']) {
+    assert.ok(task.env.includes(variable), `${variable} must participate in the shard cache key`);
+  }
+});
+
+test('shard cache restore prefixes cannot reuse the other shard archive', () => {
+  const workflow = yaml.load(
+    readFileSync(new URL('.github/workflows/pr-validation.yml', root), 'utf8')
+  );
+  const job = workflow.jobs['web-tests'];
+  const cache = job.steps.find((step) => step.uses === 'actions/cache@v4');
+  assert.ok(cache, 'shard test results must survive subsequent PR runs');
+  assert.equal(cache.with.path, '.turbo');
+  const expand = (value, shard) =>
+    value
+      .replaceAll(/\$\{\{ runner\.os \}\}/g, 'Linux')
+      .replaceAll(/\$\{\{ matrix\.shard \}\}/g, String(shard))
+      .replaceAll(/\$\{\{ github\.ref_name \}\}/g, '1782/merge')
+      .replaceAll(/\$\{\{ github\.sha \}\}/g, 'current-sha');
+  const keys = job.strategy.matrix.shard.map((shard) => expand(cache.with.key, shard));
+  assert.equal(new Set(keys).size, 2);
+  for (const [index, shard] of job.strategy.matrix.shard.entries()) {
+    const prefixes = expand(cache.with['restore-keys'], shard).trim().split(/\s+/);
+    assert.ok(prefixes.some((prefix) => keys[index].startsWith(prefix)));
+    for (const prefix of prefixes) {
+      assert.ok(!keys[1 - index].startsWith(prefix), `${prefix} restores the wrong shard`);
+    }
+  }
+});
+
+test('CI partitions package tests while the local test command remains complete', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+  assert.equal(scripts.test, 'pnpm test:tools && turbo run test');
+  assert.equal(
+    scripts['test:ci:packages'],
+    "pnpm test:tools && turbo run test --filter='!t3x-webui'"
+  );
+  assert.match(scripts['test:tools'], /^node --test /);
+  assert.ok(scripts['test:tools'].includes('tools/__tests__/prValidationWorkflow.test.mjs'));
+  const web = JSON.parse(readFileSync(new URL('apps/web/package.json', root), 'utf8'));
+  assert.equal(web.scripts.test, 'vitest run');
+  assert.match(web.scripts['test:ci'], /^vitest run --shard=/);
+  assert.ok(web.scripts['test:ci'].includes('T3X_TEST_SHARD'));
 });
 
 test('the API job uses the PR merge base and still detects changed or removed API paths', (t) => {

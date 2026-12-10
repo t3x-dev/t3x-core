@@ -95,6 +95,18 @@ export function SchemaFieldTree({
   const sourcePosition = useRef<{ getBoundingClientRect: () => DOMRect } | null>(null);
   const [locating, setLocating] = useState<string>();
   const fieldScroll = useRef<HTMLDivElement>(null);
+  const importing = Boolean(source || dragging?.source);
+  useEffect(() => {
+    if (!studio || !importing) return;
+    const cancelImport = () => {
+      setSource(undefined);
+      setMoveOpen(false);
+      setDestination('');
+      setDragging((current) => (current?.source ? undefined : current));
+    };
+    window.addEventListener('focus', cancelImport);
+    return () => window.removeEventListener('focus', cancelImport);
+  }, [importing, studio]);
   const availableSources = sources.filter((item) => item.available);
   const sourceCandidate = source && availableSources.find((item) => item.id === source.candidateId);
   const baseMatchesSource = !!source && isSourceBase(sourceBase, source.preview);

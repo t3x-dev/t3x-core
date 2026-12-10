@@ -18,6 +18,10 @@ import {
   type ProposalGenerationRequest,
   prepareWorkspaceProposal,
 } from './proposal-generation';
+import {
+  evidenceQuotes,
+  hasDeterministicSourceSupport,
+} from './proposal-generation-posture-provider';
 import { resolveProviderAndModel } from './provider-resolver';
 import type {
   SemanticSchemaLayout,
@@ -273,11 +277,52 @@ export function createProposalGenerationModel(resolved: {
             generation.schemaLayout
           );
           if (generation.authoring) {
-            const trial = prepareWorkspaceProposal(
-              draft,
-              { ...generation, authoring: generation.authoring },
-              rejected
-            );
+            const workspace = { ...generation, authoring: generation.authoring };
+            let trial = prepareWorkspaceProposal(draft, workspace, rejected);
+            if (trial.ok && !('noChange' in trial)) {
+              const unsupported = new Map<string, string>();
+              for (const change of trial.draft.changes) {
+                if (change.claimedOrigin !== 'source_backed') {
+                  if (generation.profile.id === 'source_only')
+                    unsupported.set(
+                      change.id,
+                      'Source-only mode requires verbatim source support.'
+                    );
+                  continue;
+                }
+                const quotes = evidenceQuotes(change.evidencePointers);
+                if (
+                  !quotes.length ||
+                  !hasDeterministicSourceSupport(
+                    change.operations,
+                    quotes,
+                    workspace.authoring.current
+                  )
+                ) {
+                  unsupported.set(
+                    change.id,
+                    'Some introduced values have no verbatim support in the cited quotes. Cite each value including titles and numbers, and separate independent items. In Guided mode, assign inferred values an explicit basis. In Source only mode, omit unsupported items.'
+                  );
+                }
+              }
+              if (unsupported.size) {
+                draft = trial.draft;
+                const issues = draft.changes.flatMap(({ id }, index) => {
+                  const reason = unsupported.get(id);
+                  return reason ? [{ path: ['changes', index], message: `${id}: ${reason}` }] : [];
+                });
+                if (attempt === 1) {
+                  throw new LLMProviderError(
+                    resolved.providerId,
+                    undefined,
+                    'Generated change groups do not match their cited sources',
+                    'SCHEMA_MISMATCH',
+                    { jsonText: JSON.stringify(draft), issues }
+                  );
+                }
+                trial = prepareWorkspaceProposal(draft, workspace, unsupported);
+              }
+            }
             if (!trial.ok) {
               const diagnostics = trial.issues
                 .slice(0, 3)

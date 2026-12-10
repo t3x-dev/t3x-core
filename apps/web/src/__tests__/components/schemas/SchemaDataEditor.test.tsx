@@ -7,9 +7,11 @@ import { SchemaDataEditor } from '@/components/schemas/SchemaDataEditor';
 import type { SchemaEditorNavigation } from '@/components/schemas/useSchemaNavigationGuard';
 import { schemaSourceKey } from '@/domain/schemas/schemaProvenance';
 
+const sourcePreview = vi.hoisted(() => ({ refreshing: false }));
+
 vi.mock('@/hooks/schemas/useStudioPreview', () => ({
-  useStudioPreview: () => ({
-    data: {
+  useStudioPreview: () => {
+    const preview = {
       schema: {
         nodes: {
           person: {
@@ -22,9 +24,13 @@ vi.mock('@/hooks/schemas/useStudioPreview', () => ({
       schemaHash: 'sha256:source',
       report: { valid: true },
       adoption: { allowed: true },
-    },
-    refresh: vi.fn(),
-  }),
+    };
+    return {
+      data: sourcePreview.refreshing ? undefined : preview,
+      refreshingData: sourcePreview.refreshing ? preview : undefined,
+      refresh: vi.fn(),
+    };
+  },
 }));
 
 const definition = {
@@ -119,6 +125,54 @@ it('links both directions without editing the draft or replacing the active deta
 });
 
 describe('Schema data editor', () => {
+  it('keeps the Studio source rows in place while rechecking access', () => {
+    const handlers = callbacks();
+    const editor = () => (
+      <SchemaDataEditor
+        workbenchFooter
+        projectId="p"
+        initialDefinition={definition}
+        revisionKey="source-recheck"
+        sources={[
+          {
+            id: 'people',
+            projectId: 'p',
+            studioId: 'main',
+            createdAt: '',
+            title: 'People',
+            available: true,
+            source: null,
+            description: null,
+            kind: 'schema',
+            license: null,
+            reason: null,
+          },
+        ]}
+        {...handlers}
+      />
+    );
+    const { rerender } = render(editor());
+    const row = screen.getByRole('button', { name: 'Select source node person', exact: true });
+    fireEvent.click(row);
+    expect(screen.getByLabelText('Destination node')).toBeVisible();
+
+    try {
+      sourcePreview.refreshing = true;
+      act(() => window.dispatchEvent(new Event('focus')));
+      rerender(editor());
+      expect(row).toBeVisible();
+      expect(row).toBeDisabled();
+      expect(row.closest('details')).toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByLabelText('Destination node')).not.toBeInTheDocument();
+      expect(screen.queryByText('Loading source…')).not.toBeInTheDocument();
+    } finally {
+      sourcePreview.refreshing = false;
+    }
+    rerender(editor());
+    expect(row).toBeEnabled();
+    expect(handlers.onPreview).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['node person', 'root', 'nodes.person.children.address.slots.city'],
     ['object person/profile', '["nodes","project"]', 'nodes.project.slots.profile.properties.name'],

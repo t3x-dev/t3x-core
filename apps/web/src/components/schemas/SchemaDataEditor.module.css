@@ -658,6 +658,7 @@
   background: var(--schema-panel-bg, var(--surface-panel));
   padding: 12px 14px 18px;
   gap: 12px;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
 .editor[data-workbench-footer] .sourceHeading {
@@ -667,7 +668,9 @@
 }
 .editor[data-workbench-footer] .sourceActions > :is(a, button) {
   justify-content: flex-start;
-  padding: 8px;
+  gap: 6px;
+  padding: 8px 6px;
+  font-size: 12px;
   border: 1px solid var(--stroke-divider);
   background: var(--surface-card);
   color: var(--text-secondary);
@@ -927,6 +930,7 @@
     border-right: 0;
     border-bottom: 1px solid var(--stroke-divider);
     padding: 0;
+    scrollbar-gutter: auto;
   }
   .editor[data-workbench-footer] .sourceHeading {
     display: none;
@@ -948,6 +952,7 @@
     max-height: 220px;
     overflow: auto;
     padding: 0 12px 12px;
+    scrollbar-gutter: stable;
   }
   .editor[data-workbench-footer] .changeDescription textarea {
     min-width: 0;

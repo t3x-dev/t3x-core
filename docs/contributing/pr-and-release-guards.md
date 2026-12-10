@@ -34,12 +34,14 @@ pnpm test
 through environment variables. Locally, use it with explicit metadata when
 testing a release PR guard.
 
-The `CI - PR Validation` workflow runs the required `Check, build, and test` job.
+The `CI - PR Validation` workflow runs core checks/build and two Web test shards
+in parallel. The required `Check, build, and test` job succeeds only when all
+three jobs succeed; failed, cancelled, or skipped validation does not pass.
 On PRs into `dev` or `main`, it also runs Standards and the independent
 Transition verifier in parallel. The API snapshot and diff job runs when the
 PR changes API-related paths. A manual workflow run includes the specialist
-checks. Use the job's **Re-run job** action to retry an individual check.
-The required build and test job covers YSchema.
+checks. Retry the failed execution job rather than only the final summary job.
+The core checks include YSchema; local `pnpm test` still runs the full suite.
 
 Large PRs may need more targeted smoke checks. Product release PRs into `main`
 use the full release guard described in

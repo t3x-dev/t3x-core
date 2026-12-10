@@ -1118,6 +1118,59 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(onModeChange).toHaveBeenCalled();
   });
 
+  it('requires a separate confirmation before resetting the Draft Content', async () => {
+    enableComposeActivity();
+    const activity = activityMocks.value!;
+    activity.actions = [
+      {
+        actionId: 'generated-content',
+        sequence: 1,
+        channel: 'assistant',
+        actor: { kind: 'service', id: 'service:t3x-proposal-generator' },
+        publishedAt: '2026-12-09T00:00:00Z',
+        beforeRevision: 0,
+        afterRevision: 1,
+        operations: [{ set: { path: 'title', value: 'Generated title' } }],
+      },
+    ];
+    activity.prepareReconciliation = vi.fn();
+    activity.decideReconciliation = vi.fn().mockResolvedValue(true);
+    const schema = { status: 'unbound' as const, schemaHash: null, definition: null, bindings: [] };
+    activity.reconciliationPreview = {
+      schema: 't3x.application/workspace-reconciliation-preparation/v1',
+      preparationDigest: `sha256:${'a'.repeat(64)}`,
+      workspaceRevision: 1,
+      refName: 'main',
+      baseHead: null,
+      currentRefHead: null,
+      base: {},
+      ours: { title: 'Generated title' },
+      theirs: {},
+      merged: { title: 'Generated title' },
+      schemaBase: schema,
+      schemaOurs: schema,
+      schemaTheirs: schema,
+      schemaMerged: schema,
+      conflicts: [],
+    };
+
+    renderCompose();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Advanced tools' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Reset Draft Content…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reset Draft Content?' });
+    expect(activity.prepareReconciliation).toHaveBeenCalledWith('reset_content');
+    expect(activity.decideReconciliation).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByText(/the Schema draft, and recorded Reviews are kept/)
+    ).toBeVisible();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset Content' }));
+    await waitFor(() =>
+      expect(activity.decideReconciliation).toHaveBeenCalledWith('reset_content')
+    );
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  });
+
   it('opens branch reconciliation on a separate comparison page', () => {
     enableComposeActivity();
     activityMocks.value!.newActivity = {

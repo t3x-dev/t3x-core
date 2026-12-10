@@ -8,6 +8,7 @@ import {
   StudioPreviewCacheContext,
 } from '@/hooks/schemas/studioPreviewCache';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
+import { ApiError } from '@/infrastructure/core';
 import { invalidateSessionReads } from '@/infrastructure/session';
 import { deferred } from '../deferred';
 
@@ -43,6 +44,54 @@ it('does not replace a newer refresh with an older response', async () => {
   expect(result.current.candidate?.revision).toBe(3);
 });
 
+it('refreshes the Workspace and retries the exact candidate read after a transient conflict', async () => {
+  const conflict = new ApiError('CONFLICT', 'The Workspace changed.');
+  const candidate = { candidateId: 'edit', revision: 2 };
+  mocks.read.mockRejectedValueOnce(conflict).mockResolvedValueOnce(candidate);
+  const refreshWorkspace = vi.fn(async () => {});
+  const { result } = renderHook(() =>
+    useStudioSchemaEditCandidate(
+      'project',
+      'workspace',
+      7,
+      false,
+      'main',
+      undefined,
+      refreshWorkspace
+    )
+  );
+
+  await waitFor(() => expect(result.current.candidate).toBe(candidate));
+  expect(refreshWorkspace).toHaveBeenCalledTimes(1);
+  expect(mocks.read.mock.calls).toEqual([
+    ['project', 'workspace', 7],
+    ['project', 'workspace', 7],
+  ]);
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it('stops after one recheck if the exact Workspace revision remains unavailable', async () => {
+  mocks.read.mockRejectedValue(new ApiError('CONFLICT', 'The Workspace changed.'));
+  const refreshWorkspace = vi.fn(async () => {});
+  const { result } = renderHook(() =>
+    useStudioSchemaEditCandidate(
+      'project',
+      'workspace',
+      7,
+      false,
+      'main',
+      undefined,
+      refreshWorkspace
+    )
+  );
+
+  await waitFor(() => expect(result.current.error).toBe('The Workspace changed.'));
+  expect(refreshWorkspace).toHaveBeenCalledTimes(1);
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+  expect(result.current.candidate).toBeNull();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
 it('does not overwrite a saved candidate with a read started before the save', async () => {
   const old = deferred<unknown>();
   mocks.read.mockReturnValueOnce(old.promise);
@@ -52,6 +101,44 @@ it('does not overwrite a saved candidate with a read started before the save', a
   await act(async () => result.current.save(saveInput));
   await act(async () => old.resolve({ revision: 2 }));
   expect(result.current.candidate?.revision).toBe(3);
+});
+
+it.each([
+  8, 9,
+])('acknowledges a write even if the same Workspace has already been read at revision %s', async (observedRevision) => {
+  const savedCandidate = { candidateId: 'edit', revision: 3 };
+  const observedCandidate =
+    observedRevision === 8 ? savedCandidate : { candidateId: 'edit', revision: 4 };
+  const save = deferred<unknown>();
+  mocks.read.mockResolvedValueOnce(null).mockResolvedValue(observedCandidate);
+  mocks.save.mockReturnValueOnce(save.promise);
+  const { result, rerender } = renderHook(
+    ({ revision }) => useStudioSchemaEditCandidate('project', 'workspace', revision, false, 'main'),
+    { initialProps: { revision: 7 } }
+  );
+  await waitFor(() => expect(result.current.loading).toBe(false));
+
+  let pending!: ReturnType<typeof result.current.save>;
+  act(() => {
+    pending = result.current.save(saveInput);
+  });
+  const observedOutcome = pending.then(
+    (reply) => ({ reply }),
+    (error: unknown) => ({ error })
+  );
+  rerender({ revision: observedRevision });
+  await waitFor(() => expect(result.current.candidate).toBe(observedCandidate));
+  const coalesced = result.current.save({ ...saveInput, retryKey: 'double-click' });
+  void coalesced.catch(() => {});
+
+  const reply = { candidate: savedCandidate, workspaceRevision: 8 };
+  await act(async () => save.resolve(reply));
+
+  expect(await observedOutcome).toEqual({ reply });
+  expect(coalesced).toBe(pending);
+  expect(mocks.save).toHaveBeenCalledTimes(1);
+  expect(result.current.pending).toBe(false);
+  expect(result.current.candidate).toBe(observedCandidate);
 });
 
 it('refreshes a second editor of the same Workspace after a manual save', async () => {
