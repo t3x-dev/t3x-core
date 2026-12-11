@@ -11,6 +11,7 @@ import {
   Box as BoxIcon,
   ChevronDown,
   ChevronRight,
+  Columns2,
   Copy,
   ExternalLink,
   FileCode2,
@@ -161,6 +162,7 @@ import {
 import { useWorkspaceConversations } from '@/hooks/workspaces/useWorkspaceConversations';
 import { validateWorkspaceCandidateYOps } from '@/hooks/workspaces/useWorkspaceYOps';
 import { useChatStore } from '@/store/chatStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import type { ApiCommit, Conversation } from '@/types/api';
 import type {
   SourceBundleItem,
@@ -3549,6 +3551,8 @@ function ReviewSurface({
   savedSchema: ReturnType<typeof useStudioSchemaEditCandidate>;
   setPane: (pane: ReviewPane) => void;
 }) {
+  const isDesign1 = useSettingsStore((state) => state.designVariant === 'design1');
+  const [showFullYaml, setShowFullYaml] = useState(false);
   const authoring = activity.view;
   const {
     newerRevision,
@@ -3771,6 +3775,19 @@ function ReviewSurface({
         )}
       </div>
     ) : null;
+  const hasFieldDiff =
+    structureModel.rows.length > 0 && (operations.length > 0 || structureModel.hasReplayContent);
+  const fullContentYaml =
+    pane === 'yaml' && subject === 'content' && authoringReview && authoring ? (
+      <WorkspaceReviewYaml
+        singleCard={isDesign1}
+        base={authoring.base}
+        result={authoring.current}
+        branch={candidate.targetBranch}
+        subject="Content"
+        versionLabel={`workspace-r${authoring.workspaceRevision}`}
+      />
+    ) : null;
   const inspectedSchema = (
     <WorkspaceReviewSchemaView
       pane={pane}
@@ -3847,6 +3864,23 @@ function ReviewSurface({
         }
         pane={showEmptyWorkbench ? 'changes' : pane}
         hideNavigation={showEmptyWorkbench}
+        viewAction={
+          isDesign1 &&
+          fullContentYaml &&
+          hasFieldDiff &&
+          subjectChanges.content &&
+          !comparisonStatus ? (
+            <Button
+              size="sm"
+              variant="canvas-outline"
+              className="ms-auto"
+              onClick={() => setShowFullYaml((full) => !full)}
+            >
+              {showFullYaml ? <ListTree aria-hidden="true" /> : <Columns2 aria-hidden="true" />}
+              {showFullYaml ? 'Show field diff' : 'Compare full YAML'}
+            </Button>
+          ) : undefined
+        }
         onPaneChange={setPane}
         subject={subject}
         subjectChanges={subjectChanges}
@@ -3901,6 +3935,7 @@ function ReviewSurface({
             </Button>
           )
         }
+        readinessBelowDetails={isDesign1}
         readiness={
           showEmptyWorkbench ? null : (
             <WorkspaceReviewSummary
@@ -3930,7 +3965,10 @@ function ReviewSurface({
           )
         }
         sidebar={
-          !showEmptyWorkbench && subject === 'content' && activeStructureRow && pane !== 'yaml' ? (
+          !showEmptyWorkbench &&
+          subject === 'content' &&
+          activeStructureRow &&
+          (pane !== 'yaml' || isDesign1) ? (
             <WorkspaceReviewSelectedDetails
               activity={activity}
               candidate={candidate}
@@ -3952,16 +3990,10 @@ function ReviewSurface({
             {scenarioComparison?.comparisonOnlyCount ?? 0} comparison-only paths.
           </p>
         ) : null}
-        {subject !== 'schema' && authoringReview && pane === 'yaml' ? (
+        {!isDesign1 && fullContentYaml ? (
           <details className={workbenchStyles.notice}>
             <summary>Complete Content YAML · Workspace r{authoring?.workspaceRevision}</summary>
-            <WorkspaceReviewYaml
-              base={authoring?.base}
-              result={authoring?.current}
-              branch={candidate.targetBranch}
-              subject="Content"
-              versionLabel={`workspace-r${authoring?.workspaceRevision}`}
-            />
+            {fullContentYaml}
           </details>
         ) : null}
         {subject !== 'schema' &&
@@ -4000,8 +4032,9 @@ function ReviewSurface({
           />
         ) : comparisonStatus ? (
           comparisonStatus
-        ) : structureModel.rows.length > 0 &&
-          (operations.length > 0 || structureModel.hasReplayContent) ? (
+        ) : isDesign1 && fullContentYaml && (showFullYaml || !hasFieldDiff) ? (
+          fullContentYaml
+        ) : hasFieldDiff ? (
           <WorkspaceReviewStructureView
             activeRowId={activeStructureRow?.id ?? null}
             candidate={candidate}

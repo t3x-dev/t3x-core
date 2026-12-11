@@ -1,6 +1,12 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { composeValuesEqual } from './composeObjectChanges';
-import { type DraftStructureNode, isSemanticEnvelope, walkDraftStructure } from './draftStructure';
+import {
+  DRAFT_YOP_NAMES,
+  type DraftStructureNode,
+  draftPathSegment,
+  isSemanticEnvelope,
+  walkDraftStructure,
+} from './draftStructure';
 
 export interface ReviewComparisonRow {
   node: DraftStructureNode;
@@ -64,4 +70,42 @@ export function reviewComparisonRows(before: unknown, after: unknown): ReviewCom
   };
   visit(null);
   return ordered;
+}
+
+/** Field evidence must address the exact read-model path in the fixed revision. */
+export function operationsAtReviewPath(
+  operations: readonly TransitionProtocolValue[],
+  path: string
+) {
+  const matches = (target: TransitionProtocolValue | undefined) => {
+    if (typeof target === 'string') return target === path;
+    if (
+      !Array.isArray(target) ||
+      !target.every(
+        (segment) =>
+          typeof segment === 'string' ||
+          (typeof segment === 'number' && Number.isSafeInteger(segment) && segment >= 0)
+      )
+    )
+      return false;
+    return (
+      target
+        .map((segment) =>
+          typeof segment === 'number' ? `[${segment}]` : draftPathSegment(segment as string)
+        )
+        .join('/') === path
+    );
+  };
+  return operations.filter((operation) => {
+    if (!operation || typeof operation !== 'object' || Array.isArray(operation)) return false;
+    if (typeof operation.op === 'string') return matches(operation.path);
+    return Object.entries(operation).some(
+      ([key, body]) =>
+        DRAFT_YOP_NAMES.some((name) => name === key) &&
+        body !== null &&
+        typeof body === 'object' &&
+        !Array.isArray(body) &&
+        matches(body.path)
+    );
+  });
 }

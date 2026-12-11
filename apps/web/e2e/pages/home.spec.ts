@@ -76,7 +76,7 @@ test.describe('Home Page', () => {
 
     await page.goto('/');
     const projectCard = page.locator('article').filter({ hasText: projectName }).first();
-    await projectCard.getByRole('link').click();
+    await projectCard.getByRole('link', { name: projectName, exact: true }).click();
 
     await expect(page).toHaveURL(new RegExp(`/t3x-dev/${projectName}$`));
     await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toBeVisible({

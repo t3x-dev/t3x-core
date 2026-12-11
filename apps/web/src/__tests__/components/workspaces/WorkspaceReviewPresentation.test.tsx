@@ -80,7 +80,17 @@ describe('Review presentation', () => {
       />
     );
     const table = screen.getByRole('table', { name: 'Content field changes' });
-    expect(within(table).getByText(longValue.trim()).closest('td')).toHaveAttribute('colspan', '2');
+    const added = within(table).getByText(longValue.trim()).closest('tr')!;
+    const cells = within(added).getAllByRole('cell');
+    expect(cells.map((cell) => cell.textContent)).toEqual([
+      'title',
+      '+ Added',
+      'Not present',
+      longValue,
+    ]);
+    expect(screen.queryByRole('button', { name: 'Inspect keep' })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Full tree' }));
+    expect(screen.getByRole('button', { name: 'Inspect keep' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Inspect title' }));
     const details = screen.getByRole('complementary', { name: 'Content field Details' });
     expect(details).toHaveTextContent(longValue.trim());
@@ -89,6 +99,28 @@ describe('Review presentation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Inspect removed' }));
     expect(details).toHaveTextContent('null');
     expect(within(details).queryByRole('heading', { name: 'After' })).toBeNull();
+  });
+
+  it('only associates recorded operations with their exact field in the comparison', () => {
+    render(
+      <WorkspaceReviewComparison
+        before={{ event: { date: 'old' }, 'event/date': 'keep' }}
+        after={{ event: { date: 'new' }, 'event/date': 'direct' }}
+        subject="Content"
+        versionLabel="Fixed r4"
+        operations={[
+          { set: { path: 'event/date', value: 'new' }, source: 'editor note' },
+          { op: 'replace', path: ['event/date'], value: 'direct' },
+        ]}
+        reviewRationale="Prepare the next release"
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect event/date' }));
+    const details = screen.getByRole('complementary');
+    fireEvent.click(within(details).getByText('Field evidence · 1'));
+    expect(details).toHaveTextContent('editor note');
+    expect(details).toHaveTextContent('Prepare the next release');
+    expect(details).not.toHaveTextContent('direct');
   });
 
   it('collapses array roots and resets selection to available fields when the revision changes', () => {

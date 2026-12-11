@@ -63,6 +63,7 @@ export function WorkspaceReviewYaml({
   subject,
   branch,
   frozen = false,
+  singleCard = false,
   versionLabel,
 }: {
   base: unknown;
@@ -70,10 +71,11 @@ export function WorkspaceReviewYaml({
   subject: 'Content' | 'Schema';
   branch: string;
   frozen?: boolean;
+  singleCard?: boolean;
   versionLabel?: string;
 }) {
   return (
-    <div className={styles.yamlPair}>
+    <div className={styles.yamlPair} data-single-card={singleCard || undefined}>
       {(
         [
           [`Base ${subject}`, base],
@@ -89,6 +91,7 @@ export function WorkspaceReviewYaml({
               <WorkspaceReviewCodeView
                 branch={branch}
                 documentLabel={`${label} YAML`}
+                embedded={singleCard}
                 rootKey={[label.toLowerCase().replaceAll(' ', '-'), versionLabel]
                   .filter(Boolean)
                   .join('-')}

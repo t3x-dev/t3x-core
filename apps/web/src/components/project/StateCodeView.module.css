@@ -5,7 +5,7 @@
   width: 100%;
   max-width: var(--project-page-max-width, 1264px);
   margin: 0 auto;
-  padding: 8px 24px 24px;
+  padding: 8px var(--design-panel-inset, 24px) 24px;
   min-height: 0;
   flex: 1;
   overflow: auto;
@@ -339,7 +339,7 @@
 @media (max-width: 800px) {
   .root {
     grid-template-columns: 1fr;
-    padding: 8px 16px 24px;
+    padding: 8px var(--design-panel-inset, 16px) 24px;
   }
   .toolbar {
     gap: 12px;

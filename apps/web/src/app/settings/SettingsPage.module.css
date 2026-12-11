@@ -1,6 +1,6 @@
 .page {
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--design-panel-width, 1120px);
   margin-inline: auto;
   padding: 32px clamp(20px, 4vw, 48px) 56px;
   color: var(--text-primary);

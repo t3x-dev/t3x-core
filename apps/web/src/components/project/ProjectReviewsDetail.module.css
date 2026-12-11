@@ -716,7 +716,7 @@
 }
 @media (max-width: 800px) {
   .page {
-    --page-gutter: 16px;
+    --page-gutter: var(--design-panel-inset, 16px);
   }
 }
 @media (max-width: 640px) {

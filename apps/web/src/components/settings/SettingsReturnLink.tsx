@@ -17,7 +17,7 @@ export function SettingsReturnLink() {
       ? 'Return to evaluation'
       : 'Back to previous page';
   return (
-    <div className="mx-auto w-full max-w-[1120px] px-5 pt-6 sm:px-8 lg:px-12">
+    <div className="mx-auto w-full max-w-[var(--design-panel-width,1120px)] px-5 pt-6 sm:px-8 lg:px-12">
       <Link
         className="mb-4 inline-block text-sm underline"
         href={returnTo}

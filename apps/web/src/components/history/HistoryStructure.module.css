@@ -590,8 +590,8 @@
 
 /* Preserve the reference's reading width on large desktop windows. */
 .frame {
-  width: calc(100% - 52px);
-  max-width: 1748px;
+  width: var(--design-panel-width, calc(100% - 52px));
+  max-width: var(--design-panel-width, 1748px);
   margin-inline: auto;
 }
 .surface tbody tr[data-parent="true"] td:first-child > span > :global(.font-mono)[title] {
@@ -618,12 +618,12 @@
 }
 @media (max-width: 1120px) {
   .frame {
-    width: calc(100% - 32px);
+    width: var(--design-panel-width, calc(100% - 32px));
   }
 }
 @media (max-width: 760px) {
   .frame {
-    width: calc(100% - 24px);
+    width: var(--design-panel-width, calc(100% - 24px));
   }
 }
 

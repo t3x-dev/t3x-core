@@ -1,6 +1,6 @@
 /* Opt-in palette for repository management, settings, and the shared header.
    Keep Workspace content and the site's theme preferences outside this scope. */
-.scope {
+:global(html:not([data-design])) .scope {
   --text-primary: #1f2328;
   --text-secondary: #505862;
   --text-tertiary: #5f6771;
@@ -60,7 +60,7 @@
   color: var(--text-primary);
 }
 
-:global(.dark) .scope {
+:global(html.dark:not([data-design])) .scope {
   --text-primary: #e6e9ed;
   --text-secondary: #b7bdc5;
   --text-tertiary: #a3abb4;

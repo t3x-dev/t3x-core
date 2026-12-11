@@ -106,3 +106,35 @@
     padding: 20px;
   }
 }
+
+:global([data-repository-settings]) .header {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+}
+:global([data-repository-settings]) .icon {
+  width: 32px;
+  height: 32px;
+  color: var(--design-link);
+  background: var(--accent-commit-soft);
+  border-radius: 9px;
+}
+:global([data-repository-settings]) .title {
+  font-family: var(--design-display);
+}
+:global([data-repository-settings]) .danger .icon {
+  color: var(--status-error);
+  background: var(--status-error-muted);
+}
+@container repository-settings (min-width: 720px) {
+  :global([data-design="design2"]) .section {
+    display: grid;
+    grid-template-columns: minmax(150px, 26%) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--settings-gap);
+  }
+  :global([data-design="design2"]) .header {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}

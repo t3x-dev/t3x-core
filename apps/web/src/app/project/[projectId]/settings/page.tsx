@@ -143,21 +143,17 @@ function ProjectSettingsPageContent() {
   }
 
   return (
-    <div className={`${palette.scope} ${generalStyles.layout}`}>
+    <div className={`${palette.scope} ${generalStyles.layout}`} data-repository-settings>
+      <header className={generalStyles.pageHeading} data-design-banner>
+        <h1>Repository settings</h1>
+        {project?.can_manage_agent_access && (
+          <AgentAccessLink href={repositoryAgentAccessHref(repositoryPath)} />
+        )}
+      </header>
       <aside className={generalStyles.sidebar}>
         <ProjectSettingsNav />
       </aside>
-
       <div className={generalStyles.content}>
-        <header className={generalStyles.pageHeading}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1>Repository settings</h1>
-            {project?.can_manage_agent_access && (
-              <AgentAccessLink href={repositoryAgentAccessHref(repositoryPath)} />
-            )}
-          </div>
-          <p>Manage details, access, and defaults for this repository.</p>
-        </header>
         {settings.loading ? (
           <output className="flex min-h-32 items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />

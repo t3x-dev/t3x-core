@@ -9,7 +9,7 @@
   margin-inline: auto;
   min-width: 0;
   width: 100%;
-  max-width: 840px;
+  max-width: var(--design-panel-width, 840px);
 }
 .breadcrumb {
   display: flex;

@@ -38,7 +38,7 @@
 }
 .scroll,
 .toolbarViewport {
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: var(--design-scrollbar-gutter, stable both-edges);
 }
 .toolbarViewport {
   flex: none;
@@ -118,4 +118,10 @@
 .footer button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
+}
+
+:global(html[data-design]) .palette {
+  --state-scroll-bg: var(--design-page-fill, var(--surface-panel));
+  --state-panel-bg: var(--surface-panel);
+  --state-card-bg: var(--surface-card);
 }

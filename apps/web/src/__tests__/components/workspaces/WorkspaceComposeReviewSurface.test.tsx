@@ -2958,7 +2958,12 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(reviewDetails).toHaveTextContent('prd/summary/outcome');
     expect(reviewDetails).toHaveTextContent('Previous outcome');
     expect(reviewDetails).toHaveTextContent('Auditable rollout outcome');
-    expect(screen.getByRole('region', { name: 'Review readiness' })).toBeInTheDocument();
+    const detailsCard = within(reviewDetails).getByRole('region', {
+      name: 'Selected review Details',
+    });
+    expect(detailsCard.nextElementSibling).toBe(
+      within(reviewDetails).getByRole('region', { name: 'Review checks and actions' })
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Collapse prd', exact: true }));
     expect(within(screen.getByRole('table')).queryByTitle('prd/summary/outcome')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Expand prd', exact: true }));
@@ -2966,6 +2971,10 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'YAML' }));
     const code = screen.getByLabelText('YAML code view');
     expect(code).toHaveTextContent('Saved Draft · Matches the prepared snapshot');
+    const yamlDetails = screen.getByRole('region', { name: 'Selected review Details' });
+    expect(yamlDetails.nextElementSibling).toBe(
+      screen.getByRole('region', { name: 'Review checks and actions' })
+    );
     controller.review.reviewSnapshot = {
       ...controller.review.reviewSnapshot,
       review: {
@@ -3001,7 +3010,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
         'prd/requirements/canary/title'
       )
     ).toHaveTextContent('prd.requirements.canary.title');
-    expect(screen.queryByRole('complementary', { name: 'Review Details' })).toBeNull();
+    expect(yamlDetails).toHaveTextContent('prd/requirements/canary/title');
     expect(screen.getAllByRole('region', { name: 'Review readiness' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Continue to decision' })).not.toBeInTheDocument();
     navigationMocks.searchParams = new URLSearchParams('workspaceMode=review&reviewPane=yaml');
@@ -3213,8 +3222,19 @@ describe('WorkspaceComposeReviewSurface composer', () => {
         name: 'YAML',
       })
     );
-    fireEvent.click(screen.getByText('Complete Content YAML · Workspace r7'));
+    expect(screen.getByLabelText('YAML code view')).toBeVisible();
+    expect(screen.queryByLabelText('Draft Content YAML')).toBeNull();
+    const details = screen.getByRole('region', { name: 'Selected review Details' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare full YAML' }));
+    expect(screen.queryByLabelText('YAML code view')).toBeNull();
+    expect(screen.getByLabelText('Base Content YAML')).toBeVisible();
     expect(screen.getByLabelText('Draft Content YAML')).toHaveTextContent('precedes');
+    expect(details.nextElementSibling).toBe(
+      screen.getByRole('region', { name: 'Review checks and actions' })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show field diff' }));
+    expect(screen.queryByLabelText('Base Content YAML')).toBeNull();
+    expect(screen.getByLabelText('YAML code view')).toBeVisible();
     expect(prepareReview).not.toHaveBeenCalled();
   });
 

@@ -31,6 +31,7 @@ export function WorkspaceReviewCodeView({
   review,
   statusLabel,
   documentLabel = 'YAML code view',
+  embedded = false,
 }: {
   branch: string;
   changeCounts?: { added: number; modified: number; removed: number };
@@ -40,7 +41,9 @@ export function WorkspaceReviewCodeView({
   review?: StateCodeReview;
   statusLabel?: string;
   documentLabel?: string;
+  embedded?: boolean;
 }) {
+  const standalone = !review && !embedded;
   const [codeMode, setCodeMode] = useState<StateCodeMode>('yaml');
   const [copied, setCopied] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -107,13 +110,15 @@ export function WorkspaceReviewCodeView({
       aria-label={documentLabel}
       className={cn(
         'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--surface-app)]',
-        review ? styles.reviewCode : 'p-4'
+        review && styles.reviewCode,
+        standalone && 'p-4'
       )}
     >
       <div
         className={cn(
           'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--surface-card)]',
-          !review && 'rounded-md border border-[var(--stroke-divider)] shadow-[var(--fx-shadow-sm)]'
+          standalone &&
+            'rounded-md border border-[var(--stroke-divider)] shadow-[var(--fx-shadow-sm)]'
         )}
       >
         <header className="flex min-h-[64px] shrink-0 flex-wrap items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-5 py-3">
@@ -222,7 +227,7 @@ export function WorkspaceReviewCodeView({
         ) : null}
 
         <section
-          className={styles.codeViewport}
+          className={cn(styles.codeViewport, embedded && 'grow')}
           aria-label={codeMode === 'json' ? 'JSON code content' : 'Canonical YAML content'}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: Long code lines remain keyboard-scrollable horizontally.
           tabIndex={0}

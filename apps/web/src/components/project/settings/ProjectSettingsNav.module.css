@@ -95,3 +95,73 @@
     transition: none;
   }
 }
+
+@media (min-width: 761px) {
+  .group {
+    align-content: start;
+    padding: 12px;
+    border: 1px solid var(--stroke-default);
+    border-radius: var(--design-radius, 10px);
+    background: var(--surface-card);
+  }
+  .desktop {
+    gap: var(--settings-gap, 16px);
+  }
+  :global([data-design="design1"]) .groupTitle {
+    font: 600 15px / 1.4 var(--design-display);
+    color: var(--design-link);
+  }
+  :global([data-design="design2"]) .group {
+    background: #1c2722;
+    border-color: #415248;
+  }
+  :global([data-design="design2"]) .groupTitle {
+    color: #a8c4b1;
+  }
+  :global([data-design="design2"]) .link,
+  :global([data-design="design2"]) .link svg {
+    color: #eaf5ed;
+  }
+  :global([data-design="design2"]) :is(.link:hover, .active) {
+    background: #334d3d;
+  }
+  :global([data-design="design2"]) .danger,
+  :global([data-design="design2"]) .danger svg {
+    color: #ffb8b2;
+  }
+  :global([data-design="design3"]) .desktop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :global([data-design="design3"]) .group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 4px;
+    padding: 10px;
+  }
+  :global([data-design="design3"]) .groupTitle {
+    flex-basis: 100%;
+    margin: 0 6px;
+  }
+  :global([data-design="design3"]) .link {
+    padding: 4px 7px;
+    min-height: 32px;
+    font-size: 13px;
+  }
+  :global([data-design="design3"]) .active {
+    color: white;
+    background: var(--design-banner);
+  }
+  :global([data-design="design3"]) .active svg {
+    color: inherit;
+  }
+  :global([data-design="design3"]) .active::before {
+    display: none;
+  }
+}
+
+@media (min-width: 1100px) {
+  :global([data-design="design3"]) .desktop {
+    grid-template-columns: minmax(0, 2.6fr) minmax(0, 1.2fr) minmax(0, 1.1fr) auto;
+  }
+}

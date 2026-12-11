@@ -8,6 +8,7 @@ import { ProjectDirectoryPage } from '@/components/project/ProjectDirectoryPage'
 import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import { checkRepositoryName, fetchDeletedProjects, resolveRepository } from '@/queries/projects';
 import { useProjectStore } from '@/store/projectStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import type { Project } from '@/types/api';
 
 vi.mock('@/queries/projects', () => ({
@@ -184,6 +185,95 @@ describe('ProjectDirectoryPage', () => {
       projects: [],
       details: {},
     });
+  });
+
+  it.each([
+    [
+      'design1',
+      'Structure',
+      '/t3x-dev/prd-workflow?view=structure',
+      '/project/proj_prd?view=structure&branch=main',
+    ],
+    [
+      'design2',
+      'Compose',
+      '/t3x-dev/prd-workflow/branches/main/workspaces?workspaceMode=compose',
+      '/project/proj_prd?workspaceMode=compose&tab=workspaces&branch=main',
+    ],
+    [
+      'design3',
+      'Pull requests',
+      '/t3x-dev/prd-workflow/pull-requests',
+      '/project/proj_prd?tab=pull-requests',
+    ],
+  ] as const)('opens the intended task for canonical and ID-only repositories in %s', async (design, label, canonical, legacy) => {
+    useSettingsStore.setState({ designVariant: design });
+    currentPath = '/t3x-dev';
+    try {
+      const view = render(<ProjectDirectoryPage />);
+      const row = (await screen.findByRole('link', { name: 'prd-workflow', exact: true })).closest(
+        'article'
+      )!;
+      expect(within(row).getByRole('link', { name: label })).toHaveAttribute('href', canonical);
+      hookProjects = [{ ...projects[0], canonical_path: null }];
+      view.rerender(<ProjectDirectoryPage />);
+      expect(within(row).getByRole('link', { name: label })).toHaveAttribute('href', legacy);
+    } finally {
+      useSettingsStore.setState({ designVariant: 'design1' });
+    }
+  });
+
+  it('changes task destinations in the card desk without opening a repository', async () => {
+    currentPath = '/t3x-dev';
+    render(<ProjectDirectoryPage />);
+    const row = (await screen.findByRole('link', { name: 'prd-workflow', exact: true })).closest(
+      'article'
+    )!;
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Repository tasks' })).getByRole('button', {
+        name: 'Edit',
+      })
+    );
+    expect(within(row).getByRole('link', { name: 'Compose' })).toHaveAttribute(
+      'href',
+      '/t3x-dev/prd-workflow/branches/main/workspaces?workspaceMode=compose'
+    );
+    expect(preloadHead).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'design2',
+    'design3',
+  ] as const)('switches the selected repository in %s and preserves the filter context', async (design) => {
+    currentPath = '/t3x-dev';
+    useSettingsStore.setState({ designVariant: design });
+    try {
+      render(<ProjectDirectoryPage />);
+      if (design === 'design2')
+        fireEvent.click(
+          within(screen.getByRole('navigation', { name: 'Repository index' })).getByRole('button', {
+            name: 't3x-core',
+          })
+        );
+      else
+        fireEvent.change(screen.getByRole('combobox', { name: 'Repository', exact: true }), {
+          target: { value: 'proj_core' },
+        });
+      const row = (await screen.findByRole('link', { name: 't3x-core', exact: true })).closest(
+        'article'
+      )!;
+      expect(within(row).getByRole('link', { name: 'Pull requests' })).toHaveAttribute(
+        'href',
+        '/t3x-dev/t3x-core/pull-requests'
+      );
+      expect(preloadHead).not.toHaveBeenCalled();
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Find a repository' }), {
+        target: { value: 'prd-workflow' },
+      });
+      await screen.findByRole('link', { name: 'prd-workflow', exact: true });
+    } finally {
+      useSettingsStore.setState({ designVariant: 'design1' });
+    }
   });
 
   it('passes the selected repository and its first State read to the destination on navigation', async () => {

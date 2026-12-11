@@ -23,6 +23,7 @@ import { SettingsReturnLink } from '@/components/settings/SettingsReturnLink';
 import { authorizationPage, connectAgentPage } from '@/domain/mcpDelegation';
 import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
 import { useSession } from '@/hooks/shared/useSession';
+import { useSettingsStore } from '@/store/settingsStore';
 import palette from '@/styles/management-palette.module.css';
 import styles from './SettingsLayout.module.css';
 
@@ -142,6 +143,7 @@ function SettingsNavLink({
 
 function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
   const currentPath = usePathname() ?? '';
+  const design = useSettingsStore((state) => state.designVariant);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { canAdministerProviderCredentials } = useDeploymentCapabilities();
@@ -174,6 +176,10 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
     { id: 'deployment', label: 'Deployment', items: deploymentNav },
     { id: 'automation', label: 'Automations', items: AUTOMATION_NAV },
   ];
+  const currentGroup =
+    groups.find(({ items }) => items.some((item) => item.activePaths.includes(currentPath))) ??
+    groups[0];
+  const visibleGroups = design === 'design3' ? [currentGroup] : groups;
   const mobileDestination = groups
     .flatMap(({ items }) => items)
     .find((item) => item.activePaths.includes(currentPath))?.href;
@@ -221,9 +227,27 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
           </button>
         )}
       </div>
-      <div className={styles.shell}>
+      <div className={styles.shell} data-page-frame>
         <aside className={styles.sidebar} aria-label="Settings navigation">
-          {groups.map(({ id, label, items }) => (
+          {design === 'design3' && (
+            <nav className={styles.groupBar} aria-label="Settings sections">
+              {groups.map((group) => {
+                const destination =
+                  group.items.find((item) => item.activePaths.includes(currentPath)) ??
+                  group.items[0];
+                return (
+                  <Link
+                    key={group.id}
+                    href={withSettingsContext(destination.href, context)}
+                    aria-current={group.id === currentGroup.id ? 'true' : undefined}
+                  >
+                    {group.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
+          {visibleGroups.map(({ id, label, items }) => (
             <section key={id} aria-labelledby={`settings-${id}-group`}>
               <h2 className={styles.groupTitle} id={`settings-${id}-group`}>
                 {label}
@@ -249,8 +273,10 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
           ) : null}
         </aside>
         <div className={styles.content}>
-          <SettingsReturnLink />
-          {children}
+          <div className={styles.contentFlow}>
+            <SettingsReturnLink />
+            {children}
+          </div>
         </div>
       </div>
     </div>

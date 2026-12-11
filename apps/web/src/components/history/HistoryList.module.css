@@ -10,7 +10,7 @@
 .split {
   max-width: var(--project-page-max-width, 1264px);
   margin-inline: auto;
-  padding-inline: 24px;
+  padding-inline: var(--design-panel-inset, 24px);
 }
 
 .header,
@@ -392,7 +392,7 @@
 @media (max-width: 760px) {
   .header,
   .split {
-    padding-inline: 14px;
+    padding-inline: var(--design-panel-inset, 14px);
   }
 
   .split {

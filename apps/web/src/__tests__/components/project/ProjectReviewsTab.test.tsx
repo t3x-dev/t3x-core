@@ -10,6 +10,7 @@ Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
 });
 
 import { clearAllCache } from '@/hooks/shared/useQuery';
+import { useSettingsStore } from '@/store/settingsStore';
 
 const pullRequestApi = vi.hoisted(() => ({
   closePullRequest: vi.fn(),
@@ -1050,6 +1051,82 @@ describe('ProjectReviewsTab', () => {
       '/project/proj_real?tab=workspaces&branch=dev'
     );
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+  });
+
+  it('previews another PR in the split browser without loading its full review', async () => {
+    useSettingsStore.setState({ designVariant: 'design2' });
+    pullRequestApi.fetchPullRequests.mockResolvedValue({
+      pull_requests: [
+        blockedPullRequest,
+        { ...blockedPullRequest, id: 'pr_second', number: 2, title: 'Update event capacity' },
+      ],
+      counts: { active: 2, merged: 0 },
+    });
+    try {
+      render(<ProjectReviewsTab projectId="proj_real" />);
+      const index = await screen.findByRole('navigation', { name: 'Pull request index' });
+      fireEvent.click(within(index).getByRole('button', { name: /Update event capacity/ }));
+      const preview = screen.getByRole('article', { name: 'Pull request preview' });
+      expect(within(preview).getByRole('heading', { name: 'Update event capacity' })).toBeVisible();
+      expect(within(preview).getByRole('button', { name: 'Open PR #2' })).toBeEnabled();
+      expect(pullRequestApi.fetchPullRequest).not.toHaveBeenCalled();
+    } finally {
+      useSettingsStore.setState({ designVariant: 'design1' });
+    }
+  });
+
+  it('keeps an outdated ready result out of the ready lane', async () => {
+    useSettingsStore.setState({ designVariant: 'design3' });
+    pullRequestApi.fetchPullRequests.mockResolvedValue({
+      pull_requests: [
+        { ...blockedPullRequest, status: 'ready', readiness_current: false },
+        {
+          ...blockedPullRequest,
+          id: 'pr_current',
+          number: 2,
+          status: 'ready',
+          readiness_current: true,
+        },
+        { ...blockedPullRequest, id: 'pr_checking', number: 3, status: 'checking' },
+      ],
+      counts: { active: 3, merged: 0 },
+    });
+    try {
+      render(<ProjectReviewsTab projectId="proj_real" />);
+      for (const [lane, number] of [
+        ['Needs attention', 1],
+        ['Ready', 2],
+        ['In progress', 3],
+      ] as const) {
+        const region = await screen.findByRole('region', { name: lane, exact: true });
+        expect(
+          within(region).getByRole('button', { name: new RegExp('^View PR #' + number + ':') })
+        ).toBeVisible();
+        expect(within(region).getAllByRole('listitem')).toHaveLength(1);
+      }
+    } finally {
+      useSettingsStore.setState({ designVariant: 'design1' });
+    }
+  });
+
+  it('links directly from the review desk to the checks of a previously blocked PR', async () => {
+    useSettingsStore.setState({ designVariant: 'design3' });
+    pullRequestApi.fetchPullRequests.mockResolvedValue({
+      pull_requests: [{ ...blockedPullRequest, readiness_current: false }],
+      counts: { active: 1, merged: 0 },
+    });
+    try {
+      render(<ProjectReviewsTab projectId="proj_real" repositoryPath="/team/spec" />);
+      const checks = await screen.findByRole('link', { name: 'Checks for PR #1' });
+      expect(checks).toHaveAttribute('href', '/team/spec/pull-requests?pr=1&prTab=checks');
+      const row = screen.getByRole('button', { name: /View PR #1:/ });
+      expect(row).toHaveAccessibleDescription(/Previously blocked.*Checks outdated/);
+      expect(row).toHaveTextContent('Previously blocked');
+      expect(row).toHaveTextContent('Checks outdated');
+      expect(pullRequestApi.rerunReadiness).not.toHaveBeenCalled();
+    } finally {
+      useSettingsStore.setState({ designVariant: 'design1' });
+    }
   });
 
   it('marks a stored ready PR outdated in the list when either branch moved', async () => {

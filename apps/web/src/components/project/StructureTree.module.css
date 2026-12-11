@@ -80,3 +80,12 @@
   --diff-modified-bg: #3b321e;
   --diff-modified-text: #e9c388;
 }
+
+:global(html[data-design]) .tree {
+  --surface-panel: var(--design-panel);
+  --surface-card: var(--design-paper);
+  --text-primary: var(--design-ink);
+  --text-secondary: var(--design-muted);
+  --text-tertiary: var(--design-muted);
+  --stroke-divider: var(--design-line);
+}
