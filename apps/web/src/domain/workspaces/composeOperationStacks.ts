@@ -1,6 +1,11 @@
-import type { TransitionProtocolValue, WorkspaceAuthoringAction } from '@t3x-dev/api-client';
+import type {
+  TransitionProtocolValue,
+  WorkspaceAuthoringAction,
+  WorkspaceAuthoringCard,
+} from '@t3x-dev/api-client';
 import { applyYOps, type YOp, YOpSchema, type YValue } from '@t3x-dev/yops';
-import { composeDraftChangeCards } from './composeDraftChanges';
+import { activityOperation, type ComposeActivitySelection } from '../composeActivity';
+import { composeCardsAtPath, composeDraftChangeCards } from './composeDraftChanges';
 import {
   composeObjectFieldChanges,
   composeValuesEqual,
@@ -126,4 +131,34 @@ export function composeOperationStacks(items: readonly OperationStackItem[]): Op
     groups.set(key, group);
   }
   return [...groups.values()];
+}
+
+export function operationFieldSelection(
+  item: OperationStackItem,
+  field: OperationFieldCard,
+  actions: readonly WorkspaceAuthoringAction[],
+  cards: Record<string, WorkspaceAuthoringCard[]>
+): ComposeActivitySelection {
+  const action = actions.find((entry) => entry.actionId === item.actionId);
+  const owner = composeCardsAtPath(cards[item.actionId] ?? [], field.path)[0];
+  return {
+    operation: activityOperation(
+      {
+        nodeId: owner?.nodeId ?? item.actionId,
+        path: field.path,
+        before: field.before,
+        after: field.after,
+      },
+      action?.reason
+    ),
+    meta: {
+      eventId: item.actionId,
+      actionId: item.actionId,
+      actor: action?.actor.id,
+      channel: action?.channel,
+      timestamp: action?.publishedAt,
+      comparison: 'event',
+      operationIndex: item.index,
+    },
+  };
 }

@@ -1,4 +1,5 @@
 import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
+import { resolvePath } from '@t3x-dev/yops';
 import { composeObjectChangeCards } from './composeObjectChanges';
 
 type Value = TransitionProtocolValue | undefined;
@@ -103,5 +104,5 @@ export function composeCardsAtPath(cards: readonly WorkspaceAuthoringCard[], pat
 }
 
 export function composeDraftValueAtPath(document: TransitionProtocolValue, path: string) {
-  return atPath({ nodeId: '', path: '', after: document }, path)?.after;
+  return resolvePath(document, path);
 }

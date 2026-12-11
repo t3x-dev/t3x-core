@@ -74,6 +74,46 @@ describe('Workspace current Draft sidebar', () => {
     ).not.toBeInTheDocument();
     expect(within(panel).getByText('Current title')).toBeVisible();
   });
+  it('inspects a node independently from expanding it and restores the tree after closing Details', () => {
+    const current = { release: { status: 'Ready', priority: 0 } };
+    render(
+      <WorkspaceCurrentDraft
+        candidate={getProjectWorkspaceStarterCandidate('proj_1')}
+        current={current}
+        enabled
+      />
+    );
+    const toggle = screen.getByRole('button', { name: 'Content release' });
+    const wasExpanded = toggle.getAttribute('aria-expanded');
+    fireEvent.click(screen.getByRole('button', { name: 'Select content release' }));
+    expect(toggle).toHaveAttribute('aria-expanded', wasExpanded);
+    const details = screen.getByRole('complementary', { name: 'Structure details' });
+    expect(within(details).getByRole('heading', { name: 'release' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Select content release/priority' }));
+    expect(within(details).getByRole('region', { name: 'Current Draft value' })).toHaveTextContent(
+      '0'
+    );
+    fireEvent.click(within(details).getByRole('button', { name: 'Close structure details' }));
+    expect(screen.queryByRole('complementary', { name: 'Structure details' })).toBeNull();
+    expect(toggle).toHaveAttribute('aria-expanded', wasExpanded);
+  });
+  it('keeps identically named fields in separate array entries distinct', () => {
+    render(
+      <WorkspaceCurrentDraft
+        candidate={getProjectWorkspaceStarterCandidate('proj_1')}
+        current={[{ title: 'Left' }, { title: 'Right' }]}
+        enabled
+      />
+    );
+    for (const [index, value] of ['Left', 'Right'].entries()) {
+      fireEvent.click(screen.getByRole('button', { name: `Content [${index}]` }));
+      fireEvent.click(screen.getByRole('button', { name: `Select content [${index}]/title` }));
+      const panel = screen.getByRole('complementary', { name: 'Structure details' });
+      expect(within(panel).getByRole('region', { name: 'Current Draft value' })).toHaveTextContent(
+        value
+      );
+    }
+  });
   it('marks local staging and unadopted candidates without mixing them with the bound tree', () => {
     mocks.schema.hasCandidate = true;
     const candidate = getProjectWorkspaceStarterCandidate('proj_1');
