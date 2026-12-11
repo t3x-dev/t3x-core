@@ -71,9 +71,12 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
     await expectFixedSchemaReview(page);
     await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
-    await expect(
-      page.getByRole('row', { name: 'Inspect nodes/item/slots/title/type + Added number' })
-    ).toBeVisible();
+    const typeChange = page.getByRole('table', { name: 'Schema field changes' }).getByRole('row').filter({
+      has: page.getByRole('button', { name: 'Inspect nodes/item/slots/title/type', exact: true }),
+    });
+    await expect(typeChange.getByRole('cell', { name: '+ Added', exact: true })).toBeVisible();
+    await expect(typeChange.getByRole('cell', { name: 'Not present', exact: true })).toBeVisible();
+    await expect(typeChange.getByRole('cell', { name: 'number', exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Schema review', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('empty-content-review.png'), fullPage: true });
     await commit();
