@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import {
   fetchExploreRelease,
@@ -64,7 +64,8 @@ export function useExplorePage<
   const [pending, setPending] = useState(false);
   const generation = useRef(0);
   const inFlight = useRef<AbortController | undefined>(undefined);
-  useEffect(() => {
+  // Finish resetting pagination before the new page exposes Load more.
+  useLayoutEffect(() => {
     generation.current++;
     setPending(false);
     setMore(undefined);
