@@ -206,7 +206,12 @@ import { WorkspaceCommitGraph } from './WorkspaceCommitGraph';
 import { WorkspaceCommitHistoryPanel } from './WorkspaceCommitHistoryPanel';
 import composeStyles from './WorkspaceComposeSurface.module.css';
 import { WorkspaceCurrentDraft } from './WorkspaceCurrentDraft';
-import { type DraftPage, type DraftTool, WorkspaceDraftToolPanel } from './WorkspaceDraftToolPanel';
+import {
+  type DraftPage,
+  type DraftTool,
+  isRepositoryTool,
+  WorkspaceDraftToolPanel,
+} from './WorkspaceDraftToolPanel';
 import { WorkspacePendingSchemaReview } from './WorkspacePendingSchemaReview';
 import { WorkspaceReviewCodeView } from './WorkspaceReviewCodeView';
 import diffStyles from './WorkspaceReviewDiff.module.css';
@@ -235,6 +240,7 @@ type ReviewCheckStatus = 'failed' | 'passed' | 'pending';
 type ComposeChangeFilter = 'all' | 'modified' | 'added' | 'attention';
 const CONVERSATION_WIDTH_KEY = 't3x-compose-balanced-conversation-width';
 const DISCUSSION_WIDTH_KEY = 't3x-compose-balanced-inspector-width';
+const SPLIT_CHAT_WIDTH = 450; // 434px chat card plus two 8px gutters.
 const WORKSPACE_MODES = ['compose', 'review'] as const;
 const REVIEW_VIEWS = ['changes', 'rendered', 'yaml'] as const;
 const CHANGE_SCOPES = ['latest', 'all'] as const;
@@ -993,7 +999,9 @@ function ComposeSurface({
   const boardRef = useRef<HTMLDivElement>(null);
   const dragOrigin = useRef<{ x: number; width: number } | null>(null);
   const draftDragOrigin = useRef<{ x: number; width: number } | null>(null);
-  const [layout, setLayout] = useState<'chat' | 'page' | 'split'>('chat');
+  const [layout, setLayout] = useState<'chat' | 'page' | 'split' | 'merged' | 'chat-tab'>('chat');
+  const merged = layout === 'merged' || layout === 'chat-tab';
+  const chatTabActive = layout === 'chat-tab';
   const inspectorOpen = layout !== 'chat';
   const [inspectedStructure, setInspectedStructure] = useState(false);
   const compact = useCompactViewport('(max-width: 840px)');
@@ -1009,23 +1017,23 @@ function ComposeSurface({
   const [resizing, setResizing] = useState(false);
   const [draftSubject, setDraftSubject] = useState<'content' | 'schema'>('content');
   const [rightView, setActiveTool] = useState<DraftPage>('new');
+  const [previewPane, setPreviewPane] = useState<ReviewPane>('changes');
   const [structurePath, setStructurePath] = useState<string>();
   const splitStructure =
     rightView === 'structure' && draftSubject === 'content' && structurePath !== undefined;
   const balancedDraftWidth = balancedRailWidth('navigation', boardWidth);
   const balancedDiscussionWidth = balancedRailWidth('inspector', boardWidth);
-  const draftCollapsed = collapsedPreference ?? layout === 'split';
+  const draftCollapsed = collapsedPreference ?? (layout === 'split' || merged);
   const draftWidth = Math.max(
     180,
     Math.min(customDraftWidth ?? balancedDraftWidth, boardWidth - (layout === 'split' ? 640 : 320))
   );
-  const discussionWidth = Math.max(
-    320,
-    Math.min(
-      customDiscussionWidth ??
-        (splitStructure ? Math.max(640, balancedDiscussionWidth) : balancedDiscussionWidth),
-      boardWidth - (draftCollapsed ? 48 : draftWidth) - 320
-    )
+  const railWidth = draftCollapsed ? 48 : draftWidth;
+  const maxDiscussionWidth = Math.max(320, boardWidth - railWidth - SPLIT_CHAT_WIDTH);
+  const discussionWidth = Math.min(
+    customDiscussionWidth ??
+      (splitStructure ? Math.max(640, balancedDiscussionWidth) : balancedDiscussionWidth),
+    maxDiscussionWidth
   );
   useEffect(() => {
     const board = boardRef.current;
@@ -1041,7 +1049,7 @@ function ComposeSurface({
   useEffect(() => {
     try {
       const stored = Number(localStorage.getItem(DISCUSSION_WIDTH_KEY));
-      if (stored >= 320 && stored <= 680) setCustomDiscussionWidth(stored);
+      if (Number.isSafeInteger(stored) && stored >= 320) setCustomDiscussionWidth(stored);
       const draftStored = Number(localStorage.getItem(CONVERSATION_WIDTH_KEY));
       if (draftStored >= 180 && draftStored <= 560) setCustomDraftWidth(draftStored);
       if (localStorage.getItem('t3x-workspace-draft-collapsed') === 'true')
@@ -1068,14 +1076,8 @@ function ComposeSurface({
     );
   };
   const resizeDiscussion = (width: number | null) => {
-    const actualDraftWidth =
-      boardRef.current?.querySelector<HTMLElement>('[aria-label="Workspace conversations"]')
-        ?.offsetWidth || draftWidth;
-    const maximum = Math.min(
-      680,
-      Math.max(320, (boardRef.current?.clientWidth || 1680) - actualDraftWidth - 320)
-    );
-    const next = width === null ? null : Math.round(Math.max(320, Math.min(maximum, width)));
+    const next =
+      width === null ? null : Math.round(Math.max(320, Math.min(maxDiscussionWidth, width)));
     setCustomDiscussionWidth(next);
     try {
       if (next === null) localStorage.removeItem(DISCUSSION_WIDTH_KEY);
@@ -1108,11 +1110,26 @@ function ComposeSurface({
   const [focusSchemaPath, setFocusSchemaPath] = useState<string>();
   const [openTools, setOpenTools] = useState<DraftTool[]>([]);
   const setRightView = useCallback((view: DraftPage) => {
+    setLayout((current) => (current === 'chat-tab' ? 'merged' : current));
     if (view !== 'new') setOpenTools((tabs) => (tabs.includes(view) ? tabs : [...tabs, view]));
     setActiveTool(view);
   }, []);
   const closeTool = (tool: DraftTool) => {
+    if (isRepositoryTool(tool)) {
+      // Removing an iframe skips the editor's normal beforeunload prompt.
+      const frame = boardRef.current?.querySelector<HTMLIFrameElement>(
+        `iframe[data-repository-tool="${tool}"]`
+      );
+      const page = frame?.contentDocument?.defaultView;
+      if (
+        page &&
+        !page.dispatchEvent(new Event('beforeunload', { cancelable: true })) &&
+        !window.confirm('Close this tab and discard unsaved changes?')
+      )
+        return;
+    }
     if (tool === 'structure') setStructurePath(undefined);
+    if (tool === 'preview') setPreviewPane('changes');
     const remaining = openTools.filter((tab) => tab !== tool);
     setOpenTools(remaining);
     setActiveTool(remaining[Math.max(0, openTools.indexOf(tool) - 1)] ?? 'new');
@@ -1574,16 +1591,18 @@ function ComposeSurface({
       ) : null}
     </section>
   ) : null;
+  const schemaCards = (
+    schemaSettings.record?.cards ?? (schemaSettings.record ? [schemaSettings.record] : [])
+  ).filter((card) => ['applied', 'generated'].includes(card.status));
   const selectedSchema =
     schemaSelection?.workspaceId === candidate.id
-      ? (
-          schemaSettings.record?.cards ?? (schemaSettings.record ? [schemaSettings.record] : [])
-        ).find(
-          (card) =>
-            card.settingsId === schemaSelection.settingsId &&
-            ['applied', 'generated'].includes(card.status)
-        )
+      ? schemaCards.find((card) => card.settingsId === schemaSelection.settingsId)
       : undefined;
+  const inspectSchema = (record: { settingsId: string }) => {
+    setActivitySelection(null);
+    setSchemaSelection({ workspaceId: candidate.id, settingsId: record.settingsId });
+    setSidePanel('history');
+  };
   const sourceMaterialIds = controller.materialSources
     .filter((source) => source.included)
     .map((source) => source.materialId);
@@ -1595,9 +1614,15 @@ function ComposeSurface({
     void conversationsQuery.refetch();
   }, [conversationRefreshKey, conversationsQuery.refetch]);
   const currentChatTitle = activeConversationTitle || 'Chat';
+  const draftCards = useMemo(
+    () =>
+      activity.view
+        ? composeDraftChangeCards(activity.view.netDiff, activity.view.base, activity.view.current)
+        : [],
+    [activity.view]
+  );
   const contentChangeCount = activity.view
-    ? composeDraftChangeCards(activity.view.netDiff, activity.view.base, activity.view.current)
-        .length
+    ? draftCards.length
     : candidate.yopsDraft.operations.length;
   const countUnit = activity.view ? 'Content change' : 'Draft operation';
   const countLabel = `${contentChangeCount} ${countUnit}${contentChangeCount === 1 ? '' : 's'}`;
@@ -1610,7 +1635,7 @@ function ComposeSurface({
   const draftDescription = [countLabel, schemaLabel, unsavedLabel].filter(Boolean).join(' · ');
   const openDraft = (view: DraftPage) => {
     if (!inspectorOpen) markInteraction('draft', 'click');
-    setLayout('split');
+    if (!merged) setLayout('split');
     setMobileChats(false);
     setRightView(view);
     setChangeScope(staged.length ? 'latest' : 'all');
@@ -1627,12 +1652,12 @@ function ComposeSurface({
   useEffect(() => {
     if (inspectorOpen && !activity.loading && !activity.error) markInteraction('draft', 'ready');
   }, [inspectorOpen, activity.loading, activity.error]);
-  const showDraftStructure = inspectorOpen && rightView === 'structure';
+  const showDraftStructure = inspectorOpen && !chatTabActive && rightView === 'structure';
   useEffect(() => {
     if (showDraftStructure) setInspectedStructure(true);
   }, [showDraftStructure]);
   const openChat = () => {
-    setLayout('chat');
+    setLayout(merged ? 'chat-tab' : 'chat');
     setSidePanel('chat');
     requestAnimationFrame(() =>
       boardRef.current
@@ -1689,7 +1714,7 @@ function ComposeSurface({
   };
   const showingDetails = Boolean(activitySelection || selectedSchema) && sidePanel === 'history';
   const showSelectedChat = () => {
-    setLayout('chat');
+    setLayout(merged ? 'chat-tab' : 'chat');
     setMobileChats(false);
     setSidePanel('chat');
     setSchemaConversationId(undefined);
@@ -1716,6 +1741,150 @@ function ComposeSurface({
     },
   }));
 
+  const chat = (
+    <main
+      className={composeStyles.composeMain}
+      hidden={layout === 'page' || layout === 'merged'}
+      inert={
+        layout === 'page' ||
+        layout === 'merged' ||
+        (compact && (mobileChats || (inspectorOpen && !chatTabActive)))
+      }
+    >
+      <section className={composeStyles.chatPanel} aria-label="Workspace AI chat">
+        <header className={composeStyles.discussionHeader} hidden={merged}>
+          {(compact || draftCollapsed) && (
+            <button
+              type="button"
+              aria-label="Show conversations"
+              ref={mobileChatsButton}
+              className={composeStyles.showChatsButton}
+              onClick={() => toggleConversations(true)}
+            >
+              <PanelLeftOpen aria-hidden="true" />
+            </button>
+          )}
+          <MessageSquare aria-hidden="true" />
+          <h2 title={currentChatTitle}>{currentChatTitle}</h2>
+          <button
+            type="button"
+            className={composeStyles.draftToggle}
+            aria-label="Open Draft"
+            aria-description={draftDescription}
+            aria-expanded={inspectorOpen}
+            ref={draftButton}
+            onClick={() => openDraft('new')}
+            title={draftDescription}
+          >
+            <PanelRightOpen aria-hidden="true" /> Draft
+            {contentChangeCount > 0 ? (
+              <span className={composeStyles.draftCount}>{contentChangeCount}</span>
+            ) : null}
+            {schemaLabel ? <small>{schemaLabel}</small> : null}
+            {unsavedLabel ? <small>{unsavedLabel}</small> : null}
+          </button>
+        </header>
+        {!listedChat &&
+        chatLookupError?.scope === navigation.scope &&
+        chatLookupError.id === activeConversationId ? (
+          <div role="alert" className={composeStyles.savedSchemaNotice}>
+            <span>{chatLookupError.message}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setChatLookupError(undefined);
+                setChatLookupAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Retry chat details
+            </button>
+          </div>
+        ) : null}
+        <ComposeAuthoringAssistant
+          key={JSON.stringify([navigation.scope, activeConversationId, navigation.draftKey])}
+          draftPreparation={
+            !activity.view
+              ? {
+                  start: () => {
+                    if (!activity.enabled) void authoringBootstrap.start();
+                    else if (!activity.loading) activity.refresh();
+                  },
+                  busy: authoringBootstrap.busy || activity.loading,
+                  error: authoringBootstrap.error ?? activity.error,
+                  importing: authoringBootstrap.importSnapshot !== undefined,
+                  cancel: () => {
+                    setFieldDialog(null);
+                    authoringBootstrap.cancel();
+                  },
+                }
+              : undefined
+          }
+          allowProposal={staged.length === 0}
+          context={{
+            workspaceId: candidate.id,
+            workspaceRevision: chatRevision.revision,
+            onChatRevision: chatRevision.acknowledge,
+            sourceMaterialIds,
+            selectedActionId: selectedSchema ? undefined : activitySelection?.meta.actionId,
+            selectedNodeId: selectedSchema ? undefined : activitySelection?.operation.id,
+          }}
+          conversationId={activeConversationId}
+          title={activeConversationTitle}
+          draftKey={navigation.draftKey}
+          folder={navigation.folder}
+          onDraftEdit={navigation.selected ? undefined : navigation.initialize}
+          onConversationCreated={(id) => {
+            if (navigation.draftKey) navigation.bindDraft(navigation.draftKey, id);
+            void conversationsQuery.refetch();
+            activity.refresh(true);
+          }}
+          onConversationChange={() => {
+            if (activeConversationId)
+              navigation.forget(
+                { kind: 'conversation', id: activeConversationId },
+                recent.find((item) => item.conversation_id !== activeConversationId)
+                  ?.conversation_id
+              );
+            setSchemaConversationId(undefined);
+          }}
+          onPublishCandidate={activity.publishCandidate}
+          onPreviewCandidate={activity.previewCandidate}
+          pendingCandidates={activity.view?.pendingCandidates}
+          schemaReceipt={
+            schemaSettings.record && schemaSettings.record.status !== 'cancelled'
+              ? {
+                  settingsIds: (schemaSettings.record.cards ?? [schemaSettings.record]).map(
+                    (card) => card.settingsId
+                  ),
+                  open: () => openDraft('changes'),
+                }
+              : undefined
+          }
+          onOpenTurn={() => {
+            openDraft('changes');
+            setChangeScope('all');
+          }}
+          activityActions={activity.actions}
+          activityCards={activity.cards}
+          projectId={candidate.projectId}
+          onSchemaCandidateChange={(id) => {
+            if (id) setSchemaConversationId(id);
+            setSchemaCandidateEpoch((value) => value + 1);
+          }}
+          prefill={controller.assistantPrefill}
+          onPrefillApplied={controller.clearAssistantPrefill}
+          proposalBlockedHint={staged.length ? UNGROUPED_MANUAL_HINT : undefined}
+          sourcesControl={<WorkspaceSourcesMenu candidate={candidate} controller={controller} />}
+          contextLabel={
+            activity.view
+              ? `Content r${activity.compositionRevision ?? '—'} · Workspace r${chatRevision.revision}`
+              : undefined
+          }
+        />
+      </section>
+    </main>
+  );
+
   return (
     <div
       ref={boardRef}
@@ -1728,7 +1897,7 @@ function ComposeSurface({
       }
       data-details-open={showingDetails || undefined}
       data-inspector-open={inspectorOpen || undefined}
-      data-tool-page={layout === 'page' || undefined}
+      data-tool-page={layout === 'page' || merged || undefined}
       data-mobile-chats={mobileChats || undefined}
       data-resizing={resizing || undefined}
       data-draft-collapsed={draftCollapsed || undefined}
@@ -1743,7 +1912,7 @@ function ComposeSurface({
         aria-label="Resize discussion panel"
         aria-orientation="vertical"
         aria-valuemin={320}
-        aria-valuemax={680}
+        aria-valuemax={maxDiscussionWidth}
         aria-valuenow={discussionWidth}
         tabIndex={0}
         className={composeStyles.discussionResize}
@@ -1759,8 +1928,22 @@ function ComposeSurface({
           setResizing(true);
         }}
         onPointerMove={(event) => {
-          if (dragOrigin.current)
-            resizeDiscussion(dragOrigin.current.width + dragOrigin.current.x - event.clientX);
+          const origin = dragOrigin.current;
+          if (!origin) return;
+          const width = origin.width + origin.x - event.clientX;
+          resizeDiscussion(width);
+          if (width <= maxDiscussionWidth) return;
+          // Project the chat midpoint at the limit even if a fast drag skips over it.
+          const board = boardRef.current;
+          if (!board) return;
+          const midpoint = (railWidth + boardWidth - maxDiscussionWidth) / 2;
+          if (event.clientX - board.getBoundingClientRect().left + board.scrollLeft >= midpoint)
+            return;
+          dragOrigin.current = null;
+          setResizing(false);
+          setLayout('merged');
+          if (event.currentTarget.hasPointerCapture(event.pointerId))
+            event.currentTarget.releasePointerCapture(event.pointerId);
         }}
         onPointerUp={(event) => {
           dragOrigin.current = null;
@@ -1874,390 +2057,276 @@ function ComposeSurface({
           onDeleted={chatRevision.acknowledge}
         />
       </aside>
-      <main
-        className={composeStyles.composeMain}
-        hidden={layout === 'page'}
-        inert={layout === 'page' || (compact && (mobileChats || inspectorOpen))}
+      <WorkspaceDraftToolPanel
+        candidate={candidate}
+        draftSearch={{
+          content: draftCards,
+          schema: schemaCards,
+          onContent: (card) => {
+            setChangeScope('all');
+            selectActivity({
+              operation: activityOperation(card),
+              meta: { eventId: 'all', comparison: 'draft' },
+            });
+          },
+          onSchema: (record) => {
+            setRightView('changes');
+            inspectSchema(record);
+          },
+        }}
+        active={rightView}
+        opened={openTools}
+        visible={inspectorOpen && !hidden && !mobileChats}
+        details={showingDetails && rightView === 'changes'}
+        onSelect={setRightView}
+        onCloseTab={closeTool}
+        onClose={closeInspector}
+        expanded={layout === 'page' || merged}
+        onToggleExpand={
+          compact ? undefined : () => setLayout(layout === 'split' ? 'page' : 'split')
+        }
+        mergedChat={
+          merged
+            ? {
+                title: currentChatTitle,
+                selected: chatTabActive,
+                onSelect: () => setLayout('chat-tab'),
+              }
+            : undefined
+        }
+        chat={chat}
       >
-        <section className={composeStyles.chatPanel} aria-label="Workspace AI chat">
-          <header className={composeStyles.discussionHeader}>
-            {(compact || draftCollapsed) && (
-              <button
-                type="button"
-                aria-label="Show conversations"
-                ref={mobileChatsButton}
-                className={composeStyles.showChatsButton}
-                onClick={() => toggleConversations(true)}
-              >
-                <PanelLeftOpen aria-hidden="true" />
-              </button>
-            )}
-            <MessageSquare aria-hidden="true" />
-            <h2 title={currentChatTitle}>{currentChatTitle}</h2>
-            <button
-              type="button"
-              className={composeStyles.draftToggle}
-              aria-label="Open Draft"
-              aria-description={draftDescription}
-              aria-expanded={inspectorOpen}
-              ref={draftButton}
-              onClick={() => openDraft('new')}
-              title={draftDescription}
-            >
-              <PanelRightOpen aria-hidden="true" /> Draft
-              {contentChangeCount > 0 ? (
-                <span className={composeStyles.draftCount}>{contentChangeCount}</span>
-              ) : null}
-              {schemaLabel ? <small>{schemaLabel}</small> : null}
-              {unsavedLabel ? <small>{unsavedLabel}</small> : null}
-            </button>
-          </header>
-          {!listedChat &&
-          chatLookupError?.scope === navigation.scope &&
-          chatLookupError.id === activeConversationId ? (
-            <div role="alert" className={composeStyles.savedSchemaNotice}>
-              <span>{chatLookupError.message}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setChatLookupError(undefined);
-                  setChatLookupAttempt((attempt) => attempt + 1);
-                }}
-              >
-                Retry chat details
-              </button>
-            </div>
-          ) : null}
-          <ComposeAuthoringAssistant
-            key={JSON.stringify([navigation.scope, activeConversationId, navigation.draftKey])}
-            draftPreparation={
-              !activity.view
-                ? {
-                    start: () => {
-                      if (!activity.enabled) void authoringBootstrap.start();
-                      else if (!activity.loading) activity.refresh();
-                    },
-                    busy: authoringBootstrap.busy || activity.loading,
-                    error: authoringBootstrap.error ?? activity.error,
-                    importing: authoringBootstrap.importSnapshot !== undefined,
-                    cancel: () => {
-                      setFieldDialog(null);
-                      authoringBootstrap.cancel();
-                    },
-                  }
-                : undefined
-            }
-            allowProposal={staged.length === 0}
-            context={{
-              workspaceId: candidate.id,
-              workspaceRevision: chatRevision.revision,
-              onChatRevision: chatRevision.acknowledge,
-              sourceMaterialIds,
-              selectedActionId: selectedSchema ? undefined : activitySelection?.meta.actionId,
-              selectedNodeId: selectedSchema ? undefined : activitySelection?.operation.id,
-            }}
-            conversationId={activeConversationId}
-            title={activeConversationTitle}
-            draftKey={navigation.draftKey}
-            folder={navigation.folder}
-            onDraftEdit={navigation.selected ? undefined : navigation.initialize}
-            onConversationCreated={(id) => {
-              if (navigation.draftKey) navigation.bindDraft(navigation.draftKey, id);
-              void conversationsQuery.refetch();
-              activity.refresh(true);
-            }}
-            onConversationChange={() => {
-              if (activeConversationId)
-                navigation.forget(
-                  { kind: 'conversation', id: activeConversationId },
-                  recent.find((item) => item.conversation_id !== activeConversationId)
-                    ?.conversation_id
-                );
-              setSchemaConversationId(undefined);
-            }}
-            onPublishCandidate={activity.publishCandidate}
-            onPreviewCandidate={activity.previewCandidate}
-            pendingCandidates={activity.view?.pendingCandidates}
-            schemaReceipt={
-              schemaSettings.record && schemaSettings.record.status !== 'cancelled'
-                ? {
-                    settingsIds: (schemaSettings.record.cards ?? [schemaSettings.record]).map(
-                      (card) => card.settingsId
-                    ),
-                    open: () => openDraft('changes'),
-                  }
-                : undefined
-            }
-            onOpenTurn={() => {
-              openDraft('changes');
-              setChangeScope('all');
-            }}
-            activityActions={activity.actions}
-            activityCards={activity.cards}
-            projectId={candidate.projectId}
-            onSchemaCandidateChange={(id) => {
-              if (id) setSchemaConversationId(id);
-              setSchemaCandidateEpoch((value) => value + 1);
-            }}
-            prefill={controller.assistantPrefill}
-            onPrefillApplied={controller.clearAssistantPrefill}
-            proposalBlockedHint={staged.length ? UNGROUPED_MANUAL_HINT : undefined}
-            sourcesControl={<WorkspaceSourcesMenu candidate={candidate} controller={controller} />}
-            contextLabel={
-              activity.view
-                ? `Content r${activity.compositionRevision ?? '—'} · Workspace r${chatRevision.revision}`
-                : undefined
-            }
-          />
-        </section>
-      </main>
-
-      <aside
-        aria-label="Generated changes"
-        className={composeStyles.discussionSidebar}
-        hidden={!inspectorOpen || (compact && mobileChats)}
-        inert={!inspectorOpen || (compact && mobileChats)}
-        data-compose-rail
-        data-panel={showingDetails && rightView === 'changes' ? 'details' : 'changes'}
-      >
-        <WorkspaceDraftToolPanel
-          active={rightView}
-          opened={openTools}
-          visible={inspectorOpen && !hidden && !mobileChats}
-          onSelect={setRightView}
-          onCloseTab={closeTool}
-          onClose={closeInspector}
-          expanded={layout === 'page'}
-          onToggleExpand={
-            compact ? undefined : () => setLayout(layout === 'page' ? 'split' : 'page')
-          }
-        >
-          <div className={composeStyles.structurePanel} hidden={rightView !== 'structure'}>
-            {showDraftStructure || inspectedStructure ? (
-              <WorkspaceCurrentDraft
-                key={candidate.id}
-                candidate={candidate}
-                current={workingCurrent}
-                revision={
-                  activity.awaitingPublishRefresh ? undefined : activity.compositionRevision
-                }
-                loading={activity.loading}
-                awaitingRefresh={activity.awaitingPublishRefresh}
-                refreshFeedback={
-                  showDraftStructure && draftSubject === 'content' ? refreshFeedback : null
-                }
-                error={workingCopy.error ?? (contentRefreshError ? null : activity.error)}
-                enabled={activity.enabled}
-                stagedCount={staged.length}
-                contentSelection={{ path: structurePath, onChange: setStructurePath }}
-                renderContentDetails={renderStructureDetails}
-                authoring={activity.view}
-                subject={draftSubject}
-                visible={inspectorOpen && rightView === 'structure'}
-                savedSchema={savedSchema}
-                schemaCandidateNotice={schemaCandidateNotice}
-                onSubjectChange={setDraftSubject}
-                schemaControl={
-                  inspectorOpen && rightView === 'structure' && draftSubject === 'schema' ? (
-                    <WorkspaceSchemaSelect
-                      candidate={candidate}
-                      controller={controller}
-                      unbound={activity.view?.currentSchema?.status === 'unbound'}
-                      requestNavigation={contentNavigation.requestNavigation}
-                    />
-                  ) : undefined
-                }
-                onEdit={(subject, path) => {
-                  setFocusSchemaPath(path);
-                  void openStructure(subject === 'schema' ? 'schema' : 'structure');
-                }}
-                onDiscuss={(subject, path) => {
-                  controller.prefillAssistant(
-                    `修改 ${subject === 'schema' ? 'Schema 定义' : 'Content'} ${path}：`
-                  );
-                  openChat();
-                }}
-              />
-            ) : null}
+        {openTools.includes('preview') && (
+          <div className={composeStyles.draftPreview} hidden={rightView !== 'preview'}>
+            <ReviewSurface
+              activity={activity}
+              compareScenarioId=""
+              controller={controller}
+              pane={previewPane}
+              savedSchema={savedSchema}
+              setPane={(pane) =>
+                pane === 'checks' ? setRightView('checks') : setPreviewPane(pane)
+              }
+              onModeChange={openChat}
+              panel={{ requestNavigation: contentNavigation.requestNavigation, hasLocalContent }}
+            />
           </div>
-          {rightView === 'changes' && showingDetails ? (
-            <section
-              className={composeStyles.changeDetailsPanel}
-              aria-label="Selected change details"
-            >
-              <header className={composeStyles.discussionHeader}>
-                <Layers aria-hidden="true" />
-                <h2>Details</h2>
-                <button
-                  type="button"
-                  aria-label="Back to changes"
-                  onClick={() => setSidePanel('chat')}
-                >
-                  <ArrowLeft aria-hidden="true" />
-                </button>
-              </header>
-              {selectedSchema ? (
-                <AssistantSchemaSettingsDetails
-                  key={candidate.id + ':' + selectedSchema.settingsId}
-                  record={selectedSchema}
-                  projectId={candidate.projectId}
-                  workspaceId={candidate.id}
-                  onEdit={() => {
-                    const settings = selectedSchema.settings;
-                    setFocusSchemaPath(
-                      [
-                        settings.targetNodePath ?? settings.nodePath,
-                        settings.newName ?? settings.name,
-                      ]
-                        .filter(Boolean)
-                        .join('/')
-                    );
-                    void openStructure('schema');
-                  }}
-                  onDiscuss={() => {
-                    const settings = selectedSchema.settings;
-                    const path = [
+        )}
+        <div className={composeStyles.structurePanel} hidden={rightView !== 'structure'}>
+          {showDraftStructure || inspectedStructure ? (
+            <WorkspaceCurrentDraft
+              key={candidate.id}
+              candidate={candidate}
+              current={workingCurrent}
+              revision={activity.awaitingPublishRefresh ? undefined : activity.compositionRevision}
+              loading={activity.loading}
+              awaitingRefresh={activity.awaitingPublishRefresh}
+              refreshFeedback={
+                showDraftStructure && draftSubject === 'content' ? refreshFeedback : null
+              }
+              error={workingCopy.error ?? (contentRefreshError ? null : activity.error)}
+              enabled={activity.enabled}
+              stagedCount={staged.length}
+              contentSelection={{ path: structurePath, onChange: setStructurePath }}
+              renderContentDetails={renderStructureDetails}
+              authoring={activity.view}
+              subject={draftSubject}
+              visible={showDraftStructure}
+              savedSchema={savedSchema}
+              schemaCandidateNotice={schemaCandidateNotice}
+              onSubjectChange={setDraftSubject}
+              schemaControl={
+                showDraftStructure && draftSubject === 'schema' ? (
+                  <WorkspaceSchemaSelect
+                    candidate={candidate}
+                    controller={controller}
+                    unbound={activity.view?.currentSchema?.status === 'unbound'}
+                    requestNavigation={contentNavigation.requestNavigation}
+                  />
+                ) : undefined
+              }
+              onEdit={(subject, path) => {
+                setFocusSchemaPath(path);
+                void openStructure(subject === 'schema' ? 'schema' : 'structure');
+              }}
+              onDiscuss={(subject, path) => {
+                controller.prefillAssistant(
+                  `修改 ${subject === 'schema' ? 'Schema 定义' : 'Content'} ${path}：`
+                );
+                openChat();
+              }}
+            />
+          ) : null}
+        </div>
+        {rightView === 'changes' && showingDetails ? (
+          <section
+            className={composeStyles.changeDetailsPanel}
+            aria-label="Selected change details"
+          >
+            <header className={composeStyles.discussionHeader}>
+              <Layers aria-hidden="true" />
+              <h2>Details</h2>
+              <button
+                type="button"
+                aria-label="Back to changes"
+                onClick={() => setSidePanel('chat')}
+              >
+                <ArrowLeft aria-hidden="true" />
+              </button>
+            </header>
+            {selectedSchema ? (
+              <AssistantSchemaSettingsDetails
+                key={candidate.id + ':' + selectedSchema.settingsId}
+                record={selectedSchema}
+                projectId={candidate.projectId}
+                workspaceId={candidate.id}
+                onEdit={() => {
+                  const settings = selectedSchema.settings;
+                  setFocusSchemaPath(
+                    [
                       settings.targetNodePath ?? settings.nodePath,
                       settings.newName ?? settings.name,
                     ]
                       .filter(Boolean)
-                      .join('/');
-                    setActivitySelection(null);
-                    controller.prefillAssistant(`修改 Schema 结构 ${path}：`);
-                    openChat();
-                  }}
-                />
-              ) : (
-                <ComposeNodeHistoryPanel
-                  activity={activity}
-                  selection={activitySelection}
-                  onOpenAction={openHistoryAction}
-                  onDiscuss={openChat}
-                  onOpenStructure={setFieldDialog}
-                  onSubmit={stageManualOps}
-                  onEditingChange={setNodeInput}
-                  workingCurrent={workingCurrent}
-                />
-              )}
-            </section>
-          ) : null}
-          {rightView === 'history' ? (
-            historicalCommit ? (
-              historicalInspection ? (
-                <section
-                  className={composeStyles.changeDetailsPanel}
-                  aria-label="Committed change details"
-                >
-                  <header className={composeStyles.discussionHeader}>
-                    <button
-                      type="button"
-                      aria-label="Back to committed changes"
-                      onClick={() => setCommitInspection(null)}
-                    >
-                      <ArrowLeft aria-hidden="true" />
-                    </button>
-                    <h2>Commit details</h2>
-                  </header>
-                  <WorkspaceCommitChangeDetails inspection={historicalInspection} />
-                </section>
-              ) : (
-                <WorkspaceCommitHistoryPanel
-                  key={`${commitScope}:${historicalCommit.hash}`}
-                  projectId={candidate.projectId}
-                  commit={historicalCommit}
-                  onReturn={() => setCommitSelection(null)}
-                  onInspect={(value) => setCommitInspection({ scope: commitScope, value })}
-                />
-              )
-            ) : (
-              <WorkspaceCommitGraph
-                key={`graph:${candidate.id}`}
-                projectId={candidate.projectId}
-                branch={candidate.targetBranch}
-                refreshKey={candidate.baseCommitHash ?? undefined}
-                onSelectCommit={(commit) => {
-                  if (commit.project_id === candidate.projectId) {
-                    setCommitInspection(null);
-                    setCommitSelection({ scope: commitScope, commit });
-                  }
+                      .join('/')
+                  );
+                  void openStructure('schema');
+                }}
+                onDiscuss={() => {
+                  const settings = selectedSchema.settings;
+                  const path = [
+                    settings.targetNodePath ?? settings.nodePath,
+                    settings.newName ?? settings.name,
+                  ]
+                    .filter(Boolean)
+                    .join('/');
+                  setActivitySelection(null);
+                  controller.prefillAssistant(`修改 Schema 结构 ${path}：`);
+                  openChat();
                 }}
               />
-            )
-          ) : rightView === 'changes' ? (
-            <div className={composeStyles.changesBody} hidden={showingDetails}>
-              <ChangesToolbar
-                countUnit={countUnit}
-                proposedChangeCount={
-                  activity.view
-                    ? (changeScope === 'all'
-                        ? contentChangeCount
-                        : groupComposeActivity(activity.actions).reduce(
-                            (count, event) =>
-                              count + composeEventCards(event, activity.cards).length,
-                            0
-                          )) + stagedObjectGroups(staged, publishedCurrent).length
-                    : candidate.yopsDraft.operations.length
-                }
-                changeScope={changeScope}
-                onChangeScope={setChangeScope}
-              />
-              {schemaCandidateNotice}
-              {schemaSettings.error && !schemaSettings.record ? (
-                <p role="alert">{schemaSettings.error}</p>
-              ) : null}
-              {workingCopy.error ? <p role="alert">{workingCopy.error}</p> : null}
-              {refreshFeedback}
-              {activity.notice && !activity.awaitingPublishRefresh && !workspaceRefreshError ? (
-                <output>{activity.notice}</output>
-              ) : null}
-              <ProposedDraftPanel
+            ) : (
+              <ComposeNodeHistoryPanel
                 activity={activity}
-                activitySelection={activitySelection}
-                schemaSelected={Boolean(showingDetails && selectedSchema)}
-                onActivitySelect={selectActivity}
-                candidate={candidate}
-                changeFilter="all"
-                changeScope={changeScope}
-                staging={stagingControls}
-                schemaEvent={
-                  schemaSettings.record
-                    ? {
-                        id:
-                          schemaSettings.record.cards?.[0]?.settingsId ??
-                          schemaSettings.record.settingsId,
-                        timestamp:
-                          schemaSettings.record.cards?.[0]?.createdAt ??
-                          schemaSettings.record.createdAt ??
-                          candidate.updatedAt,
-                        content: (
-                          <AssistantSchemaSettingsTimeline
-                            projectId={candidate.projectId}
-                            workspaceId={candidate.id}
-                            state={schemaSettings}
-                            selectedId={showingDetails ? selectedSchema?.settingsId : undefined}
-                            onInspect={(record) => {
-                              setActivitySelection(null);
-                              setSchemaSelection({
-                                workspaceId: candidate.id,
-                                settingsId: record.settingsId,
-                              });
-                              setSidePanel('history');
-                            }}
-                            disabled={staged.length > 0}
-                            onChanged={() => {
-                              setSchemaCandidateEpoch((value) => value + 1);
-                              activity.refresh();
-                            }}
-                          />
-                        ),
-                      }
-                    : undefined
-                }
+                selection={activitySelection}
+                onOpenAction={openHistoryAction}
+                onDiscuss={openChat}
+                onOpenStructure={setFieldDialog}
+                onSubmit={stageManualOps}
+                onEditingChange={setNodeInput}
+                workingCurrent={workingCurrent}
               />
-            </div>
-          ) : null}
-        </WorkspaceDraftToolPanel>
-      </aside>
+            )}
+          </section>
+        ) : null}
+        {rightView === 'history' ? (
+          historicalCommit ? (
+            historicalInspection ? (
+              <section
+                className={composeStyles.changeDetailsPanel}
+                aria-label="Committed change details"
+              >
+                <header className={composeStyles.discussionHeader}>
+                  <button
+                    type="button"
+                    aria-label="Back to committed changes"
+                    onClick={() => setCommitInspection(null)}
+                  >
+                    <ArrowLeft aria-hidden="true" />
+                  </button>
+                  <h2>Commit details</h2>
+                </header>
+                <WorkspaceCommitChangeDetails inspection={historicalInspection} />
+              </section>
+            ) : (
+              <WorkspaceCommitHistoryPanel
+                key={`${commitScope}:${historicalCommit.hash}`}
+                projectId={candidate.projectId}
+                commit={historicalCommit}
+                onReturn={() => setCommitSelection(null)}
+                onInspect={(value) => setCommitInspection({ scope: commitScope, value })}
+              />
+            )
+          ) : (
+            <WorkspaceCommitGraph
+              key={`graph:${candidate.id}`}
+              projectId={candidate.projectId}
+              branch={candidate.targetBranch}
+              refreshKey={candidate.baseCommitHash ?? undefined}
+              onSelectCommit={(commit) => {
+                if (commit.project_id === candidate.projectId) {
+                  setCommitInspection(null);
+                  setCommitSelection({ scope: commitScope, commit });
+                }
+              }}
+            />
+          )
+        ) : rightView === 'changes' ? (
+          <div className={composeStyles.changesBody} hidden={showingDetails}>
+            <ChangesToolbar
+              countUnit={countUnit}
+              proposedChangeCount={
+                activity.view
+                  ? (changeScope === 'all'
+                      ? contentChangeCount
+                      : groupComposeActivity(activity.actions).reduce(
+                          (count, event) => count + composeEventCards(event, activity.cards).length,
+                          0
+                        )) + stagedObjectGroups(staged, publishedCurrent).length
+                  : candidate.yopsDraft.operations.length
+              }
+              changeScope={changeScope}
+              onChangeScope={setChangeScope}
+            />
+            {schemaCandidateNotice}
+            {schemaSettings.error && !schemaSettings.record ? (
+              <p role="alert">{schemaSettings.error}</p>
+            ) : null}
+            {workingCopy.error ? <p role="alert">{workingCopy.error}</p> : null}
+            {refreshFeedback}
+            {activity.notice && !activity.awaitingPublishRefresh && !workspaceRefreshError ? (
+              <output>{activity.notice}</output>
+            ) : null}
+            <ProposedDraftPanel
+              activity={activity}
+              activitySelection={activitySelection}
+              schemaSelected={Boolean(showingDetails && selectedSchema)}
+              onActivitySelect={selectActivity}
+              candidate={candidate}
+              changeFilter="all"
+              changeScope={changeScope}
+              staging={stagingControls}
+              schemaEvent={
+                schemaSettings.record
+                  ? {
+                      id:
+                        schemaSettings.record.cards?.[0]?.settingsId ??
+                        schemaSettings.record.settingsId,
+                      timestamp:
+                        schemaSettings.record.cards?.[0]?.createdAt ??
+                        schemaSettings.record.createdAt ??
+                        candidate.updatedAt,
+                      content: (
+                        <AssistantSchemaSettingsTimeline
+                          projectId={candidate.projectId}
+                          workspaceId={candidate.id}
+                          state={schemaSettings}
+                          selectedId={showingDetails ? selectedSchema?.settingsId : undefined}
+                          onInspect={inspectSchema}
+                          disabled={staged.length > 0}
+                          onChanged={() => {
+                            setSchemaCandidateEpoch((value) => value + 1);
+                            activity.refresh();
+                          }}
+                        />
+                      ),
+                    }
+                  : undefined
+              }
+            />
+          </div>
+        ) : null}
+      </WorkspaceDraftToolPanel>
       {contentNavigation.dialog}
       <Dialog
         open={contentResetOpen}
@@ -3604,6 +3673,7 @@ function ReviewSurface({
   controller,
   onModeChange,
   pane,
+  panel,
   savedSchema,
   setPane,
 }: {
@@ -3612,6 +3682,7 @@ function ReviewSurface({
   controller: WorkspaceComposeReviewController;
   onModeChange: (mode: WorkspaceSurfaceMode) => void;
   pane: ReviewPane;
+  panel?: Pick<ComposeSurfaceControls, 'requestNavigation'> & { hasLocalContent: boolean };
   savedSchema: ReturnType<typeof useStudioSchemaEditCandidate>;
   setPane: (pane: ReviewPane) => void;
 }) {
@@ -3627,7 +3698,13 @@ function ReviewSurface({
     preparationError,
     setPreparationError,
     prepareReview,
-  } = useDraftReviewPreparation({ activity, controller, savedSchema, pane });
+  } = useDraftReviewPreparation({
+    activity,
+    controller,
+    savedSchema,
+    pane,
+    guardNavigation: panel?.requestNavigation,
+  });
   const snapshot = controller.review.reviewSnapshot;
   const repositoryPath = getCanonicalRepositoryPath(usePathname());
   const snapshotBasis = snapshot?.review?.precondition;
@@ -3775,6 +3852,10 @@ function ReviewSurface({
           pane,
         })
       : undefined;
+  const viewCommit = () => {
+    if (panel) panel.requestNavigation(controller.viewCommit);
+    else controller.viewCommit();
+  };
   const committedId =
     committedReviewId(view) ??
     (controller.candidate.status === 'committed'
@@ -3831,7 +3912,9 @@ function ReviewSurface({
           <button
             type="button"
             className="mt-3 underline"
-            disabled={controller.isBusy || authoring?.hasChanges === false}
+            disabled={
+              panel?.hasLocalContent || controller.isBusy || authoring?.hasChanges === false
+            }
             onClick={() => void prepareReview()}
           >
             Prepare exact review
@@ -3866,6 +3949,7 @@ function ReviewSurface({
   return (
     <>
       <WorkspaceReviewWorkbench
+        embedded={Boolean(panel)}
         title={
           <>
             Workspace draft{candidate.revision !== undefined ? ` r${candidate.revision}` : ''} →{' '}
@@ -3879,6 +3963,7 @@ function ReviewSurface({
             : 'Content and Schema changes relative to the draft base.'
         }
         notice={
+          panel?.hasLocalContent ||
           newerDraft ||
           preparationError ||
           controller.error ||
@@ -3886,6 +3971,7 @@ function ReviewSurface({
           draftUnavailable ||
           activity.awaitingPublishRefresh ? (
             <div>
+              {panel?.hasLocalContent && <p>Unsaved edits are not included in this preview.</p>}
               {newerDraft ? (
                 <p>
                   {newerRevision === undefined
@@ -3901,7 +3987,7 @@ function ReviewSurface({
                   Refresh failed. Still showing Workspace r{authoring.workspaceRevision}.
                 </p>
               ) : null}
-              {activity.enabled ? (
+              {panel?.hasLocalContent ? null : activity.enabled ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -3986,7 +4072,7 @@ function ReviewSurface({
           ) : committedId && !draftLoading && !draftUnavailable ? (
             <div className="text-sm text-[var(--text-secondary)]">
               <p>No Content or Schema changes available to review.</p>
-              <Button className="mt-4" size="sm" onClick={controller.viewCommit}>
+              <Button className="mt-4" size="sm" onClick={viewCommit}>
                 View in State
               </Button>
             </div>
@@ -4011,7 +4097,8 @@ function ReviewSurface({
               hasChanges={hasSavedSchema ? true : authoring?.hasChanges}
               preparingSchema={preparingSchema || Boolean(schemaPreparation)}
               schemaLoading={Boolean(
-                savedSchema.loading ||
+                panel?.hasLocalContent ||
+                  savedSchema.loading ||
                   savedSchema.error ||
                   activity.loading ||
                   (activity.enabled && !authoring) ||
@@ -4128,7 +4215,7 @@ function ReviewSurface({
                 : 'Add source evidence in Compose, then prepare Review to inspect the structure tree.'}
             </p>
             {committedId ? (
-              <Button className="mt-4" size="sm" onClick={controller.viewCommit}>
+              <Button className="mt-4" size="sm" onClick={viewCommit}>
                 View in State
               </Button>
             ) : null}

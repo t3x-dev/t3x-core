@@ -384,7 +384,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       within(launcher)
         .getAllByRole('button')
         .map((tile) => tile.textContent)
-    ).toEqual(['Changes', 'Structure', 'History']);
+    ).toEqual(['Changes', 'Structure', 'History', 'Draft preview']);
     expect(within(launcher).queryByRole('textbox')).toBeNull();
     fireEvent.click(within(launcher).getByRole('button', { name: 'Structure' }));
     expect(screen.getByRole('tab', { name: 'Structure' })).toHaveFocus();
@@ -397,6 +397,134 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close History tab' }));
     expect(screen.getByRole('tab', { name: 'New tab' })).toHaveFocus();
     expect(screen.getByRole('navigation', { name: 'Workspace tools' })).toBeVisible();
+  });
+
+  it('keeps the saved Draft preview beside Compose and remembers its view across tool switches', () => {
+    enableComposeActivity();
+    const view = activityMocks.value!.view!;
+    view.base = { title: 'First plan' };
+    view.current = { title: 'Learning plan' };
+    view.netDiff = [
+      { nodeId: 'title', path: 'title', before: 'First plan', after: 'Learning plan' },
+    ];
+    sourceGenerationMocks.input = 'Continue writing here';
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    selectDraftTool('Draft preview');
+    const panel = within(screen.getByRole('complementary', { name: 'Generated changes' }));
+    const preview = panel.getByRole('region', { name: 'Workspace Review' });
+    expect(within(preview).getByLabelText('Workspace review structure')).toHaveTextContent(
+      'Learning plan'
+    );
+    expect(screen.getByRole('tab', { name: 'Compose' })).toHaveAttribute('aria-selected', 'true');
+    const views = within(within(preview).getByRole('navigation', { name: 'Review views' }));
+    fireEvent.click(views.getByRole('button', { name: 'Preview' }));
+    expect(within(preview).getByLabelText('Rendered result')).toHaveTextContent('Learning plan');
+    fireEvent.click(views.getByRole('button', { name: 'YAML' }));
+    selectDraftTool('Structure');
+    expect(preview).not.toBeVisible();
+    selectDraftTool('Draft preview');
+    expect(views.getByRole('button', { name: 'YAML' })).toHaveAttribute('aria-current', 'page');
+    expect(navigationMocks.replace).not.toHaveBeenCalled();
+    expect(navigationMocks.push).not.toHaveBeenCalled();
+    fireEvent.click(within(preview).getByRole('button', { name: 'Edit in Compose' }));
+    expect(preview).not.toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toHaveValue(
+      'Continue writing here'
+    );
+  });
+
+  it('searches above Open and takes an uncommitted card to its Draft details', () => {
+    enableComposeActivity();
+    activityMocks.value!.view!.base = { title: 'Old title' };
+    activityMocks.value!.view!.current = { title: 'Learning plan' };
+    activityMocks.value!.view!.netDiff = [
+      { nodeId: 'title', path: 'title', before: 'Old title', after: 'Learning plan' },
+    ];
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    const input = screen.getByRole('searchbox', { name: 'Search change cards' });
+    const open = screen.getByRole('navigation', { name: 'Workspace tools' });
+    expect(input.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'learning title' } });
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Current draft' })).getByRole('button')
+    );
+    expect(screen.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('region', { name: 'Selected change details' })).toHaveTextContent(
+      'Learning plan'
+    );
+  });
+
+  it('keeps a repository page mounted across tab switches without leaving the conversation', () => {
+    sourceGenerationMocks.input = 'Still editing';
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    const repository = within(screen.getByRole('navigation', { name: 'Repository views' }));
+    expect(repository.getAllByRole('button').map((tile) => tile.textContent)).toEqual([
+      'State',
+      'Schema',
+      'Run',
+      'Pull requests',
+      'Community',
+      'Settings',
+    ]);
+    fireEvent.click(repository.getByRole('button', { name: 'Schema' }));
+    expect(screen.getByRole('tab', { name: 'Schema' })).toHaveFocus();
+    const frame = screen.getByTitle('Schema page');
+    expect(frame).toBeVisible();
+    const page = document.implementation.createHTMLDocument();
+    Object.defineProperty(frame, 'contentDocument', { value: page });
+    fireEvent.load(frame);
+    expect(page.documentElement.dataset.workspacePanel).toBe('content');
+    expect(document.documentElement.dataset.workspacePanel).toBeUndefined();
+    expect(screen.queryByRole('button', { name: 'Reload page' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show page controls' }));
+    expect(page.documentElement.dataset.workspacePanel).toBe('tools');
+    expect(screen.getByRole('button', { name: 'Reload page' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide page controls' }));
+    expect(page.documentElement.dataset.workspacePanel).toBe('content');
+    selectDraftTool('History');
+    expect(frame).not.toBeVisible();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'New tab' }), { button: 0 });
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Repository views' })).getByRole('button', {
+        name: 'Schema',
+      })
+    );
+    expect(screen.getAllByRole('tab', { name: 'Schema' })).toHaveLength(1);
+    expect(screen.getByTitle('Schema page')).toBe(frame);
+    expect(frame).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close Schema tab' }));
+    expect(frame).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'History' })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toHaveValue(
+      'Still editing'
+    );
+    expect(navigationMocks.push).not.toHaveBeenCalled();
+  });
+
+  it('honors unsaved editor changes when closing a repository tab', () => {
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    const repository = within(screen.getByRole('navigation', { name: 'Repository views' }));
+    fireEvent.click(repository.getByRole('button', { name: 'Schema' }));
+    const frame = screen.getByTitle<HTMLIFrameElement>('Schema page');
+    frame.contentWindow!.addEventListener('beforeunload', (event) => event.preventDefault());
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    try {
+      const close = screen.getByRole('button', { name: 'Close Schema tab' });
+      fireEvent.click(close);
+      expect(frame).toBeVisible();
+      fireEvent.click(close);
+      expect(frame).not.toBeInTheDocument();
+      expect(confirm).toHaveBeenCalledTimes(2);
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it('opens tools inside Draft and returns to the same chat and its header on close', async () => {
@@ -792,6 +920,8 @@ describe('WorkspaceComposeReviewSurface composer', () => {
             candidate,
             isBusy: false,
             materialSources: [],
+            review: { deterministicValidation: null, view: null },
+            scenarios: { options: [] },
             prefillAssistant: schemaDiscussion,
             assistantPrefill,
           } as unknown as WorkspaceComposeReviewController
@@ -2103,6 +2233,68 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     } finally {
       window.PointerEvent = originalPointerEvent;
     }
+  });
+
+  it('lets Draft grow past 680px while reserving the chat card and its gutters', () => {
+    const key = 't3x-compose-balanced-inspector-width';
+    localStorage.setItem(key, '936');
+    renderCompose();
+    openInspector();
+    const splitter = screen.getByRole('separator', { name: 'Resize discussion panel' });
+    expect(splitter).toHaveAttribute('aria-valuenow', '936');
+    // The 1440px board has a 48px collapsed rail and a 450px chat track.
+    expect(splitter).toHaveAttribute('aria-valuemax', '942');
+    fireEvent.keyDown(splitter, { key: 'ArrowLeft' });
+    expect(splitter).toHaveAttribute('aria-valuenow', '942');
+    expect(localStorage.getItem(key)).toBe('942');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand conversation panel' }));
+    expect(splitter).toHaveAttribute('aria-valuemax', '774');
+    expect(splitter).toHaveAttribute('aria-valuenow', '774');
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse conversation panel' }));
+    expect(splitter).toHaveAttribute('aria-valuenow', '942');
+    fireEvent.doubleClick(splitter);
+    expect(splitter).toHaveAttribute('aria-valuenow', '432');
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it('merges only past the clamped chat midpoint and keeps the same chat and Draft when split again', () => {
+    sourceGenerationMocks.input = 'Keep this message';
+    renderCompose();
+    openInspector();
+    const input = screen.getByRole('textbox', { name: 'Workspace instruction' });
+    const divider = screen.getByRole('separator', { name: 'Resize discussion panel' });
+    const board = divider.parentElement!;
+    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 1440, 900));
+    Object.assign(divider, {
+      setPointerCapture: vi.fn(),
+      hasPointerCapture: () => true,
+      releasePointerCapture: vi.fn(),
+    });
+    const drag = (type: string, clientX: number) =>
+      fireEvent(divider, new MouseEvent(type, { bubbles: true, clientX }));
+    // Board offset + collapsed rail + half the chat track.
+    const midpoint = 100 + 48 + 450 / 2;
+    drag('pointerdown', 1108);
+    drag('pointermove', midpoint);
+    expect(divider).toHaveAttribute('aria-valuenow', '942');
+    expect(input).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    drag('pointermove', midpoint - 1);
+    expect(divider).not.toBeVisible();
+    expect(board).not.toHaveAttribute('data-resizing');
+    expect(input).not.toBeVisible();
+    const tabs = within(screen.getByRole('tablist', { name: 'Draft tabs' }));
+    expect(tabs.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.mouseDown(tabs.getByRole('tab', { name: 'Chat' }), { button: 0 });
+    expect(screen.getByRole('tabpanel', { name: 'Chat' })).toContainElement(input);
+    expect(input).toBeVisible();
+    expect(input).toHaveValue('Keep this message');
+    fireEvent.click(screen.getByRole('button', { name: 'Show chat alongside Draft' }));
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    expect(divider).toBeVisible();
+    expect(input).toBeVisible();
+    expect(input).toHaveValue('Keep this message');
+    expect(screen.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('limits conversation width so changes and Chat retain room, and ignores invalid saved preferences', () => {
