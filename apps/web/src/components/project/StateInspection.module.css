@@ -62,6 +62,10 @@
 .viewNavigation {
   border-bottom: 1px solid var(--state-divider, var(--stroke-divider));
 }
+:global(html[data-workspace-panel="content"]) .repositoryTitle,
+:global(html[data-workspace-panel="content"]) .sub2 {
+  display: none;
+}
 .viewNavigation > div {
   border-bottom: 0;
 }
