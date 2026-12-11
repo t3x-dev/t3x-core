@@ -225,7 +225,7 @@ export function ExploreExperience({
         />
       ) : (
         <main ref={browseReturn.scroller} className={styles.scroll} aria-label={viewLabel}>
-          <div className={styles.page}>
+          <div className={styles.page} data-view={view} data-page-frame>
             <header className={styles.toolbar}>
               <form className={styles.search} onSubmit={submit}>
                 <Search size={17} aria-hidden="true" />
@@ -255,13 +255,10 @@ export function ExploreExperience({
             </header>
             {view === 'discover' ? (
               <>
-                <div className={styles.heading}>
+                <div className={styles.heading} data-design-banner>
                   <div>
                     <h1>Find a starting point.</h1>
-                    <p>
-                      Explore published examples, read a fixed snapshot, or see how a project is
-                      organized.
-                    </p>
+                    <p>Published schemas, snapshots and projects.</p>
                   </div>
                   {viewer === 'member' && (
                     <Link href="/repositories" className={styles.textLink}>
@@ -468,7 +465,7 @@ export function ExploreExperience({
                   </div>
                 </aside>
                 <div className={styles.results}>
-                  <div className={styles.resultHeading}>
+                  <div className={styles.resultHeading} data-design-banner>
                     <h1>{type === 'all' ? 'Browse the public catalog' : `Browse ${type}`}</h1>
                     <fieldset className={styles.viewSwitch} aria-label="Display">
                       <button
@@ -672,7 +669,7 @@ function SchemaCard({
               src={`/schema-covers/${cover}.jpg`}
               alt=""
               fill
-              sizes="(max-width: 560px) 100vw, (max-width: 850px) 50vw, 33vw"
+              sizes="(max-width: 560px) 100vw, (max-width: 1100px) 50vw, (max-width: 1800px) 55vw, 880px"
             />
           ) : (
             <div className={styles.coverPattern}>
@@ -929,7 +926,7 @@ function PublicProjectReading({
   const project = result.data;
   return (
     <main className={styles.scroll}>
-      <div className={styles.projectDetail}>
+      <div className={styles.projectDetail} data-page-frame>
         <button className={styles.textLink} type="button" onClick={onBack}>
           <ArrowLeft size={15} />
           {backLabel}

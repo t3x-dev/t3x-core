@@ -65,10 +65,10 @@ function normalizeText(value: string): string {
     .trim();
 }
 
-function evidenceQuotes(binding: {
-  evidence: Array<{ locator: { scheme: string; value: ProtocolValue } }>;
-}): string[] {
-  return binding.evidence.flatMap((evidence) => {
+export function evidenceQuotes(
+  entries: readonly { locator: { scheme: string; value: ProtocolValue } }[]
+): string[] {
+  return entries.flatMap((evidence) => {
     if (evidence.locator.scheme !== 't3x.text-quote/v1' || !isRecord(evidence.locator.value)) {
       return [];
     }
@@ -114,7 +114,7 @@ function quotesSupportClaim(quotes: readonly string[], value: string): boolean {
   );
 }
 
-function deterministicSupport(
+export function hasDeterministicSourceSupport(
   operations: readonly ProtocolValue[],
   quotes: readonly string[],
   base: ProtocolValue
@@ -223,7 +223,7 @@ async function assessGeneration(
   for (const binding of preparation.bindings) {
     if (binding.origin !== 'source_backed') continue;
     const operations = binding.operationIndexes.map((index) => context.operations[index]!);
-    const quotes = evidenceQuotes(binding);
+    const quotes = evidenceQuotes(binding.evidence);
     if (authorizedGroup(binding.operationIndexes)) {
       support.push({
         groupId: binding.groupId,
@@ -232,7 +232,7 @@ async function assessGeneration(
       });
       continue;
     }
-    if (deterministicSupport(operations, quotes, context.base.value)) {
+    if (hasDeterministicSourceSupport(operations, quotes, context.base.value)) {
       support.push({
         groupId: binding.groupId,
         outcome: 'supported',
@@ -285,7 +285,7 @@ async function assessGeneration(
       continue;
     }
     if (claim.mode !== 'stated') continue;
-    const quotes = evidenceQuotes(claim);
+    const quotes = evidenceQuotes(claim.evidence);
     let outcome: 'supported' | 'unsupported' | 'indeterminate' = quotesSupportClaim(
       quotes,
       claim.value

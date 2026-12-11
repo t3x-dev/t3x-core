@@ -95,7 +95,10 @@ export function ComposeFieldDialog({
     onContentInputChange?.(contentInputOpen);
     return () => onContentInputChange?.(false);
   }, [contentInputOpen, onContentInputChange]);
-  const document = workingCopyError ? undefined : (current ?? activity.view?.current);
+  const document =
+    workingCopyError || activity.awaitingPublishRefresh
+      ? undefined
+      : (current ?? activity.view?.current);
   const renderedYaml = useMemo(
     () =>
       document === undefined
@@ -200,7 +203,13 @@ export function ComposeFieldDialog({
           ) : null}
           <div className={styles.body} data-view={view}>
             {document === undefined ? (
-              <output>{workingCopyError ?? activity.error ?? 'Loading current Draft…'}</output>
+              <output>
+                {workingCopyError ??
+                  activity.error ??
+                  (activity.awaitingPublishRefresh
+                    ? 'Save confirmed. Return to Structure to check the saved Draft.'
+                    : 'Loading current Draft…')}
+              </output>
             ) : view === 'yaml' ? (
               <section aria-label="Current Draft YAML" className={styles.yaml}>
                 <header className={styles.yamlHeading}>

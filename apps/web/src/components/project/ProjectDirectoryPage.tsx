@@ -2,19 +2,27 @@
 
 import {
   ArrowRight,
+  Braces,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock3,
   Ellipsis,
+  FileDiff,
   FolderOpen,
   GitBranch,
   GitCommitHorizontal,
+  GitPullRequest,
+  Layers3,
+  ListTree,
+  PanelsTopLeft,
   Pencil,
   Plus,
   RefreshCw,
+  ScanSearch,
   Search,
   Settings,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -39,10 +47,16 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { DEFAULT_PROJECT_NAME } from '@/domain/project/defaults';
-import { DEFAULT_OWNER_SLUG, getProjectRepoPath } from '@/domain/project/repoPath';
+import {
+  DEFAULT_OWNER_SLUG,
+  getProjectIdHistoryPath,
+  getProjectRepoPath,
+  workspaceLocation,
+} from '@/domain/project/repoPath';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import { namespaceSettingsHref } from '@/domain/settingsLocation';
 import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
+import { subscribeProjectCommits } from '@/hooks/commits/commitEvents';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
 import { REPOSITORY_DIRECTORY_PAGE_SIZE } from '@/hooks/projects/repositoryDirectory';
 import { repositoryMutationError } from '@/hooks/projects/useDeletedProjects';
@@ -51,6 +65,7 @@ import { prefetchDirectoryRepositoryAddress } from '@/hooks/projects/useReposito
 import { useRepositoryName } from '@/hooks/projects/useRepositoryName';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { apiProjectToSummary, type ProjectSummary, useProjectStore } from '@/store/projectStore';
+import { type DesignVariant, useSettingsStore } from '@/store/settingsStore';
 import palette from '@/styles/management-palette.module.css';
 import { cn } from '@/utils/cn';
 import { buildReturnTo } from '@/utils/navigationReturn';
@@ -88,6 +103,16 @@ function useOpenDirectoryRepository() {
     if (!details[project.id]) cacheProject(project);
     recordRecentProjectOpen(project.id);
     if (project.canonical_path && project.path_status !== 'pending_migration') {
+      const ttl = 15_000;
+      const changed = new AbortController();
+      const headValidity = AbortSignal.any([changed.signal, AbortSignal.timeout(ttl)]);
+      subscribeProjectCommits(
+        project.id,
+        (branch) => {
+          if (branch === 'main') changed.abort();
+        },
+        headValidity
+      );
       const head = loadCommits(project.id, 'main', 1);
       const address = prefetchDirectoryRepositoryAddress(project.canonical_path);
       // The destination may never mount, or the address may resolve to another project.
@@ -98,8 +123,9 @@ function useOpenDirectoryRepository() {
           project,
           userId,
           readEpoch,
-          expiresAt: Date.now() + 15_000,
+          expiresAt: Date.now() + ttl,
           head,
+          headValidity,
           address,
         },
       });
@@ -192,7 +218,50 @@ function ProjectActions({
   );
 }
 
+const directoryTasks = [
+  { id: 'inspect', label: 'Explore', icon: Layers3 },
+  { id: 'edit', label: 'Edit', icon: Pencil },
+  { id: 'review', label: 'Review', icon: ScanSearch },
+] as const;
+
+type DirectoryTask = (typeof directoryTasks)[number]['id'];
+
+function repositoryTasks(project: ProjectSummary) {
+  const base = getProjectRepoPath(project);
+  const section = (tab: string) =>
+    project.canonical_path ? repositoryLocation(base, `/${tab}`, '') : `${base}?tab=${tab}`;
+  return {
+    inspect: [
+      { label: 'Structure', icon: ListTree, href: repositoryLocation(base, '', 'view=structure') },
+      {
+        label: 'History',
+        icon: Clock3,
+        href: getProjectIdHistoryPath(project.id, { repositoryPath: base, branch: 'main' }),
+      },
+    ],
+    edit: [
+      {
+        label: 'Compose',
+        icon: Pencil,
+        href: workspaceLocation(base, 'main', new URLSearchParams({ workspaceMode: 'compose' })),
+      },
+      { label: 'Schema', icon: Braces, href: section('schemas') },
+    ],
+    review: [
+      {
+        label: 'Review draft',
+        icon: FileDiff,
+        href: workspaceLocation(base, 'main', new URLSearchParams({ workspaceMode: 'review' })),
+      },
+      { label: 'Pull requests', icon: GitPullRequest, href: section('pull-requests') },
+      { label: 'Runs', icon: CheckCircle2, href: section('checks') },
+    ],
+  };
+}
+
 function ProjectRow({
+  design,
+  task,
   onDelete,
   onOpen,
   onRename,
@@ -202,6 +271,8 @@ function ProjectRow({
   showAccess,
   showCounts,
 }: {
+  design: DesignVariant;
+  task: DirectoryTask;
   onDelete: (project: ProjectSummary) => void;
   onRename: (project: ProjectSummary) => void;
   project: ProjectSummary;
@@ -211,9 +282,14 @@ function ProjectRow({
   showAccess: boolean;
   showCounts: boolean;
 }) {
+  const links = repositoryTasks(project);
+  const groups =
+    design === 'design1' ? directoryTasks.filter((group) => group.id === task) : directoryTasks;
   return (
-    <article className={styles.repositoryRow}>
-      <RepositoryMark id={project.id} icon={project.repositoryProfile?.icon} />
+    <article className={styles.repositoryRow} data-layout={design}>
+      <div className={styles.repositoryCover} aria-hidden="true">
+        <RepositoryMark id={project.id} icon={project.repositoryProfile?.icon} />
+      </div>
       <div className={styles.rowContent}>
         <div className={styles.rowHeading}>
           <Link
@@ -255,6 +331,32 @@ function ProjectRow({
           {showCounts && <ProjectMetrics project={project} />}
           <span>Created {project.updatedAt}</span>
         </div>
+      </div>
+      <div className={styles.taskGroups}>
+        {groups.map(({ id, label, icon: GroupIcon }) => (
+          <section key={id} aria-label={label} className={styles.taskGroup} data-task={id}>
+            {design !== 'design1' && (
+              <h4>
+                <GroupIcon size={18} aria-hidden="true" />
+                {label}
+              </h4>
+            )}
+            <div className={styles.taskLinks}>
+              {links[id].map(({ label, icon: Icon, href }) => (
+                <Link
+                  key={label}
+                  href={href}
+                  prefetch={false}
+                  onNavigate={() => recordRecentProjectOpen(project.id)}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  {label}
+                  <ArrowRight size={13} aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
       <ProjectActions onDelete={onDelete} onOpen={onOpen} onRename={onRename} project={project} />
     </article>
@@ -342,6 +444,9 @@ function ProjectDirectoryContent({
   scope: 'namespace' | 'accessible';
   directoryUserId?: string;
 }) {
+  const design = useSettingsStore((state) => state.designVariant);
+  const [task, setTask] = useState<DirectoryTask>('inspect');
+  const [selectedId, setSelectedId] = useState<string>();
   const accessible = scope === 'accessible';
   const openDirectoryRepository = useOpenDirectoryRepository();
   const pathname = usePathname();
@@ -423,6 +528,7 @@ function ProjectDirectoryContent({
     return byId;
   }, [projects, counts.projects]);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
   const [sort, setSort] = useState('created');
   const [page, setPage] = useState(1);
@@ -612,6 +718,9 @@ function ProjectDirectoryContent({
     }
   }
 
+  const selectedProject = displayed.find((item) => item.id === selectedId) ?? displayed[0];
+  const shownProjects = design === 'design1' ? displayed : selectedProject ? [selectedProject] : [];
+
   function clearFilters() {
     setQuery('');
     setSelectedTags([]);
@@ -626,7 +735,7 @@ function ProjectDirectoryContent({
   }
 
   return (
-    <div className={cn(palette.scope, management.shell)}>
+    <div className={cn(palette.scope, management.shell, styles.desktop)} data-layout={design}>
       {accessible ? (
         <RepositoriesHeader />
       ) : (
@@ -640,6 +749,7 @@ function ProjectDirectoryContent({
 
       <div className={cn(management.content, deletedView && styles.deletedSurface)} ref={pageRef}>
         <main
+          data-page-frame="directory"
           className={cn(
             management.scope,
             management.container,
@@ -651,30 +761,49 @@ function ProjectDirectoryContent({
             <DeletedRepositoriesView namespace={ownerSlug} backHref={activeHref} />
           ) : (
             <>
-              {accessible ? (
-                <div className={styles.namespaceContext}>
-                  Repositories you own or can collaborate on
-                </div>
-              ) : (
-                <div className={styles.namespaceContext}>
-                  <span>Namespace</span>
-                  {namespaceOptions.length > 1 ? (
-                    <RepositorySelect
-                      label="Namespace"
-                      value={ownerSlug}
-                      onValueChange={(value) => router.push(`/${encodeURIComponent(value)}`)}
-                      options={namespaceOptions.map((slug) => ({ value: slug, label: slug }))}
-                    />
-                  ) : (
-                    <span>{ownerSlug}</span>
+              <header className={styles.directoryHeading} data-design-banner>
+                <div>
+                  {!accessible && (
+                    <div className={styles.namespaceContext}>
+                      <span>Namespace</span>
+                      {namespaceOptions.length > 1 ? (
+                        <RepositorySelect
+                          label="Namespace"
+                          value={ownerSlug}
+                          onValueChange={(value) => router.push(`/${encodeURIComponent(value)}`)}
+                          options={namespaceOptions.map((slug) => ({ value: slug, label: slug }))}
+                        />
+                      ) : (
+                        <span>{ownerSlug}</span>
+                      )}
+                    </div>
                   )}
+                  <div className={styles.titleRow}>
+                    <h1>
+                      {accessible ? 'Your repositories' : 'Repositories'}{' '}
+                      <span>
+                        {loading && !hasLoadedProjects && !unfilteredSize ? '…' : allCount}
+                      </span>
+                    </h1>
+                  </div>
                 </div>
-              )}
-              <div className={styles.titleRow}>
-                <h1>
-                  {accessible ? 'Your repositories' : 'Repositories'}{' '}
-                  <span>{loading && !hasLoadedProjects && !unfilteredSize ? '…' : allCount}</span>
-                </h1>
+                {selectedProject && design === 'design3' && (
+                  <div className={styles.boardPicker}>
+                    <PanelsTopLeft size={17} aria-hidden="true" />
+                    <label htmlFor="directory-board-project">Repository</label>
+                    <select
+                      id="directory-board-project"
+                      value={selectedProject.id}
+                      onChange={(event) => setSelectedId(event.target.value)}
+                    >
+                      {displayed.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div className={styles.titleActions}>
                   {!accessible && (
                     <Link
@@ -693,7 +822,7 @@ function ProjectDirectoryContent({
                     </Link>
                   </Button>
                 </div>
-              </div>
+              </header>
               {notice && (
                 <div className={cn(management.notice, management.successNotice, styles.notice)}>
                   <CheckCircle2 aria-hidden="true" className="size-4" />
@@ -750,46 +879,64 @@ function ProjectDirectoryContent({
                     value={query}
                   />
                 </label>
-                <RepositorySelect
-                  className={styles.filterControl}
-                  label="Filter by visibility"
-                  value={visibility}
-                  onValueChange={(value) => {
-                    setVisibility(
-                      visibilityOptions.find((option) => option.value === value)?.value ?? 'all'
-                    );
-                    setPage(1);
-                  }}
-                  options={[{ value: 'all', label: 'All visibility' }, ...visibilityOptions]}
-                />
-                <RepositoryTagPicker
-                  className={styles.tagFilter}
-                  onOpenChange={setTagPickerOpen}
-                  loading={!serverFiltersAvailable && hasMore && !error}
-                  remoteSearch={serverFiltersAvailable}
-                  selected={selectedTags}
-                  onChange={(values) => {
-                    setSelectedTags(values);
-                    setPage(1);
-                  }}
-                  options={tags}
-                />
-                <RepositorySelect
-                  className={styles.filterControl}
-                  label="Sort repositories"
-                  value={sort}
-                  onValueChange={(value) => {
-                    setSort(value);
-                    setPage(1);
-                  }}
-                  options={[
-                    {
-                      value: 'created',
-                      label: directoryView === 'recent' ? 'Recently opened' : 'Recently created',
-                    },
-                    { value: 'name', label: 'Name A–Z' },
-                  ]}
-                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={styles.filterToggle}
+                  aria-expanded={filtersOpen}
+                  aria-controls="directory-filters"
+                  onClick={() => setFiltersOpen(!filtersOpen)}
+                >
+                  <SlidersHorizontal size={15} aria-hidden="true" /> Filters
+                  {(visibility !== 'all' || selectedTags.length > 0 || sort !== 'created') && (
+                    <>
+                      <span aria-hidden="true">•</span>
+                      <span className="sr-only">Active filters</span>
+                    </>
+                  )}
+                </Button>
+                <div id="directory-filters" className={styles.filterTools} data-open={filtersOpen}>
+                  <RepositorySelect
+                    className={styles.filterControl}
+                    label="Filter by visibility"
+                    value={visibility}
+                    onValueChange={(value) => {
+                      setVisibility(
+                        visibilityOptions.find((option) => option.value === value)?.value ?? 'all'
+                      );
+                      setPage(1);
+                    }}
+                    options={[{ value: 'all', label: 'All visibility' }, ...visibilityOptions]}
+                  />
+                  <RepositoryTagPicker
+                    className={styles.tagFilter}
+                    onOpenChange={setTagPickerOpen}
+                    loading={!serverFiltersAvailable && hasMore && !error}
+                    remoteSearch={serverFiltersAvailable}
+                    selected={selectedTags}
+                    onChange={(values) => {
+                      setSelectedTags(values);
+                      setPage(1);
+                    }}
+                    options={tags}
+                  />
+                  <RepositorySelect
+                    className={styles.filterControl}
+                    label="Sort repositories"
+                    value={sort}
+                    onValueChange={(value) => {
+                      setSort(value);
+                      setPage(1);
+                    }}
+                    options={[
+                      {
+                        value: 'created',
+                        label: directoryView === 'recent' ? 'Recently opened' : 'Recently created',
+                      },
+                      { value: 'name', label: 'Name A–Z' },
+                    ]}
+                  />
+                </div>
                 <Button
                   aria-label="Refresh repositories"
                   title="Refresh repositories"
@@ -900,11 +1047,52 @@ function ProjectDirectoryContent({
                 ) : !hasLoadedProjects && !hasFilter && directoryView === 'all' ? (
                   <EmptyDirectory newRepositoryPath={newRepositoryPath} />
                 ) : (
-                  <div className={styles.repositories} id="repository-list" aria-busy={loading}>
-                    {displayed.length ? (
-                      displayed.map((project) => (
+                  <div
+                    className={styles.repositories}
+                    id="repository-list"
+                    aria-busy={loading}
+                    data-layout={design}
+                  >
+                    {displayed.length > 0 && design === 'design1' && (
+                      <fieldset className={styles.taskPicker} aria-label="Repository tasks">
+                        {directoryTasks.map(({ id, label, icon: Icon }) => (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-pressed={task === id}
+                            onClick={() => setTask(id)}
+                          >
+                            <span>
+                              <Icon size={20} aria-hidden="true" />
+                            </span>
+                            {label}
+                            <ArrowRight size={16} aria-hidden="true" />
+                          </button>
+                        ))}
+                      </fieldset>
+                    )}
+                    {displayed.length > 0 && design === 'design2' && (
+                      <nav className={styles.repositoryIndex} aria-label="Repository index">
+                        {displayed.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            aria-pressed={selectedProject?.id === item.id}
+                            onClick={() => setSelectedId(item.id)}
+                          >
+                            <RepositoryMark id={item.id} icon={item.repositoryProfile?.icon} />
+                            <span>{item.name}</span>
+                            <ChevronRight size={14} aria-hidden="true" />
+                          </button>
+                        ))}
+                      </nav>
+                    )}
+                    {shownProjects.length ? (
+                      shownProjects.map((project) => (
                         <ProjectRow
                           key={project.id}
+                          design={design}
+                          task={task}
                           project={{
                             ...project,
                             commitsCount:

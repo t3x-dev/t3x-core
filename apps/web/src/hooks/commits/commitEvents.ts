@@ -54,6 +54,19 @@ export function isCommitCreatedForProject(
   return detail.type === 'commit.created' && detail.projectId === projectId;
 }
 
+export function subscribeProjectCommits(
+  projectId: string,
+  onBranch: (branch: string) => void,
+  signal?: AbortSignal
+) {
+  const listener = (event: Event) => {
+    const detail = (event as CustomEvent<unknown>).detail;
+    if (isCommitCreatedForProject(detail, projectId) && detail.branch) onBranch(detail.branch);
+  };
+  window.addEventListener(COMMIT_CREATED_EVENT, listener, { signal });
+  return () => window.removeEventListener(COMMIT_CREATED_EVENT, listener);
+}
+
 export function dispatchCommitCreated(input: CommitCreatedInput): void {
   const detail = buildCommitCreatedDetail(input);
 

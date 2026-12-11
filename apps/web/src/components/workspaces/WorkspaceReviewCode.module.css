@@ -30,6 +30,9 @@
   min-height: 48px;
   margin: -8px -8px 8px;
 }
+:global([data-design="design1"]) .reviewCode > div > header {
+  padding: 12px clamp(12px, 2cqi, 20px);
+}
 .reviewCode > div > header > span {
   width: 22px;
   height: 22px;

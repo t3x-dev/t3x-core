@@ -47,6 +47,7 @@ export interface DirectoryStateEntry {
   readEpoch: number;
   expiresAt: number;
   head: Promise<ApiCommit[]>;
+  headValidity?: AbortSignal;
   address?: Promise<RepositoryAddress>;
 }
 

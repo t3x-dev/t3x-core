@@ -17,7 +17,8 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:debug": "playwright test --debug",
     "test:e2e:ui": "playwright test --ui",
-    "db": "node scripts/db-inspector.mjs"
+    "db": "node scripts/db-inspector.mjs",
+    "test:ci": "vitest run --shard=\"${T3X_TEST_SHARD:?T3X_TEST_SHARD must be set}\""
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.3",
@@ -29,6 +30,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@lezer/highlight": "^1.2.3",
+    "@paper-design/shaders-react": "0.0.84",
     "@phosphor-icons/react": "^2.1.10",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-dropdown-menu": "^2.1.16",

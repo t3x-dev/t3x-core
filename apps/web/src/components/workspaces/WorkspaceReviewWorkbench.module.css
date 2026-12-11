@@ -230,6 +230,12 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.sidebarContent .draftChecks {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sidebarContent .draftActions {
+  grid-area: auto / 1;
+}
 .selection {
   border-top: 1px solid var(--stroke-divider);
   padding: 12px 16px;
@@ -252,6 +258,28 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+.yamlPair[data-single-card] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--radius-md);
+  background: var(--stroke-divider);
+}
+.yamlPair[data-single-card] > section {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-card);
+}
+.yamlPair[data-single-card] > section > h2 {
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+}
+.yamlPair[data-single-card] .codeFrame {
+  flex: 1;
 }
 .yamlPair section {
   min-width: 0;
@@ -637,4 +665,229 @@
 }
 .emptyReview output {
   color: var(--text-secondary);
+}
+
+.comparisonFilter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--stroke-divider);
+  font-size: 12px;
+}
+.comparisonFilter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.comparisonFilter input {
+  accent-color: var(--accent-commit);
+}
+.comparisonKind {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.comparisonTable th:nth-child(2) {
+  width: 18%;
+}
+.comparisonTable td,
+.comparisonTable th {
+  padding-inline: clamp(4px, 0.7vw, 10px);
+}
+.comparisonTable .comparisonField {
+  font-family: var(--font-mono, monospace);
+}
+.missingMetadata summary {
+  cursor: pointer;
+}
+
+.missingMetadata pre {
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 4px;
+  background: var(--surface-panel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.missingMetadata p {
+  margin-block-start: 6px;
+}
+
+:global(html[data-design]) .workbench {
+  padding-top: 14px;
+  background: var(--design-ground);
+}
+:global(html[data-design="design1"]) .heading {
+  flex-shrink: 0;
+}
+:global(html[data-design]) .heading {
+  margin: 0 clamp(12px, 2vw, 24px) 12px;
+}
+:global(html[data-design]) .readiness,
+:global(html[data-design]) .notice {
+  color: var(--text-primary);
+}
+:global(html[data-design]) .toolbar {
+  margin-inline: clamp(12px, 2vw, 24px);
+}
+:global(html[data-design="design1"]) .heading + .toolbar {
+  margin-block: 8px;
+}
+:global(html[data-design]) .comparisonTree,
+:global(html[data-design]) .comparisonDetails,
+.evidenceCard {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+  background: var(--surface-card);
+  box-shadow: var(--design-lift);
+  color: var(--text-primary);
+}
+:global(html[data-design]) .comparisonFilter {
+  padding: 12px 14px;
+}
+:global(html[data-design]) .comparisonFilter strong {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.comparison[data-layout="design1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.comparison[data-layout="design1"] .comparisonDetails {
+  position: static;
+  display: grid;
+  gap: 6px 16px;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: start;
+}
+.comparison[data-layout="design1"] .comparisonDetails > * {
+  grid-column: 1;
+}
+.comparison[data-layout="design1"] .comparisonDetails > .comparisonValues {
+  grid-column: 2;
+  grid-row: 1 / 5;
+  width: 100%;
+  margin: 0;
+}
+.comparison[data-layout="design1"] .comparisonDetails .missingMetadata {
+  grid-column: 1 / -1;
+}
+.comparison[data-layout="design1"] .comparisonDetails button {
+  justify-self: start;
+}
+.comparison[data-layout="design2"] .comparisonFilter {
+  background: #1d2922;
+  color: #dbf5e3;
+}
+.comparison[data-layout="design2"] .comparisonDetails header {
+  border-bottom: 1px solid var(--stroke-default);
+  padding-bottom: 9px;
+}
+.comparison[data-layout="design3"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.evidenceCard {
+  padding: 16px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.evidenceCard header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+  color: var(--accent-commit);
+}
+.evidenceCard h2 {
+  font-size: 14px;
+  font-weight: 650;
+}
+.evidenceCard pre {
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface-panel);
+  padding: 8px;
+  border-radius: 8px;
+}
+.evidenceCard p {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+@container (min-width: 750px) {
+  .comparison[data-layout="design3"] {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+  .comparison[data-layout="design3"] .comparisonTree {
+    grid-row: 1 / 3;
+  }
+  .comparison[data-layout="design3"] .comparisonDetails {
+    position: static;
+  }
+}
+@container (min-width: 1100px) {
+  .comparison[data-layout="design3"] {
+    grid-template-columns: minmax(0, 1.9fr) minmax(0, 0.95fr) minmax(0, 0.75fr);
+  }
+  .comparison[data-layout="design3"] .comparisonTree {
+    grid-row: auto;
+  }
+}
+.main {
+  container-type: inline-size;
+}
+@media (max-width: 650px) {
+  .comparison[data-layout="design1"] .comparisonDetails {
+    display: block;
+  }
+}
+
+:global([data-design="design2"]) .workbench {
+  background: var(--design-panel);
+}
+
+.workbench[data-embedded] {
+  container: draft-preview / inline-size;
+}
+.workbench[data-embedded] .heading {
+  flex: none;
+  padding: 0;
+  gap: 8px;
+}
+@container draft-preview (max-width: 900px) {
+  .body[data-has-inspector="true"],
+  .comparison,
+  .yamlPair:not([data-single-card]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebarContent {
+    position: static;
+  }
+  :global(html[data-design]) .heading,
+  :global(html[data-design]) .toolbar,
+  .toolbar {
+    margin-inline: 12px;
+  }
+
+  .readiness,
+  .notice,
+  .body {
+    padding-inline: 12px;
+  }
+  .draftChecks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .draftActions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .toolbar {
+    flex: none;
+    gap: 8px;
+  }
+  .views button {
+    padding-inline: 6px;
+  }
 }

@@ -120,6 +120,25 @@
   background: var(--surface-card);
 }
 
+.contentFlow {
+  display: contents;
+}
+
+:global([data-design="design1"]) .content {
+  height: auto;
+  min-height: 0;
+  margin-block: 20px;
+  background: var(--design-paper);
+  border: 1px solid var(--design-line);
+  border-radius: var(--design-radius);
+  box-shadow: var(--design-lift);
+}
+
+/* Size each route to its content so the return link and page share one scroll area. */
+:global([data-design="design1"]) .contentFlow {
+  display: flow-root;
+}
+
 .accountLayout :is(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
@@ -130,6 +149,10 @@
 }
 
 @media (max-width: 760px) {
+  :global([data-design="design1"]) .content {
+    margin-block: 12px;
+  }
+
   .shell {
     padding-inline: 0;
   }
@@ -184,5 +207,128 @@
   .navLinkActive,
   .signOut {
     transition: none;
+  }
+}
+
+.accountLayout {
+  background: var(--design-page-fill, var(--design-panel, var(--surface-card)));
+}
+.groupBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.groupBar a {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.groupBar a[aria-current] {
+  background: var(--design-paper);
+  color: var(--design-link);
+}
+@media (min-width: 761px) {
+  :global([data-design="design1"]) .shell {
+    gap: clamp(12px, 2vw, 32px);
+    padding-inline: 0;
+  }
+  :global([data-design="design1"]) .sidebar {
+    flex-basis: clamp(190px, 17vw, 246px);
+    padding: 20px 4px 20px 0;
+    gap: 12px;
+  }
+  :global([data-design="design1"]) .sidebar > section {
+    padding: 12px;
+    border: 1px solid var(--design-line);
+    background: var(--design-paper);
+    border-radius: var(--design-radius);
+    box-shadow: var(--design-lift);
+  }
+  :global([data-design="design1"]) .groupTitle {
+    font: 600 17px / 1.4 var(--design-display);
+    color: var(--design-link);
+  }
+  :global([data-design="design1"]) .sidebar a {
+    min-height: 32px;
+    padding-block: 5px;
+  }
+  :global([data-design="design2"]) .shell {
+    padding-inline: 0;
+  }
+  :global([data-design="design2"]) .sidebar {
+    flex-basis: clamp(190px, 17vw, 252px);
+    gap: 18px;
+    padding: 20px 12px;
+    background: #19231f;
+    color: #e6f5eb;
+  }
+  :global([data-design="design2"]) .sidebar :is(a, button) {
+    min-height: 33px;
+    padding-block: 5px;
+    color: inherit;
+  }
+  :global([data-design="design2"]) .sidebar :is(a, button):hover,
+  :global([data-design="design2"]) .sidebar a[aria-current] {
+    background: #334b3d;
+    color: #c4ffd1;
+  }
+  :global([data-design="design2"]) .groupTitle {
+    color: #a9c3b3;
+  }
+  :global([data-design="design3"]) .shell {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 14px;
+    max-width: 1560px;
+    padding-block: 16px;
+  }
+  :global([data-design="design3"]) .sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 16px;
+    padding: 10px 14px;
+    color: white;
+    background: var(--design-banner);
+    border-radius: var(--design-radius);
+    box-shadow: var(--design-lift);
+  }
+  :global([data-design="design3"]) .sidebar > section {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    border-top: 1px solid #ffffff4d;
+    padding-top: 8px;
+  }
+  :global([data-design="design3"]) .sidebar h2 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  :global([data-design="design3"]) .sidebar section nav {
+    flex-flow: row wrap;
+    padding: 0;
+  }
+  :global([data-design="design3"]) .sidebar :is(.navLink, .navLinkActive, .signOut) {
+    min-height: 32px;
+    padding: 6px 10px;
+    color: white;
+    font-size: 13px;
+  }
+  :global([data-design="design3"])
+    .sidebar
+    :is(.navLinkActive, .navLink:hover, .signOut:hover, .groupBar a:hover) {
+    background: #ffffff29;
+    color: white;
+  }
+  :global([data-design="design3"]) .sidebar .navLinkActive::before {
+    display: none;
+  }
+  :global([data-design="design3"]) .sidebar .signOut {
+    grid-area: 1 / 2;
+    margin: 0;
+    align-self: center;
   }
 }

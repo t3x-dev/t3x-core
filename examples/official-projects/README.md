@@ -56,3 +56,23 @@ Commit on `main` contains the two demonstration goals under the published Schema
 The command verifies the three anonymous read paths and prints their Web URLs.
 Reuse the receipt for this API and namespace to verify the same publications on
 later runs. A withdrawn snapshot or private repository requires an operator decision.
+
+Deployment jobs can call the same initializer from the pinned API package after
+the target API is ready. It returns the project, Schema and Content links after
+verifying them as an anonymous reader.
+
+```js
+import { initializeWeeklyGoalsExample } from '@t3x-dev/api/weekly-goals-example';
+
+const links = await initializeWeeklyGoalsExample({
+  api: process.env.T3X_API_URL,
+  namespace: process.env.T3X_EXAMPLE_NAMESPACE,
+  token: process.env.T3X_TOKEN,
+  receipt: process.env.T3X_EXAMPLE_RECEIPT_PATH,
+});
+```
+
+Keep one durable receipt per target API and namespace, and serialize jobs that
+share it. On an ephemeral runner, supply `readReceipt()` and
+`writeReceipt(record)` in place of the file path. Return the saved JSON object
+or `null` on the first run, and persist each update before resolving the write.

@@ -25,6 +25,8 @@ beforeEach(() =>
     loading: false,
     data: {
       source: 'authoring',
+      commitDigest: commit.hash,
+      committedAt: commit.committed_at,
       actions: [
         {
           action: {

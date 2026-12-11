@@ -15,8 +15,8 @@ import {
   ProjectDetailProvider,
   useRepositoryProjectDetail,
 } from '@/components/project/ProjectDetailContext';
-import type { ProjectShellProject } from '@/components/project/ProjectShell';
-import { ProjectShell, ProjectShellLayoutContext } from '@/components/project/ProjectShell';
+import { ProjectShell, type ProjectShellProject } from '@/components/project/ProjectShell';
+import { ProjectShellLayoutContext } from '@/components/project/ProjectShellLayoutContext';
 import {
   getProjectTabSegment,
   PROJECT_TABS,
@@ -227,6 +227,11 @@ function RepositoryLayoutContent({
           active={viewNeedsData}
           initialSchema={initial}
           projectId={projectId}
+          stateBranch={
+            ['', '/state'].includes(viewSuffix) && !query.get('commit')
+              ? (repositoryBranch(pathname, query) ?? 'main')
+              : undefined
+          }
           schemaBranch={
             earlySchemaRead ? (repositoryBranch(pathname, query) ?? undefined) : undefined
           }

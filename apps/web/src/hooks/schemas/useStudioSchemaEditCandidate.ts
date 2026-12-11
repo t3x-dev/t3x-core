@@ -5,8 +5,9 @@ import type {
   StudioSchemaEditCandidateRead,
 } from '@t3x-dev/api-client';
 import { canonicalJson } from '@t3x-dev/yops';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSessionReadEpoch } from '@/hooks/shared/useSession';
+import { ApiError } from '@/infrastructure/core';
 import {
   readStudioSchemaEditCandidate,
   saveStudioSchemaEditCandidate,
@@ -26,7 +27,8 @@ export function useStudioSchemaEditCandidate(
   workspaceRevision?: number,
   confirmedEmpty = false,
   previewBranch?: string,
-  initial?: StudioSchemaEditCandidateRead
+  initial?: StudioSchemaEditCandidateRead,
+  refreshWorkspace?: () => Promise<void>
 ) {
   const sessionId = useRef(getSessionUser()?.id ?? null);
   const sameSession = () => (getSessionUser()?.id ?? null) === sessionId.current;
@@ -58,15 +60,23 @@ export function useStudioSchemaEditCandidate(
   const activeKey = useRef(key);
   activeKey.current = key;
   const mounted = useRef(false);
+  // A Workspace can advance to a new read revision while its write reply is still in flight.
+  const writeTarget = useMemo(
+    () => ({ projectId, workspaceId, previewBranch }),
+    [projectId, workspaceId, previewBranch]
+  );
+  const activeWriteTarget = useRef(writeTarget);
+  activeWriteTarget.current = writeTarget;
   const readRequest = useRef(0);
   const running = useRef<{
-    epoch: number;
+    key: string;
+    target: typeof writeTarget;
     facts: string;
     promise: Promise<Awaited<ReturnType<typeof saveStudioSchemaEditCandidate>>>;
   } | null>(null);
   const saveAttempt = useRef<
     | {
-        scope: string;
+        target: typeof writeTarget;
         facts: string;
         input: SaveStudioSchemaEditCandidateInput;
       }
@@ -78,12 +88,12 @@ export function useStudioSchemaEditCandidate(
     readEpoch?: number;
     error?: string;
   }>();
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [pendingTarget, setPendingTarget] = useState<typeof writeTarget | null>(null);
 
   const refresh = useCallback(async () => {
     if (!sameSession()) {
       ++epoch.current;
-      setPendingKey(null);
+      setPendingTarget(null);
       setResult({ key, candidate: null, error: 'Account changed. Reload Schema before editing.' });
       return;
     }
@@ -92,7 +102,7 @@ export function useStudioSchemaEditCandidate(
       !workspaceId ||
       !mounted.current ||
       activeKey.current !== key ||
-      running.current?.epoch === epoch.current
+      running.current?.key === key
     )
       return;
     const current = epoch.current;
@@ -117,7 +127,14 @@ export function useStudioSchemaEditCandidate(
             )
           : undefined;
       const candidate = await (cacheKey
-        ? readStudioDraft(cache, cacheKey)
+        ? readStudioDraft(cache, cacheKey).catch(async (error: unknown) => {
+            if (!(error instanceof ApiError && error.code === 'CONFLICT') || !refreshWorkspace)
+              throw error;
+            if (!isCurrent()) return null;
+            // A save can advance the Workspace between the inventory and candidate reads.
+            await refreshWorkspace();
+            return isCurrent() ? readStudioDraft(cache, cacheKey) : null;
+          })
         : readStudioSchemaEditCandidate(projectId, workspaceId));
       if (!isCurrent()) return;
       const prefetched = cacheKey ? cachedStudioDraft(cache, cacheKey) : undefined;
@@ -136,17 +153,21 @@ export function useStudioSchemaEditCandidate(
         });
       }
     }
-  }, [cache, key, previewBranch, previewRevision, projectId, workspaceId]);
+  }, [cache, key, previewBranch, previewRevision, projectId, refreshWorkspace, workspaceId]);
 
   useEffect(() => {
     mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     ++epoch.current;
     setResult(undefined);
-    setPendingKey(null);
     if (initial) setResult({ key, candidate: initial, readEpoch: getSessionReadEpoch() });
     else if (!confirmedEmpty) void refresh();
     return () => {
-      mounted.current = false;
       ++epoch.current;
       ++readRequest.current;
     };
@@ -195,7 +216,7 @@ export function useStudioSchemaEditCandidate(
       : current?.error,
     loading:
       Boolean(projectId && workspaceId) && !confirmedEmpty && !current && !initial && !reusable,
-    pending: pendingKey === key,
+    pending: pendingTarget === writeTarget,
     refresh,
     save: (input: SaveStudioSchemaEditCandidateInput) => {
       if (
@@ -206,28 +227,34 @@ export function useStudioSchemaEditCandidate(
         !workspaceId
       )
         return Promise.reject(new Error('The Schema editing context changed. Reopen the Draft.'));
-      const currentEpoch = epoch.current;
+      const startedReadEpoch = getSessionReadEpoch();
       const isCurrent = () =>
         mounted.current &&
         sameSession() &&
-        activeKey.current === key &&
-        currentEpoch === epoch.current;
-      const scope = `${projectId}:${workspaceId}`;
+        activeWriteTarget.current === writeTarget &&
+        getSessionReadEpoch() === startedReadEpoch;
       const { retryKey: _retryKey, ...facts } = input;
       const fingerprint = canonicalJson(JSON.parse(JSON.stringify(facts)));
       const pending = running.current;
-      if (pending?.epoch === currentEpoch) {
+      if (pending?.target === writeTarget) {
         return pending.facts === fingerprint
           ? pending.promise
           : Promise.reject(new Error('Schema is already saving. Wait before saving another edit.'));
       }
-      if (saveAttempt.current?.scope !== scope || saveAttempt.current.facts !== fingerprint) {
-        saveAttempt.current = { scope, facts: fingerprint, input: structuredClone(input) };
+      if (
+        saveAttempt.current?.target !== writeTarget ||
+        saveAttempt.current.facts !== fingerprint
+      ) {
+        saveAttempt.current = {
+          target: writeTarget,
+          facts: fingerprint,
+          input: structuredClone(input),
+        };
       }
       const attempt = saveAttempt.current;
       // Reads started before this write cannot acknowledge or replace its result.
       ++readRequest.current;
-      setPendingKey(key);
+      setPendingTarget(writeTarget);
       const run = async () => {
         let saved: Awaited<ReturnType<typeof saveStudioSchemaEditCandidate>>;
         try {
@@ -244,15 +271,21 @@ export function useStudioSchemaEditCandidate(
         }
         if (!isCurrent()) throw new Error('The Schema editing context changed. Reopen the Draft.');
         if (saveAttempt.current === attempt) saveAttempt.current = undefined;
-        setResult({ key, candidate: saved.candidate });
+        // Acknowledging the write must not replace a read for a newer Workspace revision.
+        if (activeKey.current === key) {
+          ++readRequest.current;
+          setResult({ key, candidate: saved.candidate });
+        }
         notifySchemaCandidateUpdated(projectId, workspaceId);
         return saved;
       };
       const promise = run().finally(() => {
-        if (running.current?.promise === promise) running.current = null;
-        if (isCurrent()) setPendingKey(null);
+        if (running.current?.promise !== promise) return;
+        running.current = null;
+        if (mounted.current)
+          setPendingTarget((current) => (current === writeTarget ? null : current));
       });
-      running.current = { epoch: currentEpoch, facts: fingerprint, promise };
+      running.current = { key, target: writeTarget, facts: fingerprint, promise };
       return promise;
     },
   };

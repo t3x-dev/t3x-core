@@ -107,7 +107,7 @@ export function ProjectChecksPage({
         </Button>
       </header>
       {!recordId ? (
-        <div className={styles.toolbar}>
+        <div className={styles.toolbar} data-design-tools>
           <form
             className={styles.search}
             onSubmit={(event) => {
@@ -431,7 +431,7 @@ function CheckDetails({
   if (view.branch) workspaceQuery.set('branch', view.branch);
   return (
     <>
-      <section className={styles.summary} aria-label="Checked target">
+      <section className={styles.summary} aria-label="Checked target" data-design-card>
         <div className={styles.title}>
           <Status status={view.status} />
           <h2>{view.title}</h2>
@@ -512,7 +512,7 @@ function CheckDetails({
             </button>
           ))}
         </nav>
-        <section className={styles.detail} aria-label="Selected check">
+        <section className={styles.detail} aria-label="Selected check" data-design-card>
           {selected ? (
             <>
               <div className={styles.title}>

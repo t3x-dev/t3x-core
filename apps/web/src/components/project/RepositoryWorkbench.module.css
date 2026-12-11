@@ -1,10 +1,24 @@
 .shell {
-  --repo-page-max-width: var(--project-page-max-width);
+  --project-page-max-width: 100%;
+  --repo-page-max-width: 100%;
+  --design-panel-width: 100%;
   --repo-main-with-inspector: minmax(0, 1fr) var(--repo-inspector-track);
   --repo-navigation-with-main: var(--repo-navigation-track) minmax(0, 1fr);
   --repo-frame-radius: 12px;
   --repo-frame-gap: 12px;
   --repo-frame-top: 8px;
+}
+
+/* Size the working pane against the space left by repository navigation. */
+.shell > main {
+  --design-scrollbar-gutter: auto;
+  --design-panel-inset: 0px;
+  --project-page-gutter: var(--design-panel-inset);
+  --design-toolbar-inset: clamp(10px, 1vw, 16px);
+  width: calc(100% - 2 * var(--design-page-inset, 0px));
+  min-width: 0;
+  margin-inline: auto;
+  scrollbar-gutter: auto;
 }
 
 /* Only the working pane gets a frame; navigation and context sit on the page. */
@@ -27,4 +41,94 @@
   .shell {
     --project-page-gutter: 16px;
   }
+}
+
+:global([data-design="design3"]) .shell > header > nav {
+  gap: 4px;
+  border-top: 1px solid var(--stroke-default);
+  background: var(--surface-card);
+}
+:global([data-design="design3"]) .shell > header > nav a {
+  padding-inline: 12px;
+}
+:global([data-design="design3"]) .shell > header > nav a[aria-current] {
+  background: var(--accent-commit-soft);
+}
+@media (min-width: 1200px) {
+  :global([data-design="design2"]) .shell {
+    display: grid;
+    grid-template-columns: 138px minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  :global([data-design="design2"]) .shell > header {
+    display: contents;
+  }
+  :global([data-design="design2"]) .shell > header > div:first-child {
+    grid-area: 1 / 1 / 2 / -1;
+    z-index: 3;
+    border-bottom: 1px solid var(--stroke-default);
+    background: var(--management-header-bg);
+  }
+  :global([data-design="design2"]) .shell > header > nav {
+    grid-area: 2 / 1 / 4 / 2;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    padding: 14px 8px;
+    overflow-y: auto;
+    border-inline-end: 1px solid var(--stroke-default);
+    background: var(--surface-panel);
+  }
+  :global([data-design="design2"]) .shell > header > nav a {
+    justify-content: flex-start;
+    min-height: 36px;
+    padding: 6px 9px;
+    border: 0;
+    border-radius: 6px;
+  }
+  :global([data-design="design2"]) .shell > header > nav a[aria-current] {
+    background: var(--accent-commit-soft);
+    color: var(--accent-commit);
+  }
+  :global([data-design="design2"]) .shell > output {
+    grid-area: 2 / 2;
+  }
+  :global([data-design="design2"]) .shell > main {
+    grid-area: 3 / 2;
+  }
+}
+
+:global(html[data-design]) .shell,
+:global(html[data-design]) .shell > main {
+  background: var(--design-page-fill, var(--surface-panel));
+}
+:global([data-design="design3"]) .shell > header > nav {
+  gap: 8px;
+  padding-block: 6px;
+}
+:global([data-design="design3"]) .shell > header > nav a {
+  padding-inline: 6px;
+}
+@media (min-width: 1200px) {
+  :global([data-design="design2"]) .shell > header > nav {
+    background: var(--design-paper);
+    padding-block: 18px;
+  }
+  :global([data-design="design2"]) .shell > header > nav a {
+    color: var(--text-secondary);
+  }
+  :global([data-design="design2"]) .shell > header > nav a[aria-current] {
+    background: var(--repo-selected);
+    color: var(--design-banner-ink);
+  }
+}
+
+/* Workspace already supplies repository navigation, including the wide design 2 rail. */
+:global(html[data-workspace-panel]) .shell {
+  display: flex;
+  min-height: 0;
+  --design-page-inset: clamp(8px, 2vw, 16px);
+}
+:global(html[data-workspace-panel]) .shell > header {
+  display: none;
 }

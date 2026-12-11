@@ -1,14 +1,15 @@
 'use client';
 
 import type { StudioSchemaEditCandidate, WorkspaceAuthoringView } from '@t3x-dev/api-client';
-import { ChevronRight, FileText, Folder } from 'lucide-react';
+import { ChevronRight, FileText, Folder, Layers, X } from 'lucide-react';
 import Link from 'next/link';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { SchemaDefinitionTree } from '@/components/schemas/SchemaDefinitionTree';
 import { getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import {
+  type DraftStructureNode,
   formatDraftValue,
   isSemanticEnvelope,
   walkDraftStructure,
@@ -16,6 +17,7 @@ import {
 import { useWorkspaceDraftSchema } from '@/hooks/schemas/useWorkspaceDraftSchema';
 import { useWorkspaceSchemaPending } from '@/hooks/schemas/useWorkspaceSchemaPending';
 import type { WorkspaceCandidate } from '@/types/workspaces';
+import { ComposeDetailValue } from './ComposeNodeHistoryPanel';
 import styles from './WorkspaceComposeSurface.module.css';
 
 export function WorkspaceCurrentDraft({
@@ -23,10 +25,14 @@ export function WorkspaceCurrentDraft({
   current,
   revision,
   loading,
+  awaitingRefresh,
+  refreshFeedback,
   error,
   enabled,
   stagedCount = 0,
   authoring,
+  contentSelection,
+  renderContentDetails,
   schemaControl,
   savedSchema,
   visible = true,
@@ -40,10 +46,14 @@ export function WorkspaceCurrentDraft({
   current: unknown;
   revision?: number;
   loading?: boolean;
+  awaitingRefresh?: boolean;
+  refreshFeedback?: ReactNode;
   error?: string | null;
   enabled: boolean;
   stagedCount?: number;
   authoring?: Pick<WorkspaceAuthoringView, 'workspaceRevision' | 'currentSchema'> | null;
+  contentSelection?: { path: string | undefined; onChange: (path: string | undefined) => void };
+  renderContentDetails?: (node: DraftStructureNode) => ReactNode;
   schemaControl?: ReactNode;
   savedSchema?: { candidate: StudioSchemaEditCandidate | null; loading: boolean };
   visible?: boolean;
@@ -53,7 +63,11 @@ export function WorkspaceCurrentDraft({
   onEdit?: (subject: 'content' | 'schema', path?: string) => void;
   onDiscuss?: (subject: 'content' | 'schema', path: string) => void;
 }) {
-  const [selectedContent, setSelectedContent] = useState<string>();
+  const [localPath, setLocalPath] = useState<string>();
+  const selectedContent = contentSelection ? contentSelection.path : localPath;
+  const selectContent = contentSelection?.onChange ?? setLocalPath;
+  const treeRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const schema = useWorkspaceDraftSchema(candidate, authoring, savedSchema, visible);
   const pending = useWorkspaceSchemaPending(
     candidate.projectId,
@@ -79,7 +93,42 @@ export function WorkspaceCurrentDraft({
   const canonicalName =
     typeof binding?.canonicalName === 'string' ? binding.canonicalName : undefined;
   const bindingHash = typeof binding?.schemaHash === 'string' ? binding.schemaHash : undefined;
-  const selectedNode = walkDraftStructure(current).find((item) => item.path === selectedContent);
+  const semantic = isSemanticEnvelope(current);
+  const nodes = useMemo(() => {
+    const content = walkDraftStructure(current).filter(
+      (node) => !semantic || node.path !== 'content/trees'
+    );
+    if (semantic && Array.isArray(current.content.relations) && current.content.relations.length)
+      return [
+        ...content,
+        ...walkDraftStructure({ content: { relations: current.content.relations } }).filter(
+          (node) => node.path.startsWith('content/relations')
+        ),
+      ];
+    return content;
+  }, [current, semantic]);
+  const selectedNode = nodes.find((item) => item.path === selectedContent);
+  const inspectedPath = selectedNode?.path;
+  useEffect(() => {
+    if (
+      visible &&
+      subject === 'content' &&
+      inspectedPath !== undefined &&
+      treeRef.current &&
+      getComputedStyle(treeRef.current).display === 'none'
+    ) {
+      closeRef.current?.focus({ preventScroll: true });
+    }
+  }, [inspectedPath, visible, subject]);
+  const details =
+    visible && subject === 'content' && selectedNode ? renderContentDetails?.(selectedNode) : null;
+  const closeDetails = () => {
+    const trigger = treeRef.current?.querySelector<HTMLButtonElement>(
+      'button[aria-pressed="true"]'
+    );
+    selectContent(undefined);
+    requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+  };
   const semanticPath = selectedNode
     ? (authoringSemanticPath(selectedNode.path) ?? selectedNode.path)
     : undefined;
@@ -124,7 +173,7 @@ export function WorkspaceCurrentDraft({
       <div className={styles.currentDraftBody}>
         {stagedCount > 0 ? (
           <p className={styles.currentDraftNotice}>
-            Includes {stagedCount} ungrouped local changes · not saved
+            {stagedCount} ungrouped local {stagedCount === 1 ? 'change' : 'changes'} · not saved
           </p>
         ) : null}
         <section
@@ -132,48 +181,67 @@ export function WorkspaceCurrentDraft({
           className={styles.currentDraftSection}
         >
           {!onSubjectChange ? <h3>Content</h3> : null}
+          {refreshFeedback}
           {error ? <p role="alert">{error}</p> : null}
-          {current !== undefined ? (
-            <CurrentDraftContentTree
-              key={candidate.id}
-              current={current}
-              onSelect={setSelectedContent}
-              selectedPath={selectedContent}
-            />
-          ) : (
-            <p>
-              {loading
-                ? 'Loading current Draft…'
-                : !enabled
-                  ? 'Send a message or edit the Draft to load its content.'
-                  : 'Current Draft is unavailable.'}
-            </p>
-          )}
-          {selectedNode ? (
-            <div className="flex flex-wrap gap-2 p-2 text-xs">
-              <span>{semanticPath}</span>
-              {corresponding ? (
-                <button
-                  type="button"
-                  className="underline"
-                  onClick={() => onSubjectChange?.('schema')}
-                >
-                  View Schema definition
-                </button>
-              ) : (
-                <span>No matching Schema field.</span>
+          <div className={styles.contentInspector} data-split={selectedNode ? true : undefined}>
+            <div ref={treeRef} className={styles.contentTreePane}>
+              {current !== undefined ? (
+                <CurrentDraftContentTree
+                  key={candidate.id}
+                  nodes={nodes}
+                  semantic={semantic}
+                  selectedPath={selectedContent}
+                  onSelect={selectContent}
+                />
+              ) : awaitingRefresh ? null : (
+                <p>
+                  {loading
+                    ? 'Loading current Draft…'
+                    : !enabled
+                      ? 'Send a message or edit the Draft to load its content.'
+                      : 'Current Draft is unavailable.'}
+                </p>
               )}
-              {onDiscuss ? (
-                <button
-                  type="button"
-                  className="underline"
-                  onClick={() => onDiscuss('content', selectedNode.path)}
-                >
-                  Ask AI
-                </button>
-              ) : null}
             </div>
-          ) : null}
+            {selectedNode && (
+              <aside className={styles.contentDetailsPane} aria-label="Structure details">
+                <header className={styles.contentDetailsHeader}>
+                  <Layers aria-hidden="true" />
+                  <h3>Details</h3>
+                  <button
+                    type="button"
+                    ref={closeRef}
+                    aria-label="Close structure details"
+                    title="Close details"
+                    onClick={closeDetails}
+                  >
+                    <X aria-hidden="true" />
+                  </button>
+                </header>
+                {details ?? (
+                  <div className={styles.contentDetailValue} key={selectedNode.path}>
+                    <h4>{selectedNode.key}</h4>
+                    <code>{semanticPath || 'root'}</code>
+                    <ComposeDetailValue value={selectedNode.value} unknown={false} />
+                    {onDiscuss && (
+                      <button type="button" onClick={() => onDiscuss('content', selectedNode.path)}>
+                        Ask AI
+                      </button>
+                    )}
+                  </div>
+                )}
+                {corresponding && onSubjectChange && (
+                  <button
+                    className={styles.contentSchemaLink}
+                    type="button"
+                    onClick={() => onSubjectChange('schema')}
+                  >
+                    View Schema definition
+                  </button>
+                )}
+              </aside>
+            )}
+          </div>
         </section>
         <section
           hidden={Boolean(onSubjectChange) && subject !== 'schema'}
@@ -265,34 +333,27 @@ export function WorkspaceCurrentDraft({
   );
 }
 
-export function CurrentDraftContentTree({
-  current,
+function CurrentDraftContentTree({
+  nodes,
+  semantic,
   onSelect,
   selectedPath,
 }: {
-  current: unknown;
-  onSelect?: (path: string) => void;
+  nodes: DraftStructureNode[];
+  semantic: boolean;
+  onSelect: (path: string) => void;
   selectedPath?: string;
 }) {
-  const semantic = isSemanticEnvelope(current);
-  const nodes = useMemo(() => {
-    const content = walkDraftStructure(current).filter(
-      (node) => !semantic || node.path !== 'content/trees'
-    );
-    if (semantic && isSemanticEnvelope(current) && current.content.relations.length)
-      return [...content, ...walkDraftStructure({ relations: current.content.relations })];
-    return content;
-  }, [current, semantic]);
   const [expanded, setExpanded] = useState<Set<string>>(
     () =>
       new Set(nodes.filter((node) => node.depth === (semantic ? 1 : 0)).map((node) => node.path))
   );
   const byPath = new Map(nodes.map((node) => [node.path, node]));
   const visible = nodes.filter((node) => {
-    let parent = byPath.get(node.parentPath ?? '');
+    let parent = node.parentPath === null ? undefined : byPath.get(node.parentPath);
     while (parent) {
       if (!expanded.has(parent.path)) return false;
-      parent = byPath.get(parent.parentPath ?? '');
+      parent = parent.parentPath === null ? undefined : byPath.get(parent.parentPath);
     }
     return true;
   });
@@ -301,63 +362,58 @@ export function CurrentDraftContentTree({
     <div className={styles.currentDraftTree}>
       {visible.map((node) => {
         const value = node.kind === 'scalar' ? formatDraftValue(node.value) : '';
-        const row = (
-          <>
-            <ChevronRight
-              aria-hidden="true"
-              className={styles.currentDraftChevron}
-              data-expanded={expanded.has(node.path)}
-              data-visible={node.expandable}
-            />
-            {node.kind === 'scalar' ? (
-              <FileText aria-hidden="true" />
+        return (
+          <div
+            key={node.path}
+            className={styles.currentDraftRow}
+            data-selected={selectedPath === node.path || undefined}
+            style={{
+              paddingInlineStart: `${4 + Math.max(0, node.depth - (semantic ? 1 : 0)) * 14}px`,
+            }}
+          >
+            {node.expandable ? (
+              <button
+                type="button"
+                className={styles.treeExpander}
+                aria-label={`Content ${node.path || 'root'}`}
+                aria-expanded={expanded.has(node.path)}
+                onClick={() =>
+                  setExpanded((old) => {
+                    const next = new Set(old);
+                    if (next.has(node.path)) next.delete(node.path);
+                    else next.add(node.path);
+                    return next;
+                  })
+                }
+              >
+                <ChevronRight
+                  aria-hidden="true"
+                  className={styles.currentDraftChevron}
+                  data-expanded={expanded.has(node.path)}
+                />
+              </button>
             ) : (
-              <Folder aria-hidden="true" />
+              <span className={styles.treeExpander} aria-hidden="true" />
             )}
-            <span>{node.key}</span>
-            {value ? (
-              <small title={value}>{value}</small>
-            ) : node.kind === 'scalar' ? (
-              <small title="Empty string">""</small>
-            ) : null}
-          </>
-        );
-        const style = {
-          paddingLeft: `${4 + Math.max(0, node.depth - (semantic && node.path.startsWith('content/trees/') ? 1 : 0)) * 14}px`,
-        };
-        return node.expandable ? (
-          <button
-            key={node.path}
-            type="button"
-            title={node.path}
-            aria-label={`Content ${node.path}`}
-            aria-expanded={expanded.has(node.path)}
-            className={styles.currentDraftRow}
-            style={style}
-            onClick={() =>
-              setExpanded((old) => {
-                const next = new Set(old);
-                if (next.has(node.path)) next.delete(node.path);
-                else next.add(node.path);
-                return next;
-              })
-            }
-          >
-            {row}
-          </button>
-        ) : (
-          <button
-            key={node.path}
-            type="button"
-            title={node.path}
-            aria-pressed={selectedPath === node.path}
-            aria-label={`Select content ${node.path}`}
-            className={styles.currentDraftRow}
-            style={style}
-            onClick={() => onSelect?.(node.path)}
-          >
-            {row}
-          </button>
+            <button
+              type="button"
+              className={styles.treeSelect}
+              aria-pressed={selectedPath === node.path}
+              aria-label={`Select content ${node.path || 'root'}`}
+              title={node.path || 'root'}
+              onClick={() => onSelect(node.path)}
+            >
+              {node.kind === 'scalar' ? (
+                <FileText aria-hidden="true" />
+              ) : (
+                <Folder aria-hidden="true" />
+              )}
+              <span>{node.key}</span>
+              {node.kind === 'scalar' && (
+                <small title={value || 'Empty string'}>{value || '""'}</small>
+              )}
+            </button>
+          </div>
         );
       })}
     </div>
