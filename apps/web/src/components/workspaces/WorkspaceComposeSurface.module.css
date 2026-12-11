@@ -295,7 +295,7 @@
       var(--discussion-width) *
       var(--compose-draft-open)
     );
-  grid-template-rows: max-content max-content minmax(0, 1fr);
+  grid-template-rows: max-content minmax(0, 1fr);
   overflow-x: auto;
   overflow-y: hidden;
   color: var(--text-primary);
@@ -309,7 +309,7 @@
 }
 .composeMain {
   grid-column: 2;
-  grid-row: 3;
+  grid-row: 2;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -795,7 +795,7 @@
 }
 .discussionSidebar {
   grid-column: 3;
-  grid-row: 3;
+  grid-row: 2;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -2333,8 +2333,6 @@
   gap: 4px;
 }
 .workspaceToolTabs {
-  grid-column: 1 / -1;
-  grid-row: 2;
   min-width: 0;
   flex: none;
   padding: 7px 10px;
@@ -2349,6 +2347,8 @@
 }
 .draftTab {
   min-width: 0;
+  max-width: min(220px, 42vw);
+  flex: none;
   border: 1px solid transparent;
   border-radius: 8px;
   gap: 0;
@@ -2356,16 +2356,6 @@
 .draftTab[data-active] {
   border-color: var(--stroke-default);
   background: var(--surface-card);
-}
-.draftTab {
-  max-width: min(220px, 42vw);
-  flex: none;
-}
-.chatTabPage {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
 }
 .composeBoard[data-tool-page] .draftLauncher {
   width: min(100%, 620px);
@@ -2396,9 +2386,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.workspaceToolTabs .draftToggle {
-  flex-shrink: 0;
 }
 .workspaceToolTabs svg {
   width: 14px;
@@ -2666,7 +2653,7 @@
 
 .discussionResize {
   grid-column: 3;
-  grid-row: 3;
+  grid-row: 2;
   position: relative;
   left: -7px;
   width: 12px;
@@ -2711,7 +2698,7 @@
 .currentDraftSidebar {
   position: relative;
   grid-column: 1;
-  grid-row: 3;
+  grid-row: 2;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -3399,8 +3386,8 @@
 .draftToggle:hover {
   background: var(--surface-hover);
 }
-.workspaceToolTabs .mobileChatsButton {
-  display: none;
+.discussionHeader .showChatsButton {
+  margin: 0;
 }
 @media (width > 840px) {
   .composeBoard[data-tool-page] .discussionSidebar {
@@ -3490,9 +3477,8 @@
   .composeBoard[data-inspector-open] .composeMain {
     display: none;
   }
-  .workspaceToolTabs .mobileChatsButton {
-    display: grid;
-    margin: 0;
+  .chatPanel .discussionHeader > svg {
+    display: none;
   }
 }
 

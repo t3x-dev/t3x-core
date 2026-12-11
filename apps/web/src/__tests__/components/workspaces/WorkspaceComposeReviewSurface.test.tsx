@@ -356,7 +356,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
   });
 
   function selectDraftTool(name: string) {
-    const tabs = within(screen.getByRole('tablist', { name: 'Workspace pages' }));
+    const tabs = within(screen.getByRole('tablist', { name: 'Draft tabs' }));
     const opened = tabs.queryByRole('tab', { name, exact: true });
     if (opened) {
       fireEvent.mouseDown(opened, { button: 0 });
@@ -399,37 +399,26 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.getByRole('navigation', { name: 'Workspace tools' })).toBeVisible();
   });
 
-  it('keeps the current chat mounted while opening tools as full workspace pages and switching back', () => {
+  it('opens tools inside Draft and returns to the same chat and its header on close', async () => {
     sourceGenerationMocks.input = 'Still editing';
     renderCompose();
-    const composer = screen.getByRole('textbox', { name: 'Workspace instruction' });
-    const chatTab = screen.getByRole('tab', { name: 'Chat', exact: true });
-    expect(chatTab).toHaveAttribute('aria-selected', 'true');
-    expect(document.getElementById(chatTab.getAttribute('aria-controls')!)).toContainElement(
-      composer
-    );
+    const chat = within(screen.getByRole('region', { name: 'Workspace AI chat' }));
+    const composer = chat.getByRole('textbox', { name: 'Workspace instruction' });
+    const draftButton = chat.getByRole('button', { name: 'Open Draft' });
+    expect(screen.queryByRole('tab', { name: 'New tab' })).toBeNull();
+    fireEvent.click(draftButton);
     selectDraftTool('Structure');
-    expect(screen.getByRole('tab', { name: 'Structure', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-    expect(composer).not.toBeVisible();
-    expect(screen.queryByRole('separator', { name: 'Resize discussion panel' })).toBeNull();
     const structure = screen.getByRole('region', { name: 'Current Draft' });
-    fireEvent.click(screen.getByRole('button', { name: 'Show chat alongside Draft' }));
     expect(composer).toBeVisible();
-    expect(screen.getByRole('separator', { name: 'Resize discussion panel' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Expand Draft to page' }));
     expect(composer).not.toBeVisible();
-    fireEvent.mouseDown(chatTab, { button: 0 });
-    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toBe(composer);
-    expect(composer).toHaveValue('Still editing');
-    expect(screen.getByRole('tab', { name: 'Structure', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'false'
-    );
-    selectDraftTool('Structure');
+    fireEvent.click(screen.getByRole('button', { name: 'Show chat alongside Draft' }));
     expect(screen.getByRole('region', { name: 'Current Draft' })).toBe(structure);
+    fireEvent.click(screen.getByRole('button', { name: 'Close Draft' }));
+    await waitFor(() => expect(draftButton).toHaveFocus());
+    expect(chat.getByRole('textbox', { name: 'Workspace instruction' })).toBe(composer);
+    expect(composer).toHaveValue('Still editing');
+    expect(screen.queryByRole('tab', { name: 'New tab' })).toBeNull();
   });
 
   function renderResizableCompose() {
@@ -1363,10 +1352,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     ];
     renderCompose(candidate);
     const chat = within(screen.getByRole('region', { name: 'Workspace AI chat' }));
-    expect(screen.getByRole('tab', { name: 'Testing content request' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(chat.getByRole('heading', { name: 'Testing content request' })).toBeVisible();
     openInspector();
     expect(screen.getByRole('button', { name: 'Expand conversation panel' })).toBeVisible();
     expect(chat.getByRole('heading', { name: 'Testing content request' })).toBeVisible();
@@ -2278,7 +2264,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       workspace.compareDocumentPosition(generated) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     expect(within(chat).getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Open Draft' })).toHaveAttribute(
+    expect(within(chat).getByRole('button', { name: 'Open Draft' })).toHaveAttribute(
       'aria-expanded',
       'true'
     );
@@ -2319,8 +2305,8 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       within(generated).getByRole('region', { name: 'Selected Schema change details' })
     ).toBeVisible();
     expect(generated).toHaveAttribute('data-panel', 'details');
-    expect(screen.getByRole('tablist', { name: 'Workspace pages' })).toBeVisible();
-    expect(screen.getByRole('tab', { name: 'Changes', exact: true })).toHaveAttribute(
+    expect(within(generated).getByRole('tablist', { name: 'Draft tabs' })).toBeVisible();
+    expect(within(generated).getByRole('tab', { name: 'Changes', exact: true })).toHaveAttribute(
       'aria-selected',
       'true'
     );
@@ -2347,10 +2333,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(within(generated).getByRole('heading', { name: 'Details' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Chat', exact: true })).not.toBeInTheDocument();
     fireEvent.click(within(generated).getByRole('button', { name: 'Ask AI' }));
-    expect(screen.getByRole('tab', { name: 'Chat', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(within(chat).getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
     expect(within(chat).getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
     expect(screen.queryByText('Before event')).not.toBeInTheDocument();
     openInspector();

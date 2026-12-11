@@ -1,4 +1,3 @@
-import * as Tabs from '@radix-ui/react-tabs';
 import {
   type PublishWorkspaceAuthoringInput,
   T3xApiError,
@@ -24,12 +23,10 @@ import {
   Hash,
   Layers,
   ListTree,
-  Maximize2,
   MessageSquare,
   Minus,
   MoreHorizontal,
   PanelLeftOpen,
-  PanelRightClose,
   PanelRightOpen,
   Pencil,
   Percent,
@@ -209,13 +206,7 @@ import { WorkspaceCommitGraph } from './WorkspaceCommitGraph';
 import { WorkspaceCommitHistoryPanel } from './WorkspaceCommitHistoryPanel';
 import composeStyles from './WorkspaceComposeSurface.module.css';
 import { WorkspaceCurrentDraft } from './WorkspaceCurrentDraft';
-import {
-  type DraftPage,
-  type DraftTool,
-  WorkspaceDraftToolPanel,
-  type WorkspacePage,
-  WorkspacePageTabs,
-} from './WorkspaceDraftToolPanel';
+import { type DraftPage, type DraftTool, WorkspaceDraftToolPanel } from './WorkspaceDraftToolPanel';
 import { WorkspacePendingSchemaReview } from './WorkspacePendingSchemaReview';
 import { WorkspaceReviewCodeView } from './WorkspaceReviewCodeView';
 import diffStyles from './WorkspaceReviewDiff.module.css';
@@ -1010,7 +1001,7 @@ function ComposeSurface({
   const expandChatsButton = useRef<HTMLButtonElement>(null);
   const mobileChatsButton = useRef<HTMLButtonElement>(null);
   const collapseChatsButton = useRef<HTMLButtonElement>(null);
-  const chatTabRef = useRef<HTMLButtonElement>(null);
+  const draftButton = useRef<HTMLButtonElement>(null);
   const [boardWidth, setBoardWidth] = useState(1440);
   const [customDraftWidth, setCustomDraftWidth] = useState<number | null>(null);
   const [customDiscussionWidth, setCustomDiscussionWidth] = useState<number | null>(null);
@@ -1627,7 +1618,7 @@ function ComposeSurface({
   };
   const closeInspector = () => {
     setLayout('chat');
-    requestAnimationFrame(() => chatTabRef.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => draftButton.current?.focus({ preventScroll: true }));
   };
   useEffect(() => {
     if (!inspectorOpen) return;
@@ -1703,19 +1694,6 @@ function ComposeSurface({
     setSidePanel('chat');
     setSchemaConversationId(undefined);
   };
-  const activePage: WorkspacePage = inspectorOpen ? rightView : 'chat';
-  const selectPage = (page: WorkspacePage) => {
-    setMobileChats(false);
-    if (page === 'chat') {
-      setLayout('chat');
-      return;
-    }
-    if (!inspectorOpen) {
-      markInteraction('draft', 'click');
-      setLayout('page');
-    }
-    setRightView(page);
-  };
   const refreshSchema = async () => {
     await controller.refreshFromServer();
     await activity.loadLatest();
@@ -1739,9 +1717,7 @@ function ComposeSurface({
   }));
 
   return (
-    <Tabs.Root
-      value={activePage}
-      onValueChange={(value) => selectPage(value as WorkspacePage)}
+    <div
       ref={boardRef}
       style={
         {
@@ -1759,67 +1735,6 @@ function ComposeSurface({
       className={composeStyles.composeBoard}
     >
       <ComposeFeedback controller={controller} publishError={structureError} />
-      <WorkspacePageTabs
-        active={activePage}
-        opened={openTools}
-        chatTitle={currentChatTitle}
-        chatTabRef={chatTabRef}
-        visible={!hidden && !mobileChats}
-        onSelect={setRightView}
-        onCloseTab={closeTool}
-        onClose={closeInspector}
-        leading={
-          <button
-            type="button"
-            aria-label="Show conversations"
-            ref={mobileChatsButton}
-            className={composeStyles.mobileChatsButton}
-            aria-expanded={mobileChats}
-            onClick={() => toggleConversations(!mobileChats)}
-          >
-            <PanelLeftOpen aria-hidden="true" />
-          </button>
-        }
-      >
-        {layout !== 'page' && (
-          <button
-            type="button"
-            className={composeStyles.draftToggle}
-            aria-label="Open Draft"
-            aria-description={draftDescription}
-            aria-expanded={inspectorOpen}
-            onClick={() => openDraft('new')}
-            title={draftDescription}
-          >
-            <PanelRightOpen aria-hidden="true" /> Draft
-            {contentChangeCount > 0 ? (
-              <span className={composeStyles.draftCount}>{contentChangeCount}</span>
-            ) : null}
-            {schemaLabel ? <small>{schemaLabel}</small> : null}
-            {unsavedLabel ? <small>{unsavedLabel}</small> : null}
-          </button>
-        )}
-        {inspectorOpen && !compact && (
-          <button
-            type="button"
-            aria-label={layout === 'page' ? 'Show chat alongside Draft' : 'Expand Draft to page'}
-            title={layout === 'page' ? 'Show chat alongside Draft' : 'Expand Draft to page'}
-            onClick={() => setLayout(layout === 'page' ? 'split' : 'page')}
-          >
-            {layout === 'page' ? <Columns2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
-          </button>
-        )}
-        {layout === 'split' && (
-          <button
-            type="button"
-            aria-label="Close Draft"
-            title="Close Draft"
-            onClick={closeInspector}
-          >
-            <PanelRightClose aria-hidden="true" />
-          </button>
-        )}
-      </WorkspacePageTabs>
 
       {/* biome-ignore lint/a11y/useSemanticElements: This is an interactive window splitter, not a thematic break. */}
       <div
@@ -1964,115 +1879,137 @@ function ComposeSurface({
         hidden={layout === 'page'}
         inert={layout === 'page' || (compact && (mobileChats || inspectorOpen))}
       >
-        <Tabs.Content forceMount value="chat" className={composeStyles.chatTabPage}>
-          <section className={composeStyles.chatPanel} aria-label="Workspace AI chat">
-            {layout === 'split' && !compact && (
-              <header className={composeStyles.discussionHeader}>
-                <MessageSquare aria-hidden="true" />
-                <h2 title={currentChatTitle}>{currentChatTitle}</h2>
-              </header>
+        <section className={composeStyles.chatPanel} aria-label="Workspace AI chat">
+          <header className={composeStyles.discussionHeader}>
+            {(compact || draftCollapsed) && (
+              <button
+                type="button"
+                aria-label="Show conversations"
+                ref={mobileChatsButton}
+                className={composeStyles.showChatsButton}
+                onClick={() => toggleConversations(true)}
+              >
+                <PanelLeftOpen aria-hidden="true" />
+              </button>
             )}
-            {!listedChat &&
-            chatLookupError?.scope === navigation.scope &&
-            chatLookupError.id === activeConversationId ? (
-              <div role="alert" className={composeStyles.savedSchemaNotice}>
-                <span>{chatLookupError.message}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChatLookupError(undefined);
-                    setChatLookupAttempt((attempt) => attempt + 1);
-                  }}
-                >
-                  Retry chat details
-                </button>
-              </div>
-            ) : null}
-            <ComposeAuthoringAssistant
-              key={JSON.stringify([navigation.scope, activeConversationId, navigation.draftKey])}
-              draftPreparation={
-                !activity.view
-                  ? {
-                      start: () => {
-                        if (!activity.enabled) void authoringBootstrap.start();
-                        else if (!activity.loading) activity.refresh();
-                      },
-                      busy: authoringBootstrap.busy || activity.loading,
-                      error: authoringBootstrap.error ?? activity.error,
-                      importing: authoringBootstrap.importSnapshot !== undefined,
-                      cancel: () => {
-                        setFieldDialog(null);
-                        authoringBootstrap.cancel();
-                      },
-                    }
-                  : undefined
-              }
-              allowProposal={staged.length === 0}
-              context={{
-                workspaceId: candidate.id,
-                workspaceRevision: chatRevision.revision,
-                onChatRevision: chatRevision.acknowledge,
-                sourceMaterialIds,
-                selectedActionId: selectedSchema ? undefined : activitySelection?.meta.actionId,
-                selectedNodeId: selectedSchema ? undefined : activitySelection?.operation.id,
-              }}
-              conversationId={activeConversationId}
-              title={activeConversationTitle}
-              draftKey={navigation.draftKey}
-              folder={navigation.folder}
-              onDraftEdit={navigation.selected ? undefined : navigation.initialize}
-              onConversationCreated={(id) => {
-                if (navigation.draftKey) navigation.bindDraft(navigation.draftKey, id);
-                void conversationsQuery.refetch();
-                activity.refresh(true);
-              }}
-              onConversationChange={() => {
-                if (activeConversationId)
-                  navigation.forget(
-                    { kind: 'conversation', id: activeConversationId },
-                    recent.find((item) => item.conversation_id !== activeConversationId)
-                      ?.conversation_id
-                  );
-                setSchemaConversationId(undefined);
-              }}
-              onPublishCandidate={activity.publishCandidate}
-              onPreviewCandidate={activity.previewCandidate}
-              pendingCandidates={activity.view?.pendingCandidates}
-              schemaReceipt={
-                schemaSettings.record && schemaSettings.record.status !== 'cancelled'
-                  ? {
-                      settingsIds: (schemaSettings.record.cards ?? [schemaSettings.record]).map(
-                        (card) => card.settingsId
-                      ),
-                      open: () => openDraft('changes'),
-                    }
-                  : undefined
-              }
-              onOpenTurn={() => {
-                openDraft('changes');
-                setChangeScope('all');
-              }}
-              activityActions={activity.actions}
-              activityCards={activity.cards}
-              projectId={candidate.projectId}
-              onSchemaCandidateChange={(id) => {
-                if (id) setSchemaConversationId(id);
-                setSchemaCandidateEpoch((value) => value + 1);
-              }}
-              prefill={controller.assistantPrefill}
-              onPrefillApplied={controller.clearAssistantPrefill}
-              proposalBlockedHint={staged.length ? UNGROUPED_MANUAL_HINT : undefined}
-              sourcesControl={
-                <WorkspaceSourcesMenu candidate={candidate} controller={controller} />
-              }
-              contextLabel={
-                activity.view
-                  ? `Content r${activity.compositionRevision ?? '—'} · Workspace r${chatRevision.revision}`
-                  : undefined
-              }
-            />
-          </section>
-        </Tabs.Content>
+            <MessageSquare aria-hidden="true" />
+            <h2 title={currentChatTitle}>{currentChatTitle}</h2>
+            <button
+              type="button"
+              className={composeStyles.draftToggle}
+              aria-label="Open Draft"
+              aria-description={draftDescription}
+              aria-expanded={inspectorOpen}
+              ref={draftButton}
+              onClick={() => openDraft('new')}
+              title={draftDescription}
+            >
+              <PanelRightOpen aria-hidden="true" /> Draft
+              {contentChangeCount > 0 ? (
+                <span className={composeStyles.draftCount}>{contentChangeCount}</span>
+              ) : null}
+              {schemaLabel ? <small>{schemaLabel}</small> : null}
+              {unsavedLabel ? <small>{unsavedLabel}</small> : null}
+            </button>
+          </header>
+          {!listedChat &&
+          chatLookupError?.scope === navigation.scope &&
+          chatLookupError.id === activeConversationId ? (
+            <div role="alert" className={composeStyles.savedSchemaNotice}>
+              <span>{chatLookupError.message}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setChatLookupError(undefined);
+                  setChatLookupAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Retry chat details
+              </button>
+            </div>
+          ) : null}
+          <ComposeAuthoringAssistant
+            key={JSON.stringify([navigation.scope, activeConversationId, navigation.draftKey])}
+            draftPreparation={
+              !activity.view
+                ? {
+                    start: () => {
+                      if (!activity.enabled) void authoringBootstrap.start();
+                      else if (!activity.loading) activity.refresh();
+                    },
+                    busy: authoringBootstrap.busy || activity.loading,
+                    error: authoringBootstrap.error ?? activity.error,
+                    importing: authoringBootstrap.importSnapshot !== undefined,
+                    cancel: () => {
+                      setFieldDialog(null);
+                      authoringBootstrap.cancel();
+                    },
+                  }
+                : undefined
+            }
+            allowProposal={staged.length === 0}
+            context={{
+              workspaceId: candidate.id,
+              workspaceRevision: chatRevision.revision,
+              onChatRevision: chatRevision.acknowledge,
+              sourceMaterialIds,
+              selectedActionId: selectedSchema ? undefined : activitySelection?.meta.actionId,
+              selectedNodeId: selectedSchema ? undefined : activitySelection?.operation.id,
+            }}
+            conversationId={activeConversationId}
+            title={activeConversationTitle}
+            draftKey={navigation.draftKey}
+            folder={navigation.folder}
+            onDraftEdit={navigation.selected ? undefined : navigation.initialize}
+            onConversationCreated={(id) => {
+              if (navigation.draftKey) navigation.bindDraft(navigation.draftKey, id);
+              void conversationsQuery.refetch();
+              activity.refresh(true);
+            }}
+            onConversationChange={() => {
+              if (activeConversationId)
+                navigation.forget(
+                  { kind: 'conversation', id: activeConversationId },
+                  recent.find((item) => item.conversation_id !== activeConversationId)
+                    ?.conversation_id
+                );
+              setSchemaConversationId(undefined);
+            }}
+            onPublishCandidate={activity.publishCandidate}
+            onPreviewCandidate={activity.previewCandidate}
+            pendingCandidates={activity.view?.pendingCandidates}
+            schemaReceipt={
+              schemaSettings.record && schemaSettings.record.status !== 'cancelled'
+                ? {
+                    settingsIds: (schemaSettings.record.cards ?? [schemaSettings.record]).map(
+                      (card) => card.settingsId
+                    ),
+                    open: () => openDraft('changes'),
+                  }
+                : undefined
+            }
+            onOpenTurn={() => {
+              openDraft('changes');
+              setChangeScope('all');
+            }}
+            activityActions={activity.actions}
+            activityCards={activity.cards}
+            projectId={candidate.projectId}
+            onSchemaCandidateChange={(id) => {
+              if (id) setSchemaConversationId(id);
+              setSchemaCandidateEpoch((value) => value + 1);
+            }}
+            prefill={controller.assistantPrefill}
+            onPrefillApplied={controller.clearAssistantPrefill}
+            proposalBlockedHint={staged.length ? UNGROUPED_MANUAL_HINT : undefined}
+            sourcesControl={<WorkspaceSourcesMenu candidate={candidate} controller={controller} />}
+            contextLabel={
+              activity.view
+                ? `Content r${activity.compositionRevision ?? '—'} · Workspace r${chatRevision.revision}`
+                : undefined
+            }
+          />
+        </section>
       </main>
 
       <aside
@@ -2083,7 +2020,18 @@ function ComposeSurface({
         data-compose-rail
         data-panel={showingDetails && rightView === 'changes' ? 'details' : 'changes'}
       >
-        <WorkspaceDraftToolPanel active={rightView} onSelect={setRightView}>
+        <WorkspaceDraftToolPanel
+          active={rightView}
+          opened={openTools}
+          visible={inspectorOpen && !hidden && !mobileChats}
+          onSelect={setRightView}
+          onCloseTab={closeTool}
+          onClose={closeInspector}
+          expanded={layout === 'page'}
+          onToggleExpand={
+            compact ? undefined : () => setLayout(layout === 'page' ? 'split' : 'page')
+          }
+        >
           <div className={composeStyles.structurePanel} hidden={rightView !== 'structure'}>
             {showDraftStructure || inspectedStructure ? (
               <WorkspaceCurrentDraft
@@ -2395,7 +2343,7 @@ function ComposeSurface({
           }}
         />
       ) : null}
-    </Tabs.Root>
+    </div>
   );
 }
 
