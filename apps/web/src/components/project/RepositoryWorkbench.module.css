@@ -122,3 +122,13 @@
     color: var(--design-banner-ink);
   }
 }
+
+/* Workspace already supplies repository navigation, including the wide design 2 rail. */
+:global(html[data-workspace-panel]) .shell {
+  display: flex;
+  min-height: 0;
+  --design-page-inset: clamp(8px, 2vw, 16px);
+}
+:global(html[data-workspace-panel]) .shell > header {
+  display: none;
+}

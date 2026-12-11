@@ -29,8 +29,12 @@
   padding-inline: var(--design-toolbar-inset, var(--project-page-gutter, 24px));
 }
 
-.header:has(.slot:empty) {
+.header:has(.slot:empty),
+:global(html[data-workspace-panel="content"]) .header {
   display: none;
+}
+:global(html[data-workspace-panel="content"]) .page {
+  padding-top: 8px;
 }
 
 @media (max-width: 600px) {

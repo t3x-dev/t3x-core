@@ -63,7 +63,7 @@ for (const variant of [
       }
       await editor.getByRole('button', { name: 'Close', exact: true }).click();
       const tools = page.getByRole('navigation', { name: 'Workspace tools' });
-      await tools.getByRole('button', { name: 'Changes' }).click();
+      await page.getByRole('tab', { name: 'Changes', exact: true }).click();
       await page.getByRole('checkbox', { name: /Include Second in the next P/i }).uncheck();
       const beforeSave = await request.get(endpoint + '/authoring');
       expect(beforeSave.ok(), await beforeSave.text()).toBe(true);
@@ -131,6 +131,7 @@ for (const variant of [
       const response = await receipt;
       expect(response.ok(), await response.text()).toBe(true);
       const saved = (await response.json()).data;
+      await page.getByRole('tab', { name: 'New tab' }).click();
       await tools.getByRole('button', { name: 'Structure' }).click();
       const content = page.getByRole('region', { name: 'Current Draft' });
       await expect(content).toContainText(/save confirmed/i);
@@ -230,7 +231,7 @@ for (const variant of [
       if (overlap) expect(current.second).toBe('newer-value');
       else expect(current).not.toHaveProperty('second');
       expect(writes).toBe(1);
-      await tools.getByRole('button', { name: 'Changes' }).click();
+      await page.getByRole('tab', { name: 'Changes', exact: true }).click();
       await page.getByRole('checkbox', { name: /Include Second in the next P/i }).check();
       const saveRemaining = page.getByRole('button', { name: 'Save selected as P (1)' });
       if (overlap) {

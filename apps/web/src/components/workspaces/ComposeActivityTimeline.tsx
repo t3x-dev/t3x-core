@@ -12,14 +12,12 @@ import {
   groupComposeActivity,
 } from '@/domain/composeActivity';
 import { composeNodeTitle, composePathLabel } from '@/domain/composePresentation';
-import {
-  composeCardsAtPath,
-  composeDraftChangeCards,
-} from '@/domain/workspaces/composeDraftChanges';
+import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import {
   composeOperationStacks,
   type OperationFieldCard,
   type OperationStackItem,
+  operationFieldSelection,
 } from '@/domain/workspaces/composeOperationStacks';
 import {
   MANUAL_STAGING_EVENT_ID,
@@ -281,28 +279,9 @@ export function ComposeActivityTimeline({
         };
   const selectField = onSelectOperationField
     ? (item: OperationStackItem, field: OperationFieldCard) => {
-        const action = activity.actions.find((entry) => entry.actionId === item.actionId);
-        const owner = composeCardsAtPath(activity.cards[item.actionId] ?? [], field.path)[0];
-        onSelectOperationField({
-          operation: activityOperation(
-            {
-              nodeId: owner?.nodeId ?? item.actionId,
-              path: field.path,
-              before: field.before,
-              after: field.after,
-            },
-            action?.reason
-          ),
-          meta: {
-            eventId: item.actionId,
-            actionId: item.actionId,
-            actor: action?.actor.id,
-            channel: action?.channel,
-            timestamp: action?.publishedAt,
-            comparison: 'event',
-            operationIndex: item.index,
-          },
-        });
+        onSelectOperationField(
+          operationFieldSelection(item, field, activity.actions, activity.cards)
+        );
       }
     : undefined;
   if (scope === 'all') {

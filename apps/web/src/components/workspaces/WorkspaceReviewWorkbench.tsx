@@ -59,6 +59,7 @@ export function useWorkspaceReviewSubject(
 
 /** Presentation only: the caller owns the current Draft or the immutable Review data. */
 export function WorkspaceReviewWorkbench({
+  embedded = false,
   title,
   status,
   actions,
@@ -79,6 +80,7 @@ export function WorkspaceReviewWorkbench({
   readinessBelowDetails = false,
   children,
 }: {
+  embedded?: boolean;
   title: ReactNode;
   status: ReactNode;
   actions?: ReactNode;
@@ -109,11 +111,15 @@ export function WorkspaceReviewWorkbench({
     </section>
   ) : null;
   return (
-    <section className={styles.workbench} aria-label="Workspace Review">
-      <header className={styles.heading} data-design-banner>
+    <section
+      className={styles.workbench}
+      aria-label="Workspace Review"
+      data-embedded={embedded || undefined}
+    >
+      <header className={styles.heading} data-design-banner={embedded ? undefined : true}>
         <div>
           <h1>{title}</h1>
-          <p>{status}</p>
+          {!embedded && <p>{status}</p>}
         </div>
         <div className={styles.actions}>{actions}</div>
       </header>

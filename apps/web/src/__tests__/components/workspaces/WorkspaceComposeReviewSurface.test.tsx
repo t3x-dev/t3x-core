@@ -355,9 +355,199 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     navigationMocks.searchParams = new URLSearchParams();
   });
 
+  function selectDraftTool(name: string) {
+    const tabs = within(screen.getByRole('tablist', { name: 'Draft tabs' }));
+    const opened = tabs.queryByRole('tab', { name, exact: true });
+    if (opened) {
+      fireEvent.mouseDown(opened, { button: 0 });
+    } else {
+      fireEvent.mouseDown(tabs.getByRole('tab', { name: 'New tab' }), { button: 0 });
+      fireEvent.click(
+        within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
+          name,
+          exact: true,
+        })
+      );
+    }
+  }
+
   function openInspector() {
     fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Changes', exact: true }));
   }
+
+  it('opens a draft tool from the new tab, reuses its tab, and returns to the launcher after closing the last tool', () => {
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    const launcher = screen.getByRole('navigation', { name: 'Workspace tools' });
+    expect(
+      within(launcher)
+        .getAllByRole('button')
+        .map((tile) => tile.textContent)
+    ).toEqual(['Changes', 'Structure', 'History', 'Draft preview']);
+    expect(within(launcher).queryByRole('textbox')).toBeNull();
+    fireEvent.click(within(launcher).getByRole('button', { name: 'Structure' }));
+    expect(screen.getByRole('tab', { name: 'Structure' })).toHaveFocus();
+    selectDraftTool('History');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'New tab' }), { button: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Structure', exact: true }));
+    expect(screen.getAllByRole('tab', { name: 'Structure' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Close Structure tab' }));
+    expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Close History tab' }));
+    expect(screen.getByRole('tab', { name: 'New tab' })).toHaveFocus();
+    expect(screen.getByRole('navigation', { name: 'Workspace tools' })).toBeVisible();
+  });
+
+  it('keeps the saved Draft preview beside Compose and remembers its view across tool switches', () => {
+    enableComposeActivity();
+    const view = activityMocks.value!.view!;
+    view.base = { title: 'First plan' };
+    view.current = { title: 'Learning plan' };
+    view.netDiff = [
+      { nodeId: 'title', path: 'title', before: 'First plan', after: 'Learning plan' },
+    ];
+    sourceGenerationMocks.input = 'Continue writing here';
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    selectDraftTool('Draft preview');
+    const panel = within(screen.getByRole('complementary', { name: 'Generated changes' }));
+    const preview = panel.getByRole('region', { name: 'Workspace Review' });
+    expect(within(preview).getByLabelText('Workspace review structure')).toHaveTextContent(
+      'Learning plan'
+    );
+    expect(screen.getByRole('tab', { name: 'Compose' })).toHaveAttribute('aria-selected', 'true');
+    const views = within(within(preview).getByRole('navigation', { name: 'Review views' }));
+    fireEvent.click(views.getByRole('button', { name: 'Preview' }));
+    expect(within(preview).getByLabelText('Rendered result')).toHaveTextContent('Learning plan');
+    fireEvent.click(views.getByRole('button', { name: 'YAML' }));
+    selectDraftTool('Structure');
+    expect(preview).not.toBeVisible();
+    selectDraftTool('Draft preview');
+    expect(views.getByRole('button', { name: 'YAML' })).toHaveAttribute('aria-current', 'page');
+    expect(navigationMocks.replace).not.toHaveBeenCalled();
+    expect(navigationMocks.push).not.toHaveBeenCalled();
+    fireEvent.click(within(preview).getByRole('button', { name: 'Edit in Compose' }));
+    expect(preview).not.toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toHaveValue(
+      'Continue writing here'
+    );
+  });
+
+  it('searches above Open and takes an uncommitted card to its Draft details', () => {
+    enableComposeActivity();
+    activityMocks.value!.view!.base = { title: 'Old title' };
+    activityMocks.value!.view!.current = { title: 'Learning plan' };
+    activityMocks.value!.view!.netDiff = [
+      { nodeId: 'title', path: 'title', before: 'Old title', after: 'Learning plan' },
+    ];
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    const input = screen.getByRole('searchbox', { name: 'Search change cards' });
+    const open = screen.getByRole('navigation', { name: 'Workspace tools' });
+    expect(input.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'learning title' } });
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Current draft' })).getByRole('button')
+    );
+    expect(screen.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('region', { name: 'Selected change details' })).toHaveTextContent(
+      'Learning plan'
+    );
+  });
+
+  it('keeps a repository page mounted across tab switches without leaving the conversation', () => {
+    sourceGenerationMocks.input = 'Still editing';
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    const repository = within(screen.getByRole('navigation', { name: 'Repository views' }));
+    expect(repository.getAllByRole('button').map((tile) => tile.textContent)).toEqual([
+      'State',
+      'Schema',
+      'Run',
+      'Pull requests',
+      'Community',
+      'Settings',
+    ]);
+    fireEvent.click(repository.getByRole('button', { name: 'Schema' }));
+    expect(screen.getByRole('tab', { name: 'Schema' })).toHaveFocus();
+    const frame = screen.getByTitle('Schema page');
+    expect(frame).toBeVisible();
+    const page = document.implementation.createHTMLDocument();
+    Object.defineProperty(frame, 'contentDocument', { value: page });
+    fireEvent.load(frame);
+    expect(page.documentElement.dataset.workspacePanel).toBe('content');
+    expect(document.documentElement.dataset.workspacePanel).toBeUndefined();
+    expect(screen.queryByRole('button', { name: 'Reload page' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show page controls' }));
+    expect(page.documentElement.dataset.workspacePanel).toBe('tools');
+    expect(screen.getByRole('button', { name: 'Reload page' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide page controls' }));
+    expect(page.documentElement.dataset.workspacePanel).toBe('content');
+    selectDraftTool('History');
+    expect(frame).not.toBeVisible();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'New tab' }), { button: 0 });
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Repository views' })).getByRole('button', {
+        name: 'Schema',
+      })
+    );
+    expect(screen.getAllByRole('tab', { name: 'Schema' })).toHaveLength(1);
+    expect(screen.getByTitle('Schema page')).toBe(frame);
+    expect(frame).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close Schema tab' }));
+    expect(frame).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'History' })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toHaveValue(
+      'Still editing'
+    );
+    expect(navigationMocks.push).not.toHaveBeenCalled();
+  });
+
+  it('honors unsaved editor changes when closing a repository tab', () => {
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    const repository = within(screen.getByRole('navigation', { name: 'Repository views' }));
+    fireEvent.click(repository.getByRole('button', { name: 'Schema' }));
+    const frame = screen.getByTitle<HTMLIFrameElement>('Schema page');
+    frame.contentWindow!.addEventListener('beforeunload', (event) => event.preventDefault());
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    try {
+      const close = screen.getByRole('button', { name: 'Close Schema tab' });
+      fireEvent.click(close);
+      expect(frame).toBeVisible();
+      fireEvent.click(close);
+      expect(frame).not.toBeInTheDocument();
+      expect(confirm).toHaveBeenCalledTimes(2);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('opens tools inside Draft and returns to the same chat and its header on close', async () => {
+    sourceGenerationMocks.input = 'Still editing';
+    renderCompose();
+    const chat = within(screen.getByRole('region', { name: 'Workspace AI chat' }));
+    const composer = chat.getByRole('textbox', { name: 'Workspace instruction' });
+    const draftButton = chat.getByRole('button', { name: 'Open Draft' });
+    expect(screen.queryByRole('tab', { name: 'New tab' })).toBeNull();
+    fireEvent.click(draftButton);
+    selectDraftTool('Structure');
+    const structure = screen.getByRole('region', { name: 'Current Draft' });
+    expect(composer).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Draft to page' }));
+    expect(composer).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Show chat alongside Draft' }));
+    expect(screen.getByRole('region', { name: 'Current Draft' })).toBe(structure);
+    fireEvent.click(screen.getByRole('button', { name: 'Close Draft' }));
+    await waitFor(() => expect(draftButton).toHaveFocus());
+    expect(chat.getByRole('textbox', { name: 'Workspace instruction' })).toBe(composer);
+    expect(composer).toHaveValue('Still editing');
+    expect(screen.queryByRole('tab', { name: 'New tab' })).toBeNull();
+  });
 
   function renderResizableCompose() {
     return {
@@ -660,13 +850,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(
       within(sidebar).queryByRole('region', { name: 'Current Draft' })
     ).not.toBeInTheDocument();
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
-        name: 'Structure',
-      })
-    );
+    selectDraftTool('Structure');
     expect(screen.getByRole('region', { name: 'Current Draft' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    selectDraftTool('History');
     const graph = screen.getByRole('region', { name: 'Commit graph' });
     expect(graph).toHaveTextContent('Graph for proj_1 · main');
     fireEvent.click(within(sidebar).getByRole('button', { name: 'Collapse conversation panel' }));
@@ -737,6 +923,8 @@ describe('WorkspaceComposeReviewSurface composer', () => {
             candidate,
             isBusy: false,
             materialSources: [],
+            review: { deterministicValidation: null, view: null },
+            scenarios: { options: [] },
             prefillAssistant: schemaDiscussion,
             assistantPrefill,
           } as unknown as WorkspaceComposeReviewController
@@ -889,6 +1077,23 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     const { refreshActivity } = renderCompose();
     openInspector();
     fireEvent.click(screen.getByRole('tab', { name: 'All changes' }));
+    selectDraftTool('Structure');
+    const tree = within(screen.getByRole('region', { name: 'Current Draft' }));
+    fireEvent.click(tree.getByRole('button', { name: 'Content requirements/learning_reminder' }));
+    for (const [field, value] of Object.entries(after)) {
+      const row = tree.getByRole('button', { name: `Select content ${path}/${field}` });
+      fireEvent.click(row);
+      const details = within(tree.getByRole('complementary', { name: 'Structure details' }));
+      expect(row).toHaveAttribute('aria-pressed', 'true');
+      expect(details.getByRole('region', { name: 'Current Draft value' })).toHaveTextContent(value);
+      expect(details.getByText('Selected action · A1 · YOp 1')).toBeVisible();
+      expect(screen.getByRole('tab', { name: 'Structure', exact: true })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    }
+    fireEvent.click(tree.getByRole('button', { name: 'Close structure details' }));
+    selectDraftTool('Changes');
     fireEvent.click(screen.getByText(/P-01 · YOp 1/));
     for (const [field, value] of Object.entries(after)) {
       fireEvent.click(screen.getByRole('button', { name: `Inspect ${field}: ${path}/${field}` }));
@@ -917,7 +1122,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     refreshActivity();
     expect(screen.queryByRole('region', { name: 'Selected change details' })).toBeNull();
     const changes = screen.getByRole('region', { name: 'Generated card list' });
-    expect(within(changes).getByText('Workspace access revoked')).toBeVisible();
+    expect(within(changes).getByRole('alert')).toHaveTextContent('Workspace access revoked');
     expect(screen.queryByText(after.title, { exact: true })).toBeNull();
     activity.view = inspected;
     activity.error = null;
@@ -1076,11 +1281,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     );
     const { rerender } = render(element());
     openInspector();
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
-        name: 'Structure',
-      })
-    );
+    selectDraftTool('Structure');
     const draft = screen.getByRole('region', { name: 'Current Draft' });
     fireEvent.click(within(draft).getByRole('button', { name: 'Select content title' }));
     expect(within(draft).getByRole('button', { name: 'Ask AI' })).toBeVisible();
@@ -1104,11 +1305,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     activity.awaitingPublishRefresh = false;
     activity.error = 'Unable to revalidate the saved Content';
     rerender(element());
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
-        name: 'Changes',
-      })
-    );
+    selectDraftTool('Changes');
     const changes = screen.getByRole('region', { name: 'Generated card list' });
     expect(within(changes).queryByRole('button', { name: 'Retry', exact: true })).toBeNull();
     fireEvent.click(within(changes).getByRole('button', { name: 'Retry refresh' }));
@@ -1848,7 +2045,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     openInspector();
     const confirmation = screen.getByRole('button', { name: 'Confirm' });
     const toolbar = screen.getByRole('tablist', { name: 'Change scope' });
-    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    selectDraftTool('History');
     fireEvent.click(screen.getByRole('button', { name: 'Open earlier Commit' }));
     expect(screen.getByRole('region', { name: 'Committed changes' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Inspect committed owner' }));
@@ -1866,8 +2063,8 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(chat).not.toContainElement(
       screen.getByRole('region', { name: 'Committed change details' })
     );
-    expect(screen.getByRole('button', { name: 'History', exact: true })).toHaveAttribute(
-      'aria-pressed',
+    expect(screen.getByRole('tab', { name: 'History', exact: true })).toHaveAttribute(
+      'aria-selected',
       'true'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Back to committed changes' }));
@@ -1875,12 +2072,12 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(chat).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Back to History' }));
     expect(screen.getByRole('region', { name: 'Commit graph' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Changes', exact: true }));
+    selectDraftTool('Changes');
     expect(screen.queryByRole('region', { name: 'Committed changes' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeVisible();
     expect(schemaCardMocks.generate).not.toHaveBeenCalled();
     expect(navigationMocks.push).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    selectDraftTool('History');
     fireEvent.click(screen.getByRole('button', { name: 'Open earlier Commit' }));
     expect(screen.queryByText('Archived owner')).not.toBeInTheDocument();
   });
@@ -2039,6 +2236,68 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     } finally {
       window.PointerEvent = originalPointerEvent;
     }
+  });
+
+  it('lets Draft grow past 680px while reserving the chat card and its gutters', () => {
+    const key = 't3x-compose-balanced-inspector-width';
+    localStorage.setItem(key, '936');
+    renderCompose();
+    openInspector();
+    const splitter = screen.getByRole('separator', { name: 'Resize discussion panel' });
+    expect(splitter).toHaveAttribute('aria-valuenow', '936');
+    // The 1440px board has a 48px collapsed rail and a 450px chat track.
+    expect(splitter).toHaveAttribute('aria-valuemax', '942');
+    fireEvent.keyDown(splitter, { key: 'ArrowLeft' });
+    expect(splitter).toHaveAttribute('aria-valuenow', '942');
+    expect(localStorage.getItem(key)).toBe('942');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand conversation panel' }));
+    expect(splitter).toHaveAttribute('aria-valuemax', '774');
+    expect(splitter).toHaveAttribute('aria-valuenow', '774');
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse conversation panel' }));
+    expect(splitter).toHaveAttribute('aria-valuenow', '942');
+    fireEvent.doubleClick(splitter);
+    expect(splitter).toHaveAttribute('aria-valuenow', '432');
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it('merges only past the clamped chat midpoint and keeps the same chat and Draft when split again', () => {
+    sourceGenerationMocks.input = 'Keep this message';
+    renderCompose();
+    openInspector();
+    const input = screen.getByRole('textbox', { name: 'Workspace instruction' });
+    const divider = screen.getByRole('separator', { name: 'Resize discussion panel' });
+    const board = divider.parentElement!;
+    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 1440, 900));
+    Object.assign(divider, {
+      setPointerCapture: vi.fn(),
+      hasPointerCapture: () => true,
+      releasePointerCapture: vi.fn(),
+    });
+    const drag = (type: string, clientX: number) =>
+      fireEvent(divider, new MouseEvent(type, { bubbles: true, clientX }));
+    // Board offset + collapsed rail + half the chat track.
+    const midpoint = 100 + 48 + 450 / 2;
+    drag('pointerdown', 1108);
+    drag('pointermove', midpoint);
+    expect(divider).toHaveAttribute('aria-valuenow', '942');
+    expect(input).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    drag('pointermove', midpoint - 1);
+    expect(divider).not.toBeVisible();
+    expect(board).not.toHaveAttribute('data-resizing');
+    expect(input).not.toBeVisible();
+    const tabs = within(screen.getByRole('tablist', { name: 'Draft tabs' }));
+    expect(tabs.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.mouseDown(tabs.getByRole('tab', { name: 'Chat' }), { button: 0 });
+    expect(screen.getByRole('tabpanel', { name: 'Chat' })).toContainElement(input);
+    expect(input).toBeVisible();
+    expect(input).toHaveValue('Keep this message');
+    fireEvent.click(screen.getByRole('button', { name: 'Show chat alongside Draft' }));
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    expect(divider).toBeVisible();
+    expect(input).toBeVisible();
+    expect(input).toHaveValue('Keep this message');
+    expect(screen.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('limits conversation width so changes and Chat retain room, and ignores invalid saved preferences', () => {
@@ -2227,7 +2486,6 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       target: { files: [new File(['exact source'], 'source.txt', { type: 'text/plain' })] },
     });
     expect(uploadFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'source.txt' }));
-    const allChanges = screen.getByRole('tab', { name: 'All changes' });
     const latestAction = screen.getByRole('tab', { name: 'Latest' });
     expect(latestAction).toHaveAttribute('aria-selected', 'true');
     expect(generated).toContainElement(screen.getByRole('tablist', { name: 'Change scope' }));
@@ -2242,9 +2500,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       within(generated).getByRole('region', { name: 'Selected Schema change details' })
     ).toBeVisible();
     expect(generated).toHaveAttribute('data-panel', 'details');
-    expect(within(generated).getByRole('navigation', { name: 'Workspace tools' })).toBeVisible();
-    expect(within(generated).getByRole('button', { name: 'Changes', exact: true })).toHaveAttribute(
-      'aria-pressed',
+    expect(within(generated).getByRole('tablist', { name: 'Draft tabs' })).toBeVisible();
+    expect(within(generated).getByRole('tab', { name: 'Changes', exact: true })).toHaveAttribute(
+      'aria-selected',
       'true'
     );
     expect(chat).toBeVisible();
@@ -2263,6 +2521,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.queryByRole('button', { name: 'Chat', exact: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Event evidence' })).not.toBeInTheDocument();
     openInspector();
+    const allChanges = screen.getByRole('tab', { name: 'All changes' });
     fireEvent.click(allChanges);
     expect(allChanges).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Inspect Approval: rollout/approval' }));
@@ -2270,19 +2529,19 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.queryByRole('button', { name: 'Chat', exact: true })).not.toBeInTheDocument();
     fireEvent.click(within(generated).getByRole('button', { name: 'Ask AI' }));
     expect(within(chat).getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
-    expect(within(chat).getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
+    expect(within(chat).getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
     expect(screen.queryByText('Before event')).not.toBeInTheDocument();
     openInspector();
-    fireEvent.click(latestAction);
-    expect(latestAction).toHaveAttribute('aria-selected', 'true');
+    const currentLatest = screen.getByRole('tab', { name: 'Latest' });
+    fireEvent.click(currentLatest);
+    expect(currentLatest).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('Action history is not available for this draft.')).toBeNull();
 
-    const tools = screen.getByRole('navigation', { name: 'Workspace tools' });
     for (const name of ['Structure', 'History']) {
-      fireEvent.click(within(tools).getByRole('button', { name }));
+      selectDraftTool(name);
       expect(screen.queryByRole('tablist', { name: 'Change scope' })).not.toBeInTheDocument();
     }
-    fireEvent.click(within(tools).getByRole('button', { name: 'Changes' }));
+    selectDraftTool('Changes');
     expect(screen.getByRole('tab', { name: 'Latest' })).toHaveAttribute('aria-selected', 'true');
 
     expect(screen.queryByRole('button', { name: 'Add attachment' })).not.toBeInTheDocument();
@@ -2444,11 +2703,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(
       screen.getByRole('checkbox', { name: 'Include Allocation in the next P' })
     ).toBeChecked();
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
-        name: 'Structure',
-      })
-    );
+    selectDraftTool('Structure');
     const draftSidebar = screen.getByRole('region', { name: 'Current Draft' });
     expect(within(draftSidebar).getByText('30')).toBeVisible();
     expect(within(draftSidebar).getByText(/ungrouped local change/)).toBeVisible();
@@ -2471,11 +2726,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     await waitFor(() => expect(within(dialog).getByText('regions')).toBeInTheDocument());
     expect(publish).not.toHaveBeenCalled();
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Close', exact: true }));
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Workspace tools' })).getByRole('button', {
-        name: 'Changes',
-      })
-    );
+    selectDraftTool('Changes');
     await waitFor(() =>
       expect(screen.getByRole('checkbox', { name: 'Include Regions in the next P' })).toBeChecked()
     );
@@ -3864,7 +4115,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     openInspector();
 
     expect(screen.queryByRole('combobox', { name: 'Workspace schema' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Structure', exact: true }));
+    selectDraftTool('Structure');
     expect(screen.queryByRole('tablist', { name: 'Change scope' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Schema', exact: true }));
     const draft = screen.getByRole('region', { name: 'Current Draft' });

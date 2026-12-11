@@ -847,3 +847,47 @@
 :global([data-design="design2"]) .workbench {
   background: var(--design-panel);
 }
+
+.workbench[data-embedded] {
+  container: draft-preview / inline-size;
+}
+.workbench[data-embedded] .heading {
+  flex: none;
+  padding: 0;
+  gap: 8px;
+}
+@container draft-preview (max-width: 900px) {
+  .body[data-has-inspector="true"],
+  .comparison,
+  .yamlPair:not([data-single-card]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebarContent {
+    position: static;
+  }
+  :global(html[data-design]) .heading,
+  :global(html[data-design]) .toolbar,
+  .toolbar {
+    margin-inline: 12px;
+  }
+
+  .readiness,
+  .notice,
+  .body {
+    padding-inline: 12px;
+  }
+  .draftChecks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .draftActions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .toolbar {
+    flex: none;
+    gap: 8px;
+  }
+  .views button {
+    padding-inline: 6px;
+  }
+}
