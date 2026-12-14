@@ -8,7 +8,6 @@
  *   delete_pin      -- remove a pin
  */
 
-import type { PinType } from '@t3x-dev/core';
 import { createPin, deletePin, insertBranch, insertProject } from '@t3x-dev/storage';
 
 import { getApiClient, isApiBackend } from '../../backend.js';
@@ -18,6 +17,7 @@ import { fail, ok, type ToolDef, type ToolHandler } from '../types.js';
 // -- Tool definition --
 
 const ACTIONS = ['create_project', 'create_branch', 'create_pin', 'delete_pin'] as const;
+const PIN_TYPES = ['conversation', 'conversation_turn', 'import'] as const;
 type Action = (typeof ACTIONS)[number];
 
 export const adminDef: ToolDef = {
@@ -69,7 +69,7 @@ export const adminDef: ToolDef = {
       },
       type: {
         type: 'string',
-        enum: ['conversation', 'conversation_turn', 'import'],
+        enum: PIN_TYPES,
         description: 'Pin type (for create_pin).',
       },
       ref_id: {
@@ -180,27 +180,27 @@ async function handleCreateBranch(args: Record<string, unknown>) {
 
 async function handleCreatePin(args: Record<string, unknown>) {
   const projectId = args.project_id as string | undefined;
-  const type = args.type as string | undefined;
+  const requestedType = args.type;
   const refId = args.ref_id as string | undefined;
 
   if (!projectId) return fail('"project_id" is required for create_pin.');
-  if (!type) {
+  if (!requestedType) {
     return fail(
       '"type" is required for create_pin. Use "conversation", "conversation_turn", or "import".'
     );
   }
   if (!refId) return fail('"ref_id" is required for create_pin.');
 
-  const validTypes = ['conversation', 'conversation_turn', 'import'];
-  if (!validTypes.includes(type)) {
-    return fail(`Invalid pin type "${type}". Must be one of: ${validTypes.join(', ')}.`);
+  const type = PIN_TYPES.find((candidate) => candidate === requestedType);
+  if (!type) {
+    return fail(`Invalid pin type "${requestedType}". Must be one of: ${PIN_TYPES.join(', ')}.`);
   }
 
   if (isApiBackend()) {
     const client = getApiClient();
     return ok(
       await client.createPin(projectId, {
-        type: type as PinType,
+        type,
         ref_id: refId,
       })
     );
@@ -209,7 +209,7 @@ async function handleCreatePin(args: Record<string, unknown>) {
   const db = await getDB();
   const pin = await createPin(db, {
     project_id: projectId,
-    type: type as PinType,
+    type,
     ref_id: refId,
   });
 
