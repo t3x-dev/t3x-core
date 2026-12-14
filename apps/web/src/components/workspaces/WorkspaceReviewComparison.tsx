@@ -8,6 +8,7 @@ import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { type DraftStructureNode, formatDraftValue } from '@/domain/workspaces/draftStructure';
 import { operationsAtReviewPath, reviewComparisonRows } from '@/domain/workspaces/reviewComparison';
 import { useSettingsStore } from '@/store/settingsStore';
+import { ChangeMarker } from './changeMarkers';
 import styles from './WorkspaceReviewWorkbench.module.css';
 
 export function WorkspaceReviewComparison({
@@ -128,9 +129,9 @@ export function WorkspaceReviewComparison({
                           }
                         >
                           {collapsed.has(row.node.path) ? (
-                            <ChevronRight size={14} />
+                            <ChevronRight aria-hidden="true" size={14} />
                           ) : (
-                            <ChevronDown size={14} />
+                            <ChevronDown aria-hidden="true" size={14} />
                           )}
                         </button>
                       ) : null}
@@ -148,14 +149,7 @@ export function WorkspaceReviewComparison({
                     </div>
                   </td>
                   <td className={styles.comparisonKind}>
-                    {
-                      {
-                        added: '+ Added',
-                        changed: '~ Modified',
-                        removed: '− Removed',
-                        unchanged: '= Unchanged',
-                      }[row.kind]
-                    }
+                    <ChangeMarker kind={row.kind === 'changed' ? 'modified' : row.kind} />
                   </td>
                   <td data-change={row.before && row.kind !== 'unchanged' ? 'removed' : undefined}>
                     <ComparisonValue node={row.before} />

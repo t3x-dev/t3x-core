@@ -14,6 +14,7 @@ import type { WorkspaceYOpsDraftOperation } from '@/types/workspaces';
 import styles from './ComposeDraftChanges.module.css';
 import { isSimpleDraftValue } from './ComposeDraftValueEditor';
 import { ComposeObjectFieldSummary } from './ComposeObjectFieldSummary';
+import { ChangeMarker } from './changeMarkers';
 
 function valueLabel(value: unknown) {
   if (value === undefined) return 'Not present';
@@ -65,7 +66,7 @@ export function ComposeDraftChangeRow({
           onClick={onSelect}
         >
           <small className={styles.kind} data-kind={kind} id={`${descriptionId}-kind`}>
-            {kind === 'added' ? 'Added' : kind === 'removed' ? 'Removed' : 'Modified'}
+            <ChangeMarker kind={kind} />
           </small>
           <span className={styles.heading}>
             <span className={styles.title}>

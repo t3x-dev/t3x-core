@@ -100,7 +100,14 @@ export function WorkspaceReviewValidation({
                 <li key={check.id} aria-label={`${check.label}: ${statusLabel[check.status]}`}>
                   <div>
                     <strong>{check.label}</strong>
-                    <span data-status={check.status}>{statusLabel[check.status]}</span>
+                    <span data-status={check.status}>
+                      {check.status === 'passed' ? (
+                        <CheckCircle2 aria-hidden="true" size={14} className="inline" />
+                      ) : check.status === 'failed' ? (
+                        <XCircle aria-hidden="true" size={14} className="inline" />
+                      ) : null}{' '}
+                      {statusLabel[check.status]}
+                    </span>
                   </div>
                   <p>{check.summary}</p>
                   {check.findings.length ? (

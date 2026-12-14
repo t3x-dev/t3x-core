@@ -514,7 +514,14 @@
 }
 .comparisonField button[aria-expanded] {
   flex: none;
-  padding-top: 2px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-height: 28px;
+}
+.comparisonField button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 .comparisonValue {
   white-space: pre-wrap;

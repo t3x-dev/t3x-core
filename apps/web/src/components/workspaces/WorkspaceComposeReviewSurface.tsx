@@ -11,6 +11,7 @@ import {
   Box as BoxIcon,
   ChevronDown,
   ChevronRight,
+  Clock,
   Columns2,
   Copy,
   ExternalLink,
@@ -4291,15 +4292,19 @@ function WorkspaceReviewSummary({
     <section aria-label="Review readiness" className={workbenchStyles.draftChecks}>
       <div>
         <h2>
-          {preparing
-            ? 'Preparing review'
-            : snapshotCurrent
-              ? 'Review available'
-              : snapshotStatus === 'outdated'
-                ? 'Previous snapshot outdated'
-                : snapshotStatus === 'unknown'
-                  ? 'Snapshot freshness unconfirmed'
-                  : 'Draft preview'}
+          {preparing ? (
+            'Preparing review'
+          ) : snapshotCurrent ? (
+            'Review available'
+          ) : snapshotStatus === 'outdated' ? (
+            <>
+              <Clock aria-hidden="true" size={15} className="inline" /> Previous snapshot outdated
+            </>
+          ) : snapshotStatus === 'unknown' ? (
+            'Snapshot freshness unconfirmed'
+          ) : (
+            'Draft preview'
+          )}
         </h2>
         <p aria-live="polite">{status}</p>
       </div>

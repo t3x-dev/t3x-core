@@ -1,6 +1,6 @@
 import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import { parsePath } from '@t3x-dev/yops';
-import { Braces, GitCompareArrows, History, Minus, Pencil, Plus } from 'lucide-react';
+import { Braces, GitCompareArrows, History, Minus, Plus } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
 import {
   activityChangeKind,
@@ -43,7 +43,7 @@ function stagedFieldLabel(card: WorkspaceAuthoringCard) {
 const changeMarkers = {
   added: { Icon: Plus, label: 'Added fields' },
   removed: { Icon: Minus, label: 'Removed fields' },
-  modified: { Icon: Pencil, label: 'Modified fields' },
+  modified: { Icon: () => <span aria-hidden="true">~</span>, label: 'Modified fields' },
   mixed: { Icon: GitCompareArrows, label: 'Mixed changes' },
   recorded: { Icon: History, label: 'Recorded event' },
 };
