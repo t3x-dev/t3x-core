@@ -8,7 +8,7 @@
  *   delete_pin      -- remove a pin
  */
 
-import { ALL_LEAF_TYPES, type PinType } from '@t3x-dev/core';
+import type { PinType } from '@t3x-dev/core';
 import { createPin, deletePin, insertBranch, insertProject } from '@t3x-dev/storage';
 
 import { getApiClient, isApiBackend } from '../../backend.js';

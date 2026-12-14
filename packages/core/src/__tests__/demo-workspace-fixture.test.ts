@@ -23,7 +23,6 @@ describe('demo workspace fixture', () => {
 
     expect(DEMO_WORKSPACE_FIXTURE.commit.message).toBe('Seed prompt review demo workspace');
     expect(DEMO_WORKSPACE_FIXTURE.commit.provenance.method).toBe('fixture_replay');
-
   });
 
   it('keeps existing open-source e2e demo datasets available from core', () => {
