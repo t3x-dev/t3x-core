@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GenerationError } from '../../leaf/generate';
 import { AllProvidersFailedError, createProviderRegistry } from '../../providers/registry';
 
 describe('ProviderRegistry', () => {
@@ -175,7 +174,7 @@ describe('ProviderRegistry', () => {
       const result = await reg.tryWithFallback('generation', async () => {
         callCount++;
         if (callCount === 1) {
-          throw new GenerationError('Rate limited', 'RATE_LIMIT', 429);
+          throw Object.assign(new Error('Rate limited'), { code: 'RATE_LIMIT' });
         }
         return 'success from B';
       });
@@ -191,7 +190,7 @@ describe('ProviderRegistry', () => {
       await expect(
         reg.tryWithFallback('generation', async () => {
           callCount++;
-          throw new GenerationError('Bad key', 'AUTH_ERROR', 401);
+          throw Object.assign(new Error('Bad key'), { code: 'AUTH_ERROR' });
         })
       ).rejects.toThrow('Bad key');
 
@@ -204,7 +203,7 @@ describe('ProviderRegistry', () => {
 
       await expect(
         reg.tryWithFallback('generation', async () => {
-          throw new GenerationError('Overloaded', 'OVERLOADED', 503);
+          throw Object.assign(new Error('Overloaded'), { code: 'OVERLOADED' });
         })
       ).rejects.toThrow(AllProvidersFailedError);
     });
@@ -224,7 +223,7 @@ describe('ProviderRegistry', () => {
       const result = await reg.tryWithFallback('generation', async () => {
         callCount++;
         if (callCount === 1) {
-          throw new GenerationError('Network timeout', 'NETWORK_ERROR');
+          throw Object.assign(new Error('Network timeout'), { code: 'NETWORK_ERROR' });
         }
         return 'recovered';
       });
@@ -239,7 +238,7 @@ describe('ProviderRegistry', () => {
       const result = await reg.tryWithFallback('generation', async () => {
         callCount++;
         if (callCount === 1) {
-          throw new GenerationError('Internal error', 'SERVER_ERROR', 500);
+          throw Object.assign(new Error('Internal error'), { code: 'SERVER_ERROR' });
         }
         return 'recovered';
       });
