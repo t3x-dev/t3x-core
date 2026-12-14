@@ -965,3 +965,121 @@
     min-width: 0;
   }
 }
+
+.decision[data-inline] {
+  border: none;
+  padding: 0;
+  gap: 8px;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.decision[data-inline] > header {
+  padding: 8px 10px;
+}
+.decision[data-inline] > section {
+  padding: 0;
+}
+.decision[data-inline] > header p {
+  line-height: 1.45;
+}
+
+.workbench[data-overview] .readiness {
+  padding-bottom: 8px;
+}
+.workbench[data-overview] .notice:empty {
+  display: none;
+}
+.decision[data-inline] .validation > summary {
+  padding: 9px 12px;
+}
+.decision[data-inline] .validation:not([open]) small {
+  display: none;
+}
+.decision[data-inline] .validation [data-status="passed"] {
+  color: var(--diff-added-text);
+}
+.overview {
+  padding: 0 12px 12px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.changedFields {
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-md);
+}
+.changedFields li + li {
+  border-top: 1px solid var(--stroke-divider);
+}
+.changedFields li > button {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.changedFields li > button:is([aria-expanded="true"], :hover) {
+  background: var(--surface-panel);
+}
+.changedFields .comparisonDetails {
+  position: static;
+  padding: 10px;
+}
+.fieldLabel,
+.fieldValues {
+  display: grid;
+  align-items: baseline;
+  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.fieldLabel strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.fieldLabel strong[data-change="added"] {
+  color: var(--diff-added-text);
+}
+.fieldLabel strong[data-change="removed"] {
+  color: var(--diff-removed-text);
+}
+.fieldLabel code {
+  font-size: 12px;
+}
+.fieldLabel svg {
+  align-self: center;
+}
+.changedFields [aria-expanded="true"] .fieldLabel svg {
+  transform: rotate(90deg);
+}
+.fieldValues {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  margin-top: 6px;
+  color: var(--text-secondary);
+}
+.fieldValues > span:last-child {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.expandDetails {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 4px;
+  min-height: 36px;
+  font-weight: 600;
+}
+.expandDetails::before {
+  content: "▸";
+}
+.expandDetails[aria-expanded="true"]::before {
+  content: "▾";
+}
+.expandDetails span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}

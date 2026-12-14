@@ -1,6 +1,39 @@
-import type { WorkspaceFullSchemaReview } from '@t3x-dev/api-client';
+import type {
+  WorkspaceFullSchemaReview,
+  WorkspaceTransitionReviewSnapshotEnvelope,
+} from '@t3x-dev/api-client';
 import type { ProjectionCapabilityReason, TransitionGraphViewV1 } from '@t3x-dev/core';
 import { composeValuesEqual } from './composeObjectChanges';
+
+/** Capabilities frozen at preparation are an upper bound. Session permissions can narrow them. */
+export function workspaceDecisionView(data: WorkspaceTransitionReviewSnapshotEnvelope | null) {
+  const view = data?.snapshot.transition;
+  if (!data || view?.mode !== 'transition') return null;
+  function restrict(
+    capability: TransitionGraphViewV1['capabilities']['accept'],
+    allowed?: boolean
+  ) {
+    if (allowed === true || capability.disposition !== 'allowed') return capability;
+    return {
+      disposition: 'denied' as const,
+      reasons: [
+        {
+          code: 'REPOSITORY_AUTHORIZATION_REQUIRED' as const,
+          message: 'Your current session does not authorize this decision.',
+        },
+      ],
+    };
+  }
+  return {
+    ...view,
+    capabilities: {
+      ...view.capabilities,
+      accept: restrict(view.capabilities.accept, data.can_request_accept),
+      reject: restrict(view.capabilities.reject, data.can_request_reject),
+      override: restrict(view.capabilities.override, data.can_request_override),
+    },
+  };
+}
 
 export const EMPTY_WORKSPACE_REVIEW =
   'No changes to commit. Content and Schema match the Base. Edit the Draft before preparing Review.';

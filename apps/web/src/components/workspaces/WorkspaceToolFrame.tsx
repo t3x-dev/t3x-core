@@ -5,6 +5,7 @@ import styles from './WorkspaceToolFrame.module.css';
 export function WorkspaceToolFrame({
   title,
   identity,
+  headerActions,
   children,
   feedback,
   secondary,
@@ -13,6 +14,7 @@ export function WorkspaceToolFrame({
 }: {
   title: string;
   identity?: ReactNode;
+  headerActions?: ReactNode;
   children: ReactNode;
   feedback?: ReactNode;
   secondary?: ReactNode;
@@ -22,7 +24,14 @@ export function WorkspaceToolFrame({
   return (
     <section aria-label={title} className={styles.frame} hidden={hidden}>
       <header>
-        <h2>{title}</h2>
+        {headerActions ? (
+          <div className={styles.title}>
+            <h2>{title}</h2>
+            {headerActions}
+          </div>
+        ) : (
+          <h2>{title}</h2>
+        )}
         {identity && <div className={styles.identity}>{identity}</div>}
       </header>
       <div className={styles.body}>{children}</div>

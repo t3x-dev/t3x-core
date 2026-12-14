@@ -7,10 +7,43 @@
 const USER_STORAGE_KEY = 't3x-user';
 const USER_CHANGE_EVENT = 't3x:session-user-changed';
 const READ_INVALIDATED_EVENT = 't3x:session-reads-invalidated';
+const DECISION_RECOVERY_PREFIX = 't3x:review-decision:';
+
+export function decisionRecoveryPrefix(session: string) {
+  return DECISION_RECOVERY_PREFIX + session + ':';
+}
+
+export function clearDecisionRecovery(keepSession?: string) {
+  const keepPrefix = keepSession && decisionRecoveryPrefix(keepSession);
+  try {
+    for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+      const key = window.sessionStorage.key(i);
+      if (key?.startsWith(DECISION_RECOVERY_PREFIX) && !(keepPrefix && key.startsWith(keepPrefix)))
+        window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Storage can be disabled. Session invalidation must still reach mounted readers.
+  }
+}
+
 let readEpoch = 0;
 if (typeof window !== 'undefined') {
   window.addEventListener(READ_INVALIDATED_EVENT, () => {
     readEpoch += 1;
+    clearDecisionRecovery();
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key !== USER_STORAGE_KEY && event.key !== null) return;
+    if (event.storageArea !== window.localStorage) return;
+    if (event.key === USER_STORAGE_KEY && event.oldValue && event.newValue) {
+      try {
+        const oldId = JSON.parse(event.oldValue)?.id;
+        if (oldId && oldId === JSON.parse(event.newValue)?.id) return;
+      } catch {
+        // Invalidate when an account change cannot be ruled out.
+      }
+    }
+    invalidateSessionReads();
   });
 }
 

@@ -8,6 +8,7 @@ import { waitFor } from '@testing-library/react';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
+import { ApiError } from '@/infrastructure/core';
 import { invalidateSessionReads, setSessionUser } from '@/infrastructure/session';
 import {
   decideWorkspaceTransition,
@@ -17,6 +18,8 @@ import {
 import { deferred } from '../deferred';
 import { cleanupRoots, renderHook } from '../renderHook';
 
+const session = vi.hoisted(() => vi.fn());
+vi.mock('@/infrastructure/auth', () => ({ getExploreSession: session }));
 vi.mock('@/queries/workspaces', () => ({
   decideWorkspaceTransition: vi.fn(),
   fetchLatestWorkspaceTransitionReviewSnapshot: vi.fn(),
@@ -25,6 +28,7 @@ vi.mock('@/queries/workspaces', () => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  session.mockResolvedValue({ viewer: 'member', scope: 'local' });
   window.sessionStorage.clear();
   vi.mocked(fetchLatestWorkspaceTransitionReviewSnapshot).mockImplementation(
     async () => await vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mock.results.at(-1)?.value
@@ -309,6 +313,87 @@ describe('useWorkspaceReviewSnapshot', () => {
   });
 });
 
+it.each([
+  'accepted',
+  'rejected',
+  'overridden',
+] as const)('requires both session and stored authority for %s', async (outcome) => {
+  const fixed = snapshotEnvelope('reviewing');
+  const permission =
+    outcome === 'accepted'
+      ? 'can_request_accept'
+      : outcome === 'overridden'
+        ? 'can_request_override'
+        : 'can_request_reject';
+  const decision =
+    outcome === 'accepted' ? 'accept' : outcome === 'overridden' ? 'override' : 'reject';
+  const get = vi.mocked(fetchWorkspaceTransitionReviewSnapshot);
+  get.mockResolvedValue({ ...fixed, [permission]: false });
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
+  );
+  await waitFor(() => expect(result.current.state.loading).toBe(false));
+  await act(() => result.current.decide(outcome, 'Explicit reason'));
+  expect(decideWorkspaceTransition).not.toHaveBeenCalled();
+  expect(result.current.state.error).toMatch(/authorize/);
+  fixed.snapshot.transition.capabilities[decision] = { disposition: 'denied', reasons: [] };
+  get.mockResolvedValue(fixed);
+  await act(() => result.current.load());
+  await act(() => result.current.decide(outcome, 'Explicit reason'));
+  expect(decideWorkspaceTransition).not.toHaveBeenCalled();
+  expect(window.sessionStorage.length).toBe(0);
+});
+it.each([
+  'changed session',
+  'changed precondition',
+  'revoked permission',
+  'already accepted',
+  'latest offline',
+  'missing session',
+] as const)('rechecks the original result and authority before retrying after %s', async (scenario) => {
+  setSessionUser({ id: 'account', name: null, username: null });
+  session.mockResolvedValue({ viewer: 'member', scope: 'verified-session' });
+  const fixed = snapshotEnvelope('reviewing');
+  const get = vi.mocked(fetchWorkspaceTransitionReviewSnapshot);
+  get.mockResolvedValue(fixed);
+  vi.mocked(decideWorkspaceTransition).mockRejectedValueOnce(new TypeError('Response lost'));
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
+  );
+  await waitFor(() => expect(result.current.state.loading).toBe(false));
+  await act(() => result.current.decide('accepted'));
+  expect(result.current.state.recovery).toBeDefined();
+  expect(result.current.retryDecision).toBeDefined();
+  if (scenario === 'changed session')
+    session.mockResolvedValue({ viewer: 'member', scope: 'different-session' });
+  if (scenario === 'changed precondition') {
+    const other = structuredClone(fixed);
+    other.snapshot.review.precondition.policyDigest = 'sha256:another-policy';
+    get.mockResolvedValue(other);
+  }
+  if (scenario === 'revoked permission')
+    get.mockResolvedValue({ ...fixed, can_request_accept: false });
+  if (scenario === 'already accepted')
+    vi.mocked(fetchLatestWorkspaceTransitionReviewSnapshot).mockResolvedValue({
+      ...fixed,
+      recorded_outcome: { outcome: 'accepted', decision_digest: 'sha256:record' },
+    });
+  if (scenario === 'latest offline')
+    vi.mocked(fetchLatestWorkspaceTransitionReviewSnapshot).mockRejectedValueOnce(
+      new Error('Offline')
+    );
+  if (scenario === 'missing session') session.mockResolvedValue({ viewer: 'guest' });
+  await act(() => result.current.retryDecision!());
+  expect(decideWorkspaceTransition).toHaveBeenCalledOnce();
+  expect(result.current.retryDecision).toBeUndefined();
+  if (scenario === 'already accepted') {
+    expect(result.current.state.data?.recorded_outcome?.outcome).toBe('accepted');
+    expect(result.current.state.recovery).toBeUndefined();
+    expect(window.sessionStorage.length).toBe(0);
+  }
+  if (scenario === 'changed session') expect(window.sessionStorage.length).toBe(0);
+  window.localStorage.removeItem('t3x-user');
+});
 it('retains the original snapshot and preconditions when a concurrent edit prevents approval', async () => {
   const loaded = snapshotEnvelope('reviewing') as WorkspaceTransitionReviewSnapshotEnvelope;
   vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockResolvedValue(loaded);
@@ -542,6 +627,11 @@ it('locks an uncertain Decision to its original outcome, reason and precondition
     await result.current.load();
   });
   expect(result.current.state.recovery).toBeDefined();
+  expect(result.current.retryDecision).toBeUndefined();
+  expect(decideWorkspaceTransition).toHaveBeenCalledOnce();
+  await act(async () => {
+    await result.current.load();
+  });
   const overridden = decisionEnvelope('committed');
   overridden.transition.decision.outcome = 'overridden';
   vi.mocked(decideWorkspaceTransition).mockResolvedValueOnce(overridden as never);
@@ -553,6 +643,86 @@ it('locks an uncertain Decision to its original outcome, reason and precondition
   expect(result.current.state.laterResult?.change_projection.status).toBe('committed');
   expect(result.current.state.recovery).toBeUndefined();
   expect(window.sessionStorage.length).toBe(0);
+});
+
+it('forgets a prior session on remount even when the principal is unchanged', async () => {
+  const fixed = snapshotEnvelope('reviewing');
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockResolvedValue(fixed);
+  vi.mocked(decideWorkspaceTransition).mockRejectedValueOnce(new TypeError('Response lost'));
+  setSessionUser({ id: 'same', name: null, username: null });
+  const open = () =>
+    renderHook(() =>
+      useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
+    );
+  session.mockResolvedValue({ viewer: 'member', scope: 'original' });
+  const first = open();
+  await waitFor(() => expect(first.result.current.state.loading).toBe(false));
+  await act(() => first.result.current.decide('accepted'));
+  first.unmount();
+  expect(window.sessionStorage.length).toBe(1);
+  session.mockResolvedValue({ viewer: 'member', scope: 'replacement' });
+  const second = open();
+  await waitFor(() => expect(second.result.current.state.loading).toBe(false));
+  expect(second.result.current.state.recovery).toBeUndefined();
+  expect(window.sessionStorage.length).toBe(0);
+  second.unmount();
+  window.localStorage.removeItem('t3x-user');
+});
+
+it('distinguishes a refused write from a lost receipt and clears the fixed view if read access is revoked', async () => {
+  const fixed = snapshotEnvelope('reviewing');
+  const read = vi.mocked(fetchWorkspaceTransitionReviewSnapshot);
+  read.mockResolvedValue(fixed);
+  vi.mocked(decideWorkspaceTransition).mockRejectedValueOnce(
+    new ApiError('STALE_REVIEW', 'Draft updated')
+  );
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
+  );
+  await waitFor(() => expect(result.current.state.loading).toBe(false));
+  await act(() => result.current.decide('accepted'));
+  expect(result.current.state).toMatchObject({
+    refused: true,
+    error: 'Draft updated',
+    data: fixed,
+  });
+  expect(result.current.retryDecision).toBeUndefined();
+  expect(window.sessionStorage.length).toBe(0);
+  read.mockRejectedValueOnce(new ApiError('WORKSPACE_NOT_FOUND', 'Access unavailable'));
+  await act(() => result.current.load());
+  expect(result.current.state.data).toBeNull();
+  expect(result.current.state.error).toBe('Access unavailable');
+  await act(() => result.current.decide('accepted'));
+  expect(decideWorkspaceTransition).toHaveBeenCalledOnce();
+});
+
+it('clears pending commands on cross-tab account changes but retains them on profile edits', async () => {
+  const fixed = snapshotEnvelope('reviewing');
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockResolvedValue(fixed);
+  vi.mocked(decideWorkspaceTransition).mockRejectedValueOnce(new TypeError('Response lost'));
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
+  );
+  await waitFor(() => expect(result.current.state.loading).toBe(false));
+  await act(() => result.current.decide('accepted'));
+  const notify = (id: string) =>
+    act(() => {
+      window.dispatchEvent(
+        Object.assign(new Event('storage'), {
+          storageArea: window.localStorage,
+          key: 't3x-user',
+          oldValue: JSON.stringify({ id: 'first', name: 'Previous' }),
+          newValue: JSON.stringify({ id, name: 'New name' }),
+        })
+      );
+    });
+  expect(window.sessionStorage.length).toBe(1);
+  notify('first');
+  expect(window.sessionStorage.length).toBe(1);
+  notify('second');
+  expect(window.sessionStorage.length).toBe(0);
+  expect(result.current.state.data).toBeNull();
+  expect(result.current.retryDecision).toBeUndefined();
 });
 
 it('retains an uncertain original Decision after remount and does not switch its meaning', async () => {
@@ -709,7 +879,6 @@ it.each([
     hook.unmount();
     // The new page owns its UI and may hold a newer recovery record.
     const key = window.sessionStorage.key(0)!;
-    window.sessionStorage.setItem(key, 'newer request');
     const receipt = {
       ...decisionEnvelope('committed'),
       workspace: {
@@ -722,6 +891,9 @@ it.each([
       setSessionUser({ id: 'another-user', name: null, username: null });
     }
     if (scenario === 'session invalidated') invalidateSessionReads();
+    if (scenario === 'session invalidated' || scenario === 'account changed')
+      expect(window.sessionStorage.getItem(key)).toBeNull();
+    window.sessionStorage.setItem(key, 'newer request');
     if (scenario === 'different branch')
       receipt.review_snapshot.review.precondition.refName = 'other';
     if (scenario === 'different result') receipt.review_snapshot.objects.result.digest = 'other';
@@ -835,7 +1007,10 @@ it('clears the mounted Review on session invalidation and discards its subsequen
   pending.resolve(decisionEnvelope('committed') as never);
   expect(await decision).toBeNull();
   expect(result.current.state.laterResult).toBeUndefined();
-  expect(await result.current.retryDecision?.()).toBeNull();
+  expect(result.current.retryDecision).toBeUndefined();
+  await act(async () => {
+    expect(await result.current.decide('accepted')).toBeNull();
+  });
   expect(window.sessionStorage.length).toBe(0);
   expect(decideWorkspaceTransition).toHaveBeenCalledTimes(1);
   expect(fetchLatestWorkspaceTransitionReviewSnapshot).toHaveBeenCalledTimes(1);
@@ -863,6 +1038,9 @@ function snapshotEnvelope(
   const snapshot = reviewSnapshot(status);
   const changeProjection = changeProjectionFor(status, snapshot);
   return {
+    can_request_accept: true,
+    can_request_reject: true,
+    can_request_override: true,
     snapshot_id: snapshot.snapshotId,
     snapshot_digest: snapshot.snapshotDigest,
     project_id: snapshot.projectId,
@@ -992,6 +1170,11 @@ function reviewSnapshot(status: 'reviewing' | 'committed') {
     },
     transition: {
       mode: 'transition',
+      capabilities: {
+        accept: { disposition: 'allowed', reasons: [] },
+        override: { disposition: 'allowed', reasons: [] },
+        reject: { disposition: 'allowed', reasons: [] },
+      },
       checks: {
         objectIntegrity: 'verified',
         replay: { observation: 'observed', outcomes: ['verified'] },

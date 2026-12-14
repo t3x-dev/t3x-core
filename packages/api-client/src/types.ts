@@ -821,6 +821,8 @@ export interface WorkspaceTransitionDecisionEnvelope extends WorkspaceTransition
 
 export interface WorkspaceTransitionReviewSnapshotEnvelope {
   address_number?: string;
+  can_request_accept?: boolean;
+  can_request_reject?: boolean;
   can_request_override?: boolean;
   recorded_outcome?: {
     decision_digest: string;

@@ -342,6 +342,34 @@ describe('Workspace Review decision layout', () => {
     expect(props.onDecide).toHaveBeenCalledWith('accepted');
   });
 
+  it('shows rejection consequences before a keyboard decision, never offering writes to a read-only viewer', async () => {
+    const view = transitionView();
+    view.decision = { observation: 'not_supplied' };
+    view.history = { observation: 'not_committed' };
+    view.capabilities.reject = { disposition: 'allowed', reasons: [] };
+    const props = {
+      view,
+      branch: 'main',
+      busy: false,
+      onDecide: vi.fn(),
+      overrideReason: '',
+      onOverrideReasonChange: vi.fn(),
+      reviewLayout: true,
+    };
+    const rendered = render(<ChangeDecisionPanel {...props} readOnly />);
+    expect(screen.getByText('Read-only review')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve and commit' })).toBeNull();
+    rendered.rerender(<ChangeDecisionPanel {...props} />);
+    expect(screen.queryByText('Reject change')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+    expect(
+      await screen.findByText(/keeps an audit record and leaves the branch unchanged/)
+    ).toBeVisible();
+    expect(props.onDecide).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Reject change' }), { key: 'Enter' });
+    expect(props.onDecide).toHaveBeenCalledExactlyOnceWith('rejected');
+  });
   it('still requires an explicit reason for an allowed override', () => {
     const view = transitionView();
     view.decision = { observation: 'not_supplied' };

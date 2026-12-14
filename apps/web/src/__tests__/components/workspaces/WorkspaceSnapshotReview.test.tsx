@@ -33,16 +33,18 @@ vi.mock('@/components/workspaces/ChangeDecisionPanel', () => ({
   ChangeDecisionPanel: ({
     onDecide,
     commitBlocker,
+    renderLayout,
     busy,
     checksHref,
   }: {
     onDecide: (outcome: 'accepted' | 'overridden' | 'rejected', reason?: string) => void;
     commitBlocker?: string;
+    renderLayout?: (facts: React.ReactNode, primary: React.ReactNode) => React.ReactNode;
     busy?: boolean;
     checksHref?: string;
-  }) => (
-    <>
-      <a href={checksHref}>View run</a>
+  }) => {
+    const facts = <a href={checksHref}>View run</a>;
+    const button = (
       <button
         disabled={Boolean(commitBlocker) || busy}
         title={commitBlocker}
@@ -51,12 +53,23 @@ vi.mock('@/components/workspaces/ChangeDecisionPanel', () => ({
       >
         Approve and commit
       </button>
-    </>
-  ),
+    );
+    return renderLayout ? (
+      renderLayout(facts, button)
+    ) : (
+      <>
+        {facts}
+        {button}
+      </>
+    );
+  },
 }));
 
 function snapshotResponse() {
   return {
+    can_request_accept: true,
+    can_request_reject: true,
+    can_request_override: false,
     snapshot_id: 'rvs_88888888888888888888888888888888',
     snapshot_digest: `sha256:${'8'.repeat(64)}`,
     project_id: 'proj_1',
@@ -77,6 +90,11 @@ function snapshotResponse() {
       review: { precondition: { refName: 'feature/release', workspaceRevision: 3 } },
       transition: {
         mode: 'transition',
+        capabilities: {
+          accept: { disposition: 'allowed', reasons: [] },
+          override: { disposition: 'denied', reasons: [] },
+          reject: { disposition: 'allowed', reasons: [] },
+        },
         checks: {
           objectIntegrity: 'verified',
           replay: { observation: 'observed', outcomes: ['verified'] },

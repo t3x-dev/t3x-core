@@ -6,7 +6,11 @@ import { Fragment, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { type DraftStructureNode, formatDraftValue } from '@/domain/workspaces/draftStructure';
-import { operationsAtReviewPath, reviewComparisonRows } from '@/domain/workspaces/reviewComparison';
+import {
+  operationsAtReviewPath,
+  type ReviewComparisonRow,
+  reviewComparisonRows,
+} from '@/domain/workspaces/reviewComparison';
 import { useSettingsStore } from '@/store/settingsStore';
 import { ChangeMarker } from './changeMarkers';
 import styles from './WorkspaceReviewWorkbench.module.css';
@@ -19,6 +23,7 @@ export function WorkspaceReviewComparison({
   operations,
   reviewRationale,
   inlineDetails = false,
+  changedFields,
 }: {
   before: unknown;
   after: unknown;
@@ -27,9 +32,13 @@ export function WorkspaceReviewComparison({
   operations?: readonly TransitionProtocolValue[];
   reviewRationale?: string;
   inlineDetails?: boolean;
+  changedFields?: ReviewComparisonRow[];
 }) {
   const design = useSettingsStore((state) => state.designVariant);
-  const rows = useMemo(() => reviewComparisonRows(before, after), [before, after]);
+  const rows = useMemo(
+    () => changedFields ?? reviewComparisonRows(before, after),
+    [before, after, changedFields]
+  );
   const [fullTree, setFullTree] = useState(false);
   const affected = useMemo(() => {
     const paths = new Set<string>();
@@ -53,7 +62,7 @@ export function WorkspaceReviewComparison({
   });
   const selected =
     visible.find((row) => row.node.path === selectedPath) ??
-    (inlineDetails
+    (inlineDetails || changedFields
       ? undefined
       : (visible.find((row) => row.kind !== 'unchanged' && !row.node.expandable) ??
         visible.find((row) => row.kind !== 'unchanged') ??
@@ -126,7 +135,7 @@ export function WorkspaceReviewComparison({
               </section>
             ) : null}
           </div>
-          {(inlineDetails || design !== 'design3') && (
+          {(inlineDetails || changedFields || design !== 'design3') && (
             <details className={styles.missingMetadata}>
               <summary>Field evidence{fieldOps.length ? ` · ${fieldOps.length}` : ''}</summary>
               {evidence}
@@ -134,7 +143,7 @@ export function WorkspaceReviewComparison({
           )}
         </aside>
       ) : null}
-      {!inlineDetails && selected && design === 'design3' && (
+      {!inlineDetails && !changedFields && selected && design === 'design3' && (
         <aside className={styles.evidenceCard} aria-label="Field evidence">
           <header>
             <h2>Field evidence</h2>
@@ -145,6 +154,49 @@ export function WorkspaceReviewComparison({
       )}
     </>
   );
+  if (changedFields)
+    return (
+      <ul className={styles.changedFields} aria-label={`${subject} changes`}>
+        {changedFields.map((row) => {
+          const expanded = selected?.node.path === row.node.path;
+          return (
+            <li key={row.node.path}>
+              <button
+                type="button"
+                aria-label={`Inspect ${row.node.path || '(root)'}`}
+                aria-expanded={expanded}
+                onClick={() => {
+                  setSelectedPath(expanded ? undefined : row.node.path);
+                  setCopyStatus('');
+                }}
+              >
+                <span className={styles.fieldLabel}>
+                  <strong data-change={row.kind}>
+                    <ChangeMarker kind={row.kind === 'changed' ? 'modified' : row.kind} />
+                  </strong>
+                  <code>
+                    {authoringSemanticPath(row.node.path) || row.node.path || row.node.key}
+                  </code>
+                  <ChevronRight aria-hidden="true" size={14} />
+                </span>
+                <span className={styles.fieldValues}>
+                  <span>
+                    <span className="sr-only">Before </span>
+                    <ComparisonValue node={row.before} />
+                  </span>
+                  <span aria-hidden="true">→</span>
+                  <span>
+                    <span className="sr-only">After </span>
+                    <ComparisonValue node={row.after} />
+                  </span>
+                </span>
+              </button>
+              {expanded && details}
+            </li>
+          );
+        })}
+      </ul>
+    );
   return (
     <div className={styles.comparison} data-layout={inlineDetails ? 'inline' : design}>
       <div className={styles.comparisonTree}>

@@ -126,6 +126,7 @@ import {
   type DraftStructureNode,
   type DraftYOp,
   nextAuthoringRequestId,
+  walkDraftStructure,
 } from '@/domain/workspaces/draftStructure';
 import {
   assertStagedEditsCurrent,
@@ -1435,22 +1436,7 @@ function ComposeSurface({
   useEffect(() => {
     if (authoringBootstrap.error) setFieldDialog(null);
   }, [authoringBootstrap.error]);
-  useEffect(() => {
-    setActivitySelection(null);
-    setSchemaSelection(null);
-    setStaged([]);
-    setStructureError(null);
-    setFieldDialog(null);
-    setLayout('chat');
-    setActiveTool('new');
-    setOpenTools([]);
-    setStructurePath(undefined);
-    setMobileChats(false);
-    setDraftSubject('content');
-    setFocusSchemaPath(undefined);
-    setSidePanel('chat');
-    setSchemaConversationId(undefined);
-  }, [candidate.id]);
+  // The project, Workspace and branch key resets this subtree. Do not close a Review on mount.
   const selectActivity = useCallback(
     (selection: ComposeActivitySelection, panel: 'history' | 'chat' | 'preserve' = 'history') => {
       setActivitySelection(selection);
@@ -2155,6 +2141,20 @@ function ComposeSurface({
             pinned={pinnedReview}
             onPin={setPinnedReview}
             onEdit={() => openDraft('changes')}
+            onLocate={(path) => {
+              const nodes = walkDraftStructure(workingCurrent);
+              let nearest = path;
+              let target: DraftStructureNode | undefined;
+              while (nearest && !target) {
+                target = nodes.find(
+                  (node) => node.path === nearest || authoringSemanticPath(node.path) === nearest
+                );
+                nearest = nearest.includes('/') ? nearest.slice(0, nearest.lastIndexOf('/')) : '';
+              }
+              setDraftSubject('content');
+              setStructurePath(target?.path);
+              openDraft('structure');
+            }}
             activity={activity}
             controller={controller}
             savedSchema={savedSchema}
@@ -3690,11 +3690,13 @@ function WorkspaceReviewTool({
   pinned,
   onPin,
   onEdit,
+  onLocate,
   hidden,
   dirty,
 }: DraftReviewInputs & {
   pinned?: ReviewTarget;
   onPin: (target: ReviewTarget) => void;
+  onLocate: (path: string) => void;
   onEdit: () => void;
   hidden: boolean;
   dirty: boolean;
@@ -3739,6 +3741,7 @@ function WorkspaceReviewTool({
           hidden,
           onEdit,
           target: pinned,
+          onLocate,
           staleReason:
             branchChanged ||
             (view &&

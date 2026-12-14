@@ -3671,18 +3671,20 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     });
     const controller = {
       candidate,
+      materialSources: [],
       isBusy: false,
       busyAction: null,
       scenarios: { options: [], selectedId: candidate.id },
       review: { content: null, deterministicValidation: null, reviewSnapshot: null, view: null },
       prepareReview: vi.fn(),
     } as unknown as WorkspaceComposeReviewController;
+    const onModeChange = vi.fn();
     const surface = () => (
       <WorkspaceComposeReviewSurface
         candidate={candidate}
         controller={controller}
         mode="review"
-        onModeChange={vi.fn()}
+        onModeChange={onModeChange}
       />
     );
     const { rerender } = render(surface());
@@ -3699,6 +3701,24 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     activityMocks.value!.newActivity = { ...view, workspaceRevision: view.workspaceRevision + 1 };
     rerender(surface());
     expect(screen.queryByRole('link', { name: 'Open review' })).toBeNull();
+    expect(controller.prepareReview).toHaveBeenCalledOnce();
+    activityMocks.value!.newActivity = null;
+    activityMocks.value!.readCurrentDraft = vi.fn().mockResolvedValue(structuredClone(view));
+    rerender(surface());
+    onModeChange.mockClear();
+    fireEvent.click(screen.getByRole('link', { name: 'Open review' }));
+    await waitFor(() => expect(onModeChange).toHaveBeenCalledWith('compose'));
+    rerender(
+      <WorkspaceComposeReviewSurface
+        candidate={candidate}
+        controller={controller}
+        mode="compose"
+        onModeChange={vi.fn()}
+      />
+    );
+    expect(await screen.findByRole('region', { name: 'Pinned review' })).toHaveTextContent(
+      'rvs_5678'
+    );
     expect(controller.prepareReview).toHaveBeenCalledOnce();
   });
 

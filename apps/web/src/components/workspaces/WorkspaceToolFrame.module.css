@@ -64,3 +64,27 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+
+.title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.title h2 {
+  margin-right: auto;
+}
+.title a {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.frame > header:has(.title) {
+  padding-block: 8px;
+}
+.frame:has(.title) > footer {
+  padding-inline: 12px;
+  gap: 6px;
+}
+.frame:has(.title) > footer button {
+  padding-inline: 8px;
+}

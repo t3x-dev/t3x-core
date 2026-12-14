@@ -7,15 +7,23 @@ import {
   GitBranch,
   History,
   Loader2,
+  MoreHorizontal,
   Pencil,
   ShieldAlert,
   Sparkles,
   XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { composeActorLabel } from '@/domain/composePresentation';
 import {
@@ -45,7 +53,15 @@ export function ChangeDecisionPanel({
   historical = false,
   reviewLayout = false,
   diagnostics,
+  working = false,
+  readOnly = false,
+  renderLayout,
+  onLocate,
 }: {
+  working?: boolean;
+  readOnly?: boolean;
+  renderLayout?: (facts: ReactNode, primary: ReactNode, more: ReactNode) => ReactNode;
+  onLocate?: (path: string) => void;
   branch: string | null;
   busy: boolean;
   onDecide: (outcome: DecisionOutcome, reason?: string) => void;
@@ -61,6 +77,7 @@ export function ChangeDecisionPanel({
   reviewLayout?: boolean;
   diagnostics?: import('react').ReactNode;
 }) {
+  const reasonId = useId();
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const [reasonError, setReasonError] = useState(false);
   const checks = changeCheckRows(view, contentValidation);
@@ -73,18 +90,103 @@ export function ChangeDecisionPanel({
   const overrideAllowed =
     !commitBlocker && !acceptAllowed && view.capabilities.override.disposition === 'allowed';
   const rejectAllowed = view.capabilities.reject.disposition === 'allowed';
-  const status = historical
-    ? {
-        tone: 'historical' as const,
-        icon: History,
-        title: 'Recorded review',
-        detail: 'Checks recorded for this snapshot.',
-      }
-    : panelStatus(view, acceptAllowed, overrideAllowed, contentValidation);
+  const unresolved = checks.some(
+    (check) => check.status === 'missing' || check.status === 'inconclusive'
+  );
+  const firstIssue = checks.flatMap((check) => check.findings).find((finding) => finding.path);
+  const status =
+    readOnly && !decided && !historical
+      ? {
+          tone: 'historical' as const,
+          icon: History,
+          title: 'Read-only review',
+          detail: 'Your session can read this snapshot. Decisions are unavailable.',
+        }
+      : historical
+        ? {
+            tone: 'historical' as const,
+            icon: History,
+            title: 'Recorded review',
+            detail: 'Checks recorded for this snapshot.',
+          }
+        : busy && !decided
+          ? {
+              tone: 'historical' as const,
+              icon: History,
+              title: working ? 'Recording decision…' : 'Decision unavailable',
+              detail: 'These checks apply only to this saved version.',
+            }
+          : panelStatus(view, acceptAllowed, overrideAllowed, contentValidation, unresolved);
 
-  return (
+  const canDecide = !decided && !historical && !readOnly;
+  const primary = canDecide ? (
+    overrideAllowed ? (
+      <Button
+        disabled={busy}
+        onClick={() => {
+          if (!overrideReason.trim()) {
+            setReasonError(true);
+            reasonRef.current?.focus();
+            return;
+          }
+          onDecide('overridden', overrideReason);
+        }}
+        type="button"
+        variant="pending"
+      >
+        {working ? (
+          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+        ) : (
+          <AlertTriangle aria-hidden="true" className="size-4" />
+        )}
+        Commit with override
+      </Button>
+    ) : (
+      <Button
+        disabled={busy || !acceptAllowed}
+        onClick={() => onDecide('accepted')}
+        type="button"
+        size={renderLayout ? 'sm' : 'default'}
+        variant={acceptAllowed && !busy ? 'commit' : 'canvas-outline'}
+      >
+        {working ? (
+          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+        ) : renderLayout ? null : (
+          <CheckCircle2 aria-hidden="true" className="size-4" />
+        )}
+        Approve and commit
+      </Button>
+    )
+  ) : null;
+  const more =
+    canDecide && rejectAllowed ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            aria-label="More actions"
+            size="sm"
+            variant="canvas-outline"
+            disabled={busy}
+          >
+            <MoreHorizontal aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="max-w-[min(18rem,85vw)]">
+          <DropdownMenuLabel className="whitespace-normal text-xs font-normal">
+            Rejecting keeps an audit record and leaves the branch unchanged.
+          </DropdownMenuLabel>
+          <DropdownMenuItem disabled={busy} onSelect={() => onDecide('rejected')}>
+            <XCircle aria-hidden="true" className="mr-2 size-4" />
+            Reject change
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : null;
+  const facts = (
     <section
       aria-label="Decision"
+      data-inline={!!renderLayout || undefined}
       className={
         reviewLayout
           ? styles.decision
@@ -93,7 +195,13 @@ export function ChangeDecisionPanel({
             : 'overflow-hidden rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-card)] shadow-[0_1px_2px_oklch(0_0_0/4%)]'
       }
     >
-      <header className={`border-b px-4 py-3 ${STATUS_TONE[status.tone].header}`}>
+      <header
+        className={
+          renderLayout && status.tone === 'ready' && !contentValidation
+            ? 'sr-only'
+            : `border-b px-4 py-3 ${STATUS_TONE[status.tone].header}`
+        }
+      >
         <div className="flex items-center gap-2">
           <status.icon aria-hidden="true" className={`size-4 ${STATUS_TONE[status.tone].icon}`} />
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">{status.title}</h2>
@@ -101,29 +209,31 @@ export function ChangeDecisionPanel({
         <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{status.detail}</p>
       </header>
 
-      <dl className="grid gap-2 border-b border-[var(--stroke-divider)] px-4 py-3 text-xs">
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-[var(--text-tertiary)]">
-            {decided || historical ? 'Branch' : 'Commit to'}
-          </dt>
-          <dd className="inline-flex min-w-0 items-center gap-1 rounded bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono font-semibold text-[var(--text-primary)]">
-            <GitBranch aria-hidden="true" className="size-3 shrink-0" />
-            <span className="truncate">{branch ?? 'main'}</span>
-          </dd>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-[var(--text-tertiary)]">Proposed by</dt>
-          <dd className="flex min-w-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
-            <span className="truncate">{composeActorLabel(view.claims.actor.id)}</span>
-            {isGeneratedChange(view) ? (
-              <Badge className="gap-1" variant="pending-subtle">
-                <Sparkles aria-hidden="true" className="size-3" />
-                AI-generated
-              </Badge>
-            ) : null}
-          </dd>
-        </div>
-      </dl>
+      {!renderLayout && (
+        <dl className="grid gap-2 border-b border-[var(--stroke-divider)] px-4 py-3 text-xs">
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-[var(--text-tertiary)]">
+              {decided || historical ? 'Branch' : 'Commit to'}
+            </dt>
+            <dd className="inline-flex min-w-0 items-center gap-1 rounded bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono font-semibold text-[var(--text-primary)]">
+              <GitBranch aria-hidden="true" className="size-3 shrink-0" />
+              <span className="truncate">{branch ?? 'main'}</span>
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-[var(--text-tertiary)]">Proposed by</dt>
+            <dd className="flex min-w-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
+              <span className="truncate">{composeActorLabel(view.claims.actor.id)}</span>
+              {isGeneratedChange(view) ? (
+                <Badge className="gap-1" variant="pending-subtle">
+                  <Sparkles aria-hidden="true" className="size-3" />
+                  AI-generated
+                </Badge>
+              ) : null}
+            </dd>
+          </div>
+        </dl>
+      )}
 
       {reviewLayout ? (
         <WorkspaceReviewValidation
@@ -159,7 +269,7 @@ export function ChangeDecisionPanel({
         </section>
       )}
 
-      {!historical && !decided && blockers.length > 0 ? (
+      {!historical && !decided && !readOnly && blockers.length > 0 ? (
         <section aria-label="Why this is blocked" className="grid gap-2 px-4 pt-3">
           {blockers.map((blocker) => (
             <div
@@ -193,8 +303,24 @@ export function ChangeDecisionPanel({
         </section>
       ) : null}
 
-      {!historical && !decided ? (
-        <div className={reviewLayout ? styles.decisionActions : 'grid gap-2 px-4 py-3'}>
+      {firstIssue && (
+        <div className="grid gap-1 text-xs">
+          <strong>
+            <code>{firstIssue.path}</code> · {firstIssue.message}
+          </strong>
+          {onLocate && canDecide && !busy && firstIssue.path ? (
+            <button
+              type="button"
+              className="justify-self-start underline"
+              onClick={() => onLocate(firstIssue.path!)}
+            >
+              Locate in draft
+            </button>
+          ) : null}
+        </div>
+      )}
+      {canDecide && (
+        <>
           {commitBlocker ? (
             <p role="alert" className="text-xs text-[var(--status-warning)]">
               {commitBlocker}
@@ -203,11 +329,11 @@ export function ChangeDecisionPanel({
           {overrideAllowed ? (
             <label
               className="grid gap-1.5 text-xs font-semibold text-[var(--text-secondary)]"
-              htmlFor="change-override-reason"
+              htmlFor={reasonId}
             >
               Why commit despite the failed check?
               <Textarea
-                id="change-override-reason"
+                id={reasonId}
                 aria-invalid={reasonError && !overrideReason.trim()}
                 disabled={busy}
                 maxLength={2000}
@@ -226,68 +352,25 @@ export function ChangeDecisionPanel({
               ) : null}
             </label>
           ) : null}
-          {overrideAllowed ? (
-            <Button
-              disabled={busy}
-              onClick={() => {
-                if (!overrideReason.trim()) {
-                  setReasonError(true);
-                  reasonRef.current?.focus();
-                  return;
-                }
-                onDecide('overridden', overrideReason);
-              }}
-              type="button"
-              variant="pending"
-            >
-              {busy ? (
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-              ) : (
-                <AlertTriangle aria-hidden="true" className="size-4" />
-              )}
-              Commit with override
-            </Button>
-          ) : (
-            <Button
-              disabled={busy || !acceptAllowed}
-              onClick={() => onDecide('accepted')}
-              type="button"
-              variant="commit"
-            >
-              {busy ? (
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-              ) : (
-                <CheckCircle2 aria-hidden="true" className="size-4" />
-              )}
-              Approve and commit
-            </Button>
+
+          {!renderLayout && (
+            <div className={reviewLayout ? styles.decisionActions : 'grid gap-2 px-4 py-3'}>
+              {!acceptAllowed && onEdit ? (
+                <Button disabled={busy} onClick={onEdit} type="button" variant="canvas-outline">
+                  <Pencil aria-hidden="true" className="size-4" />
+                  Continue editing
+                </Button>
+              ) : null}
+
+              {more}
+              {primary}
+            </div>
           )}
-          {!acceptAllowed && onEdit ? (
-            <Button disabled={busy} onClick={onEdit} type="button" variant="canvas-outline">
-              <Pencil aria-hidden="true" className="size-4" />
-              Continue editing
-            </Button>
-          ) : null}
-          {rejectAllowed ? (
-            <Button
-              disabled={busy}
-              onClick={() => onDecide('rejected')}
-              type="button"
-              variant="canvas-outline"
-            >
-              <XCircle aria-hidden="true" className="size-4" />
-              Reject change
-            </Button>
-          ) : null}
-          <p className="text-[11px] leading-4 text-[var(--text-tertiary)]">
-            {rejectAllowed
-              ? 'Rejecting keeps an audit record and leaves the branch unchanged.'
-              : 'Decisions are recorded in the audit history.'}
-          </p>
-        </div>
-      ) : null}
+        </>
+      )}
     </section>
   );
+  return renderLayout ? renderLayout(facts, primary, more) : facts;
 }
 
 function CheckRow({ check, summaryOnly }: { check: ChangeCheckRow; summaryOnly?: boolean }) {
@@ -384,7 +467,8 @@ function panelStatus(
   view: TransitionViewV1,
   acceptAllowed: boolean,
   overrideAllowed: boolean,
-  contentValidation?: 'not_applicable'
+  contentValidation?: 'not_applicable',
+  unresolved = false
 ) {
   if (view.decision.observation === 'supplied') {
     if (view.decision.outcome === 'rejected')
@@ -397,17 +481,26 @@ function panelStatus(
     return {
       tone: 'done' as const,
       icon: CheckCircle2,
-      title: view.decision.outcome === 'overridden' ? 'Committed with override' : 'Committed',
-      detail: 'This change is part of the branch history.',
+      title:
+        view.history.observation !== 'committed'
+          ? 'Decision recorded'
+          : view.decision.outcome === 'overridden'
+            ? 'Committed with override'
+            : 'Committed',
+      detail:
+        view.history.observation === 'committed'
+          ? 'This change is part of the branch history.'
+          : 'No commit has been recorded.',
     };
   }
   if (acceptAllowed)
     return {
-      tone: 'ready' as const,
-      icon: CheckCircle2,
-      title: 'Ready to commit',
-      detail:
-        contentValidation === 'not_applicable'
+      tone: unresolved ? ('historical' as const) : ('ready' as const),
+      icon: unresolved ? CircleDashed : CheckCircle2,
+      title: unresolved ? 'Decision permitted' : 'Ready to commit',
+      detail: unresolved
+        ? 'Some checks have no recorded conclusion. Review the available evidence.'
+        : contentValidation === 'not_applicable'
           ? 'Schema is ready to commit. No business content is being submitted; content validation is not applicable yet.'
           : 'Checks passed for this snapshot. The Draft and branch are checked again when you commit.',
     };

@@ -181,7 +181,7 @@ interface WorkspaceChange {
   value: unknown;
 }
 
-async function prepareWorkspaceChange(request: APIRequestContext, input: WorkspaceChange) {
+async function saveWorkspaceChange(request: APIRequestContext, input: WorkspaceChange) {
   const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const endpoint = `${API_BASE}/projects/${input.projectId}/workspaces/${encodeURIComponent(input.workspaceId)}`;
   const currentResponse = await request.get(endpoint);
@@ -199,6 +199,11 @@ async function prepareWorkspaceChange(request: APIRequestContext, input: Workspa
   });
   expect(action.ok(), await action.text()).toBe(true);
   const actionData = (await action.json()).data;
+  return { token, endpoint, actionData };
+}
+
+async function prepareWorkspaceChange(request: APIRequestContext, input: WorkspaceChange) {
+  const { token, endpoint, actionData } = await saveWorkspaceChange(request, input);
   const review = await request.post(`${endpoint}/authoring/reviews`, {
     data: {
       request_id: `review-${token}`,
@@ -392,6 +397,125 @@ test('post-commit: historical State creates an isolated branch Workspace pinned 
     await cleanupProject(request, fixture.projectId);
   }
 });
+
+for (const outcome of ['accepted', 'rejected'] as const) {
+  test(`inline Review: ${outcome} records one decision for the inspected snapshot`, async ({
+    page,
+    request,
+  }, testInfo) => {
+    test.setTimeout(60_000);
+    const fixture = await createRenewedWorkspaceFixture(request, 'inline ' + outcome);
+    const title = 'Continue with the inspected title';
+    try {
+      const { endpoint } = await saveWorkspaceChange(request, {
+        ...fixture,
+        expectedHead: fixture.commitHash,
+        path: 'prd/title',
+        value: title,
+      });
+      const writes: string[] = [];
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && /\/(authoring\/reviews|transition\/decide)$/.test(r.url()))
+          writes.push(new URL(r.url()).pathname);
+      });
+      await page.setViewportSize({ width: 1087, height: 850 });
+      await page.goto(fixture.repoPath + '/branches/main/workspaces');
+      const prepare = page.getByRole('button', { name: 'Review changes', exact: true });
+      await expect(prepare).toBeEnabled();
+      const [pinned] = await Promise.all([
+        page.waitForResponse((r) => /\/transition\/review-snapshots\/rvs_[^?]+$/.test(r.url())),
+        prepare.click(),
+      ]);
+      expect(pinned.ok(), await pinned.text()).toBe(true);
+      const fixed = (await pinned.json()).data;
+      expect(fixed.snapshot.review.precondition.refHead).toBe(fixture.commitHash);
+      expect(fixed.schema_review.draftContent.prd.title).toBe(title);
+      const fields = page.getByRole('list', { name: 'Content changes' });
+      const change = fields.getByRole('button', { name: 'Inspect prd/title' });
+      await expect(change).toContainText(WORKSPACE_PRD.title);
+      await expect(change).toContainText(title);
+      await expect(change).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
+      const approve = page.getByRole('button', { name: 'Approve and commit', exact: true });
+      await expect(approve).toBeEnabled();
+      if (outcome === 'accepted') {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(change).toBeInViewport({ ratio: 1 });
+        await expect(approve).toBeInViewport({ ratio: 1 });
+        await page.screenshot({
+          path: testInfo.outputPath('inline-review.png'),
+          animations: 'disabled',
+        });
+        // Both events hit the same mounted action before the server can reply.
+        await approve.evaluate((button) => {
+          (button as HTMLButtonElement).click();
+          (button as HTMLButtonElement).click();
+        });
+        await expect(page.getByRole('link', { name: 'View State & export' })).toBeVisible();
+      } else {
+        // Lose only the receipt after the real write, then recover from the original Transition.
+        await page.route('**/transition/decide', async (route) => {
+          const response = await route.fetch();
+          expect(response.ok(), await response.text()).toBe(true);
+          await route.abort('failed');
+        });
+        await page.getByRole('button', { name: 'More actions' }).press('Enter');
+        await expect(
+          page.getByText(/keeps an audit record and leaves the branch unchanged/)
+        ).toBeVisible();
+        await page.getByRole('menuitem', { name: 'Reject change' }).press('Enter');
+        await expect(page.getByText(/records the rejection|Rejected\. The Draft/)).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Retry original decision' })).toHaveCount(0);
+      }
+      const get = async (suffix: string) => {
+        const read = await request.get(endpoint + '/transition/review-snapshots/' + suffix);
+        expect(read.ok(), await read.text()).toBe(true);
+        return (await read.json()).data;
+      };
+      const original = await get(fixed.snapshot_id);
+      const result = await get('latest?transition_id=' + encodeURIComponent(fixed.transition_id));
+      expect(original.snapshot_digest).toBe(fixed.snapshot_digest);
+      expect(original.snapshot).toEqual(fixed.snapshot);
+      expect(result.transition_id).toBe(fixed.transition_id);
+      expect(result.review_digest).toBe(fixed.review_digest);
+      expect(result.snapshot.objects.result.digest).toBe(fixed.snapshot.objects.result.digest);
+      expect(result.snapshot.transition.decision.outcome).toBe(outcome);
+      const commit = result.snapshot.objects.commit?.digest ?? null;
+      const workspace = await readWorkspace(request, fixture);
+      if (outcome === 'accepted') {
+        expect(commit).toMatch(/^sha256:[a-f0-9]{64}$/);
+        expect(workspace.baseCommitHash).toBe(commit);
+        await expect(page.getByText(commit, { exact: true })).toBeVisible();
+      } else {
+        expect(commit).toBeNull();
+        expect(workspace.baseCommitHash).toBe(fixture.commitHash);
+      }
+      expect(writes.filter((path) => path.endsWith('/authoring/reviews'))).toHaveLength(1);
+      expect(writes.filter((path) => path.endsWith('/transition/decide'))).toHaveLength(1);
+      await testInfo.attach('review-readback', {
+        contentType: 'application/json',
+        body: JSON.stringify(
+          {
+            outcome,
+            original: original.snapshot_id,
+            digest: original.snapshot_digest,
+            reviewDigest: result.review_digest,
+            transition: result.transition_id,
+            result: result.snapshot_id,
+            from: fixture.commitHash,
+            commit,
+            workspaceBase: workspace.baseCommitHash,
+            writes,
+          },
+          null,
+          2
+        ),
+      });
+    } finally {
+      await cleanupProject(request, fixture.projectId);
+    }
+  });
+}
 
 for (const order of ['commit before State', 'State before commit'] as const) {
   test(`post-commit: ${order} discovers the approved title through branch navigation`, async ({
