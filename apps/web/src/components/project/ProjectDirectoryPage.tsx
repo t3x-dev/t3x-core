@@ -54,6 +54,12 @@ import {
   workspaceLocation,
 } from '@/domain/project/repoPath';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
+import {
+  repositoryTagKey,
+  repositoryTagOptions,
+  repositoryTagsByKey,
+  toggleRepositoryTag,
+} from '@/domain/project/repositoryTags';
 import { namespaceSettingsHref } from '@/domain/settingsLocation';
 import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
 import { subscribeProjectCommits } from '@/hooks/commits/commitEvents';
@@ -87,7 +93,7 @@ import {
 import management from './RepositoryManagement.module.css';
 import { RepositoryNameFeedback } from './RepositoryNameFeedback';
 import { RepositorySelect } from './RepositorySelect';
-import { RepositoryTagPicker, repositoryTagOptions } from './RepositoryTagPicker';
+import { RepositoryTagPicker } from './RepositoryTagPicker';
 
 const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50';
@@ -307,11 +313,11 @@ function ProjectRow({
         {project.description && <p className={styles.description}>{project.description}</p>}
         {Boolean(project.repositoryProfile?.tags.length) && (
           <div className={styles.rowTags}>
-            {project.repositoryProfile?.tags.map((tag) => (
+            {[...repositoryTagsByKey(project.repositoryProfile?.tags ?? [])].map(([key, tag]) => (
               <RepositoryTag
-                key={tag}
+                key={key}
                 name={tag}
-                selected={selectedTags.includes(tag)}
+                selected={selectedTags.some((item) => repositoryTagKey(item) === key)}
                 onClick={() => onTag(tag)}
               />
             ))}
@@ -654,6 +660,7 @@ function ProjectDirectoryContent({
   const tags = useMemo(() => repositoryTagOptions(projects), [projects]);
   const filteredProjects = useMemo(() => {
     const normalized = query.trim().toLowerCase();
+    const selectedKeys = new Set(selectedTags.map(repositoryTagKey));
     const source = directoryView === 'recent' ? recentProjects : projectSummaries;
     const filtered = source.filter(
       (project) =>
@@ -662,8 +669,8 @@ function ProjectDirectoryContent({
             .toLowerCase()
             .includes(normalized)) &&
         (visibility === 'all' || project.visibility === visibility) &&
-        (!selectedTags.length ||
-          selectedTags.some((tag) => project.repositoryProfile?.tags.includes(tag)))
+        (!selectedKeys.size ||
+          project.repositoryProfile?.tags.some((tag) => selectedKeys.has(repositoryTagKey(tag))))
     );
     return sort === 'name' ? [...filtered].sort((a, b) => a.name.localeCompare(b.name)) : filtered;
   }, [projectSummaries, recentProjects, directoryView, query, visibility, selectedTags, sort]);
@@ -728,9 +735,7 @@ function ProjectDirectoryContent({
     setPage(1);
   }
   function changeTag(next: string) {
-    setSelectedTags((current) =>
-      current.includes(next) ? current.filter((tag) => tag !== next) : [...current, next]
-    );
+    setSelectedTags((current) => toggleRepositoryTag(current, next));
     setPage(1);
   }
 

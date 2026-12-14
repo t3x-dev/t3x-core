@@ -257,8 +257,9 @@ it('loads existing tags for the chosen owner only when requested and retains unf
     target: { value: '' },
   });
   fireEvent.click(screen.getByRole('checkbox', { name: '#中文', exact: true }));
+  expect(screen.queryByRole('checkbox', { name: 'dev', exact: true })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Dev', exact: true }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'dev', exact: true }));
+  expect(screen.getByRole('checkbox', { name: 'Dev', exact: true })).toBeChecked();
   fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search tags' }), { key: 'Escape' });
   expect(screen.getByRole('textbox', { name: 'Tags', exact: true })).toHaveValue('unfinished');
   await waitFor(() =>
@@ -269,7 +270,7 @@ it('loads existing tags for the chosen owner only when requested and retains unf
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         owner: 'another-team',
-        tags: ['#中文', 'Dev', 'dev', 'unfinished'],
+        tags: ['#中文', 'Dev', 'unfinished'],
       })
     )
   );
