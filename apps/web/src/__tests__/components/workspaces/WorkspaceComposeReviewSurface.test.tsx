@@ -25,6 +25,22 @@ vi.mock('@/components/workspaces/OutputTargetsTab', () => ({
   OutputTargetsTab: () => <div>Committed State delivery</div>,
 }));
 
+vi.mock('@/components/workspaces/WorkspaceSnapshotReview', () => ({
+  WorkspaceSnapshotReview: ({
+    snapshotId,
+    tool,
+  }: {
+    snapshotId: string;
+    tool: { hidden: boolean; onEdit: () => void };
+  }) => (
+    <section aria-label="Pinned review" hidden={tool.hidden}>
+      {snapshotId}
+      <button type="button" onClick={tool.onEdit}>
+        Edit draft
+      </button>
+    </section>
+  ),
+}));
 vi.mock('@/components/workspaces/WorkspaceCommitGraph', () => ({
   WorkspaceCommitGraph: ({
     projectId,
@@ -396,7 +412,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       within(launcher)
         .getAllByRole('button')
         .map((tile) => tile.textContent)
-    ).toEqual(['Changes', 'Structure', 'History', 'Draft preview', 'Share card']);
+    ).toEqual(['Changes', 'Structure', 'History', 'Draft preview', 'Review', 'Share card']);
     expect(within(launcher).queryByRole('textbox')).toBeNull();
     fireEvent.click(within(launcher).getByRole('button', { name: 'Structure' }));
     expect(screen.getByRole('tab', { name: 'Structure' })).toHaveFocus();
@@ -443,6 +459,27 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     );
     expect(loadShareCommit).toHaveBeenLastCalledWith('H2', 'proj_1');
     expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toHaveValue('Unsent');
+  });
+  it('only reads when opening Review from New tab and never replaces a pinned snapshot on a draft update', async () => {
+    enableComposeActivity();
+    const view = activityMocks.value!.view!;
+    view.hasChanges = true;
+    const { refreshActivity } = renderCompose();
+    openInspector();
+    selectDraftTool('Review');
+    expect(screen.getByText(/Choose Review changes above/)).toBeVisible();
+    expect(schemaEditingMocks.hasPendingEdit).not.toHaveBeenCalled();
+    activityMocks.value!.view = { ...view, fixedReview: { snapshotId: 'rvs_old', number: '7' } };
+    refreshActivity();
+    expect(await screen.findByRole('region', { name: 'Pinned review' })).toHaveTextContent(
+      'rvs_old'
+    );
+    activityMocks.value!.view = { ...view, fixedReview: { snapshotId: 'rvs_new', number: '8' } };
+    refreshActivity();
+    expect(screen.getByRole('region', { name: 'Pinned review' })).toHaveTextContent('rvs_old');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit draft' }));
+    expect(screen.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
+    expect(navigationMocks.push).not.toHaveBeenCalled();
   });
   it('keeps the saved Draft preview beside Compose and remembers its view across tool switches', () => {
     enableComposeActivity();
@@ -810,6 +847,8 @@ describe('WorkspaceComposeReviewSurface composer', () => {
             candidate,
             isBusy: false,
             materialSources: [],
+            review: { deterministicValidation: null, view: null },
+            scenarios: { options: [] },
             prepareReview,
           } as unknown as WorkspaceComposeReviewController
         }
@@ -831,7 +870,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.click(start);
     fireEvent.click(start);
     if (scenario === 'newer draft') {
-      expect(onModeChange).toHaveBeenCalledWith('review');
+      expect(screen.getByRole('tab', { name: 'Draft preview', selected: true })).toBeVisible();
       expect(prepareReview).not.toHaveBeenCalled();
     } else if (scenario === 'changed schema') {
       expect(
@@ -847,14 +886,11 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       expect(navigationMocks.push).not.toHaveBeenCalled();
       expect(navigationMocks.replace).not.toHaveBeenCalled();
     } else {
-      await waitFor(() =>
-        expect(navigationMocks.push).toHaveBeenCalledWith(
-          expect.stringContaining(
-            scenario === 'existing' ? '/reviews/3' : 'reviewSnapshot=rvs_new'
-          ),
-          { scroll: false }
-        )
+      expect(await screen.findByRole('region', { name: 'Pinned review' })).toHaveTextContent(
+        scenario === 'existing' ? 'rvs_existing' : 'rvs_new'
       );
+      expect(screen.getByRole('tab', { name: 'Review' })).toHaveAttribute('aria-selected', 'true');
+      expect(navigationMocks.push).not.toHaveBeenCalled();
       expect(navigationMocks.replace).not.toHaveBeenCalled();
       expect(onModeChange).not.toHaveBeenCalledWith('review');
       if (scenario === 'prepare')
@@ -3378,11 +3414,10 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       return true;
     });
     fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
-    await waitFor(() =>
-      expect(navigationMocks.replace).toHaveBeenCalledWith(
-        `/project/proj_1?tab=workspaces&workspace=${encodeURIComponent(candidate.id)}&workspaceMode=review&branch=feature%2Freview&reviewSnapshot=rvs_new&reviewPane=yaml`,
-        { scroll: false }
-      )
+    await waitFor(() => expect(onModeChange).toHaveBeenCalledWith('compose'));
+    expect(navigationMocks.replace).toHaveBeenCalledWith(
+      expect.stringContaining('workspaceMode=compose'),
+      { scroll: false }
     );
     expect(prepareReview).toHaveBeenCalledWith(expect.any(Function), newer);
     expect(decide).not.toHaveBeenCalled();

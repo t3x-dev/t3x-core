@@ -197,7 +197,12 @@ import {
   ComposeChangeReason,
   ComposeNodeHistoryPanel,
 } from './ComposeNodeHistoryPanel';
-import { type DraftReviewInputs, useDraftReviewPreparation } from './useDraftReviewPreparation';
+import {
+  type DraftReviewInputs,
+  type ReviewTarget,
+  reviewTarget,
+  useDraftReviewPreparation,
+} from './useDraftReviewPreparation';
 import { useWorkspaceContentNavigation } from './useWorkspaceContentNavigation';
 import {
   type CommitChangeInspection,
@@ -232,8 +237,10 @@ import {
 import workbenchStyles from './WorkspaceReviewWorkbench.module.css';
 import { WorkspaceSchemaDiagnostics } from './WorkspaceSchemaDiagnostics';
 import { WorkspaceShareCard } from './WorkspaceShareCard';
+import { WorkspaceSnapshotReview } from './WorkspaceSnapshotReview';
 import stageHeaderStyles from './WorkspaceStageHeader.module.css';
 import { WorkspaceStageNavigation } from './WorkspaceStageNavigation';
+import { WorkspaceToolFrame } from './WorkspaceToolFrame';
 
 type WorkspaceSurfaceMode = 'compose' | 'review';
 type ReviewPane = 'rendered' | 'changes' | 'yaml' | 'checks';
@@ -411,6 +418,13 @@ export function WorkspaceComposeReviewSurface({
     },
     [onModeChange, rememberMode, reviewPane, writeWorkspaceSurfaceUrl]
   );
+
+  const [reviewRequest, setReviewRequest] = useState<{ scope: string; target: ReviewTarget }>();
+  const reviewScope = JSON.stringify([candidate.projectId, candidate.id, candidate.targetBranch]);
+  const openSnapshot = (target: ReviewTarget) => {
+    setReviewRequest({ scope: reviewScope, target });
+    if (mode !== 'compose') setSurfaceMode('compose');
+  };
 
   const setReviewPane = useCallback(
     (nextPane: ReviewPane) => {
@@ -642,7 +656,8 @@ export function WorkspaceComposeReviewSurface({
                   activity={activity}
                   savedSchema={savedSchema}
                   requestNavigation={requestNavigation}
-                  inspectDraft={() => setSurfaceMode('review')}
+                  onSnapshot={openSnapshot}
+                  inspectDraft={() => composeControls.current?.inspectDraft()}
                 />
               ) : undefined
             }
@@ -732,6 +747,7 @@ export function WorkspaceComposeReviewSurface({
           >
             {!workspaceTool && !legacyContentEdit && mode === 'review' ? (
               <ReviewSurface
+                onSnapshot={openSnapshot}
                 key={`${candidate.projectId}:${candidate.id}`}
                 activity={activity}
                 compareScenarioId=""
@@ -752,6 +768,10 @@ export function WorkspaceComposeReviewSurface({
           >
             {mode === 'compose' || legacyContentEdit ? (
               <ComposeSurface
+                reviewRequest={
+                  reviewRequest?.scope === reviewScope ? reviewRequest.target : undefined
+                }
+                onSnapshot={openSnapshot}
                 key={JSON.stringify([candidate.projectId, candidate.id, candidate.targetBranch])}
                 activity={activity}
                 authoringBootstrap={authoringBootstrap}
@@ -976,11 +996,14 @@ function WorkspaceToolsMenu({
 
 type ComposeSurfaceControls = {
   requestNavigation: (navigate: () => void, afterSave?: () => void) => void;
+  inspectDraft: () => void;
   editDraft: () => void;
   openContentReset: () => void;
 };
 
 function ComposeSurface({
+  reviewRequest,
+  onSnapshot,
   activity,
   authoringBootstrap,
   controlsRef,
@@ -992,6 +1015,8 @@ function ComposeSurface({
   activity: ReturnType<typeof useComposeActivity>;
   authoringBootstrap: ReturnType<typeof useWorkspaceAuthoringBootstrap>;
   controlsRef: RefObject<ComposeSurfaceControls | null>;
+  reviewRequest?: ReviewTarget;
+  onSnapshot: (target: ReviewTarget) => void;
   candidate: WorkspaceCandidate;
   controller: WorkspaceComposeReviewController;
   hidden: boolean;
@@ -1110,6 +1135,7 @@ function ComposeSurface({
   const preferenceKey = `t3x.workspace-view:${candidate.projectId}:${candidate.id}`;
   const [sidePanel, setSidePanel] = useState<'history' | 'chat'>('chat');
   const [focusSchemaPath, setFocusSchemaPath] = useState<string>();
+  const [pinnedReview, setPinnedReview] = useState<ReviewTarget>();
   const [shareCommit, setShareCommit] = useState<string>();
   const [openTools, setOpenTools] = useState<DraftTool[]>([]);
   const setRightView = useCallback((view: DraftPage) => {
@@ -1117,6 +1143,13 @@ function ComposeSurface({
     if (view !== 'new') setOpenTools((tabs) => (tabs.includes(view) ? tabs : [...tabs, view]));
     setActiveTool(view);
   }, []);
+  useEffect(() => {
+    if (!reviewRequest) return;
+    setPinnedReview(reviewRequest);
+    setLayout((current) => (current === 'chat' ? 'split' : current));
+    setMobileChats(false);
+    setRightView('review');
+  }, [reviewRequest, setRightView]);
   const closeTool = (tool: DraftTool) => {
     if (tool === 'changes' && nodeInput) {
       contentNavigation.requestNavigation(() => removeTool(tool));
@@ -1141,6 +1174,7 @@ function ComposeSurface({
     if (tool === 'structure') setStructurePath(undefined);
     if (tool === 'preview') setPreviewPane('changes');
     if (tool === 'share') setShareCommit(undefined);
+    if (tool === 'review') setPinnedReview(undefined);
     const remaining = openTools.filter((tab) => tab !== tool);
     setOpenTools(remaining);
     setActiveTool(remaining[Math.max(0, openTools.indexOf(tool) - 1)] ?? 'new');
@@ -1743,6 +1777,7 @@ function ComposeSurface({
         setCommitSelection(null);
         navigate();
       }, afterSave),
+    inspectDraft: () => openDraft('preview'),
     editDraft: () => {
       setFocusSchemaPath(undefined);
       void openStructure(draftSubject === 'schema' ? 'schema' : 'structure');
@@ -2090,7 +2125,14 @@ function ComposeSurface({
         opened={openTools}
         visible={inspectorOpen && !hidden && !mobileChats}
         details={showingDetails && rightView === 'changes'}
-        onSelect={setRightView}
+        onSelect={(tool) => {
+          if (tool === 'review' && !openTools.includes('review')) {
+            contentNavigation.requestNavigation(
+              () => setRightView('review'),
+              () => openDraft('preview')
+            );
+          } else setRightView(tool);
+        }}
         onCloseTab={closeTool}
         onClose={closeInspector}
         expanded={layout === 'page' || merged}
@@ -2108,6 +2150,18 @@ function ComposeSurface({
         }
         chat={chat}
       >
+        {openTools.includes('review') && (
+          <WorkspaceReviewTool
+            hidden={rightView !== 'review'}
+            pinned={pinnedReview}
+            onPin={setPinnedReview}
+            onEdit={() => openDraft('changes')}
+            activity={activity}
+            controller={controller}
+            savedSchema={savedSchema}
+            dirty={hasLocalContent}
+          />
+        )}
         {openTools.includes('share') && (
           <WorkspaceShareCard
             key={shareCommit ?? 'base'}
@@ -2128,6 +2182,7 @@ function ComposeSurface({
         {openTools.includes('preview') && (
           <div className={composeStyles.draftPreview} hidden={rightView !== 'preview'}>
             <ReviewSurface
+              onSnapshot={onSnapshot}
               activity={activity}
               compareScenarioId=""
               controller={controller}
@@ -3629,13 +3684,97 @@ function formatRelativeTime(value: string | undefined): string {
 
 type DraftSnapshotStatus = 'none' | 'unknown' | 'outdated' | 'matching';
 
+function WorkspaceReviewTool({
+  activity,
+  controller,
+  savedSchema,
+  pinned,
+  onPin,
+  onEdit,
+  hidden,
+  dirty,
+}: DraftReviewInputs & {
+  pinned?: ReviewTarget;
+  onPin: (target: ReviewTarget) => void;
+  onEdit: () => void;
+  hidden: boolean;
+  dirty: boolean;
+}) {
+  const { candidate } = controller;
+  const view = activity.view;
+  const schemaPending = hasUnappliedSchemaEdit(
+    savedSchema.candidate,
+    candidate,
+    view?.currentSchema?.schemaHash
+  );
+  const branchChanged = Boolean(
+    view?.synchronization &&
+      (view.synchronization.required || view.synchronization.currentRefHead !== view.basis.refHead)
+  );
+  const draftChanged = Boolean(
+    activity.newActivity || (view && (candidate.revision ?? -1) > view.workspaceRevision)
+  );
+  const ready =
+    !activity.loading &&
+    !activity.error &&
+    !activity.awaitingPublishRefresh &&
+    !savedSchema.loading &&
+    !savedSchema.error &&
+    !schemaPending &&
+    !dirty &&
+    !draftChanged &&
+    !branchChanged;
+  useEffect(() => {
+    if (!hidden && !pinned && ready && view?.fixedReview && view.hasChanges !== false)
+      onPin(reviewTarget(view, view.fixedReview));
+  }, [hidden, pinned, ready, view, onPin]);
+  if (pinned)
+    return (
+      <WorkspaceSnapshotReview
+        key={pinned.snapshotId}
+        projectId={candidate.projectId}
+        workspaceId={candidate.id}
+        snapshotId={pinned.snapshotId}
+        reviewNumber={pinned.number}
+        tool={{ hidden, onEdit, target: pinned, view, dirty, unavailable: !ready }}
+      />
+    );
+  return (
+    <WorkspaceToolFrame title="Review" identity={candidate.targetBranch} hidden={hidden}>
+      <div className="p-4">
+        {activity.loading || savedSchema.loading ? (
+          <output>Loading saved Draft…</output>
+        ) : activity.error || savedSchema.error ? (
+          <p role="alert">{activity.error || savedSchema.error}</p>
+        ) : !view ? (
+          <p>Saved Draft unavailable.</p>
+        ) : !schemaPending && !view.hasChanges && !view.netDiff.length && !view.schemaHasChanges ? (
+          <p>{EMPTY_WORKSPACE_REVIEW}</p>
+        ) : (
+          <p>
+            {branchChanged
+              ? 'The target branch has moved. Inspect the draft to check synchronization.'
+              : draftChanged
+                ? 'Inspect the latest saved Draft before preparing Review.'
+                : dirty || activity.awaitingPublishRefresh
+                  ? 'Save and confirm the latest changes before preparing Review.'
+                  : 'Choose Review changes above to prepare the saved Draft for review.'}
+          </p>
+        )}
+      </div>
+    </WorkspaceToolFrame>
+  );
+}
+
 function ComposeReviewAction({
   activity,
   controller,
   savedSchema,
   requestNavigation,
   inspectDraft,
+  onSnapshot,
 }: DraftReviewInputs & {
+  onSnapshot: (target: ReviewTarget) => void;
   requestNavigation: ComposeSurfaceControls['requestNavigation'];
   inspectDraft: () => void;
 }) {
@@ -3652,8 +3791,7 @@ function ComposeReviewAction({
     activity,
     controller,
     savedSchema,
-    pane: 'changes',
-    fromCompose: true,
+    onSnapshot,
     guardNavigation: guard,
   });
   const view = activity.view;
@@ -3673,7 +3811,13 @@ function ComposeReviewAction({
   if (
     !schemaPreparation &&
     !inspectionReason &&
-    !(view?.hasChanges || view?.netDiff.length || view?.fixedReview)
+    !(
+      hasSavedSchema ||
+      view?.schemaHasChanges ||
+      view?.hasChanges ||
+      view?.netDiff.length ||
+      (view?.fixedReview && view.hasChanges !== false)
+    )
   )
     return null;
   const busy = preparingSchema || controller.busyAction === 'review.prepare';
@@ -3714,6 +3858,7 @@ function ComposeReviewAction({
 }
 
 function ReviewSurface({
+  onSnapshot,
   activity,
   compareScenarioId,
   controller,
@@ -3725,6 +3870,7 @@ function ReviewSurface({
 }: {
   activity: ReturnType<typeof useComposeActivity>;
   compareScenarioId: string;
+  onSnapshot: (target: ReviewTarget) => void;
   controller: WorkspaceComposeReviewController;
   onModeChange: (mode: WorkspaceSurfaceMode) => void;
   pane: ReviewPane;
@@ -3748,7 +3894,7 @@ function ReviewSurface({
     activity,
     controller,
     savedSchema,
-    pane,
+    onSnapshot,
     guardNavigation: panel?.requestNavigation,
   });
   const snapshot = controller.review.reviewSnapshot;
@@ -4157,7 +4303,13 @@ function ReviewSurface({
               }
               onEdit={() => onModeChange('compose')}
               onOpenChecks={() => setPane('checks')}
-              onPrepare={() => void prepareReview()}
+              onOpen={() => {
+                if (authoring && matchingSnapshot) {
+                  if (authoring.fixedReview) void prepareReview();
+                  else onSnapshot(reviewTarget(authoring, matchingSnapshot));
+                }
+              }}
+              onPrepare={() => void prepareReview(false)}
             />
           )
         }
@@ -4287,6 +4439,7 @@ function WorkspaceReviewSummary({
   preparationError,
   onEdit,
   onOpenChecks,
+  onOpen,
   onPrepare,
 }: {
   candidate: WorkspaceCandidate;
@@ -4302,6 +4455,7 @@ function WorkspaceReviewSummary({
   preparationError?: string;
   onEdit: () => void;
   onOpenChecks: () => void;
+  onOpen: () => void;
   onPrepare: () => void;
 }) {
   const snapshotCurrent = snapshotStatus === 'matching';
@@ -4379,7 +4533,17 @@ function WorkspaceReviewSummary({
       <div className={workbenchStyles.draftActions}>
         {fixedReviewHref ? (
           <Button asChild size="sm" variant="commit">
-            <NextLink href={fixedReviewHref}>Open review</NextLink>
+            <NextLink
+              href={fixedReviewHref}
+              onClick={(event) => {
+                if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                  event.preventDefault();
+                  onOpen();
+                }
+              }}
+            >
+              Open review
+            </NextLink>
           </Button>
         ) : null}
         <Button

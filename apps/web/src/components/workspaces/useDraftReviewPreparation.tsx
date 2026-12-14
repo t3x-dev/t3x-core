@@ -3,21 +3,40 @@ import type {
   SchemaPreparationTarget,
   WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
-import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { SchemaContentPreparationDialog } from '@/components/schemas/SchemaContentPreparationDialog';
-import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
-import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { hasUnappliedSchemaEdit } from '@/domain/workspaces/schemaBindings';
 import type { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
-import { useFixedReviewHref } from '@/hooks/workspaces/useFixedReviewHref';
 import {
   REVIEW_DRAFT_CHANGED,
   type WorkspaceComposeReviewController,
 } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
 import { useWorkspaceSchemaEditingRequests } from '@/hooks/workspaces/useWorkspaceSchemaEditingRequests';
+
+export type ReviewTarget = {
+  snapshotId: string;
+  number?: string;
+  workspaceRevision: number;
+  compositionRevision: number;
+  refName: string;
+  refHead: string | null;
+};
+
+export function reviewTarget(
+  view: WorkspaceAuthoringView,
+  fixed: { snapshotId: string; number?: string }
+): ReviewTarget {
+  return {
+    snapshotId: fixed.snapshotId,
+    number: fixed.number,
+    workspaceRevision: view.workspaceRevision,
+    compositionRevision: view.compositionRevision,
+    refName: view.basis.refName,
+    refHead: view.basis.refHead,
+  };
+}
 
 export type DraftReviewInputs = {
   controller: WorkspaceComposeReviewController;
@@ -29,12 +48,10 @@ export function useDraftReviewPreparation({
   activity,
   controller,
   savedSchema,
-  pane,
-  fromCompose = false,
+  onSnapshot,
   guardNavigation = (open) => open(),
 }: DraftReviewInputs & {
-  pane: string;
-  fromCompose?: boolean;
+  onSnapshot: (target: ReviewTarget) => void;
   guardNavigation?: (open: () => void) => void;
 }) {
   const authoring = activity.view;
@@ -51,13 +68,6 @@ export function useDraftReviewPreparation({
         (authoring?.synchronization &&
           (authoring.synchronization.required ||
             authoring.synchronization.currentRefHead !== authoring.basis.refHead))
-    );
-  const router = useRouter();
-  const repositoryPath = getCanonicalRepositoryPath(usePathname());
-  const fixedReviewHref = useFixedReviewHref(repositoryPath);
-  const navigate = (href: string) =>
-    guardNavigation(() =>
-      fromCompose ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })
     );
   const reviewMounted = useRef(true);
   useEffect(() => {
@@ -92,12 +102,16 @@ export function useDraftReviewPreparation({
       prepared = snapshot;
     }, inspected);
     if (!prepared || !reviewMounted.current) return false;
-    const href = await fixedReviewHref(prepared, pane);
-    if (!reviewMounted.current) return false;
-    navigate(href);
+    if (
+      prepared.projectId !== controller.candidate.projectId ||
+      prepared.workspaceId !== controller.candidate.id
+    )
+      throw new Error(REVIEW_DRAFT_CHANGED);
+    const target = reviewTarget(inspected, prepared);
+    guardNavigation(() => onSnapshot(target));
     return true;
   };
-  const prepareReview = async () => {
+  const prepareReview = async (reuse = true) => {
     if (preparationBusy.current || controller.isBusy || savedSchema.loading || savedSchema.error)
       return;
     if (newerDraft) {
@@ -153,7 +167,7 @@ export function useDraftReviewPreparation({
       if (hasSavedSchema)
         throw new Error('The saved Schema candidate changed. Load the latest Draft and Schema.');
       if (!reviewMounted.current) return;
-      if (fromCompose && authoring.fixedReview) {
+      if (reuse && authoring.fixedReview) {
         const current = await activity.readCurrentDraft();
         if (!reviewMounted.current) return;
         if (
@@ -162,15 +176,8 @@ export function useDraftReviewPreparation({
         ) {
           throw new Error(REVIEW_DRAFT_CHANGED);
         }
-        navigate(
-          workspaceReviewHref(controller.candidate.projectId, controller.candidate.id, {
-            snapshotId: current.fixedReview.snapshotId,
-            snapshotNumber: current.fixedReview.number,
-            repositoryPath: current.fixedReview.number ? repositoryPath : undefined,
-            branch: current.basis.refName,
-            pane,
-          })
-        );
+        const target = reviewTarget(current, current.fixedReview);
+        guardNavigation(() => onSnapshot(target));
         return;
       }
       await prepareSnapshot(authoring);

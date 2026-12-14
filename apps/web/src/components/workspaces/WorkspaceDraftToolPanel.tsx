@@ -3,6 +3,7 @@ import {
   Columns2,
   Eye,
   GitBranch,
+  GitCompareArrows,
   ListTree,
   Maximize2,
   MessageSquare,
@@ -27,6 +28,7 @@ const draftTools = {
   structure: { label: 'Structure', icon: ListTree },
   history: { label: 'History', icon: GitBranch },
   preview: { label: 'Draft preview', icon: Eye },
+  review: { label: 'Review', icon: GitCompareArrows },
   share: { label: 'Share card', icon: PanelTop },
 } as const;
 
