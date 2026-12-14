@@ -10,21 +10,27 @@ import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 export function WorkspaceChecksRedirect({
   projectId,
   workspaceId,
+  reviewNumber,
 }: {
   projectId: string;
   workspaceId?: string;
+  reviewNumber?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = new URLSearchParams(useSearchParams().toString());
   params.delete('reviewPane');
-  params.set('workspaceMode', 'review');
+  if (!reviewNumber) params.set('workspaceMode', 'review');
   const snapshotId = params.get('reviewSnapshot');
   const href = checksHref(projectId, {
     repositoryPath: getCanonicalRepositoryPath(pathname),
-    recordId: snapshotId ? `review:${snapshotId}` : undefined,
-    workspace: workspaceId ?? params.get('workspace') ?? undefined,
-    returnTo: `${pathname}?${params}`,
+    recordId: reviewNumber
+      ? `review-${reviewNumber}`
+      : snapshotId
+        ? `review:${snapshotId}`
+        : undefined,
+    workspace: reviewNumber ? undefined : (workspaceId ?? params.get('workspace') ?? undefined),
+    returnTo: pathname + (params.size ? '?' + params : ''),
   });
   useEffect(() => {
     router.replace(href);

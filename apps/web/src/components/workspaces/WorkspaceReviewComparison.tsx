@@ -2,7 +2,7 @@
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useId, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { type DraftStructureNode, formatDraftValue } from '@/domain/workspaces/draftStructure';
@@ -39,6 +39,7 @@ export function WorkspaceReviewComparison({
     () => changedFields ?? reviewComparisonRows(before, after),
     [before, after, changedFields]
   );
+  const rowId = useId();
   const [fullTree, setFullTree] = useState(false);
   const affected = useMemo(() => {
     const paths = new Set<string>();
@@ -157,13 +158,14 @@ export function WorkspaceReviewComparison({
   if (changedFields)
     return (
       <ul className={styles.changedFields} aria-label={`${subject} changes`}>
-        {changedFields.map((row) => {
+        {changedFields.map((row, index) => {
           const expanded = selected?.node.path === row.node.path;
           return (
             <li key={row.node.path}>
               <button
                 type="button"
                 aria-label={`Inspect ${row.node.path || '(root)'}`}
+                aria-describedby={`${rowId}-kind-${index} ${rowId}-values-${index}`}
                 aria-expanded={expanded}
                 onClick={() => {
                   setSelectedPath(expanded ? undefined : row.node.path);
@@ -171,7 +173,7 @@ export function WorkspaceReviewComparison({
                 }}
               >
                 <span className={styles.fieldLabel}>
-                  <strong data-change={row.kind}>
+                  <strong data-change={row.kind} id={`${rowId}-kind-${index}`}>
                     <ChangeMarker kind={row.kind === 'changed' ? 'modified' : row.kind} />
                   </strong>
                   <code>
@@ -179,7 +181,7 @@ export function WorkspaceReviewComparison({
                   </code>
                   <ChevronRight aria-hidden="true" size={14} />
                 </span>
-                <span className={styles.fieldValues}>
+                <span className={styles.fieldValues} id={`${rowId}-values-${index}`}>
                   <span>
                     <span className="sr-only">Before </span>
                     <ComparisonValue node={row.before} />

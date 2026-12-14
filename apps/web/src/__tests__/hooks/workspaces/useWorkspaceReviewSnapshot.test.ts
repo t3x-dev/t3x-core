@@ -7,9 +7,11 @@ import type {
 import { waitFor } from '@testing-library/react';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CheckRecord } from '@/domain/project/checks';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import { ApiError } from '@/infrastructure/core';
 import { invalidateSessionReads, setSessionUser } from '@/infrastructure/session';
+import { fetchProjectCheck } from '@/queries/checks';
 import {
   decideWorkspaceTransition,
   fetchLatestWorkspaceTransitionReviewSnapshot,
@@ -20,6 +22,7 @@ import { cleanupRoots, renderHook } from '../renderHook';
 
 const session = vi.hoisted(() => vi.fn());
 vi.mock('@/infrastructure/auth', () => ({ getExploreSession: session }));
+vi.mock('@/queries/checks', () => ({ fetchProjectCheck: vi.fn() }));
 vi.mock('@/queries/workspaces', () => ({
   decideWorkspaceTransition: vi.fn(),
   fetchLatestWorkspaceTransitionReviewSnapshot: vi.fn(),
@@ -694,6 +697,129 @@ it('distinguishes a refused write from a lost receipt and clears the fixed view 
   expect(result.current.state.error).toBe('Access unavailable');
   await act(() => result.current.decide('accepted'));
   expect(decideWorkspaceTransition).toHaveBeenCalledOnce();
+});
+
+function archivedReview() {
+  const row = snapshotEnvelope('reviewing');
+  const transition = row.snapshot.transition;
+  Object.assign(transition, {
+    change: { operations: [] },
+    claims: { intent: { mode: 'unspecified' }, rationale: { mode: 'unspecified' } },
+  });
+  Object.assign(transition.checks, {
+    replay: { observation: 'observed', outcomes: ['verified'], runs: [] },
+    runner: { observation: 'not_observed', outcomes: [], runs: [] },
+  });
+  const record: CheckRecord = {
+    kind: 'review',
+    id: 'review:' + row.snapshot_id,
+    address: 'review-9',
+    created_at: row.created_at,
+    payload: {
+      ...row,
+      content_validation: 'not_applicable',
+      schema_review: { draftContent: { private: true } },
+    },
+  };
+  return { row, record };
+}
+
+it('limits a shared link to independently authorized, immutable Run evidence and drops it on revoked access', async () => {
+  const { row, record } = archivedReview();
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockRejectedValue(
+    new ApiError('NOT_FOUND', 'Workspace not found')
+  );
+  vi.mocked(fetchProjectCheck)
+    .mockResolvedValueOnce(record)
+    .mockRejectedValueOnce(new ApiError('FORBIDDEN', 'Access denied'));
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(row.project_id, row.workspace_id, row.snapshot_id, 'link')
+  );
+  await waitFor(() => expect(result.current.state.loading).toBe(false));
+  expect(fetchProjectCheck).toHaveBeenCalledWith(
+    row.project_id,
+    record.id,
+    expect.any(AbortSignal)
+  );
+  expect(result.current.state).toMatchObject({
+    projectEvidenceOnly: true,
+    recordedValidation: 'not_applicable',
+    data: { snapshot_id: row.snapshot_id, address_number: '9', snapshot: row.snapshot },
+  });
+  for (const key of [
+    'schema_review',
+    'can_request_accept',
+    'can_request_override',
+    'can_request_reject',
+  ])
+    expect(result.current.state.data).not.toHaveProperty(key);
+  expect(fetchLatestWorkspaceTransitionReviewSnapshot).not.toHaveBeenCalled();
+  await act(() => result.current.decide('accepted'));
+  await act(() => result.current.decide('rejected'));
+  expect(decideWorkspaceTransition).not.toHaveBeenCalled();
+  expect(result.current.retryDecision).toBeUndefined();
+  await act(() => result.current.load());
+  expect(result.current.state.data).toBeNull();
+  expect(result.current.state.error).toBe('Access denied');
+});
+
+it.each([
+  ['link', 'FORBIDDEN'],
+  ['link', 'UNAUTHORIZED'],
+  ['workspace', 'NOT_FOUND'],
+] as const)('does not try a project record from %s after %s', async (source, code) => {
+  const { row } = archivedReview();
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockRejectedValue(
+    new ApiError(code, 'Unavailable')
+  );
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(row.project_id, row.workspace_id, row.snapshot_id, source)
+  );
+  await waitFor(() => expect(result.current.state.loading).toBe(false));
+  expect(fetchProjectCheck).not.toHaveBeenCalled();
+  expect(result.current.state.data).toBeNull();
+});
+
+it.each([
+  'project_id',
+  'workspace_id',
+  'snapshot_id',
+  'snapshot_digest',
+  'review_digest',
+  'transition_id',
+  'change_projection',
+  'snapshot',
+])('rejects mismatched or incomplete shared evidence for %s', async (key) => {
+  const { row, record } = archivedReview();
+  record.payload[key] = 'different';
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockRejectedValue(
+    new ApiError('NOT_FOUND', 'Workspace not found')
+  );
+  vi.mocked(fetchProjectCheck).mockResolvedValue(record);
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(row.project_id, row.workspace_id, row.snapshot_id, 'link')
+  );
+  await waitFor(() => expect(result.current.state.loading).toBe(false));
+  expect(result.current.state.error).toMatch(/unavailable/);
+  expect(result.current.state.data).toBeNull();
+  expect(fetchLatestWorkspaceTransitionReviewSnapshot).not.toHaveBeenCalled();
+});
+
+it('does not retain another session’s late project evidence', async () => {
+  const { row, record } = archivedReview();
+  const pending = deferred<CheckRecord>();
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockRejectedValue(
+    new ApiError('NOT_FOUND', 'Unavailable')
+  );
+  vi.mocked(fetchProjectCheck).mockReturnValue(pending.promise);
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(row.project_id, row.workspace_id, row.snapshot_id, 'link')
+  );
+  await waitFor(() => expect(fetchProjectCheck).toHaveBeenCalledOnce());
+  act(() => invalidateSessionReads());
+  await act(async () => pending.resolve(record));
+  expect(result.current.state.data).toBeNull();
+  expect(result.current.state.error).toMatch(/Session access changed/);
 });
 
 it('clears pending commands on cross-tab account changes but retains them on profile edits', async () => {

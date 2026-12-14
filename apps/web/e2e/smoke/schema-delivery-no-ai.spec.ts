@@ -97,7 +97,10 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     };
     const incomplete = await browserReview();
     await page.screenshot({ path: testInfo.outputPath('delivery-blocked.png'), animations: 'disabled' });
-    await page.getByRole('link', { name: 'Edit in Compose', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit draft', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'Changes', exact: true })).toHaveAttribute(
+      'aria-selected', 'true'
+    );
     await openEditor();
     await add('water', 'task', 'Refresh the water bowl');
     await page.screenshot({ path: testInfo.outputPath('delivery-editor.png'), animations: 'disabled' });

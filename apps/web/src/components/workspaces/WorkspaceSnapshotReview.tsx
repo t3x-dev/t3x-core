@@ -1,12 +1,12 @@
 'use client';
 
 import type { TransitionViewV1 } from '@t3x-dev/core';
-import { Box, CheckCircle2, Clock, GitBranch, Loader2, Pencil, RefreshCw } from 'lucide-react';
+import { Clock, Loader2, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { checksHref } from '@/domain/project/checks';
+import { checksHref, checksReturnTo } from '@/domain/project/checks';
 import { repositoryObjectHref } from '@/domain/project/objectLocation';
 import {
   getCanonicalRepositoryPath,
@@ -15,7 +15,7 @@ import {
 } from '@/domain/project/repoPath';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { workspaceCommitBlocker, workspaceDecisionView } from '@/domain/workspaces/changeDecision';
-import { fieldChangeCount, fieldChangeGroups } from '@/domain/workspaces/changeFields';
+import { fieldChangeGroups } from '@/domain/workspaces/changeFields';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
@@ -32,6 +32,7 @@ import {
   WorkspaceReviewSchemaView,
   WorkspaceReviewYaml,
 } from './WorkspaceReviewDocuments';
+import { useReviewHistory } from './WorkspaceReviewHistory';
 import {
   useWorkspaceReviewSubject,
   WORKSPACE_REVIEW_VIEWS,
@@ -40,7 +41,6 @@ import {
   workspaceReviewSubjectChanges,
 } from './WorkspaceReviewWorkbench';
 import { WorkspaceSchemaDiagnostics } from './WorkspaceSchemaDiagnostics';
-import stageStyles from './WorkspaceStageHeader.module.css';
 import { WorkspaceToolFrame } from './WorkspaceToolFrame';
 
 export function WorkspaceSnapshotReview({
@@ -63,27 +63,33 @@ export function WorkspaceSnapshotReview({
   workspaceId: string;
 }) {
   const router = useRouter();
-  const repositoryPath = getCanonicalRepositoryPath(usePathname());
-  const rawPane = useSearchParams().get('reviewPane');
+  const pathname = usePathname();
+  const repositoryPath = getCanonicalRepositoryPath(pathname);
+  const params = useSearchParams();
+  const returnTo = checksReturnTo(params.get('returnTo'), projectId, pathname);
+  const rawPane = params.get('reviewPane');
+  const history = useReviewHistory();
   const [preferredPane, rememberPane] = useViewPreference(
     workspaceReviewPreferenceKey(projectId, workspaceId),
     WORKSPACE_REVIEW_VIEWS,
     'changes'
   );
   const [toolPane, setToolPane] = useState<typeof preferredPane>('changes');
-  const pane = tool
-    ? toolPane
-    : WORKSPACE_REVIEW_VIEWS.includes(rawPane as typeof preferredPane)
-      ? (rawPane as typeof preferredPane)
-      : preferredPane;
+  const pane =
+    tool && !history?.inline
+      ? toolPane
+      : WORKSPACE_REVIEW_VIEWS.includes(rawPane as typeof preferredPane)
+        ? (rawPane as typeof preferredPane)
+        : preferredPane;
   const { decide, load, retryDecision, overrideReason, setOverrideReason, state } =
-    useWorkspaceReviewSnapshot(projectId, workspaceId, snapshotId);
+    useWorkspaceReviewSnapshot(projectId, workspaceId, snapshotId, tool ? 'workspace' : 'link');
   const snapshot = state.data?.snapshot ?? null;
   const view = snapshot?.transition?.mode === 'transition' ? snapshot.transition : null;
   const decisionView = workspaceDecisionView(state.data);
   const schemaReview = state.data?.schema_review;
   const subjectChanges = workspaceReviewSubjectChanges(schemaReview);
-  if (!schemaReview) {
+  if (state.projectEvidenceOnly) subjectChanges.content = true;
+  else if (!schemaReview) {
     subjectChanges.content = Boolean(
       view?.change?.base?.digest &&
         view.change.result?.digest &&
@@ -136,6 +142,10 @@ export function WorkspaceSnapshotReview({
     snapshotId,
     snapshotNumber,
   });
+  useEffect(() => {
+    if (tool && !tool.hidden && history?.inline?.target.snapshotId === snapshotId && snapshotNumber)
+      history.replace(reviewHref);
+  }, [history, reviewHref, snapshotNumber, snapshotId, tool]);
   const laterHref = laterSnapshot
     ? workspaceReviewHref(projectId, workspaceId, {
         branch,
@@ -168,6 +178,14 @@ export function WorkspaceSnapshotReview({
         ? `${repositoryPath ?? getProjectIdRepoPath(projectId)}?${new URLSearchParams({ branch, commit, view: 'overview' }).toString()}`
         : null;
 
+  const readOnly =
+    !!state.projectEvidenceOnly ||
+    !!state.sessionUnavailable ||
+    !(
+      state.data?.can_request_accept ||
+      state.data?.can_request_reject ||
+      state.data?.can_request_override
+    );
   const errorHeading = state.recovery
     ? 'Decision result unconfirmed'
     : state.refused
@@ -212,15 +230,15 @@ export function WorkspaceSnapshotReview({
             ? 'You can still read this snapshot and its recorded checks. Use Refresh to check for a decision update.'
             : 'Use Refresh to try loading this fixed snapshot again.'}
         </p>
-      ) : (
+      ) : !readOnly ? (
         <p className="mt-2 text-xs text-[var(--text-secondary)]">
           If the Draft or branch has changed,{' '}
-          <Link className="underline" href={workspaceHref}>
+          <Link prefetch={false} className="underline" href={workspaceHref}>
             open the current draft and prepare a new review
           </Link>
           . This snapshot stays available in Run.
         </p>
-      )}
+      ) : null}
     </section>
   ) : null;
   const stale =
@@ -231,14 +249,7 @@ export function WorkspaceSnapshotReview({
       snapshot.review.precondition.refHead !== tool.target.refHead)
       ? 'This snapshot does not match the inspected draft.'
       : tool?.staleReason;
-  const readOnly =
-    !!state.sessionUnavailable ||
-    !(
-      state.data?.can_request_accept ||
-      state.data?.can_request_reject ||
-      state.data?.can_request_override
-    );
-  const iconRefresh = Boolean(tool && !state.recovery && view);
+  const iconRefresh = Boolean(!state.recovery && view);
   const refresh = (
     <Button
       disabled={state.loading || state.deciding}
@@ -260,52 +271,29 @@ export function WorkspaceSnapshotReview({
   function renderReview(decisionPanel: ReactNode, primary?: ReactNode, more?: ReactNode) {
     const workbench = (
       <WorkspaceReviewWorkbench
-        embedded={Boolean(tool)}
+        embedded
+        hideNavigation={state.projectEvidenceOnly || !view}
+        initiallyExpanded={pane !== 'changes' || params.get('schemaDiagnostics') === '1'}
         overview={
-          tool && view && (subjectChanges.content || subjectChanges.schema) ? (
-            <>
-              {subjectChanges.content && (
-                <WorkspaceReviewComparison
-                  changedFields={changedFields}
-                  inlineDetails
-                  operations={view.change.operations}
-                  reviewRationale={
-                    view.claims.rationale.mode === 'unspecified'
-                      ? undefined
-                      : view.claims.rationale.value
-                  }
-                  before={schemaReview?.baseContent}
-                  after={schemaReview?.draftContent}
-                  subject="Content"
-                  versionLabel={`Fixed Review · Workspace r${snapshot?.review.precondition.workspaceRevision ?? 'unknown'}`}
-                />
-              )}
-              {subjectChanges.schema && (
-                <div className="text-xs">
-                  <strong>Schema changes in this review</strong>
-                  <ul>
-                    {schemaReview?.changes.map((change, index) => (
-                      <li key={`${change.path}-${index}`}>
-                        <code>{change.path}</code> · {change.summary}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </>
+          schemaReview && view && subjectChanges.content ? (
+            <WorkspaceReviewComparison
+              changedFields={changedFields}
+              inlineDetails
+              operations={view.change.operations}
+              reviewRationale={
+                view.claims.rationale.mode === 'unspecified'
+                  ? undefined
+                  : view.claims.rationale.value
+              }
+              before={schemaReview?.baseContent}
+              after={schemaReview?.draftContent}
+              subject="Content"
+              versionLabel={`Fixed Review · Workspace r${snapshot?.review.precondition.workspaceRevision ?? 'unknown'}`}
+            />
           ) : undefined
         }
-        showStatus={!tool || !!(commit || decision || laterHref || state.loading)}
-        title={
-          tool ? null : (
-            <>
-              Review ·{' '}
-              {snapshot
-                ? `Fixed snapshot · Workspace r${snapshot.review.precondition.workspaceRevision}`
-                : 'Fixed snapshot'}
-            </>
-          )
-        }
+        showStatus={!!(commit || decision || laterHref || state.loading)}
+        title={null}
         status={
           laterHref ? (
             <>
@@ -339,7 +327,17 @@ export function WorkspaceSnapshotReview({
         pane={pane}
         onPaneChange={(next) => {
           if (tool) {
-            setToolPane(next);
+            if (history?.inline)
+              history.replace(
+                workspaceReviewHref(projectId, workspaceId, {
+                  branch,
+                  pane: next,
+                  repositoryPath,
+                  snapshotId,
+                  snapshotNumber,
+                })
+              );
+            else setToolPane(next);
             return;
           }
           rememberPane(next);
@@ -363,10 +361,13 @@ export function WorkspaceSnapshotReview({
           view ? (
             <>
               {recoveryNotice}
-              {!tool &&
-              subjectChanges.schema &&
-              schemaReview?.changes.length &&
-              subject === 'content' ? (
+              {state.projectEvidenceOnly && (
+                <p className="text-xs">
+                  This shared Run includes the recorded operations and checks. The full Draft and
+                  Schema are unavailable.
+                </p>
+              )}
+              {subjectChanges.schema && schemaReview?.changes.length ? (
                 <div className="space-y-1 text-xs">
                   <strong>Schema changes in this review</strong>
                   <ul>
@@ -386,23 +387,6 @@ export function WorkspaceSnapshotReview({
               )}
             </>
           ) : undefined
-        }
-        actions={
-          tool ? null : (
-            <>
-              {stateHref && (
-                <Button asChild size="sm" variant="outline">
-                  <Link href={stateHref}>View State &amp; export</Link>
-                </Button>
-              )}
-              {!readOnly && (
-                <Button asChild size="sm" variant="outline">
-                  <Link href={composeHref}>Edit in Compose</Link>
-                </Button>
-              )}
-              {refresh}
-            </>
-          )
         }
         readiness={
           <>
@@ -438,20 +422,23 @@ export function WorkspaceSnapshotReview({
                     <dd>{schemaReview.draft.schemaHash ?? schemaReview.draft.status}</dd>
                   </>
                 ) : null}
-                <dd>
-                  <Link
-                    href={checksHref(projectId, {
-                      repositoryPath,
-                      workspace: workspaceId,
-                      returnTo: reviewHref,
-                    })}
-                  >
-                    Workspace check history
-                  </Link>
-                </dd>
-                {commit ? (
+                {!readOnly && (
                   <dd>
                     <Link
+                      href={checksHref(projectId, {
+                        repositoryPath,
+                        workspace: workspaceId,
+                        returnTo: reviewHref,
+                      })}
+                    >
+                      Workspace check history
+                    </Link>
+                  </dd>
+                )}
+                {commit && !readOnly ? (
+                  <dd>
+                    <Link
+                      prefetch={false}
                       href={workspaceReviewHref(projectId, workspaceId, {
                         branch,
                         repositoryPath,
@@ -467,7 +454,7 @@ export function WorkspaceSnapshotReview({
               {view ? (
                 <ChangeSummary
                   branch={branch ?? null}
-                  fieldCount={fieldGroups ? fieldChangeCount(fieldGroups) : null}
+                  fieldCount={changedFields?.length ?? null}
                   schemaChangeCount={schemaReview?.changes.length ?? 0}
                   title={fieldGroups?.[0]?.label ?? null}
                   view={view}
@@ -477,7 +464,7 @@ export function WorkspaceSnapshotReview({
           ) : null
         }
       >
-        {view && pane === 'changes' && subject === 'content' ? (
+        {view && !state.projectEvidenceOnly && pane === 'changes' && subject === 'content' ? (
           <p className="mb-3 text-xs text-[var(--text-secondary)]">
             Content baseline ·{' '}
             <WorkspaceReviewBaseline
@@ -493,7 +480,9 @@ export function WorkspaceSnapshotReview({
           </p>
         ) : null}
         {view ? (
-          subject === 'schema' ? (
+          state.projectEvidenceOnly ? (
+            <ChangeReviewChanges groups={null} operations={view.change.operations} />
+          ) : subject === 'schema' ? (
             <WorkspaceReviewSchemaView
               pane={pane}
               review={schemaReview}
@@ -515,7 +504,7 @@ export function WorkspaceSnapshotReview({
           ) : (
             <>
               <WorkspaceReviewComparison
-                inlineDetails={Boolean(tool)}
+                inlineDetails
                 operations={view.change.operations}
                 reviewRationale={
                   view.claims.rationale.mode !== 'unspecified'
@@ -536,110 +525,134 @@ export function WorkspaceSnapshotReview({
         ) : null}
       </WorkspaceReviewWorkbench>
     );
-    if (tool)
-      return (
-        <WorkspaceToolFrame
-          title={snapshotNumber ? `Review · #${snapshotNumber}` : 'Review'}
-          headerActions={
-            <>
-              <Link className="underline" href={reviewHref}>
+    const frame = (
+      <WorkspaceToolFrame
+        title={
+          snapshotNumber
+            ? `Review · #${snapshotNumber}`
+            : tool
+              ? 'Review'
+              : snapshot
+                ? `Review · Fixed snapshot · Workspace r${snapshot.review.precondition.workspaceRevision}`
+                : 'Review · Fixed snapshot'
+        }
+        headerActions={
+          <>
+            {tool ? (
+              <Link
+                className="underline"
+                href={reviewHref}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 Fixed snapshot
               </Link>
-              {iconRefresh && refresh}
-            </>
-          }
-          identity={
+            ) : (
+              <>
+                {returnTo && (
+                  <Link prefetch={false} className="underline" href={returnTo}>
+                    Back to source
+                  </Link>
+                )}
+                {view && !readOnly && (
+                  <nav aria-label="Workspace stage" className="flex flex-wrap items-center gap-3">
+                    <Link prefetch={false} href={composeHref}>
+                      Compose
+                    </Link>
+                    <Link aria-current="page" className="font-semibold" href={reviewHref}>
+                      Review
+                    </Link>
+                    <Link prefetch={false} className="underline" href={workspaceHref}>
+                      Current draft
+                    </Link>
+                  </nav>
+                )}
+              </>
+            )}
+            {!state.recovery && refresh}
+          </>
+        }
+        identity={
+          (tool || snapshot) && (
             <>
-              {branch ?? tool.target.refName} · Workspace r
-              {snapshot?.review.precondition.workspaceRevision ?? tool.target.workspaceRevision}
-              {subjectChanges.content &&
-                (changedCount
-                  ? ` · ${changedCount} changed ${changedCount === 1 ? 'field' : 'fields'}`
-                  : ' · Content changes')}
+              {branch ?? tool?.target.refName}
+              {(snapshotNumber || tool) &&
+                ` · Workspace r${snapshot?.review.precondition.workspaceRevision ?? tool?.target.workspaceRevision}`}
+              {state.projectEvidenceOnly
+                ? ' · Read-only snapshot'
+                : subjectChanges.content &&
+                  (changedCount
+                    ? ` · ${changedCount} changed ${changedCount === 1 ? 'field' : 'fields'}`
+                    : ' · Content changes')}
               {removalCount > 0 && ` · ${removalCount} removed`}
               {subjectChanges.schema
                 ? ` · Schema changed${schemaReview?.changes.length ? ' (' + schemaReview.changes.length + ')' : ''}`
                 : ''}
             </>
-          }
-          hidden={tool.hidden}
-          secondary={
+          )
+        }
+        hidden={tool?.hidden}
+        secondary={
+          tool || (!readOnly && view) ? (
             <>
-              <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
-                Edit draft
-              </Button>
-              {more}
-              {!state.recovery && !iconRefresh && refresh}
+              {tool ? (
+                <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
+                  Edit draft
+                </Button>
+              ) : (
+                <Button asChild size="sm" variant="canvas-outline">
+                  <Link prefetch={false} href={composeHref}>
+                    Edit in Compose
+                  </Link>
+                </Button>
+              )}
+              {!readOnly && more}
             </>
-          }
-          primary={
-            stateHref ? (
-              <Button asChild size="sm">
-                <Link href={stateHref}>View State &amp; export</Link>
-              </Button>
-            ) : state.recovery ? (
-              refresh
-            ) : (
-              primary
-            )
-          }
-        >
-          {workbench}
-        </WorkspaceToolFrame>
-      );
-    return (
-      <main
-        className={`${stageStyles.scrollGutter} flex h-full min-h-0 min-w-0 flex-col overflow-y-auto bg-[var(--workspace-bg)] text-[var(--text-primary)]`}
+          ) : null
+        }
+        primary={
+          stateHref ? (
+            <Button asChild size="sm">
+              <Link href={stateHref}>View State &amp; export</Link>
+            </Button>
+          ) : state.recovery ? (
+            refresh
+          ) : !readOnly ? (
+            primary
+          ) : null
+        }
       >
-        <header className={stageStyles.header}>
-          <div className={stageStyles.headerContent}>
-            <div className={stageStyles.identity}>
-              <Box aria-hidden="true" />
-              <span title={workspaceId}>Workspace</span>
-            </div>
-            {branch ? (
-              <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs font-mono [overflow-wrap:anywhere]">
-                <GitBranch className="size-3.5" aria-hidden="true" />
-                {branch}
-              </span>
-            ) : null}
-            <nav aria-label="Workspace stage" className={stageStyles.navigation}>
-              <Link href={composeHref}>
-                <Pencil aria-hidden="true" /> Compose
-              </Link>
-              <Link aria-current="page" href={reviewHref}>
-                <CheckCircle2 aria-hidden="true" /> Review
-              </Link>
-            </nav>
-            <div className={stageStyles.meta}>
-              <Link className={stageStyles.chatToggle} href={workspaceHref}>
-                Current draft
-              </Link>
-            </div>
-          </div>
-        </header>
         {workbench}
+      </WorkspaceToolFrame>
+    );
+    return tool ? (
+      frame
+    ) : (
+      <main id="evidence" className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col">
+        {frame}
       </main>
     );
   }
   const decisionPanel = decisionView ? (
     <ChangeDecisionPanel
       embedded
-      renderLayout={tool ? renderReview : undefined}
+      renderLayout={renderReview}
       working={state.deciding}
       readOnly={readOnly}
       onLocate={tool?.onLocate}
       reviewLayout
       diagnostics={
-        <WorkspaceSchemaDiagnostics
-          key={snapshotId}
-          projectId={projectId}
-          workspaceId={workspaceId}
-          frozen
-          review={schemaReview}
-        />
+        !state.projectEvidenceOnly && (
+          <WorkspaceSchemaDiagnostics
+            key={snapshotId}
+            projectId={projectId}
+            workspaceId={workspaceId}
+            frozen
+            review={schemaReview}
+          />
+        )
       }
-      contentValidation={schemaReview?.contentValidation}
+      contentValidation={schemaReview?.contentValidation ?? state.recordedValidation}
       historical={Boolean(laterSnapshot || recorded || (decision && !commit))}
       branch={branch ?? null}
       busy={
@@ -663,7 +676,7 @@ export function WorkspaceSnapshotReview({
       })}
     />
   ) : null;
-  return tool && decisionPanel ? decisionPanel : renderReview(decisionPanel);
+  return decisionPanel ?? renderReview(null);
 }
 
 function ChangeSummary({

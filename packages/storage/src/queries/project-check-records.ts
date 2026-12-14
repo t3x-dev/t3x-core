@@ -53,11 +53,37 @@ const reviewSummary = sql`jsonb_build_object(
   )
 )`;
 
+// Commit-filtered Run summaries power History. A receipt need not have an explicit
+// predecessor. Only name a single earlier, undecided snapshot of the identical review.
+// This reads repository-visible evidence, never the current Workspace or Draft.
+const reviewOrigin = sql`jsonb_build_object('original_review', (
+  SELECT jsonb_build_object('snapshot_id', min(r.snapshot_id), 'number', min(a.number)::text)
+  FROM transition_review_snapshots r
+  LEFT JOIN repository_object_addresses a
+    ON a.project_id = r.project_id AND a.kind = 'review' AND a.object_id = r.snapshot_id
+  WHERE r.project_id = s.project_id AND r.workspace_id = s.workspace_id
+    AND r.transition_id = s.transition_id AND r.review_digest = s.review_digest
+    AND r.created_at <= s.created_at AND r.snapshot_id <> s.snapshot_id
+    AND r.snapshot #> '{review,precondition}' = s.snapshot #> '{review,precondition}'
+    AND r.snapshot #>> '{objects,result,digest}' = s.snapshot #>> '{objects,result,digest}'
+    AND r.snapshot #>> '{transition,decision,observation}' = 'not_supplied'
+    AND r.snapshot #>> '{objects,commit,digest}' IS NULL
+    AND s.snapshot #>> '{transition,decision,outcome}' IN ('accepted', 'overridden')
+    AND (s.supersedes_snapshot_id IS NULL OR
+      (r.snapshot_id = s.supersedes_snapshot_id AND r.snapshot_digest = s.supersedes_snapshot_digest))
+  HAVING count(*) = 1
+))`;
+
 /** Read existing evidence without turning review snapshots or current PR checks into runs. */
 export async function listProjectCheckRecords(
   db: AnyDB,
   input: ProjectCheckRecordQuery
 ): Promise<ProjectCheckRecord[]> {
+  const reviewPayload = !input.summary
+    ? sql`to_jsonb(s)`
+    : input.commit
+      ? sql`${reviewSummary} || ${reviewOrigin}`
+      : reviewSummary;
   const address = sql`CASE WHEN records.kind = 'pull-request' THEN 'pr-' || records.pr::text
     ELSE records.kind || '-' || address.number::text END`;
   const addressJoin = sql`LEFT JOIN repository_object_addresses address
@@ -132,7 +158,7 @@ export async function listProjectCheckRecords(
     )
     SELECT records.id, records.kind, records.created_at::text, ${address} AS address,
       CASE records.kind
-        WHEN 'review' THEN ${input.summary ? reviewSummary : sql`to_jsonb(s)`} || jsonb_build_object(
+        WHEN 'review' THEN ${reviewPayload} || jsonb_build_object(
           'content_validation', prep.canonical_json::jsonb #> '{schemaReview,contentValidation}'
         )
         WHEN 'validation' THEN ${

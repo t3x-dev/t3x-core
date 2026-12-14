@@ -228,6 +228,7 @@ import {
   WorkspaceReviewSchemaView,
   WorkspaceReviewYaml,
 } from './WorkspaceReviewDocuments';
+import { useReviewHistory, useWorkspaceLocation } from './WorkspaceReviewHistory';
 import reviewStyles from './WorkspaceReviewReference.module.css';
 import { WorkspaceReviewValidation } from './WorkspaceReviewValidation';
 import {
@@ -310,9 +311,9 @@ export function WorkspaceComposeReviewSurface({
   const stageTabsId = useId();
   const composeControls = useRef<ComposeSurfaceControls | null>(null);
   const reconciliationPreparationStarted = useRef(false);
-  const pathname = usePathname();
+  const { pathname, params: searchParams } = useWorkspaceLocation();
+  const reviewHistory = useReviewHistory();
   const router = useRouter();
-  const searchParams = useSearchParams();
   const routeQuery = searchParams.toString();
   const routeParams = new URLSearchParams(routeQuery);
   const reviewRoute = routeParams.get('workspaceMode') === 'review';
@@ -421,7 +422,18 @@ export function WorkspaceComposeReviewSurface({
 
   const [reviewRequest, setReviewRequest] = useState<{ scope: string; target: ReviewTarget }>();
   const reviewScope = JSON.stringify([candidate.projectId, candidate.id, candidate.targetBranch]);
+  const inline = reviewHistory?.inline;
+  const inlineTarget =
+    inline?.projectId === candidate.projectId &&
+    inline.workspaceId === candidate.id &&
+    inline.target.refName === (candidate.targetBranch || 'main')
+      ? inline.target
+      : undefined;
   const openSnapshot = (target: ReviewTarget) => {
+    if (reviewHistory) {
+      reviewHistory.open(candidate.projectId, candidate.id, target);
+      return;
+    }
     setReviewRequest({ scope: reviewScope, target });
     if (mode !== 'compose') setSurfaceMode('compose');
   };
@@ -657,6 +669,7 @@ export function WorkspaceComposeReviewSurface({
                   savedSchema={savedSchema}
                   requestNavigation={requestNavigation}
                   onSnapshot={openSnapshot}
+                  reviewOpen={Boolean(inlineTarget)}
                   inspectDraft={() => composeControls.current?.inspectDraft()}
                 />
               ) : undefined
@@ -769,7 +782,8 @@ export function WorkspaceComposeReviewSurface({
             {mode === 'compose' || legacyContentEdit ? (
               <ComposeSurface
                 reviewRequest={
-                  reviewRequest?.scope === reviewScope ? reviewRequest.target : undefined
+                  inlineTarget ??
+                  (reviewRequest?.scope === reviewScope ? reviewRequest.target : undefined)
                 }
                 onSnapshot={openSnapshot}
                 key={JSON.stringify([candidate.projectId, candidate.id, candidate.targetBranch])}
@@ -945,8 +959,7 @@ function WorkspaceToolsMenu({
   onResetContent?: () => void;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { pathname, params: searchParams } = useWorkspaceLocation();
   const openTool = (tool: WorkspaceTool) => {
     const params = new URLSearchParams(searchParams.toString());
     params.set('workspaceTool', tool);
@@ -1143,13 +1156,32 @@ function ComposeSurface({
     if (view !== 'new') setOpenTools((tabs) => (tabs.includes(view) ? tabs : [...tabs, view]));
     setActiveTool(view);
   }, []);
+  const reviewHistory = useReviewHistory();
+  const lastReviewRequest = useRef<ReviewTarget | undefined>(undefined);
+  const visibleReview =
+    inspectorOpen && rightView === 'review' && !chatTabActive && !mobileChats && !hidden;
+  const wasViewingReview = useRef(false);
   useEffect(() => {
-    if (!reviewRequest) return;
+    const previous = lastReviewRequest.current;
+    lastReviewRequest.current = reviewRequest;
+    if (!reviewRequest) {
+      if (previous && visibleReview) setLayout('chat');
+      return;
+    }
+    if (previous === reviewRequest) return;
     setPinnedReview(reviewRequest);
     setLayout((current) => (current === 'chat' ? 'split' : current));
     setMobileChats(false);
     setRightView('review');
-  }, [reviewRequest, setRightView]);
+  }, [reviewRequest, setRightView, visibleReview]);
+  useEffect(() => {
+    if (wasViewingReview.current === visibleReview) return;
+    wasViewingReview.current = visibleReview;
+    if (!reviewHistory) return;
+    if (!visibleReview) reviewHistory.leave();
+    else if (pinnedReview && !reviewHistory.inline)
+      reviewHistory.open(candidate.projectId, candidate.id, pinnedReview);
+  }, [visibleReview, reviewHistory, pinnedReview, candidate.projectId, candidate.id]);
   const closeTool = (tool: DraftTool) => {
     if (tool === 'changes' && nodeInput) {
       contentNavigation.requestNavigation(() => removeTool(tool));
@@ -2139,7 +2171,7 @@ function ComposeSurface({
           <WorkspaceReviewTool
             hidden={rightView !== 'review'}
             pinned={pinnedReview}
-            onPin={setPinnedReview}
+            onPin={reviewHistory ? onSnapshot : setPinnedReview}
             onEdit={() => openDraft('changes')}
             onLocate={(path) => {
               const nodes = walkDraftStructure(workingCurrent);
@@ -3801,7 +3833,9 @@ function ComposeReviewAction({
   requestNavigation,
   inspectDraft,
   onSnapshot,
+  reviewOpen,
 }: DraftReviewInputs & {
+  reviewOpen: boolean;
   onSnapshot: (target: ReviewTarget) => void;
   requestNavigation: ComposeSurfaceControls['requestNavigation'];
   inspectDraft: () => void;
@@ -3858,7 +3892,7 @@ function ComposeReviewAction({
       ) : null}
       <Button
         size="sm"
-        variant={inspectionReason ? 'canvas-outline' : 'commit'}
+        variant={inspectionReason || reviewOpen ? 'canvas-outline' : 'commit'}
         aria-describedby={inspectionReason ? reasonId : undefined}
         disabled={
           busy ||

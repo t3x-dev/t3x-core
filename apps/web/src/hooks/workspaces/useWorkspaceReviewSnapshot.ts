@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { workspaceCommitBlocker, workspaceDecisionView } from '@/domain/workspaces/changeDecision';
+import { sharedReviewRecord } from '@/domain/workspaces/reviewRecord';
 import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { getExploreSession } from '@/infrastructure/auth';
@@ -27,6 +28,7 @@ import type {
   WorkspaceTransitionPrecondition,
   WorkspaceTransitionReviewSnapshotResponse,
 } from '@/infrastructure/workspaces';
+import { fetchProjectCheck } from '@/queries/checks';
 import {
   decideWorkspaceTransition,
   fetchLatestWorkspaceTransitionReviewSnapshot,
@@ -52,6 +54,8 @@ export interface WorkspaceReviewSnapshotState {
   retryAllowed?: boolean;
   refused?: boolean;
   sessionUnavailable?: boolean;
+  projectEvidenceOnly?: boolean;
+  recordedValidation?: 'not_applicable';
 }
 
 export interface WorkspaceReviewSnapshotCommitResult {
@@ -83,10 +87,11 @@ const recoveryMessage =
 export function useWorkspaceReviewSnapshot(
   projectId: string,
   workspaceId: string,
-  snapshotId: string
+  snapshotId: string,
+  source: 'link' | 'workspace' = 'workspace'
 ): WorkspaceReviewSnapshotController {
   const userId = useSessionUserId();
-  const scope = JSON.stringify([userId, projectId, workspaceId, snapshotId]);
+  const scope = JSON.stringify([userId, projectId, workspaceId, snapshotId, source]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
   const epoch = useRef(0);
@@ -238,6 +243,50 @@ export function useWorkspaceReviewSnapshot(
         return canRetry ? { data, request: pending.request } : undefined;
       } catch (error) {
         if (!isCurrent()) return;
+        // A different owner's Workspace is private. Project Run has its own authorization
+        // and can supply just this immutable record, without granting any Workspace rights.
+        if (
+          !fixed &&
+          source === 'link' &&
+          error instanceof ApiError &&
+          error.code === 'NOT_FOUND'
+        ) {
+          setOverrideReason('');
+          pendingDecision.current = null;
+          recoveryScope.current = null;
+          setStored({ scope, value: initialState });
+          try {
+            const record = await fetchProjectCheck(projectId, 'review:' + snapshotId, signal);
+            if (!isCurrent()) return;
+            const shared = sharedReviewRecord(record, projectId, workspaceId, snapshotId);
+            assertSnapshotScope(shared, projectId, workspaceId, shared.transition_id);
+            setStored({
+              scope,
+              value: {
+                ...initialState,
+                loading: false,
+                data: shared,
+                projectEvidenceOnly: true,
+                recordedValidation:
+                  record.payload.content_validation === 'not_applicable'
+                    ? 'not_applicable'
+                    : undefined,
+              },
+            });
+          } catch (cause) {
+            if (!isCurrent()) return;
+            setStored({
+              scope,
+              value: {
+                ...initialState,
+                loading: false,
+                latestUnavailable: true,
+                error: cause instanceof Error ? cause.message : 'Fixed Review is unavailable.',
+              },
+            });
+          }
+          return;
+        }
         if (
           error instanceof ApiError &&
           [
@@ -278,6 +327,8 @@ export function useWorkspaceReviewSnapshot(
             scope,
             value: {
               data,
+              projectEvidenceOnly: !fixed && previous?.projectEvidenceOnly,
+              recordedValidation: fixed ? undefined : previous?.recordedValidation,
               laterResult: keepLater ? later : undefined,
               deciding: false,
               error: error instanceof Error ? error.message : 'Unable to load the change review.',
@@ -293,7 +344,7 @@ export function useWorkspaceReviewSnapshot(
         if (isCurrent()) reading.current = false;
       }
     },
-    [projectId, scope, snapshotId, userId, workspaceId]
+    [projectId, scope, snapshotId, source, userId, workspaceId]
   );
 
   useEffect(() => {
@@ -344,6 +395,7 @@ export function useWorkspaceReviewSnapshot(
         getSessionUserId() !== userId ||
         reading.current ||
         deciding.current ||
+        state.projectEvidenceOnly ||
         state.loading
       )
         return null;

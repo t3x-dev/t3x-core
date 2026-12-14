@@ -215,7 +215,8 @@ describe('WorkspaceSnapshotReview', () => {
     expect(useWorkspaceReviewSnapshot).toHaveBeenCalledWith(
       'proj_1',
       'workspace_prd_handoff',
-      'rvs_88888888888888888888888888888888'
+      'rvs_88888888888888888888888888888888',
+      'link'
     );
   });
 
@@ -416,6 +417,51 @@ it('keeps the complete frozen Schema and content visible without loading a newer
     'advantage'
   );
   expect(screen.getByRole('button', { name: 'Inspect nodes/advantage' })).toBeInTheDocument();
+});
+
+it.each([
+  '//elsewhere.test',
+  'https://elsewhere.test',
+  '/owner/another/checks',
+  '/owner/repo/../another',
+  '/owner/repo/%2e%2e/another',
+])('keeps a shared snapshot read-only and rejects an unrelated return path %s', (returnTo) => {
+  route.pathname = '/owner/repo/reviews/23';
+  route.query = new URLSearchParams({ returnTo }).toString();
+  const data = snapshotResponse();
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: {
+      data: data as never,
+      deciding: false,
+      error: null,
+      loading: false,
+      projectEvidenceOnly: true,
+    },
+  });
+  render(
+    <WorkspaceSnapshotReview
+      projectId={data.project_id}
+      workspaceId={data.workspace_id}
+      snapshotId={data.snapshot_id}
+      reviewNumber="23"
+    />
+  );
+  expect(screen.getByRole('region', { name: 'Changes' })).toBeVisible();
+  expect(screen.getByText(/shared Run includes the recorded operations/)).toBeVisible();
+  expect(
+    screen.queryByRole('link', {
+      name: /Back to source|Compose|Current draft|Workspace check history/,
+    })
+  ).toBeNull();
+  expect(screen.queryByRole('button', { name: /Approve and commit|Edit draft/ })).toBeNull();
+  expect(screen.getByRole('link', { name: 'View run' })).toHaveAttribute(
+    'href',
+    expect.stringContaining('/owner/repo/checks/review-23')
+  );
 });
 
 it('shows loading instead of a confirmed empty Review before the snapshot arrives', () => {

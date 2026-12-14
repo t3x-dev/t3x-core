@@ -1072,11 +1072,11 @@
   min-height: 36px;
   font-weight: 600;
 }
-.expandDetails::before {
-  content: "▸";
+.expandDetails svg {
+  align-self: center;
 }
-.expandDetails[aria-expanded="true"]::before {
-  content: "▾";
+.expandDetails[aria-expanded="true"] svg {
+  transform: rotate(90deg);
 }
 .expandDetails span {
   font-size: 12px;

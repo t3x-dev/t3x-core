@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowLeft, GitCommitHorizontal } from 'lucide-react';
+import { CommitReviewLink } from '@/components/history/CommitReviewLink';
 import { activityOperation } from '@/domain/composeActivity';
 import { commitTitle, shortHash } from '@/domain/format/formatters';
 import { commitCardGroups, commitContentInspection } from '@/domain/workspaces/commitCards';
@@ -35,6 +36,9 @@ export function WorkspaceCommitHistoryPanel({
           <ArrowLeft size={14} /> Back to History
         </button>
         <span>Read-only · {shortHash(commit.hash)}</span>
+        {commit.project_id === projectId && (
+          <CommitReviewLink commit={commit} inWorkspace className="text-[var(--text-link)]" />
+        )}
         {onShare && (
           <button type="button" onClick={onShare}>
             Share card

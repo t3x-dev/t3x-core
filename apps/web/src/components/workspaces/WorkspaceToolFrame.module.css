@@ -5,6 +5,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  scroll-padding-block: 6px;
   overflow-wrap: anywhere;
   background: var(--surface-panel);
   color: var(--text-primary);
@@ -21,17 +22,19 @@
 }
 .frame > header h2 {
   font-size: 15px;
+  line-height: 1.25;
   font-weight: 600;
 }
 .identity,
 .feedback {
   color: var(--text-secondary);
   font-size: 13px;
+  line-height: 1.35;
   margin-top: 3px;
 }
 .body {
   flex: 1;
-  min-height: 8rem;
+  min-height: min(7rem, 112px);
   overflow: auto;
   scrollbar-width: thin;
   scroll-padding: 12px;
@@ -58,6 +61,7 @@
   max-width: 100%;
   height: auto;
   min-height: 36px;
+  line-height: 1.25;
   padding-block: 6px;
 }
 .frame :is(button, a, summary):focus-visible {
@@ -75,8 +79,12 @@
   margin-right: auto;
 }
 .title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
   color: var(--text-secondary);
   font-size: 12px;
+  line-height: 1.35;
 }
 .frame > header:has(.title) {
   padding-block: 8px;

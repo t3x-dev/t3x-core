@@ -1,8 +1,9 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkspaceChecksRedirect } from '@/components/checks/WorkspaceChecksRedirect';
+import { useWorkspaceLocation } from '@/components/workspaces/WorkspaceReviewHistory';
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
 import { WorkspaceWorkbench } from '@/components/workspaces/WorkspaceWorkbench';
 import {
@@ -42,13 +43,33 @@ export function ProjectWorkspacesTab({
   fixedReview,
 }: ProjectWorkspacesTabProps) {
   const sessionUserId = useSessionUserId();
-  const params = useSearchParams();
-  if (!fixedReview && params.get('reviewPane') === 'checks')
-    return <WorkspaceChecksRedirect projectId={projectId} />;
+  const { params } = useWorkspaceLocation();
   const snapshotId = fixedReview?.snapshotId ?? params.get('reviewSnapshot');
   const workspaceId = fixedReview?.workspaceId ?? params.get('workspace');
+  if (
+    !fixedReview &&
+    params.has('reviewSnapshot') &&
+    (!snapshotId?.trim() ||
+      ['.', '..', 'latest'].includes(snapshotId) ||
+      (workspaceId && ['.', '..'].includes(workspaceId)) ||
+      params.getAll('reviewSnapshot').length !== 1 ||
+      params.getAll('workspace').length > 1)
+  )
+    return (
+      <p role="alert" className="p-6 text-sm">
+        Invalid fixed Review address.
+      </p>
+    );
+  if (params.get('reviewPane') === 'checks')
+    return (
+      <WorkspaceChecksRedirect
+        projectId={projectId}
+        workspaceId={workspaceId ?? undefined}
+        reviewNumber={fixedReview?.number}
+      />
+    );
   if (snapshotId) {
-    if (!workspaceId)
+    if (!workspaceId?.trim())
       return (
         <p role="alert" className="p-6 text-sm">
           A Workspace ID is required to open this review snapshot.
@@ -75,10 +96,9 @@ export function ProjectWorkspacesTab({
 
 function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspacesTabProps) {
   const resolveObjectAddress = useRepositoryObjectAddressResolver();
-  const pathname = usePathname();
+  const { pathname, params: searchParams } = useWorkspaceLocation();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
   const router = useRouter();
-  const searchParams = useSearchParams();
   const routeQuery = searchParams.toString();
   const navigationScope = useMemo(
     () => ({ active: true, request: 0 }),

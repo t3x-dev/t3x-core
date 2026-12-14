@@ -18,6 +18,7 @@ import {
   parseProjectTab,
   resolveProjectTab,
 } from '@/components/project/projectTabModel';
+import { WorkspaceReviewHistory } from '@/components/workspaces/WorkspaceReviewHistory';
 import { isRefHeadIntegrityInvalid } from '@/domain/format/errors';
 import { repositoryObjectHref } from '@/domain/project/objectLocation';
 import {
@@ -45,7 +46,9 @@ import { recordRecentProjectOpen } from '@/utils/recentProjects';
 export default function ProjectDetailPage() {
   return (
     <Suspense>
-      <ProjectDetailPageContent />
+      <WorkspaceReviewHistory>
+        <ProjectDetailPageContent />
+      </WorkspaceReviewHistory>
     </Suspense>
   );
 }

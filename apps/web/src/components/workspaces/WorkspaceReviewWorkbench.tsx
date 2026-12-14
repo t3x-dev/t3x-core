@@ -1,7 +1,7 @@
 'use client';
 
 import type { WorkspaceFullSchemaReview } from '@t3x-dev/api-client';
-import { Code2, Eye, GitCompareArrows } from 'lucide-react';
+import { ChevronRight, Code2, Eye, GitCompareArrows } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -107,7 +107,8 @@ export function WorkspaceReviewWorkbench({
   readinessBelowDetails?: boolean;
   children: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(Boolean(initiallyExpanded));
+  const [showDetails, setExpanded] = useState<boolean>();
+  const expanded = showDetails ?? Boolean(initiallyExpanded);
   const inSidebar = readinessBelowDetails && Boolean(sidebar);
   const reviewActions = readiness ? (
     <section
@@ -137,14 +138,15 @@ export function WorkspaceReviewWorkbench({
       {notice ? <div className={styles.notice}>{notice}</div> : null}
       {overview && (
         <div className={styles.overview}>
-          {overview}
+          {!expanded && overview}
           <button
             type="button"
             className={styles.expandDetails}
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
-            Details <span>Full tree, YAML and operations</span>
+            <ChevronRight size={14} aria-hidden="true" /> Details{' '}
+            <span>Full tree, YAML and operations</span>
           </button>
         </div>
       )}
@@ -179,7 +181,10 @@ export function WorkspaceReviewWorkbench({
                     disabled={loading}
                     aria-label={label}
                     aria-current={pane === id ? 'page' : undefined}
-                    onClick={() => onPaneChange(id)}
+                    onClick={() => {
+                      if (overview) setExpanded(true);
+                      onPaneChange(id);
+                    }}
                   >
                     <Icon aria-hidden="true" />
                     <span>
