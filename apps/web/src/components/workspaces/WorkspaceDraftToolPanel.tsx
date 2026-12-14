@@ -1,12 +1,13 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import {
-  CheckCircle2,
   Columns2,
+  Eye,
   GitBranch,
   ListTree,
   Maximize2,
   MessageSquare,
   PanelRightClose,
+  PanelTop,
   PanelTopClose,
   PanelTopOpen,
   Plus,
@@ -25,7 +26,8 @@ const draftTools = {
   changes: { label: 'Changes', icon: Sparkles },
   structure: { label: 'Structure', icon: ListTree },
   history: { label: 'History', icon: GitBranch },
-  preview: { label: 'Draft preview', icon: CheckCircle2 },
+  preview: { label: 'Draft preview', icon: Eye },
+  share: { label: 'Share card', icon: PanelTop },
 } as const;
 
 const repositoryTools = ['state', 'schemas', 'checks', 'reviews', 'community', 'settings'] as const;

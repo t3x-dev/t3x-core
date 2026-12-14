@@ -14,12 +14,14 @@ export function WorkspaceCommitHistoryPanel({
   projectId,
   commit,
   onReturn,
+  onShare,
   onInspect,
   selectedId,
 }: {
   projectId: string;
   commit: ApiCommit;
   onReturn: () => void;
+  onShare?: () => void;
   onInspect: (inspection: CommitChangeInspection) => void;
   selectedId?: string;
 }) {
@@ -33,6 +35,11 @@ export function WorkspaceCommitHistoryPanel({
           <ArrowLeft size={14} /> Back to History
         </button>
         <span>Read-only · {shortHash(commit.hash)}</span>
+        {onShare && (
+          <button type="button" onClick={onShare}>
+            Share card
+          </button>
+        )}
       </header>
       <h2>
         <GitCommitHorizontal size={16} /> {commitTitle(commit.message)}

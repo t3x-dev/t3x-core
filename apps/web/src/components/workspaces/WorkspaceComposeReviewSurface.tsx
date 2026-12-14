@@ -231,6 +231,7 @@ import {
 } from './WorkspaceReviewWorkbench';
 import workbenchStyles from './WorkspaceReviewWorkbench.module.css';
 import { WorkspaceSchemaDiagnostics } from './WorkspaceSchemaDiagnostics';
+import { WorkspaceShareCard } from './WorkspaceShareCard';
 import stageHeaderStyles from './WorkspaceStageHeader.module.css';
 import { WorkspaceStageNavigation } from './WorkspaceStageNavigation';
 
@@ -1109,6 +1110,7 @@ function ComposeSurface({
   const preferenceKey = `t3x.workspace-view:${candidate.projectId}:${candidate.id}`;
   const [sidePanel, setSidePanel] = useState<'history' | 'chat'>('chat');
   const [focusSchemaPath, setFocusSchemaPath] = useState<string>();
+  const [shareCommit, setShareCommit] = useState<string>();
   const [openTools, setOpenTools] = useState<DraftTool[]>([]);
   const setRightView = useCallback((view: DraftPage) => {
     setLayout((current) => (current === 'chat-tab' ? 'merged' : current));
@@ -1138,6 +1140,7 @@ function ComposeSurface({
     }
     if (tool === 'structure') setStructurePath(undefined);
     if (tool === 'preview') setPreviewPane('changes');
+    if (tool === 'share') setShareCommit(undefined);
     const remaining = openTools.filter((tab) => tab !== tool);
     setOpenTools(remaining);
     setActiveTool(remaining[Math.max(0, openTools.indexOf(tool) - 1)] ?? 'new');
@@ -2105,6 +2108,23 @@ function ComposeSurface({
         }
         chat={chat}
       >
+        {openTools.includes('share') && (
+          <WorkspaceShareCard
+            key={shareCommit ?? 'base'}
+            projectId={candidate.projectId}
+            branch={candidate.targetBranch}
+            historyDigest={shareCommit}
+            baseDigest={activity.enabled ? activity.view?.basis.refHead : candidate.baseCommitHash}
+            loading={activity.loading}
+            error={activity.error}
+            hidden={rightView !== 'share'}
+            onHistory={() => {
+              setCommitSelection(null);
+              setRightView('history');
+            }}
+            onRetry={() => activity.refresh()}
+          />
+        )}
         {openTools.includes('preview') && (
           <div className={composeStyles.draftPreview} hidden={rightView !== 'preview'}>
             <ReviewSurface
@@ -2260,6 +2280,10 @@ function ComposeSurface({
                 key={`${commitScope}:${historicalCommit.hash}`}
                 projectId={candidate.projectId}
                 commit={historicalCommit}
+                onShare={() => {
+                  setShareCommit(historicalCommit.hash);
+                  setRightView('share');
+                }}
                 onReturn={() => setCommitSelection(null)}
                 onInspect={(value) => setCommitInspection({ scope: commitScope, value })}
               />

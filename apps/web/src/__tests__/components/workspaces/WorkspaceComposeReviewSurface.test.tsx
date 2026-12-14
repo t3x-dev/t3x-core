@@ -52,18 +52,30 @@ vi.mock('@/components/workspaces/WorkspaceCommitGraph', () => ({
     </section>
   ),
 }));
+const loadShareCommit = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/commits/useCommitByHash', () => ({
+  useCommitByHash: () => ({ loadCommit: loadShareCommit }),
+}));
+vi.mock('@/hooks/commits/useCommittedSchema', () => ({
+  useCommittedSchema: () => ({ loading: false }),
+}));
 vi.mock('@/components/workspaces/WorkspaceCommitHistoryPanel', () => ({
   WorkspaceCommitHistoryPanel: ({
     onReturn,
+    onShare,
     onInspect,
     commit,
   }: {
     onReturn: () => void;
+    onShare: () => void;
     onInspect: (inspection: CommitChangeInspection) => void;
     commit: ApiCommit;
   }) => (
     <section aria-label="Committed changes">
       <h2>Earlier submission · Read-only</h2>
+      <button type="button" onClick={onShare}>
+        Share card
+      </button>
       <button
         type="button"
         onClick={() =>
@@ -384,7 +396,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       within(launcher)
         .getAllByRole('button')
         .map((tile) => tile.textContent)
-    ).toEqual(['Changes', 'Structure', 'History', 'Draft preview']);
+    ).toEqual(['Changes', 'Structure', 'History', 'Draft preview', 'Share card']);
     expect(within(launcher).queryByRole('textbox')).toBeNull();
     fireEvent.click(within(launcher).getByRole('button', { name: 'Structure' }));
     expect(screen.getByRole('tab', { name: 'Structure' })).toHaveFocus();
@@ -399,6 +411,39 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.getByRole('navigation', { name: 'Workspace tools' })).toBeVisible();
   });
 
+  it('shares H1 from History, reuses it, then reopens on the inspected H2 base even when the branch is at H3', async () => {
+    enableComposeActivity();
+    const view = activityMocks.value!.view!;
+    view.basis = { ...view.basis, refHead: 'H2' };
+    view.synchronization = { required: true, currentRefHead: 'H3' };
+    loadShareCommit.mockImplementation(async (hash, project_id) => ({
+      project_id,
+      hash,
+      branch: 'main',
+      content: { trees: [], relations: [] },
+    }));
+    sourceGenerationMocks.input = 'Unsent';
+    renderCompose();
+    openInspector();
+    selectDraftTool('History');
+    fireEvent.click(screen.getByRole('button', { name: 'Open earlier Commit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Share card' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Copy version link' })).toBeEnabled()
+    );
+    expect(loadShareCommit).toHaveBeenCalledExactlyOnceWith('sha256:historical', 'proj_1');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'New tab' }), { button: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Share card' }));
+    expect(screen.getAllByRole('tab', { name: 'Share card' })).toHaveLength(1);
+    expect(loadShareCommit).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Close Share card tab' }));
+    selectDraftTool('Share card');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Copy version link' })).toBeEnabled()
+    );
+    expect(loadShareCommit).toHaveBeenLastCalledWith('H2', 'proj_1');
+    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toHaveValue('Unsent');
+  });
   it('keeps the saved Draft preview beside Compose and remembers its view across tool switches', () => {
     enableComposeActivity();
     const view = activityMocks.value!.view!;
