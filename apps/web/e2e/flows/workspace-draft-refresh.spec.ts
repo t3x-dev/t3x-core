@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { deferred } from '../../src/__tests__/hooks/deferred';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { expect, test } from '../fixtures/test';
+import { openWorkspaceTool } from '../fixtures/workspace-tools';
 
 for (const variant of [
   'metadata failure',
@@ -47,8 +48,7 @@ for (const variant of [
       expect(repository.ok(), await repository.text()).toBe(true);
       const repoPath = (await repository.json()).data.canonical_path;
       await page.goto(`${repoPath}/branches/main/workspaces?workspace=${id}&workspaceMode=compose`);
-      await page.getByRole('button', { name: 'Advanced tools' }).click();
-      await page.getByRole('menuitem', { name: 'Edit Draft' }).click();
+      await openWorkspaceTool(page, 'Edit Draft');
       const editor = page.getByRole('dialog', { name: 'Edit Workspace Draft' });
       for (const [field, value] of [
         ['first', 'published-value'],
@@ -167,10 +167,11 @@ for (const variant of [
         path: testInfo.outputPath('structure-waiting.png'),
         animations: 'disabled',
       });
-      await page.getByRole('tab', { name: 'Draft preview', exact: true }).click();
+      await openWorkspaceTool(page, 'Review');
       const guard = page.getByRole('dialog', { name: 'Unsaved Content changes' });
       await expect(guard).toBeVisible();
       await guard.getByRole('button', { name: 'Keep editing' }).click();
+      await openWorkspaceTool(page, 'Structure');
       await content.getByRole('button', { name: 'Schema', exact: true }).click();
       await expect(content.getByRole('heading', { name: 'Current binding' })).toBeVisible();
       await content.getByRole('button', { name: 'Content', exact: true }).click();

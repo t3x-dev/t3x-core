@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
+import { openWorkspaceTool } from '../fixtures/workspace-tools';
 
 test('no-AI definition adoption, native repair, reviewed decision and exact Commit export', async ({ page, request }, testInfo) => {
   test.setTimeout(120000);
@@ -41,10 +42,8 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await page.goto(workspaceUrl, { waitUntil: 'networkidle' });
     await page.screenshot({ path: testInfo.outputPath('delivery-workspace.png'), animations: 'disabled' });
 
-    await page.getByRole('tab', { name: 'Compose', exact: true }).click();
     const openEditor = async () => {
-      await page.getByRole('button', { name: 'Advanced tools', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Edit Draft', exact: true }).click();
+      await openWorkspaceTool(page, 'Edit Draft');
       return page.getByRole('dialog', { name: 'Edit Workspace Draft' });
     };
     const editor = await openEditor();
@@ -71,7 +70,7 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await add('water', 'done', 'false');
     await save();
     const browserReview = async () => {
-      await page.getByRole('tab', { name: 'Draft preview', exact: true }).click();
+      await openWorkspaceTool(page, 'Draft preview');
       const unsavedDialog = page.getByRole('dialog', { name: 'Unsaved Content changes' });
       if (await unsavedDialog.isVisible()) {
         await unsavedDialog
@@ -130,9 +129,7 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     expect((await retained.json()).data.snapshot_digest).toBe(incomplete.snapshotDigest);
 
     await page.goto(workspaceUrl);
-    await page.getByRole('tab', { name: 'Compose', exact: true }).click();
-    await page.getByRole('button', { name: 'Open Draft', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Workspace tools' }).getByRole('button', { name: 'Structure', exact: true }).click();
+    await openWorkspaceTool(page, 'Structure');
     await page.getByRole('navigation', { name: 'Draft subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     await expect(page.getByLabel('Workspace schema').locator('option:checked')).toContainText(
       applied.schemaBindings[0].schemaName

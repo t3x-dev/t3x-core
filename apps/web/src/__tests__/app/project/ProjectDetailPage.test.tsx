@@ -342,7 +342,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
     await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole('tab', { name: 'Compose' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
   });
 
   it('renders Canvas only on the independent Canvas surface', async () => {
@@ -611,7 +611,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
     await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole('tab', { name: 'Compose' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
       'Main workspace'
     );

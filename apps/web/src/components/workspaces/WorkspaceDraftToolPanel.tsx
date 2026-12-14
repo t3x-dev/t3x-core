@@ -2,6 +2,7 @@ import * as Tabs from '@radix-ui/react-tabs';
 import {
   Columns2,
   Eye,
+  FileCode2,
   GitBranch,
   GitCompareArrows,
   ListTree,
@@ -11,7 +12,10 @@ import {
   PanelTop,
   PanelTopClose,
   PanelTopOpen,
+  Pencil,
   Plus,
+  RotateCcw,
+  Share2,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -30,6 +34,8 @@ const draftTools = {
   preview: { label: 'Draft preview', icon: Eye },
   review: { label: 'Review', icon: GitCompareArrows },
   share: { label: 'Share card', icon: PanelTop },
+  source: { label: 'Source configuration', icon: FileCode2 },
+  delivery: { label: 'Delivery', icon: Share2 },
 } as const;
 
 const repositoryTools = ['state', 'schemas', 'checks', 'reviews', 'community', 'settings'] as const;
@@ -62,6 +68,9 @@ export function WorkspaceDraftToolPanel({
   opened,
   visible,
   onSelect,
+  onEditDraft,
+  onResetContent,
+  hasYamlSource,
   onCloseTab,
   onClose,
   expanded,
@@ -77,6 +86,9 @@ export function WorkspaceDraftToolPanel({
   opened: DraftTool[];
   visible: boolean;
   onSelect: (page: DraftPage) => void;
+  onEditDraft: () => void;
+  onResetContent?: () => void;
+  hasYamlSource: boolean;
   onCloseTab: (tool: DraftTool) => void;
   onClose: () => void;
   expanded: boolean;
@@ -239,11 +251,22 @@ export function WorkspaceDraftToolPanel({
                   projectId={candidate.projectId}
                   draft={draftSearch}
                 >
+                  <fieldset className={styles.draftActions} aria-label="Draft actions">
+                    <button type="button" aria-haspopup="dialog" onClick={onEditDraft}>
+                      <Pencil aria-hidden="true" /> Edit Draft
+                    </button>
+                    {onResetContent && (
+                      <button type="button" aria-haspopup="dialog" onClick={onResetContent}>
+                        <RotateCcw aria-hidden="true" /> Reset Draft Content…
+                      </button>
+                    )}
+                  </fieldset>
                   {toolGroups.map((group) => (
                     <nav key={group.title} aria-label={group.label}>
                       <h2>{group.title}</h2>
                       <div className={styles.draftTiles}>
                         {group.tools.map((tool) => {
+                          if (tool === 'source' && !hasYamlSource) return null;
                           const { label, icon: Icon } = toolInfo(tool);
                           return (
                             <button key={tool} type="button" onClick={() => onSelect(tool)}>

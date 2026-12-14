@@ -10,6 +10,7 @@ import {
   saveWorkspaceChange,
 } from '../fixtures/renewed-workspace';
 import { expect, test } from '../fixtures/test';
+import { openWorkspaceTool } from '../fixtures/workspace-tools';
 
 async function commitWorkspaceChange(
   request: APIRequestContext,
@@ -61,10 +62,8 @@ test('post-commit: accepted change renews the main Workspace from the committed 
       `${fixture.repoPath}/workspaces?workspace=${encodeURIComponent(fixture.workspaceId)}`
     );
     await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Compose', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
+    await expect(page.getByRole('tablist', { name: 'Workspace stage' })).toHaveCount(0);
     await expect(page.getByRole('complementary', { name: 'Post-commit actions' })).toHaveCount(0);
 
     await page.goto(`${fixture.repoPath}?view=overview&commit=${encodeURIComponent(fixture.commitHash)}`);
@@ -383,6 +382,7 @@ test('inline Review: preserve the chat on back and forward, resolve only the pin
     await page.getByRole('button', { name: 'Open review', exact: true }).click();
     const inspect = page.getByRole('button', { name: 'Inspect prd/title' });
     await expect(inspect).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open review', exact: true })).toHaveCount(0);
     await expect(page).toHaveURL(/\/reviews\/\d+\?reviewPane=changes$/);
     const exact = page.url();
     await page.getByRole('button', { name: /^Details Full tree/ }).click();
@@ -397,6 +397,7 @@ test('inline Review: preserve the chat on back and forward, resolve only the pin
     await page.goBack();
     await expect(page).toHaveURL((url) => url.pathname.toLowerCase() === start);
     await expect(inspect).not.toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open review', exact: true })).toBeEnabled();
     await expect(chat).toHaveValue('Unsent note');
     await page.goForward();
     await expect(page).toHaveURL(exact);
@@ -488,7 +489,7 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       const { branches } = (await heads.json()).data;
       const main = branches.find((branch: { name: string }) => branch.name === 'main');
       expect(main?.head_commit_hash).toBe(fixture.commitHash);
-      await page.getByRole('tab', { name: 'Draft preview', exact: true }).click();
+      await openWorkspaceTool(page, 'Draft preview');
       await page.getByRole('link', { name: 'Open review', exact: true }).click();
       await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
       const fixedReviewUrl = page.url();

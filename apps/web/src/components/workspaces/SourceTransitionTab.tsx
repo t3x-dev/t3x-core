@@ -264,7 +264,7 @@ function SourceTaskEditor({
         </div>
 
         {!isImport ? (
-          <div className="mt-4 grid gap-3 md:grid-cols-3">
+          <div className="mt-4 grid gap-3 @2xl:grid-cols-3">
             <label
               className="grid gap-1.5 text-xs font-semibold text-[var(--text-secondary)]"
               htmlFor="workspace-source-path"
@@ -411,7 +411,7 @@ function SourceChangePreview({
           <div className="mt-3 grid gap-3">
             {operations.map((operation, index) => (
               <div
-                className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+                className="grid gap-3 @xl:grid-cols-2"
                 key={`${operation.path.join('/')}:${index}`}
               >
                 <SourceValueCard label="Before" path={operation.path} value={operation.expect} />

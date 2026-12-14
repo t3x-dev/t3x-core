@@ -92,7 +92,7 @@ export function SourceArtifactRoleEditor({
       className="border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4 py-3"
     >
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_14rem]">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="text-sm font-semibold text-[var(--text-primary)]">
               ESPHome configuration role
@@ -105,11 +105,12 @@ export function SourceArtifactRoleEditor({
             whenever checks or a decision run.
           </p>
         </div>
-        <label className="grid min-w-56 gap-1 text-xs font-semibold text-[var(--text-secondary)]">
+        <label className="grid min-w-0 flex-[1_1_14rem] gap-1 text-xs font-semibold text-[var(--text-secondary)]">
           Portable path
           <input
-            className="h-9 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--source)]"
+            className="h-9 min-w-0 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--source)]"
             onChange={(event) => setPortablePath(event.target.value)}
+            readOnly={!onChange}
             placeholder="device.yaml"
             value={portablePath}
           />
@@ -126,7 +127,12 @@ export function SourceArtifactRoleEditor({
             <Button disabled={roleDisabled} onClick={updateRolePath} type="button" variant="commit">
               Update path
             </Button>
-            <Button onClick={removeRole} type="button" variant="canvas-outline">
+            <Button
+              disabled={!onChange}
+              onClick={removeRole}
+              type="button"
+              variant="canvas-outline"
+            >
               Remove configuration role
             </Button>
           </>
