@@ -56,7 +56,13 @@ it('keeps an added object together and disables its Edit action', () => {
     </ul>
   );
   expect(screen.getByText('Added')).toBeInTheDocument();
-  expect(screen.getByText('Not present')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Inspect Product: nodes/product' })).toHaveTextContent(
+    'Not present'
+  );
+  const toggle = screen.getByText('Changed fields');
+  expect(toggle.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(toggle);
+  expect(screen.getByText('title:')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Edit Product' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Edit Product' }));
   expect(onEdit).not.toHaveBeenCalled();

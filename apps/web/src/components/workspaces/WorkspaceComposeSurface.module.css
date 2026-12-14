@@ -3421,6 +3421,9 @@
   flex: 1;
 }
 .changesBody {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
   display: flex;
   min-width: 0;
   flex: 1;

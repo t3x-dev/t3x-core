@@ -199,6 +199,7 @@ export function ComposeActivityTimeline({
   selection?: ComposeActivitySelection | null;
   onSelectOperationField?: (selection: ComposeActivitySelection) => void;
 }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
   const actorLabel = useActorLabel(
     (activity.actions ?? []).flatMap((action) => [action.actor.id, action.actor.delegator?.id])
   );
@@ -206,6 +207,9 @@ export function ComposeActivityTimeline({
     return scope === 'all' ? (
       <>
         <SchemaTimeline event={schemaEvent} />
+        <p className={styles.message}>
+          Base → Draft comparison unavailable. Showing proposal operations.
+        </p>
         {fallback}
       </>
     ) : (
@@ -250,19 +254,40 @@ export function ComposeActivityTimeline({
         </section>
       </div>
     );
+  const unsaved = scope === 'all' ? stagedObjectGroups(staging?.items ?? [], staging?.current) : [];
+  const unsavedSection = unsaved.length > 0 && (
+    <section aria-label="Unsaved changes" className={draftStyles.unsaved}>
+      <h3>Unsaved changes · {unsaved.length}</h3>
+      <p>Excluded from the saved comparison. Open Latest to save.</p>
+      {unsaved.map(({ card, items }) =>
+        renderRow(activityOperation(card, items[0]?.reason), {
+          eventId: MANUAL_STAGING_EVENT_ID,
+          actor: 'You',
+          channel: 'manual',
+          timestamp: items[0]?.createdAt,
+          comparison: 'event',
+        })
+      )}
+    </section>
+  );
   if (activity.loading && !(activity.awaitingPublishRefresh && activity.view))
     return (
       <>
+        {unsavedSection}
         <SchemaTimeline event={schemaEvent} />
         <p className={styles.message}>Loading change activity…</p>
       </>
     );
-  if (activity.error && activity.savedWorkspaceRevision === undefined)
+  if (
+    (activity.error && activity.savedWorkspaceRevision === undefined) ||
+    (scope === 'all' && !activity.view)
+  )
     return (
       <>
+        {unsavedSection}
         <SchemaTimeline event={schemaEvent} />
         <div className={styles.message} role="alert">
-          {activity.error}{' '}
+          {activity.error ?? 'Saved Draft comparison unavailable.'}{' '}
           <button onClick={() => activity.refresh()} type="button">
             Retry
           </button>
@@ -291,63 +316,67 @@ export function ComposeActivityTimeline({
       activity.view?.current
     ).filter((card) => matchesFilter(card, filter));
     const stacks = filter === 'all' ? composeOperationStacks(activity.operationItems ?? []) : [];
-    const resultRows = (
-      <ul className={draftStyles.list}>
-        {changes.map((card) =>
-          renderRow(activityOperation(card), { eventId: 'all', comparison: 'draft' })
-        )}
-      </ul>
+    const pending = activity.actions.filter(
+      (action) => action.deletionConfirmation?.status === 'required'
     );
     return (
       <>
+        {unsavedSection}
         <SchemaTimeline event={schemaEvent} />
+        {pending.map((action) => (
+          <ConfirmDeletion
+            key={action.actionId}
+            action={action}
+            onConfirm={activity.confirmDeletion}
+          />
+        ))}
         <section className={draftStyles.panel} aria-label="All draft changes">
           <header className={draftStyles.header}>
-            <div>
-              <h2>All draft changes</h2>
-              <p>
-                {stacks.length
-                  ? 'Recorded operations and their field changes; expand the Base → Draft result below.'
-                  : 'The combined result of every saved action.'}
-              </p>
-            </div>
-            <span>Base → Draft r{activity.compositionRevision ?? '—'}</span>
+            <h2>All draft changes</h2>
+            <span>
+              Base → {activity.awaitingPublishRefresh ? 'Previous Draft' : 'Saved Draft'}
+              {activity.view?.compositionRevision !== undefined
+                ? ` · Content r${activity.view.compositionRevision}`
+                : ''}
+            </span>
           </header>
-          {stacks.length ? (
-            <>
+          {changes.length ? (
+            <ul className={draftStyles.list}>
+              {changes.map((card) =>
+                renderRow(activityOperation(card), { eventId: 'all', comparison: 'draft' })
+              )}
+            </ul>
+          ) : (
+            <p className={draftStyles.empty}>
+              {filter !== 'all'
+                ? 'No matching changes.'
+                : activity.awaitingPublishRefresh
+                  ? 'Previous Draft matched Base.'
+                  : 'Saved Draft matches Base.'}
+            </p>
+          )}
+        </section>
+        {stacks.length || activity.cursor != null ? (
+          <details
+            className={draftStyles.resultDisclosure}
+            open={historyOpen}
+            onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
+          >
+            <summary>Recorded operations</summary>
+            {stacks.length ? (
               <ComposeOperationStacks
                 stacks={stacks}
                 onSelectField={selectField}
                 selectedField={selectedField}
               />
-              {activity.cursor !== null ? (
-                <button className={styles.loadOlder} type="button" onClick={activity.loadOlder}>
-                  Load older operations
-                </button>
-              ) : null}
-              <details className={draftStyles.resultDisclosure}>
-                <summary>Base → Draft result · {changes.length} changed paths</summary>
-                {resultRows}
-              </details>
-            </>
-          ) : (
-            resultRows
-          )}
-          {activity.actions
-            .filter((action) => action.deletionConfirmation?.status === 'required')
-            .map((action) => (
-              <ConfirmDeletion
-                key={action.actionId}
-                action={action}
-                onConfirm={activity.confirmDeletion}
-              />
-            ))}
-          {!changes.length ? (
-            <p className={draftStyles.empty}>
-              Current draft matches Base. Event history is retained.
-            </p>
-          ) : null}
-        </section>
+            ) : null}
+            {activity.cursor != null ? (
+              <button className={styles.loadOlder} type="button" onClick={activity.loadOlder}>
+                Load older operations
+              </button>
+            ) : null}
+          </details>
+        ) : null}
       </>
     );
   }

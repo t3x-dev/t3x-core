@@ -1712,6 +1712,7 @@ function ComposeSurface({
       />
     );
   };
+  const changesBody = useRef<HTMLDivElement>(null);
   const showingDetails = Boolean(activitySelection || selectedSchema) && sidePanel === 'history';
   const showSelectedChat = () => {
     setLayout(merged ? 'chat-tab' : 'chat');
@@ -2169,7 +2170,14 @@ function ComposeSurface({
               <button
                 type="button"
                 aria-label="Back to changes"
-                onClick={() => setSidePanel('chat')}
+                onClick={() => {
+                  setSidePanel('chat');
+                  requestAnimationFrame(() =>
+                    changesBody.current
+                      ?.querySelector<HTMLElement>('button[aria-pressed="true"]')
+                      ?.focus({ preventScroll: true })
+                  );
+                }}
               >
                 <ArrowLeft aria-hidden="true" />
               </button>
@@ -2262,17 +2270,17 @@ function ComposeSurface({
             />
           )
         ) : rightView === 'changes' ? (
-          <div className={composeStyles.changesBody} hidden={showingDetails}>
+          <div ref={changesBody} className={composeStyles.changesBody} hidden={showingDetails}>
             <ChangesToolbar
               countUnit={countUnit}
               proposedChangeCount={
                 activity.view
-                  ? (changeScope === 'all'
-                      ? contentChangeCount
-                      : groupComposeActivity(activity.actions).reduce(
-                          (count, event) => count + composeEventCards(event, activity.cards).length,
-                          0
-                        )) + stagedObjectGroups(staged, publishedCurrent).length
+                  ? changeScope === 'all'
+                    ? contentChangeCount
+                    : groupComposeActivity(activity.actions).reduce(
+                        (count, event) => count + composeEventCards(event, activity.cards).length,
+                        0
+                      ) + stagedObjectGroups(staged, publishedCurrent).length
                   : candidate.yopsDraft.operations.length
               }
               changeScope={changeScope}
@@ -3337,8 +3345,8 @@ function ProposedDraftPanel({
   useEffect(() => {
     if (!activity.view || !activitySelection || schemaSelected) return;
     if (activitySelection.meta.operationIndex !== undefined) return;
-    if (changeScope === 'all') {
-      if (activitySelection?.meta.comparison === 'draft') return;
+    if (changeScope === 'all' && activitySelection.meta.eventId !== MANUAL_STAGING_EVENT_ID) {
+      if (activitySelection.meta.comparison === 'draft') return;
       const changes = composeDraftChangeCards(
         activity.view.netDiff,
         activity.view.base,

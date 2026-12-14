@@ -1091,6 +1091,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     }
     fireEvent.click(tree.getByRole('button', { name: 'Close structure details' }));
     selectDraftTool('Changes');
+    fireEvent.click(screen.getByText('Recorded operations'));
     fireEvent.click(screen.getByText(/P-01 · YOp 1/));
     for (const [field, value] of Object.entries(after)) {
       fireEvent.click(screen.getByRole('button', { name: `Inspect ${field}: ${path}/${field}` }));
