@@ -16,7 +16,6 @@ import {
   List,
   LockKeyhole,
   Pencil,
-  ShieldCheck,
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -149,6 +148,8 @@ export function StateOverviewView({
   const shownTags = version ? (author?.tags ?? []) : repositoryProfile.tags;
   const canEdit = !version && canEditRepository && onSaveRepositoryProfile;
   const canEditDescription = !version && canEditRepository && onSaveDescription;
+  const showTags = shownTags.length > 0 || canEdit;
+  const showAbout = shownDescription || canEditDescription || showTags;
   const value = data?.render.model.value;
   const semantic =
     committedContent ?? (data?.reading?.kind === 'semantic-content' ? data.reading.value : null);
@@ -329,36 +330,40 @@ export function StateOverviewView({
             </section>
           </div>
           <aside className={styles.sidebar} aria-label="State information">
-            <section
-              className={styles.about}
-              aria-label={version ? 'About this version' : 'About this project'}
-            >
-              {canEditDescription ? (
-                <RepositoryDescriptionEditor
-                  key={projectId}
-                  description={shownDescription ?? ''}
-                  onSave={canEditDescription}
-                />
-              ) : shownDescription ? (
-                <p className={styles.description}>{shownDescription}</p>
-              ) : null}
-              <fieldset
-                className={styles.tags}
-                aria-label={version ? 'Version tags' : 'Repository tags'}
+            {showAbout ? (
+              <section
+                className={styles.about}
+                aria-label={version ? 'About this version' : 'About this project'}
               >
-                {shownTags.map((tag) => (
-                  <RepositoryTag key={tag} name={tag} />
-                ))}
-                {canEdit ? (
-                  <RepositoryProfileEditor
+                {canEditDescription ? (
+                  <RepositoryDescriptionEditor
                     key={projectId}
-                    suggestionsNamespace={repositoryNamespace}
-                    profile={repositoryProfile}
-                    onSave={canEdit}
+                    description={shownDescription ?? ''}
+                    onSave={canEditDescription}
                   />
+                ) : shownDescription ? (
+                  <p className={styles.description}>{shownDescription}</p>
                 ) : null}
-              </fieldset>
-            </section>
+                {showTags ? (
+                  <fieldset
+                    className={styles.tags}
+                    aria-label={version ? 'Version tags' : 'Repository tags'}
+                  >
+                    {shownTags.map((tag) => (
+                      <RepositoryTag key={tag} name={tag} />
+                    ))}
+                    {canEdit ? (
+                      <RepositoryProfileEditor
+                        key={projectId}
+                        suggestionsNamespace={repositoryNamespace}
+                        profile={repositoryProfile}
+                        onSave={canEdit}
+                      />
+                    ) : null}
+                  </fieldset>
+                ) : null}
+              </section>
+            ) : null}
             <section aria-label="Committed State" className={styles.stateContent}>
               <header className={styles.contentHeading}>
                 <h2>Structure</h2>
@@ -479,52 +484,58 @@ export function StateOverviewView({
               ) : failed ? (
                 <p className={styles.sidebarHint}>Version unavailable.</p>
               ) : currentCommit ? (
-                <>
-                  {commitHref ? (
-                    <Link className={styles.commitMessage} href={commitHref}>
-                      {commitTitle(currentCommit.message, currentCommit.operation_count)}
-                    </Link>
-                  ) : (
-                    <p className={styles.commitMessage}>
-                      {commitTitle(currentCommit.message, currentCommit.operation_count)}
-                    </p>
-                  )}
-                  <div className={styles.commitMeta}>
-                    <span>{commitByline(currentCommit)}</span>
-                    {currentCommit.committed_at &&
-                    Number.isFinite(Date.parse(currentCommit.committed_at)) ? (
-                      <time
-                        dateTime={currentCommit.committed_at}
-                        title={new Date(currentCommit.committed_at).toLocaleString()}
-                      >
-                        {relativeTime(currentCommit.committed_at)}
-                      </time>
-                    ) : null}
+                <dl className={styles.metadata}>
+                  {currentCommit.committed_at &&
+                  Number.isFinite(Date.parse(currentCommit.committed_at)) ? (
+                    <div>
+                      <dt>When</dt>
+                      <dd>
+                        <time
+                          dateTime={currentCommit.committed_at}
+                          title={new Date(currentCommit.committed_at).toLocaleString()}
+                        >
+                          {relativeTime(currentCommit.committed_at)}
+                        </time>
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt>Who</dt>
+                    <dd>{commitByline(currentCommit)}</dd>
                   </div>
-                  <p className={styles.commitHash}>
-                    <GitCommitHorizontal aria-hidden="true" />
-                    <code>{shortHash(currentCommit.hash)}</code>
-                  </p>
-                </>
+                  <div>
+                    <dt>Message</dt>
+                    <dd>
+                      {commitHref ? (
+                        <Link href={commitHref}>
+                          {commitTitle(currentCommit.message, currentCommit.operation_count)}
+                        </Link>
+                      ) : (
+                        commitTitle(currentCommit.message, currentCommit.operation_count)
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Commit</dt>
+                    <dd className={styles.commitHash}>
+                      <GitCommitHorizontal aria-hidden="true" />
+                      <code title={currentCommit.hash}>{shortHash(currentCommit.hash)}</code>
+                    </dd>
+                  </div>
+                </dl>
               ) : empty ? (
                 <p className={styles.sidebarHint}>No committed version yet.</p>
               ) : null}
               <dl className={styles.metadata}>
                 {schemaName && !empty && !stateLoading && !failed ? (
                   <div>
-                    <dt>
-                      <Braces aria-hidden="true" />
-                      Schema
-                    </dt>
+                    <dt>Schema</dt>
                     <dd>{schemaHref ? <Link href={schemaHref}>{schemaName}</Link> : schemaName}</dd>
                   </div>
                 ) : null}
                 {validationLabel && !empty && !stateLoading && !failed ? (
                   <div>
-                    <dt>
-                      <ShieldCheck aria-hidden="true" />
-                      Validation
-                    </dt>
+                    <dt>Validation</dt>
                     <dd>{validationLabel}</dd>
                   </div>
                 ) : null}
