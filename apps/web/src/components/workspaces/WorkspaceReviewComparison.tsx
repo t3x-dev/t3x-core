@@ -2,7 +2,7 @@
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { type DraftStructureNode, formatDraftValue } from '@/domain/workspaces/draftStructure';
@@ -18,6 +18,7 @@ export function WorkspaceReviewComparison({
   versionLabel,
   operations,
   reviewRationale,
+  inlineDetails = false,
 }: {
   before: unknown;
   after: unknown;
@@ -25,6 +26,7 @@ export function WorkspaceReviewComparison({
   versionLabel: string;
   operations?: readonly TransitionProtocolValue[];
   reviewRationale?: string;
+  inlineDetails?: boolean;
 }) {
   const design = useSettingsStore((state) => state.designVariant);
   const rows = useMemo(() => reviewComparisonRows(before, after), [before, after]);
@@ -51,9 +53,11 @@ export function WorkspaceReviewComparison({
   });
   const selected =
     visible.find((row) => row.node.path === selectedPath) ??
-    visible.find((row) => row.kind !== 'unchanged' && !row.node.expandable) ??
-    visible.find((row) => row.kind !== 'unchanged') ??
-    visible[0];
+    (inlineDetails
+      ? undefined
+      : (visible.find((row) => row.kind !== 'unchanged' && !row.node.expandable) ??
+        visible.find((row) => row.kind !== 'unchanged') ??
+        visible[0]));
   if (before === undefined || after === undefined)
     return <p>The exact {subject} comparison is unavailable for this revision.</p>;
   if (!rows.length) return <p>No {subject} changes.</p>;
@@ -80,89 +84,8 @@ export function WorkspaceReviewComparison({
       )}
     </>
   );
-  return (
-    <div className={styles.comparison} data-layout={design}>
-      <div className={styles.comparisonTree}>
-        <div className={styles.comparisonFilter}>
-          <strong>{subject} fields</strong>
-          <label>
-            <input
-              type="checkbox"
-              checked={fullTree}
-              onChange={(event) => setFullTree(event.target.checked)}
-            />{' '}
-            Full tree
-          </label>
-        </div>
-        {!affected.size && !fullTree ? (
-          <p className={styles.empty}>No {subject} changes.</p>
-        ) : (
-          <table className={styles.comparisonTable} aria-label={`${subject} field changes`}>
-            <thead>
-              <tr>
-                <th>Path</th>
-                <th>Change</th>
-                <th>Before</th>
-                <th>After</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => (
-                <tr key={row.node.path} data-selected={selected?.node.path === row.node.path}>
-                  <td>
-                    <div
-                      className={styles.comparisonField}
-                      style={{ paddingInlineStart: Math.min(row.node.depth, 4) * 6 }}
-                    >
-                      {row.node.expandable ? (
-                        <button
-                          type="button"
-                          aria-label={`Toggle ${row.node.path || '(root)'}`}
-                          aria-expanded={!collapsed.has(row.node.path)}
-                          onClick={() =>
-                            setCollapsed((old) => {
-                              const next = new Set(old);
-                              if (next.has(row.node.path)) next.delete(row.node.path);
-                              else next.add(row.node.path);
-                              return next;
-                            })
-                          }
-                        >
-                          {collapsed.has(row.node.path) ? (
-                            <ChevronRight aria-hidden="true" size={14} />
-                          ) : (
-                            <ChevronDown aria-hidden="true" size={14} />
-                          )}
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        aria-label={`Inspect ${row.node.path}`}
-                        aria-pressed={selected?.node.path === row.node.path}
-                        onClick={() => {
-                          setSelectedPath(row.node.path);
-                          setCopyStatus('');
-                        }}
-                      >
-                        {authoringSemanticPath(row.node.path) || row.node.path || row.node.key}
-                      </button>
-                    </div>
-                  </td>
-                  <td className={styles.comparisonKind}>
-                    <ChangeMarker kind={row.kind === 'changed' ? 'modified' : row.kind} />
-                  </td>
-                  <td data-change={row.before && row.kind !== 'unchanged' ? 'removed' : undefined}>
-                    <ComparisonValue node={row.before} />
-                  </td>
-                  <td data-change={row.after && row.kind !== 'unchanged' ? 'added' : undefined}>
-                    <ComparisonValue node={row.after} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+  const details = (
+    <>
       {selected ? (
         <aside className={styles.comparisonDetails} aria-label={`${subject} field Details`}>
           <header>
@@ -203,7 +126,7 @@ export function WorkspaceReviewComparison({
               </section>
             ) : null}
           </div>
-          {design !== 'design3' && (
+          {(inlineDetails || design !== 'design3') && (
             <details className={styles.missingMetadata}>
               <summary>Field evidence{fieldOps.length ? ` · ${fieldOps.length}` : ''}</summary>
               {evidence}
@@ -211,7 +134,7 @@ export function WorkspaceReviewComparison({
           )}
         </aside>
       ) : null}
-      {selected && design === 'design3' && (
+      {!inlineDetails && selected && design === 'design3' && (
         <aside className={styles.evidenceCard} aria-label="Field evidence">
           <header>
             <h2>Field evidence</h2>
@@ -220,6 +143,111 @@ export function WorkspaceReviewComparison({
           {evidence}
         </aside>
       )}
+    </>
+  );
+  return (
+    <div className={styles.comparison} data-layout={inlineDetails ? 'inline' : design}>
+      <div className={styles.comparisonTree}>
+        <div className={styles.comparisonFilter}>
+          <strong>{subject} fields</strong>
+          <label>
+            <input
+              type="checkbox"
+              checked={fullTree}
+              onChange={(event) => setFullTree(event.target.checked)}
+            />{' '}
+            Full tree
+          </label>
+        </div>
+        {!affected.size && !fullTree ? (
+          <p className={styles.empty}>No {subject} changes.</p>
+        ) : (
+          <table className={styles.comparisonTable} aria-label={`${subject} field changes`}>
+            <thead>
+              <tr>
+                <th>Path</th>
+                <th>Change</th>
+                <th>Before</th>
+                <th>After</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((row) => (
+                <Fragment key={row.node.path}>
+                  <tr data-selected={selected?.node.path === row.node.path}>
+                    <td>
+                      <div
+                        className={styles.comparisonField}
+                        style={{ paddingInlineStart: Math.min(row.node.depth, 4) * 6 }}
+                      >
+                        {row.node.expandable ? (
+                          <button
+                            type="button"
+                            data-toggle=""
+                            aria-label={`Toggle ${row.node.path || '(root)'}`}
+                            aria-expanded={!collapsed.has(row.node.path)}
+                            onClick={() =>
+                              setCollapsed((old) => {
+                                const next = new Set(old);
+                                if (next.has(row.node.path)) next.delete(row.node.path);
+                                else next.add(row.node.path);
+                                return next;
+                              })
+                            }
+                          >
+                            {collapsed.has(row.node.path) ? (
+                              <ChevronRight aria-hidden="true" size={14} />
+                            ) : (
+                              <ChevronDown aria-hidden="true" size={14} />
+                            )}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          aria-label={`Inspect ${row.node.path}`}
+                          aria-pressed={
+                            inlineDetails ? undefined : selected?.node.path === row.node.path
+                          }
+                          aria-expanded={
+                            inlineDetails ? selected?.node.path === row.node.path : undefined
+                          }
+                          onClick={() => {
+                            setSelectedPath(
+                              inlineDetails && selectedPath === row.node.path
+                                ? undefined
+                                : row.node.path
+                            );
+                            setCopyStatus('');
+                          }}
+                        >
+                          {authoringSemanticPath(row.node.path) || row.node.path || row.node.key}
+                        </button>
+                      </div>
+                    </td>
+                    <td className={styles.comparisonKind}>
+                      <ChangeMarker kind={row.kind === 'changed' ? 'modified' : row.kind} />
+                    </td>
+                    <td
+                      data-change={row.before && row.kind !== 'unchanged' ? 'removed' : undefined}
+                    >
+                      <ComparisonValue node={row.before} />
+                    </td>
+                    <td data-change={row.after && row.kind !== 'unchanged' ? 'added' : undefined}>
+                      <ComparisonValue node={row.after} />
+                    </td>
+                  </tr>
+                  {inlineDetails && selected?.node.path === row.node.path && (
+                    <tr className={styles.inlineDetails}>
+                      <td colSpan={4}>{details}</td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      {!inlineDetails && details}
     </div>
   );
 }

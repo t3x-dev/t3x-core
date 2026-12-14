@@ -77,7 +77,11 @@ function snapshotResponse() {
       review: { precondition: { refName: 'feature/release', workspaceRevision: 3 } },
       transition: {
         mode: 'transition',
-        checks: { validation: { runs: [] } },
+        checks: {
+          objectIntegrity: 'verified',
+          replay: { observation: 'observed', outcomes: ['verified'] },
+          validation: { runs: [] },
+        },
         change: {
           base: { digest: `sha256:${'a'.repeat(64)}` },
           result: { digest: `sha256:${'b'.repeat(64)}` },
@@ -195,6 +199,69 @@ describe('WorkspaceSnapshotReview', () => {
       'workspace_prd_handoff',
       'rvs_88888888888888888888888888888888'
     );
+  });
+
+  it('keeps all saved changes, removals and their original evidence readable after the branch moves', () => {
+    const data = snapshotResponse();
+    Object.assign(data.snapshot.review.precondition, { refHead: 'H1' });
+    const schema = { status: 'unbound', schemaHash: null, definition: null, bindings: [] };
+    Object.assign(data, {
+      schema_review: {
+        base: schema,
+        draft: schema,
+        baseContent: { timeout: 10, obsolete: 'Retire me' },
+        draftContent: { timeout: 30, offline: 'View offline' },
+        changes: [],
+        actionCount: 4,
+      },
+    });
+    const decide = vi.fn();
+    vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+      decide,
+      load: vi.fn(),
+      overrideReason: '',
+      setOverrideReason: vi.fn(),
+      state: { data: data as never, deciding: false, loading: false, error: null },
+    });
+    const onEdit = vi.fn();
+    const pane = (staleReason?: string) => (
+      <WorkspaceSnapshotReview
+        projectId="proj_1"
+        workspaceId={data.workspace_id}
+        snapshotId={data.snapshot_id}
+        reviewNumber="17"
+        tool={{
+          hidden: false,
+          onEdit,
+          staleReason,
+          target: {
+            snapshotId: data.snapshot_id,
+            refName: 'feature/release',
+            refHead: 'H1',
+            baseDigest: 'H1',
+            workspaceRevision: 3,
+            compositionRevision: 3,
+          },
+        }}
+      />
+    );
+    const rendered = render(pane());
+    const region = screen.getByRole('region', { name: 'Review · #17' });
+    expect(region).toHaveTextContent('3 changed fields · 1 removed');
+    for (const path of ['timeout', 'obsolete', 'offline'])
+      expect(screen.getByRole('button', { name: 'Inspect ' + path })).toBeVisible();
+    expect(screen.queryByRole('complementary', { name: 'Content field Details' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect timeout' }));
+    const field = screen.getByRole('complementary', { name: 'Content field Details' });
+    expect(field).toHaveTextContent('Before10After30');
+    expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
+    rendered.rerender(pane('The target branch has moved.'));
+    expect(screen.getByRole('alert')).toHaveTextContent('The target branch has moved.');
+    expect(field).toHaveTextContent('Before10After30');
+    expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit draft' }));
+    expect(onEdit).toHaveBeenCalledOnce();
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it('refreshes the same immutable snapshot explicitly', async () => {

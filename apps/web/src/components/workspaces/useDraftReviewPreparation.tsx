@@ -18,6 +18,9 @@ import { useWorkspaceSchemaEditingRequests } from '@/hooks/workspaces/useWorkspa
 export type ReviewTarget = {
   snapshotId: string;
   number?: string;
+  previousSnapshotId?: string;
+  schemaHash?: string | null;
+  baseDigest: WorkspaceAuthoringView['basis']['baseDigest'];
   workspaceRevision: number;
   compositionRevision: number;
   refName: string;
@@ -31,6 +34,9 @@ export function reviewTarget(
   return {
     snapshotId: fixed.snapshotId,
     number: fixed.number,
+    previousSnapshotId: view.fixedReview?.snapshotId,
+    schemaHash: view.currentSchema?.schemaHash,
+    baseDigest: view.basis.baseDigest,
     workspaceRevision: view.workspaceRevision,
     compositionRevision: view.compositionRevision,
     refName: view.basis.refName,
@@ -111,14 +117,16 @@ export function useDraftReviewPreparation({
     guardNavigation(() => onSnapshot(target));
     return true;
   };
-  const prepareReview = async (reuse = true) => {
+  const prepareReview = async (
+    reuse: string | false | undefined = authoring?.fixedReview?.snapshotId
+  ) => {
     if (preparationBusy.current || controller.isBusy || savedSchema.loading || savedSchema.error)
       return;
     if (newerDraft) {
       setPreparationError(REVIEW_DRAFT_CHANGED);
       return;
     }
-    if (!authoring || activity.loading || activity.awaitingPublishRefresh) {
+    if (!authoring || activity.loading || activity.error || activity.awaitingPublishRefresh) {
       setPreparationError('Load the saved Draft before preparing Review.');
       return;
     }
@@ -167,12 +175,13 @@ export function useDraftReviewPreparation({
       if (hasSavedSchema)
         throw new Error('The saved Schema candidate changed. Load the latest Draft and Schema.');
       if (!reviewMounted.current) return;
-      if (reuse && authoring.fixedReview) {
+      if (reuse) {
         const current = await activity.readCurrentDraft();
         if (!reviewMounted.current) return;
         if (
           !matchesReviewDraft(current, authoring) ||
-          current.fixedReview?.snapshotId !== authoring.fixedReview.snapshotId
+          current.hasChanges === false ||
+          current.fixedReview?.snapshotId !== reuse
         ) {
           throw new Error(REVIEW_DRAFT_CHANGED);
         }
@@ -219,7 +228,10 @@ export function useDraftReviewPreparation({
             savedDraft.workspaceRevision !== receipt.workspaceRevision ||
             savedDraft.compositionRevision !== receipt.compositionRevision ||
             savedDraft.basis.refHead !== receipt.refHead ||
-            savedDraft.synchronization?.required
+            savedDraft.synchronization?.required ||
+            (savedDraft.synchronization &&
+              savedDraft.synchronization.currentRefHead !== receipt.refHead) ||
+            savedDraft.hasChanges === false
           ) {
             throw new Error(REVIEW_DRAFT_CHANGED);
           }

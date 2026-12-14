@@ -993,8 +993,19 @@ function reviewSnapshot(status: 'reviewing' | 'committed') {
     transition: {
       mode: 'transition',
       checks: {
+        objectIntegrity: 'verified',
+        replay: { observation: 'observed', outcomes: ['verified'] },
         validation: {
-          runs: [{ predicate: { schemaResource: { digest: `sha256:${'a'.repeat(64)}` } } }],
+          observation: 'observed',
+          outcomes: ['passed'],
+          runs: [
+            {
+              predicate: {
+                outcome: 'passed',
+                schemaResource: { digest: `sha256:${'a'.repeat(64)}` },
+              },
+            },
+          ],
         },
       },
       decision:

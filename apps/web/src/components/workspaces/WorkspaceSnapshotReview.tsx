@@ -1,8 +1,7 @@
 'use client';
 
-import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import type { TransitionViewV1 } from '@t3x-dev/core';
-import { Box, CheckCircle2, GitBranch, Loader2, Pencil, RefreshCw } from 'lucide-react';
+import { Box, CheckCircle2, Clock, GitBranch, Loader2, Pencil, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -54,9 +53,7 @@ export function WorkspaceSnapshotReview({
     hidden: boolean;
     onEdit: () => void;
     target: ReviewTarget;
-    view: WorkspaceAuthoringView | null;
-    dirty: boolean;
-    unavailable: boolean;
+    staleReason?: string;
   };
   projectId: string;
   reviewNumber?: string;
@@ -116,6 +113,12 @@ export function WorkspaceSnapshotReview({
     schemaReview?.baseContent !== undefined && schemaReview.draftContent !== undefined
       ? fieldChangeGroups(schemaReview.baseContent, schemaReview.draftContent)
       : null;
+  const changedCount = fieldGroups ? fieldChangeCount(fieldGroups) : 0;
+  const removalCount =
+    fieldGroups?.reduce(
+      (total, group) => total + group.fields.filter((field) => field.kind === 'removed').length,
+      0
+    ) ?? 0;
   const laterSnapshot = state.laterResult?.snapshot;
   const outcomeSnapshot = laterSnapshot ?? snapshot;
   const outcomeView = outcomeSnapshot?.transition;
@@ -227,20 +230,12 @@ export function WorkspaceSnapshotReview({
   ) : null;
   const stale =
     tool &&
-    (!tool.view ||
-      tool.unavailable ||
-      tool.dirty ||
-      tool.view.workspaceRevision !== tool.target.workspaceRevision ||
-      tool.view.compositionRevision !== tool.target.compositionRevision ||
-      tool.view.basis.refHead !== tool.target.refHead ||
-      tool.view.basis.refName !== tool.target.refName ||
-      tool.view.synchronization?.required ||
-      (tool.view.synchronization &&
-        tool.view.synchronization.currentRefHead !== tool.target.refHead) ||
-      (snapshot &&
-        (snapshot.review.precondition.workspaceRevision !== tool.target.workspaceRevision ||
-          snapshot.review.precondition.refName !== tool.target.refName ||
-          snapshot.review.precondition.refHead !== tool.target.refHead)));
+    snapshot &&
+    (snapshot.review.precondition.workspaceRevision !== tool.target.workspaceRevision ||
+      snapshot.review.precondition.refName !== tool.target.refName ||
+      snapshot.review.precondition.refHead !== tool.target.refHead)
+      ? 'This snapshot does not match the inspected draft.'
+      : tool?.staleReason;
   const decisionPanel = decisionView ? (
     <ChangeDecisionPanel
       embedded
@@ -281,6 +276,7 @@ export function WorkspaceSnapshotReview({
   const workbench = (
     <WorkspaceReviewWorkbench
       embedded={Boolean(tool)}
+      showStatus={!tool || !!(commit || decision || laterHref || state.loading)}
       title={
         <>
           Review ·{' '}
@@ -344,12 +340,22 @@ export function WorkspaceSnapshotReview({
         view ? (
           <>
             {recoveryNotice}
+            {subjectChanges.schema && schemaReview?.changes.length && subject === 'content' ? (
+              <div className="space-y-1 text-xs">
+                <strong>Schema changes in this review</strong>
+                <ul>
+                  {schemaReview.changes.map((change, index) => (
+                    <li key={`${change.path}-${index}`}>
+                      <code>{change.path}</code> · {change.summary}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {stale && !commit && !decision && (
               <p role="alert">
-                {tool?.dirty
-                  ? 'Unsaved edits are outside this snapshot.'
-                  : 'The Draft, branch or Schema changed, or freshness is unconfirmed.'}{' '}
-                Review the saved Draft again.
+                <Clock size={15} aria-hidden="true" className="inline" /> {stale} Review the saved
+                Draft again.
               </p>
             )}
           </>
@@ -498,6 +504,7 @@ export function WorkspaceSnapshotReview({
         ) : (
           <>
             <WorkspaceReviewComparison
+              inlineDetails={Boolean(tool)}
               operations={view.change.operations}
               reviewRationale={
                 view.claims.rationale.mode !== 'unspecified'
@@ -524,7 +531,17 @@ export function WorkspaceSnapshotReview({
         title={snapshotNumber ? `Review · #${snapshotNumber}` : 'Review'}
         identity={
           <>
-            {tool.target.refName} · Workspace r{tool.target.workspaceRevision} ·{' '}
+            {branch ?? tool.target.refName} · Workspace r
+            {snapshot?.review.precondition.workspaceRevision ?? tool.target.workspaceRevision}
+            {subjectChanges.content &&
+              (changedCount
+                ? ` · ${changedCount} changed ${changedCount === 1 ? 'field' : 'fields'}`
+                : ' · Content changes')}
+            {removalCount > 0 && ` · ${removalCount} removed`}
+            {subjectChanges.schema
+              ? ` · Schema changed${schemaReview?.changes.length ? ' (' + schemaReview.changes.length + ')' : ''}`
+              : ''}
+            {' · '}
             <Link className="underline" href={reviewHref}>
               Fixed snapshot
             </Link>

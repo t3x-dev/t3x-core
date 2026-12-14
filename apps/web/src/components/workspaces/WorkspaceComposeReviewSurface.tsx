@@ -245,7 +245,6 @@ import { WorkspaceToolFrame } from './WorkspaceToolFrame';
 type WorkspaceSurfaceMode = 'compose' | 'review';
 type ReviewPane = 'rendered' | 'changes' | 'yaml' | 'checks';
 type WorkspaceTool = 'source' | 'edit' | 'delivery';
-type ReviewCheckStatus = 'failed' | 'passed' | 'pending';
 type ComposeChangeFilter = 'all' | 'modified' | 'added' | 'attention';
 const CONVERSATION_WIDTH_KEY = 't3x-compose-balanced-conversation-width';
 const DISCUSSION_WIDTH_KEY = 't3x-compose-balanced-inspector-width';
@@ -3736,7 +3735,33 @@ function WorkspaceReviewTool({
         workspaceId={candidate.id}
         snapshotId={pinned.snapshotId}
         reviewNumber={pinned.number}
-        tool={{ hidden, onEdit, target: pinned, view, dirty, unavailable: !ready }}
+        tool={{
+          hidden,
+          onEdit,
+          target: pinned,
+          staleReason:
+            branchChanged ||
+            (view &&
+              (view.basis.refName !== pinned.refName || view.basis.refHead !== pinned.refHead))
+              ? 'The target branch has moved.'
+              : dirty
+                ? 'Unsaved edits are outside this snapshot.'
+                : schemaPending
+                  ? 'The saved Schema has changed.'
+                  : draftChanged ||
+                      (view &&
+                        (view.workspaceRevision !== pinned.workspaceRevision ||
+                          view.compositionRevision !== pinned.compositionRevision ||
+                          view.currentSchema?.schemaHash !== pinned.schemaHash ||
+                          view.basis.baseDigest !== pinned.baseDigest ||
+                          (view.fixedReview &&
+                            view.fixedReview.snapshotId !== pinned.snapshotId &&
+                            view.fixedReview.snapshotId !== pinned.previousSnapshotId)))
+                    ? 'A newer draft or review is available.'
+                    : !ready || !view
+                      ? 'Draft and Schema freshness could not be confirmed.'
+                      : undefined,
+        }}
       />
     );
   return (
@@ -4006,7 +4031,6 @@ function ReviewSurface({
     ? (structureModel.rows.find((row) => row.id === selectedStructureRowId) ?? null)
     : null;
   const view = controller.review.view;
-  const checks = getReviewChecks(controller);
   const preparing = controller.busyAction === 'review.prepare';
   const draftLoading = activity.enabled && !authoring && activity.loading;
   const draftUnavailable = activity.enabled && !draftLoading && (!authoring || !authoringReview);
@@ -4034,8 +4058,15 @@ function ReviewSurface({
     (snapshotMatchesDraft && snapshot
       ? { snapshotId: snapshot.snapshotId, number: undefined }
       : undefined);
+  const checks =
+    snapshotStatus === 'matching' &&
+    matchingSnapshot &&
+    matchingSnapshot.snapshotId === snapshot?.snapshotId &&
+    snapshot?.transition?.mode === 'transition'
+      ? changeCheckRows(snapshot.transition, controller.review.schemaReview?.contentValidation)
+      : [];
   const fixedReviewHref =
-    snapshotStatus === 'matching' && matchingSnapshot
+    snapshotStatus === 'matching' && matchingSnapshot && authoring?.hasChanges !== false
       ? workspaceReviewHref(candidate.projectId, candidate.id, {
           snapshotId: matchingSnapshot.snapshotId,
           snapshotNumber: matchingSnapshot.number,
@@ -4285,7 +4316,7 @@ function ReviewSurface({
               controller={controller}
               snapshotStatus={snapshotStatus}
               fixedReviewHref={fixedReviewHref}
-              matchingSnapshotId={matchingSnapshot?.snapshotId}
+              checks={checks}
               hasChanges={hasSavedSchema ? true : authoring?.hasChanges}
               preparingSchema={preparingSchema || Boolean(schemaPreparation)}
               schemaLoading={Boolean(
@@ -4303,12 +4334,11 @@ function ReviewSurface({
               }
               onEdit={() => onModeChange('compose')}
               onOpenChecks={() => setPane('checks')}
-              onOpen={() => {
-                if (authoring && matchingSnapshot) {
-                  if (authoring.fixedReview) void prepareReview();
-                  else onSnapshot(reviewTarget(authoring, matchingSnapshot));
-                }
-              }}
+              onOpen={
+                authoring && matchingSnapshot
+                  ? () => void prepareReview(matchingSnapshot.snapshotId)
+                  : undefined
+              }
               onPrepare={() => void prepareReview(false)}
             />
           )
@@ -4430,7 +4460,7 @@ function WorkspaceReviewSummary({
   controller,
   snapshotStatus,
   fixedReviewHref,
-  matchingSnapshotId,
+  checks,
   hasChanges,
   preparingSchema,
   schemaLoading,
@@ -4446,7 +4476,7 @@ function WorkspaceReviewSummary({
   controller: WorkspaceComposeReviewController;
   snapshotStatus: DraftSnapshotStatus;
   fixedReviewHref?: string;
-  matchingSnapshotId?: string;
+  checks: ReturnType<typeof changeCheckRows>;
   hasChanges: boolean | undefined;
   preparingSchema: boolean;
   schemaLoading: boolean;
@@ -4455,16 +4485,10 @@ function WorkspaceReviewSummary({
   preparationError?: string;
   onEdit: () => void;
   onOpenChecks: () => void;
-  onOpen: () => void;
+  onOpen?: () => void;
   onPrepare: () => void;
 }) {
   const snapshotCurrent = snapshotStatus === 'matching';
-  const checks =
-    snapshotCurrent &&
-    matchingSnapshotId === controller.review.reviewSnapshot?.snapshotId &&
-    controller.review.view?.mode === 'transition'
-      ? changeCheckRows(controller.review.view, controller.review.schemaReview?.contentValidation)
-      : [];
   const preparing = preparingSchema || controller.busyAction === 'review.prepare';
   const status = preparing
     ? 'Preparing review…'
@@ -4536,7 +4560,13 @@ function WorkspaceReviewSummary({
             <NextLink
               href={fixedReviewHref}
               onClick={(event) => {
-                if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                if (
+                  onOpen &&
+                  !event.metaKey &&
+                  !event.ctrlKey &&
+                  !event.shiftKey &&
+                  !event.altKey
+                ) {
                   event.preventDefault();
                   onOpen();
                 }
@@ -4859,7 +4889,7 @@ function WorkspaceReviewStructureView({
 }: {
   activeRowId: string | null;
   candidate: WorkspaceCandidate;
-  checks: ReviewCheckView[];
+  checks: ReturnType<typeof changeCheckRows>;
   modifiedLabel: string;
   modifiedOnly: boolean;
   onSelectRow: (rowId: string) => void;
@@ -4940,9 +4970,7 @@ function WorkspaceReviewStructureView({
               snapshotStatus={snapshotStatus}
               validationReady={
                 snapshotStatus === 'matching' &&
-                checks.some(
-                  (check) => check.label === 'Schema validation' && check.status === 'passed'
-                )
+                checks.some((check) => check.id === 'validation' && check.status === 'passed')
               }
             />
           ) : (
@@ -5374,13 +5402,6 @@ function WorkspaceReviewChangeReviewPanel({
       </div>
     </section>
   );
-}
-
-interface ReviewCheckView {
-  detail: string;
-  label: string;
-  requirement: 'required' | 'system';
-  status: ReviewCheckStatus;
 }
 
 function buildWorkspaceReviewStructureModel(
@@ -6075,83 +6096,6 @@ function compareScenarioOperations(
   }
 
   return { comparisonOnlyCount, currentOnlyCount, differentValueCount };
-}
-
-function getReviewChecks(controller: WorkspaceComposeReviewController): ReviewCheckView[] {
-  const deterministic = controller.review.deterministicValidation;
-  const view = controller.review.view;
-  const replayStatementStatus = statementStatus(view?.checks.replay);
-  const replayStatus: ReviewCheckStatus =
-    deterministic?.ok === false || replayStatementStatus === 'failed'
-      ? 'failed'
-      : deterministic?.ok === true && replayStatementStatus === 'passed'
-        ? 'passed'
-        : 'pending';
-  const checks: ReviewCheckView[] = [
-    {
-      label: 'Deterministic YOps replay',
-      requirement: 'required',
-      status: replayStatus,
-      detail: deterministic
-        ? deterministic.ok
-          ? replayStatementStatus === 'passed'
-            ? `${deterministic.applied} operations produced the exact result and a verified Replay Statement.`
-            : `${deterministic.applied} operations produced the result; the immutable Replay Statement is still pending.`
-          : (deterministic.error?.message ?? 'Replay failed.')
-        : 'Apply the YOps draft to the exact base and verify the resulting State.',
-    },
-    statementCheck(
-      'Schema validation',
-      view?.checks.validation,
-      'required',
-      'Check the projected result against the Workspace schema and bound context.'
-    ),
-  ];
-
-  checks.push({
-    label: 'Object integrity',
-    requirement: 'system',
-    status: view?.checks.objectIntegrity === 'verified' ? 'passed' : 'pending',
-    detail:
-      view?.checks.objectIntegrity === 'verified'
-        ? 'The exact State, Effect, Proposal, and Statements passed protocol integrity checks.'
-        : 'Protocol object integrity will be checked when the review snapshot is prepared.',
-  });
-  return checks;
-}
-
-function statementCheck(
-  label: string,
-  check: { observation: string; outcomes: string[] } | undefined,
-  requirement: ReviewCheckView['requirement'],
-  pendingDetail: string
-): ReviewCheckView {
-  const status = statementStatus(check);
-  return {
-    label,
-    requirement,
-    status,
-    detail:
-      check?.observation === 'observed'
-        ? check.outcomes.length > 0
-          ? status === 'passed'
-            ? `Passed: ${check.outcomes.join(', ')}.`
-            : `Needs attention: ${check.outcomes.join(', ')}.`
-          : 'Observed without a reported outcome.'
-        : pendingDetail,
-  };
-}
-
-function statementStatus(
-  check: { observation: string; outcomes: string[] } | undefined
-): ReviewCheckStatus {
-  if (!check || check.observation !== 'observed' || check.outcomes.length === 0) return 'pending';
-  if (check.outcomes.every((item) => item === 'passed' || item === 'verified')) return 'passed';
-  return check.outcomes.some((item) =>
-    ['failed', 'invalid', 'denied', 'error', 'false'].includes(item)
-  )
-    ? 'failed'
-    : 'pending';
 }
 
 function committedReviewId(

@@ -9,7 +9,7 @@ the vocabulary needed to discuss frontend behavior.
 The inherited system contracts and frontend contracts B-01 through B-07 are
 normative. They define target behavior and acceptance expectations. API/source
 references explain concepts and help locate implementation; they do not prove
-that the current UI conforms. Keep [implementation gap summaries](#current-implementation-gaps)
+that the current UI conforms. Keep implementation gap summaries
 separate from these decisions and follow the
 [documentation maintenance policy](architecture.md#verification-and-maintenance)
 for what belongs in the team's work records.
@@ -391,14 +391,6 @@ the branch.
 **Acceptance:** Schema-only exemptions preserve their precise scope; older checks
 do not authorize a new revision; failed/inconclusive/missing evidence stays
 visible and an authorized override does not erase the failure.
-
-## Current implementation gaps
-
-For B-07, [fixed Review](../src/domain/workspaces/changeDecision.ts) maps both
-an absent observation and an observation with no outcome to `missing`.
-[Workspace preparation](../src/components/workspaces/WorkspaceComposeReviewSurface.tsx)
-maps both to `pending`. The status mapping still needs to preserve observation
-and outcome separately and account for when evidence is required.
 
 ## Applying these contracts
 

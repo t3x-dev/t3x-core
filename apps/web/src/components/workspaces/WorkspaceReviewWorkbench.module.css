@@ -512,7 +512,7 @@
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.comparisonField button[aria-expanded] {
+.comparisonField button[data-toggle] {
   flex: none;
   display: grid;
   place-items: center;
@@ -896,5 +896,72 @@
   }
   .views button {
     padding-inline: 6px;
+  }
+}
+
+.comparison[data-layout="inline"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.inlineDetails td {
+  padding: 0;
+}
+.inlineDetails .comparisonDetails {
+  position: static;
+  border: 0;
+  border-radius: 0;
+}
+.comparison[data-layout="inline"] .comparisonField button:not([data-toggle]) {
+  min-height: 32px;
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--stroke-strong);
+  text-underline-offset: 3px;
+}
+@container draft-preview (max-width: 640px) {
+  .comparisonValues {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .comparison[data-layout="inline"] .comparisonTable thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .comparison[data-layout="inline"] :is(.comparisonTable, tbody) {
+    display: block;
+  }
+  .comparison[data-layout="inline"] tr:not(.inlineDetails) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--stroke-divider);
+    padding: 6px 8px;
+  }
+  .comparison[data-layout="inline"] tr:not(.inlineDetails) td {
+    padding: 4px 6px;
+    box-shadow: none;
+    border: 0;
+  }
+  .comparison[data-layout="inline"] td:first-child,
+  .comparison[data-layout="inline"] .comparisonKind {
+    grid-column: 1 / -1;
+  }
+  .comparison[data-layout="inline"] .comparisonKind {
+    grid-row: 1;
+    font-weight: 600;
+  }
+  .comparison[data-layout="inline"] td:nth-child(n + 3)::before {
+    display: block;
+    font-size: 11px;
+    color: var(--text-secondary);
+    content: "Before";
+  }
+  .comparison[data-layout="inline"] td:nth-child(4)::before {
+    content: "After";
+  }
+  .inlineDetails,
+  .inlineDetails td {
+    display: block;
+    min-width: 0;
   }
 }

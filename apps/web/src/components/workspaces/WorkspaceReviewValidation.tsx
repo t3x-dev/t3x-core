@@ -6,7 +6,8 @@ import type { ChangeCheckRow } from '@/domain/workspaces/changeDecision';
 import styles from './WorkspaceReviewWorkbench.module.css';
 
 const statusLabel: Record<ChangeCheckRow['status'], string> = {
-  missing: 'Not run',
+  missing: 'Not recorded',
+  inconclusive: 'Inconclusive',
   not_applicable: 'Not applicable',
   passed: 'Passed',
   failed: 'Failed',
@@ -41,7 +42,9 @@ export function WorkspaceReviewValidation({
       : failed
         ? `${failed} failed`
         : completed < applicable
-          ? 'Checks pending'
+          ? checks.some((check) => check.status === 'inconclusive')
+            ? 'Inconclusive checks'
+            : 'Checks not recorded'
           : applicable
             ? 'Checks passed'
             : 'Not applicable';
