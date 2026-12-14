@@ -4,10 +4,10 @@ import type { WorkspaceCommitChanges } from '@t3x-dev/api-client';
 import { useEffect, useState } from 'react';
 import { getCommitChanges } from '@/infrastructure/commits';
 
-export function useWorkspaceCommitChanges(projectId: string, hash: string) {
-  const scope = JSON.stringify([projectId, hash]);
+export function useWorkspaceCommitChanges(projectId: string, hash: string, initialBefore?: number) {
+  const scope = JSON.stringify([projectId, hash, initialBefore]);
   const [cursor, setCursor] = useState<{ scope: string; before: number }>();
-  const page = cursor?.scope === scope ? cursor.before : undefined;
+  const page = cursor?.scope === scope ? cursor.before : initialBefore;
   const [state, setState] = useState<{
     scope: string;
     data?: WorkspaceCommitChanges;

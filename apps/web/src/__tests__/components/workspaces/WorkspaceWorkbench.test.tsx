@@ -368,6 +368,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
     render(<WorkspaceWorkbench candidates={[candidate]} projectId="proj_1" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Changes', exact: true }));
     const outcome = screen.getByRole('button', { name: 'Inspect Outcome: prd/summary/outcome' });
     const title = screen.getByRole('button', {
       name: 'Inspect Title: prd/requirements/canary/title',
@@ -429,6 +430,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
       baseline.title
     );
     fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Changes', exact: true }));
     expect(screen.getByText('Baseline')).toBeVisible();
     expect(screen.queryByText('Reduced risk')).not.toBeInTheDocument();
     rerender(
@@ -443,6 +445,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
       scenario.title
     );
     fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Changes', exact: true }));
     expect(screen.getByText('Reduced risk')).toBeVisible();
     expect(screen.queryByText('Baseline')).not.toBeInTheDocument();
     expect(mocks.onSelectedWorkspaceChange).not.toHaveBeenCalled();

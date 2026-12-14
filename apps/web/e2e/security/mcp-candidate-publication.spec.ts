@@ -217,6 +217,7 @@ test('MCP applies a governed candidate and a signed-in Web reviewer confirms its
     );
     const openDraft = page.getByRole('button', { name: 'Open Draft', exact: true });
     await openDraft.click();
+    await page.getByRole('button', { name: 'Changes', exact: true }).click();
     await expect(openDraft).toHaveAttribute('aria-expanded', 'true');
     const confirmation = page.getByRole('button', { name: 'Confirm deletion', exact: true });
     await expect(confirmation).toBeVisible();

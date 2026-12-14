@@ -295,7 +295,7 @@
       var(--discussion-width) *
       var(--compose-draft-open)
     );
-  grid-template-rows: max-content max-content minmax(0, 1fr);
+  grid-template-rows: max-content minmax(0, 1fr);
   overflow-x: auto;
   overflow-y: hidden;
   color: var(--text-primary);
@@ -309,7 +309,7 @@
 }
 .composeMain {
   grid-column: 2;
-  grid-row: 3;
+  grid-row: 2;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -795,7 +795,7 @@
 }
 .discussionSidebar {
   grid-column: 3;
-  grid-row: 3;
+  grid-row: 2;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -2323,50 +2323,224 @@
 .generatedChangesPanel {
   container: compose-inspector / inline-size;
   flex: 1;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  overflow: hidden;
+}
+.workspaceToolTabs,
+.draftTabList,
+.openDraftTabs,
+.draftTab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .workspaceToolTabs {
-  position: sticky;
-  z-index: 3;
-  top: 0;
-  display: grid;
+  min-width: 0;
   flex: none;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
+  padding: 7px 10px;
   border-bottom: 1px solid var(--stroke-divider);
-  padding: 8px;
-  background: color-mix(in srgb, var(--surface-panel) 94%, transparent);
-  backdrop-filter: blur(10px);
+  background: var(--surface-panel);
+}
+.draftTabList {
+  flex: 1;
+  min-width: 0;
+}
+.openDraftTabs:empty {
+  display: none;
+}
+.openDraftTabs {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.draftTab {
+  min-width: 0;
+  max-width: min(220px, 42vw);
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  gap: 0;
+}
+.draftTab[data-active] {
+  border-color: var(--stroke-default);
+  background: var(--surface-card);
+}
+.composeBoard[data-tool-page] .draftLauncher {
+  width: min(100%, 620px);
+  margin: auto;
+  padding: 24px;
 }
 .workspaceToolTabs button {
-  display: flex;
-  min-width: 0;
-  height: 30px;
+  display: inline-flex;
+  min-width: 28px;
+  min-height: 30px;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
+  padding-inline: 6px;
   border-radius: 6px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: 12px;
-  font-weight: 500;
 }
 .workspaceToolTabs button:hover {
-  background: var(--surface-app);
+  background: var(--hover-bg);
   color: var(--text-primary);
 }
-.workspaceToolTabs button[aria-pressed="true"] {
-  background: var(--surface-app);
-  box-shadow: inset 0 0 0 1px var(--stroke-default);
+.draftTab [aria-selected="true"] {
   color: var(--text-primary);
+  font-weight: 600;
+}
+.draftTab span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .workspaceToolTabs svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   flex: none;
 }
-.generatedChangesPanel > .currentDraft {
+.draftTabPanel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
   flex: 1;
+  flex-direction: column;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.repositoryBrowser:not([hidden]) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--surface-app);
+}
+.repositoryBrowser iframe {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 0;
+}
+.composeBoard[data-resizing] .repositoryBrowser iframe {
+  pointer-events: none;
+}
+.browserControls:not([hidden]) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--stroke-divider);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.browserControls :is(button, a) {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 6px;
+}
+.browserControls svg {
+  width: 15px;
+  height: 15px;
+}
+.browserControls :is(button:enabled, a):hover {
+  background: var(--hover-bg);
+  color: var(--text-primary);
+}
+.browserControls button:disabled {
+  opacity: 0.4;
+}
+.browserControls span {
+  flex: 1;
+  margin-inline: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repositoryBrowser > output {
+  padding: 12px 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.draftPreview:not([hidden]) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.draftLauncher {
+  padding: clamp(14px, 4cqi, 28px) clamp(14px, 4cqi, 28px) 24px;
+}
+.draftLauncher:has([data-card-searching]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.draftLauncher nav + nav {
+  margin-top: 28px;
+}
+.draftLauncher nav + nav .draftTiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.draftLauncher nav + nav button {
+  min-height: 76px;
+  gap: 8px;
+  background: var(--surface-card);
+}
+@container compose-inspector (max-width: 410px) {
+  .draftLauncher nav + nav .draftTiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.draftLauncher h2 {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.draftTiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(6px, 2cqi, 12px);
+}
+@container compose-inspector (max-width: 510px) {
+  .draftTiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.draftTiles button {
+  display: flex;
+  min-height: clamp(82px, 19cqi, 108px);
+  align-items: flex-start;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--design-radius, 10px);
+  background: var(--surface-app);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.draftTiles svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent-commit);
+}
+.draftTiles button:hover {
+  border-color: var(--accent-commit);
+  background: var(--accent-commit-soft);
+}
+.workspaceToolTabs button:focus-visible,
+.draftTiles button:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
 }
 .changeDetailsPanel {
   overflow: visible;
@@ -2577,7 +2751,7 @@
 
 .discussionResize {
   grid-column: 3;
-  grid-row: 3;
+  grid-row: 2;
   position: relative;
   left: -7px;
   width: 12px;
@@ -2601,10 +2775,6 @@
 .draftResize {
   grid-column: 2;
 }
-.draftResize::after {
-  top: 8px;
-  bottom: 0;
-}
 .discussionResize:hover::after,
 .discussionResize:focus-visible::after,
 .composeBoard[data-resizing] .discussionResize::after {
@@ -2626,7 +2796,7 @@
 .currentDraftSidebar {
   position: relative;
   grid-column: 1;
-  grid-row: 3;
+  grid-row: 2;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -2975,14 +3145,18 @@
   text-align: left;
   white-space: nowrap;
 }
-button.currentDraftRow:hover {
+.currentDraftRow:hover {
   background: var(--surface-app);
 }
-.currentDraftRow > span {
+.treeSelect > span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.currentDraftRow > small {
+.contentInspector[data-split] .treeSelect > span {
+  max-width: 85%;
+  flex-shrink: 0;
+}
+.treeSelect > small {
   max-width: 55%;
   overflow: hidden;
   margin-left: auto;
@@ -2990,8 +3164,112 @@ button.currentDraftRow:hover {
   font-size: 10px;
   text-overflow: ellipsis;
 }
-.currentDraftChevron[data-visible="false"] {
-  visibility: hidden;
+.currentDraftRow[data-selected] {
+  background: var(--accent-commit-soft);
+  box-shadow: inset 2px 0 var(--accent-commit);
+}
+.treeExpander,
+.treeSelect {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+}
+.treeExpander {
+  width: 20px;
+  flex: none;
+  justify-content: center;
+}
+.treeSelect {
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+  text-align: start;
+}
+.currentDraftBody:has(.currentDraftSection:not([hidden]) .contentInspector[data-split]),
+.currentDraftSection:not([hidden]):has(.contentInspector[data-split]) {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.contentInspector[data-split] {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  gap: 10px;
+}
+.contentTreePane,
+.contentDetailsPane {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.contentDetailsPane {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius, 8px);
+  background: var(--surface-card);
+}
+.contentDetailsHeader {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+}
+.contentDetailsHeader h3 {
+  flex: 1;
+  margin: 0;
+  font-weight: 600;
+}
+.contentDetailsHeader button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 5px;
+}
+.contentDetailsHeader button:hover {
+  background: var(--hover-bg);
+}
+.contentDetailsHeader svg {
+  width: 15px;
+  height: 15px;
+}
+.contentDetailValue {
+  padding: 16px;
+}
+.contentDetailValue h4 {
+  margin-bottom: 8px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.contentDetailValue code {
+  display: block;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.contentDetailValue > button,
+.contentSchemaLink {
+  color: var(--accent-commit);
+  text-decoration: underline;
+}
+.contentSchemaLink {
+  margin: 0 16px 12px;
+}
+@container compose-inspector (max-width: 479px) {
+  .contentInspector[data-split] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .contentInspector[data-split] .contentTreePane {
+    display: none;
+  }
 }
 .currentDraftChevron[data-expanded="true"] {
   transform: rotate(90deg);
@@ -3041,10 +3319,9 @@ button.currentDraftRow:hover {
   font-size: 13px;
 }
 
-/* Compose actions live with the tool they affect; only feedback spans the workbench. */
 .composeFeedback {
   grid-column: 1 / -1;
-  grid-row: 2;
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -3149,9 +3426,6 @@ button.currentDraftRow:hover {
   flex: 1;
   flex-direction: column;
 }
-.workspaceToolTabs {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 30px;
-}
 .chatPanel,
 .authoringAssistant {
   background: var(--surface-card);
@@ -3210,10 +3484,17 @@ button.currentDraftRow:hover {
 .draftToggle:hover {
   background: var(--surface-hover);
 }
-.discussionHeader .mobileChatsButton {
-  display: none;
+.discussionHeader .showChatsButton {
+  margin: 0;
 }
 @media (width > 840px) {
+  .composeBoard[data-tool-page] .discussionSidebar {
+    grid-column: 2 / -1;
+    margin-inline-start: 8px;
+  }
+  .composeBoard[data-tool-page] .generatedChangesPanel {
+    width: 100%;
+  }
   .composeBoard:not([data-resizing]) {
     transition:
       --compose-chats-open var(--transition-normal),
@@ -3293,10 +3574,6 @@ button.currentDraftRow:hover {
   .composeBoard[data-mobile-chats] .composeMain,
   .composeBoard[data-inspector-open] .composeMain {
     display: none;
-  }
-  .discussionHeader .mobileChatsButton {
-    display: grid;
-    margin: 0;
   }
   .chatPanel .discussionHeader > svg {
     display: none;
@@ -3508,7 +3785,7 @@ button.currentDraftRow:hover {
 }
 @media (min-width: 1000px) {
   :global(html[data-design]) .chatPanel {
-    margin: 8px;
+    margin-inline: 8px;
   }
 }
 
@@ -3525,13 +3802,27 @@ button.currentDraftRow:hover {
   width: auto;
   margin-inline: var(--repo-page-space, 8px);
 }
-:global(html:is([data-design="design1"], [data-design="design2"])) .currentDraftSidebar,
-:global(html:is([data-design="design1"], [data-design="design2"])) .chatPanel,
-:global(html:is([data-design="design1"], [data-design="design2"])) .discussionSidebar {
+:global(html[data-design]) .currentDraftSidebar,
+:global(html[data-design]) .chatPanel,
+:global(html[data-design]) .discussionSidebar {
   margin-block: 8px;
 }
 :global(html:is([data-design="design1"], [data-design="design2"])) .discussionSidebar {
   --inspector-inline-borders: 2px;
+}
+.separatePanes {
+  display: contents;
+}
+.mergedTools,
+.composeBoard .discussionSidebar .composeMain:not([hidden]) {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+:global(html[data-design]) .composeBoard[data-tool-page] .discussionSidebar .chatPanel {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
 }
 @media (width > 840px) {
   :global(html:is([data-design="design1"], [data-design="design2"])) .chatPanel {

@@ -89,5 +89,8 @@ describe('All draft changes projection', () => {
     expect(composeDraftValueAtPath(document, `${path}/slots/title`)).toBe('Old title');
     expect(composeDraftValueAtPath(document, `${path}/slots/"a/b"`)).toBe(0);
     expect(composeDraftValueAtPath(document, `${path}/slots/missing`)).toBeUndefined();
+    expect(composeDraftValueAtPath([{ title: 'Left' }, { title: 'Right' }], '[1]/title')).toBe(
+      'Right'
+    );
   });
 });

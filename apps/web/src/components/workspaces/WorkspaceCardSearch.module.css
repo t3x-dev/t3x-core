@@ -1,0 +1,127 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+  margin-bottom: 22px;
+  border: 1px solid var(--stroke-default);
+  border-radius: 12px;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+}
+.bar:focus-within {
+  border-color: var(--accent-commit);
+  box-shadow: 0 0 0 2px var(--accent-commit-soft);
+}
+.bar input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.bar input::-webkit-search-cancel-button {
+  display: none;
+}
+.bar button,
+.back,
+.results button {
+  cursor: pointer;
+}
+.bar button,
+.back,
+.results h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.back,
+.results p button {
+  color: var(--text-link);
+  font-size: 12px;
+}
+.results {
+  overflow-y: auto;
+  scroll-padding-top: 40px;
+  scrollbar-width: thin;
+  padding: 3px;
+  margin: -3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.results > section {
+  margin-top: 14px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 170px;
+}
+.results h3 {
+  position: sticky;
+  top: -3px;
+  z-index: 1;
+  background: var(--surface-card);
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 6px 0;
+  color: var(--accent-commit);
+  font-size: 13px;
+  font-weight: 600;
+}
+.results h3 time,
+.results h3 small {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 400;
+}
+.results p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.card {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px 28px 12px 14px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--stroke-divider);
+  background: var(--surface-card);
+  overflow-wrap: anywhere;
+}
+.card:hover,
+.card:focus-visible {
+  border-color: var(--accent-commit);
+  background: var(--accent-commit-soft);
+}
+.card strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.card code {
+  font-size: 11px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.card span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.card mark {
+  color: var(--accent-commit);
+  background: var(--accent-commit-soft);
+  font-weight: 600;
+}
+.card svg {
+  position: absolute;
+  right: 10px;
+  top: calc(50% - 7px);
+}

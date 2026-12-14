@@ -1,4 +1,4 @@
-import { getSchemaProjectTab } from '@/domain/project/repositoryLocation';
+import { getSchemaProjectTab, repositoryLocation } from '@/domain/project/repositoryLocation';
 
 export type ProjectTabId =
   | 'state'
@@ -77,5 +77,37 @@ export function resolveProjectRouteTab(
   return resolveProjectTab(
     parseProjectTab(view || searchParams.get('tab')),
     searchParams.get('schemaView')
+  );
+}
+
+export function projectTabHref(
+  tab: ProjectTabId,
+  {
+    repoPath,
+    settingsHref,
+    projectIdNavigation,
+    branch,
+    workspaceId,
+  }: {
+    repoPath: string;
+    settingsHref: string;
+    projectIdNavigation: boolean;
+    branch?: string | null;
+    workspaceId?: string | null;
+  }
+) {
+  if (tab === 'settings') return settingsHref;
+  const params = new URLSearchParams();
+  if (projectIdNavigation && tab !== 'state') params.set('tab', getProjectTabSegment(tab));
+  if (branch) params.set('branch', branch);
+  if (workspaceId && projectTabKeepsWorkspace(tab)) params.set('workspace', workspaceId);
+  if (projectIdNavigation) {
+    if (tab === 'checks' || tab === 'reviews' || tab === 'community') params.delete('branch');
+    return `${repoPath}${params.size ? `?${params}` : ''}`;
+  }
+  return repositoryLocation(
+    repoPath,
+    tab === 'state' ? '' : `/${getProjectTabSegment(tab)}`,
+    params.toString()
   );
 }

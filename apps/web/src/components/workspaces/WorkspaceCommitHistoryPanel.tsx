@@ -3,10 +3,7 @@
 import { ArrowLeft, GitCommitHorizontal } from 'lucide-react';
 import { activityOperation } from '@/domain/composeActivity';
 import { commitTitle, shortHash } from '@/domain/format/formatters';
-import {
-  composeDraftChangeCards,
-  composeDraftValueAtPath,
-} from '@/domain/workspaces/composeDraftChanges';
+import { commitCardGroups, commitContentInspection } from '@/domain/workspaces/commitCards';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit } from '@/types/api';
 import { ComposeActivityChangeRow } from './ComposeActivityChangeRow';
@@ -28,25 +25,7 @@ export function WorkspaceCommitHistoryPanel({
 }) {
   const history = useWorkspaceCommitChanges(projectId, commit.hash);
   const data = history.data;
-  const groups = data
-    ? data.source === 'authoring'
-      ? data.actions.map(({ action, cards, before, after }) => ({
-          id: action.actionId,
-          title: action.reason || 'Committed content change',
-          date: action.publishedAt,
-          action,
-          cards: composeDraftChangeCards(cards, before, after),
-        }))
-      : [
-          {
-            id: commit.hash,
-            title: 'Committed content differences',
-            date: commit.committed_at,
-            action: undefined,
-            cards: composeDraftChangeCards(data.netDiff, data.base, data.current),
-          },
-        ]
-    : [];
+  const groups = data ? commitCardGroups(data) : [];
   return (
     <section className={styles.panel} aria-label="Committed changes">
       <header className={styles.header}>
@@ -84,21 +63,7 @@ export function WorkspaceCommitHistoryPanel({
                     operation={activityOperation(card)}
                     selected={selectedId === id}
                     applied={false}
-                    onSelect={() =>
-                      onInspect({
-                        id,
-                        commitDigest: commit.hash,
-                        kind: 'content',
-                        card,
-                        current: composeDraftValueAtPath(
-                          data!.current,
-                          card.afterPath ?? card.path
-                        ),
-                        reason: group.title,
-                        timestamp: group.date,
-                        action: group.action,
-                      })
-                    }
+                    onSelect={() => onInspect(commitContentInspection(data!, group, index))}
                   />
                 </div>
               );
