@@ -27,7 +27,6 @@ describe('mcp server boot', () => {
       't3x_commit',
       't3x_edit',
       't3x_extract',
-      't3x_generate',
       't3x_resolve_repository',
       't3x_committed_state',
       't3x_open_workspace',
@@ -46,7 +45,7 @@ describe('mcp server boot', () => {
     expect(tools.length).toBe(8);
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
-      expect.arrayContaining(['t3x_query', 't3x_commit', 't3x_edit', 't3x_extract', 't3x_generate'])
+      expect.arrayContaining(['t3x_query', 't3x_commit', 't3x_edit', 't3x_extract'])
     );
     expect(names).not.toContain('t3x_diff');
     expect(names).not.toContain('t3x_merge');

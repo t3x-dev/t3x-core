@@ -52,7 +52,6 @@ describe('t3x --help', () => {
         'list',
         'show',
         'create',
-        'generate',
         'commit',
         'auth',
         'config',
@@ -63,6 +62,8 @@ describe('t3x --help', () => {
       for (const cmd of expected) {
         expect(commandIsListed(out, cmd), `help missing "${cmd}"\n---\n${out}`).toBe(true);
       }
+
+      expect(commandIsListed(out, 'generate')).toBe(false);
 
       const hidden = [
         'delete',
@@ -111,11 +112,12 @@ describe('t3x --help', () => {
 
       const createHelp = runCliHelp(['create', '--help']);
       expect(commandIsListed(createHelp, 'project')).toBe(true);
-      expect(commandIsListed(createHelp, 'leaf')).toBe(true);
+      expect(commandIsListed(createHelp, 'leaf')).toBe(false);
       expect(commandIsListed(createHelp, 'branch')).toBe(false);
 
-      const generateHelp = runCliHelp(['generate', '--help']);
-      expect(commandIsListed(generateHelp, 'leaf')).toBe(true);
+      const deleteHelp = runCliHelp(['delete', '--help']);
+      expect(commandIsListed(deleteHelp, 'project')).toBe(true);
+      expect(commandIsListed(deleteHelp, 'leaf')).toBe(false);
     },
     HELP_TEST_TIMEOUT_MS
   );

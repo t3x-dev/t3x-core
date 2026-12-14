@@ -15,18 +15,11 @@
  */
 
 import type { Edge, Node } from '@xyflow/react';
-import { toEmbeddedLeaf } from '@/hooks/canvas/leafEmbedding';
 import { getTerminology } from '@/hooks/shared/useTerminology';
-import {
-  backflowEdgeStyle,
-  edgeStyle,
-  edgeType,
-  resolveLatestMainUnitId,
-  unitToNode,
-} from '@/store/canvasStoreUtils';
+import { edgeStyle, edgeType, resolveLatestMainUnitId, unitToNode } from '@/store/canvasStoreUtils';
 import { isDeveloperMode } from '@/store/shared';
-import type { ApiCommit, Commit, Conversation, Leaf } from '@/types/api';
-import type { CanvasNodeData, CanvasPendingConversation, EmbeddedLeaf } from '@/types/nodes';
+import type { ApiCommit, Commit, Conversation } from '@/types/api';
+import type { CanvasNodeData, CanvasPendingConversation } from '@/types/nodes';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
 export interface ComposedCanvas {
@@ -94,7 +87,6 @@ export function composeCanvasFromFetches(
   projectId: string,
   conversations: Conversation[],
   apiCommits: ApiCommit[],
-  projectLeaves: Leaf[],
   turnToConvMap: Map<string, string>,
   existingNodePositions: Map<string, { x: number; y: number }>,
   workspaces: WorkspaceCandidate[] = []
@@ -275,42 +267,7 @@ export function composeCanvasFromFetches(
       if (anchorId) pendingAnchors.set(nodeId, anchorId);
     });
 
-  // Embed leaves
-  if (projectLeaves.length > 0) {
-    const leavesByCommit = new Map<string, EmbeddedLeaf[]>();
-    for (const leaf of projectLeaves) {
-      const embedded = toEmbeddedLeaf(leaf);
-      const existing = leavesByCommit.get(leaf.commit_hash) || [];
-      existing.push(embedded);
-      leavesByCommit.set(leaf.commit_hash, existing);
-    }
-    for (const node of nodes) {
-      const commitHash = node.data.commitHash;
-      if (commitHash && leavesByCommit.has(commitHash)) {
-        node.data.leaves = leavesByCommit.get(commitHash);
-      }
-    }
-  }
-
   const edges: Edge[] = [];
-  const nodeIdSet = new Set(nodes.map((n) => n.id));
-
-  // Backflow edges: Leaf → parent Commit
-  for (const leaf of projectLeaves) {
-    const hasLessons = leaf.assertions?.some((a) => a.lesson && a.lesson.trim() !== '');
-    if (hasLessons && nodeIdSet.has(leaf.commit_hash)) {
-      edges.push({
-        id: `backflow-${leaf.id}-${leaf.commit_hash}`,
-        source: leaf.id,
-        target: leaf.commit_hash,
-        type: 'default',
-        animated: true,
-        style: backflowEdgeStyle,
-        data: { edgeType: 'backflow', leafId: leaf.id },
-      });
-    }
-  }
-
   const commitHashes = new Set(commits.map((c) => c.commit_hash));
 
   // Unit-to-unit edges from commit parents

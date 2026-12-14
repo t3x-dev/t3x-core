@@ -11,7 +11,7 @@ import { useCallback } from 'react';
 import { createShareLink, listShareLinks, revokeShareLink } from '@/infrastructure/misc';
 import type { ShareLink } from '@/types/api';
 
-export type ShareEntityType = 'leaf' | 'run' | 'comparison' | 'commit';
+export type ShareEntityType = 'run' | 'comparison' | 'commit';
 
 export function useShareTokens() {
   const list = useCallback(

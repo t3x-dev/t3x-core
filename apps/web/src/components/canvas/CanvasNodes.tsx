@@ -38,7 +38,6 @@ import { nodeEnter, reducedMotion } from '@/utils/motion';
 import { toneAccent } from '@/utils/theme';
 
 import { constellationColors, useSemanticZoom } from './CanvasNodeUtils';
-import { NodeLeavesSection } from './NodeLeavesSection';
 import {
   getNextStep,
   NodeDetailsSection,
@@ -47,9 +46,6 @@ import {
   NodeSourcesHeader,
 } from './node-parts';
 import vividStyles from './StateCanvasVivid.module.css';
-
-// Re-export LEAF_TYPES for backward compatibility
-export { LEAF_TYPES } from './CanvasNodeUtils';
 
 // Define custom node type for React Flow v12
 type CanvasNode = Node<CanvasNodeData, 'canvas'>;
@@ -86,10 +82,9 @@ function formatBranchLabel(branchType: CanvasNodeData['branchType'], branchName?
   return /^branch\b/i.test(raw) ? raw : `branch ${raw}`;
 }
 
-// Unit Node - 3-Section Layout: Sources → Commit → Leaves
+// Unit node with source and commit sections
 const UnitNode = memo(function UnitNode(props: Props) {
   const { data, selected, id } = props;
-  const [leavesExpanded, setLeavesExpanded] = useState(false);
   const [contentExpandedManual, setContentExpandedManual] = useState(false);
   const [copiedHash, setCopiedHash] = useState(false);
   const params = useParams();
@@ -122,11 +117,6 @@ const UnitNode = memo(function UnitNode(props: Props) {
     if (contextConfig.selected_pin_ids.length === 0) return '[none]';
     return `[${contextConfig.selected_pin_ids.length} context]`;
   };
-
-  // Assertion totals for leaves header
-  const totalPassed = data.leaves?.reduce((sum, l) => sum + (l.passedCount || 0), 0) || 0;
-  const totalFailed = data.leaves?.reduce((sum, l) => sum + (l.failedCount || 0), 0) || 0;
-  const totalAssertions = totalPassed + totalFailed;
 
   // Check if commit is in staging state
   const isStaging = data.commitStatus === 'staging';
@@ -410,13 +400,7 @@ const UnitNode = memo(function UnitNode(props: Props) {
         data-node-semantic-kind={semanticKind}
         data-branch-color={isCommitted ? branchName.toLowerCase() : 'pending'}
         data-intro-target={
-          isCommitted
-            ? data.leaves && data.leaves.length > 0
-              ? 'canvas-commit-node-with-leaf'
-              : 'canvas-commit-node'
-            : isStaging
-              ? 'canvas-pending-node'
-              : undefined
+          isCommitted ? 'canvas-commit-node' : isStaging ? 'canvas-pending-node' : undefined
         }
         tabIndex={0}
       >
@@ -600,21 +584,6 @@ const UnitNode = memo(function UnitNode(props: Props) {
             />
           )}
         </div>
-
-        {/* ═══════════════════════════════════════════
-            SECTION 3: LEAVES (if any)
-            ═══════════════════════════════════════════ */}
-        {data.leaves && data.leaves.length > 0 && (
-          <NodeLeavesSection
-            leaves={data.leaves}
-            totalPassed={totalPassed}
-            totalAssertions={totalAssertions}
-            leavesExpanded={leavesExpanded}
-            setLeavesExpanded={setLeavesExpanded}
-            isDetail={isDetail}
-            prefersReducedMotion={prefersReducedMotion}
-          />
-        )}
       </motion.div>
 
       <Handle type="source" position={Position.Right} style={sourceHandleStyle} />

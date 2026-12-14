@@ -43,7 +43,8 @@ test('public first-impression surfaces avoid the retired meaning-first frame', (
     'apps/web/README.md',
     'packages/yops/README.md',
     'apps/web/src/app/page.tsx',
-    'apps/web/src/components/onboarding/FirstRunDemoOverlay.tsx',
+    'apps/web/src/app/onboarding/namespace/page.tsx',
+    'apps/web/src/components/onboarding/PersonalNamespaceOnboarding.tsx',
     'apps/web/src/components/workspaces/WorkspaceComposeReviewSurface.tsx',
     'tools/screenshot-demo.mjs',
   ];

@@ -19,7 +19,6 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
   deleteRun,
-  findLeafById,
   getConfigurationStats,
   getRun,
   getRunByRunnerRunId,
@@ -86,60 +85,23 @@ const createRunRoute = createRoute({
 runsRoutes.openapi(createRunRoute, async (c) => {
   try {
     const input = c.req.valid('json');
+    if (Object.hasOwn(await c.req.json(), 'leaf_id')) {
+      return errorResponse(c, 'INVALID_REQUEST', 'Historical Leaf references are retired.');
+    }
     const run_id = `run_${randomUUID().slice(0, 8)}`;
     const db = await getDB();
-    let resolvedProjectId = input.project_id;
+    const projectId = input.project_id;
 
     const accessResult = await assertProjectAccess(c, db, input.project_id);
     if (accessResult instanceof Response) return accessResult;
 
-    let resolvedLeaf = input.leaf;
-    const leafId: string | null = input.leaf_id || null;
-
-    if (input.leaf_id) {
-      const leaf = await findLeafById(db, input.leaf_id);
-      if (!leaf) {
-        return c.json(
-          {
-            success: false as const,
-            error: { code: 'LEAF_NOT_FOUND', message: `Leaf ${input.leaf_id} not found` },
-          },
-          400
-        );
-      }
-      if (!leaf.output) {
-        return c.json(
-          {
-            success: false as const,
-            error: {
-              code: 'NO_OUTPUT',
-              message: `Leaf ${input.leaf_id} has no generated output yet`,
-            },
-          },
-          400
-        );
-      }
-      if (resolvedProjectId !== leaf.project_id) {
-        return errorResponse(c, 'INVALID_REQUEST', 'leaf_id does not belong to project_id');
-      }
-      resolvedProjectId = leaf.project_id;
-      const accessResult = await assertProjectAccess(c, db, resolvedProjectId);
-      if (accessResult instanceof Response) return accessResult;
-      resolvedLeaf = {
-        id: input.leaf?.id || leaf.id,
-        type: input.leaf?.type || 'deploy',
-        content: leaf.output,
-        rules_ref: input.leaf?.rules_ref,
-      };
-    }
-
     await insertRun(db, {
       run_id,
-      project_id: resolvedProjectId,
+      project_id: projectId,
       runner_run_id: null,
       commit_ref: input.commit_ref || null,
-      leaf_id: leafId,
-      leaf_json: resolvedLeaf ? JSON.stringify(resolvedLeaf) : null,
+      leaf_id: null,
+      leaf_json: input.leaf ? JSON.stringify(input.leaf) : null,
       inputs_json: input.inputs ? JSON.stringify(input.inputs) : null,
       workflow_json: input.workflow ? JSON.stringify(input.workflow) : null,
       status: 'queued',
@@ -149,9 +111,9 @@ runsRoutes.openapi(createRunRoute, async (c) => {
 
     const runnerPayload = {
       run_id,
-      project_id: resolvedProjectId,
+      project_id: projectId,
       commit_ref: input.commit_ref,
-      leaf: resolvedLeaf,
+      leaf: input.leaf,
       inputs: input.inputs,
       workflow: input.workflow,
     };

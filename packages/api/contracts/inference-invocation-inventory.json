@@ -14,7 +14,7 @@
     "packages/core/src/providers/embedding",
     "packages/core/src/providers/llm"
   ],
-  "totalObservedCalls": 29,
+  "totalObservedCalls": 22,
   "sources": [
     {
       "file": "packages/api/src/lib/proposal-generation.ts",
@@ -63,30 +63,6 @@
       "coveredCount": 3,
       "observedCount": 3,
       "note": "All API and operation entry points bind resolved extraction providers to the shared inference runtime before entering Core."
-    },
-    {
-      "file": "packages/core/src/leaf/constraintSuggester.ts",
-      "feature": "constraint-suggestion",
-      "status": "migrated",
-      "coveredCount": 1,
-      "observedCount": 1,
-      "note": "Hosted suggestion and reverse-learning routes bind each selected or fallback provider to canonical admission and terminal receipts."
-    },
-    {
-      "file": "packages/core/src/leaf/generate.ts",
-      "feature": "leaf-generation",
-      "status": "migrated",
-      "coveredCount": 2,
-      "observedCount": 2,
-      "note": "Hosted operation and comparison callers admit generation before entering Core; the external MCP caller remains deployment-local."
-    },
-    {
-      "file": "packages/core/src/leaf/multi-round-generate.ts",
-      "feature": "multi-round-leaf-generation",
-      "status": "migrated",
-      "coveredCount": 4,
-      "observedCount": 4,
-      "note": "Each hosted refinement round executes through the provider binding and produces its own terminal receipt."
     },
     {
       "file": "packages/core/src/pipeline/ambiguityDetector.ts",

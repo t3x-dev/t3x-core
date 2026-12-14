@@ -38,15 +38,6 @@ export interface ExtendedResolutionData {
   type: ExtendedResolutionType;
 }
 
-export function isConflictResolved(
-  resolution: 'source' | 'target' | undefined,
-  extRes: ExtendedResolutionData | undefined
-): boolean {
-  if (resolution) return true;
-  if (extRes?.type === 'both') return true;
-  return false;
-}
-
 export interface ResolutionStats {
   standard: number;
   both: number;

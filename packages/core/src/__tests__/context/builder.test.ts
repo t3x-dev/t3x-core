@@ -7,14 +7,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildConversationContext,
-  buildLeafContext,
   buildMemoryFromPins,
   type ConversationData,
   estimateTokens,
   filterActivePins,
 } from '../../context/builder';
 import type { SemanticContent } from '../../semantic/types';
-import type { ConversationContext, Leaf, Material, Pin } from '../../types';
+import type { ConversationContext, Material, Pin } from '../../types';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Test Fixtures
@@ -35,35 +34,6 @@ const mockConversation: ConversationData = {
     { role: 'user', content: 'I want to plan a trip to Japan.' },
     { role: 'assistant', content: 'Great choice! When would you like to go?' },
   ],
-};
-
-const mockLeaf: Leaf = {
-  id: 'leaf_1',
-  commit_hash: 'sha256:abc123',
-  type: 'article',
-  title: 'Travel Guide v1',
-  constraints: [],
-  config: {},
-  output:
-    'Based on your preferences, I recommend visiting Tokyo during cherry blossom season in late March to early April.',
-  assertions: [
-    {
-      id: 'ast_1',
-      constraint_id: 'cst_1',
-      passed: true,
-      details: 'Found mention of spring season',
-      lesson: 'Always mention cherry blossom season for spring trips.',
-    },
-    {
-      id: 'ast_2',
-      constraint_id: 'cst_2',
-      passed: false,
-      details: 'Budget not mentioned',
-      lesson: 'Include budget considerations in recommendations.',
-    },
-  ],
-  project_id: 'proj_test',
-  created_at: '2025-01-10T00:00:00Z',
 };
 
 const mockPins: Pin[] = [
@@ -172,7 +142,6 @@ describe('buildConversationContext', () => {
       knowledge: mockKnowledge,
       projectPins: [],
       conversations: new Map(),
-      leaves: new Map(),
     });
 
     expect(result.text).toContain('## Current Knowledge');
@@ -196,7 +165,6 @@ describe('buildConversationContext', () => {
         updated_at: '2025-01-10T00:00:00Z',
       },
       conversations,
-      leaves: new Map(),
     });
 
     expect(result.text).toContain('## Current Knowledge');
@@ -207,60 +175,24 @@ describe('buildConversationContext', () => {
     expect(result.sources[1].type).toBe('conversation');
   });
 
-  it('builds context with commit and pinned leaf', () => {
-    const leaves = new Map<string, Leaf>();
-    leaves.set('leaf_1', mockLeaf);
-
+  it('omits a historical Leaf pin even if selected', () => {
     const result = buildConversationContext({
-      knowledge: mockKnowledge,
-      projectPins: [mockPins[1]], // Only leaf pin
+      projectPins: [mockPins[1]],
       contextConfig: {
         conversation_id: 'conv_test',
-        selected_pin_ids: null,
+        selected_pin_ids: [mockPins[1].id],
         updated_at: '2025-01-10T00:00:00Z',
       },
       conversations: new Map(),
-      leaves,
     });
 
-    expect(result.text).toContain('## Current Knowledge');
-    expect(result.text).toContain('## Previous Outputs & Lessons');
-    expect(result.text).toContain('Travel Guide v1');
-    expect(result.text).toContain('Lesson:');
-    expect(result.sources).toHaveLength(2);
-    expect(result.sources[1].type).toBe('leaf');
-  });
-
-  it('filters assertions by selected_assertion_ids', () => {
-    const leaves = new Map<string, Leaf>();
-    leaves.set('leaf_1', mockLeaf);
-
-    const pinWithSelectedAssertions: Pin = {
-      ...mockPins[1],
-      selected_assertion_ids: ['ast_1'], // Only first assertion
-    };
-
-    const result = buildConversationContext({
-      knowledge: mockKnowledge,
-      projectPins: [pinWithSelectedAssertions],
-      contextConfig: {
-        conversation_id: 'conv_test',
-        selected_pin_ids: null,
-        updated_at: '2025-01-10T00:00:00Z',
-      },
-      conversations: new Map(),
-      leaves,
-    });
-
-    expect(result.text).toContain('cherry blossom season');
-    expect(result.text).not.toContain('budget considerations');
+    expect(result.text).toBe('');
+    expect(result.sources).toEqual([]);
   });
 
   it('respects context config filtering', () => {
     const conversations = new Map<string, ConversationData>();
     conversations.set('conv_1', mockConversation);
-    const leaves = new Map<string, Leaf>();
-    leaves.set('leaf_1', mockLeaf);
 
     const contextConfig: ConversationContext = {
       conversation_id: 'conv_test',
@@ -273,7 +205,6 @@ describe('buildConversationContext', () => {
       projectPins: mockPins,
       contextConfig,
       conversations,
-      leaves,
     });
 
     expect(result.text).toContain('## Recent Discussions');
@@ -314,7 +245,6 @@ describe('buildConversationContext', () => {
         updated_at: '2025-01-10T00:00:00Z',
       },
       conversations: new Map(),
-      leaves: new Map(),
       materials: new Map([[material.id, material]]),
     });
 
@@ -326,7 +256,6 @@ describe('buildConversationContext', () => {
       knowledge: undefined,
       projectPins: [],
       conversations: new Map(),
-      leaves: new Map(),
     });
 
     expect(result.text).toBe('');
@@ -344,68 +273,10 @@ describe('buildConversationContext', () => {
         updated_at: '2025-01-10T00:00:00Z',
       },
       conversations: new Map(), // But no conversation data
-      leaves: new Map(),
     });
 
     expect(result.text).not.toContain('## Recent Discussions');
     expect(result.sources).toHaveLength(1); // Only commit
-  });
-
-  it('truncates long leaf output', () => {
-    const longOutputLeaf: Leaf = {
-      ...mockLeaf,
-      output: 'A'.repeat(500), // Long output
-    };
-    const leaves = new Map<string, Leaf>();
-    leaves.set('leaf_1', longOutputLeaf);
-
-    const result = buildConversationContext({
-      knowledge: mockKnowledge,
-      projectPins: [mockPins[1]],
-      contextConfig: {
-        conversation_id: 'conv_test',
-        selected_pin_ids: null,
-        updated_at: '2025-01-10T00:00:00Z',
-      },
-      conversations: new Map(),
-      leaves,
-    });
-
-    expect(result.text).toContain('A'.repeat(200) + '...');
-    expect(result.text).not.toContain('A'.repeat(300));
-  });
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
-// buildLeafContext Tests
-// ═══════════════════════════════════════════════════════════════════════════
-
-describe('buildLeafContext', () => {
-  it('builds context from semantic frames', () => {
-    const result = buildLeafContext(mockKnowledge);
-
-    expect(result.text).toContain('## Knowledge');
-    expect(result.text).toContain('travel_plan:');
-    expect(result.text).toContain('destination: Tokyo');
-    expect(result.sources).toHaveLength(1);
-    expect(result.sources[0].type).toBe('commit');
-    expect(result.sources[0].id).toBe('knowledge');
-  });
-
-  it('includes knowledge title in source', () => {
-    const result = buildLeafContext(mockKnowledge);
-    expect(result.sources[0].title).toBe('Current knowledge');
-  });
-
-  it('handles empty trees array', () => {
-    const emptyKnowledge: SemanticContent = {
-      trees: [],
-      relations: [],
-    };
-
-    const result = buildLeafContext(emptyKnowledge);
-    expect(result.text).toContain('## Knowledge');
-    expect(result.sources).toHaveLength(1);
   });
 });
 
@@ -426,7 +297,6 @@ describe('buildMemoryFromPins', () => {
         updated_at: '2025-01-10T00:00:00Z',
       },
       conversations,
-      leaves: new Map(),
     });
 
     expect(result.text).not.toContain('## Current Knowledge');
@@ -439,7 +309,6 @@ describe('buildMemoryFromPins', () => {
     const result = buildMemoryFromPins({
       projectPins: [],
       conversations: new Map(),
-      leaves: new Map(),
     });
 
     expect(result.text).toBe('');

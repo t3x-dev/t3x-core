@@ -56,6 +56,17 @@ describe('Runs Routes', () => {
     }
   });
 
+  it('rejects the historical Leaf reference before contacting the runner', async () => {
+    const response = await app.request('/v1/runs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project_id: projectId, leaf_id: 'leaf_archived' }),
+    });
+    expect(response.status).toBe(400);
+    expect(mockFetchFn).not.toHaveBeenCalled();
+    expect(await listRuns(mockDB, {})).toEqual([]);
+  });
+
   describe('GET /v1/runs', () => {
     it('returns empty list', async () => {
       const res = await app.request('/v1/runs');

@@ -31,7 +31,6 @@ Core:
 - `t3x_extract`
 - `t3x_edit`
 - `t3x_commit`
-- `t3x_generate`
 - `t3x_resolve_repository` (API backend)
 - `t3x_committed_state` (API backend)
 - `t3x_open_workspace` (authenticated API backend)
@@ -415,7 +414,6 @@ The server currently exposes these resource templates:
 - `t3x://projects/{project_id}/transitions/{transition_id}`
 - `t3x://projects/{project_id}/workspaces/{workspace_id}`
 - `t3x://source-threads/{source_thread_id}`
-- `t3x://leaves/{leaf_id}`
 - `t3x://merge-drafts/{draft_id}`
 
 `t3x://conversations/{conversation_id}` remains a compatibility alias for the
@@ -427,7 +425,6 @@ The server currently exposes these workflow prompts:
 
 - `extract_review_commit`
 - `prepare_resolve_merge`
-- `generate_from_leaf`
 
 Prompts are user-facing workflow entries for MCP hosts. Agent guidance still mainly comes from tool descriptions and server instructions.
 
@@ -450,11 +447,6 @@ host with the package binary.
   }
 }
 ```
-
-Model-backed tools (`t3x_extract`, `t3x_generate`) now prefer the same
-DB-backed provider credentials used by the T3X app. If you have already
-configured providers in WebUI/API settings, MCP reuses them automatically.
-Environment variables remain available as a local fallback.
 
 For local stdio development, the root `.mcp.json` launches the built entry point
 through `tools/mcp-codex-wrapper.mjs`. It enables the Transition toolset and

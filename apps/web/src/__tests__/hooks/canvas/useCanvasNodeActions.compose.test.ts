@@ -47,7 +47,6 @@ describe('composeCanvasFromFetches', () => {
         }),
       ],
       [commit({ hash: 'sha256:branch_head', branch: '111' })],
-      [],
       new Map(),
       new Map()
     );
@@ -85,7 +84,6 @@ describe('composeCanvasFromFetches', () => {
         }),
       ],
       [],
-      [],
       new Map(),
       new Map()
     );
@@ -117,7 +115,6 @@ describe('composeCanvasFromFetches', () => {
           turns_count: 0,
         }),
       ],
-      [],
       [],
       new Map(),
       new Map()
@@ -156,7 +153,6 @@ describe('composeCanvasFromFetches', () => {
         commit({ hash: 'sha256:main_head', branch: 'main' }),
         commit({ hash: 'sha256:dev_head', branch: 'dev' }),
       ],
-      [],
       new Map(),
       new Map()
     );
@@ -191,7 +187,6 @@ describe('composeCanvasFromFetches', () => {
         commit({ hash: 'sha256:main_head', branch: 'main' }),
         commit({ hash: 'sha256:dev_head', branch: 'dev' }),
       ],
-      [],
       new Map(),
       new Map(),
       [
@@ -231,7 +226,6 @@ describe('composeCanvasFromFetches', () => {
         }),
       ],
       [],
-      [],
       new Map(),
       new Map()
     );
@@ -251,7 +245,6 @@ describe('composeCanvasFromFetches', () => {
         }),
       ],
       [commit({ hash: 'sha256:committed', branch: 'main', sources: null })],
-      [],
       new Map(),
       new Map()
     );
@@ -271,7 +264,6 @@ describe('composeCanvasFromFetches', () => {
           turns_count: 3,
         }),
       ],
-      [],
       [],
       new Map(),
       new Map()

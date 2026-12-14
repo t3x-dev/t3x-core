@@ -707,12 +707,6 @@ describe('t3x_admin handler', () => {
     expect(result.content[0].text).toContain('Missing or invalid "action"');
   });
 
-  it('create_leaf: retires the command without requiring credentials or creating records', async () => {
-    const result = await adminHandler({ action: 'create_leaf' });
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('LEAF_WRITER_RETIRED');
-  });
-
   // -- create_project --
 
   it('create_project: returns error when name missing', async () => {

@@ -30,10 +30,6 @@ vi.mock('@/domain/commitAnchors', () => ({
   parseApiCommitAnchors: vi.fn().mockReturnValue(null),
 }));
 
-vi.mock('@/queries/leaves', () => ({
-  fetchLeavesByProject: vi.fn().mockResolvedValue([]),
-}));
-
 vi.mock('@/queries/turns', () => ({
   fetchTurns: vi.fn().mockResolvedValue({ turns: [] }),
   fetchTurn: vi.fn(),
@@ -125,8 +121,6 @@ const resetStore = () => {
     projectId: null,
     loading: false,
     loadError: null,
-    leafPanelOpen: false,
-    leafPanelCommitId: undefined,
     deleteConversationCallback: null,
     deletionConfirmation: null,
   });
@@ -246,41 +240,6 @@ describe('Canvas Store - Unit Node Model', () => {
       expect(state.edges.length).toBe(0);
     });
   });
-
-  // ===========================================================================
-  // Leaf Panel Tests
-  // ===========================================================================
-  describe('Leaf Panel', () => {
-    it('opens leaf panel for a committed unit', () => {
-      const committedUnit = createCommittedUnitNode('unit-1', 'sha256:abc123');
-      useCanvasStore.setState({ nodes: [committedUnit], edges: [] });
-
-      useCanvasStore.getState().openLeafPanel('unit-1');
-
-      const state = useCanvasStore.getState();
-      expect(state.leafPanelOpen).toBe(true);
-      expect(state.leafPanelCommitId).toBe('unit-1');
-    });
-
-    it('closes leaf panel', () => {
-      useCanvasStore.setState({
-        nodes: [],
-        edges: [],
-        leafPanelOpen: true,
-        leafPanelCommitId: 'unit-1',
-      });
-
-      useCanvasStore.getState().closeLeafPanel();
-
-      const state = useCanvasStore.getState();
-      expect(state.leafPanelOpen).toBe(false);
-      expect(state.leafPanelCommitId).toBeUndefined();
-    });
-  });
-
-  // addLeafNode + removeLeafFromNode behaviour moved to hooks/useCanvasLeafActions
-  // (v2 Phase 1.3 passive-store migration). Hook-level tests require renderHook
-  // which isn't wired up here. Integration coverage via Playwright remains.
 
   // ===========================================================================
   // updateNode Tests

@@ -7,7 +7,7 @@
  * Action-first command style (kubectl-like):
  *   t3x list projects      t3x show commit <hash>
  *   t3x create project      t3x delete project <id>
- *   t3x transition commit <transition-id>   t3x generate leaf <id>
+ *   t3x transition commit <transition-id>
  */
 import { Command, Option } from 'commander';
 import { registerAuthCommands } from './commands/auth.js';
@@ -30,13 +30,6 @@ import { registerExportCommands } from './commands/export.js';
 import { registerExtractCommands } from './commands/extract.js';
 import { registerGateCommands } from './commands/gate.js';
 import { registerImportCommands } from './commands/import.js';
-import {
-  registerCreateLeaf,
-  registerDeleteLeaf,
-  registerGenerateLeaf,
-  registerListLeaves,
-  registerShowLeaf,
-} from './commands/leaves.js';
 // Merge commands
 import { registerMergeCommands } from './commands/merge.js';
 import {
@@ -100,33 +93,25 @@ const listCmd = program.command('list').description('List resources');
 registerListProjects(listCmd);
 registerListCommits(listCmd);
 registerListBranches(listCmd);
-registerListLeaves(listCmd);
 
 // t3x show <resource>
 const showCmd = program.command('show').description('Show resource details');
 registerShowProject(showCmd);
 registerShowCommit(showCmd);
-registerShowLeaf(showCmd);
 registerShowContent(showCmd);
 
 // t3x create <resource>
 const createCmd = program.command('create').description('Create a resource');
 registerCreateProject(createCmd);
 registerCreateBranch(createCmd);
-registerCreateLeaf(createCmd);
 
 // t3x delete <resource>
 const deleteCmd = program.command('delete').description('Delete a resource');
 registerDeleteProject(deleteCmd);
-registerDeleteLeaf(deleteCmd);
 
 // t3x restore <resource>
 const restoreCmd = program.command('restore').description('Restore a deleted resource');
 registerRestoreProject(restoreCmd);
-
-// t3x generate <resource>
-const generateCmd = program.command('generate').description('Generate output');
-registerGenerateLeaf(generateCmd);
 
 // ── Top-level commands ─────────────────────────────────────────────
 
@@ -164,8 +149,8 @@ registerComposeCommands(program);
 // keep the main path visible, but retain secondary commands for direct invocation.
 hideCommand(deleteCmd);
 hideCommand(restoreCmd);
-hideSubcommands(listCmd, ['commits', 'branches', 'leaves']);
-hideSubcommands(showCmd, ['commit', 'leaf', 'content']);
+hideSubcommands(listCmd, ['commits', 'branches']);
+hideSubcommands(showCmd, ['commit', 'content']);
 hideSubcommands(createCmd, ['branch']);
 hideCommand(findCommand(program, 'switch-branch'));
 hideCommand(findCommand(program, 'current-branch'));

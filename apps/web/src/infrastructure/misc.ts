@@ -19,7 +19,6 @@ import {
   toLocalProviderId,
 } from '@/types/providers';
 import { API_V1, ApiError, fetchWithTimeout, handleResponse, injectAuthHeaders } from './core';
-import type { LeafType } from './leaves';
 
 export type {
   LocalProviderCredentialInput,
@@ -54,7 +53,7 @@ export interface ShareResolveResult {
 }
 
 export async function createShareLink(
-  entityType: 'leaf' | 'run' | 'comparison' | 'commit',
+  entityType: 'run' | 'comparison' | 'commit',
   entityId: string
 ): Promise<ShareLink> {
   const res = await fetchWithTimeout(`${API_V1}/share`, {
@@ -89,7 +88,14 @@ export async function listShareLinks(entityType: string, entityId: string): Prom
 // Templates
 // ============================================================================
 
-export type TemplateLeafType = Exclude<LeafType, 'deploy_agent'>;
+export type TemplateLeafType =
+  | 'tweet'
+  | 'linkedin'
+  | 'reddit'
+  | 'threads'
+  | 'article'
+  | 'email'
+  | 'slack';
 
 export interface TemplateVariable {
   name: string;

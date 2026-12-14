@@ -33,7 +33,7 @@ describe('seedDemoWorkspace', () => {
     await cleanup();
   });
 
-  it('creates a professional demo project with source, commit, and leaf data', async () => {
+  it('creates a demo project with source and a verified commit', async () => {
     const result = await seedDemoWorkspace(db, { ownerId: null });
 
     expect(result.status).toBe('created');
@@ -86,12 +86,7 @@ describe('seedDemoWorkspace', () => {
       },
     });
 
-    const leaves = await findLeavesByProject(db, projects[0]!.projectId);
-    expect(leaves).toHaveLength(1);
-    expect(leaves[0]?.title).toBe(DEMO_WORKSPACE_FIXTURE.leaf.title);
-    expect(leaves[0]?.output).toContain('Refunds above $100');
-    expect(leaves[0]?.assertions?.every((assertion) => assertion.passed)).toBe(true);
-    expect(leaves[0]?.commit_hash).toBe(digest);
+    expect(await findLeavesByProject(db, projects[0]!.projectId)).toEqual([]);
 
     const marker = await getGlobalSetting<DemoWorkspaceSeedMarker>(
       db,
@@ -124,21 +119,21 @@ describe('seedDemoWorkspace', () => {
       await findConversationsByProject(db, { projectId: projects[0]!.projectId })
     ).toHaveLength(1);
     expect(await listTransitionCommits(db, projects[0]!.projectId)).toHaveLength(1);
-    expect(await findLeavesByProject(db, projects[0]!.projectId)).toHaveLength(1);
+    expect(await findLeavesByProject(db, projects[0]!.projectId)).toHaveLength(0);
   });
 
   it('rolls back every fixture row and marker when a late seed step fails', async () => {
     await db.execute(sql`
-      CREATE FUNCTION fail_demo_leaf_insert() RETURNS trigger AS $$
+      CREATE FUNCTION fail_demo_marker_insert() RETURNS trigger AS $$
       BEGIN
-        RAISE EXCEPTION 'forced demo leaf failure';
+        RAISE EXCEPTION 'forced demo marker failure';
       END;
       $$ LANGUAGE plpgsql;
     `);
     await db.execute(sql`
-      CREATE TRIGGER fail_demo_leaf_insert
-      BEFORE INSERT ON leaves
-      FOR EACH ROW EXECUTE FUNCTION fail_demo_leaf_insert();
+      CREATE TRIGGER fail_demo_marker_insert
+      BEFORE INSERT ON global_settings
+      FOR EACH ROW EXECUTE FUNCTION fail_demo_marker_insert();
     `);
 
     await expect(seedDemoWorkspace(db, { ownerId: null })).rejects.toThrow();

@@ -20,7 +20,6 @@ import {
 } from '@/domain/project/repoPath';
 import { useCanvasNodeActions } from '@/hooks/canvas/useCanvasNodeActions';
 import { useCanvasPositionPersist } from '@/hooks/canvas/useCanvasPositionPersist';
-import { LEAF_CHANGED_EVENT, type LeafChangedDetail } from '@/hooks/leaves/leafEvents';
 import {
   CONVERSATION_DELETED_EVENT,
   type ConversationDeletedDetail,
@@ -159,7 +158,7 @@ function CanvasWorkspaceInner({
     closeNodeModal,
   } = useCanvasStore();
   const pendingConversations = useCanvasStore((state) => state.pendingConversations);
-  const { load: loadCanvas, refresh: refreshCanvasLeaves, add: addNode } = useCanvasNodeActions();
+  const { load: loadCanvas, add: addNode } = useCanvasNodeActions();
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
   // Sync from localStorage after mount (avoids SSR hydration mismatch)
@@ -168,18 +167,6 @@ function CanvasWorkspaceInner({
       setOnboardingDismissed(true);
     }
   }, []);
-  useEffect(() => {
-    if (!projectId) return;
-
-    const handleLeafChanged = (event: Event) => {
-      const detail = (event as CustomEvent<LeafChangedDetail>).detail;
-      if (detail?.projectId !== projectId) return;
-      void refreshCanvasLeaves(projectId);
-    };
-
-    window.addEventListener(LEAF_CHANGED_EVENT, handleLeafChanged);
-    return () => window.removeEventListener(LEAF_CHANGED_EVENT, handleLeafChanged);
-  }, [projectId, refreshCanvasLeaves]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -795,8 +782,8 @@ function CanvasWorkspaceInner({
                 <span className="font-semibold text-[var(--text-secondary)]">Version Path</span>
                 <span>
                   {selectedUnitNode
-                    ? 'selected commit shows source, diff, leaves, and next actions'
-                    : 'select a commit on the canvas to inspect source, diff, leaves, and next actions'}
+                    ? 'selected commit shows source, diff, and next actions'
+                    : 'select a commit on the canvas to inspect source, diff, and next actions'}
                 </span>
               </div>
             )}

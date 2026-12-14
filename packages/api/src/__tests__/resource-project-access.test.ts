@@ -1,7 +1,5 @@
 import type { AnyDB } from '@t3x-dev/storage';
 import {
-  createLeaf,
-  createLeafHistory,
   createMergeDraft,
   createPin,
   createWebhook,
@@ -22,8 +20,6 @@ vi.mock('../lib/db', () => ({
 }));
 
 import { gateRoutes } from '../routes/gate.openapi';
-import { leavesHistoryRoutes } from '../routes/leaves-history.openapi';
-import { leavesMLRoutes } from '../routes/leaves-ml.openapi';
 import { mergeRoutes } from '../routes/merge.openapi';
 import { notificationsRoutes } from '../routes/notifications.openapi';
 import { pinsRoutes } from '../routes/pins.openapi';
@@ -49,8 +45,6 @@ function createAuthenticatedApp(userId: string) {
   app.route('/', webhooksRoutes);
   app.route('/', runsRoutes);
   app.route('/', notificationsRoutes);
-  app.route('/', leavesHistoryRoutes);
-  app.route('/', leavesMLRoutes);
   app.route('/', mergeRoutes);
   return app;
 }
@@ -246,36 +240,5 @@ describe('project ownership on child-resource routes', () => {
     });
 
     expect(response.status).toBe(403);
-  });
-
-  it('keeps private history unreadable while retired writers return no resource content', async () => {
-    const leaf = await createLeaf(mockDB, {
-      commit_hash: 'sha256:private_leaf_access_test',
-      project_id: otherProjectId,
-      type: 'tweet',
-      title: 'Private leaf',
-    });
-    const history = await createLeafHistory(mockDB, {
-      leaf_id: leaf.id,
-      output: 'private output',
-      config: {},
-      model: 'test',
-      created_by: 'test',
-    });
-    const app = createAuthenticatedApp('user_owner');
-
-    expect((await app.request(`/v1/leaves/${leaf.id}/history`)).status).toBe(403);
-    expect((await app.request(`/v1/leaf-history/${history.id}`, { method: 'DELETE' })).status).toBe(
-      410
-    );
-    expect(
-      (
-        await app.request(`/v1/leaves/${leaf.id}/suggest-constraints`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        })
-      ).status
-    ).toBe(410);
   });
 });

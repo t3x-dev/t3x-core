@@ -24,9 +24,6 @@ vi.mock('@/queries/conversations', () => ({
 vi.mock('@/commands/conversations', () => ({
   createConversation: vi.fn(),
 }));
-vi.mock('@/queries/leaves', () => ({
-  fetchLeavesByProject: vi.fn(),
-}));
 vi.mock('@/queries/turns', () => ({
   fetchTurn: vi.fn(),
 }));
@@ -36,7 +33,6 @@ import { useCanvasNodeActions } from '@/hooks/canvas/useCanvasNodeActions';
 import { fetchCommits } from '@/infrastructure/commits';
 import { listProjectWorkspaces } from '@/infrastructure/workspaces';
 import { fetchAllConversations } from '@/queries/conversations';
-import { fetchLeavesByProject } from '@/queries/leaves';
 import { useCanvasStore } from '@/store/canvasStore';
 import type { CanvasNodeData } from '@/types/nodes';
 
@@ -79,7 +75,6 @@ beforeEach(() => {
   resetStore();
   vi.mocked(fetchAllConversations).mockResolvedValue([] as never);
   vi.mocked(fetchCommits).mockResolvedValue([] as never);
-  vi.mocked(fetchLeavesByProject).mockResolvedValue([] as never);
   vi.mocked(listProjectWorkspaces).mockResolvedValue([] as never);
 });
 
@@ -128,19 +123,6 @@ describe('useCanvasNodeActions.add', () => {
 
     expect(conversation?.conversation_id).toBe('conv_new');
     expect(useCanvasStore.getState().nodes).toHaveLength(0);
-  });
-
-  it('notifies rather than creating when kind=leaf', async () => {
-    const notify = vi.fn();
-    useCanvasStore.setState({ projectId: 'proj_1', notifyCallback: notify });
-
-    const { result } = renderHook(() => useCanvasNodeActions());
-    await result.current.add('leaf');
-    await waitForHook();
-
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('Leaf'), 'warning');
-    expect(useCanvasStore.getState().nodes).toHaveLength(0);
-    expect(createConversation).not.toHaveBeenCalled();
   });
 
   it('allows another conversation while other work is pending', async () => {

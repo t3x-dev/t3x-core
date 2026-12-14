@@ -62,49 +62,4 @@ export function registerExportCommands(program: Command): void {
         process.exit(1);
       }
     });
-
-  // Export leaf output
-  exp
-    .command('leaf <id>')
-    .description('Export leaf output to file')
-    .option('-o, --output <file>', 'Output file path')
-    .option('--json', 'Output as JSON (full leaf)')
-    .action(async (id: string, options) => {
-      const spinner = createSpinner('Fetching leaf...');
-      spinner.start();
-
-      try {
-        const client = createClient({ baseUrl: getApiUrl() });
-        const leaf = await client.getLeaf(id);
-
-        spinner.stop();
-
-        if (options.json) {
-          const content = JSON.stringify(leaf, null, 2);
-          if (options.output) {
-            fs.writeFileSync(options.output, content, 'utf-8');
-            success(`Exported to ${options.output}`);
-          } else {
-            console.log(content);
-          }
-          return;
-        }
-
-        if (!leaf.output) {
-          error('Leaf has no generated output');
-          process.exit(1);
-        }
-
-        if (options.output) {
-          fs.writeFileSync(options.output, leaf.output, 'utf-8');
-          success(`Exported to ${options.output}`);
-        } else {
-          console.log(leaf.output);
-        }
-      } catch (err) {
-        spinner.stop();
-        error(`Failed to export leaf: ${err instanceof Error ? err.message : String(err)}`);
-        process.exit(1);
-      }
-    });
 }

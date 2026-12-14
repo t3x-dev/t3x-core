@@ -174,10 +174,6 @@ describe('MCP resources', () => {
         uriTemplate: 't3x://conversations/{conversation_id}',
       }),
       expect.objectContaining({
-        name: 'leaf',
-        uriTemplate: 't3x://leaves/{leaf_id}',
-      }),
-      expect.objectContaining({
         name: 'merge_draft',
         uriTemplate: 't3x://merge-drafts/{draft_id}',
       }),
@@ -408,41 +404,6 @@ describe('MCP resources', () => {
         uri: 't3x://projects/proj_1/transitions/trn_00000000000000000000000000000001',
       })
     ).rejects.toThrow('T3X_MCP_BACKEND=api');
-
-    await client.close();
-  });
-
-  it('reads a leaf resource from a stable URI', async () => {
-    mockFindLeafById.mockResolvedValue({
-      id: 'leaf_123',
-      commit_hash: 'sha256:commit123',
-      type: 'article',
-      title: 'Hangzhou article',
-      constraints: [{ id: 'cst_1', type: 'require', match_mode: 'exact', value: 'West Lake' }],
-      config: { model: 'claude-sonnet-4-20250514' },
-      output: 'A polished article',
-      generated_at: '2026-04-21T14:00:00.000Z',
-      assertions: [{ id: 'ast_1', constraint_id: 'cst_1', passed: true, details: 'Included' }],
-      runner_assertions: undefined,
-      project_id: 'proj_123',
-      created_at: '2026-04-21T13:30:00.000Z',
-      created_by: 'user_1',
-    });
-    const { client } = await connectClientAndServer();
-
-    const result = await client.readResource({ uri: 't3x://leaves/leaf_123' });
-
-    expect(JSON.parse(result.contents[0].text)).toMatchObject({
-      kind: 'leaf',
-      leaf_id: 'leaf_123',
-      project_id: 'proj_123',
-      commit_hash: 'sha256:commit123',
-      type: 'article',
-      title: 'Hangzhou article',
-      constraint_count: 1,
-      assertion_count: 1,
-      has_output: true,
-    });
 
     await client.close();
   });

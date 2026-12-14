@@ -5,7 +5,6 @@ import type {
   CanvasPendingConversation,
   ConversationConstraints,
   DraftConstraintOverrides,
-  EmbeddedLeaf,
 } from '../types/nodes';
 import type { NotifyCallback } from './shared';
 
@@ -32,18 +31,6 @@ export interface MergeSlice {
   clearMergeError: () => void;
 }
 
-// Leaf panel slice interface (passive — async I/O lives in useCanvasLeafActions)
-export interface LeafPanelSlice {
-  leafPanelOpen: boolean;
-  leafPanelCommitId?: string;
-  leafCreating: boolean;
-  openLeafPanel: (commitId: string) => void;
-  closeLeafPanel: () => void;
-  setLeafCreating: (leafCreating: boolean) => void;
-  embedLeafInNode: (commitNodeId: string, leaf: import('../types/nodes').EmbeddedLeaf) => void;
-  removeLeafFromNodeState: (commitNodeId: string, leafId: string) => void;
-}
-
 // Node slice interface (passive — async I/O lives in useCanvasNodeActions)
 export interface NodeSlice {
   setLoading: (loading: boolean) => void;
@@ -64,7 +51,6 @@ export interface NodeSlice {
     hasDbPositions: boolean;
     pendingConversations: CanvasPendingConversation[];
   }) => void;
-  setLeavesByCommit: (leavesByCommit: Map<string, EmbeddedLeaf[]>) => void;
   addToNodes: (node: Node<CanvasNodeData>) => void;
   clearCanvas: () => void;
   updateNode: (id: string, patch: Partial<CanvasNodeData>) => void;
@@ -82,7 +68,6 @@ export interface CommitSlice {
 
 // Full combined canvas store state
 export type CanvasState = MergeSlice &
-  LeafPanelSlice &
   NodeSlice &
   CommitSlice & {
     nodes: Node<CanvasNodeData>[];

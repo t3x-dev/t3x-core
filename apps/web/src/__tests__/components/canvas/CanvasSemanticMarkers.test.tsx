@@ -77,10 +77,6 @@ vi.mock('@/hooks/canvas/useCanvasCommitActions', () => ({
   }),
 }));
 
-vi.mock('@/hooks/canvas/useCanvasLeafActions', () => ({
-  useCanvasLeafActions: () => ({ remove: vi.fn() }),
-}));
-
 vi.mock('@/hooks/canvas/useCanvasNodeActions', () => ({
   useCanvasNodeActions: () => ({ load: vi.fn() }),
 }));
@@ -107,7 +103,6 @@ vi.mock('@/hooks/shared/useTerminology', () => ({
   }),
 }));
 
-const openLeafPanelMock = vi.hoisted(() => vi.fn());
 const openNodeModalMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/store/canvasStore', () => ({
@@ -115,7 +110,6 @@ vi.mock('@/store/canvasStore', () => ({
     selector({
       getCommitTone: () => 'main-latest',
       hasMainCommit: false,
-      openLeafPanel: openLeafPanelMock,
       openNodeModal: openNodeModalMock,
       projectId: 'proj_store',
       updateNode: vi.fn(),
@@ -211,7 +205,6 @@ function renderSelectedUnitNode(data: CanvasNodeData) {
 
 describe('Canvas node semantic markers', () => {
   beforeEach(() => {
-    openLeafPanelMock.mockClear();
     navigationMocks.params = { projectId: 'proj_canvas' };
     navigationMocks.routerPush.mockClear();
     navigationMocks.searchParams = new URLSearchParams();
@@ -244,7 +237,7 @@ describe('Canvas node semantic markers', () => {
     expect(node.style.boxShadow).toContain('#ec4899');
   });
 
-  it('labels committed, source, and leaf regions without relying on color alone', () => {
+  it('labels committed and source regions without relying on color alone', () => {
     renderUnitNode(makeNodeData());
 
     const node = screen.getByRole('treeitem', { name: /Semantic canvas node/i });
@@ -257,10 +250,6 @@ describe('Canvas node semantic markers', () => {
     expect(within(node).getByTestId('node-kind-source')).toHaveAttribute(
       'data-kind-shape',
       'dotted-square'
-    );
-    expect(within(node).getByTestId('node-kind-leaf')).toHaveAttribute(
-      'data-kind-shape',
-      'diamond'
     );
   });
 
@@ -383,24 +372,11 @@ describe('Canvas node semantic markers', () => {
     expect(navigationMocks.routerPush).not.toHaveBeenCalled();
   });
 
-  it('keeps expanded legacy output readable without create or delete controls', () => {
+  it('omits archived Leaf cards from Canvas', () => {
     renderUnitNode(makeNodeData());
 
-    expect(screen.queryByRole('link', { name: /Launch brief/i })).not.toBeInTheDocument();
-    expect(screen.getByText('Launch brief')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Expand leaf list/i }));
-
-    expect(screen.queryByRole('button', { name: /New Leaf|Remove leaf/i })).not.toBeInTheDocument();
-    expect(openLeafPanelMock).not.toHaveBeenCalled();
-  });
-
-  it('keeps archived Leaf names informational on canonical repository routes', () => {
-    navigationMocks.params = {};
-    renderUnitNode(makeNodeData());
-
-    expect(screen.getByText('Launch brief')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Launch brief/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Launch brief')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('node-kind-leaf')).not.toBeInTheDocument();
   });
 
   it('omits redundant tree stats and empty leaf placeholders from committed cards', () => {

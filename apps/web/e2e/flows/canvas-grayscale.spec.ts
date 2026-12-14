@@ -2,7 +2,6 @@ import {
   cleanupProject,
   createTestCommit,
   createTestConversation,
-  createTestLeaf,
   createTestProject,
   createTestTurn,
 } from '../fixtures/api-helpers';
@@ -21,7 +20,6 @@ test.describe('Canvas grayscale readability', () => {
     commitHash = await createTestCommit(request, projectId, generateNodes(2), {
       message: 'Committed marker fixture',
     });
-    await createTestLeaf(request, commitHash, projectId);
 
     const conversationId = await createTestConversation(
       request,
@@ -35,7 +33,7 @@ test.describe('Canvas grayscale readability', () => {
     if (projectId) await cleanupProject(request, projectId).catch(() => {});
   });
 
-  test('keeps source, pending, committed, and leaf markers visible without color', async ({
+  test('keeps source, pending, and committed markers visible without color', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -49,7 +47,6 @@ test.describe('Canvas grayscale readability', () => {
     await expect(pending.getByRole('heading', { name: '1 pending conversation' })).toBeVisible();
     await expect(pending.getByText('Waiting on main', { exact: true })).toBeVisible();
     await expect(page.getByTestId('node-kind-committed').first()).toBeVisible();
-    await expect(page.getByTestId('node-kind-leaf').first()).toBeVisible();
 
     await page.addStyleTag({
       content: 'html { filter: grayscale(1) !important; }',
