@@ -11,7 +11,6 @@ const commitSpies = vi.hoisted(() => ({
   listProjectIds: vi.fn(),
   getCommit: vi.fn(),
   getGraph: vi.fn(),
-  findLeaves: vi.fn(),
   createShareToken: vi.fn(),
 }));
 
@@ -21,7 +20,6 @@ vi.mock('@t3x-dev/storage', async (importOriginal) => {
     ...actual,
     getVerifiedTransitionCommitGraph: commitSpies.getGraph,
     listTransitionCommitProjectIds: commitSpies.listProjectIds,
-    findLeavesByCommit: commitSpies.findLeaves,
     createShareToken: commitSpies.createShareToken,
   };
 });
@@ -55,11 +53,8 @@ vi.mock('../lib/repository-state-transition', async (importOriginal) => {
   };
 });
 
-import { checkRoutes } from '../routes/check.openapi';
 import { diffRoutes } from '../routes/diff.openapi';
-import { extractionFeedbackRoutes } from '../routes/extraction-feedback.openapi';
 import { importRoutes } from '../routes/import.openapi';
-import { leavesCrudRoutes } from '../routes/leaves-crud.openapi';
 import { relationsRoutes } from '../routes/relations.openapi';
 import { shareRoutes } from '../routes/share.openapi';
 import { usageRoutes } from '../routes/usage.openapi';
@@ -78,11 +73,8 @@ function createAuthenticatedApp(userId: string) {
     });
     return next();
   });
-  app.route('/', checkRoutes);
   app.route('/', diffRoutes);
-  app.route('/', extractionFeedbackRoutes);
   app.route('/', importRoutes);
-  app.route('/', leavesCrudRoutes);
   app.route('/', relationsRoutes);
   app.route('/', shareRoutes);
   app.route('/', usageRoutes);
@@ -125,23 +117,12 @@ describe('project ownership on remaining HTTP project surfaces', () => {
     commitSpies.listProjectIds.mockReset();
     commitSpies.getCommit.mockReset();
     commitSpies.getGraph.mockReset();
-    commitSpies.findLeaves.mockReset();
     commitSpies.createShareToken.mockReset();
   });
 
-  it('blocks cross-project checks, feedback statistics, and usage writes', async () => {
+  it('blocks cross-project usage writes', async () => {
     const app = createAuthenticatedApp('user_owner');
 
-    await expectForbidden(
-      await app.request('/v1/check', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project_id: otherProjectId, text: 'private constraints' }),
-      })
-    );
-    await expectForbidden(
-      await app.request(`/v1/projects/${otherProjectId}/extraction-feedback/stats`)
-    );
     await expectForbidden(
       await app.request('/v1/usage', {
         method: 'POST',
@@ -270,18 +251,13 @@ describe('project ownership on remaining HTTP project surfaces', () => {
     }
   });
 
-  it('blocks cross-project commit relations, leaves, and share creation before loading data', async () => {
+  it('blocks cross-project commit relations and share creation before loading data', async () => {
     const app = createAuthenticatedApp('user_owner');
     const encodedHash = encodeURIComponent('sha256:private-commit');
 
     await expectForbidden(
       await app.request(
         `/v1/commits/${encodedHash}/relations?project_id=${encodeURIComponent(otherProjectId)}`
-      )
-    );
-    await expectForbidden(
-      await app.request(
-        `/v1/commits/${encodedHash}/leaves?project_id=${encodeURIComponent(otherProjectId)}`
       )
     );
     await expectForbidden(
@@ -298,7 +274,6 @@ describe('project ownership on remaining HTTP project surfaces', () => {
 
     expect(commitSpies.listProjectIds).not.toHaveBeenCalled();
     expect(commitSpies.getCommit).not.toHaveBeenCalled();
-    expect(commitSpies.findLeaves).not.toHaveBeenCalled();
     expect(commitSpies.createShareToken).not.toHaveBeenCalled();
   });
 
@@ -309,7 +284,6 @@ describe('project ownership on remaining HTTP project surfaces', () => {
 
     const responses = [
       await app.request(`/v1/commits/${encodedHash}/relations`),
-      await app.request(`/v1/commits/${encodedHash}/leaves`),
       await app.request('/v1/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -319,16 +293,14 @@ describe('project ownership on remaining HTTP project surfaces', () => {
 
     for (const response of responses) expect(response.status).toBe(400);
     expect(commitSpies.getCommit).not.toHaveBeenCalled();
-    expect(commitSpies.findLeaves).not.toHaveBeenCalled();
     expect(commitSpies.createShareToken).not.toHaveBeenCalled();
   });
 
-  it('filters commit relations, leaves, and shares through one authorized membership', async () => {
+  it('filters commit relations and shares through one authorized membership', async () => {
     const app = createAuthenticatedApp('user_owner');
     const digest = 'sha256:owner-shared-surface';
     const encodedHash = encodeURIComponent(digest);
     commitSpies.listProjectIds.mockResolvedValue([ownerProjectId]);
-    commitSpies.findLeaves.mockResolvedValue([]);
     commitSpies.getCommit.mockImplementation(
       async (_db: AnyDB, commitDigest: string, projectId: string | undefined) => ({
         digest: commitDigest,
@@ -356,7 +328,6 @@ describe('project ownership on remaining HTTP project surfaces', () => {
     });
 
     expect((await app.request(`/v1/commits/${encodedHash}/relations`)).status).toBe(200);
-    expect((await app.request(`/v1/commits/${encodedHash}/leaves`)).status).toBe(200);
     expect(
       (
         await app.request('/v1/share', {
@@ -368,11 +339,6 @@ describe('project ownership on remaining HTTP project surfaces', () => {
     ).toBe(201);
 
     for (const call of commitSpies.getCommit.mock.calls) expect(call[2]).toBe(ownerProjectId);
-    expect(commitSpies.findLeaves).toHaveBeenCalledWith(
-      expect.anything(),
-      digest,
-      expect.objectContaining({ projectId: ownerProjectId })
-    );
     expect(commitSpies.createShareToken).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ project_id: ownerProjectId })
@@ -443,30 +409,5 @@ describe('project ownership on remaining HTTP project surfaces', () => {
       })
     );
     expect(importSpies.parsePlatformExport).not.toHaveBeenCalled();
-  });
-
-  it('keeps access to the owner project and AUTH_DISABLED behavior', async () => {
-    const owner = createAuthenticatedApp('user_owner');
-    const local = new Hono();
-    local.route('/', checkRoutes);
-
-    expect(
-      (
-        await owner.request('/v1/check', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ project_id: ownerProjectId, text: 'owner text' }),
-        })
-      ).status
-    ).toBe(200);
-    expect(
-      (
-        await local.request('/v1/check', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ project_id: otherProjectId, text: 'local text' }),
-        })
-      ).status
-    ).toBe(200);
   });
 });

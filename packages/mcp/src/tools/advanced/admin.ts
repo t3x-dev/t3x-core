@@ -1,15 +1,13 @@
 /**
- * t3x_admin -- manage projects, branches, leaves, and pins.
+ * t3x_admin -- manage projects, branches, and pins.
  *
  * Actions:
  *   create_project  -- create a new project
  *   create_branch   -- create a branch in a project
- *   create_leaf     -- retired compatibility action
- *   create_pin      -- pin an item (conversation or leaf)
+ *   create_pin      -- pin a conversation, turn, or import
  *   delete_pin      -- remove a pin
  */
 
-import { ALL_LEAF_TYPES, type PinType } from '@t3x-dev/core';
 import { createPin, deletePin, insertBranch, insertProject } from '@t3x-dev/storage';
 
 import { getApiClient, isApiBackend } from '../../backend.js';
@@ -18,25 +16,19 @@ import { fail, ok, type ToolDef, type ToolHandler } from '../types.js';
 
 // -- Tool definition --
 
-const ACTIONS = [
-  'create_project',
-  'create_branch',
-  'create_leaf',
-  'create_pin',
-  'delete_pin',
-] as const;
+const ACTIONS = ['create_project', 'create_branch', 'create_pin', 'delete_pin'] as const;
+const PIN_TYPES = ['conversation', 'conversation_turn', 'import'] as const;
 type Action = (typeof ACTIONS)[number];
 
 export const adminDef: ToolDef = {
   name: 't3x_admin',
   description: [
-    'Manage projects, branches, leaves, and pins.',
+    'Manage projects, branches, and pins.',
     '',
     'Actions:',
     '  create_project  -- Create a personal repository with a human credential in API mode.',
     '  create_branch   -- Create a branch, optionally pinned to an exact Commit in API mode.',
-    '  create_leaf     -- Retired; export State or Commit instead.',
-    '  create_pin      -- Pin a conversation, leaf, or import material for context.',
+    '  create_pin      -- Pin a source thread or import material for context.',
     '  delete_pin      -- Remove a pin by ID.',
     '',
     'Examples:',
@@ -75,30 +67,9 @@ export const adminDef: ToolDef = {
         type: 'string',
         description: 'Description (optional, for create_branch).',
       },
-      commit_hash: {
-        type: 'string',
-        description: 'Commit hash to attach the leaf to (for create_leaf).',
-      },
-      leaf_type: {
-        type: 'string',
-        enum: ALL_LEAF_TYPES as unknown as string[],
-        description: 'Leaf type (for create_leaf).',
-      },
-      title: {
-        type: 'string',
-        description: 'Optional title for create_leaf.',
-      },
-      constraints: {
-        type: 'array',
-        description: 'Optional output constraints for create_leaf.',
-      },
-      config: {
-        type: 'object',
-        description: 'Optional leaf config for create_leaf.',
-      },
       type: {
         type: 'string',
-        enum: ['conversation', 'conversation_turn', 'leaf', 'import'],
+        enum: PIN_TYPES,
         description: 'Pin type (for create_pin).',
       },
       ref_id: {
@@ -132,8 +103,6 @@ export const adminHandler: ToolHandler = async (args) => {
       return handleCreateProject(args);
     case 'create_branch':
       return handleCreateBranch(args);
-    case 'create_leaf':
-      return handleCreateLeaf(args);
     case 'create_pin':
       return handleCreatePin(args);
     case 'delete_pin':
@@ -209,35 +178,29 @@ async function handleCreateBranch(args: Record<string, unknown>) {
   });
 }
 
-async function handleCreateLeaf(_args: Record<string, unknown>) {
-  return fail(
-    'LEAF_WRITER_RETIRED: Leaf creation is retired. Export exact YAML/JSON or its render from State or Commit; use Workspace Delivery. Historical Leaf reads remain available.'
-  );
-}
-
 async function handleCreatePin(args: Record<string, unknown>) {
   const projectId = args.project_id as string | undefined;
-  const type = args.type as string | undefined;
+  const requestedType = args.type;
   const refId = args.ref_id as string | undefined;
 
   if (!projectId) return fail('"project_id" is required for create_pin.');
-  if (!type) {
+  if (!requestedType) {
     return fail(
-      '"type" is required for create_pin. Use "conversation", "conversation_turn", "leaf", or "import".'
+      '"type" is required for create_pin. Use "conversation", "conversation_turn", or "import".'
     );
   }
   if (!refId) return fail('"ref_id" is required for create_pin.');
 
-  const validTypes = ['conversation', 'conversation_turn', 'leaf', 'import'];
-  if (!validTypes.includes(type)) {
-    return fail(`Invalid pin type "${type}". Must be one of: ${validTypes.join(', ')}.`);
+  const type = PIN_TYPES.find((candidate) => candidate === requestedType);
+  if (!type) {
+    return fail(`Invalid pin type "${requestedType}". Must be one of: ${PIN_TYPES.join(', ')}.`);
   }
 
   if (isApiBackend()) {
     const client = getApiClient();
     return ok(
       await client.createPin(projectId, {
-        type: type as PinType,
+        type,
         ref_id: refId,
       })
     );
@@ -246,7 +209,7 @@ async function handleCreatePin(args: Record<string, unknown>) {
   const db = await getDB();
   const pin = await createPin(db, {
     project_id: projectId,
-    type: type as PinType,
+    type,
     ref_id: refId,
   });
 

@@ -120,8 +120,6 @@ import type {
   Branch,
   ChangeProjectVisibilityInput,
   ChangeProjectVisibilityResult,
-  CheckInput,
-  CheckResult,
   CommitRepositoryStateInput,
   CommitTransitionInput,
   CommitTransitionResult,
@@ -133,7 +131,6 @@ import type {
   CreateBranchInput,
   CreateConversationInput,
   CreatedRepositoryCommit,
-  CreateLeafInput,
   CreateMergeDraftInput,
   CreatePinInput,
   CreateProjectInput,
@@ -147,7 +144,6 @@ import type {
   DiffResult,
   ExportCfpackInput,
   ExportLedgerInput,
-  GenerateLeafInput,
   GenerateWorkspaceProposalInput,
   GenerationCapability,
   GenerationModelCatalog,
@@ -159,13 +155,11 @@ import type {
   ImportUrlPreviewResult,
   ImportUrlResult,
   InspectTransitionResult,
-  Leaf,
   LegacyYOpsEvidence,
   LegacyYOpsEvidenceParams,
   ListBranchesResponse,
   ListCommitsResponse,
   ListConversationsResponse,
-  ListLeavesResponse,
   ListPinsResponse,
   ListProjectsResponse,
   ListRepositoryWorkspacesResponse,
@@ -1487,30 +1481,6 @@ export class T3xClient {
   }
 
   // ============================================
-  // Leaves
-  // ============================================
-
-  async listLeaves(projectId: string): Promise<ListLeavesResponse> {
-    return this.request<ListLeavesResponse>('GET', `/v1/projects/${projectId}/leaves`);
-  }
-
-  async getLeaf(id: string): Promise<Leaf> {
-    return this.request<Leaf>('GET', `/v1/leaves/${id}`);
-  }
-
-  async createLeaf(input: CreateLeafInput): Promise<Leaf> {
-    return this.request<Leaf>('POST', '/v1/leaves', input);
-  }
-
-  async generateLeaf(id: string, input?: GenerateLeafInput): Promise<Leaf> {
-    return this.request<Leaf>('POST', `/v1/leaves/${id}/generate`, input);
-  }
-
-  async deleteLeaf(id: string): Promise<void> {
-    await this.request<void>('DELETE', `/v1/leaves/${id}`);
-  }
-
-  // ============================================
   // Pins
   // ============================================
 
@@ -1751,10 +1721,6 @@ export class T3xClient {
       undefined,
       options
     );
-  }
-
-  async check(input: CheckInput): Promise<CheckResult> {
-    return this.request<CheckResult>('POST', '/v1/check', input);
   }
 
   async context(projectId: string, params?: ContextParams): Promise<ContextResult> {

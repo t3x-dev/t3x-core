@@ -154,6 +154,8 @@ export interface MergeResult {
   conflicts: Array<{
     path: string;
     slotConflicts: SlotConflict[];
+    /** Non-conflicting slots kept by the repository's three-way merge. */
+    autoMergedSlots?: TreeNode['slots'];
   }>;
   onlyInSource: string[];
   onlyInTarget: string[];

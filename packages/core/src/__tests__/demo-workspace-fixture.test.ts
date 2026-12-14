@@ -23,13 +23,6 @@ describe('demo workspace fixture', () => {
 
     expect(DEMO_WORKSPACE_FIXTURE.commit.message).toBe('Seed prompt review demo workspace');
     expect(DEMO_WORKSPACE_FIXTURE.commit.provenance.method).toBe('fixture_replay');
-
-    expect(DEMO_WORKSPACE_FIXTURE.leaf.type).toBe('article');
-    expect(DEMO_WORKSPACE_FIXTURE.leaf.constraints.length).toBeGreaterThanOrEqual(2);
-    expect(DEMO_WORKSPACE_FIXTURE.leaf.output).toContain('Refunds above $100');
-    expect(DEMO_WORKSPACE_FIXTURE.leaf.assertions.every((assertion) => assertion.passed)).toBe(
-      true
-    );
   });
 
   it('keeps existing open-source e2e demo datasets available from core', () => {

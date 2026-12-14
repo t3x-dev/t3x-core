@@ -34,21 +34,7 @@ export type { TreeMergeSuggestion } from '@/infrastructure/diff';
 export type { CommitExportFormat } from '@/infrastructure/export/commit';
 // Export-format unions (re-exported so components consume types
 // without touching @/infrastructure — Phase F boundary).
-export type { ExportFormat } from '@/infrastructure/export/core';
 export type { TemplateExportFormat } from '@/infrastructure/export/template';
-export type {
-  Assertion,
-  CompareModelsResult,
-  Constraint,
-  EditLearnedConstraint,
-  Leaf,
-  LeafConfig,
-  LeafSemanticPointOverride,
-  LeafSemanticPointState,
-  LeafType,
-  ReverseLearnResult,
-  SuggestedConstraint,
-} from '@/infrastructure/leaves';
 export type {
   Material,
   MaterialDetail,

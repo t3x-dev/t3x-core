@@ -8,6 +8,7 @@ const mockDB = {
 const mockApiClient = {
   createProject: vi.fn(),
   createBranch: vi.fn(),
+  createPin: vi.fn(),
   createMergeDraft: vi.fn(),
   getMergeDraft: vi.fn(),
   updateMergeDraft: vi.fn(),
@@ -707,12 +708,6 @@ describe('t3x_admin handler', () => {
     expect(result.content[0].text).toContain('Missing or invalid "action"');
   });
 
-  it('create_leaf: retires the command without requiring credentials or creating records', async () => {
-    const result = await adminHandler({ action: 'create_leaf' });
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('LEAF_WRITER_RETIRED');
-  });
-
   // -- create_project --
 
   it('create_project: returns error when name missing', async () => {
@@ -828,6 +823,33 @@ describe('t3x_admin handler', () => {
     });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Invalid pin type');
+  });
+
+  it.each([
+    'conversation',
+    'conversation_turn',
+    'import',
+  ])('create_pin: forwards %s pins to the API', async (type) => {
+    process.env.T3X_MCP_BACKEND = 'api';
+    const input = { type, ref_id: 'ref_abc' };
+    mockApiClient.createPin.mockResolvedValueOnce({ ...MOCK_PIN, ...input });
+
+    const result = await adminHandler({ action: 'create_pin', project_id: 'proj_test1', ...input });
+
+    expect(result.isError).toBeUndefined();
+    expect(mockApiClient.createPin).toHaveBeenCalledWith('proj_test1', input);
+  });
+
+  it('create_pin: rejects retired leaf pins before calling the API', async () => {
+    process.env.T3X_MCP_BACKEND = 'api';
+    const result = await adminHandler({
+      action: 'create_pin',
+      project_id: 'proj_test1',
+      type: 'leaf',
+      ref_id: 'leaf_abc',
+    });
+    expect(result.isError).toBe(true);
+    expect(mockApiClient.createPin).not.toHaveBeenCalled();
   });
 
   it('create_pin: creates pin and returns result', async () => {

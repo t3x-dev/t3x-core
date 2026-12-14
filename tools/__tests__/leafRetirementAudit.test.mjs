@@ -1,17 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { aggregateQueries, inventoryRoutes, scanProject } from '../leaf-retirement-audit.mjs';
-
-test('the API inventory contains all current Leaf routes and preserves readers only', async () => {
-  const routes = await inventoryRoutes();
-  assert.equal(routes.length, 16);
-  assert.equal(routes.filter((r) => r.disposition === 'retain-read').length, 4);
-  assert.ok(routes.some((r) => r.endpoint === 'POST /v1/commits/{hash}/leaves/batch'));
-  assert.ok(
-    routes.every((r) => r.endpoint.includes('leav') || r.endpoint.includes('leaf-history'))
-  );
-});
+import { aggregateQueries, scanProject } from '../leaf-retirement-audit.mjs';
 
 test('no database supplied is explicitly unscanned rather than zero usage', () => {
   const report = JSON.parse(execFileSync(process.execPath, ['tools/leaf-retirement-audit.mjs']));

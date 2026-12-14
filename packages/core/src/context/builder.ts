@@ -10,14 +10,7 @@
 
 import { serializeForPrompt } from '../semantic/serialize';
 import type { SemanticContent } from '../semantic/types';
-import type {
-  BuiltContext,
-  ContextSource,
-  ConversationContext,
-  Leaf,
-  Material,
-  Pin,
-} from '../types';
+import type { BuiltContext, ContextSource, ConversationContext, Material, Pin } from '../types';
 
 const MAX_MATERIAL_CONTEXT_CHARS = 20_000;
 
@@ -49,9 +42,6 @@ export interface ContextBuildInput {
 
   /** Loaded conversations (for pinned conversation content) */
   conversations: Map<string, ConversationData>;
-
-  /** Loaded leaves (for pinned leaf content) */
-  leaves: Map<string, Leaf>;
 
   /** Loaded raw imported materials (for pinned import content) */
   materials?: Map<string, Material>;
@@ -118,52 +108,6 @@ export function buildConversationContext(input: ContextBuildInput): BuiltContext
     }
   }
 
-  // Pinned leaves (output + lessons)
-  const leafPins = activePins.filter((p) => p.type === 'leaf');
-  if (leafPins.length > 0) {
-    let leafText = '';
-    const leafSources: ContextSource[] = [];
-
-    for (const pin of leafPins) {
-      const leaf = input.leaves.get(pin.ref_id);
-      if (!leaf) continue;
-
-      leafText += `### ${leaf.type}: ${leaf.title ?? 'Untitled'}\n\n`;
-      if (leaf.output) {
-        // Truncate long outputs to avoid context overflow
-        const truncatedOutput =
-          leaf.output.length > 200 ? `${leaf.output.substring(0, 200)}...` : leaf.output;
-        leafText += `Output: ${truncatedOutput}\n\n`;
-      }
-
-      // Include selected assertion lessons
-      // Prefer runner_assertions (richer lessons from evaluation), fall back to assertions
-      const selectedIds = pin.selected_assertion_ids;
-      const assertions = leaf.runner_assertions ?? leaf.assertions ?? [];
-      for (const assertion of assertions) {
-        // If selectedIds is defined, only include selected assertions
-        if (selectedIds && !selectedIds.includes(assertion.id)) continue;
-        if (assertion.lesson) {
-          leafText += `• Lesson: ${assertion.lesson}\n`;
-        }
-      }
-      leafText += '\n';
-
-      leafSources.push({
-        type: 'leaf',
-        id: leaf.id,
-        title: leaf.title,
-      });
-    }
-
-    // Only add section if we have valid leaves
-    if (leafSources.length > 0) {
-      text += '## Previous Outputs & Lessons\n\n';
-      text += leafText;
-      sources.push(...leafSources);
-    }
-  }
-
   // Pinned import materials (raw source evidence)
   const importPins = activePins.filter((p) => p.type === 'import');
   if (importPins.length > 0 && input.materials) {
@@ -196,31 +140,6 @@ export function buildConversationContext(input: ContextBuildInput): BuiltContext
     text,
     token_estimate: estimateTokens(text),
     sources,
-  };
-}
-
-/**
- * Build context for leaf generation.
- *
- * Returns state frames - constraints are in leaf itself.
- *
- * @param knowledge - The state content to build context from
- * @returns Built context with state frames
- */
-export function buildLeafContext(knowledge: SemanticContent): BuiltContext {
-  let text = '## Knowledge\n\n';
-  text += serializeForPrompt(knowledge);
-
-  return {
-    text,
-    token_estimate: estimateTokens(text),
-    sources: [
-      {
-        type: 'commit',
-        id: 'knowledge',
-        title: 'Current knowledge',
-      },
-    ],
   };
 }
 

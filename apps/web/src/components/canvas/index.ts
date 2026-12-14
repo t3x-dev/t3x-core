@@ -11,7 +11,7 @@
  */
 
 // Node definitions
-export { canvasNodeTypes, LEAF_TYPES } from './CanvasNodes';
+export { canvasNodeTypes } from './CanvasNodes';
 // Main workspace
 export { default as CanvasWorkspace } from './CanvasWorkspace';
 // Dialogs

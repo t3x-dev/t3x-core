@@ -33,10 +33,11 @@ import { assertProjectAccess, resolveProjectResourceAccess } from '../lib/projec
 import { getLLMProvider } from '../lib/provider-registry';
 import {
   commitRepositoryYOpsMerge,
-  prepareRepositoryYOpsMerge,
+  type PrepareRepositoryYOpsMergeInput,
   RepositoryMergeCommitNotFoundError,
   RepositoryMergeInvalidError,
   RepositoryStateDecisionDeniedError,
+  reviewRepositoryYOpsMerge,
   TransitionReviewStaleError,
 } from '../lib/repository-state-transition';
 import {
@@ -459,11 +460,50 @@ const ProjectAccessDeniedResponse = {
   content: { 'application/json': { schema: ErrorResponseSchema } },
 } as const;
 
-function serializeMergeDraft(draft: Awaited<ReturnType<typeof getMergeDraft>> & object) {
-  if (!draft) return draft;
+async function prepareWorkspaceDraft(input: PrepareRepositoryYOpsMergeInput): Promise<MergeResult> {
+  const { prepared, nodes } = await reviewRepositoryYOpsMerge(input);
+  const conflictedNodes = new Map(
+    nodes.filter((node) => node.status === 'conflict').map((node) => [node.path, node])
+  );
+  return {
+    ...prepared,
+    conflicts: prepared.conflicts.map((conflict) => ({
+      ...conflict,
+      autoMergedSlots: Object.fromEntries(
+        (conflictedNodes.get(conflict.path)?.slots ?? []).flatMap(({ key, merged }) =>
+          merged === undefined ? [] : [[key, merged] as const]
+        )
+      ),
+    })),
+  };
+}
+
+type StoredMergeDraft = NonNullable<Awaited<ReturnType<typeof getMergeDraft>>>;
+
+async function prepareStoredWorkspaceDraft(
+  db: PrepareRepositoryYOpsMergeInput['db'],
+  draft: StoredMergeDraft
+): Promise<MergeResult> {
+  const prepared: MergeResult = JSON.parse(draft.preparedJson);
+  if (draft.status !== 'pending' || prepared.conflicts.every((node) => node.autoMergedSlots))
+    return prepared;
+
+  // Drafts created before the projection can still be reopened with their saved decisions.
+  return prepareWorkspaceDraft({
+    db,
+    projectId: draft.projectId,
+    sourceDigest: draft.sourceHash,
+    targetDigest: draft.targetHash,
+  });
+}
+
+function serializeMergeDraft(
+  draft: StoredMergeDraft,
+  prepared: MergeResult = JSON.parse(draft.preparedJson)
+) {
   return {
     ...draft,
-    prepared: JSON.parse(draft.preparedJson),
+    prepared,
     decisions: readMergeDraftDecision(draft) ?? undefined,
     preparedJson: undefined,
     decisionJson: undefined,
@@ -524,19 +564,22 @@ mergeRoutes.openapi(createDraftRoute, async (c) => {
     effectiveSourceBranch,
     effectiveTargetBranch
   );
-  if (existingDraft) {
-    return c.json(
-      {
-        success: true as const,
-        data: serializeMergeDraft(existingDraft),
-      },
-      200
-    );
-  }
-
   let prepared: MergeResult;
   try {
-    prepared = await prepareRepositoryYOpsMerge({
+    if (existingDraft) {
+      return c.json(
+        {
+          success: true as const,
+          data: serializeMergeDraft(
+            existingDraft,
+            await prepareStoredWorkspaceDraft(db, existingDraft)
+          ),
+        },
+        200
+      );
+    }
+
+    prepared = await prepareWorkspaceDraft({
       db,
       projectId: project_id,
       sourceDigest: source_hash,
@@ -609,7 +652,7 @@ mergeRoutes.openapi(getDraftRoute, async (c) => {
   return c.json(
     {
       success: true as const,
-      data: serializeMergeDraft(draft),
+      data: serializeMergeDraft(draft, await prepareStoredWorkspaceDraft(db, draft)),
     },
     200
   );

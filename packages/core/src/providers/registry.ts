@@ -431,7 +431,7 @@ export function createProviderRegistry(): ProviderRegistry {
   return new ProviderRegistry();
 }
 
-/** Type guard for errors that carry a `code` property (e.g. GenerationError). */
+/** Type guard for errors that carry a `code` property. */
 function isErrorWithCode(error: unknown): error is Error & { code: string } {
   return error instanceof Error && typeof (error as { code?: unknown }).code === 'string';
 }

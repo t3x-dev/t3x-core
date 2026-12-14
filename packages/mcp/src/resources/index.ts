@@ -1,6 +1,5 @@
 import {
   findConversationById,
-  findLeafById,
   findProjectById,
   getMergeDraft,
   getVerifiedTransitionCommitGraph,
@@ -9,7 +8,6 @@ import { getApiClient, isApiBackend } from '../backend.js';
 import { getDB } from '../db.js';
 import {
   toConversationReadModel,
-  toLeafReadModel,
   toMergeDraftReadModel,
   toProjectReadModel,
 } from '../read-models/index.js';
@@ -20,7 +18,6 @@ export type ResourceKind =
   | 'transition'
   | 'workspace'
   | 'source_thread'
-  | 'leaf'
   | 'merge_draft';
 
 interface ParsedResourceUri {
@@ -67,12 +64,6 @@ export const RESOURCE_TEMPLATES = [
     mimeType: 'application/json',
   },
   {
-    name: 'leaf',
-    uriTemplate: 't3x://leaves/{leaf_id}',
-    description: 'Read a leaf by leaf_id.',
-    mimeType: 'application/json',
-  },
-  {
     name: 'merge_draft',
     uriTemplate: 't3x://merge-drafts/{draft_id}',
     description: 'Read a merge draft by draft_id.',
@@ -116,8 +107,6 @@ function parseResourceUri(uri: string): ParsedResourceUri {
     case 'source-threads':
     case 'conversations':
       return { kind: 'source_thread', id };
-    case 'leaves':
-      return { kind: 'leaf', id };
     case 'merge-drafts':
       return { kind: 'merge_draft', id };
     default:
@@ -177,11 +166,6 @@ export async function readResource(
           kind: 'source_thread',
           ...(await client.sourceThreads.get(parsed.id)),
         });
-      case 'leaf':
-        return jsonTextContent(uri, {
-          kind: 'leaf',
-          ...(await client.getLeaf(parsed.id)),
-        });
       case 'merge_draft':
         return jsonTextContent(uri, {
           kind: 'merge_draft',
@@ -236,13 +220,6 @@ export async function readResource(
         ...toConversationReadModel(conversation),
         kind: 'source_thread',
       });
-    }
-    case 'leaf': {
-      const leaf = await findLeafById(db, parsed.id);
-      if (!leaf) {
-        throw new Error(`Leaf not found: ${parsed.id}`);
-      }
-      return jsonTextContent(uri, toLeafReadModel(leaf));
     }
     case 'merge_draft': {
       const draft = await getMergeDraft(db, parsed.id);

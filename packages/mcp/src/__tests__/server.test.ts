@@ -107,10 +107,10 @@ describe('createMcpServer', () => {
     expect(Array.isArray(tools)).toBe(true);
   });
 
-  it('core toolset provides exactly 8 tools', () => {
+  it('core toolset provides exactly 7 tools', () => {
     const { tools } = createMcpServer({ toolsets: ['core'] });
 
-    expect(tools).toHaveLength(8);
+    expect(tools).toHaveLength(7);
   });
 
   it('core toolset includes the correct tool names', () => {
@@ -123,7 +123,7 @@ describe('createMcpServer', () => {
     expect(names).toContain('t3x_commit');
     expect(names).toContain('t3x_edit');
     expect(names).toContain('t3x_extract');
-    expect(names).toContain('t3x_generate');
+    expect(names).not.toContain('t3x_generate');
   });
 
   it('core toolset does not include advanced tools', () => {
@@ -135,10 +135,10 @@ describe('createMcpServer', () => {
     expect(names).not.toContain('t3x_admin');
   });
 
-  it('core + advanced toolsets provide exactly 11 tools', () => {
+  it('core + advanced toolsets provide exactly 10 tools', () => {
     const { tools } = createMcpServer({ toolsets: ['core', 'advanced'] });
 
-    expect(tools).toHaveLength(11);
+    expect(tools).toHaveLength(10);
   });
 
   it('core + advanced toolsets include all tool names', () => {
@@ -149,7 +149,7 @@ describe('createMcpServer', () => {
     expect(names).toContain('t3x_commit');
     expect(names).toContain('t3x_edit');
     expect(names).toContain('t3x_extract');
-    expect(names).toContain('t3x_generate');
+    expect(names).not.toContain('t3x_generate');
     expect(names).toContain('t3x_diff');
     expect(names).toContain('t3x_merge');
     expect(names).toContain('t3x_admin');
@@ -185,7 +185,7 @@ describe('createMcpServer', () => {
     const { tools } = createMcpServer({ toolsets: ['core', 'advanced'] });
     const names = tools.map((tool) => tool.name);
 
-    expect(tools).toHaveLength(11);
+    expect(tools).toHaveLength(10);
     expect(names).not.toContain('propose_transition');
     expect(names).not.toContain('inspect_transition');
     expect(names).not.toContain('verify_transition');
@@ -198,17 +198,17 @@ describe('createMcpServer', () => {
   it('composes all toolsets without duplicate registrations', () => {
     const { tools } = createMcpServer({ toolsets: ['core', 'advanced', 'transition'] });
 
-    expect(tools).toHaveLength(19);
-    expect(new Set(tools.map((tool) => tool.name)).size).toBe(19);
+    expect(tools).toHaveLength(18);
+    expect(new Set(tools.map((tool) => tool.name)).size).toBe(18);
   });
 
   it('duplicate toolsets do not produce duplicate tools', () => {
     const { tools } = createMcpServer({ toolsets: ['core', 'core', 'advanced'] });
 
-    expect(tools).toHaveLength(11);
+    expect(tools).toHaveLength(10);
     const names = tools.map((t) => t.name);
     const uniqueNames = new Set(names);
-    expect(uniqueNames.size).toBe(11);
+    expect(uniqueNames.size).toBe(10);
   });
 
   it('every tool has a name, description, and inputSchema', () => {
@@ -243,23 +243,6 @@ describe('createMcpServer', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('"base" is required');
-  });
-
-  it('surfaces generate boundary errors through the server call handler', async () => {
-    const callTool = getCallToolHandler(['core']);
-
-    const result = await callTool({
-      method: 'tools/call',
-      jsonrpc: '2.0',
-      id: 2,
-      params: {
-        name: 't3x_generate',
-        arguments: { commit_hash: 'sha256:commit1' },
-      },
-    });
-
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('LEAF_WRITER_RETIRED');
   });
 
   it('returns unknown tool errors from the server call handler', async () => {

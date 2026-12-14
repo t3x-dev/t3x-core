@@ -39,7 +39,6 @@ import {
   turns,
 } from '../schema';
 import { transitionCommits } from '../schema-transition-commits';
-import { leaves } from '../schema-trees';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import {
   repositoryAddress,
@@ -510,7 +509,7 @@ const projectListCounts = {
   conversationsCount: sql<number>`(select count(*)::int from ${conversations} where ${eq(conversations.projectId, projects.projectId)})`,
   commitsCount: sql<number>`(select count(*)::int from ${transitionCommits} where ${eq(transitionCommits.projectId, projects.projectId)})`,
   branchesCount: sql<number>`(select count(*)::int from ${branches} where ${eq(branches.projectId, projects.projectId)})`,
-  outputsCount: sql<number>`(select count(*)::int from ${leaves} where ${and(eq(leaves.projectId, projects.projectId), isNotNull(leaves.generatedAt))})`,
+  outputsCount: sql<number>`0`,
 };
 
 /** Read counts for the authorized page in one database round trip. */

@@ -82,7 +82,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
           't3x_commit',
           't3x_edit',
           't3x_extract',
-          't3x_generate',
           't3x_diff',
           't3x_merge',
           't3x_admin',
@@ -534,46 +533,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
           }),
         ])
       );
-    },
-    stdioSmokeTimeoutMs
-  );
-
-  it(
-    'routes generate retirement through the real stdio subprocess',
-    async () => {
-      const { client } = await connectConfiguredClient();
-      openClients.push(client);
-
-      const result = await client.callTool({
-        name: 't3x_generate',
-        arguments: {
-          commit_hash: 'sha256:commit1',
-        },
-      });
-
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('LEAF_WRITER_RETIRED');
-    },
-    stdioSmokeTimeoutMs
-  );
-
-  it(
-    'routes create_leaf retirement through the real stdio subprocess',
-    async () => {
-      const { client } = await connectConfiguredClient();
-      openClients.push(client);
-
-      const result = await client.callTool({
-        name: 't3x_admin',
-        arguments: {
-          action: 'create_leaf',
-          commit_hash: 'sha256:commit1',
-          leaf_type: 'tweet',
-        },
-      });
-
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('LEAF_WRITER_RETIRED');
     },
     stdioSmokeTimeoutMs
   );

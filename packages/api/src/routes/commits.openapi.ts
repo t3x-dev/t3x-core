@@ -6,7 +6,6 @@ import { stateOverviewRoutes } from './state-overview.openapi';
  * - POST   /v1/commits               - Create a new commit
  * - GET    /v1/commits/:hash         - Get commit by hash
  * - GET    /v1/projects/:projectId/commits - List commits by project
- * - GET    /v1/projects/:projectId/commit-history - List CommitV2 history projections
  */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
@@ -26,7 +25,6 @@ import {
   getTransitionViewForCommit,
   getVerifiedTransitionCommitGraph,
   getYOpsForTransitionCommit,
-  listCommitHistory,
   listRepositoryObjectAddresses,
   markConversationCommitted,
   TransitionHeadConflictError,
@@ -845,52 +843,6 @@ commitRoutes.openapi(listCommitsRoute, async (c) => {
       });
     }
     const message = err instanceof Error ? err.message : 'Failed to list commits';
-    return errorResponse(c, 'LIST_FAILED', message);
-  }
-});
-
-// ============================================================
-// GET /v1/projects/:projectId/commit-history — CommitV2 read projection
-// ============================================================
-
-const listCommitHistoryRoute = createRoute({
-  method: 'get',
-  path: '/v1/projects/{projectId}/commit-history',
-  tags: ['Commits'],
-  summary: 'List CommitV2 history projections',
-  request: {
-    params: z.object({ projectId: z.string().min(1) }),
-    query: PaginationQuerySchema,
-  },
-  responses: {
-    200: {
-      description: 'CommitV2 history listed successfully',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(
-            z.object({ history: z.array(CommitHistoryProjectionSchema) })
-          ),
-        },
-      },
-    },
-    500: {
-      description: 'Internal server error',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-  },
-});
-
-commitRoutes.openapi(listCommitHistoryRoute, async (c) => {
-  const { projectId } = c.req.valid('param');
-  const { limit, offset } = c.req.valid('query');
-  const db = await getDB();
-  try {
-    const accessResult = await assertProjectAccess(c, db, projectId);
-    if (accessResult instanceof Response) return accessResult;
-    const history = await listCommitHistory(db, projectId, { limit, offset });
-    return c.json({ success: true as const, data: { history } }, 200);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to list commit history';
     return errorResponse(c, 'LIST_FAILED', message);
   }
 });

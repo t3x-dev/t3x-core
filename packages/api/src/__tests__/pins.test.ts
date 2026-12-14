@@ -105,7 +105,7 @@ describe('Pins Routes', () => {
       expect(data.data.ref_id).toBe(turnHash);
     });
 
-    it('creates a leaf pin with selected_assertion_ids', async () => {
+    it('rejects a new pin for an archived Leaf', async () => {
       const assertionIds = ['ast_test1', 'ast_test2'];
       const res = await app.request(`/v1/projects/${testProjectId}/pins`, {
         method: 'POST',
@@ -117,14 +117,8 @@ describe('Pins Routes', () => {
         }),
       });
 
-      expect(res.status).toBe(201);
-
-      const data: ApiResponse = await res.json();
-      expect(data.success).toBe(true);
-      expect(data.data.id).toMatch(/^pin_/);
-      expect(data.data.type).toBe('leaf');
-      expect(data.data.ref_id).toBe(testLeafId);
-      expect(data.data.selected_assertion_ids).toEqual(assertionIds);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ success: false });
     });
 
     it('returns 400 for missing required fields', async () => {
@@ -310,8 +304,8 @@ describe('Pins Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          type: 'leaf',
-          ref_id: `leaf_patch_test_${Date.now()}`,
+          type: 'conversation_turn',
+          ref_id: `turn_patch_test_${Date.now()}`,
           selected_assertion_ids: ['ast_original1'],
         }),
       });

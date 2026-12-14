@@ -3,7 +3,6 @@ import { applyEdgeChanges, applyNodeChanges } from '@xyflow/react';
 import { create } from 'zustand';
 import type { CanvasNodeData } from '../types/nodes';
 import { createCommitSlice } from './canvasCommitSlice';
-import { createLeafSlice } from './canvasLeafSlice';
 import { createMergeSlice } from './canvasMergeSlice';
 import { createNodeSlice } from './canvasNodeSlice';
 import type { CanvasState } from './canvasStoreTypes';
@@ -34,7 +33,6 @@ export const useCanvasStore = create<CanvasState>((...a) => {
   const [set, get] = a;
   return {
     ...createMergeSlice(...a),
-    ...createLeafSlice(...a),
     ...createNodeSlice(...a),
     ...createCommitSlice(...a),
 

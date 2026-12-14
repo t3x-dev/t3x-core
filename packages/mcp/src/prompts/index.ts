@@ -94,37 +94,6 @@ const PROMPTS: PromptDef[] = [
       };
     },
   },
-  {
-    name: 'generate_from_leaf',
-    description:
-      'User entry for reviewing a leaf and generating validated output from committed state.',
-    arguments: [
-      { name: 'leaf_id', description: 'Leaf to inspect and generate from.', required: true },
-    ],
-    render: (args) => {
-      const leafId = args.leaf_id ?? '<leaf_id>';
-      return {
-        description:
-          'Use this workflow to inspect a leaf, generate output, and verify the result against leaf assertions.',
-        messages: [
-          {
-            role: 'user',
-            content: {
-              type: 'text',
-              text: [
-                'Workflow: generate output from a leaf.',
-                formatResourceUri(`t3x://leaves/${leafId}`),
-                '1. Read the leaf resource first.',
-                '2. Review its constraints and prior assertions.',
-                '3. Generate output with `t3x_generate`.',
-                '4. Re-read the leaf if you need to inspect updated assertions or output.',
-              ].join('\n'),
-            },
-          },
-        ],
-      };
-    },
-  },
 ];
 
 const PROMPT_MAP = new Map(PROMPTS.map((prompt) => [prompt.name, prompt] as const));

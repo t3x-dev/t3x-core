@@ -1,7 +1,6 @@
 import type { Author, Provenance } from '../commit';
 import type { SemanticContent, SlotValue, TreeNode } from '../semantic/types';
 import type { YOp } from '../t3x-yops/types';
-import type { Assertion, Constraint } from '../types';
 
 export type DemoSlotValue = SlotValue;
 export type DemoTreeNode = TreeNode;
@@ -37,18 +36,6 @@ export interface DemoWorkspaceFixture {
     message: string;
     author: Author;
     provenance: Provenance;
-  };
-  leaf: {
-    type: 'article';
-    title: string;
-    constraints: Constraint[];
-    config: {
-      prompt_template: string;
-      model: 'fixture-replay';
-      max_tokens: number;
-    };
-    output: string;
-    assertions: Assertion[];
   };
 }
 
@@ -396,30 +383,6 @@ const PROMPT_REVIEW_YOPS: YOp[] = [
   },
 ];
 
-const PROMPT_REVIEW_CONSTRAINTS: Constraint[] = [
-  {
-    id: 'cst_demo_refund_threshold',
-    type: 'require',
-    match_mode: 'exact',
-    value: 'Refunds above $100',
-    description: 'The brief must preserve the escalation threshold.',
-  },
-  {
-    id: 'cst_demo_policy_citation',
-    type: 'require',
-    match_mode: 'exact',
-    value: 'policy citation',
-    description: 'The brief must keep the evidence requirement visible.',
-  },
-  {
-    id: 'cst_demo_no_fake_policy',
-    type: 'exclude',
-    match_mode: 'exact',
-    value: 'invent policy details',
-    reason: 'The support assistant must not fabricate policy language.',
-  },
-];
-
 export const DEMO_WORKSPACE_FIXTURE: DemoWorkspaceFixture = {
   id: 'prompt_review',
   project: {
@@ -467,42 +430,6 @@ export const DEMO_WORKSPACE_FIXTURE: DemoWorkspaceFixture = {
     message: 'Seed prompt review demo workspace',
     author: { type: 'system', name: 'T3X fixture replay' },
     provenance: { method: 'fixture_replay', model: 'none' },
-  },
-  leaf: {
-    type: 'article',
-    title: 'Escalation policy brief',
-    constraints: PROMPT_REVIEW_CONSTRAINTS,
-    config: {
-      prompt_template:
-        'Write a concise internal review brief from committed prompt-review knowledge.',
-      model: 'fixture-replay',
-      max_tokens: 900,
-    },
-    output:
-      'Escalation policy brief\n\n' +
-      'Refunds above $100 require manual review. The assistant should ask for the order id, include a policy citation, and name the refund amount before deciding.\n\n' +
-      'The reviewed tone is calm, precise, and policy-grounded. The prompt should block invented details by requiring missing evidence before any outcome is promised.\n\n' +
-      'Main risks are skipped citations under time pressure and refund threshold drift across prompt versions. Commit this policy meaning and validate future outputs against the same constraints.',
-    assertions: [
-      {
-        id: 'ast_demo_refund_threshold',
-        constraint_id: 'cst_demo_refund_threshold',
-        passed: true,
-        details: 'Output includes the refund threshold.',
-      },
-      {
-        id: 'ast_demo_policy_citation',
-        constraint_id: 'cst_demo_policy_citation',
-        passed: true,
-        details: 'Output includes the policy citation requirement.',
-      },
-      {
-        id: 'ast_demo_no_fake_policy',
-        constraint_id: 'cst_demo_no_fake_policy',
-        passed: true,
-        details: 'Output warns against invented details without repeating the excluded phrase.',
-      },
-    ],
   },
 };
 

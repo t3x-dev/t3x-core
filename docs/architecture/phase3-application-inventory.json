@@ -29,9 +29,9 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 88,
-    "filesUsingGetDB": 79,
-    "filesUsingAssertProjectAccess": 61,
+    "routeFiles": 80,
+    "filesUsingGetDB": 75,
+    "filesUsingAssertProjectAccess": 57,
     "filesUsingRequireTransitionAuthority": 7,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
@@ -139,7 +139,6 @@
       "patterns": [
         "createMergeDraft",
         "commitMergeDraft",
-        "prepareRepositoryYOpsMerge",
         "commitRepositoryYOpsMerge"
       ]
     },

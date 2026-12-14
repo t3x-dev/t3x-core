@@ -63,7 +63,6 @@ import {
   authMeRoutes,
   autopilotRoutes,
   branchRoutes,
-  checkRoutes,
   collaborationCommandRoutes,
   collaborationInvitationRoutes,
   collaborationReadRoutes,
@@ -85,14 +84,12 @@ import {
   docsYopsRoutes,
   exploreRoutes,
   exportRoutes,
-  extractionFeedbackRoutes,
   gateRoutes,
   generationRoutes,
   healthRoutes,
   importRoutes,
   ingestRoutes,
   knowledgeGraphRoutes,
-  leavesRoutes,
   llmRoutes,
   localConfigRoutes,
   materialsRoutes,
@@ -130,7 +127,6 @@ import {
   workspaceValidationRoutes,
   yopsValidateRoutes,
   yschemaCompositionRoutes,
-  yschemaPrdSmokeRoutes,
   yschemaValidationRoutes,
 } from './routes';
 import { mcpDelegationRoutes } from './routes/mcp-delegations.openapi';
@@ -295,11 +291,9 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', yschemaCompositionRoutes); // /v1/yschema/artifacts and /v1/yschema/compositions/preview
   api.route('/', promptCompileRoutes); // /v1/prompts/compile-preview
   api.route('/', skillArtifactRoutes); // /v1/projects/:projectId/commits/:commitHash/artifacts/skill
-  api.route('/', yschemaPrdSmokeRoutes); // /v1/dev/yschema/prd-smoke
   api.route('/', docsYopsRoutes); // /v1/docs/yops
   api.route('/', configuredRunsRoutes);
   api.route('/', runsRoutes);
-  api.route('/', leavesRoutes);
   api.route('/', pinsRoutes);
   api.route('/', apiKeysRoutes);
   api.route('/', mcpDelegationRoutes);
@@ -326,11 +320,9 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
     api.route('/', localConfigRoutes);
   }
   api.route('/', autopilotRoutes);
-  api.route('/', checkRoutes);
   api.route('/', projectChecksRoutes);
   api.route('/', contextRoutes);
   api.route('/', relationsRoutes);
-  api.route('/', extractionFeedbackRoutes);
   api.route('/', workspaceValidationRoutes);
   api.route('/', createWorkspaceSourceTransitionRoutes(options?.workspaceSourceTransition));
   api.route('/', workspaceExtractionProposalRoutes);
@@ -400,7 +392,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Diff', description: 'Structured diff operations' },
       { name: 'Extract', description: 'LLM-based structured extraction from conversations' },
       { name: 'Extraction', description: 'Extraction workflows and generated YOps plans' },
-      { name: 'Extraction Feedback', description: 'Feedback for extraction quality and review' },
       { name: 'Curation', description: 'Source selection and curation previews' },
       { name: 'Gate', description: 'Quality gate checks (structure, semantic, business)' },
       { name: 'Merge', description: 'Merge operations' },
@@ -421,7 +412,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Share', description: 'Share link management (create, resolve, revoke)' },
       { name: 'Comparisons', description: 'Saved A/B comparison snapshots' },
       { name: 'Templates', description: 'Reusable prompt templates for leaf generation' },
-      { name: 'Leaves', description: 'Leaf node management (constraints, output, validation)' },
       { name: 'Pins', description: 'Pin management (source selection for commits and context)' },
       { name: 'Webhooks', description: 'Webhook event subscriptions' },
       {

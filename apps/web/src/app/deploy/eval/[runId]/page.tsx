@@ -9,12 +9,9 @@ import {
   Download,
   GitCompare,
   Loader2,
-  MapPin,
-  Pin,
   RefreshCw,
   XCircle,
 } from 'lucide-react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
@@ -27,37 +24,22 @@ import { ChartToggle } from '@/components/optimiser/charts/ChartToggle';
 import { ReportHeader } from '@/components/optimiser/ReportHeader';
 import { type StepRecord, TraceTimeline } from '@/components/optimiser/trace';
 import { Breadcrumb } from '@/components/shared/Breadcrumb';
-import { KeyboardHintBar } from '@/components/shared/KeyboardHintBar';
 import { ShareLinkButton } from '@/components/shared/ShareLinkButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { PinButton } from '@/components/ui/PinButton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { evaluationCompareHref } from '@/domain/evaluationLocation';
-import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
-import { usePinsCrud } from '@/hooks/pins/usePinsCrud';
 import { useProjectCrud } from '@/hooks/projects/useProjectCrud';
 import { useKeyboardNavigation } from '@/hooks/shared/useKeyboardNavigation';
-import {
-  type ApiCommit,
-  type EngineRun,
-  getApiCommit,
-  getEngineRun,
-  getLeaf,
-  type Leaf,
-  type NodeSourceRef,
-  updateEngineRun,
-} from '@/infrastructure';
+import { type EngineRun, getEngineRun, updateEngineRun } from '@/infrastructure';
 import { exportRunAsJSON, exportRunAsMarkdown } from '@/infrastructure/export/report';
-import { usePinsStore } from '@/store/pinsStore';
 import { useProjectStore } from '@/store/projectStore';
 import { cn } from '@/utils/cn';
 
@@ -221,17 +203,9 @@ export default function RunDetailPage() {
   const router = useRouter();
 
   const [run, setRun] = useState<EngineRun | null>(null);
-  const [leaf, setLeaf] = useState<Leaf | null>(null);
-  const [commit, setCommit] = useState<ApiCommit | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('overview');
-  const [selectedAssertionIds, setSelectedAssertionIds] = useState<Set<string>>(new Set());
-  const [pinning, setPinning] = useState(false);
-  const [pinSuccess, setPinSuccess] = useState(false);
-  const isPinned = usePinsStore((s) => s.isPinned);
-  const getPinByRef = usePinsStore((s) => s.getPinByRef);
-  const { fetch: fetchPins, add: addPin, setAssertions: updatePinAssertions } = usePinsCrud();
   const getProject = useProjectStore((s) => s.getProject);
   const projectsInitialized = useProjectStore((s) => s.initialized);
   const { list: fetchProjects } = useProjectCrud();
@@ -241,7 +215,7 @@ export default function RunDetailPage() {
     if (!projectsInitialized) fetchProjects();
   }, [projectsInitialized, fetchProjects]);
 
-  // Load run data + associated leaf
+  // Load run data
   useEffect(() => {
     async function loadRun() {
       if (!runId) return;
@@ -249,17 +223,6 @@ export default function RunDetailPage() {
       try {
         const data = await getEngineRun(runId);
         setRun(data);
-        if (data.project_id) fetchPins(data.project_id);
-
-        // Fetch associated leaf (for structured assertions)
-        if (data.leaf?.id) {
-          try {
-            const leafData = await getLeaf(data.leaf.id);
-            setLeaf(leafData);
-          } catch {
-            // Leaf fetch failure is non-fatal
-          }
-        }
       } catch (_err) {
         setError('Failed to load run data');
       } finally {
@@ -270,127 +233,6 @@ export default function RunDetailPage() {
     loadRun();
   }, [runId]);
 
-  // Fetch commit data for lineage chain (assertion → constraint → node → source_ref)
-  useEffect(() => {
-    if (!leaf?.commit_hash) return;
-    getApiCommit(leaf.commit_hash, leaf.project_id)
-      .then(setCommit)
-      .catch(() => {
-        // Commit fetch failure is non-fatal
-      });
-  }, [leaf?.commit_hash, leaf?.project_id]);
-
-  // Build map: constraint_id → source_ref (for lineage links)
-  const constraintSourceRefMap = useMemo(() => {
-    const map = new Map<string, NodeSourceRef>();
-    if (!leaf?.constraints || !commit?.content) return map;
-
-    // Derive nodes from tree nodes for source_ref lookup
-    const content = commit.content as import('@t3x-dev/core').SemanticContent;
-    type SourceRef = {
-      conversation_id?: string;
-      turn_hash?: string;
-      start_char?: number;
-      end_char?: number;
-    };
-    const nodes: Array<{ id: string; source_ref: SourceRef | undefined }> = content.trees.map(
-      (node, idx) => {
-        const id = node.key.startsWith('s_') ? node.key : `s_${node.key}_${idx}`;
-        const source_ref: SourceRef | undefined = undefined;
-        return { id, source_ref };
-      }
-    );
-
-    // Index nodes by ID for fast lookup, mapping to NodeSourceRef
-    const nodeMap = new Map<string, NodeSourceRef>();
-    for (const s of nodes) {
-      if (s.source_ref?.conversation_id && s.source_ref?.turn_hash) {
-        nodeMap.set(s.id, {
-          conversation_id: s.source_ref.conversation_id,
-          turn_hash: s.source_ref.turn_hash,
-          start_char: s.source_ref.start_char ?? 0,
-          end_char: s.source_ref.end_char ?? 0,
-        });
-      }
-    }
-
-    // Map constraint → node → source_ref
-    for (const constraint of leaf.constraints) {
-      if (constraint.type === 'require' && constraint.source_node) {
-        const ref = nodeMap.get(constraint.source_node.frame_type);
-        if (ref) {
-          map.set(constraint.id, ref);
-        }
-      }
-    }
-
-    return map;
-  }, [leaf?.constraints, commit?.content]);
-
-  // Initialize selected assertions: default to failed ones from llmAssertions (parsed from result_json)
-  const { llmAssertions: parsedAssertions } = run ? parseRunData(run) : { llmAssertions: [] };
-  useEffect(() => {
-    if (parsedAssertions.length > 0) {
-      const failedIds = parsedAssertions
-        .filter((a) => a.type === 'fail' || a.passed === false)
-        .map((a) => a.id);
-      setSelectedAssertionIds(new Set(failedIds));
-    }
-  }, [run?.run_id]); // re-init when run changes, not on every render
-
-  // Toggle a single assertion checkbox
-  const toggleAssertion = useCallback((id: string) => {
-    setSelectedAssertionIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-    setPinSuccess(false);
-  }, []);
-
-  // Pin selected assertions to the leaf
-  const leafId = run?.leaf?.id;
-  const projectId = run?.project_id;
-  const leafPinned = leafId ? isPinned('leaf', leafId) : false;
-  const existingPin = leafId ? getPinByRef('leaf', leafId) : undefined;
-
-  const handlePinAssertions = useCallback(async () => {
-    if (!projectId || !leafId || selectedAssertionIds.size === 0) return;
-
-    setPinning(true);
-    setPinSuccess(false);
-    try {
-      const ids = Array.from(selectedAssertionIds);
-
-      if (leafPinned && existingPin) {
-        // Already pinned — update selected_assertion_ids
-        await updatePinAssertions(existingPin.id, ids);
-      } else {
-        // Create pin, then set assertion IDs
-        const newPin = await addPin(projectId, 'leaf', leafId);
-        if (newPin) {
-          await updatePinAssertions(newPin.id, ids);
-        }
-      }
-      setPinSuccess(true);
-    } finally {
-      setPinning(false);
-    }
-  }, [
-    projectId,
-    leafId,
-    selectedAssertionIds,
-    leafPinned,
-    existingPin,
-    addPin,
-    updatePinAssertions,
-  ]);
-
-  // Re-tune: pin selected assertions, create new conversation, and navigate to it
   // Update run metadata (ReportHeader)
   const handleUpdateRun = useCallback(
     async (patch: { title?: string; description?: string; tags?: string[] }) => {
@@ -426,7 +268,6 @@ export default function RunDetailPage() {
         el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     },
-    onAction: (id) => toggleAssertion(id),
     enabled: !loading && activeTab === 'assertions',
   });
 
@@ -499,14 +340,6 @@ export default function RunDetailPage() {
             />
           </div>
           <div className="flex items-center gap-2">
-            <KeyboardHintBar
-              hints={[
-                { key: 'j k', label: 'navigate' },
-                { key: 'o', label: 'toggle' },
-                { key: 'esc', label: 'deselect' },
-              ]}
-            />
-            <span className="h-4 w-px bg-[var(--stroke-divider)]" />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm">
@@ -524,9 +357,6 @@ export default function RunDetailPage() {
               </DropdownMenuContent>
             </DropdownMenu>
             <ShareLinkButton entityType="run" entityId={runId} />
-            {run.project_id && run.leaf && (
-              <PinButton projectId={run.project_id} type="leaf" refId={run.leaf.id} />
-            )}
             <Button
               variant="outline"
               size="sm"
@@ -832,11 +662,6 @@ export default function RunDetailPage() {
                               )}
                             >
                               <div className="flex items-start gap-3">
-                                <Checkbox
-                                  checked={selectedAssertionIds.has(assertion.id)}
-                                  onCheckedChange={() => toggleAssertion(assertion.id)}
-                                  className="mt-0.5"
-                                />
                                 {isFailed ? (
                                   <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-error)]" />
                                 ) : isWarning ? (
@@ -880,57 +705,11 @@ export default function RunDetailPage() {
                                       </div>
                                     </div>
                                   )}
-                                  {/* Lineage link: assertion → constraint → node → source conversation turn */}
-                                  {assertion.constraint_id &&
-                                    constraintSourceRefMap.get(assertion.constraint_id) &&
-                                    projectId && (
-                                      <Link
-                                        href={repositoryConversationSourceHref({
-                                          projectId,
-                                          conversationId: constraintSourceRefMap.get(
-                                            assertion.constraint_id
-                                          )!.conversation_id,
-                                          commitId: leaf?.commit_hash,
-                                          turnHash: constraintSourceRefMap.get(
-                                            assertion.constraint_id
-                                          )!.turn_hash,
-                                          returnTo: `/deploy/eval/${encodeURIComponent(runId)}`,
-                                        })}
-                                        className="inline-flex items-center gap-1 text-xs text-[var(--status-info)] hover:underline mt-1"
-                                      >
-                                        <MapPin size={10} />
-                                        View source
-                                      </Link>
-                                    )}
                                 </div>
                               </div>
                             </div>
                           );
                         })}
-                      </div>
-
-                      {/* Pin Selected button */}
-                      <div className="mt-4 flex items-center gap-3 border-t pt-4">
-                        <Button
-                          size="sm"
-                          disabled={selectedAssertionIds.size === 0 || pinning || !projectId}
-                          onClick={handlePinAssertions}
-                        >
-                          {pinning ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Pin className="h-4 w-4" />
-                          )}
-                          {leafPinned ? 'Update Pin' : 'Pin Selected'}
-                          <Badge variant="secondary" className="ml-1 text-xs">
-                            {selectedAssertionIds.size}
-                          </Badge>
-                        </Button>
-                        {pinSuccess && (
-                          <span className="text-xs text-[var(--status-success)]">
-                            Pinned — lessons will be available in future conversations.
-                          </span>
-                        )}
                       </div>
                     </CardContent>
                   </Card>

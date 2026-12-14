@@ -4,7 +4,7 @@ Pre-built n8n workflow templates for common T3X automation patterns. Each recipe
 
 ## What Are Recipes?
 
-Recipes are importable n8n workflow templates stored as JSON files in `apps/runner/recipes/`. They provide ready-made automation pipelines that connect T3X webhooks to external actions like evaluation runs, notifications, and auto-generation.
+Recipes are importable n8n workflow templates stored as JSON files in `apps/runner/recipes/`. They provide ready-made automation pipelines that connect T3X webhooks to external actions like notifications.
 
 Each recipe is designed to be triggered by a T3X webhook event and performs a specific automation task.
 
@@ -23,9 +23,7 @@ Recipes use configurable URLs passed in the webhook payload or defaulting to loc
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `T3X_API_URL` | `http://localhost:8000` | T3X API server base URL. Passed via `t3x_api_url` field in webhook payload, or edit the node URL directly. In Docker, use `http://t3x-api:8000`. |
 | `SLACK_WEBHOOK_URL` | (none) | Slack Incoming Webhook URL. Passed via `slack_webhook_url` field in webhook payload, or edit the Slack Notification node URL directly. |
-| `REPORT_URL` | (none) | Optional URL for receiving eval result reports. Passed via `report_url` field in webhook payload. |
 
 **Tip**: For a fixed deployment, edit the node URLs directly in n8n after import instead of passing them in every webhook payload.
 
@@ -33,42 +31,7 @@ Recipes use configurable URLs passed in the webhook payload or defaulting to loc
 
 ## Available Recipes
 
-### 1. Commit to Eval (`commit-to-eval.json`)
-
-**Trigger**: `commit.created` webhook event
-**Purpose**: When a new commit is created, automatically find associated Leaves and trigger an evaluation Run.
-
-**Flow**:
-```
-Webhook ─► Find Leaves (GET /api/v1/leaves) ─► Has Leaves? ─┬─► Trigger Run (POST /api/v1/runs) ─► Report Result ─► Respond
-                                                             └─► Respond No Leaves
-```
-
-**Webhook payload**:
-```json
-{
-  "event": "commit.created",
-  "payload": {
-    "commit_hash": "sha256:abc123...",
-    "project_id": "proj_xxx",
-    "branch": "main",
-    "message": "Extract preferences from conversation",
-    "sentence_count": 5
-  },
-  "t3x_api_url": "http://localhost:8000",
-  "report_url": "https://your-server.com/webhook/eval-results"
-}
-```
-
-**Behavior**:
-- Queries T3X API for leaves attached to the committed hash
-- If leaves exist, creates an evaluation run for the first leaf
-- Reports the run result to the configured `report_url`
-- If no leaves are found, responds with a skip message
-
----
-
-### 2. Merge Notify (`merge-notify.json`)
+### Merge Notify (`merge-notify.json`)
 
 **Trigger**: `merge.completed` webhook event
 **Purpose**: Send a formatted Slack notification when a merge operation completes.
@@ -101,38 +64,6 @@ Webhook ─► Format Message (Set) ─► Slack Notification (HTTP POST) ─►
 
 ---
 
-### 3. Leaf Auto-Generate (`leaf-auto-generate.json`)
-
-**Trigger**: `leaf.created` webhook event
-**Purpose**: Automatically trigger output generation when a new Leaf is created.
-
-**Flow**:
-```
-Webhook ─► Generate Output (POST /api/v1/leaves/:id/generate) ─► Log Result (Set) ─► Respond
-```
-
-**Webhook payload**:
-```json
-{
-  "event": "leaf.created",
-  "payload": {
-    "leaf_id": "leaf_abc123",
-    "project_id": "proj_xxx",
-    "type": "deploy_agent",
-    "commit_hash": "sha256:abc123..."
-  },
-  "t3x_api_url": "http://localhost:8000"
-}
-```
-
-**Behavior**:
-- Calls the T3X leaf generate endpoint to produce output
-- Logs the generation result (success/failure and response body)
-- Responds with a summary including the leaf ID, type, and generation status
-- Uses a 60-second timeout to accommodate LLM generation latency
-
----
-
 ## Testing Recipes
 
 ### Prerequisites
@@ -144,23 +75,6 @@ Webhook ─► Generate Output (POST /api/v1/leaves/:id/generate) ─► Log Res
 ### Method 1: curl
 
 Test each recipe by sending a webhook request:
-
-**Commit to Eval**:
-```bash
-curl -X POST http://localhost:5678/webhook/commit-to-eval \
-  -H "Content-Type: application/json" \
-  -d '{
-    "event": "commit.created",
-    "payload": {
-      "commit_hash": "sha256:test123",
-      "project_id": "proj_test",
-      "branch": "main",
-      "message": "Test commit",
-      "sentence_count": 3
-    },
-    "t3x_api_url": "http://localhost:8000"
-  }'
-```
 
 **Merge Notify** (uses https://httpbin.org as a test sink):
 ```bash
@@ -178,22 +92,6 @@ curl -X POST http://localhost:5678/webhook/merge-notify \
   }'
 ```
 
-**Leaf Auto-Generate**:
-```bash
-curl -X POST http://localhost:5678/webhook/leaf-auto-generate \
-  -H "Content-Type: application/json" \
-  -d '{
-    "event": "leaf.created",
-    "payload": {
-      "leaf_id": "leaf_test123",
-      "project_id": "proj_test",
-      "type": "deploy_agent",
-      "commit_hash": "sha256:test123"
-    },
-    "t3x_api_url": "http://localhost:8000"
-  }'
-```
-
 ### Method 2: n8n Test UI
 
 1. Open the workflow in n8n
@@ -204,9 +102,7 @@ curl -X POST http://localhost:5678/webhook/leaf-auto-generate \
 
 ### Verifying Results
 
-- **Commit to Eval**: Check the n8n execution log for the run creation response. If a `report_url` was configured, verify the report was received.
 - **Merge Notify**: Check your Slack channel for the notification message. If using httpbin.org, check the curl response for the echoed payload.
-- **Leaf Auto-Generate**: Check the n8n execution log for the generate response. Verify the leaf output was created in the T3X WebUI.
 
 ## Creating Custom Recipes
 

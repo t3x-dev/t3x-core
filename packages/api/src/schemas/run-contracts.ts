@@ -14,10 +14,6 @@ export const CreateRunRequest = z
   .object({
     project_id: z.string().min(1).openapi({ description: 'Project ID that scopes the run' }),
     commit_ref: z.string().optional().openapi({ description: 'Commit hash reference' }),
-    leaf_id: z
-      .string()
-      .optional()
-      .openapi({ description: 'Reference to an existing Leaf — resolves its output as prompt' }),
     leaf: z
       .object({
         id: z.string(),

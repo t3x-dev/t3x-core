@@ -23,7 +23,7 @@ for (const path of retiredPaths) {
   test(`retired Legacy URL ${path} shows not found`, async ({ page }) => {
     const archiveReads: string[] = [];
     page.on('request', (request) => {
-      if (/\/(?:leaves|templates)(?:\/|\?|$)/.test(request.url()) && request.resourceType() === 'fetch') {
+      if (/\/templates(?:\/|\?|$)/.test(request.url()) && request.resourceType() === 'fetch') {
         archiveReads.push(request.url());
       }
     });

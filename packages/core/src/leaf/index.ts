@@ -31,43 +31,6 @@ export {
   formatConstraints,
   getTypeInstructions,
 } from './build-prompt';
-// ═══════════════════════════════════════════════════════════════════════════
-// Constraint Suggestion Exports
-// ═══════════════════════════════════════════════════════════════════════════
-export type {
-  ConstraintSuggestionResult,
-  SuggestConstraintsOptions,
-  SuggestedConstraint,
-} from './constraintSuggester';
-export { suggestConstraints, suggestionsToConstraints } from './constraintSuggester';
-// ═══════════════════════════════════════════════════════════════════════════
-// Corrective Prompt Exports (Upgrade #3: Intelligent Feedback Retry)
-// ═══════════════════════════════════════════════════════════════════════════
-export type { CorrectivePromptOptions } from './corrective-prompt';
-export { buildCorrectivePrompt } from './corrective-prompt';
-export {
-  GenerationError,
-  generateLeafOutput,
-  isGenerationConfigured,
-} from './generate';
-// ═══════════════════════════════════════════════════════════════════════════
-// Multi-Round Generation (#12)
-// ═══════════════════════════════════════════════════════════════════════════
-export {
-  buildRound1Prompt,
-  buildRound2Prompt,
-  buildRound3Prompt,
-  type GenerationMode,
-  type ModeGenerateOptions,
-  type MultiRoundOptions,
-  type MultiRoundResult,
-  modeGenerate,
-  multiRoundGenerate,
-  type RoundConfig,
-  type RoundResult,
-  type StylePreferences,
-  validateConstraintsSimple,
-} from './multi-round-generate';
 export type { LeafSemanticPoint } from './semantic-points';
 export {
   deriveLeafSemanticPoints,
@@ -110,8 +73,6 @@ export type {
   BuildPromptOptions,
   BuiltPrompt,
   ConstraintCheckResult,
-  GenerateOptions,
-  GenerateResult,
   LeafTemplate,
   RenderedTemplate,
   // Semantic threshold override type
@@ -125,8 +86,6 @@ export type {
   ValidationResult,
 } from './types';
 export {
-  DEFAULT_MODEL,
-  DEFAULT_TEMPERATURE,
   SEMANTIC_EXCLUDE_THRESHOLD,
   // Shared constants
   SEMANTIC_REQUIRE_THRESHOLD,

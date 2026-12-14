@@ -122,13 +122,6 @@ export function currentLineage(ledger: DraftActionLedger): readonly DraftNodeLin
   return ledger.lineage.filter((entry) => entry.toRevision === null);
 }
 
-export function lineageForPath(
-  ledger: DraftActionLedger,
-  path: string
-): DraftNodeLineage | undefined {
-  return currentLineage(ledger).find((entry) => entry.path === path);
-}
-
 export function lineageForNode(
   ledger: DraftActionLedger,
   nodeId: string

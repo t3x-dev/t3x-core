@@ -9,8 +9,6 @@ import {
   findBranchesByProject,
   findConversationById,
   findConversationsByProject,
-  findLeafById,
-  findLeavesByProject,
   findPinById,
   findPinsByProject,
   findProjectById,
@@ -28,7 +26,6 @@ import { fail, ok, type ToolDef, type ToolHandler } from '../types.js';
 const SINGULAR_TARGETS = [
   'project',
   'commit',
-  'leaf',
   'pin',
   'source_thread',
   'source_evidence',
@@ -39,7 +36,6 @@ const SINGULAR_TARGETS = [
 const PLURAL_TARGETS = [
   'projects',
   'commits',
-  'leaves',
   'pins',
   'branches',
   'source_threads',
@@ -58,10 +54,10 @@ export const queryDef: ToolDef = {
     'Read any T3X resource.',
     '',
     'Singular targets (require `id`):',
-    '  project, commit, leaf, pin, source_thread, source_evidence, workspace',
+    '  project, commit, pin, source_thread, source_evidence, workspace',
     '',
     'Plural targets (require `project_id`, except `projects`):',
-    '  projects, commits, leaves, pins, branches, source_threads, workspaces',
+    '  projects, commits, pins, branches, source_threads, workspaces',
     '',
     'Notes:',
     '  source_evidence also requires `project_id` and is available through the API backend',
@@ -170,8 +166,6 @@ export const queryHandler: ToolHandler = async (args, options) => {
             return fail('"project_id" is required for target="commit".');
           }
           return ok(await client.getCommit(projectId, id));
-        case 'leaf':
-          return ok(await client.getLeaf(id));
         case 'pin':
           return ok(await client.getPin(id));
         case 'source_thread':
@@ -234,8 +228,6 @@ export const queryHandler: ToolHandler = async (args, options) => {
         return ok(
           unwrapListPayload(await client.listCommits(projectId!, { limit, offset }), 'commits')
         );
-      case 'leaves':
-        return ok(unwrapListPayload(await client.listLeaves(projectId!), 'leaves'));
       case 'pins':
         return ok(unwrapListPayload(await client.listPins(projectId!), 'pins'));
       case 'branches':
@@ -295,10 +287,6 @@ export const queryHandler: ToolHandler = async (args, options) => {
           ? ok({ digest: id, recorded_at: commit.recordedAt, object: commit.commit })
           : fail(`Commit not found: ${id}`);
       }
-      case 'leaf': {
-        const leaf = await findLeafById(db, id);
-        return leaf ? ok(leaf) : fail(`Leaf not found: ${id}`);
-      }
       case 'pin': {
         const pin = await findPinById(db, id);
         return pin ? ok(pin) : fail(`Pin not found: ${id}`);
@@ -327,10 +315,6 @@ export const queryHandler: ToolHandler = async (args, options) => {
     }
     case 'commits': {
       const rows = await listCommitHistory(db, projectId!, { limit, offset });
-      return ok(rows);
-    }
-    case 'leaves': {
-      const rows = await findLeavesByProject(db, projectId!, { limit, offset });
       return ok(rows);
     }
     case 'pins': {

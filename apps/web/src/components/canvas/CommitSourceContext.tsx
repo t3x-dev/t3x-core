@@ -32,11 +32,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LeafOutputWithHighlights } from '@/components/source-context/LeafOutputWithHighlights';
 import type { NodeWithHighlight } from '@/components/source-context/SourceConversationPanel';
 import { SourceConversationPanel } from '@/components/source-context/SourceConversationPanel';
 import { SourceNodeList } from '@/components/source-context/SourceNodeList';
-import { type LeafContentNode, useSourceContextData } from '@/hooks/shared/useSourceContextData';
+import { useSourceContextData } from '@/hooks/shared/useSourceContextData';
 import type { ColoredHighlightRange, HighlightColor, NodeWithSource } from '@/types/sourceContext';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -94,11 +93,11 @@ function _buildColoredHighlights(nodes: NodeWithHighlight[]): ColoredHighlightRa
  */
 function groupNodesBySource(nodes: CommitContentNode[]): {
   byTurn: Map<string, NodeWithHighlight[]>;
-  byLeaf: Map<string, LeafContentNode[]>;
+  byLeaf: Map<string, CommitContentNode[]>;
   withoutSource: CommitContentNode[];
 } {
   const byTurn = new Map<string, NodeWithHighlight[]>();
-  const byLeaf = new Map<string, LeafContentNode[]>();
+  const byLeaf = new Map<string, CommitContentNode[]>();
   const withoutSource: CommitContentNode[] = [];
 
   for (const node of nodes) {
@@ -122,7 +121,7 @@ function groupNodesBySource(nodes: CommitContentNode[]): {
     if (node.source?.leaf_id) {
       const leafId = node.source.leaf_id;
       const group = byLeaf.get(leafId) || [];
-      group.push({ node, leafId });
+      group.push(node);
       byLeaf.set(leafId, group);
       continue;
     }
@@ -257,73 +256,7 @@ export function CommitSourceContext({
     setExpandedTurns(new Set());
   }, []);
 
-  // Fetch turn/leaf context data
-  const { turnData, leafData, isLoading } = useSourceContextData(
-    turnHashes,
-    leafIds,
-    byTurn,
-    byLeaf,
-    compact
-  );
-
-  // Post-fetch resolution: match nodes to leaves by text matching.
-  // This handles multi-leaf commits where node-level leaf_id isn't available.
-  // Phase 1: Match unattributed nodes (exclusive claim, no duplicates).
-  // Phase 2: Match turn-attributed nodes whose text also appears in a leaf output
-  //          (dual attribution — node stays in turn section AND appears in leaf section).
-  const resolvedByLeaf = useMemo(() => {
-    if (leafData.size === 0) {
-      return new Map<string, LeafContentNode[]>();
-    }
-    const resolved = new Map<string, LeafContentNode[]>();
-    const claimedIds = new Set<string>();
-
-    // Phase 1: unattributed nodes — exclusive claim (first leaf wins)
-    for (const [leafId, data] of leafData) {
-      if (!data.leaf?.output) continue;
-      const output = data.leaf.output;
-      for (const node of withoutSource) {
-        if (claimedIds.has(node.id)) continue;
-        if (output.includes(node.text)) {
-          const group = resolved.get(leafId) || [];
-          group.push({ node, leafId });
-          resolved.set(leafId, group);
-          claimedIds.add(node.id);
-        }
-      }
-    }
-
-    // Phase 2: turn-attributed nodes — dual attribution (appear in both turn & leaf)
-    const allTurnNodes = Array.from(byTurn.values()).flat();
-    for (const [leafId, data] of leafData) {
-      if (!data.leaf?.output) continue;
-      const output = data.leaf.output;
-      for (const sg of allTurnNodes) {
-        if (output.includes(sg.node.text)) {
-          const group = resolved.get(leafId) || [];
-          // Avoid adding the same node twice to this leaf
-          if (!group.some((g) => g.node.id === sg.node.id)) {
-            group.push({ node: sg.node, leafId });
-            resolved.set(leafId, group);
-          }
-        }
-      }
-    }
-
-    return resolved;
-  }, [withoutSource, byTurn, leafData]);
-
-  // ContentNodes truly without any source (not matched to any leaf)
-  const unresolvedNodes = useMemo(() => {
-    if (resolvedByLeaf.size === 0) return withoutSource;
-    const resolvedIds = new Set<string>();
-    for (const group of resolvedByLeaf.values()) {
-      for (const sg of group) {
-        resolvedIds.add(sg.node.id);
-      }
-    }
-    return withoutSource.filter((s) => !resolvedIds.has(s.id));
-  }, [withoutSource, resolvedByLeaf]);
+  const { turnData, isLoading } = useSourceContextData(turnHashes, byTurn, compact);
 
   // Handle empty nodes
   if (nodes.length === 0) {
@@ -376,18 +309,13 @@ export function CommitSourceContext({
     );
   }
 
-  // Check if any context was loaded successfully (turns or leaves)
-  const hasAnyTurnContext = Array.from(turnData.values()).some((data) => data.context !== null);
-  const hasAnyLeafContext = Array.from(leafData.values()).some((data) => data.leaf !== null);
-  const hasAnyContext = hasAnyTurnContext || hasAnyLeafContext;
-
   // Check if any content has integrity issues
   const hasIntegrityIssues = Array.from(turnData.values()).some((data) =>
     Array.from(data.integrityStatus.values()).includes('mismatch')
   );
 
   // Fallback to node list if no context could be loaded
-  if (!hasAnyContext) {
+  if (leafIds.length === 0 && !Array.from(turnData.values()).some((data) => data.context)) {
     return (
       <div className="p-[var(--space-group)] bg-[var(--color-bg-subtle)] rounded-lg border border-[var(--color-border)]">
         <div className="flex items-center justify-between mb-3">
@@ -537,100 +465,27 @@ export function CommitSourceContext({
           compact={compact}
         />
 
-        {/* Leaf sections */}
+        {/* Historical source references recorded on the commit */}
         {leafIdsToRender.map((leafId) => {
           const sectionKey = `leaf:${leafId}`;
-          const data = leafData.get(leafId);
           const isExpanded = expandedTurns.has(sectionKey) || compact;
-          // Combine direct leaf nodes + post-fetch resolved nodes
-          const directNodes = byLeaf.get(leafId) || [];
-          const resolvedNodes = resolvedByLeaf.get(leafId) || [];
-          const nodesForLeaf = directNodes.length > 0 ? directNodes : resolvedNodes;
-          const leafRef = sourceRefs?.find((r) => r.type === 'leaf' && r.id === leafId);
-          const leafTitle = data?.leaf?.title || leafRef?.title || leafId;
-          const leafType = data?.leaf?.type;
-
-          // Error / unavailable state
-          if (!data || data.error || !data.leaf) {
-            return (
-              <div
-                key={sectionKey}
-                className="rounded-lg border border-[var(--color-border)] overflow-hidden"
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleSection(sectionKey)}
-                  className="w-full flex items-center gap-2 p-2 bg-[var(--color-bg-subtle)] hover:bg-[var(--hover-bg)] transition-colors text-left"
-                >
-                  {isExpanded ? (
-                    <ChevronDown size={14} className="text-[var(--color-text-muted)] shrink-0" />
-                  ) : (
-                    <ChevronRight size={14} className="text-[var(--color-text-muted)] shrink-0" />
-                  )}
-                  <LeafIcon size={14} className="text-[var(--color-text-muted)] shrink-0" />
-                  <span className="flex-1 text-sm text-[var(--color-text-secondary)] truncate">
-                    {leafTitle}
-                  </span>
-                  <span className="px-1.5 py-0.5 bg-[var(--color-border)] text-[var(--color-text-secondary)] text-[0.65rem] rounded">
-                    Source unavailable
-                  </span>
-                </button>
-                {isExpanded && nodesForLeaf.length > 0 && (
-                  <div className="p-3 bg-[var(--color-bg-white)]">
-                    <SourceNodeList
-                      nodes={nodesForLeaf.map((sg) => sg.node)}
-                      variant="highlighted"
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          }
-
-          // Leaf with output — highlight committed nodes
-          const leafOutput = data.leaf.output;
-
+          const nodesForLeaf = byLeaf.get(leafId) ?? [];
+          const title = sourceRefs?.find((ref) => ref.type === 'leaf' && ref.id === leafId)?.title;
           return (
-            <div
-              key={sectionKey}
-              className="rounded-lg border border-[var(--color-border)] overflow-hidden"
-            >
-              {!compact && (
-                <button
-                  type="button"
-                  onClick={() => toggleSection(sectionKey)}
-                  className="w-full flex items-center gap-2 p-2 bg-[var(--color-bg-subtle)] hover:bg-[var(--hover-bg)] transition-colors text-left"
-                >
-                  {isExpanded ? (
-                    <ChevronDown size={14} className="text-[var(--color-text-muted)] shrink-0" />
-                  ) : (
-                    <ChevronRight size={14} className="text-[var(--color-text-muted)] shrink-0" />
-                  )}
-                  <LeafIcon size={14} className="text-[var(--status-success)] shrink-0" />
-                  <span className="flex-1 text-sm text-[var(--color-text-secondary)] truncate">
-                    {leafTitle}
-                  </span>
-                  {leafType && (
-                    <span className="px-1.5 py-0.5 bg-[var(--accent-conversation)]/10 text-[var(--accent-conversation)] text-[0.65rem] rounded">
-                      {leafType}
-                    </span>
-                  )}
-                  <span className="text-xs text-[var(--color-text-muted)]">
-                    {nodesForLeaf.length} node{nodesForLeaf.length !== 1 ? 's' : ''}
-                  </span>
-                </button>
-              )}
-
-              {isExpanded && (
-                <div className="p-3 bg-[var(--color-bg-white)]">
-                  {leafOutput ? (
-                    <LeafOutputWithHighlights output={leafOutput} nodes={nodesForLeaf} />
-                  ) : (
-                    <SourceNodeList
-                      nodes={nodesForLeaf.map((sg) => sg.node)}
-                      variant="highlighted"
-                    />
-                  )}
+            <div key={sectionKey} className="rounded-lg border border-[var(--color-border)]">
+              <button
+                type="button"
+                onClick={() => toggleSection(sectionKey)}
+                className="w-full flex items-center gap-2 p-2 bg-[var(--color-bg-subtle)] hover:bg-[var(--hover-bg)] text-left"
+              >
+                {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <LeafIcon size={14} />
+                <span className="flex-1 truncate text-sm">{title || leafId}</span>
+                <span className="text-xs text-[var(--color-text-muted)]">Archived source</span>
+              </button>
+              {isExpanded && nodesForLeaf.length > 0 && (
+                <div className="p-3">
+                  <SourceNodeList nodes={nodesForLeaf} variant="highlighted" />
                 </div>
               )}
             </div>
@@ -645,18 +500,18 @@ export function CommitSourceContext({
         )}
 
         {/* Legacy nodes without source info (only truly unresolved ones) */}
-        {unresolvedNodes.length > 0 && !allLegacy && (
+        {withoutSource.length > 0 && !allLegacy && (
           <div className="mt-3 pt-3 border-t border-[var(--color-border)]">
             <div className="flex items-center gap-2 mb-[var(--space-item)]">
               <span className="text-xs text-[var(--color-text-muted)]">
-                {unresolvedNodes.length} node
-                {unresolvedNodes.length !== 1 ? 's' : ''} without source info
+                {withoutSource.length} node
+                {withoutSource.length !== 1 ? 's' : ''} without source info
               </span>
               <span className="px-1.5 py-0.5 bg-[var(--hover-bg)] text-[var(--color-text-secondary)] text-[0.65rem] rounded">
                 Legacy
               </span>
             </div>
-            <SourceNodeList nodes={unresolvedNodes} />
+            <SourceNodeList nodes={withoutSource} />
           </div>
         )}
       </div>

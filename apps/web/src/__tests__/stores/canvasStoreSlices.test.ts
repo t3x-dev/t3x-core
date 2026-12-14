@@ -17,10 +17,6 @@ import { useCanvasStore } from '@/store/canvasStore';
 import type { MergeState } from '@/types/merge';
 
 // queries/leaves is now read-only (writes live in @/commands/leaves);
-// the slice no longer touches I/O — useCanvasLeafActions tests cover it.
-vi.mock('@/queries/leaves', () => ({
-  fetchLeavesByProject: vi.fn().mockResolvedValue([]),
-}));
 
 const makeMergeState = (overrides: Record<string, unknown> = {}) => ({
   sourceHash: 'sha256:a',
@@ -48,9 +44,6 @@ const resetStore = () => {
     projectId: null,
     loading: false,
     loadError: null,
-    leafPanelOpen: false,
-    leafPanelCommitId: undefined,
-    leafCreating: false,
     mergeState: null,
     mergeLoading: false,
     mergeError: null,
