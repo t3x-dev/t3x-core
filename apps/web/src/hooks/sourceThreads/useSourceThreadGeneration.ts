@@ -1,3 +1,4 @@
+import { type WorkspaceClarification, WorkspaceClarificationSchema } from '@t3x-dev/api-client';
 import { useCallback, useEffect } from 'react';
 import {
   attachedImageFile,
@@ -132,6 +133,7 @@ export interface WorkspaceAssistantActivity {
     transitionId?: string;
     resultStatus?: string;
     resultMessage?: string;
+    question?: WorkspaceClarification;
     warnings?: string[];
   }>;
 }
@@ -719,6 +721,7 @@ export function useSourceThreadGeneration({
           controller.signal.throwIfAborted();
           const unfinished = new Set<string>();
           const completedCandidates = new Map<string, boolean>();
+          const operations: unknown[] = [];
           const deliveredCandidates = new Set<string>();
           let streamFailure: { error: unknown } | undefined;
           let receivedText = false;
@@ -786,6 +789,7 @@ export function useSourceThreadGeneration({
                   );
                 }
                 if (event.status === 'completed') {
+                  operations.push(event);
                   if (event.result?.warnings?.length)
                     warnings.setWarning(event.result.warnings.slice(0, 3).join(' '));
                   if (event.name === 'showSchemaChangeCard' || event.result?.kind === 'schema')
@@ -793,7 +797,11 @@ export function useSourceThreadGeneration({
                       event.result?.settings?.conversationId
                     );
                   unfinished.delete(event.operationId);
-                  if (event.result?.transitionId)
+                  if (
+                    event.name === 'requestProposal' &&
+                    event.result?.kind !== 'schema' &&
+                    event.result?.transitionId
+                  )
                     completedCandidates.set(
                       event.result.transitionId,
                       completedCandidates.get(event.result.transitionId) === true ||
@@ -809,9 +817,19 @@ export function useSourceThreadGeneration({
                               ? {
                                   ...operation,
                                   status: 'completed',
-                                  transitionId: event.result?.transitionId,
+                                  transitionId:
+                                    event.name === 'requestProposal' &&
+                                    event.result?.kind !== 'schema'
+                                      ? event.result?.transitionId
+                                      : undefined,
                                   resultStatus: event.result?.status,
                                   resultMessage: event.result?.message,
+                                  question:
+                                    event.name === 'askClarification'
+                                      ? WorkspaceClarificationSchema.safeParse(
+                                          event.result?.question
+                                        ).data
+                                      : undefined,
                                   warnings: event.result?.warnings,
                                 }
                               : operation
@@ -893,6 +911,7 @@ export function useSourceThreadGeneration({
                 id: assistantTurnId,
                 role: 'assistant',
                 content: fullResponse,
+                rings: { workspace_assistant: { operations } },
               },
             ]);
           }

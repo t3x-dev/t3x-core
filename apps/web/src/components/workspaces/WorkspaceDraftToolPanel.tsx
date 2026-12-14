@@ -29,6 +29,7 @@ import { WorkspaceRepositoryBrowser } from './WorkspaceRepositoryBrowser';
 
 const draftTools = {
   changes: { label: 'Changes', icon: Sparkles },
+  reply: { label: 'Reply details', icon: GitCompareArrows },
   structure: { label: 'Structure', icon: ListTree },
   history: { label: 'History', icon: GitBranch },
   preview: { label: 'Draft preview', icon: Eye },
@@ -54,7 +55,11 @@ function toolInfo(tool: DraftTool) {
 }
 
 const toolGroups = [
-  { title: 'Open', label: 'Workspace tools', tools: Object.keys(draftTools) as DraftTool[] },
+  {
+    title: 'Open',
+    label: 'Workspace tools',
+    tools: Object.keys(draftTools).filter((tool) => tool !== 'reply') as DraftTool[],
+  },
   { title: 'Repository', label: 'Repository views', tools: repositoryTools },
 ];
 

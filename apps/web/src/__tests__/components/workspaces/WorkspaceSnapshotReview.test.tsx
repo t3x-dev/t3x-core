@@ -166,6 +166,37 @@ describe('WorkspaceSnapshotReview', () => {
     expect(screen.queryByText('No Content or Schema changes available to review.')).toBeNull();
   });
 
+  it('keeps a fixed chat reference read-only even if the account can decide a Review', () => {
+    const onReturn = vi.fn();
+    const decide = vi.fn();
+    const data = snapshotResponse();
+    vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+      decide,
+      load: vi.fn(),
+      overrideReason: '',
+      setOverrideReason: vi.fn(),
+      state: { data: data as never, deciding: false, error: null, loading: false },
+    });
+    render(
+      <WorkspaceSnapshotReview
+        projectId={data.project_id}
+        workspaceId={data.workspace_id}
+        snapshotId={data.snapshot_id}
+        tool={{ hidden: false, onReturn }}
+      />
+    );
+    expect(useWorkspaceReviewSnapshot).toHaveBeenCalledWith(
+      data.project_id,
+      data.workspace_id,
+      data.snapshot_id,
+      'workspace'
+    );
+    expect(screen.queryByRole('button', { name: 'Approve and commit' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }));
+    expect(onReturn).toHaveBeenCalledOnce();
+    expect(decide).not.toHaveBeenCalled();
+  });
+
   it('loads a stored ReviewSnapshot into the Changes decision view', async () => {
     const decide = vi.fn();
     const load = vi.fn();

@@ -65,9 +65,6 @@ vi.mock('@/hooks/sourceThreads/useSourceThreadGeneration', () => ({
 vi.mock('@/components/generation/GenerationModelSelector', () => ({
   GenerationModelSelector: () => null,
 }));
-vi.mock('@/components/workspaces/WorkspaceComposeChat', () => ({
-  WorkspaceComposeChat: () => null,
-}));
 
 describe('ComposeAuthoringAssistant first message', () => {
   it('places the Schema confirmation immediately above the message composer', () => {
@@ -310,9 +307,55 @@ describe('ComposeAuthoringAssistant attachments', () => {
 });
 
 describe('ComposeAuthoringAssistant publication recovery', () => {
+  it('clears an interrupted save only on a matching refreshed receipt, without a second write', async () => {
+    const publish = vi.fn().mockRejectedValue(new TypeError('Disconnected'));
+    mocks.result.input = 'Unsent correction';
+    const chat = (id?: string) => (
+      <ComposeAuthoringAssistant
+        projectId="interrupted"
+        conversationId="chat"
+        context={{ workspaceId: 'ws', workspaceRevision: 1, sourceMaterialIds: [] }}
+        onPublishCandidate={publish}
+        activityActions={
+          id
+            ? [
+                {
+                  actionId: 'compose:p',
+                  sequence: 1,
+                  channel: 'assistant',
+                  actor: { kind: 'service', id: 'service:assistant' },
+                  publishedAt: '2026-12-14T00:00:00Z',
+                  beforeRevision: 0,
+                  afterRevision: 1,
+                  operations: [],
+                  generation: { transitionId: id, preparationDigest: 'digest', preparation: {} },
+                },
+              ]
+            : []
+        }
+      />
+    );
+    const view = render(chat());
+    const candidate = mocks.generation.mock.lastCall?.[0].workspaceAssistant.onCandidate;
+    await act(async () => candidate('p', 'turn'));
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+    view.rerender(chat('another'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Disconnected');
+    view.rerender(chat('p'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+    expect(screen.getByRole('textbox')).toHaveValue('Unsent correction');
+    expect(publish).toHaveBeenCalledOnce();
+  });
+
   it('restores only an active candidate recorded in the current chat after remounting', async () => {
     const publish = vi.fn(async () => ({ kind: 'no_change' as const }));
-    const preview = vi.fn(async () => ({ compositionRevision: 3, cards: [], warnings: [] }));
+    const preview = vi.fn(async () => ({
+      canApply: true,
+      compositionRevision: 3,
+      cards: [],
+      warnings: [],
+    }));
     const candidates = [
       { transitionId: 'other-chat', status: 'candidate' as const },
       { transitionId: 'old-proposal', status: 'stale' as const },
@@ -368,6 +411,7 @@ describe('ComposeAuthoringAssistant publication recovery', () => {
   it('shows the exact Draft preview and waits for Apply before publishing', async () => {
     const publish = vi.fn(async () => ({ kind: 'no_change' as const }));
     const preview = vi.fn(async () => ({
+      canApply: true,
       compositionRevision: 3,
       cards: [{ nodeId: 'audience', path: 'prd/audience', before: 'teams', after: 'schools' }],
       warnings: ['Skipped card: invalid evidence'],
@@ -569,4 +613,110 @@ describe('Compose input feedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop generating' }));
     expect(mocks.stop).toHaveBeenCalledOnce();
   });
+});
+
+it('pins the proposal diff and permits only one application even with repeated delivery', async () => {
+  const open = vi.fn();
+  let finish!: () => void;
+  const publish = vi.fn(
+    () =>
+      new Promise<{ kind: 'no_change'; workspaceRevision: number; compositionRevision: number }>(
+        (resolve) => {
+          finish = () =>
+            resolve({ kind: 'no_change', workspaceRevision: 2, compositionRevision: 1 });
+        }
+      )
+  );
+  const data = {
+    workspaceRevision: 2,
+    compositionRevision: 1,
+    canApply: true,
+    cards: [{ path: 'timeout', nodeId: 'n', before: 30, after: 60 }],
+    warnings: [],
+  };
+  const preview = vi.fn(async () => data);
+  render(
+    <ComposeAuthoringAssistant
+      projectId="pin"
+      conversationId="chat"
+      context={{ workspaceId: 'w', workspaceRevision: 2, sourceMaterialIds: [] }}
+      onOpenTurn={open}
+      onPublishCandidate={publish}
+      onPreviewCandidate={preview}
+    />
+  );
+  const candidate = mocks.generation.mock.lastCall?.[0].workspaceAssistant.onCandidate;
+  act(() => candidate('preview', 'turn', true));
+  const diff = await screen.findByRole('button', { name: 'View diff' });
+  fireEvent.click(diff);
+  expect(open).toHaveBeenCalledWith(
+    { kind: 'candidate', transitionId: 'preview', preview: data },
+    diff
+  );
+  expect(publish).not.toHaveBeenCalled();
+  const apply = screen.getByRole('button', { name: 'Apply to Draft' });
+  act(() => {
+    apply.click();
+    apply.click();
+    candidate('preview', 'turn', false);
+  });
+  expect(publish).toHaveBeenCalledOnce();
+  await act(async () => finish());
+  act(() => candidate('preview', 'turn', false));
+  expect(publish).toHaveBeenCalledOnce();
+});
+
+it('does not enable a read-only or outdated preview and refuses to restore it after a follow-up', async () => {
+  const publish = vi.fn();
+  const preview = vi.fn(async () => ({
+    workspaceRevision: 2,
+    compositionRevision: 1,
+    canApply: false,
+    cards: [],
+    warnings: [],
+  }));
+  const message = {
+    id: 'turn',
+    role: 'assistant',
+    content: 'Preview',
+    rings: {
+      workspace_assistant: {
+        operations: [
+          {
+            type: 'operation',
+            operationId: 'op',
+            name: 'requestProposal',
+            result: { transitionId: 'preview' },
+          },
+        ],
+      },
+    },
+  };
+  mocks.result.messages = [message];
+  const ui = (revision: number) => (
+    <ComposeAuthoringAssistant
+      projectId="older"
+      conversationId="chat"
+      context={{ workspaceId: 'w', workspaceRevision: revision, sourceMaterialIds: [] }}
+      pendingCandidates={[
+        {
+          transitionId: 'preview',
+          status: 'candidate',
+          workspaceRevision: 2,
+          createdAt: '2026-12-14',
+        },
+      ]}
+      onPublishCandidate={publish}
+      onPreviewCandidate={preview}
+    />
+  );
+  const view = render(ui(2));
+  expect(await screen.findByText(/Edit access is required/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Apply to Draft' })).toBeNull();
+  view.rerender(ui(3));
+  expect(screen.queryByRole('region', { name: 'Draft preview' })).toBeNull();
+  mocks.result.messages = [message, { id: 'next', role: 'user', content: 'Do something else.' }];
+  view.rerender(ui(2));
+  expect(preview).toHaveBeenCalledOnce();
+  expect(publish).not.toHaveBeenCalled();
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import type { WorkspaceClarification, WorkspaceGenerationPreview } from '@t3x-dev/api-client';
 import {
   ArrowUpRight,
   Braces,
@@ -22,6 +23,12 @@ import {
 } from '@/components/ai-elements/conversation';
 import { MessageAction, MessageActions } from '@/components/ai-elements/message';
 import type { MessageResponseProps } from '@/components/ai-elements/message-response';
+import {
+  chatReference,
+  type OpenChatTarget,
+  type ReplyTarget,
+  turnTarget,
+} from '@/domain/workspaces/chatReferences';
 import type { ChatMessageFile, ChatMessageImage } from '@/hooks/conversations/useChatHistory';
 import { useMaterialImageSrc } from '@/hooks/materials/useMaterialImageSrc';
 import type {
@@ -39,12 +46,16 @@ import receiptStyles from './WorkspaceAssistantActivity.module.css';
 import styles from './WorkspaceComposeChat.module.css';
 
 const RichMessageResponse = lazy(() =>
-  import('@/components/ai-elements/message-response').then(({ MessageResponse }) => ({
-    default: MessageResponse,
+  import('./WorkspaceMessageResponse').then(({ WorkspaceMessageResponse }) => ({
+    default: WorkspaceMessageResponse,
   }))
 );
 
-function MessageResponse({ children, className, ...props }: MessageResponseProps) {
+function MessageResponse({
+  children,
+  className,
+  ...props
+}: MessageResponseProps & { references?: boolean }) {
   return (
     <Suspense fallback={<div className={cn('whitespace-pre-wrap', className)}>{children}</div>}>
       <RichMessageResponse className={className} {...props}>
@@ -66,6 +77,8 @@ export interface WorkspaceComposeMessage {
 type SourceThreadGeneration = ReturnType<typeof useSourceThreadGeneration>;
 
 export interface WorkspaceComposeChatState {
+  loadEarlier?: () => void;
+  loadingEarlier?: boolean;
   error: string | null;
   input: string;
   isLoading: boolean;
@@ -104,7 +117,8 @@ interface WorkspaceComposeChatProps {
   assistantPublication?: AssistantPublication | null;
   assistantPublishing?: boolean;
   schemaReceipt?: SchemaReceipt;
-  onOpenTurn?: () => void;
+  onOpenTurn?: OpenChatTarget;
+  proposalCard?: { transitionId: string; preview?: WorkspaceGenerationPreview; content: ReactNode };
   assistantRecords?: Record<string, AssistantActivityRecord>;
 }
 
@@ -116,6 +130,7 @@ export function WorkspaceComposeChat({
   assistantPublishing = false,
   assistantRecords,
   onOpenTurn,
+  proposalCard,
   schemaReceipt,
 }: WorkspaceComposeChatProps) {
   const [copyError, setCopyError] = useState<string | null>(null);
@@ -128,6 +143,15 @@ export function WorkspaceComposeChat({
   const currentActivity = assistantActivity;
   const currentPublication =
     assistantPublication?.turnId === currentActivity?.turnId ? assistantPublication : null;
+  const proposalOwner =
+    proposalCard &&
+    messages.findLast(
+      (message) =>
+        message.role === 'assistant' &&
+        assistantRecords?.[message.id]?.activity.operations.some(
+          (operation) => operation.transitionId === proposalCard.transitionId
+        )
+    );
 
   const copyMessage = useCallback(async (messageId: string, content: string) => {
     if (!content.trim()) return;
@@ -156,6 +180,16 @@ export function WorkspaceComposeChat({
         scrollClassName="chat-scrollbar"
         className={cn(styles.content, variant === 'discussion' && styles.discussionContent)}
       >
+        {chat.loadEarlier && (
+          <button
+            type="button"
+            className={styles.inlineLink}
+            disabled={chat.loadingEarlier}
+            onClick={chat.loadEarlier}
+          >
+            {chat.loadingEarlier ? 'Loading earlier messages…' : 'Load earlier messages'}
+          </button>
+        )}
         {messages.length === 0 && !chat.isLoading ? (
           <ConversationEmptyState
             className={cn(
@@ -246,9 +280,33 @@ export function WorkspaceComposeChat({
           const record = showLiveActivity
             ? {
                 activity: currentActivity,
-                publication: currentPublication,
+                publication: currentPublication ?? assistantRecords?.[message.id]?.publication,
               }
             : assistantRecords?.[message.id];
+          const proposalId =
+            record?.publication?.action?.generation?.transitionId ??
+            (proposalOwner?.id === message.id ? proposalCard?.transitionId : undefined);
+          const operation = record?.activity.operations.findLast(
+            (op) =>
+              op.name === 'requestProposal' &&
+              op.status === 'completed' &&
+              op.transitionId &&
+              (!proposalId || op.transitionId === proposalId)
+          );
+          const question = record?.activity.operations.find(
+            (op) => op.name === 'askClarification' && op.status === 'completed'
+          )?.question;
+          const turn: ReplyTarget | undefined = record?.publication?.action
+            ? turnTarget(record.publication.action, operation?.id)
+            : proposalOwner?.id === message.id && proposalCard?.preview
+              ? {
+                  kind: 'candidate',
+                  transitionId: proposalCard.transitionId,
+                  preview: proposalCard.preview,
+                }
+              : operation?.transitionId && record?.publication?.kind !== 'no_change'
+                ? { kind: 'turn', operationId: operation.id, transitionId: operation.transitionId }
+                : undefined;
           const hasSchemaReceipt =
             schemaReceipt &&
             record?.activity.operations.some(
@@ -259,12 +317,32 @@ export function WorkspaceComposeChat({
             );
           return (
             <ComposeChatMessage
+              onOpen={onOpenTurn}
+              turn={turn}
               receipt={
                 onOpenTurn && record?.publication?.action ? (
                   <WorkspaceTurnReceipt
                     changes={{ action: record.publication.action, cards: record.publication.cards }}
                     onOpen={onOpenTurn}
+                    operationId={operation?.id}
                   />
+                ) : proposalOwner?.id === message.id &&
+                  !(showLiveActivity && assistantPublishing) ? (
+                  proposalCard?.content
+                ) : question && message === messages.at(-1) && !chat.isLoading ? (
+                  <QuestionOptions question={question} chat={chat} />
+                ) : onOpenTurn &&
+                  turn &&
+                  operation?.transitionId !== proposalCard?.transitionId &&
+                  !(showLiveActivity && assistantPublishing) ? (
+                  <button
+                    className={styles.inlineLink}
+                    data-reply-id={operation?.transitionId}
+                    type="button"
+                    onClick={(event) => onOpenTurn(turn, event.currentTarget)}
+                  >
+                    Check proposal receipt
+                  </button>
                 ) : hasSchemaReceipt ? (
                   <button
                     type="button"
@@ -317,11 +395,19 @@ export function WorkspaceComposeChat({
               <WorkspaceTurnReceipt
                 changes={{ action: currentPublication.action, cards: currentPublication.cards }}
                 onOpen={onOpenTurn}
+                operationId={
+                  currentActivity.operations.find(
+                    (op) =>
+                      op.transitionId &&
+                      op.transitionId === currentPublication.action?.generation?.transitionId
+                  )?.id
+                }
                 label="Proposal"
               />
             ) : null}
           </div>
         ) : null}
+        {!proposalOwner && !(currentActivity && assistantPublishing) && proposalCard?.content}
         {chat.isLoading && !chat.isStreaming ? <PendingAssistantMessage /> : null}
         {!chat.isStreaming && citations.length > 0 && latestAssistantId ? (
           <CitationList citations={citations} />
@@ -329,6 +415,60 @@ export function WorkspaceComposeChat({
       </ConversationContent>
       <ConversationScrollButton aria-label="Scroll to latest message" />
     </Conversation>
+  );
+}
+
+function QuestionOptions({
+  question,
+  chat,
+}: {
+  question: WorkspaceClarification;
+  chat: WorkspaceComposeChatState;
+}) {
+  const [draft, setDraft] = useState<{ original: string; value: string }>();
+  const choices = [
+    ...new Set([...question.options, ...(question.deferLabel ? [question.deferLabel] : [])]),
+  ];
+  const active = draft?.value === chat.input ? draft : undefined;
+  const focus = (button: HTMLButtonElement) =>
+    button
+      .closest('main')
+      ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Workspace instruction"]')
+      ?.focus();
+  return (
+    <fieldset className={styles.question}>
+      <legend className="sr-only">{question.question}</legend>
+      {choices.map((choice) => (
+        <button
+          type="button"
+          key={choice}
+          onClick={(event) => {
+            const original = active?.original ?? chat.input;
+            const value = original ? original + '\n' + choice : choice;
+            setDraft({ original, value });
+            chat.setInput(value);
+            focus(event.currentTarget);
+          }}
+        >
+          {choice}
+        </button>
+      ))}
+      {active ? (
+        <button
+          type="button"
+          onClick={() => {
+            chat.setInput(active.original);
+            setDraft(undefined);
+          }}
+        >
+          Cancel answer
+        </button>
+      ) : (
+        <button type="button" onClick={(event) => focus(event.currentTarget)}>
+          Write an answer
+        </button>
+      )}
+    </fieldset>
   );
 }
 
@@ -348,6 +488,8 @@ function MessageImage({ image }: { image: ChatMessageImage }) {
 }
 
 function ComposeChatMessage({
+  onOpen,
+  turn,
   receipt,
   message,
   isStreaming,
@@ -356,6 +498,8 @@ function ComposeChatMessage({
   children,
   variant,
 }: {
+  onOpen?: OpenChatTarget;
+  turn?: ReplyTarget;
   message: WorkspaceComposeChatState['messages'][number];
   isStreaming: boolean;
   copied: boolean;
@@ -382,16 +526,35 @@ function ComposeChatMessage({
 
   if (variant === 'discussion') {
     return (
-      <div className={styles.discussionMessage} data-author={isUser ? 'user' : 'assistant'}>
+      <div
+        className={styles.discussionMessage}
+        data-author={isUser ? 'user' : 'assistant'}
+        data-chat-message={message.id}
+      >
         <span className="sr-only">{isUser ? 'You' : 'Assistant'}</span>
         {children}
         {images}
         {isUser || message.content.trim() ? (
-          <div className={styles.discussionBubble}>
+          <div
+            className={styles.discussionBubble}
+            onClickCapture={(event) => {
+              if (isUser || !onOpen || !(event.target instanceof Element)) return;
+              const link = event.target.closest<HTMLButtonElement>(
+                'button[data-workspace-reference]'
+              );
+              if (!link) return;
+              const target = chatReference(link.dataset.workspaceReference ?? '', turn);
+              if (!target) return;
+              event.preventDefault();
+              event.stopPropagation();
+              onOpen(target, link);
+            }}
+          >
             {isUser ? (
               <p>{message.content}</p>
             ) : (
               <MessageResponse
+                references={Boolean(onOpen)}
                 animated={false}
                 className={styles.discussionText}
                 isAnimating={isStreaming}

@@ -93,7 +93,10 @@ describe('WorkspaceComposeChat', () => {
     const receipts = screen.getAllByRole('button', { name: /This reply/ });
     expect(receipts).toHaveLength(2);
     fireEvent.click(receipts[0]!);
-    expect(onOpenTurn).toHaveBeenCalledExactlyOnceWith();
+    expect(onOpenTurn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: 'turn', actionId: 'first' }),
+      receipts[0]
+    );
     expect(screen.queryByText('YOps in this Action')).not.toBeInTheDocument();
   });
 
@@ -254,4 +257,100 @@ describe('WorkspaceComposeChat', () => {
     expect(message).toHaveTextContent('Preparing structured source material');
     expect(screen.getByText('Searching workspace evidence')).toBeInTheDocument();
   });
+});
+
+it('offers only the latest question, preserves unsent text and never sends on selection or cancellation', () => {
+  const setInput = vi.fn();
+  const send = vi.fn();
+  const records = Object.fromEntries(
+    ['previous', 'current'].map((id) => [
+      id,
+      {
+        activity: {
+          turnId: id,
+          phase: 'complete' as const,
+          operations: [
+            {
+              name: 'askClarification',
+              id,
+              status: 'completed' as const,
+              question: {
+                question: 'Who owns it?',
+                options: [id, 'Lin'],
+                deferLabel: 'Decide later',
+              },
+            },
+          ],
+        },
+      },
+    ])
+  );
+  const ui = (input: string) => (
+    <WorkspaceComposeChat
+      variant="discussion"
+      assistantRecords={records}
+      chat={chatState({
+        messages: ['previous', 'current'].map((id) => ({
+          id,
+          author: 'Assistant',
+          role: 'assistant' as const,
+          content: 'Who owns it?',
+        })),
+        input,
+        setInput,
+        send,
+      })}
+    />
+  );
+  const view = render(ui('Other note'));
+  expect(screen.queryByRole('button', { name: 'previous' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Lin' }));
+  expect(setInput).toHaveBeenLastCalledWith('Other note\nLin');
+  view.rerender(ui('Other note\nLin'));
+  fireEvent.click(screen.getByRole('button', { name: 'Decide later' }));
+  expect(setInput).toHaveBeenLastCalledWith('Other note\nDecide later');
+  view.rerender(ui('Other note\nDecide later'));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel answer' }));
+  expect(setInput).toHaveBeenLastCalledWith('Other note');
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('intercepts only Workspace references in assistant prose and never treats a link as a save', async () => {
+  const open = vi.fn();
+  const send = vi.fn();
+  render(
+    <WorkspaceComposeChat
+      variant="discussion"
+      onOpenTurn={open}
+      chat={chatState({
+        send,
+        messages: [
+          {
+            id: 'a',
+            author: 'Assistant',
+            role: 'assistant',
+            content:
+              '[Timeout](#workspace-field=service%2Ftimeout) [All](#workspace-changes) [Review](#workspace-review=old) [Apply](#workspace-apply) [Docs](https://example.org)',
+          },
+        ],
+      })}
+    />
+  );
+  await act(() => vi.dynamicImportSettled());
+  const field = await screen.findByRole('button', { name: 'Timeout' });
+  fireEvent.click(field);
+  expect(open).toHaveBeenLastCalledWith({ kind: 'field', path: 'service/timeout' }, field);
+  for (const [label, target] of [
+    ['All', { kind: 'changes' }],
+    ['Review', { kind: 'review', snapshotId: 'old' }],
+    ['Apply', { kind: 'unavailable' }],
+  ] as const) {
+    const link = screen.getByRole('button', { name: label });
+    fireEvent.click(link);
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining(target), link);
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Docs' }));
+  expect(await screen.findByText('https://example.org/')).toBeInTheDocument();
+  expect(open).toHaveBeenCalledTimes(4);
+  expect(send).not.toHaveBeenCalled();
 });

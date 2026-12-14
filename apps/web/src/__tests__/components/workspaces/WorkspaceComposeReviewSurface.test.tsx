@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import type { AssistantSchemaSettingsView, StudioSchemaEditCandidate } from '@t3x-dev/api-client';
+import {
+  type AssistantSchemaSettingsView,
+  type StudioSchemaEditCandidate,
+  T3xApiError,
+} from '@t3x-dev/api-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommitChangeInspection } from '@/components/workspaces/WorkspaceCommitChangeDetails';
@@ -115,6 +119,11 @@ vi.mock('@/components/workspaces/WorkspaceCommitHistoryPanel', () => ({
   ),
 }));
 
+const recoverReply = vi.hoisted(() => vi.fn());
+vi.mock('@/infrastructure/workspaceAssistant', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/workspaceAssistant')>()),
+  recoverWorkspaceAssistantOperation: recoverReply,
+}));
 const activityMocks = vi.hoisted(() => ({
   value: undefined as ReturnType<typeof useComposeActivity> | undefined,
 }));
@@ -1035,55 +1044,122 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.getByRole('region', { name: 'Commit graph' })).toBeVisible();
   });
 
-  it('opens All draft changes when a reply receipt is clicked', () => {
+  it('keeps an earlier reply pinned through later edits, tool switches and a return to Chat', async () => {
     enableComposeActivity();
-    const action = {
-      actionId: 'reply-action',
-      sequence: 1,
+    const activity = activityMocks.value!;
+    const action = (id: string, revision: number, timeout: number) => ({
+      actionId: id,
+      sequence: revision,
       channel: 'assistant' as const,
-      actor: { id: 'service:t3x-proposal-generator', kind: 'service' as const },
-      publishedAt: '2026-10-29T00:00:00Z',
-      beforeRevision: 0,
-      afterRevision: 1,
-      operations: [{ set: { path: 'title', value: 'Learning reminder' } }],
-      reason: 'Add learning reminder',
-      generation: { transitionId: 'candidate' },
-    } as ReturnType<typeof useComposeActivity>['actions'][number];
-    activityMocks.value!.actions = [action];
-    activityMocks.value!.cards = {
-      [action.actionId]: [
-        { nodeId: 'title', path: 'title', before: undefined, after: 'Learning reminder' },
-      ],
-    };
+      actor: { id: 'service:assistant', kind: 'service' as const },
+      publishedAt: '2026-12-14T00:00:00Z',
+      beforeRevision: revision - 1,
+      afterRevision: revision,
+      operations: [{ set: { path: 'timeout', value: timeout } }],
+      generation: { transitionId: 'candidate-' + id, preparationDigest: id, preparation: {} },
+    });
+    const first = action('first', 1, 60);
+    const second = action('second', 2, 90);
+    const earlier = { nodeId: 'timeout', path: 'timeout', before: 30, after: 60 };
+    activity.actions = [second, first];
+    activity.cards = { first: [earlier], second: [{ ...earlier, before: 60, after: 90 }] };
+    Object.assign(activity.view!, {
+      actions: activity.actions,
+      base: { timeout: 30 },
+      current: { timeout: 90 },
+      netDiff: [{ ...earlier, after: 90 }],
+      compositionRevision: 2,
+    });
+    sourceGenerationMocks.messages = [first, second].map(({ actionId, generation }) => ({
+      id: 'assistant-' + actionId,
+      role: 'assistant',
+      content: 'Proposed changes.',
+      rings: {
+        workspace_assistant: {
+          operations: [
+            {
+              type: 'operation',
+              operationId: 'op-' + actionId,
+              name: 'requestProposal',
+              result: { transitionId: generation.transitionId },
+            },
+          ],
+        },
+      },
+    }));
+    sourceGenerationMocks.input = 'Unsent follow-up';
+    recoverReply.mockResolvedValue({
+      status: 'published',
+      operationId: 'op-first',
+      transitionId: 'candidate-first',
+      actionId: 'first',
+      changes: { action: first, cards: [earlier] },
+    });
+    renderCompose();
+    const original = screen.getAllByRole('button', { name: /This reply/ })[0]!;
+    fireEvent.click(original);
+    const details = within(screen.getByRole('region', { name: 'This reply' }));
+    expect(await details.findByText('60')).toBeVisible();
+    expect(details.getByText('30')).toBeVisible();
+    expect(details.queryByText('90')).toBeNull();
+    expect(recoverReply).toHaveBeenCalledWith(
+      'proj_1',
+      expect.any(String),
+      'op-first',
+      expect.any(AbortSignal)
+    );
+    fireEvent.click(details.getByRole('button', { name: 'All changes' }));
+    expect(screen.getByRole('tab', { name: 'All changes' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('region', { name: 'All draft changes' })).toHaveTextContent('90');
+    fireEvent.click(original);
+    expect(screen.getAllByRole('tab', { name: 'Reply details' })).toHaveLength(1);
+    fireEvent.click(details.getByRole('button', { name: 'Back to chat' }));
+    await waitFor(() => expect(original).toHaveFocus());
+    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toHaveValue(
+      'Unsent follow-up'
+    );
+    expect(activity.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('checks older replies outside the loaded activity page without substituting a different receipt', async () => {
+    enableComposeActivity();
     sourceGenerationMocks.messages = [
       {
-        id: 'assistant-turn',
+        id: 'old-turn',
         role: 'assistant',
-        content: 'Added a learning reminder.',
+        content: 'Proposed a change.',
         rings: {
           workspace_assistant: {
             operations: [
               {
                 type: 'operation',
-                operationId: 'proposal',
                 name: 'requestProposal',
-                result: { transitionId: 'candidate' },
+                operationId: 'op',
+                result: { transitionId: 'old' },
               },
             ],
           },
         },
       },
     ];
+    recoverReply
+      .mockResolvedValueOnce({
+        operationId: 'op',
+        status: 'published',
+        transitionId: 'other',
+        changes: { action: { actionId: 'wrong' }, cards: [] },
+      })
+      .mockResolvedValueOnce({ operationId: 'op', status: 'candidate', transitionId: 'old' });
     renderCompose();
-    openInspector();
-    fireEvent.click(screen.getByRole('tab', { name: 'Latest' }));
-    fireEvent.click(screen.getByRole('button', { name: /This reply/ }));
-    expect(screen.getByRole('tab', { name: 'All changes' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-    expect(screen.getByRole('region', { name: 'All draft changes' })).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'This reply’s changes' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Check proposal receipt' }));
+    expect(await screen.findByText(/original receipt could not be verified/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry receipt' }));
+    expect(await screen.findByText(/No Draft save was found/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Apply to Draft' })).toBeNull();
+    expect(activityMocks.value!.publishCandidate).not.toHaveBeenCalled();
   });
 
   function renderCompose(
@@ -2484,7 +2560,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     ];
     const publishCandidate = vi
       .fn()
-      .mockRejectedValue(new Error('Candidate posture verification has not passed.'));
+      .mockRejectedValue(
+        new T3xApiError('DRAFT_CONFLICT', 'Candidate posture verification has not passed.', 409)
+      );
     activityMocks.value = {
       enabled: true,
       loading: false,
@@ -2703,7 +2781,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     await waitFor(() =>
       expect(screen.getByText('Proposal publication failed')).toBeInTheDocument()
     );
-    expect(screen.getByRole('button', { name: 'Retry publication' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry publication' })).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Candidate posture verification has not passed.'
     );

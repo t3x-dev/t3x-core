@@ -1,0 +1,87 @@
+.card,
+.detail {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 14px 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+.card {
+  width: min(100%, 32rem);
+  margin-top: 8px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+.card footer,
+.line,
+.values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.card footer {
+  justify-content: flex-end;
+}
+.card button {
+  min-height: 34px;
+}
+.card summary,
+.detail summary {
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding-block: 5px;
+}
+.diff > li {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding-block: 10px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.diff > li:last-child {
+  padding-bottom: 0;
+}
+.diff code,
+.detail pre,
+.detail code {
+  font-size: 12px;
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+}
+.line span {
+  font-size: 12px;
+}
+.line [data-kind="added"] {
+  color: var(--diff-added-text);
+}
+.line [data-kind="removed"] {
+  color: var(--diff-removed-text);
+}
+.line [data-kind="modified"] {
+  color: var(--text-secondary);
+}
+.values > :is(ins, del) {
+  min-width: 0;
+  padding: 2px 5px;
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+}
+.values ins {
+  color: var(--diff-added-text);
+  background: var(--diff-added-bg);
+  text-decoration: none;
+}
+.values del {
+  color: var(--diff-removed-text);
+  background: var(--diff-removed-bg);
+}
+.diff[data-compact] .values > :is(ins, del) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}

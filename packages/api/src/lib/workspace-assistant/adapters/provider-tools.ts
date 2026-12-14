@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { WorkspaceClarificationSchema } from '@t3x-dev/api-client';
 import { type LLMPrompt, type LLMProvider, promptTextLength } from '@t3x-dev/core';
 import { executeMeteredInference } from '../../inference';
 import type { GenerationModel } from '../../model-runtime-contract';
@@ -22,7 +23,15 @@ export type AssistantEvent =
       result?: unknown;
     }
   | { type: 'proposal_ready'; transitionId: string }
-  | { type: 'done'; reason: 'completed' | 'step_limit' | 'cancelled' | 'awaiting_confirmation' };
+  | {
+      type: 'done';
+      reason:
+        | 'completed'
+        | 'step_limit'
+        | 'cancelled'
+        | 'awaiting_confirmation'
+        | 'awaiting_answer';
+    };
 
 /** Bounded loop. Each upstream call is separately admitted and metered through the existing runtime. */
 export async function runAssistantProvider(
@@ -165,15 +174,23 @@ export async function runAssistantProvider(
     }
     const response = execution.value;
     const blocks = response._rawAssistantContent ?? [];
-    for (const block of blocks)
-      if (block.type === 'text' && typeof block.text === 'string')
-        await input.emit({ type: 'text', content: block.text });
+    // The validated question is the message. Some providers also echo it before the tool call.
+    if (!response.tool_calls.some((call) => call.name === 'askClarification')) {
+      for (const block of blocks)
+        if (block.type === 'text' && typeof block.text === 'string')
+          await input.emit({ type: 'text', content: block.text });
+    }
     if (response.tool_calls.length === 0) {
       await input.emit({ type: 'done', reason: terminalReason });
       return;
     }
     if (!hasTools || response.tool_calls.length > 8)
       throw new TypeError('Invalid Assistant tool response');
+    if (
+      response.tool_calls.some((call) => call.name === 'askClarification') &&
+      response.tool_calls.length !== 1
+    )
+      throw new TypeError('Ask a question separately before requesting any changes.');
     if (
       response.tool_calls.some((call) => call.name === 'showSchemaChangeCard') &&
       response.tool_calls.length !== 1
@@ -262,6 +279,12 @@ export async function runAssistantProvider(
         status: 'completed',
         result,
       });
+      if (call.name === 'askClarification') {
+        const question = WorkspaceClarificationSchema.parse(call.input);
+        await input.emit({ type: 'text', content: question.question });
+        await input.emit({ type: 'done', reason: 'awaiting_answer' });
+        return;
+      }
       if (call.name === 'showSchemaChangeCard' && !invalidDefinition) {
         hasTools = false;
         explainingResult = true;

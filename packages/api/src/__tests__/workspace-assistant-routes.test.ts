@@ -36,6 +36,7 @@ import {
 } from '../lib/workspace-authoring';
 import { llmRoutes } from '../routes/llm.openapi';
 import { workspaceAssistantRoutes } from '../routes/workspace-assistant.openapi';
+import { workspaceAuthoringRoutes } from '../routes/workspace-authoring.openapi';
 import { setupTestDB } from './setup';
 
 const runtime = vi.hoisted(() => ({ db: null as unknown, generate: vi.fn() }));
@@ -174,6 +175,7 @@ describe('Workspace Assistant streaming boundary', () => {
     );
     app.route('/', llmRoutes);
     app.route('/', workspaceAssistantRoutes);
+    app.route('/', workspaceAuthoringRoutes);
     return { app, resolve, authorize, settle };
   }
 
@@ -409,6 +411,67 @@ describe('Workspace Assistant streaming boundary', () => {
       request: { maxOutputTokens: 128 },
     });
     expect(third?.[0].request.tools).toBeUndefined();
+    if (outcome === 'completed') {
+      const receiptUrl = f.url.replace('/stream', '/operations/' + operation.operationId);
+      const authoring = '/v1/projects/' + f.projectId + '/workspaces/ws/authoring';
+      const candidateUrl = authoring + '/candidates/' + operation.result.transitionId;
+      const readOnly = managedApp({
+        specificationVersion: GENERATION_MODEL_SPECIFICATION_VERSION,
+        provider: 'managed-service',
+        modelId: 'balanced',
+        capabilities: ['text'],
+        generate,
+      });
+      const view = async (path: string, server = hosted.app) => (await server.request(path)).json();
+      expect((await view(receiptUrl)).data).toMatchObject({
+        status: 'candidate',
+        transitionId: operation.result.transitionId,
+      });
+      expect((await view(candidateUrl + '/preview', readOnly.app)).data).toMatchObject({
+        canApply: false,
+        compositionRevision: 0,
+      });
+      const save = (server: typeof hosted.app) =>
+        server.request(candidateUrl + '/publication', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ request_id: 'compose:' + operation.result.transitionId }),
+        });
+      expect((await save(readOnly.app)).status).toBe(403);
+      expect((await view(candidateUrl + '/preview')).data).toMatchObject({
+        canApply: true,
+        compositionRevision: 0,
+      });
+      const saved = await (await save(hosted.app)).json();
+      expect(saved.data).toMatchObject({ kind: 'published', compositionRevision: 1 });
+      expect((await (await save(hosted.app)).json()).data.kind).toBe('reused');
+      await publishWorkspaceAuthoringAction(setup.db, {
+        projectId: f.projectId,
+        workspaceId: 'ws',
+        actor,
+        channel: 'manual',
+        actionId: 'later',
+        expectedWorkspaceRevision: saved.data.workspaceRevision,
+        expectedRevision: 1,
+        expectedRefHead: null,
+        operations: [{ set: { path: 'prd/audience', value: 'later audience' } }],
+      });
+      expect((await view(receiptUrl)).data).toMatchObject({
+        status: 'published',
+        actionId: saved.data.action.actionId,
+        changes: {
+          action: {
+            beforeRevision: 0,
+            afterRevision: 1,
+            operations: [{ set: { path: 'prd/audience', value: 'enterprise operators' } }],
+          },
+          cards: [{ path: 'prd', after: { audience: 'enterprise operators' } }],
+        },
+      });
+      expect((await view(authoring)).data.current.prd.audience).toBe('later audience');
+      expect((await view(receiptUrl.replace('/ws/', '/other/'))).data.status).toBe('unknown');
+      expect((await view(receiptUrl, app)).data.status).toBe('unknown');
+    }
   });
 
   it('does not fall back to local credentials on managed resolution or admission failure', async () => {

@@ -104,6 +104,7 @@ import {
   buildAuthoringReviewProjection,
 } from '@/domain/workspaces/authoringReview';
 import { changeCheckRows, EMPTY_WORKSPACE_REVIEW } from '@/domain/workspaces/changeDecision';
+import type { OpenChatTarget, ReplyTarget } from '@/domain/workspaces/chatReferences';
 import {
   composeCardsAtPath,
   composeDraftChangeCards,
@@ -210,6 +211,7 @@ import {
 } from './WorkspaceDraftToolPanel';
 import headerStyles from './WorkspaceHeader.module.css';
 import { WorkspacePendingSchemaReview } from './WorkspacePendingSchemaReview';
+import { WorkspaceReplyTool } from './WorkspaceReplyTool';
 import { WorkspaceReviewCodeView } from './WorkspaceReviewCodeView';
 import diffStyles from './WorkspaceReviewDiff.module.css';
 import {
@@ -809,6 +811,8 @@ function ComposeSurface({
   const [focusSchemaPath, setFocusSchemaPath] = useState<string>();
   const [pinnedReview, setPinnedReview] = useState<ReviewTarget>();
   const [shareCommit, setShareCommit] = useState<string>();
+  const [openedReply, setReply] = useState<{ scope: string; target: ReplyTarget }>();
+  const chatOrigin = useRef<{ source: HTMLElement; messageId?: string } | null>(null);
   const [openTools, setOpenTools] = useState<DraftTool[]>(entry ? [entry] : []);
   // Closing a tab must not discard unsubmitted paths or an in-flight source selection.
   const [sourceOpened, setSourceOpened] = useState(entry === 'source');
@@ -900,6 +904,7 @@ function ComposeSurface({
     }
     if (tool === 'structure') setStructurePath(undefined);
     if (tool === 'share') setShareCommit(undefined);
+    if (tool === 'reply') setReply(undefined);
     if (tool === 'delivery') setDeliveryOrigin(null);
     if (tool === 'review') setPinnedReview(undefined);
     const remaining = openTools.filter((tab) => tab !== tool);
@@ -1186,6 +1191,7 @@ function ComposeSurface({
     [activity.selectActionNode, selectActivity, setChangeScope]
   );
   const navigation = useWorkspaceChatNavigation(candidate.projectId, candidate.id);
+  const reply = openedReply?.scope === navigation.scope ? openedReply.target : undefined;
   const chatRevision = useWorkspaceChatRevision(
     navigation.scope,
     activity.view?.workspaceRevision ?? candidate.revision ?? 0
@@ -1398,9 +1404,93 @@ function ComposeSurface({
     setChangeScope(staged.length ? 'latest' : 'all');
     setSidePanel('chat');
   };
+  const returnToMessage = () => {
+    const origin = chatOrigin.current;
+    chatOrigin.current = null;
+    requestAnimationFrame(() => {
+      // The tool may outlive the original button (e.g. a preview becomes a receipt).
+      let target = origin?.source;
+      if (origin && !target?.isConnected) {
+        const { replyId, workspaceReference } = origin.source.dataset;
+        const controls = boardRef.current?.querySelectorAll<HTMLElement>(
+          '[data-reply-id], [data-workspace-reference]'
+        );
+        target = Array.from(controls ?? []).find((element) =>
+          replyId
+            ? element.dataset.replyId === replyId
+            : workspaceReference &&
+              element.dataset.workspaceReference === workspaceReference &&
+              element.closest<HTMLElement>('[data-chat-message]')?.dataset.chatMessage ===
+                origin.messageId
+        );
+      }
+      (target ?? draftButton.current)?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'nearest' });
+    });
+  };
   const closeInspector = () => {
     setLayout('chat');
-    requestAnimationFrame(() => draftButton.current?.focus({ preventScroll: true }));
+    returnToMessage();
+  };
+  const openAllChanges = () => {
+    openDraft('changes');
+    setChangeScope('all');
+  };
+  const openFromChat: OpenChatTarget = (target, source) => {
+    chatOrigin.current = {
+      source,
+      messageId: source.closest<HTMLElement>('[data-chat-message]')?.dataset.chatMessage,
+    };
+    const inspect = (detail: ReplyTarget) => {
+      setReply({ scope: navigation.scope, target: detail });
+      if (!merged) setLayout('split');
+      setMobileChats(false);
+      setRightView('reply');
+    };
+    if (target.kind === 'changes') {
+      if (nodeInput) contentNavigation.requestNavigation(openAllChanges);
+      else openAllChanges();
+      return;
+    }
+    if (target.kind === 'field') {
+      const matches = walkDraftStructure(workingCurrent).filter(
+        (node) => node.path === target.path || authoringSemanticPath(node.path) === target.path
+      );
+      if (matches.length !== 1) {
+        inspect({
+          kind: 'unavailable',
+          message:
+            'The field ' +
+            target.path +
+            ' could not be located in this Draft. Check its path in Structure.',
+        });
+        return;
+      }
+      const locate = () => {
+        setDraftSubject('content');
+        setStructurePath(matches[0]!.path);
+        openDraft('structure');
+      };
+      if (nodeInput) contentNavigation.requestNavigation(locate);
+      else locate();
+      return;
+    }
+    if (target.kind === 'review') {
+      const view = activity.view;
+      const fixed = view?.fixedReview ? reviewTarget(view, view.fixedReview) : undefined;
+      const selected =
+        target.snapshotId && target.snapshotId === pinnedReview?.snapshotId ? pinnedReview : fixed;
+      if (target.snapshotId && target.snapshotId !== selected?.snapshotId) {
+        inspect({ kind: 'snapshot', snapshotId: target.snapshotId });
+        return;
+      }
+      contentNavigation.requestNavigation(() => {
+        setPinnedReview(selected);
+        openDraft('review');
+      });
+      return;
+    }
+    inspect(target);
   };
   useEffect(() => {
     if (!inspectorOpen) return;
@@ -1591,7 +1681,13 @@ function ComposeSurface({
                 }
               : undefined
           }
-          allowProposal={staged.length === 0}
+          allowProposal={
+            !hasLocalContent &&
+            (!activity.newActivity ||
+              activity.newActivity.workspaceRevision === chatRevision.revision) &&
+            !activity.awaitingPublishRefresh &&
+            !activity.error
+          }
           context={{
             workspaceId: candidate.id,
             workspaceRevision: chatRevision.revision,
@@ -1632,10 +1728,7 @@ function ComposeSurface({
                 }
               : undefined
           }
-          onOpenTurn={() => {
-            openDraft('changes');
-            setChangeScope('all');
-          }}
+          onOpenTurn={openFromChat}
           activityActions={activity.actions}
           activityCards={activity.cards}
           projectId={candidate.projectId}
@@ -1645,7 +1738,13 @@ function ComposeSurface({
           }}
           prefill={controller.assistantPrefill}
           onPrefillApplied={controller.clearAssistantPrefill}
-          proposalBlockedHint={staged.length ? UNGROUPED_MANUAL_HINT : undefined}
+          proposalBlockedHint={
+            staged.length
+              ? UNGROUPED_MANUAL_HINT
+              : hasLocalContent
+                ? 'Finish editing before asking for a Draft change.'
+                : 'Refresh the saved Draft before asking for changes.'
+          }
           sourcesControl={<WorkspaceSourcesMenu candidate={candidate} controller={controller} />}
           contextLabel={
             activity.view
@@ -1668,6 +1767,7 @@ function ComposeSurface({
         reviewAction={
           <ComposeReviewAction
             controller={controller}
+            chatRevision={chatRevision.revision}
             activity={activity}
             savedSchema={savedSchema}
             requestNavigation={requestNavigation}
@@ -1931,12 +2031,42 @@ function ComposeSurface({
               ? {
                   title: currentChatTitle,
                   selected: chatTabActive,
-                  onSelect: () => setLayout('chat-tab'),
+                  onSelect: () => {
+                    setLayout('chat-tab');
+                    if (chatOrigin.current) returnToMessage();
+                  },
                 }
               : undefined
           }
           chat={chat}
         >
+          {reply && openTools.includes('reply') && (
+            <WorkspaceReplyTool
+              key={JSON.stringify([
+                navigation.scope,
+                reply.kind,
+                reply.kind === 'turn'
+                  ? (reply.actionId ?? reply.operationId)
+                  : reply.kind === 'candidate'
+                    ? reply.transitionId
+                    : reply.kind === 'snapshot'
+                      ? reply.snapshotId
+                      : reply.message,
+              ])}
+              target={reply}
+              projectId={candidate.projectId}
+              workspaceId={candidate.id}
+              currentRevision={activity.compositionRevision}
+              hidden={rightView !== 'reply'}
+              onAll={() =>
+                nodeInput ? contentNavigation.requestNavigation(openAllChanges) : openAllChanges()
+              }
+              onReturn={() => {
+                setLayout(merged ? 'chat-tab' : 'chat');
+                returnToMessage();
+              }}
+            />
+          )}
           {openTools.includes('review') && (
             <WorkspaceReviewTool
               hidden={rightView !== 'review'}
@@ -3644,6 +3774,7 @@ function WorkspaceReviewTool({
 function ComposeReviewAction({
   activity,
   controller,
+  chatRevision,
   savedSchema,
   requestNavigation,
   inspectDraft,
@@ -3652,6 +3783,7 @@ function ComposeReviewAction({
   previewVisible,
 }: DraftReviewInputs & {
   openReviewId?: string;
+  chatRevision: number;
   previewVisible: boolean;
   onSnapshot: (target: ReviewTarget) => void;
   requestNavigation: NavigationGuard;
@@ -3681,7 +3813,13 @@ function ComposeReviewAction({
     inspectionReason = 'The target branch has changed.';
   else if (activity.awaitingPublishRefresh && !activity.newActivity)
     inspectionReason = 'The saved changes need to be reloaded.';
-  else if (newerDraft) inspectionReason = 'A newer draft is available.';
+  else if (newerDraft)
+    inspectionReason =
+      view &&
+      chatRevision > view.workspaceRevision &&
+      (activity.newActivity?.workspaceRevision ?? controller.candidate.revision) === chatRevision
+        ? 'Workspace chats changed. Inspect the Draft before Review.'
+        : 'A newer draft is available.';
   else if (activity.error)
     inspectionReason = view
       ? 'The saved draft could not be refreshed.'

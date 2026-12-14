@@ -2,6 +2,8 @@ import {
   type AssistantSchemaSettingsInput,
   type AssistantSchemaSettingsView,
   AssistantSchemaSettingsViewSchema,
+  type WorkspaceAssistantReceipt,
+  type WorkspaceClarification,
 } from '@t3x-dev/api-client';
 import { frameData, splitSseFrames } from './chat';
 import { API_V1, handleResponse, injectAuthHeaders } from './core';
@@ -28,6 +30,8 @@ export type WorkspaceAssistantEvent = {
   name?: string;
   status?: string;
   result?: {
+    question?: WorkspaceClarification;
+    workspaceRevision?: number;
     status?: string;
     transitionId?: string;
     kind?: 'content' | 'schema';
@@ -147,11 +151,12 @@ export async function confirmAssistantSchemaSettings(
 export async function recoverWorkspaceAssistantOperation(
   projectId: string,
   workspaceId: string,
-  operationId: string
+  operationId: string,
+  signal?: AbortSignal
 ) {
   const res = await fetch(
     `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(workspaceId)}/source-chat/assistant/operations/${encodeURIComponent(operationId)}`,
-    { headers: await injectAuthHeaders(new Headers()) }
+    { headers: await injectAuthHeaders(new Headers()), signal }
   );
-  return handleResponse<{ status: 'candidate' | 'unknown'; transitionId?: string }>(res);
+  return handleResponse<WorkspaceAssistantReceipt>(res);
 }

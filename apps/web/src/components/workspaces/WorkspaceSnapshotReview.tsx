@@ -50,13 +50,22 @@ export function WorkspaceSnapshotReview({
   workspaceId,
   tool,
 }: {
-  tool?: {
-    hidden: boolean;
-    onEdit: () => void;
-    onLocate?: (path: string) => void;
-    target: ReviewTarget;
-    staleReason?: string;
-  };
+  tool?:
+    | {
+        hidden: boolean;
+        onReturn: () => void;
+        target?: never;
+        onEdit?: never;
+        onLocate?: never;
+        staleReason?: never;
+      }
+    | {
+        hidden: boolean;
+        onEdit: () => void;
+        onLocate?: (path: string) => void;
+        target: ReviewTarget;
+        staleReason?: string;
+      };
   projectId: string;
   reviewNumber?: string;
   snapshotId: string;
@@ -179,6 +188,7 @@ export function WorkspaceSnapshotReview({
         : null;
 
   const readOnly =
+    (tool && !tool.target) ||
     !!state.projectEvidenceOnly ||
     !!state.sessionUnavailable ||
     !(
@@ -209,7 +219,7 @@ export function WorkspaceSnapshotReview({
             The original decision may already have been processed. Check its result before taking
             another action.
           </p>
-          {retryDecision && (
+          {retryDecision && (!tool || tool.target) && (
             <Button
               size="sm"
               variant="outline"
@@ -242,7 +252,7 @@ export function WorkspaceSnapshotReview({
     </section>
   ) : null;
   const stale =
-    tool &&
+    tool?.target &&
     snapshot &&
     (snapshot.review.precondition.workspaceRevision !== tool.target.workspaceRevision ||
       snapshot.review.precondition.refName !== tool.target.refName ||
@@ -573,11 +583,11 @@ export function WorkspaceSnapshotReview({
           </>
         }
         identity={
-          (tool || snapshot) && (
+          (tool?.target || snapshot) && (
             <>
-              {branch ?? tool?.target.refName}
+              {branch ?? tool?.target?.refName}
               {(snapshotNumber || tool) &&
-                ` · Workspace r${snapshot?.review.precondition.workspaceRevision ?? tool?.target.workspaceRevision}`}
+                ` · Workspace r${snapshot?.review.precondition.workspaceRevision ?? tool?.target?.workspaceRevision}`}
               {state.projectEvidenceOnly
                 ? ' · Read-only snapshot'
                 : subjectChanges.content &&
@@ -595,7 +605,11 @@ export function WorkspaceSnapshotReview({
         secondary={
           tool || (!readOnly && view) ? (
             <>
-              {tool ? (
+              {tool && !tool.target ? (
+                <Button size="sm" variant="canvas-outline" onClick={tool.onReturn}>
+                  Back to chat
+                </Button>
+              ) : tool ? (
                 <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
                   Edit draft
                 </Button>

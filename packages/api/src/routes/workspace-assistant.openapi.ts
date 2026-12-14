@@ -51,6 +51,7 @@ import {
   schemaSettingsView,
 } from '../lib/workspace-assistant/schema-settings';
 import { workspaceAuthoringState } from '../lib/workspace-authoring';
+import { readGenerationReceipt } from '../lib/workspace-generation-publication';
 import { ErrorResponseSchema } from '../schemas/common';
 
 import { workspaceChatHistoryRoutes } from './workspace-chat-history.openapi';
@@ -525,11 +526,33 @@ workspaceAssistantRoutes.openapi(recovery, async (c) => {
     actor: PROPOSAL_GENERATOR_ACTOR,
     requestId: proposalGenerationMembershipRequestId(principal.actor, operationId),
   });
+  if (proposal?.workspaceId === workspaceId && workspace?.workspace_state?.authoringLedger) {
+    const changes = await readGenerationReceipt(
+      db,
+      workspace.workspace_state,
+      proposal.transitionId
+    );
+    if (changes)
+      return c.json(
+        {
+          success: true as const,
+          data: {
+            status: 'published',
+            operationId,
+            transitionId: proposal.transitionId,
+            actionId: changes.action.actionId,
+            compositionRevision: changes.action.afterRevision,
+            changes,
+          },
+        },
+        200
+      );
+  }
   return c.json(
     {
       success: true as const,
       data:
-        proposal?.workspaceId === workspaceId
+        workspace && proposal?.workspaceId === workspaceId
           ? {
               status: 'candidate',
               operationId,

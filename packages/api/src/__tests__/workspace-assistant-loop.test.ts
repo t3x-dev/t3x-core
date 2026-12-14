@@ -481,3 +481,44 @@ describe('metered Assistant loop', () => {
     expect(vi.mocked(provider.generateWithTools!).mock.calls).toHaveLength(called);
   });
 });
+
+it('stops for one editable clarification and rejects a mixed question and write before either executes', async () => {
+  const { input, events } = fixture();
+  const question = { question: 'Which service?', options: ['API', 'Worker'] };
+  const ask = { id: 'q', name: 'askClarification', input: question };
+  const generateWithTools = vi
+    .fn()
+    .mockResolvedValueOnce({
+      tool_calls: [ask],
+      usage,
+      _rawAssistantContent: [{ type: 'text', text: question.question }],
+    })
+    .mockResolvedValueOnce({
+      tool_calls: [{ id: 'p', name: 'requestProposal', input: {} }, ask],
+      usage,
+    });
+  const execute = vi.fn().mockResolvedValue({ status: 'awaiting_answer', question });
+  const write = vi.fn();
+  const args = {
+    ...input,
+    provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+    capabilities: {
+      askClarification: {
+        definition: { name: 'askClarification', description: 'Question', input_schema: {} },
+        execute,
+      },
+      requestProposal: {
+        definition: { name: 'requestProposal', description: 'Edit', input_schema: {} },
+        execute: write,
+      },
+    },
+  };
+  await runAssistantProvider(args);
+  expect(events.filter((event) => event.type === 'text' || event.type === 'done')).toEqual([
+    { type: 'text', content: question.question },
+    { type: 'done', reason: 'awaiting_answer' },
+  ]);
+  await expect(runAssistantProvider(args)).rejects.toThrow(/separately/);
+  expect(execute).toHaveBeenCalledOnce();
+  expect(write).not.toHaveBeenCalled();
+});

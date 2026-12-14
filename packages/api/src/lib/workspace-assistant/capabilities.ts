@@ -1,4 +1,7 @@
-import { AssistantSchemaSettingsProposalInputSchema } from '@t3x-dev/api-client';
+import {
+  AssistantSchemaSettingsProposalInputSchema,
+  WorkspaceClarificationSchema,
+} from '@t3x-dev/api-client';
 import {
   type DraftActionActor,
   type DraftYOp,
@@ -69,6 +72,15 @@ export function createAssistantCapabilities(input: {
     manifestDigest: prepared.manifestDigest,
   };
   const capabilities: AssistantCapabilities = {
+    askClarification: capability(
+      'askClarification',
+      'Ask one essential question and stop. Call alone. Use the user’s language, short options grounded in current data (or [] for free text), and a deferLabel only if deferral is allowed. Answers are editable chat input, never an authorization.',
+      WorkspaceClarificationSchema,
+      async (question) => {
+        await guard();
+        return { status: 'awaiting_answer', question };
+      }
+    ),
     readConversationHistory: capability(
       'readConversationHistory',
       'Read earlier original turns from this pinned source thread. Assistant text is context only, never evidence.',

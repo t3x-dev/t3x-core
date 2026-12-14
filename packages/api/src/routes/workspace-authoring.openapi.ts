@@ -12,7 +12,7 @@ import {
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { assertProjectAccess } from '../lib/project-access';
+import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { StudioError } from '../lib/schema-studio-preview';
 import {
   requireTransitionAuthority,
@@ -725,7 +725,7 @@ const previewCandidate = createRoute({
 workspaceAuthoringRoutes.openapi(previewCandidate, async (c) => {
   const { projectId, workspaceId, transitionId } = c.req.valid('param');
   const db = await getDB();
-  const access = await assertProjectAccess(c, db, projectId);
+  const access = await assertProjectReadWithEditPermission(c, db, projectId);
   if (access instanceof Response) return access;
   requireTransitionAuthority({
     apiKey: transitionApiKey(c),
@@ -733,7 +733,18 @@ workspaceAuthoringRoutes.openapi(previewCandidate, async (c) => {
     scope: 'transition:inspect',
   });
   const data = await previewWorkspaceGeneration({ db, projectId, workspaceId, transitionId });
-  return c.json({ success: true as const, data }, 200);
+  let canApply = access.canEdit === true;
+  try {
+    requireTransitionAuthority({
+      apiKey: transitionApiKey(c),
+      projectId,
+      scope: 'transition:propose',
+    });
+  } catch (error) {
+    if (!(error instanceof TransitionScopeDeniedError)) throw error;
+    canApply = false;
+  }
+  return c.json({ success: true as const, data: { ...data, canApply } }, 200);
 });
 
 const publishCandidate = createRoute({
