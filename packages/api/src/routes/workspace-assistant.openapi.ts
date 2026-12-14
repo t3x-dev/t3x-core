@@ -65,6 +65,7 @@ const Request = z
     source_material_ids: z.array(z.string().min(1).max(200)).max(64).default([]),
     selected_action_id: z.string().max(200).optional(),
     selected_node_id: z.string().max(1000).optional(),
+    selected_path: z.string().max(1000).optional(),
     exact_edit: z
       .object({
         operations: z
@@ -239,6 +240,7 @@ workspaceAssistantRoutes.post(
             sourceMaterialIds: body.source_material_ids,
             selectedActionId: body.selected_action_id,
             selectedNodeId: body.selected_node_id,
+            selectedPath: body.selected_path,
             maxContextChars:
               body.context_mode === 'compact'
                 ? 16_000
@@ -321,6 +323,9 @@ workspaceAssistantRoutes.post(
             : 'The proposal was generated. The follow-up reply could not be completed.';
           content = content.trim() ? `${content.trim()}\n\n${notice}` : notice;
         });
+        // A completed proposal still needs a durable receipt when the provider returns no text.
+        if (contentProposalReady && !content.trim())
+          content = 'The proposal was generated. The assistant returned no explanation.';
         await authorize('read');
         const turn = content.trim()
           ? await insertTurn(db, {

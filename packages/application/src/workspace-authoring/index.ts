@@ -25,6 +25,7 @@ export {
   createDraftActionLedger,
   currentComposition,
   nodeIdForPath,
+  replayRevisionWindow,
   replayToRevision,
 } from './replay';
 export type {

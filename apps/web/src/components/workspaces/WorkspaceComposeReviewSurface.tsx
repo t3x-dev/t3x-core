@@ -115,8 +115,8 @@ import { operationFieldSelection } from '@/domain/workspaces/composeOperationSta
 import {
   type DraftStructureNode,
   type DraftYOp,
+  draftStructureRows,
   nextAuthoringRequestId,
-  walkDraftStructure,
 } from '@/domain/workspaces/draftStructure';
 import {
   assertStagedEditsCurrent,
@@ -1453,7 +1453,7 @@ function ComposeSurface({
       return;
     }
     if (target.kind === 'field') {
-      const matches = walkDraftStructure(workingCurrent).filter(
+      const matches = draftStructureRows(workingCurrent).filter(
         (node) => node.path === target.path || authoringSemanticPath(node.path) === target.path
       );
       if (matches.length !== 1) {
@@ -1603,6 +1603,8 @@ function ComposeSurface({
       (source.format === 'yaml' || /\.ya?ml$/i.test(source.fileName ?? ''))
   );
   const previewVisible = inspectorOpen && rightView === 'preview' && !chatTabActive && !mobileChats;
+  const selectedChange = rightView === 'changes' && !selectedSchema ? activitySelection : null;
+  const selectedPath = splitStructure ? structurePath : selectedChange?.operation.path;
   const chat = (
     <main
       className={composeStyles.composeMain}
@@ -1693,8 +1695,9 @@ function ComposeSurface({
             workspaceRevision: chatRevision.revision,
             onChatRevision: chatRevision.acknowledge,
             sourceMaterialIds,
-            selectedActionId: selectedSchema ? undefined : activitySelection?.meta.actionId,
-            selectedNodeId: selectedSchema ? undefined : activitySelection?.operation.id,
+            selectedActionId: selectedChange?.meta.actionId,
+            selectedNodeId: selectedChange?.operation.id,
+            selectedPath,
           }}
           conversationId={activeConversationId}
           title={activeConversationTitle}
@@ -2074,7 +2077,7 @@ function ComposeSurface({
               onPin={reviewHistory ? onSnapshot : setPinnedReview}
               onEdit={() => openDraft('changes')}
               onLocate={(path) => {
-                const nodes = walkDraftStructure(workingCurrent);
+                const nodes = draftStructureRows(workingCurrent);
                 let nearest = path;
                 let target: DraftStructureNode | undefined;
                 while (nearest && !target) {

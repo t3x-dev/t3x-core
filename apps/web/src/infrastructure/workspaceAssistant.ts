@@ -14,6 +14,7 @@ export interface WorkspaceAssistantContext {
   sourceMaterialIds: string[];
   selectedActionId?: string;
   selectedNodeId?: string;
+  selectedPath?: string;
   allowProposal?: boolean;
   posture?: 'source_only' | 'guided' | 'recommend';
   onCandidate?: (transitionId: string, turnId?: string, previewOnly?: boolean) => void;
@@ -73,6 +74,7 @@ export async function* streamWorkspaceAssistant(
         source_material_ids: context.sourceMaterialIds,
         selected_action_id: context.selectedActionId,
         selected_node_id: context.selectedNodeId,
+        selected_path: context.selectedPath,
         allow_proposal: context.allowProposal ?? false,
         posture: context.posture ?? 'source_only',
         provider: options.provider,

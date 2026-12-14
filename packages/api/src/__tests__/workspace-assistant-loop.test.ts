@@ -1,4 +1,4 @@
-import type { LLMProvider } from '@t3x-dev/core';
+import type { LLMPrompt, LLMProvider } from '@t3x-dev/core';
 import { normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { describe, expect, it, vi } from 'vitest';
 import { createInferenceRuntime } from '../lib/inference';
@@ -50,6 +50,129 @@ function fixture() {
   };
 }
 describe('metered Assistant loop', () => {
+  it('does not write before the assistant has seen the results of a history read', async () => {
+    const { input, events } = fixture();
+    const execute = vi.fn();
+    const read = vi.fn(async () => ({ fields: [] }));
+    const calls = [
+      { id: 'history', name: 'readAction', input: {} },
+      { id: 'edit', name: 'requestProposal', input: {} },
+    ];
+    const generateWithTools = vi
+      .fn()
+      .mockResolvedValueOnce({ tool_calls: calls, usage })
+      .mockResolvedValueOnce({ tool_calls: [{ ...calls[0], id: 'retry' }], usage })
+      .mockResolvedValueOnce({
+        tool_calls: [],
+        _rawAssistantContent: [{ type: 'text', text: 'No changes.' }],
+        usage,
+      });
+    await runAssistantProvider({
+      ...input,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+      capabilities: {
+        requestProposal: {
+          definition: { name: 'requestProposal', description: 'Edit', input_schema: {} },
+          execute,
+        },
+        readAction: {
+          definition: { name: 'readAction', description: 'History', input_schema: {} },
+          execute: read,
+        },
+      },
+    });
+    expect(execute).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledOnce();
+    expect(events.at(-1)).toEqual({ type: 'done', reason: 'completed' });
+  });
+  it.each([
+    'requestProposal',
+    'applyUserEdit',
+  ])('blocks a second %s before either write and suppresses premature success text', async (name) => {
+    const { input, events } = fixture();
+    const write = vi.fn();
+    const generateWithTools = vi.fn().mockResolvedValue({
+      tool_calls: [
+        { id: 'first', name: 'requestProposal', input: {} },
+        { id: 'other', name, input: {} },
+      ],
+      _rawAssistantContent: [{ type: 'text', text: 'Saved!' }],
+      usage,
+    });
+    await expect(
+      runAssistantProvider({
+        ...input,
+        provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+        capabilities: {
+          requestProposal: {
+            definition: { name: 'requestProposal', description: 'Edit', input_schema: {} },
+            execute: write,
+          },
+          applyUserEdit: {
+            definition: { name: 'applyUserEdit', description: 'Save', input_schema: {} },
+            execute: write,
+          },
+        },
+      })
+    ).rejects.toThrow('one proposal');
+    expect(write).not.toHaveBeenCalled();
+    expect(events.map((event) => event.type)).toEqual(['capabilities']);
+  });
+
+  it.each([
+    ['nodePath', false],
+    ['targetNodePath', true],
+  ] as const)('returns a Draft path in Schema %s for one fresh tool choice before dispatch', async (field, repeated) => {
+    const { input, events } = fixture();
+    const card = vi.fn();
+    const ask = vi.fn();
+    const invalid = {
+      name: 'showSchemaChangeCard',
+      input: { [field]: 'content/trees/[key=doc]/children/[key=api]', definition: {} },
+    };
+    const question = { question: 'Which value should be kept?', options: ['30', '90'] };
+    const generateWithTools = vi
+      .fn()
+      .mockResolvedValueOnce({ tool_calls: [{ ...invalid, id: 'first' }], usage })
+      .mockResolvedValueOnce({
+        tool_calls: [
+          repeated
+            ? { ...invalid, id: 'second' }
+            : { name: 'askClarification', input: question, id: 'question' },
+        ],
+        usage,
+      });
+    const run = runAssistantProvider({
+      ...input,
+      provider: {
+        id: 'test',
+        generateWithTools,
+        generateFromPrompt: vi.fn().mockResolvedValue({ text: 'Ready', usage }),
+      } as unknown as LLMProvider,
+      capabilities: {
+        showSchemaChangeCard: {
+          definition: { name: 'showSchemaChangeCard', description: '', input_schema: {} },
+          execute: card,
+        },
+        askClarification: {
+          definition: { name: 'askClarification', description: '', input_schema: {} },
+          execute: ask,
+        },
+      },
+    });
+    if (repeated) await expect(run).rejects.toThrow('Draft path');
+    else {
+      await run;
+      expect(events.at(-1)).toEqual({ type: 'done', reason: 'awaiting_answer' });
+    }
+    expect(card).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledTimes(repeated ? 0 : 1);
+    expect(generateWithTools).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(generateWithTools.mock.calls[1]![0])).toContain('invalid_schema_target');
+    expect(events.some((e) => e.type === 'operation' && e.name === 'showSchemaChangeCard')).toBe(
+      false
+    );
+  });
   it('returns a mixed read/card batch to AI for one bounded correction without executing either call', async () => {
     const { input, events } = fixture();
     const read = vi.fn();
@@ -163,7 +286,10 @@ describe('metered Assistant loop', () => {
       stop_reason: 'tool_use',
       usage,
     }));
-    const generateFromPrompt = vi.fn(async () => ({ text: '请确认上方的字段设置。', usage }));
+    const generateFromPrompt = vi.fn(async (_prompt: LLMPrompt) => ({
+      text: '请确认上方的字段设置。',
+      usage,
+    }));
     await runAssistantProvider({
       ...input,
       provider: { id: 'test', generateWithTools, generateFromPrompt } as unknown as LLMProvider,
@@ -291,7 +417,7 @@ describe('metered Assistant loop', () => {
   });
   it('meters every continuation and binds operation identity independently from model call IDs', async () => {
     const { input, metered, events } = fixture();
-    const execute = vi.fn(async () => ({ value: 25 }));
+    const execute = vi.fn(async (_input: unknown, _operationId: string) => ({ value: 25 }));
     const generateWithTools = vi
       .fn()
       .mockResolvedValueOnce({

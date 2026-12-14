@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComposeAuthoringAssistant } from '@/components/workspaces/ComposeAuthoringAssistant';
 
@@ -67,6 +67,27 @@ vi.mock('@/components/generation/GenerationModelSelector', () => ({
 }));
 
 describe('ComposeAuthoringAssistant first message', () => {
+  it('inserts a field prompt once without sending or replacing unsent instructions', () => {
+    const clear = vi.fn();
+    const props = {
+      projectId: 'prefill',
+      context: { workspaceId: 'draft', workspaceRevision: 1, sourceMaterialIds: [] },
+      onPublishCandidate: vi.fn(),
+      prefill: '修改 Content prd/title：',
+      onPrefillApplied: clear,
+    };
+    const text = '只预览，不要写入。';
+    mocks.result = { input: text };
+    const ui = render(<ComposeAuthoringAssistant {...props} />);
+    expect(mocks.setInput).toHaveBeenCalledExactlyOnceWith(text + '\n' + props.prefill);
+    expect(clear).toHaveBeenCalledOnce();
+    mocks.result = { input: text + '\n' + props.prefill + '修正错字' };
+    ui.rerender(<ComposeAuthoringAssistant {...props} />);
+    expect(mocks.setInput).toHaveBeenCalledOnce();
+    expect(clear).toHaveBeenCalledOnce();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it('places the Schema confirmation immediately above the message composer', () => {
     render(
       <ComposeAuthoringAssistant
@@ -387,7 +408,15 @@ describe('ComposeAuthoringAssistant publication recovery', () => {
               type: 'operation',
               operationId: transitionId,
               name: 'requestProposal',
-              result: { status: 'candidate', transitionId },
+              result: {
+                status: 'candidate',
+                transitionId,
+                warnings: [
+                  transitionId === 'saved-proposal'
+                    ? 'This would overwrite a later edit.'
+                    : 'Unrelated preview.',
+                ],
+              },
             })),
           },
         },
@@ -395,6 +424,9 @@ describe('ComposeAuthoringAssistant publication recovery', () => {
     ];
     view.rerender(chat('saved'));
     await screen.findByText('Draft preview · Content r3');
+    const card = within(screen.getByRole('region', { name: 'Draft preview' }));
+    expect(card.getByText('This would overwrite a later edit.')).toBeVisible();
+    expect(card.queryByText('Unrelated preview.')).toBeNull();
     expect(preview).toHaveBeenCalledExactlyOnceWith('saved-proposal', expect.any(AbortSignal));
     expect(publish).not.toHaveBeenCalled();
     await act(async () => {
@@ -664,6 +696,66 @@ it('pins the proposal diff and permits only one application even with repeated d
   await act(async () => finish());
   act(() => candidate('preview', 'turn', false));
   expect(publish).toHaveBeenCalledOnce();
+});
+
+it('identifies a text-only reply even when its prose claims success', () => {
+  const publish = vi.fn();
+  mocks.result.messages = [
+    {
+      id: 'unverified',
+      role: 'assistant',
+      content: '已保存到草稿。',
+      rings: { workspace_assistant: { operations: [] } },
+    },
+  ];
+  render(
+    <ComposeAuthoringAssistant
+      projectId="unverified"
+      conversationId="chat"
+      context={{ workspaceId: 'w', workspaceRevision: 1, sourceMaterialIds: [] }}
+      onPublishCandidate={publish}
+    />
+  );
+  expect(screen.getByText('Reply only · No Draft changes')).toBeVisible();
+  expect(screen.queryByText('Draft updated')).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Draft preview' })).toBeNull();
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it('keeps a blocked proposal visible in history without a save or apply control', () => {
+  const publish = vi.fn();
+  mocks.result.messages = [
+    {
+      id: 'limited',
+      role: 'assistant',
+      content: 'Please choose the field again.',
+      rings: {
+        workspace_assistant: {
+          operations: [
+            {
+              type: 'operation',
+              operationId: 'op',
+              name: 'requestProposal',
+              status: 'completed',
+              result: { kind: 'content', status: 'blocked', message: 'No candidate was saved.' },
+            },
+          ],
+        },
+      },
+    },
+  ];
+  render(
+    <ComposeAuthoringAssistant
+      projectId="blocked"
+      conversationId="chat"
+      context={{ workspaceId: 'w', workspaceRevision: 1, sourceMaterialIds: [] }}
+      onPublishCandidate={publish}
+    />
+  );
+  expect(screen.getByText('Proposal blocked')).toBeVisible();
+  expect(screen.queryByText('Draft updated')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Apply to Draft' })).toBeNull();
+  expect(publish).not.toHaveBeenCalled();
 });
 
 it('does not enable a read-only or outdated preview and refuses to restore it after a follow-up', async () => {

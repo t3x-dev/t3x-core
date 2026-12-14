@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
+  CircleAlert,
   GitPullRequest,
   Loader2,
   Search,
@@ -51,6 +52,8 @@ function phaseLabel(
   if (publication?.kind === 'no_change') return 'Draft already contains this change';
   if (publication?.action) return 'Draft updated';
   if (activity.phase === 'error') return 'Processing stopped';
+  if (activity.operations.some((operation) => operation.resultStatus === 'blocked'))
+    return 'Proposal blocked';
   if (
     activity.phase === 'complete' &&
     activity.operations.some((operation) => operation.resultStatus === 'no_change')
@@ -62,6 +65,12 @@ function phaseLabel(
   if (activity.phase === 'responding') return 'Writing response…';
   if (activity.operations.some((operation) => operation.question)) return 'Question';
   if (activity.operations.some((operation) => operation.transitionId)) return 'Proposal generated';
+  if (
+    activity.operations.every(
+      (operation) => operation.name.startsWith('read') || operation.name === 'searchSources'
+    )
+  )
+    return 'Reply only · No Draft changes';
   return 'Processed';
 }
 
@@ -95,6 +104,9 @@ export function WorkspaceAssistantActivity({
     publishing || (!['complete', 'error'].includes(activity.phase) && !publication?.action);
   const action = publication?.action;
   const label = phaseLabel(activity, publication, publishing);
+  const StatusIcon = activity.operations.some((operation) => operation.resultStatus === 'blocked')
+    ? CircleAlert
+    : Check;
 
   return (
     <section
@@ -106,7 +118,7 @@ export function WorkspaceAssistantActivity({
       <details className={styles.process} open={running ? true : undefined}>
         <summary className={styles.processToggle}>
           {!running && activity.phase !== 'error' ? (
-            <Check className={styles.completedMark} aria-hidden="true" />
+            <StatusIcon className={styles.completedMark} aria-hidden="true" />
           ) : null}
           <span className={styles.chevron}>
             <ChevronDown aria-hidden="true" />
@@ -125,13 +137,16 @@ export function WorkspaceAssistantActivity({
           </div>
           {activity.operations.map((operation) => {
             const done = operation.status === 'completed';
-            const Icon = done
-              ? Check
-              : !running
-                ? Circle
-                : operation.name === 'requestProposal'
-                  ? Sparkles
-                  : Search;
+            const Icon =
+              operation.resultStatus === 'blocked'
+                ? CircleAlert
+                : done
+                  ? Check
+                  : !running
+                    ? Circle
+                    : operation.name === 'requestProposal'
+                      ? Sparkles
+                      : Search;
             return (
               <div key={operation.id}>
                 <div className={styles.step} data-running={running && !done}>

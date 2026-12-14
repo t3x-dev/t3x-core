@@ -1,9 +1,4 @@
-import {
-  currentComposition,
-  type DraftDocument,
-  nodeHistory,
-  selectedActionView,
-} from '@t3x-dev/application';
+import { type DraftDocument, nodeHistory, selectedActionView } from '@t3x-dev/application';
 import {
   createYOpsState,
   createYSchemaResourceDescriptor,
@@ -30,6 +25,13 @@ import { readWorkspaceAuthoringCandidates, workspaceAuthoringState } from '../wo
 import { authoringManifestDigest } from '../workspace-authoring-generation';
 import { resolveWorkspaceTransitionContext } from '../workspace-transition';
 import { resolveWorkspaceYSchema } from '../workspace-yschema';
+import {
+  actionsByTurn,
+  currentActivity,
+  RECENT_ACTIONS,
+  selectedField,
+  selectedScalarPath,
+} from './activity';
 import type { AssistantContextInput, AssistantTurn, PreparedAssistantContext } from './contracts';
 import { ASSISTANT_SYSTEM } from './policy';
 
@@ -73,7 +75,11 @@ export function renderAssistantContext(
       actionCount: ledger.actions.length,
       serverBound: true,
     },
-    attention: { selectedActionId: input.selectedActionId, selectedNodeId: input.selectedNodeId },
+    attention: {
+      selectedActionId: input.selectedActionId,
+      selectedNodeId: input.selectedNodeId,
+      selectedPath: input.selectedPath,
+    },
     evidencePolicy:
       'Only original authorized sources; assistant and tool transcript are context, not evidence.',
   };
@@ -99,6 +105,9 @@ export function renderAssistantContext(
     remaining -= size;
     return true;
   };
+  const field = selectedField(prepared);
+  if (field && !include('currentTarget', field, 0.3))
+    include('currentTarget', { path: field.path, state: field.state, retrieve: 'readStructure' });
   if (prepared.schema)
     include('schema', {
       canonicalName: prepared.schema.canonicalName,
@@ -109,7 +118,7 @@ export function renderAssistantContext(
     });
   if (prepared.candidates)
     include('unpublishedCandidates', { ...prepared.candidates, applied: false }, 0.15);
-  if (input.selectedNodeId) {
+  if (!field && input.selectedNodeId) {
     const node = nodeHistory(ledger, input.selectedNodeId, input.selectedActionId);
     include('currentTarget', {
       nodeId: node.nodeId,
@@ -120,20 +129,26 @@ export function renderAssistantContext(
   }
   if (input.selectedActionId) {
     const action = selectedActionView(ledger, input.selectedActionId);
-    if (!action) throw new TypeError('Selected action is not in this Workspace');
-    include(
-      'inspectedAction',
-      {
-        actionId: action.action.actionId,
-        beforeRevision: action.action.beforeRevision,
-        afterRevision: action.action.afterRevision,
-        cards: action.cards,
-      },
-      0.35
-    );
+    if (!action)
+      include('inspectedAction', { actionId: input.selectedActionId, state: 'unavailable' });
+    else
+      include(
+        'inspectedAction',
+        {
+          actionId: action.action.actionId,
+          beforeRevision: action.action.beforeRevision,
+          afterRevision: action.action.afterRevision,
+          cards: action.cards,
+        },
+        0.35
+      );
   }
-  // If the full value cannot fit, disclose it and expose bounded top-level slices.
-  if (!include('current', prepared.current, 0.45)) {
+  // A focused paragraph and its lookalikes are easy to conflate. Keep the full
+  // replay available to readStructure and generation, and disclose the slice.
+  if (!input.selectedActionId && selectedScalarPath(field)) {
+    omitted.push('current: focused on currentTarget, retrieve readStructure for other values');
+    include('currentSlices', { complete: false, entries: [], retrieve: 'readStructure' });
+  } else if (!include('current', prepared.current, 0.45)) {
     const parts: Array<{ key: string; value: DraftDocument }> = [];
     if (
       prepared.current &&
@@ -150,21 +165,36 @@ export function renderAssistantContext(
     }
     include('currentSlices', { complete: false, entries: parts, retrieve: 'readStructure' });
   }
-  include(
-    'recentActivity',
-    ledger.actions.slice(-5).map((action) => ({
-      actionId: action.actionId,
-      sequence: action.sequence,
-      actor: action.actor,
-      channel: action.channel,
-      publishedAt: action.publishedAt,
-      beforeRevision: action.beforeRevision,
-      afterRevision: action.afterRevision,
-      reason: action.reason,
-    })),
-    0.3
+  const requests = new Map<string, string>();
+  const users = prepared.turns.filter((turn) => turn.role === 'user');
+  const actions = actionsByTurn(
+    prepared,
+    users.map((turn) => turn.hash)
   );
-  if (ledger.actions.length > 5) omitted.push('olderActivity: retrieve readAction/readNodeHistory');
+  for (const turn of users) {
+    for (const id of actions.get(turn.hash) ?? []) requests.set(id, turn.content.slice(0, 240));
+  }
+  const recent = ledger.actions.slice(-RECENT_ACTIONS).map((action) => ({
+    actionId: action.actionId,
+    sequence: action.sequence,
+    userRequest: requests.get(action.actionId),
+    actor: action.actor,
+    channel: action.channel,
+    publishedAt: action.publishedAt,
+    beforeRevision: action.beforeRevision,
+    afterRevision: action.afterRevision,
+    reason: action.reason,
+  }));
+  const details = recent.map((entry) => {
+    const fields = prepared.recentFields?.get(entry.actionId);
+    if (!entry.userRequest || !fields) return entry;
+    return json(fields).length <= 1500
+      ? { ...entry, fields }
+      : { ...entry, retrieve: 'readAction' };
+  });
+  if (!include('recentActivity', details, 0.3)) include('recentActivity', recent, 0.3);
+  if (ledger.actions.length > RECENT_ACTIONS)
+    omitted.push('olderActivity: retrieve readAction/readNodeHistory');
   const sources: Array<Record<string, unknown>> = [];
   for (const source of prepared.sources) {
     const excerpt = source.content.slice(0, Math.min(6000, Math.max(0, Math.floor(remaining / 2))));
@@ -324,7 +354,7 @@ export async function prepareAssistantContext(
     compositionRevision: ledger.compositionRevision,
     basis,
     ledger,
-    current: currentComposition(ledger),
+    ...currentActivity(ledger),
     manifestDigest: authoringManifestDigest(ledger, basis),
     sources,
     images,

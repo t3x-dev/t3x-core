@@ -39,6 +39,7 @@ import { GenerationModelSelector } from '@/components/generation/GenerationModel
 import { InferenceAvailabilityNotice } from '@/components/generation/InferenceAvailabilityNotice';
 import { unsupportedChatMaterialSourceMessage } from '@/components/import/documentAcceptTypes';
 import { providerSupports } from '@/domain/providerCapabilities';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import type { OpenChatTarget } from '@/domain/workspaces/chatReferences';
 import { useChatModelSelection } from '@/hooks/shared/useChatModelSelection';
 import {
@@ -360,11 +361,18 @@ export function ComposeAuthoringAssistant({
     observer.observe(input);
     return () => observer.disconnect();
   }, [chat.input]);
+  const appliedPrefill = useRef<string | null>(null);
   useEffect(() => {
-    if (!prefill || chat.isLoading) return;
-    setInput(prefill);
+    if (!prefill) {
+      appliedPrefill.current = null;
+      return;
+    }
+    if (chat.isLoading || prefill === appliedPrefill.current) return;
+    appliedPrefill.current = prefill;
+    // Preserve unsent instructions when returning from a field discussion.
+    if (!chat.input.endsWith(prefill)) setInput(chat.input ? chat.input + '\n' + prefill : prefill);
     onPrefillApplied?.();
-  }, [prefill, chat.isLoading, onPrefillApplied, setInput]);
+  }, [prefill, chat.isLoading, chat.input, onPrefillApplied, setInput]);
   const messages = useMemo(() => {
     const persisted: WorkspaceComposeMessage[] = chat.messages.map((message) => ({
       author: message.role === 'user' ? 'You' : 'Assistant',
@@ -584,17 +592,31 @@ export function ComposeAuthoringAssistant({
     preview?.transitionId === pendingCandidate && preview?.workspaceRevision === workspaceRevision
       ? preview
       : null;
+  // The preview endpoint describes generation. A chat operation can also
+  // disclose why the candidate was held for inspection instead of applied.
+  const operationWarnings = pendingCandidate
+    ? [chat.workspaceActivity, pending?.turnId && assistantRecords[pending.turnId]?.activity]
+        .flatMap((activity) => (activity ? activity.operations : []))
+        .find((operation) => operation.transitionId === pendingCandidate)?.warnings
+    : undefined;
+  const previewWithWarnings =
+    candidatePreview?.value && operationWarnings?.length
+      ? {
+          ...candidatePreview.value,
+          warnings: [...new Set([...operationWarnings, ...candidatePreview.value.warnings])],
+        }
+      : candidatePreview?.value;
   const proposalCard =
     pendingCandidate && !publicationError && onPreviewCandidate
       ? {
           transitionId: pendingCandidate,
-          preview: candidatePreview?.value,
+          preview: previewWithWarnings,
           content: publishing ? (
             <output className={styles.authoringAssistantNotice}>Applying to Draft…</output>
           ) : (
             <ProposalCard
               transitionId={pendingCandidate}
-              preview={candidatePreview?.value}
+              preview={previewWithWarnings}
               error={candidatePreview?.error}
               retry={() => {
                 setPreview(null);
@@ -837,7 +859,13 @@ export function ComposeAuthoringAssistant({
         {contextLabel ? (
           <div className={styles.chatContext}>
             <Layers aria-hidden="true" /> <span title={contextLabel}>{contextLabel}</span>
-            {context.selectedNodeId ? <small>Selected field</small> : null}
+            {context.selectedPath ? (
+              <small title={context.selectedPath}>
+                {authoringSemanticPath(context.selectedPath) ?? context.selectedPath}
+              </small>
+            ) : context.selectedNodeId ? (
+              <small>Selected field</small>
+            ) : null}
           </div>
         ) : null}
         <textarea

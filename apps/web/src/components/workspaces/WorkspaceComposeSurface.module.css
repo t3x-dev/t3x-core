@@ -1841,6 +1841,8 @@
   font-size: 11px;
 }
 .discussionComposer .chatContext small {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 0;
   border-radius: 999px;
   background: var(--surface-app);

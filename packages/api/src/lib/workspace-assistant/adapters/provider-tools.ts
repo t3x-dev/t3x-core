@@ -8,6 +8,19 @@ import type { AssistantInference } from '../contracts';
 import { assistantProviderCapabilities } from '../policy';
 import { invokeWorkspaceGenerationModel } from './generation-model';
 
+// Schema parents are semantic names. A keyed content path belongs to a
+// Draft value, even if the provider also supplied a plausible definition.
+function schemaCardUsesDraftPath(call: { name: string; input: unknown }) {
+  if (call.name !== 'showSchemaChangeCard' || !call.input || typeof call.input !== 'object')
+    return false;
+  return Object.entries(call.input).some(
+    ([key, path]) =>
+      (key === 'nodePath' || key === 'targetNodePath') &&
+      typeof path === 'string' &&
+      path.startsWith('content/trees/[key=')
+  );
+}
+
 export type AssistantModelBinding =
   | { provider: LLMProvider; generationModel?: never }
   | { provider?: never; generationModel: GenerationModel };
@@ -65,7 +78,7 @@ export async function runAssistantProvider(
   const prompt = structuredClone(input.prompt);
   const maxSteps = Math.min(8, Math.max(1, input.maxSteps ?? 5));
   let callIndex = 0;
-  let cardCorrections = 0;
+  let toolCorrections = 0;
   const seen = new Set<string>();
   const canStreamPlainResponse =
     typeof input.provider?.streamFromPrompt === 'function' && !hasTools;
@@ -174,13 +187,12 @@ export async function runAssistantProvider(
     }
     const response = execution.value;
     const blocks = response._rawAssistantContent ?? [];
-    // The validated question is the message. Some providers also echo it before the tool call.
-    if (!response.tool_calls.some((call) => call.name === 'askClarification')) {
+    // A tool request can contain a premature success claim or echo the question.
+    // Show the validated question or the response produced after the tool result.
+    if (response.tool_calls.length === 0) {
       for (const block of blocks)
         if (block.type === 'text' && typeof block.text === 'string')
           await input.emit({ type: 'text', content: block.text });
-    }
-    if (response.tool_calls.length === 0) {
       await input.emit({ type: 'done', reason: terminalReason });
       return;
     }
@@ -191,39 +203,20 @@ export async function runAssistantProvider(
       response.tool_calls.length !== 1
     )
       throw new TypeError('Ask a question separately before requesting any changes.');
-    if (
-      response.tool_calls.some((call) => call.name === 'showSchemaChangeCard') &&
-      response.tool_calls.length !== 1
-    ) {
-      if (
-        cardCorrections >= 1 ||
-        response.tool_calls.some((call) => call.name === 'requestProposal')
-      )
-        throw new TypeError('Show settings in a separate tool step before any other action.');
-      ++cardCorrections;
-      prompt.messages.push({
-        role: 'assistant',
-        content: response.tool_calls.map((call) => ({
-          type: 'tool_use' as const,
-          id: call.id,
-          name: call.name,
-          input: call.input,
-        })),
-      });
-      prompt.messages.push({
-        role: 'user',
-        content: response.tool_calls.map((call) => ({
-          type: 'tool_result' as const,
-          tool_use_id: call.id,
-          content: JSON.stringify({
-            status: 'invalid_tool_batch',
-            error:
-              'No tools in this batch were executed. Read Schema in a separate step, then call showSchemaChangeCard once with the complete requested Node subtree. The server splits additions into individually confirmed timeline cards.',
-          }),
-        })),
-      });
-      continue;
-    }
+    const writes = response.tool_calls.filter(
+      (call) => call.name === 'requestProposal' || call.name === 'applyUserEdit'
+    );
+    if (writes.length > 1)
+      throw new TypeError('Prepare one proposal at a time. No changes were requested.');
+    const settings = response.tool_calls.some((call) => call.name === 'showSchemaChangeCard');
+    const mixed = response.tool_calls.length > 1 && (settings || writes.length > 0);
+    const wrongTarget =
+      input.capabilities.showSchemaChangeCard && response.tool_calls.some(schemaCardUsesDraftPath);
+    // The provider must see read results before choosing the target of a write.
+    if (mixed && (toolCorrections >= 1 || (settings && writes.length)))
+      throw new TypeError('Use a separate tool step for each change.');
+    if (wrongTarget && toolCorrections >= 1)
+      throw new TypeError('A Draft path cannot identify a Schema parent. No card was created.');
     prompt.messages.push({
       role: 'assistant',
       content: blocks.length
@@ -235,8 +228,28 @@ export async function runAssistantProvider(
             input: call.input,
           })),
     });
+    if (mixed || wrongTarget) {
+      ++toolCorrections;
+      const error = wrongTarget
+        ? 'No tools were run. A Draft path was passed to a Schema card. Recheck the user request. For changes to values, compare recentActivity with the current Draft, askClarification if unresolved or use requestProposal for the intended values only. Only for definition changes, readSchema separately and use semantic parent names.'
+        : settings
+          ? 'No tools in this batch were executed. Read Schema in a separate step, then call showSchemaChangeCard once with the complete requested Node subtree. The server splits additions into individually confirmed timeline cards.'
+          : 'No tools in this batch were executed. Read the needed context first. Inspect the results before asking a question or proposing a single edit in a separate step.';
+      prompt.messages.push({
+        role: 'user',
+        content: response.tool_calls.map((call) => ({
+          type: 'tool_result' as const,
+          tool_use_id: call.id,
+          content: JSON.stringify({
+            status: wrongTarget ? 'invalid_schema_target' : 'invalid_tool_batch',
+            error,
+          }),
+        })),
+      });
+      continue;
+    }
     const results: Exclude<LLMPrompt['messages'][number]['content'], string> = [];
-    const contentCandidates = new Set<string>();
+    let contentCandidate: string | undefined;
     for (const call of response.tool_calls) {
       if (input.signal?.aborted) {
         await input.emit({ type: 'done', reason: 'cancelled' });
@@ -260,10 +273,10 @@ export async function runAssistantProvider(
           call.name !== 'showSchemaChangeCard' ||
           !(failure instanceof Error) ||
           !failure.message.startsWith('INVALID_SCHEMA:') ||
-          cardCorrections >= 1
+          toolCorrections >= 1
         )
           throw failure;
-        ++cardCorrections;
+        ++toolCorrections;
         invalidDefinition = true;
         result = {
           status: 'invalid_definition',
@@ -272,12 +285,23 @@ export async function runAssistantProvider(
             'No card was saved. Correct only the definition representation using native slots and children, keeping the requested action and target unchanged; otherwise ask the user for clarification.',
         };
       }
+      // Keep candidate values in the model continuation, out of chat receipts.
+      let receipt = result;
+      if (
+        call.name === 'requestProposal' &&
+        result &&
+        typeof result === 'object' &&
+        'generatedEdits' in result
+      ) {
+        const { generatedEdits: _edits, ...summary } = result;
+        receipt = summary;
+      }
       await input.emit({
         type: 'operation',
         name: call.name,
         operationId,
         status: 'completed',
-        result,
+        result: receipt,
       });
       if (call.name === 'askClarification') {
         const question = WorkspaceClarificationSchema.parse(call.input);
@@ -303,6 +327,17 @@ export async function runAssistantProvider(
           prompt.system = `${prompt.system ?? ''}\nExplain the actual Schema tool result in the user's language. A candidate is not an applied change. This continuation is text-only; do not request tools or claim content or Commit changes.`;
         }
         if (
+          'status' in result &&
+          (result.status === 'blocked' ||
+            (result.kind === 'content' && result.status === 'no_change')) &&
+          'message' in result &&
+          typeof result.message === 'string'
+        ) {
+          await input.emit({ type: 'text', content: result.message });
+          await input.emit({ type: 'done', reason: 'completed' });
+          return;
+        }
+        if (
           result.kind === 'content' &&
           'status' in result &&
           result.status === 'candidate' &&
@@ -310,7 +345,7 @@ export async function runAssistantProvider(
           typeof result.transitionId === 'string' &&
           result.transitionId.length > 0
         ) {
-          contentCandidates.add(result.transitionId);
+          contentCandidate = result.transitionId;
         }
       }
       if (call.name === 'applyUserEdit') {
@@ -320,15 +355,12 @@ export async function runAssistantProvider(
       results.push({ type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(result) });
     }
     prompt.messages.push({ role: 'user', content: results });
-    if (contentCandidates.size > 0) {
-      if (contentCandidates.size === 1) {
-        for (const transitionId of contentCandidates)
-          await input.emit({ type: 'proposal_ready', transitionId });
-      }
+    if (contentCandidate) {
+      await input.emit({ type: 'proposal_ready', transitionId: contentCandidate });
       hasTools = false;
       explainingResult = true;
       replyingToContentProposal = true;
-      prompt.system = `${prompt.system ?? ''}\nDescribe the generated proposal in one short sentence in the user's language. Use the actual proposal result and requested change. This reply cannot know whether publication has finished. Do not claim that any changes were saved to the Draft or committed.`;
+      prompt.system = `${prompt.system ?? ''}\nThe adjacent card alone reports save status. In one or two short sentences in the user's language, describe the proposal, not an accomplished action. Explain any omissions (including deferred and unsupported details) by comparing generatedEdits with the original request. Suggest a permitted alternative if useful. If partial, refer to the preview instead of guessing. Use only returned paths for links. Do not ask for confirmation or claim a save, undo or Commit. No publication receipt is available.`;
     }
   }
   await input.emit({ type: 'done', reason: 'step_limit' });

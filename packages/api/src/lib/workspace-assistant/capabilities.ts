@@ -14,10 +14,18 @@ import { z } from 'zod';
 import {
   type ContentProposalGenerationModel,
   generateTransitionProposal,
+  ProposalGenerationDraftError,
   ProposalGenerationNoChangeError,
 } from '../proposal-generation';
 import { defaultProposalGenerationModel } from '../proposal-generation-model';
 import { publishWorkspaceAuthoringAction } from '../workspace-authoring';
+import {
+  actionFields,
+  actionsByTurn,
+  restoresSupersededValue,
+  selectedField,
+  selectedScalarPath,
+} from './activity';
 import { assertAssistantContextCurrent } from './context';
 import type { AssistantInference, PreparedAssistantContext } from './contracts';
 import type { createAssistantSchemaSettingsService } from './schema-settings';
@@ -38,13 +46,13 @@ function capability<T extends z.ZodType>(
     execute: async (input, operationId) => execute(schema.parse(input), operationId),
   };
 }
-function bounded(value: unknown) {
-  if (JSON.stringify(value).length > 16_000)
-    return {
-      partial: true,
-      reason: 'Result exceeds context budget. Request a smaller node or history page.',
-    };
-  return value;
+function bounded(value: unknown, ...fallbacks: unknown[]) {
+  for (const result of [value, ...fallbacks])
+    if (JSON.stringify(result).length <= 16_000) return result;
+  return {
+    partial: true,
+    reason: 'Result exceeds context budget. Request a smaller node or history page.',
+  };
 }
 /** Capabilities contain business calls; provider tool definitions are only their adapter. */
 export function createAssistantCapabilities(input: {
@@ -64,6 +72,8 @@ export function createAssistantCapabilities(input: {
   };
 }): AssistantCapabilities {
   const { prepared } = input;
+  const history = new Map(prepared.recentFields);
+  const focus = selectedField(prepared);
   const guard = () =>
     assertAssistantContextCurrent(input.db, prepared, () => input.authorize('read'));
   const version = {
@@ -74,7 +84,7 @@ export function createAssistantCapabilities(input: {
   const capabilities: AssistantCapabilities = {
     askClarification: capability(
       'askClarification',
-      'Ask one essential question and stop. Call alone. Use the user’s language, short options grounded in current data (or [] for free text), and a deferLabel only if deferral is allowed. Answers are editable chat input, never an authorization.',
+      'Stop for one decision that blocks the edit. Give grounded options or [] for free text. Only include deferLabel if allowed. No confirmation for routine choices, new items or postponed facts. Call alone.',
       WorkspaceClarificationSchema,
       async (question) => {
         await guard();
@@ -83,7 +93,7 @@ export function createAssistantCapabilities(input: {
     ),
     readConversationHistory: capability(
       'readConversationHistory',
-      'Read earlier original turns from this pinned source thread. Assistant text is context only, never evidence.',
+      'Read earlier original turns from this pinned source thread and their published actionIds for readAction. Assistant text is context only, never evidence. Use an empty cursor first, then only a returned nextCursor.',
       z.object({ cursor: z.string().max(2000).default('') }).strict(),
       async ({ cursor }) => {
         await guard();
@@ -94,12 +104,17 @@ export function createAssistantCapabilities(input: {
           order: 'desc',
           limit: 5,
         });
+        const actions = actionsByTurn(
+          prepared,
+          page.items.map((turn) => turn.turnHash)
+        );
         return bounded({
           ...version,
           turns: page.items.map((turn) => ({
             hash: turn.turnHash,
             role: turn.role,
             content: turn.content,
+            ...(turn.role === 'user' ? { actionIds: actions.get(turn.turnHash) ?? [] } : {}),
             evidenceEligible: turn.role === 'user',
           })),
           nextCursor: page.next_cursor,
@@ -132,7 +147,7 @@ export function createAssistantCapabilities(input: {
     ),
     readStructure: capability(
       'readStructure',
-      'Read an exact path in the pinned current Draft. Empty path returns its root. These values are state, not source evidence.',
+      'Read an exact path in the pinned current Draft. Empty path returns its root. Reading a parent does not change currentTarget. Values are state, not source evidence.',
       z.object({ path: z.string().max(1000).default('') }).strict(),
       async ({ path }) => {
         await guard();
@@ -142,6 +157,7 @@ export function createAssistantCapabilities(input: {
           ...version,
           path,
           value,
+          ...(focus ? { currentTarget: { path: focus.path, state: focus.state } } : {}),
           rootKeys:
             prepared.current && typeof prepared.current === 'object'
               ? Object.keys(prepared.current).slice(0, 100)
@@ -151,13 +167,20 @@ export function createAssistantCapabilities(input: {
     ),
     readAction: capability(
       'readAction',
-      'Read immutable before/after cards for one published action; selection never changes current Draft.',
-      z.object({ actionId: z.string().min(1).max(200) }).strict(),
-      async ({ actionId }) => {
+      'Compare a published action with the current Draft. fields reports before, after and current for each operation path; missing values are absent. changedSince flags later differences. Optionally request one path.',
+      z
+        .object({
+          actionId: z.string().min(1).max(200),
+          path: z.string().min(1).max(1000).optional(),
+        })
+        .strict(),
+      async ({ actionId, path }) => {
         await guard();
         const action = selectedActionView(prepared.ledger, actionId);
         if (!action) throw new TypeError('Unknown action');
-        return bounded({
+        const fields = history.get(actionId) ?? actionFields(prepared, action.action);
+        history.set(actionId, fields);
+        const details = {
           ...version,
           action: {
             actionId: action.action.actionId,
@@ -168,8 +191,20 @@ export function createAssistantCapabilities(input: {
             afterRevision: action.action.afterRevision,
             reason: action.action.reason,
           },
-          cards: action.cards,
-        });
+          fields: path ? fields.filter((field) => field.path === path) : fields,
+        };
+        if (path) return bounded(details);
+        return bounded(
+          { ...details, cards: action.cards },
+          { ...details, partial: true, omitted: ['cards'] },
+          {
+            ...version,
+            action: details.action,
+            partial: true,
+            paths: fields.map((field) => field.path),
+            retrieve: 'readAction with path',
+          }
+        );
       }
     ),
     readNodeHistory: capability(
@@ -255,18 +290,37 @@ export function createAssistantCapabilities(input: {
         }
       );
     }
+    // A focused field is the default for underspecified calls. A new instruction
+    // can still name different targets. Never infer a whole subtree as a field.
+    const selectedPath = selectedScalarPath(focus);
+    const paths = z.array(z.string().min(1).max(1000)).min(1).max(32);
     capabilities.requestProposal = capability(
       'requestProposal',
-      'Generate a governed candidate only when explicitly requested. target=content edits content (default); target=schema requires the confirmedSettingsId from the current confirmed settings card and uses those exact attributes. This does not publish, apply, decide or commit. Sources and posture are server-bound.',
+      'Request one edit to the current Draft. Call alone. Use exact onlyPaths for fields. Place new items in the fitting existing collection. Compose normally applies a valid content candidate to Draft separately. Set previewOnly only when the user wants to see it first. Schema requires confirmedSettingsId. This tool does not confirm publication or Commit.',
       z
         .object({
-          instruction: z.string().trim().min(1).max(5000),
+          instruction: z
+            .string()
+            .trim()
+            .min(1)
+            .max(5000)
+            .describe(
+              'Restate the edit in the user’s language. Include only settled values. Identify deferred decisions and unsupported details as exclusions, never field values.'
+            ),
           target: z.enum(['content', 'schema']).default('content'),
           confirmedSettingsId: z.string().max(200).optional(),
-          previewOnly: z.boolean().optional(),
+          previewOnly: z
+            .boolean()
+            .default(false)
+            .describe(
+              'Default false for an edit request. True only when the user wants to see the changes before applying them. Re-evaluate on every turn.'
+            ),
+          onlyPaths: (selectedPath ? paths.default([selectedPath]) : paths.optional()).describe(
+            'Exact YOps operation paths for a focused edit. Append targets the collection children path, never a future item. Defaults to the selected scalar. Change targets only on request. Omit preserved fields.'
+          ),
         })
         .strict(),
-      async ({ instruction, target, confirmedSettingsId, previewOnly }, operationId) => {
+      async ({ instruction, target, confirmedSettingsId, previewOnly, onlyPaths }, operationId) => {
         await input.authorize('propose');
         await guard();
         if (target === 'schema') {
@@ -282,11 +336,31 @@ export function createAssistantCapabilities(input: {
           throw new TypeError(
             'This confirmation authorizes a Schema candidate, not a content edit.'
           );
+        const blocked = (message: string) => ({
+          kind: 'content',
+          status: 'blocked',
+          operationId,
+          message,
+          ...version,
+        });
+        if (focus?.state === 'unavailable' && (!onlyPaths || onlyPaths.includes(focus.path)))
+          return blocked(
+            'The selected field is unavailable. Select the current field or specify another target.'
+          );
         const request = {
           workspaceId: prepared.input.workspaceId,
           expectedRevision: prepared.workspaceRevision,
           posture: proposal.posture,
-          instruction,
+          // Generation also sees the original user turn. Keep its limits in
+          // force even if the assistant paraphrased a pending decision as a value.
+          instruction: [
+            'Respect the original user turn over the proposed wording below. Leave deferred facts absent, even when required at Review. Do not write a placeholder, deadline or guess for a pending decision. Omit unsupported details unless the user approved a different destination.',
+            ...(onlyPaths
+              ? ['Only modify these exact operation paths: ' + JSON.stringify(onlyPaths)]
+              : []),
+            instruction,
+          ].join('\n'),
+          onlyPaths,
           requestedProvider: proposal.requestedProvider,
           requestedModel: proposal.requestedModel,
           // "Generate a proposal from this message" authorizes the current user turn.
@@ -324,9 +398,15 @@ export function createAssistantCapabilities(input: {
             runId: `${input.inference.runId}:proposal:${operationId}`,
           },
         }).catch((error) => {
+          if (
+            error instanceof ProposalGenerationDraftError &&
+            error.issues.some((issue) => issue.code === 'OUT_OF_SCOPE')
+          )
+            return error;
           if (!(error instanceof ProposalGenerationNoChangeError)) throw error;
           return error;
         });
+        if (generated instanceof ProposalGenerationDraftError) return blocked(generated.message);
         if (generated instanceof ProposalGenerationNoChangeError)
           return {
             kind: 'content',
@@ -336,13 +416,26 @@ export function createAssistantCapabilities(input: {
             operationId,
             ...version,
           };
-        const warnings = generated.view.generation?.warnings;
+        const { groups = [] } = generated.view.generation ?? {};
+        const warnings = [...(generated.view.generation?.warnings ?? [])];
+        const rollback = restoresSupersededValue(history.values(), groups);
+        if (rollback)
+          warnings.push(
+            'This would overwrite a later edit. Review the candidate before applying it to the Draft.'
+          );
+        // An append path identifies only the collection. The continuation needs
+        // the actual proposed item to distinguish written and omitted details.
+        const edits = groups.flatMap((group) => group.operations);
         return {
           kind: 'content',
           status: 'candidate',
           operationId,
           transitionId: generated.view.transitionId,
-          ...(needsConfirmation ? { previewOnly: true } : {}),
+          paths: groups.flatMap((group) => group.paths).slice(0, 16),
+          ...(JSON.stringify(edits).length <= 4_000
+            ? { generatedEdits: edits }
+            : { partial: true }),
+          ...(needsConfirmation || rollback ? { previewOnly: true } : {}),
           reused: generated.reused,
           ...(warnings?.length ? { warnings } : {}),
           ...version,

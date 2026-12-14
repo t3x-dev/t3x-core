@@ -24,11 +24,11 @@ test('Chat answers and proposal references preserve the original message and uns
     const transitionId = 'trn_' + 'b'.repeat(32);
     const question = { question: 'Which field should change?', options: ['Title', 'Summary'] };
     const title = 'View downloaded projects offline';
-    const turns: string[] = [];
+    const turns: { user_turn_hash: string; selected_path?: string }[] = [];
     let workspaceRevision = 0;
     await page.route('**/source-chat/assistant/stream', async (route) => {
       const body = route.request().postDataJSON();
-      turns.push(body.user_turn_hash);
+      turns.push(body);
       workspaceRevision = body.if_revision;
       const ask = turns.length === 1;
       const operation = {
@@ -42,13 +42,19 @@ test('Chat answers and proposal references preserve the original message and uns
       const content = ask
         ? question.question
         : 'Preview the [title](#workspace-field=prd%2Ftitle) change.';
-      const events = [
-        { ...operation, status: 'started' },
-        { ...operation, status: 'completed', result },
-        ...(ask ? [] : [{ type: 'proposal_ready', transitionId }]),
-        { type: 'text', content },
-        { type: 'done', content, turnHash: 'reply-' + turns.length },
-      ];
+      const events =
+        turns.length === 3
+          ? [
+              { type: 'text', content: 'Checking the selected field.' },
+              { type: 'done', content: 'Checking the selected field.', turnHash: 'reply-3' },
+            ]
+          : [
+              { ...operation, status: 'started' },
+              { ...operation, status: 'completed', result },
+              ...(ask ? [] : [{ type: 'proposal_ready', transitionId }]),
+              { type: 'text', content },
+              { type: 'done', content, turnHash: 'reply-' + turns.length },
+            ];
       await route.fulfill({
         contentType: 'text/event-stream',
         body: events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
@@ -123,6 +129,15 @@ test('Chat answers and proposal references preserve the original message and uns
       WORKSPACE_PRD.title
     );
     expect(turns).toHaveLength(2);
+    await selected.getByRole('button', { name: 'Ask AI' }).click();
+    await expect(input).toHaveValue(unsent + '\n修改 Content prd/title：');
+    await expect(input).toBeFocused();
+    expect(turns).toHaveLength(2);
+    await input.fill('Only fix typos here, show me first.');
+    await send.click();
+    await expect(page.getByText('Checking the selected field.', { exact: true })).toBeVisible();
+    expect(turns.map((turn) => turn.selected_path)).toEqual([undefined, undefined, 'prd/title']);
+    expect(new Set(turns.map((turn) => turn.user_turn_hash))).toHaveProperty('size', 3);
     expect(writes).toEqual([]);
     expect((await readWorkspace(request, fixture)).authoringLedger.compositionRevision).toBe(0);
   } finally {

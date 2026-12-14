@@ -258,6 +258,7 @@ const sourceGenerationMocks = vi.hoisted(() => ({
     title?: string;
     workspaceAssistant?: {
       allowProposal?: boolean;
+      selectedPath?: string;
       workspaceRevision: number;
       onChatRevision?: (receipt: {
         previous_workspace_revision?: number;
@@ -285,6 +286,7 @@ vi.mock('@/hooks/sourceThreads/useSourceThreadGeneration', () => ({
     title?: string;
     workspaceAssistant?: {
       allowProposal?: boolean;
+      selectedPath?: string;
       workspaceRevision: number;
       onChatRevision?: (receipt: {
         previous_workspace_revision?: number;
@@ -1312,6 +1314,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       fireEvent.click(row);
       const details = within(tree.getByRole('complementary', { name: 'Structure details' }));
       expect(row).toHaveAttribute('aria-pressed', 'true');
+      expect(sourceGenerationMocks.options?.workspaceAssistant?.selectedPath).toBe(
+        `${path}/${field}`
+      );
       expect(details.getByRole('region', { name: 'Current Draft value' })).toHaveTextContent(value);
       expect(details.getByText('Selected action · A1 · YOp 1')).toBeVisible();
       expect(screen.getByRole('tab', { name: 'Structure', exact: true })).toHaveAttribute(
@@ -1320,6 +1325,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       );
     }
     fireEvent.click(tree.getByRole('button', { name: 'Close structure details' }));
+    expect(sourceGenerationMocks.options?.workspaceAssistant?.selectedPath).toBeUndefined();
     selectDraftTool('Changes');
     fireEvent.click(screen.getByText('Recorded operations'));
     fireEvent.click(screen.getByText(/P-01 · YOp 1/));

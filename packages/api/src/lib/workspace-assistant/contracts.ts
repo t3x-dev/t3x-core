@@ -12,6 +12,7 @@ import type { WorkspaceAuthoringBasis } from '../workspace-authoring';
 export interface AssistantAttention {
   selectedActionId?: string;
   selectedNodeId?: string;
+  selectedPath?: string;
 }
 export interface AssistantContextInput extends AssistantAttention {
   projectId: string;
@@ -28,6 +29,13 @@ export interface AssistantTurn {
   content: string;
   imageMaterialIds?: string[];
 }
+export interface AssistantFieldChange {
+  path: string;
+  before?: DraftDocument;
+  after?: DraftDocument;
+  current?: DraftDocument;
+  changedSince: boolean;
+}
 /** Server-only preparation. Never serialize this object as a prompt. */
 export interface PreparedAssistantContext {
   input: AssistantContextInput;
@@ -36,6 +44,7 @@ export interface PreparedAssistantContext {
   basis: WorkspaceAuthoringBasis;
   ledger: DraftActionLedger;
   current: DraftDocument;
+  recentFields?: ReadonlyMap<string, AssistantFieldChange[]>;
   manifestDigest: string;
   /** Sources include documents attached to user turns in the window. */
   sources: ProposalGenerationSourceInput[];
