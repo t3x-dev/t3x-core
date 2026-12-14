@@ -783,15 +783,18 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     });
     if (scenario === 'newer draft')
       expect(start).toHaveAccessibleDescription('A newer draft is available.');
-    fireEvent.click(start);
-    fireEvent.click(start);
+    await act(async () => {
+      fireEvent.click(start);
+      fireEvent.click(start);
+    });
     if (scenario === 'newer draft') {
       expect(onModeChange).toHaveBeenCalledWith('review');
       expect(prepareReview).not.toHaveBeenCalled();
     } else if (scenario === 'changed schema') {
-      expect(
-        await screen.findByRole('button', { name: 'Inspect draft' })
-      ).toHaveAccessibleDescription(/Schema candidate changed/);
+      expect(schemaEditingMocks.read).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'Inspect draft' })).toHaveAccessibleDescription(
+        /Schema candidate changed/
+      );
       expect(prepareReview).not.toHaveBeenCalled();
       expect(navigationMocks.push).not.toHaveBeenCalled();
     } else if (staleExisting) {
