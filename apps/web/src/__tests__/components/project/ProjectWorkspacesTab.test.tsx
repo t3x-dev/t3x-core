@@ -46,7 +46,7 @@ vi.mock('@/hooks/materials/useProjectMaterials', async (importOriginal) => ({
   useProjectMaterials: () => ({ materials: [], refresh: mocks.refresh }),
 }));
 vi.mock('@/hooks/shared/useSession', () => ({
-  useSession: () => ({ getUser: () => ({ id: mocks.userId }) }),
+  useSessionUserId: () => mocks.userId,
 }));
 vi.mock('@/hooks/shared/useBranches', () => ({
   useBranches: () => ({

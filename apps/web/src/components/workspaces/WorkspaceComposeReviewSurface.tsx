@@ -751,7 +751,7 @@ export function WorkspaceComposeReviewSurface({
           >
             {mode === 'compose' || legacyContentEdit ? (
               <ComposeSurface
-                key={`${candidate.projectId}:${candidate.id}`}
+                key={JSON.stringify([candidate.projectId, candidate.id, candidate.targetBranch])}
                 activity={activity}
                 authoringBootstrap={authoringBootstrap}
                 controlsRef={composeControls}
@@ -1116,6 +1116,13 @@ function ComposeSurface({
     setActiveTool(view);
   }, []);
   const closeTool = (tool: DraftTool) => {
+    if (tool === 'changes' && nodeInput) {
+      contentNavigation.requestNavigation(() => removeTool(tool));
+      return;
+    }
+    removeTool(tool);
+  };
+  const removeTool = (tool: DraftTool) => {
     if (isRepositoryTool(tool)) {
       // Removing an iframe skips the editor's normal beforeunload prompt.
       const frame = boardRef.current?.querySelector<HTMLIFrameElement>(
@@ -2160,9 +2167,10 @@ function ComposeSurface({
             />
           ) : null}
         </div>
-        {rightView === 'changes' && showingDetails ? (
+        {openTools.includes('changes') && showingDetails ? (
           <section
             className={composeStyles.changeDetailsPanel}
+            hidden={rightView !== 'changes'}
             aria-label="Selected change details"
           >
             <header className={composeStyles.discussionHeader}>
@@ -2270,8 +2278,13 @@ function ComposeSurface({
               }}
             />
           )
-        ) : rightView === 'changes' ? (
-          <div ref={changesBody} className={composeStyles.changesBody} hidden={showingDetails}>
+        ) : null}
+        {openTools.includes('changes') ? (
+          <div
+            ref={changesBody}
+            className={composeStyles.changesBody}
+            hidden={showingDetails || rightView !== 'changes'}
+          >
             <ChangesToolbar
               countUnit={countUnit}
               proposedChangeCount={

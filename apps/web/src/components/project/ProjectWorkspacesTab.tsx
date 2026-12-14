@@ -23,7 +23,7 @@ import {
   WorkspaceMaterialInventoryContext,
 } from '@/hooks/materials/useProjectMaterials';
 import { useRepositoryObjectAddressResolver } from '@/hooks/projects/useRepositoryObjectAddress';
-import { useSession } from '@/hooks/shared/useSession';
+import { useSessionUserId } from '@/hooks/shared/useSession';
 import { usePinsStore } from '@/store/pinsStore';
 import type { SourceBundleItem, WorkspaceCandidate } from '@/types/workspaces';
 import { markNavigationTiming } from '@/utils/navigationTiming';
@@ -41,6 +41,7 @@ export function ProjectWorkspacesTab({
   workspaceBranch,
   fixedReview,
 }: ProjectWorkspacesTabProps) {
+  const sessionUserId = useSessionUserId();
   const params = useSearchParams();
   if (!fixedReview && params.get('reviewPane') === 'checks')
     return <WorkspaceChecksRedirect projectId={projectId} />;
@@ -55,7 +56,7 @@ export function ProjectWorkspacesTab({
       );
     return (
       <WorkspaceSnapshotReview
-        key={`${projectId}:${workspaceId}:${snapshotId}`}
+        key={JSON.stringify([sessionUserId, projectId, workspaceId, snapshotId])}
         projectId={projectId}
         workspaceId={workspaceId}
         snapshotId={snapshotId}
@@ -63,7 +64,13 @@ export function ProjectWorkspacesTab({
       />
     );
   }
-  return <ProjectWorkspacesContent projectId={projectId} workspaceBranch={workspaceBranch} />;
+  return (
+    <ProjectWorkspacesContent
+      key={JSON.stringify([sessionUserId, projectId])}
+      projectId={projectId}
+      workspaceBranch={workspaceBranch}
+    />
+  );
 }
 
 function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspacesTabProps) {
@@ -114,8 +121,7 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
   const revalidateWorkspaces = projectWorkspaces.revalidate;
   const refreshWorkspaces = projectWorkspaces.refresh;
   useEffect(() => revalidateWorkspaces(), [revalidateWorkspaces]);
-  const { getUser } = useSession();
-  const sessionUserId = getUser()?.id ?? null;
+  const sessionUserId = useSessionUserId();
   const {
     branchHeads,
     branches,

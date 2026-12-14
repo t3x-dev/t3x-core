@@ -1,0 +1,66 @@
+.frame:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.frame > header,
+.frame > footer {
+  flex: none;
+  padding: 12px 16px;
+  background: var(--surface-card);
+}
+.frame > header {
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.frame > header h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.identity,
+.feedback {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-top: 3px;
+}
+.body {
+  flex: 1;
+  min-height: 8rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  scroll-padding: 12px;
+}
+.frame > footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid var(--stroke-divider);
+}
+.feedback {
+  width: 100%;
+}
+.feedback [role="alert"] {
+  color: var(--status-error);
+}
+.primary {
+  margin-inline-start: auto;
+  min-width: 0;
+}
+.frame > footer button {
+  white-space: normal;
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding-block: 6px;
+}
+.frame :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
