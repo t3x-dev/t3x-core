@@ -506,6 +506,7 @@ export function MergeWorkspace({
                         sourceNode: sourceNode ?? { key: conflict.path, slots: {}, children: [] },
                         targetNode: targetNode ?? { key: conflict.path, slots: {}, children: [] },
                         slotConflicts: conflict.slotConflicts,
+                        autoMergedSlots: conflict.autoMergedSlots,
                       };
                       return (
                         <div key={conflict.path} id={`merge-tree-${conflict.path}`}>

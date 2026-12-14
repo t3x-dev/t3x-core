@@ -63,15 +63,16 @@ export function buildMergeDecision(
     const targetNode = targetContent ? findNodeByPath(targetContent.trees, conflict.path) : null;
     const sourceSlots = sourceNode?.slots ?? {};
     const targetSlots = targetNode?.slots ?? {};
-    const slots: TreeNode['slots'] = {};
-    const conflictKeys = new Set(conflict.slotConflicts.map((item) => item.key));
-
-    for (const key of new Set([...Object.keys(sourceSlots), ...Object.keys(targetSlots)])) {
-      if (conflictKeys.has(key)) {
-        slots[key] = resolution.slotChoices[key] === 'source' ? sourceSlots[key] : targetSlots[key];
-      } else {
-        slots[key] = sourceSlots[key] ?? targetSlots[key];
+    const slots = { ...conflict.autoMergedSlots };
+    if (!conflict.autoMergedSlots) {
+      const conflictKeys = new Set(conflict.slotConflicts.map((item) => item.key));
+      for (const key of new Set([...Object.keys(sourceSlots), ...Object.keys(targetSlots)])) {
+        if (!conflictKeys.has(key)) slots[key] = sourceSlots[key] ?? targetSlots[key];
       }
+    }
+    for (const { key, sourceValue, targetValue } of conflict.slotConflicts) {
+      const value = resolution.slotChoices[key] === 'source' ? sourceValue : targetValue;
+      if (value !== undefined) slots[key] = value;
     }
     conflictResolutions[conflict.path] = {
       edit: {
