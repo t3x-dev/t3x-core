@@ -1,0 +1,153 @@
+import * as Tabs from '@radix-ui/react-tabs';
+import { X } from 'lucide-react';
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import palette from './palette.module.css';
+import styles from './Shell.module.css';
+import type { Tool } from './shell';
+import { ToolPicker } from './ToolPicker';
+
+interface ToolTabsProps {
+  tools: Tool[];
+  tabs: string[];
+  active: string | null;
+  activeTab: RefObject<HTMLButtonElement | null>;
+  onSelect: (id: string) => void;
+  onClose: (id: string) => void;
+  children: ReactNode;
+}
+
+export function ToolTabs({
+  tools,
+  tabs,
+  active,
+  activeTab,
+  onSelect,
+  onClose,
+  children,
+}: ToolTabsProps) {
+  const [closing, setClosing] = useState<Tool | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const discard = useRef<string | null>(null);
+  const dirty = useRef(new Set<string>());
+  const opened = tabs.map((id) => tools.find((tool) => tool.id === id)!);
+
+  useLayoutEffect(() => {
+    const item = activeTab.current?.parentElement;
+    const list = item?.parentElement;
+    if (!item || !list) return;
+    function reveal() {
+      item?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [active, activeTab, tabs]);
+
+  function requestClose(tool: Tool, button: HTMLButtonElement) {
+    if (!dirty.current.has(tool.id)) {
+      onClose(tool.id);
+      return;
+    }
+    trigger.current = button;
+    setClosing(tool);
+  }
+
+  return (
+    <>
+      <Tabs.Root value={active ?? ''} onValueChange={onSelect} className={styles.tabRoot}>
+        <div className={styles.toolbar}>
+          <Tabs.List className={styles.tabList} aria-label="已打开的工具">
+            {opened.map((tool) => (
+              <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
+                <Tabs.Trigger
+                  value={tool.id}
+                  ref={tool.id === active ? activeTab : undefined}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Delete') requestClose(tool, event.currentTarget);
+                  }}
+                >
+                  <tool.icon size={16} data-tone={tool.tone} />
+                  {tool.label}
+                </Tabs.Trigger>
+                <button
+                  type="button"
+                  className={styles.closeTab}
+                  aria-label={`关闭${tool.label}`}
+                  onClick={(event) => requestClose(tool, event.currentTarget)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+          </Tabs.List>
+          <ToolPicker compact tools={tools} tabs={tabs} onSelect={onSelect} />
+          <div className={styles.spaceActions}>{children}</div>
+        </div>
+        {opened.map((tool) => (
+          <Tabs.Content
+            key={tool.id}
+            value={tool.id}
+            forceMount
+            hidden={tool.id !== active}
+            className={styles.sheet}
+            tabIndex={-1}
+          >
+            {tool.render((changed) => {
+              if (changed) dirty.current.add(tool.id);
+              else dirty.current.delete(tool.id);
+            })}
+          </Tabs.Content>
+        ))}
+      </Tabs.Root>
+      <Dialog
+        open={closing !== null}
+        onOpenChange={(open) => {
+          if (!open) setClosing(null);
+        }}
+      >
+        <DialogContent
+          className={`${palette.scope} ${styles.confirm}`}
+          showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            // Wait for the focus trap to be removed before focusing the next tab or Chat.
+            if (discard.current !== null) {
+              const id = discard.current;
+              discard.current = null;
+              dirty.current.delete(id);
+              onClose(id);
+            } else {
+              trigger.current?.focus();
+            }
+          }}
+        >
+          <DialogTitle>关闭「{closing?.label}」？</DialogTitle>
+          <DialogDescription>这个标签里还有示例输入，关闭后将清空。</DialogDescription>
+          <div>
+            <DialogClose asChild>
+              <button type="button">取消</button>
+            </DialogClose>
+            <button
+              type="button"
+              onClick={() => {
+                if (!closing) return;
+                discard.current = closing.id;
+                setClosing(null);
+              }}
+            >
+              放弃示例输入并关闭
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
