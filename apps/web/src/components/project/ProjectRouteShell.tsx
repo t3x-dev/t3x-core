@@ -27,7 +27,6 @@ const DETAIL_PAGE_TITLES = new Map([
   ['diff', 'Compare'],
   ['merge', 'Merge'],
   ['sources', 'Source evidence'],
-  ['knowledge-graph', 'Knowledge graph'],
 ]);
 
 export function ProjectRouteShell({

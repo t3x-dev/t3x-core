@@ -28,12 +28,10 @@ vi.mock('../../lib/db', () => ({
 import { generationRoutes } from '../../routes/chat.openapi';
 import { contextRoutes } from '../../routes/context.openapi';
 import { deployAgentRoutes } from '../../routes/deploy-agents.openapi';
-import { knowledgeGraphRoutes } from '../../routes/knowledge-graph.openapi';
 import { materialsRoutes } from '../../routes/materials.openapi';
 import { projectRoutes } from '../../routes/projects.openapi';
 // Import all route modules
 import { runsRoutes } from '../../routes/runs.openapi';
-import { searchRoutes } from '../../routes/search.openapi';
 import { statusRoutes } from '../../routes/status.openapi';
 
 describe('Critical Routes Smoke Tests', () => {
@@ -48,9 +46,7 @@ describe('Critical Routes Smoke Tests', () => {
   app.route('/', projectRoutes);
   app.route('/', generationRoutes);
   app.route('/', contextRoutes);
-  app.route('/', knowledgeGraphRoutes);
   app.route('/', materialsRoutes);
-  app.route('/', searchRoutes);
 
   beforeAll(async () => {
     const setup = await setupTestDB();
@@ -158,16 +154,10 @@ describe('Critical Routes Smoke Tests', () => {
   });
 
   describe('Project query and generation surfaces', () => {
-    it('serves context, graph, material, and search reads through their mounted routes', async () => {
+    it('serves context and material reads through their mounted routes', async () => {
       const requests = [
         app.request(`/v1/projects/${smokeProjectId}/context`),
-        app.request(`/v1/projects/${smokeProjectId}/knowledge-graph/nodes`),
         app.request(`/v1/projects/${smokeProjectId}/materials`),
-        app.request('/v1/search', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ project_id: smokeProjectId, query: 'smoke' }),
-        }),
       ];
 
       for (const response of await Promise.all(requests)) {

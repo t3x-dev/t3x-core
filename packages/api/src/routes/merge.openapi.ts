@@ -59,7 +59,6 @@ import {
   PrepareMergeRequestSchema,
   PrepareMergeResponseSchema,
 } from '../schemas/merge';
-import { pushNotification } from './notifications.openapi';
 
 export const mergeRoutes = new OpenAPIHono();
 
@@ -316,15 +315,6 @@ mergeRoutes.openapi(executeMergeRoute, async (c) => {
       },
       projectId
     );
-
-    // Push notification (fire-and-forget)
-    pushNotification({
-      type: 'merge.completed',
-      title: 'Merge Completed',
-      message: `Merge completed on ${savedCommit.branch}`,
-      project_id: projectId,
-      ref_id: savedCommit.hash,
-    });
 
     return c.json(
       {
@@ -912,13 +902,6 @@ mergeRoutes.openapi(commitDraftRoute, async (c) => {
       },
       draft.projectId
     );
-    pushNotification({
-      type: 'merge.completed',
-      title: 'Merge Completed',
-      message: `Merged into ${targetBranch} with ${merged.mergeSummary.total_nodes} frame${merged.mergeSummary.total_nodes === 1 ? '' : 's'}`,
-      project_id: draft.projectId,
-      ref_id: merged.commitDigest,
-    });
 
     return c.json(
       {

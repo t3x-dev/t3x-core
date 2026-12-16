@@ -4,7 +4,6 @@ import {
   createPin,
   createWebhook,
   insertConversation,
-  insertNotification,
   insertProject,
   insertRun,
 } from '@t3x-dev/storage';
@@ -21,7 +20,6 @@ vi.mock('../lib/db', () => ({
 
 import { gateRoutes } from '../routes/gate.openapi';
 import { mergeRoutes } from '../routes/merge.openapi';
-import { notificationsRoutes } from '../routes/notifications.openapi';
 import { pinsRoutes } from '../routes/pins.openapi';
 import { runsRoutes } from '../routes/runs.openapi';
 import { webhooksRoutes } from '../routes/webhooks.openapi';
@@ -44,7 +42,6 @@ function createAuthenticatedApp(userId: string) {
   app.route('/', pinsRoutes);
   app.route('/', webhooksRoutes);
   app.route('/', runsRoutes);
-  app.route('/', notificationsRoutes);
   app.route('/', mergeRoutes);
   return app;
 }
@@ -197,29 +194,6 @@ describe('project ownership on child-resource routes', () => {
     expect((await app.request(`/v1/runs/configurations?project_id=${otherProjectId}`)).status).toBe(
       403
     );
-  });
-
-  it('blocks cross-project notification reads and mutations', async () => {
-    const notification = await insertNotification(mockDB, {
-      type: 'info',
-      title: 'Private notification',
-      message: 'private',
-      project_id: otherProjectId,
-    });
-    const app = createAuthenticatedApp('user_owner');
-
-    expect((await app.request(`/v1/notifications?project_id=${otherProjectId}`)).status).toBe(403);
-    expect((await app.request('/v1/notifications')).status).toBe(403);
-    expect(
-      (await app.request(`/v1/notifications/${notification.id}/read`, { method: 'POST' })).status
-    ).toBe(403);
-    expect(
-      (
-        await app.request(`/v1/notifications/read-all?project_id=${otherProjectId}`, {
-          method: 'POST',
-        })
-      ).status
-    ).toBe(403);
   });
 
   it('blocks gate checks from resolving a conversation in another project', async () => {

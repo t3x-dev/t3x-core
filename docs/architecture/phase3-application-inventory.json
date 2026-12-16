@@ -29,9 +29,9 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 80,
-    "filesUsingGetDB": 75,
-    "filesUsingAssertProjectAccess": 57,
+    "routeFiles": 77,
+    "filesUsingGetDB": 72,
+    "filesUsingAssertProjectAccess": 55,
     "filesUsingRequireTransitionAuthority": 7,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
@@ -45,7 +45,6 @@
       "packages/api/src/routes/llm.openapi.ts",
       "packages/api/src/routes/mcp-delegations.openapi.ts",
       "packages/api/src/routes/namespaces.openapi.ts",
-      "packages/api/src/routes/notifications.openapi.ts",
       "packages/api/src/routes/providers.openapi.ts",
       "packages/api/src/routes/relations.openapi.ts",
       "packages/api/src/routes/status.openapi.ts",

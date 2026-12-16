@@ -26,7 +26,6 @@ const RAW_RGBA_ALLOWED_FILES = new Set([
   'utils/pageAnimations.ts',
   // XYFlow minimap maskColor requires a concrete CSS color string.
   'components/canvas/CanvasWorkspace.tsx',
-  'components/knowledge-graph/KGCanvas.tsx',
 ]);
 
 function collectFiles(dir: string, files: string[] = []): string[] {

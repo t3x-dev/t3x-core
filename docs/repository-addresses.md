@@ -116,7 +116,7 @@ The owner/name route resolves directly through the API, independently of project
 lists or pagination. Case differences and all historical names redirect to the
 current canonical path. Supported ID routes also redirect, preserving query
 parameters and fragments: repository tabs, settings, history, diff, merge,
-knowledge graph, workspace change review, and conversation source evidence.
+workspace change review, and conversation source evidence.
 Nested business pages are reused with a route-parameter adapter.
 
 Unknown ID suffixes stay under the ID route. Retired leaf, commit and draft routes
