@@ -46,7 +46,7 @@ vi.mock('@/hooks/materials/useProjectMaterials', async (importOriginal) => ({
   useProjectMaterials: () => ({ materials: [], refresh: mocks.refresh }),
 }));
 vi.mock('@/hooks/shared/useSession', () => ({
-  useSession: () => ({ getUser: () => ({ id: mocks.userId }) }),
+  useSessionUserId: () => mocks.userId,
 }));
 vi.mock('@/hooks/shared/useBranches', () => ({
   useBranches: () => ({
@@ -214,6 +214,20 @@ it('does not silently fall back to a mutable draft for a malformed snapshot link
   expect(screen.queryByRole('button', { name: 'View State' })).not.toBeInTheDocument();
 });
 
+it.each([
+  'workspace=w&reviewSnapshot=',
+  'workspace=w&reviewSnapshot=latest',
+  'workspace=w&reviewSnapshot=..',
+  'workspace=.&reviewSnapshot=rvs_saved',
+  'workspace=w&reviewSnapshot=rvs_first&reviewSnapshot=rvs_other',
+  'workspace=w&workspace=w2&reviewSnapshot=rvs_first',
+])('does not issue live reads for an ambiguous or reserved fixed address %s', (query) => {
+  mocks.query = 'tab=workspaces&' + query;
+  render(<ProjectWorkspacesTab projectId="proj_test" />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Invalid fixed Review address');
+  expect(screen.queryByRole('region', { name: 'Fixed review' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'View State' })).toBeNull();
+});
 it('redirects a legacy Checks pane for a fixed snapshot to its exact check details', () => {
   mocks.query =
     'tab=workspaces&workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=rvs_saved&reviewPane=checks';

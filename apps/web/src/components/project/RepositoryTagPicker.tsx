@@ -5,24 +5,18 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  type RepositoryTagOption,
+  repositoryTagKey,
+  repositoryTagOptions,
+  repositoryTagsByKey,
+  toggleRepositoryTag,
+} from '@/domain/project/repositoryTags';
 import { useProjects } from '@/hooks/projects/useProjects';
 import palette from '@/styles/management-palette.module.css';
 import { cn } from '@/utils/cn';
 import styles from './RepositoryControls.module.css';
 import { RepositoryTag } from './RepositoryIdentity';
-
-type TagOption = { name: string; count: number };
-export function repositoryTagOptions(
-  projects: readonly { repository_profile?: { tags: string[] } }[]
-): TagOption[] {
-  const counts = new Map<string, number>();
-  for (const project of projects)
-    for (const tag of new Set(project.repository_profile?.tags ?? []))
-      counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  return [...counts]
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-}
 
 type ChoicesProps = {
   selected: string[];
@@ -37,10 +31,10 @@ function TagChoices({
   query,
   maxSelected,
   partial = false,
-}: ChoicesProps & { options: TagOption[]; partial?: boolean }) {
-  const visible = options.filter((option) =>
-    option.name.toLowerCase().includes(query.trim().toLowerCase())
-  );
+}: ChoicesProps & { options: RepositoryTagOption[]; partial?: boolean }) {
+  const selectedByKey = repositoryTagsByKey(selected);
+  const search = repositoryTagKey(query);
+  const visible = options.filter((option) => repositoryTagKey(option.name).includes(search));
   if (!visible.length)
     return (
       <p className={styles.panelEmpty}>
@@ -54,19 +48,13 @@ function TagChoices({
           <input
             type="checkbox"
             aria-label={name}
-            checked={selected.includes(name)}
+            checked={selectedByKey.has(repositoryTagKey(name))}
             disabled={
-              !selected.includes(name) &&
+              !selectedByKey.has(repositoryTagKey(name)) &&
               maxSelected !== undefined &&
-              selected.length >= maxSelected
+              selectedByKey.size >= maxSelected
             }
-            onChange={() =>
-              onChange(
-                selected.includes(name)
-                  ? selected.filter((tag) => tag !== name)
-                  : [...selected, name]
-              )
-            }
+            onChange={() => onChange(toggleRepositoryTag(selected, name))}
           />
           <RepositoryTag name={name} />
           <span title={`${count} ${partial ? 'loaded repositories' : 'repositories'}`}>
@@ -134,7 +122,7 @@ export function RepositoryTagPicker({
 }: {
   selected: string[];
   onChange: (tags: string[]) => void;
-  options?: TagOption[];
+  options?: RepositoryTagOption[];
   namespace?: string;
   disabled?: boolean;
   className?: string;

@@ -203,6 +203,7 @@
     ]
   },
   "reviewSnapshotReferences": [
+    "apps/web/e2e/flows/workspace-post-commit.spec.ts",
     "apps/web/src/app/[owner]/[repository]/RepositoryLayoutClient.tsx",
     "apps/web/src/app/[owner]/[repository]/[[...repoPath]]/page.tsx",
     "apps/web/src/app/project/[projectId]/page.tsx",

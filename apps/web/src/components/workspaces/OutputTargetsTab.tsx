@@ -24,7 +24,7 @@ function WorkspaceDeliveryPanel({ candidate }: { candidate: WorkspaceCandidate }
   return (
     <section
       aria-label="Workspace delivery"
-      className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]"
+      className="grid min-w-0 grid-cols-1 gap-4 @3xl:grid-cols-[240px_minmax(0,1fr)]"
     >
       <aside className="rounded-md border border-[var(--stroke-divider)] p-3">
         <h3 className="mb-3 text-sm font-semibold">Delivery targets</h3>

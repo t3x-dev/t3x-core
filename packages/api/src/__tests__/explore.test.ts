@@ -1,6 +1,9 @@
 import {
   type AnyDB,
+  contentSnapshots,
   deleteProject,
+  findProjectById,
+  insertPersonalNamespace,
   insertProject,
   namespaceMemberships,
   projectGrants,
@@ -21,6 +24,7 @@ vi.mock('../lib/db', () => ({ getDB: () => Promise.resolve(db) }));
 
 import { ensureBuiltInYSchemaArtifacts } from '../lib/yschema-artifact-registry';
 import { authMiddleware } from '../middleware/auth';
+import { contentSnapshotRoutes } from '../routes/content-snapshots.openapi';
 import { exploreRoutes } from '../routes/explore.openapi';
 import { schemaStudioRoutes } from '../routes/schema-studio.openapi';
 import { yschemaCompositionRoutes } from '../routes/yschema-composition.openapi';
@@ -122,24 +126,135 @@ it('exposes only public nondeleted introductions, filters before paging, and nev
   });
   expect(JSON.stringify(page)).not.toMatch(/NEVER_PUBLIC|readme|metadata/);
   const detail = await app.request(`/v1/explore/projects/${publicId}`);
-  expect((await detail.json()).data).toMatchObject({ readme: '# Garden', repositoryPath: null });
+  const introduced = (await detail.json()).data;
+  expect(introduced).toMatchObject({
+    readme: '# Garden',
+    repositoryPath: null,
+    access: {
+      readable: ['overview', 'published-schemas', 'published-content'],
+      actions: [],
+    },
+  });
+  expect(JSON.stringify(introduced)).not.toContain('NEVER_PUBLIC');
   const all = (await (await app.request('/v1/explore/projects')).json()).data;
   expect(all.items.map((p: { projectId: string }) => p.projectId)).toEqual([publicId]);
   expect((await app.request(`/v1/explore/projects/${ownId}`)).status).toBe(404);
   expect((await app.request('/v1/explore/projects?cursor=not-valid')).status).toBe(400);
 });
+it('projects current repository rights without widening the public introduction', async () => {
+  const grantId = 'explore-public-access';
+  await db.insert(projectGrants).values({
+    grantId,
+    projectId: publicId,
+    namespaceId: (await findProjectById(db, publicId))!.namespaceId!,
+    principalKind: 'human',
+    principalId: 'explorer',
+    role: 'viewer',
+    status: 'active',
+  });
+  try {
+    const detail = async () =>
+      (await (await app.request(`/v1/explore/projects/${publicId}`)).json()).data;
+    expect(await detail()).toMatchObject({
+      access: {
+        readable: [
+          'overview',
+          'published-schemas',
+          'published-content',
+          'state',
+          'branches',
+          'history',
+        ],
+        actions: [],
+      },
+      repositoryPath: `/project/${publicId}`,
+    });
+    await db
+      .update(projectGrants)
+      .set({ role: 'editor' })
+      .where(eq(projectGrants.grantId, grantId));
+    expect((await detail()).access.actions).toEqual(['edit-repository']);
+    await db.update(projectGrants).set({ role: 'admin' }).where(eq(projectGrants.grantId, grantId));
+    expect((await detail()).access.actions).toEqual(['edit-repository', 'open-settings']);
+    await db
+      .update(projectGrants)
+      .set({ status: 'revoked', revokedAt: new Date() })
+      .where(eq(projectGrants.grantId, grantId));
+    expect(await detail()).toMatchObject({
+      repositoryPath: null,
+      access: { readable: ['overview', 'published-schemas', 'published-content'], actions: [] },
+    });
+  } finally {
+    await db.delete(projectGrants).where(eq(projectGrants.grantId, grantId));
+  }
+});
+it('keeps public Project tag and description searches identical for visitors and members', async () => {
+  const namespace = await insertPersonalNamespace(db, { slug: 'search-space' });
+  const description = `VisibleStart ${'x'.repeat(4096)} HIDDEN_SUFFIX`;
+  const project = await insertProject(db, {
+    name: 'search-identity-project',
+    ownerId: 'publisher',
+    namespaceId: namespace.namespaceId,
+    metadata: { description },
+    repositoryProfile: { readme: '', tags: [' CaseLabel ', 'caselabel', 'Reseach'] },
+  });
+  await db
+    .update(projects)
+    .set({
+      visibility: 'public',
+      metadataJson: JSON.stringify({
+        description,
+        repository_profile: { readme: '', tags: [' CaseLabel ', 'CASELABEL', 'Reseach'] },
+      }),
+    })
+    .where(eq(projects.projectId, project.projectId));
+  try {
+    const base = '/v1/public/explore/projects';
+    const guest = (await (await app.request(`${base}/${project.projectId}`)).json()).data;
+    const member = (await (await app.request(`/v1/explore/projects/${project.projectId}`)).json())
+      .data;
+    expect(guest.tags).toEqual(['CaseLabel', 'Reseach']);
+    expect(member.description).toBe(guest.description);
+    expect(guest.namespace).toBe('search-space');
+    expect(guest.description).not.toContain('HIDDEN_SUFFIX');
+    for (const route of [base, '/v1/explore/projects']) {
+      const filtered = (await (await app.request(`${route}?tag=caselabel&q=VisibleStart`)).json())
+        .data;
+      expect(filtered.items.map((item: { projectId: string }) => item.projectId)).toEqual([
+        project.projectId,
+      ]);
+      const hidden = (await (await app.request(`${route}?q=HIDDEN_SUFFIX`)).json()).data;
+      expect(hidden.items).toEqual([]);
+      const publisher = (await (await app.request(`${route}?q=search-space`)).json()).data;
+      expect(publisher.items.map((item: { projectId: string }) => item.projectId)).toEqual([
+        project.projectId,
+      ]);
+    }
+    expect(
+      (await (await app.request('/v1/public/explore/tags?type=projects&q=caselabel')).json()).data
+        .items
+    ).toEqual(['CaseLabel']);
+  } finally {
+    await db.delete(projects).where(eq(projects.projectId, project.projectId));
+  }
+});
 it('serves guest introductions and published registry definitions through the authenticated deployment', async () => {
   const anon = new Hono<AppEnv>();
   anon.use('*', authMiddleware);
   anon.route('/api', exploreRoutes);
+  anon.route('/api', contentSnapshotRoutes);
   anon.route('/api', yschemaCompositionRoutes);
   vi.stubEnv('AUTH_DISABLED', 'false');
   const base = '/api/v1/public/explore';
   try {
+    const publisher = await insertPersonalNamespace(db, { slug: 'schema-publisher' });
     const projectsPage = await (await anon.request(`${base}/projects`)).json();
     expect(projectsPage.data.items.map((item: { projectId: string }) => item.projectId)).toEqual([
       publicId,
     ]);
+    const projectTags = await anon.request(`${base}/tags?type=projects&q=PLA`);
+    expect(projectTags.status).toBe(200);
+    expect((await projectTags.json()).data.items).toEqual(['plants']);
     const introduced = await (await anon.request(`${base}/projects/${publicId}`)).json();
     expect(introduced.data).toMatchObject({
       projectId: publicId,
@@ -159,12 +274,16 @@ it('serves guest introductions and published registry definitions through the au
           nodes: {
             record: {
               required: true,
-              slots: { owner: { type: 'string', default: 'PRIVATE_DEFAULT' } },
+              slots: {
+                owner: { type: 'string', minLength: 1, default: 'PRIVATE_DEFAULT' },
+                count: { type: 'integer', minimum: 0, enum: [0, 1] },
+              },
+              children: { child: { repeated: true, slots: { label: { type: 'string' } } } },
             },
           },
         },
         blueprint: { authoring: { workspaceId: 'PRIVATE_WORKSPACE' } },
-        registry: { sourceProjectId: 'PRIVATE_SOURCE' },
+        registry: { sourceProjectId: 'PRIVATE_SOURCE', releaseNotes: 'First release' },
         starter: { hidden: 'PRIVATE_STARTER' },
       };
       const artifactHash = await sha256CompositionValue(manifest);
@@ -176,6 +295,7 @@ it('serves guest introductions and published registry definitions through the au
         family: 'custom',
         kind: 'schema',
         visibility: 'community',
+        publisher_namespace_id: publisher.namespaceId,
         status,
         manifest_json: manifest,
         artifact_hash: artifactHash,
@@ -188,12 +308,59 @@ it('serves guest introductions and published registry definitions through the au
     const name = 'visitor/public-release';
     const artifactHash = await publish(name, 'published');
     await publish('visitor/draft-release', 'draft');
-    const list = await (await anon.request(`${base}/catalog?publisher=visitor&limit=1`)).json();
+    const exactSchema = { canonicalName: name, version: '1.0.0', artifactHash };
+    await db.insert(contentSnapshots).values([
+      {
+        snapshotId: 'e06-public-case',
+        namespaceId: publisher.namespaceId,
+        sourceProjectId: publicId,
+        commitDigest: `sha256:${'1'.repeat(64)}`,
+        stateDigest: `sha256:${'2'.repeat(64)}`,
+        previewDigest: `sha256:${'3'.repeat(64)}`,
+        showSource: true,
+        title: 'Public case',
+        summary: 'Visible source',
+        tags: [],
+        bodyFormat: 't3x.semantic-content/v1',
+        body: { trees: [], relations: [] },
+        bodyHash: `sha256:${'4'.repeat(64)}`,
+        schemaStatus: 'bound',
+        schemaHash: artifactHash,
+        schemaRelease: exactSchema,
+        publishedBy: 'test',
+      },
+      {
+        snapshotId: 'e06-private-source-case',
+        namespaceId: publisher.namespaceId,
+        sourceProjectId: sourceId,
+        commitDigest: `sha256:${'5'.repeat(64)}`,
+        stateDigest: `sha256:${'6'.repeat(64)}`,
+        previewDigest: `sha256:${'7'.repeat(64)}`,
+        showSource: true,
+        title: 'Private source case',
+        summary: 'Hidden source',
+        tags: [],
+        bodyFormat: 't3x.semantic-content/v1',
+        body: { trees: [], relations: [] },
+        bodyHash: `sha256:${'8'.repeat(64)}`,
+        schemaStatus: 'bound',
+        schemaHash: artifactHash,
+        schemaRelease: exactSchema,
+        publishedBy: 'test',
+      },
+    ]);
+    const list = await (
+      await anon.request(`${base}/catalog?publisher=schema-publisher&limit=1`)
+    ).json();
     expect(
       list.data.items.map(
         (item: { identity: { canonicalName: string } }) => item.identity.canonicalName
       )
     ).toEqual([name]);
+    expect(list.data.items[0].identity.publisher).toBe('schema-publisher');
+    expect(
+      (await (await anon.request(`${base}/catalog?publisher=visitor`)).json()).data.items
+    ).toEqual([]);
     expect(list.data.has_more).toBe(false);
     const projectOwned = await (
       await anon.request(`${base}/catalog?canonical_name=${sourceManifest.canonicalName}`)
@@ -207,11 +374,58 @@ it('serves guest introductions and published registry definitions through the au
       readme: '# Published definition',
       manifest: {
         contribution: {
-          nodes: { record: { required: true, slots: { owner: { type: 'string' } } } },
+          nodes: {
+            record: {
+              required: true,
+              slots: {
+                owner: { type: 'string', minLength: 1 },
+                count: { type: 'integer', minimum: 0, enum: [0, 1] },
+              },
+              children: { child: { repeated: true } },
+            },
+          },
         },
+        registry: { releaseNotes: 'First release' },
       },
       item: { presentationRef: null, identity: { ownerProjectId: null } },
     });
+    const cases = Object.fromEntries(
+      released.data.contentCases.map((entry: { snapshotId: string }) => [entry.snapshotId, entry])
+    );
+    expect(cases['e06-private-source-case']).toMatchObject({ sourceProject: null });
+    expect(cases['e06-public-case']).toMatchObject({ sourceProject: { projectId: publicId } });
+    const readContent = async () =>
+      (await (await anon.request(`${base}/content/e06-public-case`)).json()).data;
+    expect(await readContent()).toMatchObject({
+      schemaStatus: 'bound',
+      schemaRelease: exactSchema,
+      sourceProject: { projectId: publicId },
+    });
+    await db
+      .update(projects)
+      .set({ visibility: 'private' })
+      .where(eq(projects.projectId, publicId));
+    expect(await readContent()).toMatchObject({
+      schemaRelease: exactSchema,
+      sourceProject: null,
+    });
+    const hiddenSource = (await (await anon.request(address)).json()).data.contentCases;
+    expect(
+      hiddenSource.find((entry: { snapshotId: string }) => entry.snapshotId === 'e06-public-case')
+    ).toMatchObject({ sourceProject: null });
+    await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, publicId));
+    await db
+      .update(yschemaArtifactVersions)
+      .set({ status: 'draft' })
+      .where(eq(yschemaArtifactVersions.artifactVersionId, `${name}-1`));
+    expect(await readContent()).toMatchObject({
+      schemaStatus: 'bound',
+      schemaRelease: null,
+    });
+    await db
+      .update(yschemaArtifactVersions)
+      .set({ status: 'published' })
+      .where(eq(yschemaArtifactVersions.artifactVersionId, `${name}-1`));
     expect(JSON.stringify(released.data)).not.toContain('PRIVATE_');
     expect((await anon.request(`${address}&expectedHash=sha256:${'0'.repeat(64)}`)).status).toBe(
       404
@@ -238,6 +452,7 @@ it('serves guest introductions and published registry definitions through the au
     ).json();
     expect(starter.data.manifest.starter).toBeDefined();
     expect(starter.data.manifest.contribution.nodes).toBeDefined();
+    await db.delete(contentSnapshots).where(eq(contentSnapshots.schemaHash, artifactHash));
   } finally {
     vi.unstubAllEnvs();
   }
@@ -289,16 +504,18 @@ it('pages editable destinations without selecting readonly projects and rechecks
     expectedHash: hash,
     sourceProjectId: sourceId,
   };
-  const add = () =>
+  const add = (input = body) =>
     app.request(`/v1/projects/${ownId}/schema-studio/candidates`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(input),
     });
   const one = (await (await add()).json()).data;
   const two = (await (await add()).json()).data;
   expect(one).toBeDefined();
   expect(two).toEqual(one);
+  expect((await add({ ...body, expectedHash: `sha256:${'0'.repeat(64)}` })).status).toBe(409);
+  expect((await add({ ...body, version: '2.0.0' })).status).toBe(404);
   const membership = await db
     .select()
     .from(namespaceMemberships)

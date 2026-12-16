@@ -16,6 +16,7 @@ import {
   nodeIdForPath,
   previewCompensate,
   publishDraftAction,
+  replayRevisionWindow,
   replayToRevision,
   restoreDocumentOperations,
   restoreNodeToAction,
@@ -118,6 +119,26 @@ describe('workspace draft save inventory', () => {
 });
 
 describe('Draft action ledger A1–A5 fixture', () => {
+  it('captures only the requested contiguous revisions with the same values as direct replay', () => {
+    const ledger = fixtureThroughA3();
+    const window = replayRevisionWindow(ledger, 1);
+    expect([...window.keys()]).toEqual([1, 2, 3]);
+    for (const [revision, value] of window)
+      expect(value).toEqual(replayToRevision(ledger, revision));
+    expect([...replayRevisionWindow(ledger, 0, 1)]).toEqual([
+      [0, BASE],
+      [1, window.get(1)],
+    ]);
+    for (const [start, end] of [
+      [-1, 1],
+      [0.5, 2],
+      [2, 1],
+      [0, 4],
+    ]) {
+      expect(() => replayRevisionWindow(ledger, start, end)).toThrow(RangeError);
+    }
+  });
+
   it('keeps selected-action cards frozen while current and net-diff move', () => {
     const throughA3 = fixtureThroughA3();
     const latest = selectedActionView(throughA3);

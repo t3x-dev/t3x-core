@@ -44,11 +44,13 @@ vi.mock('../lib/project-access', () => ({
     denied.has(`${id}:${action}`) ? new Response('denied', { status: 403 }) : { projectId: id },
 }));
 
+import { exploreRoutes } from '../routes/explore.openapi';
 import { schemaStudioRoutes } from '../routes/schema-studio.openapi';
 import { yschemaCompositionRoutes } from '../routes/yschema-composition.openapi';
 
 const app = new Hono();
 app.route('/', schemaStudioRoutes);
+app.route('/', exploreRoutes);
 app.route('/', yschemaCompositionRoutes);
 function request(action: string, body: unknown, method = 'POST', projectId = target) {
   return app.request(`/v1/projects/${projectId}/schema-studio/${action}`, {
@@ -190,7 +192,34 @@ it('publishes a public namespace-owned Schema without mutating Workspace or upst
   const { input, preview } = await prepare('private-release');
   expect(preview.impact?.canPublish).toBe(true);
   const before = await findWorkspaceDraft(db, target, 'private-release');
-  const result = await request('publish/private-release', input);
+  const publicPreviewResponse = await request('publish/private-release/preview', input);
+  expect(publicPreviewResponse.status).toBe(200);
+  const publicPreview = (await publicPreviewResponse.json()).data;
+  expect(publicPreview).toMatchObject({
+    canonicalName: input.canonicalName,
+    version: input.version,
+    title: input.title,
+    description: input.description,
+    releaseNotes: input.releaseNotes,
+    schemaHash: expect.any(String),
+    definition: { nodes: { advantage: contribution.nodes.advantage } },
+    contentCases: [],
+  });
+  expect(JSON.stringify(publicPreview)).not.toContain(source);
+  expect(JSON.stringify(publicPreview)).not.toContain('authoringDraft');
+  expect(await findWorkspaceDraft(db, target, 'private-release')).toEqual(before);
+  expect(
+    (
+      await request('publish/private-release', {
+        ...input,
+        expectedArtifactHash: `sha256:${'0'.repeat(64)}`,
+      })
+    ).status
+  ).toBe(409);
+  const result = await request('publish/private-release', {
+    ...input,
+    expectedArtifactHash: publicPreview.artifactHash,
+  });
   expect(result.status).toBe(200);
   const release = (await result.json()).data;
   const stored = await findYSchemaArtifactVersion(db, {
@@ -220,6 +249,20 @@ it('publishes a public namespace-owned Schema without mutating Workspace or upst
     registry: { schemaHash: release.schemaHash, compiledSchemaHash: preview.schemaHash },
   });
   expect(await sha256CompositionValue(stored!.manifest)).toBe(release.source.hash);
+  expect(release.source.hash).toBe(publicPreview.artifactHash);
+  const publicDetail = await app.request(
+    `/v1/public/explore/schema-release?${new URLSearchParams({ canonicalName: input.canonicalName, version: input.version, expectedHash: publicPreview.artifactHash })}`
+  );
+  expect(publicDetail.status).toBe(200);
+  const visitor = (await publicDetail.json()).data;
+  expect(visitor.artifactHash).toBe(publicPreview.artifactHash);
+  expect(visitor.manifest.schema).toMatchObject(publicPreview.definition);
+  expect(visitor.item.identity).toMatchObject({
+    displayName: publicPreview.title,
+    description: publicPreview.description,
+    publisher: publicPreview.publisher,
+    tags: publicPreview.tags,
+  });
   expect(stored!.manifest.blueprint).not.toHaveProperty('authoringDraft');
   expect(stored!.manifest.blueprint).not.toHaveProperty('localContribution');
   expect(JSON.stringify(stored!.manifest)).not.toContain('team/publish-base');
@@ -254,8 +297,12 @@ it('publishes a public namespace-owned Schema without mutating Workspace or upst
   expect(retries.map((response) => response.status)).toEqual([200, 200]);
   for (const retry of retries) expect((await retry.json()).data).toEqual(release);
   expect(
-    (await request('publish/private-release', { ...input, title: 'Changed bytes, same version' }))
-      .status
+    (
+      await request('publish/private-release', {
+        ...input,
+        description: 'Changed definition, same version',
+      })
+    ).status
   ).toBe(409);
   const second = await request('publish/private-release', {
     ...input,
@@ -433,6 +480,7 @@ it('rechecks authority, candidate/review/workspace freshness and refuses client 
   }
   denied.add(`${target}:project:edit`);
   expect((await request('publish/guarded-release', input)).status).toBe(403);
+  expect((await request('publish/guarded-release/preview', input)).status).toBe(403);
   denied.delete(`${target}:project:edit`);
   denied.add(`${source}:project:edit`);
   expect((await request('publish/guarded-release', input)).status).toBe(403);
@@ -729,4 +777,103 @@ it('rejects invalid edits, altered root constraints and stale Base hashes withou
     ).status
   ).toBe(409);
   expect(await findWorkspaceDraft(db, target, 'invalid-effect')).toEqual(before);
+});
+
+it('keeps public Schema metadata mutable while exact release bytes and links stay fixed', async () => {
+  const { input } = await prepare('metadata-release');
+  const first = await request('publish/metadata-release', input);
+  expect(first.status).toBe(200);
+  const source = (await first.json()).data.source;
+  const stored = await findYSchemaArtifactVersion(db, {
+    canonical_name: input.canonicalName,
+    version: input.version,
+  });
+  const namespaceId = (await findProjectById(db, target))!.namespaceId!;
+  const path = `/v1/namespaces/${namespaceId}/yschemas/${stored!.artifactId}`;
+  const outsider = new Hono();
+  outsider.use('*', async (c, next) => {
+    c.set(
+      'apiKey' as never,
+      { user_id: 'unrelated-schema-manager', principal_kind: 'human' } as never
+    );
+    await next();
+  });
+  outsider.route('/', yschemaCompositionRoutes);
+  expect(
+    (
+      await outsider.request(path, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ if_revision: 1, display_name: 'Unauthorized edit' }),
+      })
+    ).status
+  ).toBe(403);
+  const patch = (revision: number, title: string) =>
+    app.request(path, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        if_revision: revision,
+        display_name: title,
+        description: 'Updated public introduction',
+        tags: ['Research', 'research'],
+      }),
+    });
+  expect((await patch(1, 'Updated Schema')).status).toBe(200);
+  expect((await patch(1, 'Stale edit')).status).toBe(409);
+  const query = new URLSearchParams({
+    canonicalName: input.canonicalName,
+    version: input.version,
+    expectedHash: source.hash,
+  });
+  const visitor = await app.request(`/v1/public/explore/schema-release?${query}`);
+  expect(visitor.status).toBe(200);
+  const detail = (await visitor.json()).data;
+  expect(detail.item.identity).toMatchObject({
+    displayName: 'Updated Schema',
+    description: 'Updated public introduction',
+    tags: ['Research'],
+  });
+  expect(detail.artifactHash).toBe(source.hash);
+  expect(
+    (await findYSchemaArtifactVersion(db, {
+      canonical_name: input.canonicalName,
+      version: input.version,
+    }))!.manifest
+  ).toEqual(stored!.manifest);
+  const nextInput = { ...input, version: '2.0.0', title: 'Ignored new title', tags: ['New tag'] };
+  const preview = await request('publish/metadata-release/preview', nextInput);
+  expect(preview.status).toBe(200);
+  expect((await preview.json()).data).toMatchObject({
+    title: 'Updated Schema',
+    description: 'Updated public introduction',
+    tags: ['Research'],
+  });
+  expect((await request('publish/metadata-release', nextInput)).status).toBe(200);
+  const nextStored = await findYSchemaArtifactVersion(db, {
+    canonical_name: input.canonicalName,
+    version: '2.0.0',
+  });
+  expect(nextStored!.manifest).toMatchObject({
+    title: 'Updated Schema',
+    description: 'Updated public introduction',
+    tags: ['Research'],
+  });
+  const archive = await app.request(`${path}/archive`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ if_revision: 2 }),
+  });
+  expect(archive.status).toBe(200);
+  expect((await app.request(`/v1/public/explore/schema-release?${query}`)).status).toBe(404);
+  expect(
+    (await request('publish/metadata-release/preview', { ...nextInput, version: '3.0.0' })).status
+  ).toBe(409);
+  const restore = await app.request(`${path}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ if_revision: 3 }),
+  });
+  expect(restore.status).toBe(200);
+  expect((await app.request(`/v1/public/explore/schema-release?${query}`)).status).toBe(200);
 });

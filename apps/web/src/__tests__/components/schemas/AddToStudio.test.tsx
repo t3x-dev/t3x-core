@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   pin: vi.fn(),
   preview: vi.fn(),
   save: vi.fn(),
+  more: vi.fn(),
+  hasMore: false,
   items: [] as unknown[],
   targets: [
     { projectId: 'target', name: 'Target' },
@@ -28,7 +30,10 @@ vi.mock('@/infrastructure/schemaStudio', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/hooks/explore/useExploreData', () => ({
-  useSchemaTargets: () => ({ data: { items: mocks.targets, has_more: false } }),
+  useSchemaTargets: () => ({
+    data: { items: mocks.targets, has_more: mocks.hasMore },
+    loadMore: mocks.more,
+  }),
 }));
 vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
   useNamespaceAccounts: () => ({ accounts: [] }),
@@ -38,7 +43,18 @@ vi.mock('@/hooks/schemas/useStudioCandidates', () => ({
 }));
 beforeEach(() => {
   mocks.push.mockReset();
-  mocks.add.mockReset().mockResolvedValue({ id: 'saved' });
+  mocks.add.mockReset().mockResolvedValue({
+    id: 'saved',
+    available: true,
+    source: {
+      projectId: source.sourceProjectId,
+      canonicalName: source.canonicalName,
+      version: source.version,
+      hash: source.expectedHash,
+    },
+  });
+  mocks.more.mockReset();
+  mocks.hasMore = false;
   mocks.items = [];
   mocks.targets = [
     { projectId: 'target', name: 'Target' },
@@ -142,6 +158,25 @@ it('offers creation without an editable target and preserves the release on the 
     '/t3x-dev/new?returnTo=%2Fexplore%3FcatalogName%3Dteam%252Fdefinition'
   );
   expect(mocks.add).not.toHaveBeenCalled();
+});
+it('keeps paging when an authority-filtered page has no eligible projects', () => {
+  mocks.targets = [];
+  mocks.hasMore = true;
+  mount();
+  expect(screen.queryByText('You don’t have an editable project yet.')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Load more projects' }));
+  expect(mocks.more).toHaveBeenCalledOnce();
+});
+it('does not report success when the selected release becomes unavailable', async () => {
+  mocks.add.mockResolvedValue({ id: 'saved', available: false, source: null });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Add & open Studio' }));
+  await waitFor(() =>
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This exact release is no longer available.'
+    )
+  );
+  expect(mocks.push).not.toHaveBeenCalled();
 });
 it('revalidates an already-saved release at the server before opening Studio', async () => {
   mocks.items = [

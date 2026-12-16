@@ -32,3 +32,22 @@ export async function withdrawManagedContent(namespaceId: string, snapshotId: st
   }
   return receipt;
 }
+
+export async function updateManagedContentMetadata(
+  namespaceId: string,
+  snapshotId: string,
+  input: { title: string; summary: string; tags: string[] }
+) {
+  const response = await fetchWithTimeout(
+    `${managedPath(namespaceId)}/${encodeURIComponent(snapshotId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }
+  );
+  const receipt = ContentSnapshotReceiptSchema.parse(await handleResponse(response));
+  if (receipt.snapshotId !== snapshotId || receipt.status !== 'published')
+    throw new Error('The server did not confirm the snapshot metadata update.');
+  return receipt;
+}

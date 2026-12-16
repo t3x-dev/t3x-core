@@ -606,3 +606,53 @@ it('only offers description editing for the current editable repository', () => 
   );
   expect(screen.queryByRole('button', { name: /repository description/ })).toBeNull();
 });
+
+it('pairs version labels with the selected commit, its message link and Schema', () => {
+  const committed_at = '2026-09-09T00:00:00Z';
+  const selected = { ...commit, committed_at, message: 'Service settings', operation_count: 1 };
+  const view = render(
+    <StateOverviewView
+      {...props}
+      commit={selected}
+      historyHref="/history"
+      schemaName="Service"
+      schemaHref="/schema"
+      validationLabel="Passed"
+    />
+  );
+  const region = screen.getByRole('region', { name: 'Viewed version' });
+  expect(
+    within(region)
+      .getAllByRole('term')
+      .map((term) => term.textContent)
+  ).toEqual(['When', 'Who', 'Message', 'Commit', 'Schema', 'Validation']);
+  expect(region.querySelector('time')).toHaveAttribute(
+    'title',
+    new Date(committed_at).toLocaleString()
+  );
+  expect(
+    within(region).getByRole('link', { name: 'Service settings' }).getAttribute('href')
+  ).toContain('/history');
+  expect(within(region).getByRole('link', { name: 'Service' })).toHaveAttribute('href', '/schema');
+  view.rerender(<StateOverviewView {...props} commit={{ ...selected, committed_at: 'invalid' }} />);
+  expect(within(region).queryByText('When')).toBeNull();
+  expect(region.querySelector('time')).toBeNull();
+});
+
+it('omits empty read-only groups and retains each authorized add action', () => {
+  const initial = { ...props, introductionSource: 'repository' as const, commit };
+  const view = render(<StateOverviewView {...initial} />);
+  expect(screen.queryByRole('region', { name: 'About this project' })).toBeNull();
+  view.rerender(<StateOverviewView {...initial} projectDescription="Read only" />);
+  expect(screen.queryByRole('group', { name: 'Repository tags' })).toBeNull();
+  view.rerender(
+    <StateOverviewView
+      {...initial}
+      canEditRepository
+      onSaveDescription={vi.fn()}
+      onSaveRepositoryProfile={vi.fn()}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'Add repository description' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add tags' })).toBeVisible();
+});

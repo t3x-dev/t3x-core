@@ -40,7 +40,7 @@ import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { openWorkspace } from '../lib/open-workspace';
-import { assertProjectAccess } from '../lib/project-access';
+import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { getRequestPrincipal } from '../lib/request-principal';
 import {
   requireTransitionAuthority,
@@ -64,7 +64,7 @@ import {
   WorkspaceTransitionSchemaUnavailableError,
 } from '../lib/workspace-transition';
 import {
-  canRequestWorkspaceOverride,
+  canRequestWorkspaceDecision,
   resolveWorkspaceTransitionAuthority,
 } from '../lib/workspace-transition-authority';
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
@@ -201,6 +201,8 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
   supersedes_snapshot_id: ReviewSnapshotIdSchema.nullable(),
   supersedes_snapshot_digest: TransitionDigestSchema.nullable(),
   snapshot: z.any(),
+  can_request_accept: z.boolean().optional(),
+  can_request_reject: z.boolean().optional(),
   can_request_override: z.boolean().optional(),
   recorded_outcome: z
     .object({
@@ -755,9 +757,14 @@ workspaceRoutes.openapi(getLatestWorkspaceTransitionReviewSnapshotRoute, async (
 workspaceRoutes.openapi(getWorkspaceTransitionReviewSnapshotRoute, async (c) => {
   const { projectId, snapshotId, workspaceId } = c.req.valid('param');
   const db = await getDB();
-  const access = await assertProjectAccess(c, db, projectId);
+  const access = await assertProjectReadWithEditPermission(c, db, projectId);
   if (access instanceof Response) return access;
 
+  // These request permissions belong to the current principal, never to the immutable snapshot.
+  // The command still verifies Workspace access, branch policy and exact preconditions.
+  const canRequest = (outcome: 'accepted' | 'rejected' | 'overridden') =>
+    access.canEdit === true &&
+    canRequestWorkspaceDecision(getRequestPrincipal(c), projectId, outcome);
   const snapshot = await getTransitionReviewSnapshot(db, { projectId, snapshotId });
   if (!snapshot || snapshot.workspaceId !== workspaceId) {
     return errorResponse(c, 'NOT_FOUND', 'ReviewSnapshot not found.');
@@ -769,7 +776,9 @@ workspaceRoutes.openapi(getWorkspaceTransitionReviewSnapshotRoute, async (c) => 
       data: {
         ...(await transitionReviewSnapshotToWire(db, snapshot)),
         recorded_outcome: await readWorkspaceReviewOutcome(db, snapshot),
-        can_request_override: canRequestWorkspaceOverride(getRequestPrincipal(c), projectId),
+        can_request_accept: canRequest('accepted'),
+        can_request_reject: canRequest('rejected'),
+        can_request_override: canRequest('overridden'),
       },
     },
     200

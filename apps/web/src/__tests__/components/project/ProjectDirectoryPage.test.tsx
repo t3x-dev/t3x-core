@@ -498,16 +498,37 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
   });
 
+  it('counts a tag once per repository and toggles its filter across spellings', () => {
+    hookProjects = projects.map((project, index) => ({
+      ...project,
+      repository_profile: { tags: index ? ['dev'] : ['Dev', 'DEV'] },
+    }));
+    render(<ProjectDirectoryPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
+    const available = within(screen.getByRole('group', { name: 'Available tags' }));
+    expect(available.getAllByRole('checkbox')).toHaveLength(1);
+    expect(available.getByTitle('2 repositories')).toHaveTextContent('2');
+    fireEvent.click(available.getByRole('checkbox', { name: 'Dev' }));
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search tags' }), { key: 'Escape' });
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'DEV' })).not.toBeInTheDocument();
+    const alternate = screen.getByRole('button', { name: 'dev' });
+    expect(alternate).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(alternate);
+    expect(screen.queryByRole('group', { name: 'Active tag filters' })).not.toBeInTheDocument();
+  });
+
   it('searches and selects multiple exact tags using any-match filtering', () => {
     hookProjects = projects.map((project, index) => ({
       ...project,
-      repository_profile: { tags: index ? ['#中文'] : ['Dev', 'dev'] },
+      repository_profile: { tags: index ? ['#中文', 'device'] : ['Dev', 'dev'] },
     }));
     render(<ProjectDirectoryPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
     const search = screen.getByRole('searchbox', { name: 'Search tags' });
     fireEvent.change(search, { target: { value: 'DE' } });
     expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(screen.getByRole('checkbox', { name: 'device', exact: true })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Dev', exact: true }));
     expect(screen.getAllByRole('article')).toHaveLength(1);
     fireEvent.change(search, { target: { value: '中文' } });

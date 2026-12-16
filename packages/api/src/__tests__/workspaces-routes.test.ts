@@ -678,6 +678,62 @@ describe('Workspace routes', () => {
     expect(fetched.status).toBe(404);
   });
 
+  it('checks edit permission and the full scope set for each requested decision', async () => {
+    const stored = mockStoredReviewSnapshot('reviewing');
+    storageMock.getTransitionReviewSnapshot.mockResolvedValue(stored);
+    const path = `/v1/projects/proj_sources/workspaces/workspace_prd_handoff/transition/review-snapshots/${stored.snapshotId}`;
+    const key: ApiKey = {
+      id: 'reviewer',
+      name: 'Reviewer',
+      key_prefix: 'test',
+      user_id: 'viewer',
+      project_id: null,
+      principal_kind: 'human',
+      transition_scopes: [
+        'transition:propose',
+        'transition:decide:accept',
+        'transition:decide:reject',
+        'transition:decide:override',
+      ],
+    };
+    const rejectOnly = await appWithApiKey(key).request(path);
+    expect((await rejectOnly.json()).data).toMatchObject({
+      can_request_accept: false,
+      can_request_reject: true,
+      can_request_override: false,
+    });
+    const all: ApiKey = {
+      ...key,
+      transition_scopes: [
+        ...key.transition_scopes!,
+        'transition:commit:create',
+        'transition:ref:advance',
+      ],
+    };
+    const editor = await appWithApiKey(all).request(path);
+    expect((await editor.json()).data).toMatchObject({
+      can_request_accept: true,
+      can_request_reject: true,
+      can_request_override: true,
+    });
+    const facts = await storageMock.findProjectAuthorityFacts(
+      {},
+      { projectId: 'proj_sources', principal: { kind: 'human', principalId: 'viewer' } }
+    );
+    storageMock.findProjectAuthorityFacts.mockResolvedValueOnce({
+      ...facts,
+      projectGrant: { ...facts.projectGrant, role: 'viewer' },
+    });
+    const reader = await appWithApiKey(all).request(path);
+    expect(reader.status).toBe(200);
+    expect((await reader.json()).data).toMatchObject({
+      can_request_accept: false,
+      can_request_reject: false,
+      can_request_override: false,
+      snapshot_digest: stored.snapshotDigest,
+    });
+  });
+
   it('projects current override authority without rewriting the fixed review', async () => {
     const stored = mockStoredReviewSnapshot('reviewing');
     storageMock.getTransitionReviewSnapshot.mockResolvedValue(stored);

@@ -37,18 +37,20 @@ type WorkPage = {
 };
 
 function WorksSection({
+  id,
   title,
   empty,
   page,
   children,
 }: {
+  id: string;
   title: string;
   empty: string;
   page: WorkPage;
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className={styles.section}>
+    <section aria-label={title} className={styles.section} id={id}>
       <h3>{title}</h3>
       {page.loading && <output>Loading…</output>}
       {page.data && page.data.items.length > 0 && <ul>{children}</ul>}
@@ -110,6 +112,7 @@ export function PublicProjectWorks({ projectId }: { projectId: string }) {
       <h2>Published works</h2>
       <div className={styles.groups}>
         <WorksSection
+          id="schema-versions"
           title="Schema versions"
           empty="No public Schema versions linked to this project."
           page={schemas}
@@ -125,6 +128,7 @@ export function PublicProjectWorks({ projectId }: { projectId: string }) {
           ))}
         </WorksSection>
         <WorksSection
+          id="content-snapshots"
           title="Content snapshots"
           empty="No public Content snapshots linked to this project."
           page={content}

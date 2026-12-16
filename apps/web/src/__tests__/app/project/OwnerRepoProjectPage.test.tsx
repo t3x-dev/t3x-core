@@ -476,6 +476,23 @@ it('passes the exact stored object behind a numbered Review address to the revie
   expect(mocks.resolveObject).toHaveBeenCalledWith('proj_outside_list', 'review', '17');
 });
 
+it('releases a live inventory when navigating to an external fixed Review in the same tab', async () => {
+  mocks.params.repoPath = ['Repo', 'branches', 'main', 'workspaces'];
+  mocks.query = '';
+  const view = render(<OwnerRepoProjectPage />);
+  await waitFor(() => expect(mocks.fetchProjectWorkspaces).toHaveBeenCalledOnce());
+  const id = 'rvs_' + 'a'.repeat(32);
+  mocks.resolveObject.mockResolvedValueOnce({ id, number: '18', workspaceId: 'ws:main' });
+  mocks.params.repoPath = ['Repo', 'reviews', '18'];
+  view.rerender(<OwnerRepoProjectPage />);
+  await waitFor(() => expect(screen.getByTestId('detail')).toHaveTextContent('review=' + id));
+  mocks.fetchProjectWorkspaces.mockClear();
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(mocks.fetchProjectWorkspaces).not.toHaveBeenCalled();
+});
+
 it('does not convert a legacy fixed Review to another Workspace', async () => {
   const id = `rvs_${'3'.repeat(32)}`;
   mocks.params.repoPath = ['Repo', 'workspaces'];

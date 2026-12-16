@@ -51,6 +51,7 @@ import {
   schemaSettingsView,
 } from '../lib/workspace-assistant/schema-settings';
 import { workspaceAuthoringState } from '../lib/workspace-authoring';
+import { readGenerationReceipt } from '../lib/workspace-generation-publication';
 import { ErrorResponseSchema } from '../schemas/common';
 
 import { workspaceChatHistoryRoutes } from './workspace-chat-history.openapi';
@@ -64,6 +65,7 @@ const Request = z
     source_material_ids: z.array(z.string().min(1).max(200)).max(64).default([]),
     selected_action_id: z.string().max(200).optional(),
     selected_node_id: z.string().max(1000).optional(),
+    selected_path: z.string().max(1000).optional(),
     exact_edit: z
       .object({
         operations: z
@@ -238,6 +240,7 @@ workspaceAssistantRoutes.post(
             sourceMaterialIds: body.source_material_ids,
             selectedActionId: body.selected_action_id,
             selectedNodeId: body.selected_node_id,
+            selectedPath: body.selected_path,
             maxContextChars:
               body.context_mode === 'compact'
                 ? 16_000
@@ -320,6 +323,9 @@ workspaceAssistantRoutes.post(
             : 'The proposal was generated. The follow-up reply could not be completed.';
           content = content.trim() ? `${content.trim()}\n\n${notice}` : notice;
         });
+        // A completed proposal still needs a durable receipt when the provider returns no text.
+        if (contentProposalReady && !content.trim())
+          content = 'The proposal was generated. The assistant returned no explanation.';
         await authorize('read');
         const turn = content.trim()
           ? await insertTurn(db, {
@@ -525,11 +531,33 @@ workspaceAssistantRoutes.openapi(recovery, async (c) => {
     actor: PROPOSAL_GENERATOR_ACTOR,
     requestId: proposalGenerationMembershipRequestId(principal.actor, operationId),
   });
+  if (proposal?.workspaceId === workspaceId && workspace?.workspace_state?.authoringLedger) {
+    const changes = await readGenerationReceipt(
+      db,
+      workspace.workspace_state,
+      proposal.transitionId
+    );
+    if (changes)
+      return c.json(
+        {
+          success: true as const,
+          data: {
+            status: 'published',
+            operationId,
+            transitionId: proposal.transitionId,
+            actionId: changes.action.actionId,
+            compositionRevision: changes.action.afterRevision,
+            changes,
+          },
+        },
+        200
+      );
+  }
   return c.json(
     {
       success: true as const,
       data:
-        proposal?.workspaceId === workspaceId
+        workspace && proposal?.workspaceId === workspaceId
           ? {
               status: 'candidate',
               operationId,

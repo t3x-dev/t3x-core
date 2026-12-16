@@ -1,4 +1,5 @@
-import { and, desc, eq, ilike, inArray, lt, or, sql } from 'drizzle-orm';
+import { normalizeCatalogTags } from '@t3x-dev/application';
+import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import {
   yschemaArtifactCapabilities,
@@ -86,15 +87,17 @@ export type PublishYSchemaArtifactVersionInput = UpsertYSchemaArtifactVersionInp
     | { owner_project_id?: never; publisher_namespace_id: string; visibility: 'community' }
   );
 
-export interface UpdateYSchemaArtifactIdentityInput {
+export type UpdateYSchemaArtifactIdentityInput = {
   artifact_id: string;
-  project_id: string;
   if_revision: number;
   display_name?: string;
   description?: string;
   tags?: string[];
   lifecycle_status?: 'active' | 'archived';
-}
+} & (
+  | { project_id: string; publisher_namespace_id?: never }
+  | { project_id?: never; publisher_namespace_id: string }
+);
 
 export async function upsertYSchemaArtifactVersion(
   db: AnyDB,
@@ -110,7 +113,7 @@ export async function upsertYSchemaArtifactVersion(
       kind: input.kind,
       displayName: input.display_name ?? null,
       description: input.description ?? null,
-      tags: input.tags ?? [],
+      tags: normalizeCatalogTags(input.tags ?? []),
       ownerProjectId: input.owner_project_id ?? null,
       publisherNamespaceId: input.publisher_namespace_id ?? null,
       visibility: input.visibility,
@@ -189,8 +192,17 @@ export async function updateYSchemaArtifactIdentity(
     .where(
       and(
         eq(yschemaArtifacts.artifactId, input.artifact_id),
-        eq(yschemaArtifacts.ownerProjectId, input.project_id),
-        inArray(yschemaArtifacts.kind, ['schema', 'core']),
+        input.project_id !== undefined
+          ? and(
+              eq(yschemaArtifacts.ownerProjectId, input.project_id),
+              inArray(yschemaArtifacts.kind, ['schema', 'core'])
+            )
+          : and(
+              isNull(yschemaArtifacts.ownerProjectId),
+              eq(yschemaArtifacts.publisherNamespaceId, input.publisher_namespace_id),
+              eq(yschemaArtifacts.visibility, 'community'),
+              eq(yschemaArtifacts.kind, 'schema')
+            ),
         eq(yschemaArtifacts.metadataRevision, input.if_revision)
       )
     )
@@ -203,7 +215,9 @@ export async function updateYSchemaArtifactIdentity(
     .set({
       ...(input.display_name !== undefined ? { displayName: input.display_name } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
-      ...(input.tags !== undefined ? { tags: input.tags } : {}),
+      ...(input.tags !== undefined
+        ? { tags: normalizeCatalogTags(input.tags, artifact.tags) }
+        : {}),
       lifecycleStatus,
       archivedAt:
         lifecycleStatus === 'archived'
@@ -230,6 +244,23 @@ export async function updateYSchemaArtifactIdentity(
     .orderBy(desc(yschemaArtifactVersions.createdAt))
     .limit(1);
   return version ? joinedArtifactView(updated, version) : null;
+}
+
+/** Read the mutable identity of a namespace-owned public Schema before adding a version. */
+export async function findPublicYSchemaIdentity(db: AnyDB, canonicalName: string) {
+  const [artifact] = await db
+    .select()
+    .from(yschemaArtifacts)
+    .where(
+      and(
+        eq(yschemaArtifacts.canonicalName, canonicalName),
+        isNull(yschemaArtifacts.ownerProjectId),
+        eq(yschemaArtifacts.visibility, 'community'),
+        eq(yschemaArtifacts.kind, 'schema')
+      )
+    )
+    .limit(1);
+  return artifact ?? null;
 }
 
 export async function listYSchemaArtifactVersions(
@@ -573,7 +604,7 @@ function joinedArtifactView(
     kind: artifact.kind,
     displayName: artifact.displayName,
     description: artifact.description,
-    tags: artifact.tags,
+    tags: normalizeCatalogTags(artifact.tags),
     lifecycleStatus: artifact.lifecycleStatus,
     archivedAt: artifact.archivedAt,
     metadataRevision: artifact.metadataRevision,

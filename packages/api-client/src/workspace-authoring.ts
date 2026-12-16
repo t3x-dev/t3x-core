@@ -51,6 +51,8 @@ export interface WorkspaceAuthoringCard {
   after?: TransitionProtocolValue;
 }
 export interface WorkspaceGenerationPreview {
+  canApply?: boolean;
+  workspaceRevision?: number;
   compositionRevision: number;
   cards: WorkspaceAuthoringCard[];
   warnings: string[];

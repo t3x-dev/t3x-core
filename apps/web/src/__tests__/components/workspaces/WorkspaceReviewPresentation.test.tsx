@@ -49,11 +49,16 @@ describe('Review presentation', () => {
     fireEvent.click(screen.getByText('Checks', { exact: true }));
     expect(screen.getByRole('group', { name: 'Filter checks' })).toBeVisible();
     expect(screen.getByRole('listitem', { name: 'Schema: Not applicable' })).toBeVisible();
-    expect(screen.getByRole('listitem', { name: 'Runner: Not run' })).toBeVisible();
+    expect(screen.getByRole('listitem', { name: 'Runner: Not recorded' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Failed (1)' }));
     expect(screen.getByText(/Result differs/)).toBeVisible();
     expect(screen.queryByText('Recorded integrity.')).toBeNull();
     expect(screen.getByText('2 of 3 checks complete')).toBeVisible();
+    rendered.rerender(
+      <WorkspaceReviewValidation checks={[{ ...checks[0], status: 'inconclusive' }]} />
+    );
+    expect(screen.getByText('Inconclusive checks')).toBeVisible();
+    expect(screen.queryByText('Checks passed')).toBeNull();
     rendered.rerender(<WorkspaceReviewValidation checks={[checks[0]]} />);
     expect(screen.getByText('Checks passed')).toBeVisible();
     expect(screen.getByText('No failed checks recorded.')).toBeVisible();

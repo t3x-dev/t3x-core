@@ -39,7 +39,7 @@ import {
   type InferenceUsage,
   type MeteredInferenceCall,
 } from './inference';
-import { trialWorkspaceProposal } from './proposal-generation-trial';
+import { fieldEditPayload, trialWorkspaceProposal } from './proposal-generation-trial';
 import {
   generateSchemaTransitionProposal,
   type SchemaProposalGenerationInput,
@@ -239,6 +239,8 @@ export interface ProposalGenerationRequest {
   workspaceId: string;
   posture: ProposalGenerationPosture;
   instruction: string;
+  /** Optional exact write paths for a focused Compose instruction. Never grants authority. */
+  onlyPaths?: string[];
   sourceMaterialIds: string[];
   sourceTurnHashes?: string[];
   imageMaterialIds?: string[];
@@ -432,6 +434,7 @@ function generationRequestFacts(request: ProposalGenerationRequest): ProtocolVal
     workspace_id: request.workspaceId,
     posture: request.posture,
     instruction: request.instruction,
+    ...(request.onlyPaths ? { only_paths: [...new Set(request.onlyPaths)].sort() } : {}),
     source_material_ids: [...new Set(request.sourceMaterialIds)].sort(),
     ...(request.sourceTurnHashes?.length
       ? { source_turn_hashes: [...new Set(request.sourceTurnHashes)].sort() }
@@ -713,7 +716,7 @@ export async function resolveProposalGenerationSources(
     documents.push({
       turnHash: hash,
       resource: {
-        uri: `t3x://projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(turn.conversationId)}/turns/${encodeURIComponent(hash)}`,
+        uri: proposalTurnUri(projectId, turn.conversationId, hash),
         mediaType: 'text/plain;charset=utf-8',
         digest: sha256(turn.content),
       },
@@ -722,6 +725,10 @@ export async function resolveProposalGenerationSources(
     });
   }
   return documents;
+}
+
+export function proposalTurnUri(projectId: string, conversationId: string, hash: string) {
+  return `t3x://projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(conversationId)}/turns/${encodeURIComponent(hash)}`;
 }
 
 const inFlightByDatabase = new WeakMap<
@@ -1037,6 +1044,26 @@ async function generateContentTransitionProposal(
         formatGenerationCompileFailure(compiled.issues),
         compiled.issues
       );
+    }
+    // The second model sees the full Draft. Reject the entire proposal before persisting
+    // it if it widened a focused edit. Structural moves and renames have other destinations.
+    if (input.request.onlyPaths) {
+      const allowed = new Set(input.request.onlyPaths);
+      const index = compiled.operations.findIndex((op) => {
+        const edit = fieldEditPayload(op);
+        return !edit || !allowed.has(edit.path);
+      });
+      if (index !== -1)
+        throw new ProposalGenerationDraftError(
+          'The generated edit exceeded the requested scope. No candidate was saved. Try specifying the fields again.',
+          [
+            {
+              code: 'OUT_OF_SCOPE',
+              path: '$.operations[' + index + ']',
+              message: 'Only the requested field paths may be changed.',
+            },
+          ]
+        );
     }
     const composed = authoring
       ? buildWorkspaceGeneration({

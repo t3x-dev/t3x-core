@@ -4,6 +4,7 @@ import {
   bindTransitionPolicy,
   createMaterial,
   ensureMainBranch,
+  findWorkspaceDraft,
   getLatestTransitionReviewSnapshot,
   getTransitionRefHead,
   insertConversation,
@@ -40,6 +41,7 @@ import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-revi
 import {
   previewWorkspaceGeneration,
   publishWorkspaceGeneration,
+  readGenerationReceipt,
 } from '../lib/workspace-generation-publication';
 import {
   decideWorkspaceReconciliation,
@@ -1259,6 +1261,10 @@ it('generates incrementally over saved manual edits, then publishes one verified
   expect(renewed.basis.refHead).toBe(committed.commitDigest);
   expect(renewed.base).toEqual({ manual: 'keep', prd: { audience: 'enterprise operators' } });
   expect(renewed.actions).toEqual([]);
+  const archived = await findWorkspaceDraft(db, data.projectId, data.workspaceId);
+  expect(
+    await readGenerationReceipt(db, archived!.workspace_state!, proposed.view.transitionId)
+  ).toEqual({ action: view.selected!.action, cards: view.selected!.cards });
 });
 
 it('allows structurally valid Draft edits despite semantic findings and retains them for Review', async () => {

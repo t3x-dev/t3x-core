@@ -15,8 +15,6 @@ import type {
 } from './ProposalGenerationReviewView';
 import { WorkspaceComposeReviewSurface } from './WorkspaceComposeReviewSurface';
 
-type WorkspaceSurfaceMode = 'compose' | 'review';
-
 export type WorkspaceTabId = 'chat' | 'ops' | 'validation' | 'preview' | 'commit';
 
 export interface WorkspaceTabsProps {
@@ -72,7 +70,6 @@ export interface WorkspaceTabsProps {
 }
 
 export function WorkspaceTabs(props: WorkspaceTabsProps) {
-  const mode = getWorkspaceSurface(props.activeTab);
   const controller = useWorkspaceComposeReviewController({
     candidate: props.candidate,
     flowError: props.flowError,
@@ -94,16 +91,10 @@ export function WorkspaceTabs(props: WorkspaceTabsProps) {
       branchOptions={props.branchOptions}
       candidate={props.candidate}
       controller={controller}
-      mode={mode}
+      previewRequested={props.activeTab !== 'chat' && props.activeTab !== 'ops'}
       onBranchChange={props.onWorkspaceBranchChange}
       onCreateBranch={props.onCreateWorkspaceBranch}
-      onModeChange={(nextMode) =>
-        props.onWorkflowTabChange?.(nextMode === 'compose' ? 'chat' : 'validation')
-      }
+      onPreviewHandled={() => props.onWorkflowTabChange?.('chat')}
     />
   );
-}
-
-function getWorkspaceSurface(tab: WorkspaceTabId): WorkspaceSurfaceMode {
-  return tab === 'chat' || tab === 'ops' ? 'compose' : 'review';
 }

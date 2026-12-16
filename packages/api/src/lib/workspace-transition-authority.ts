@@ -34,12 +34,13 @@ function workspaceDecisionScopes(
       ];
 }
 
-export function canRequestWorkspaceOverride(
+export function canRequestWorkspaceDecision(
   apiKey: RequestPrincipal | undefined,
-  projectId: string
+  projectId: string,
+  outcome: Extract<CompatibilityOperation, { kind: 'decide' }>['outcome']
 ) {
   try {
-    for (const scope of workspaceDecisionScopes('overridden')) {
+    for (const scope of workspaceDecisionScopes(outcome)) {
       requireTransitionAuthority({ apiKey, projectId, scope });
     }
     return true;

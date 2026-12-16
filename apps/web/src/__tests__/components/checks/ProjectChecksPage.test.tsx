@@ -264,7 +264,7 @@ describe('Repository Checks', () => {
     expect(screen.getByText('summary/audience')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Review snapshot' })).toHaveAttribute(
       'href',
-      '/owner/repo/branches/main/workspaces?workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=r12'
+      '/owner/repo/branches/main/workspaces?workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=r12&returnTo=%2Fowner%2Frepo%2Fchecks%2Freview%253Ar12'
     );
     expect(screen.getByRole('link', { name: 'Open current Workspace' })).toHaveAttribute(
       'href',
@@ -272,7 +272,7 @@ describe('Repository Checks', () => {
     );
     expect(screen.getByRole('link', { name: 'Schema checks & impact' })).toHaveAttribute(
       'href',
-      '/owner/repo/branches/main/workspaces?workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=r12&schemaDiagnostics=1'
+      '/owner/repo/branches/main/workspaces?workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=r12&returnTo=%2Fowner%2Frepo%2Fchecks%2Freview%253Ar12&schemaDiagnostics=1'
     );
     expect(mocks.detail).toHaveBeenCalledWith('p', 'review:r12', expect.any(AbortSignal));
     expect(mocks.list).not.toHaveBeenCalled();

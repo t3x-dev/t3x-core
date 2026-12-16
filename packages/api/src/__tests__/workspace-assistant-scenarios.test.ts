@@ -1,0 +1,705 @@
+import { randomUUID } from 'node:crypto';
+import { type LLMPrompt, type NativeYValue, resolveNativeYOpsPath } from '@t3x-dev/core';
+import {
+  insertBranch,
+  insertConversation,
+  insertProject,
+  insertTurn,
+  upsertWorkspaceDraft,
+  upsertYSchemaArtifactVersion,
+} from '@t3x-dev/storage';
+import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
+import { Hono } from 'hono';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  initializeWorkspaceAuthoring,
+  publishWorkspaceAuthoringAction,
+  readWorkspaceAuthoring,
+} from '../lib/workspace-authoring';
+import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
+import {
+  previewWorkspaceGeneration,
+  publishWorkspaceGeneration,
+} from '../lib/workspace-generation-publication';
+import { workspaceAssistantRoutes } from '../routes/workspace-assistant.openapi';
+import { setupTestDB } from './setup';
+
+// Only provider responses are scripted. Conversation storage, context, tools,
+// governed generation, previews, replay and publication all run normally.
+const runtime = vi.hoisted(() => ({
+  db: null as unknown,
+  generateWithTools: vi.fn(),
+  generateStructured: vi.fn(),
+  generate: vi.fn(),
+}));
+vi.mock('../lib/provider-resolver', () => ({
+  resolveProviderAndModel: async () => ({
+    ok: true,
+    providerId: 'test',
+    model: 'test',
+    provider: {
+      id: 'test',
+      generateWithTools: runtime.generateWithTools,
+      generateStructured: runtime.generateStructured,
+      generate: runtime.generate,
+    },
+  }),
+}));
+vi.mock('../lib/db', () => ({ getDB: async () => runtime.db }));
+const actor = { kind: 'human' as const, id: 'human:local-user' };
+const app = new Hono().route('/', workspaceAssistantRoutes);
+const title = '设计初稿';
+const background = '本系统可以帮住用户在离线时查看项目。';
+const path = 'content/trees/[key=spec]/children/[key=thesis]/slots/background';
+const tree = (
+  key: string,
+  slots: Record<string, NativeYValue> = {},
+  children: NativeYValue[] = []
+) => ({
+  key,
+  slots,
+  children,
+});
+const service = 'content/trees/[key=spec]/children/[key=service]/slots';
+const timeout = service + '/timeout';
+const heading = service + '/title';
+const features = 'content/trees/[key=spec]/children/[key=features]/children';
+const usage = { inputTokens: 5, outputTokens: 1 };
+type Step = { name: string; input: Record<string, unknown> };
+const proposal = (instruction: string, onlyPaths?: string[], previewOnly = false): Step => ({
+  name: 'requestProposal',
+  input: { instruction, onlyPaths, previewOnly },
+});
+const readAction = (actionId: string): Step => ({ name: 'readAction', input: { actionId } });
+const set = (path: string, value: string | number) => ({ set: { path, value } });
+const fixtureSchema = (requireOwner: boolean) =>
+  normalizeYSchemaObject({
+    yschema: '0.1',
+    name: 'team/spec',
+    version: requireOwner ? '1.0.1' : '1.0.0',
+    strict: true,
+    nodes: {
+      thesis: { slots: { background: { type: 'string' }, abstract: { type: 'string' } } },
+      service: {
+        slots: {
+          title: { type: 'string' },
+          timeout: { type: 'number', description: 'Timeout in seconds' },
+        },
+      },
+      features: {
+        repeated: true,
+        slots: {
+          title: { type: 'string' },
+          description: { type: 'string' },
+          owner: { type: 'string' },
+        },
+        requiredSlots: requireOwner ? ['title', 'owner'] : ['title'],
+      },
+    },
+    relationTypes: {},
+    rules: [],
+  });
+describe('Workspace conversation', () => {
+  let setup: Awaited<ReturnType<typeof setupTestDB>>;
+  let projectId: string;
+  beforeAll(async () => {
+    setup = await setupTestDB();
+    const { db } = setup;
+    runtime.db = db;
+    projectId = (await insertProject(db, { name: 'Synthetic workspace' })).projectId;
+    await insertBranch(db, { projectId, name: 'main' });
+    for (const requireOwner of [false, true]) {
+      const schema = fixtureSchema(requireOwner);
+      const manifest = {
+        apiVersion: 't3x.dev/yschema-blueprint/v1',
+        schema,
+        license: 'MIT',
+        registry: {
+          schemaHash: await sha256CompositionValue(schema),
+          renderPlan: [],
+          originsByPath: {},
+        },
+      };
+      await upsertYSchemaArtifactVersion(db, {
+        artifact_id: 'spec',
+        artifact_version_id: 'spec-' + schema.version,
+        canonical_name: schema.name,
+        version: String(schema.version),
+        family: 'open',
+        kind: 'schema',
+        visibility: 'private',
+        owner_project_id: projectId,
+        status: 'published',
+        manifest_json: manifest,
+        artifact_hash: await sha256CompositionValue(manifest),
+        path_count: 3,
+        provides: [],
+        requires: [],
+      });
+    }
+  });
+  afterAll(async () => setup?.cleanup());
+  async function fixture(requireOwner = false) {
+    const { db } = setup;
+    const schema = fixtureSchema(requireOwner);
+    const workspaceId = randomUUID();
+    const scope = { projectId, workspaceId };
+    await upsertWorkspaceDraft(db, {
+      project_id: projectId,
+      workspace_id: workspaceId,
+      title: 'Synthetic',
+      target_branch: 'main',
+      workspace_state: {
+        targetBranch: 'main',
+        schemaBindings: [{ canonicalName: schema.name, version: schema.version, mode: 'pinned' }],
+      },
+    });
+    const opened = await initializeWorkspaceAuthoring(db, {
+      ...scope,
+      actionId: 'init',
+      actor,
+      expectedWorkspaceRevision: 1,
+      expectedRefHead: null,
+    });
+    const content = {
+      trees: [
+        tree('spec', {}, [
+          tree('thesis', { background, abstract: '本系统可以帮住研究人员。' }),
+          tree('service', { title, timeout: 30 }),
+          tree('features'),
+        ]),
+      ],
+      relations: [],
+    };
+    await publishWorkspaceAuthoringAction(db, {
+      ...scope,
+      actor,
+      channel: 'manual',
+      actionId: 'fixture',
+      reason: 'Initial document before this conversation',
+      expectedRevision: 0,
+      expectedWorkspaceRevision: opened.draft.revision,
+      expectedRefHead: null,
+      operations: [
+        { set: { path: 'domain', value: 't3x.dev/semantic-content' } },
+        { set: { path: 'version', value: 1 } },
+        { set: { path: 'content', value: content } },
+      ],
+    });
+    const { conversationId } = await insertConversation(db, { projectId, title: 'Test' });
+    const view = () => readWorkspaceAuthoring(db, scope);
+    return async function ask(
+      content: string,
+      steps: Step[],
+      operations: unknown[] = [],
+      selection?: Record<string, unknown>,
+      terminal: 'done' | 'error' = 'done'
+    ) {
+      const before = await view();
+      const { turnHash } = await insertTurn(db, {
+        projectId,
+        conversationId,
+        role: 'user',
+        content,
+      });
+      const calls: LLMPrompt[] = [];
+      runtime.generateWithTools.mockReset();
+      for (const [i, step] of steps.entries())
+        runtime.generateWithTools.mockImplementationOnce(async (prompt: LLMPrompt) => {
+          calls.push(structuredClone(prompt));
+          return { tool_calls: [{ ...step, id: 'step' + i }], usage };
+        });
+      runtime.generateStructured.mockReset().mockResolvedValue({
+        data: {
+          schema: 't3x.dev/proposal-generation-draft/v1',
+          version: 1,
+          posture: 'guided',
+          intent: { mode: 'unspecified' },
+          rationale: { mode: 'unspecified' },
+          changes: [
+            {
+              id: 'edit',
+              operations,
+              claimedOrigin: 'inferred',
+              evidencePointers: [],
+              basisPointers: [],
+              assumptions: [],
+              reason: 'Update requested fields',
+              challenges: [],
+            },
+          ],
+          warnings: [],
+        },
+        usage,
+      });
+      runtime.generate.mockReset().mockResolvedValue({ text: '已生成候选。', usage });
+      const response = await app.request(
+        '/v1/projects/' +
+          projectId +
+          '/workspaces/' +
+          workspaceId +
+          '/source-chat/assistant/stream',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            request_id: randomUUID(),
+            conversation_id: conversationId,
+            user_turn_hash: turnHash,
+            if_revision: before.workspaceRevision,
+            provider: 'test',
+            model: 'test',
+            allow_proposal: true,
+            posture: 'guided',
+            ...selection,
+          }),
+        }
+      );
+      const body = await response.text();
+      expect(response.status, body.slice(0, 450)).toBe(200);
+      const events = body
+        .split('\n')
+        .filter((line) => line.startsWith('data: '))
+        .map((line) => JSON.parse(line.slice(6)));
+      const ops = events.filter((e) => e.type === 'operation' && e.status === 'completed');
+      const candidate = ops.find((e) => e.name === 'requestProposal')?.result;
+      const reply = events.at(-1);
+      expect(reply?.type, JSON.stringify(reply)).toBe(terminal);
+      if (terminal === 'error')
+        expect(events.some((event) => event.type === 'proposal_ready')).toBe(false);
+      const context = JSON.parse(
+        String(calls[0]!.messages[0]!.content).split('\n').slice(1).join('\n')
+      );
+      let actionId: string | undefined;
+      let preview: Awaited<ReturnType<typeof previewWorkspaceGeneration>> | undefined;
+      if (candidate?.transitionId) {
+        const publication = {
+          ...scope,
+          db,
+          actor,
+          requestId: 'compose:' + candidate.transitionId,
+          transitionId: candidate.transitionId,
+        };
+        preview = await previewWorkspaceGeneration(publication);
+        if (!candidate.previewOnly) {
+          const saved = await publishWorkspaceGeneration(publication);
+          expect(saved.value.kind).toBe('published');
+          actionId = publication.requestId;
+        }
+      }
+      const after = await view();
+      return {
+        scope,
+        conversationId,
+        before,
+        after,
+        candidate,
+        reply,
+        ops,
+        preview,
+        actionId,
+        context,
+        turnHash,
+      };
+    };
+  }
+  it('stops at a verified no-op without asking the model for a different edit', async () => {
+    const ask = await fixture();
+    const result = await ask(
+      '超时改成30秒',
+      [proposal('Set timeout to 30', [timeout])],
+      [set(timeout, 30)]
+    );
+    expect(result.candidate.status).toBe('no_change');
+    expect(result.reply.content).toMatch(/did not change|No Draft changes/);
+    expect(result.after.current).toEqual(result.before.current);
+    expect(result.after.pendingCandidates).toEqual([]);
+    expect(runtime.generateWithTools).toHaveBeenCalledOnce();
+    expect(runtime.generate).not.toHaveBeenCalled();
+  });
+  it('rejects an additional generated edit beyond the requested title', async () => {
+    const ask = await fixture();
+    const attempt = await ask(
+      '保留超时，只改标题',
+      [proposal('Only change the service title. Do not modify timeout.', [heading])],
+      [set(heading, 'Updated'), set(timeout, 5)]
+    );
+    expect(attempt.after.current).toEqual(attempt.before.current);
+    expect(attempt.candidate.status).toBe('blocked');
+    expect(attempt.after.pendingCandidates).toEqual([]);
+    expect(attempt.reply.content).toContain('No candidate was saved');
+    expect(runtime.generate).not.toHaveBeenCalled();
+  });
+  it('defaults an omitted scope to the selected value without silently widening or pinning future edits', async () => {
+    const ask = await fixture();
+    const selection = { selected_path: path };
+    const fix = set(path, background.replace('帮住', '帮助'));
+    const unsafe = await ask(
+      '直接改草稿，只修错别字',
+      [proposal('Correct typos in the draft')],
+      [
+        set(path.replace('background', 'abstract'), '本系统可以帮助研究人员。'),
+        fix,
+        set(heading, '设计草案'),
+      ],
+      selection
+    );
+    expect(unsafe.candidate.status).toBe('blocked');
+    expect(unsafe.after.current).toEqual(unsafe.before.current);
+    expect(unsafe.after.pendingCandidates).toEqual([]);
+    const focused = await ask(
+      '只修这里',
+      [
+        { name: 'readStructure', input: { path: path.slice(0, path.lastIndexOf('/')) } },
+        proposal('Correct the selection'),
+      ],
+      [fix],
+      selection
+    );
+    expect(focused.ops[0].result).toMatchObject({
+      currentTarget: { path, state: 'present' },
+      value: { background, abstract: '本系统可以帮住研究人员。' },
+    });
+    expect(focused.after.selected?.action.operations).toEqual([fix]);
+    const other = await ask(
+      '这次只改服务标题，叫新版服务。',
+      [proposal('Set the service title to 新版服务', [heading])],
+      [set(heading, '新版服务')],
+      selection
+    );
+    expect(other.after.selected?.action.operations).toEqual([set(heading, '新版服务')]);
+  });
+  it('keeps an attempted rollback across a later edit in preview even when the model skipped history', async () => {
+    const ask = await fixture();
+    const first = await ask(
+      '设置标题和超时',
+      [proposal('Update both')],
+      [set(timeout, 60), set(heading, '新版服务')]
+    );
+    const later = await ask('超时改成 90 秒', [proposal('Set timeout')], [set(timeout, 90)]);
+    const unsafe = await ask(
+      '撤掉第一轮，保留现在的超时',
+      [proposal('Restore the original values')],
+      [set(timeout, 30), set(heading, title)]
+    );
+    expect(unsafe.candidate.previewOnly).toBe(true);
+    expect(unsafe.candidate.warnings).toContainEqual(expect.stringContaining('later edit'));
+    expect(unsafe.after.current).toEqual(later.after.current);
+    expect(unsafe.after.compositionRevision).toBe(3);
+    const parent = await ask(
+      '只撤回第一轮的标题',
+      [proposal('Restore the original service values')],
+      [{ set: { path: service, value: { title, timeout: 30 } } }]
+    );
+    expect(parent.candidate.previewOnly).toBe(true);
+    expect(parent.after.current).toEqual(later.after.current);
+    const fresh = await ask(
+      '调整到 120 秒',
+      [proposal('Set the timeout to 120')],
+      [set(timeout, 120)]
+    );
+    expect(fresh.candidate.previewOnly).toBeUndefined();
+    expect(fresh.after.compositionRevision).toBe(4);
+    expect(unsafe.context.recentActivity).toContainEqual(
+      expect.objectContaining({
+        actionId: first.actionId,
+        fields: expect.arrayContaining([
+          { path: timeout, before: 30, after: 60, current: 90, changedSince: true },
+        ]),
+      })
+    );
+  });
+  it('exposes a missing selection and never silently targets a different paragraph', async () => {
+    const ask = await fixture();
+    const selection = { selected_path: path.replace('background', 'deleted') };
+    const question = { question: '原选段已不存在，要修改哪一段？', options: ['背景', '摘要'] };
+    const clarification = await ask(
+      '改一改这段',
+      [{ name: 'askClarification', input: question }],
+      [],
+      selection
+    );
+    expect(clarification.context.currentTarget).toEqual({
+      path: selection.selected_path,
+      state: 'unavailable',
+    });
+    expect(clarification.reply.reason).toBe('awaiting_answer');
+    expect(clarification.after.current).toEqual(clarification.before.current);
+    const unsafe = await ask(
+      '就改这里',
+      [proposal('Guess the paragraph')],
+      [set(path, 'Overwritten')],
+      selection
+    );
+    expect(unsafe.candidate.status).toBe('blocked');
+    expect(runtime.generateStructured).not.toHaveBeenCalled();
+    expect(unsafe.after.current).toEqual(clarification.before.current);
+    expect(unsafe.after.pendingCandidates).toEqual([]);
+  });
+  it('does not publish a generated risk slot outside the bound Schema', async () => {
+    const ask = await fixture();
+    const attempt = await ask(
+      '加离线查看，缓存可能过期。',
+      [proposal('Create a feature.')],
+      [
+        {
+          append: {
+            path: features,
+            value: tree('offline', { title: '离线查看', risk: '缓存可能过期' }),
+          },
+        },
+      ],
+      undefined,
+      'error'
+    );
+    expect(attempt.reply.message).toMatch(/risk|schema layout/i);
+    expect(attempt.after.current).toEqual(attempt.before.current);
+    expect(attempt.after.pendingCandidates).toEqual([]);
+    expect(runtime.generate).not.toHaveBeenCalled();
+  });
+  for (const wording of ['original', 'rephrased']) {
+    const alternate = wording === 'rephrased';
+    it('narrows a preview to a correction on one selected paragraph · ' + wording, async () => {
+      const ask = await fixture();
+      const selection = { selected_path: path };
+      const preview = await ask(
+        alternate ? '润色这段，先预览。' : '优化一下，先看看',
+        [proposal('Polish only the selected paragraph', [path], true)],
+        [set(path, '离线时用户仍可查看项目。')],
+        selection
+      );
+      expect(preview.candidate.previewOnly).toBe(true);
+      expect(preview.before.current).toEqual(preview.after.current);
+      expect(preview.after.compositionRevision).toBe(1);
+      expect(preview.preview?.cards).toHaveLength(1);
+      expect(JSON.stringify(preview.preview?.cards[0]?.after)).toContain(
+        '离线时用户仍可查看项目。'
+      );
+      expect(preview.after.pendingCandidates).toContainEqual(
+        expect.objectContaining({
+          transitionId: preview.candidate.transitionId,
+          status: 'candidate',
+        })
+      );
+      const saved = await ask(
+        alternate
+          ? '不要上次的润色，只把选中段落错字修好，直接写进草稿。'
+          : '直接改草稿，只修错别字',
+        [proposal('Fix the typo in the original paragraph only', [path])],
+        [set(path, background.replace('帮住', '帮助'))],
+        selection
+      );
+      expect(resolveNativeYOpsPath(saved.after.current, path)).toBe(
+        background.replace('帮住', '帮助')
+      );
+      expect(
+        resolveNativeYOpsPath(saved.after.current, path.replace('background', 'abstract'))
+      ).toBe('本系统可以帮住研究人员。');
+      expect(saved.context.currentTarget).toMatchObject({
+        path,
+        state: 'present',
+        current: background,
+      });
+      expect(saved.context.currentSlices).toMatchObject({
+        complete: false,
+        retrieve: 'readStructure',
+      });
+      expect(saved.context.disclosure.partial).toBe(true);
+      expect(JSON.stringify(saved.context)).not.toContain('本系统可以帮住研究人员。');
+      expect(saved.after.compositionRevision).toBe(2);
+      expect(saved.after.selected?.action.operations).toEqual([
+        set(path, background.replace('帮住', '帮助')),
+      ]);
+      expect(
+        saved.after.selected?.action.generation?.preparation.context.sources.map(
+          (source) => source.uri
+        )
+      ).toEqual([
+        `t3x://projects/${projectId}/conversations/${saved.conversationId}/turns/${encodeURIComponent(saved.turnHash)}`,
+      ]);
+      expect(saved.after.pendingCandidates).not.toContainEqual(
+        expect.objectContaining({
+          transitionId: preview.candidate.transitionId,
+          status: 'candidate',
+        })
+      );
+    });
+    it(
+      'reads prior actions and keeps later edits when correcting a turn · ' + wording,
+      async () => {
+        const ask = await fixture();
+        const first = await ask(
+          '把超时改到 60 秒并把标题改为新版服务。',
+          [proposal('Set timeout to 60 and title to 新版服务', [timeout, heading])],
+          [set(timeout, 60), set(heading, '新版服务')]
+        );
+        const second = await ask(
+          '超时再改为 90 秒。',
+          [proposal('Set timeout to 90', [timeout])],
+          [set(timeout, 90)]
+        );
+        const read = readAction(first.actionId!);
+        const question = {
+          question: '后来超时从 60 秒变成了 90 秒。要保留哪个值？',
+          options: ['保留 90 秒', '恢复 30 秒'],
+        };
+        if (alternate) {
+          const ambiguous = await ask('撤掉第一轮', [
+            { name: 'readConversationHistory', input: {} },
+            read,
+            { name: 'askClarification', input: question },
+          ]);
+          expect(ambiguous.ops[0].result.turns).toContainEqual(
+            expect.objectContaining({ hash: first.turnHash, actionIds: [first.actionId] })
+          );
+          expect(ambiguous.after.current).toEqual(second.after.current);
+          expect(ambiguous.reply.content).toBe(question.question);
+          expect(ambiguous.reply.reason).toBe('awaiting_answer');
+          expect(ambiguous.after.compositionRevision).toBe(3);
+        }
+        const undo = await ask(
+          alternate ? '保持最新的 90 秒，只把标题还原。' : '撤掉第一轮，保留现在的超时',
+          [
+            read,
+            proposal('Restore only the title to ' + title + ' and keep timeout at 90', [heading]),
+          ],
+          [set(heading, title)]
+        );
+        expect(resolveNativeYOpsPath(undo.after.current, timeout)).toBe(90);
+        expect(resolveNativeYOpsPath(undo.after.current, heading)).toBe(title);
+        expect(undo.after.compositionRevision).toBe(4);
+        expect(undo.after.selected?.action.operations).toEqual([set(heading, title)]);
+        const original = await app.request(
+          `/v1/projects/${projectId}/workspaces/${first.scope.workspaceId}/source-chat/assistant/operations/${first.candidate.operationId}`
+        );
+        expect(original.status).toBe(200);
+        expect((await original.json()).data).toMatchObject({
+          status: 'published',
+          transitionId: first.candidate.transitionId,
+          changes: {
+            action: {
+              actionId: first.actionId,
+              beforeRevision: 1,
+              afterRevision: 2,
+              operations: [set(timeout, 60), set(heading, '新版服务')],
+            },
+            cards: first.after.selected?.cards,
+          },
+        });
+        const current = await readWorkspaceAuthoring(setup.db, first.scope);
+        expect(current.current).toEqual(undo.after.current);
+        expect(current.compositionRevision).toBe(4);
+        expect(undo.context.recentActivity).toContainEqual(
+          expect.objectContaining({
+            actionId: first.actionId,
+            userRequest: '把超时改到 60 秒并把标题改为新版服务。',
+          })
+        );
+        expect(undo.ops[0].result.fields).toContainEqual(
+          expect.objectContaining({
+            path: heading,
+            before: title,
+            after: '新版服务',
+            current: '新版服务',
+            changedSince: false,
+          })
+        );
+        expect(undo.ops[0].result.fields).toContainEqual(
+          expect.objectContaining({
+            path: timeout,
+            before: 30,
+            after: 60,
+            current: 90,
+            changedSince: true,
+          })
+        );
+      }
+    );
+    it.each([false, true])(
+      'creates an independent item without deferred facts or unsupported slots · ' +
+        wording +
+        ' · owner required at Review = %s',
+      async (requireOwner) => {
+        const ask = await fixture(requireOwner);
+        const item = tree('offline', { title: '离线查看' });
+        const added = await ask(
+          alternate
+            ? '新功能叫离线查看。下周才决定由谁负责。注意缓存有过期的风险。'
+            : '加离线查看，负责人下周定，缓存可能过期。',
+          [proposal('Add an offline feature with title 离线查看 only')],
+          [{ append: { path: features, value: item } }]
+        );
+        expect(resolveNativeYOpsPath(added.after.current, features)).toEqual([item]);
+        expect(added.ops.map((e) => e.name)).toEqual(['requestProposal']);
+        expect(added.candidate).not.toHaveProperty('generatedEdits');
+        const replyPrompt = JSON.parse(runtime.generate.mock.calls.at(-1)![0]);
+        const result = JSON.parse(replyPrompt.messages.at(-1).content[0].content);
+        expect(result.generatedEdits).toEqual([{ append: { path: features, value: item } }]);
+        const review = await prepareWorkspaceAuthoringReview({
+          ...added.scope,
+          db: setup.db,
+          actor,
+          requestId: randomUUID(),
+          expectedWorkspaceRevision: added.after.workspaceRevision,
+          expectedRevision: added.after.compositionRevision,
+          expectedRefHead: null,
+        });
+        const validation = review.view.transition.checks.validation;
+        const gaps = validation.runs.flatMap((run) =>
+          run.predicate.outcome === 'unsupported' ? [] : run.predicate.gaps
+        );
+        if (requireOwner) {
+          expect(gaps).toContainEqual(
+            expect.objectContaining({
+              code: 'REQUIRED_SLOT_MISSING',
+              path: expect.stringContaining('owner'),
+            })
+          );
+          expect(validation.outcomes).toEqual(['failed']);
+        } else expect(gaps).toEqual([]);
+      }
+    );
+  }
+  it('holds a superseded intermediate value after a wrong Schema tool choice', async () => {
+    const ask = await fixture();
+    await ask(
+      '把超时改到 60 秒并把标题改为新版服务。',
+      [proposal('Set both values', [timeout, heading])],
+      [set(timeout, 60), set(heading, '新版服务')]
+    );
+    const latest = await ask(
+      '超时再改为 90 秒。',
+      [proposal('Set timeout', [timeout])],
+      [set(timeout, 90)]
+    );
+    const attempt = await ask(
+      '撤掉第一轮',
+      [
+        {
+          name: 'showSchemaChangeCard',
+          input: {
+            action: 'edit_node',
+            nodePath: service.replace('/slots', ''),
+            name: 'service',
+            definition: {},
+            intent: 'Undo',
+          },
+        },
+        proposal('Restore the title and set timeout back to 60', [timeout, heading]),
+      ],
+      [set(timeout, 60), set(heading, title)]
+    );
+    expect(attempt.ops.map((op) => op.name)).toEqual(['requestProposal']);
+    expect(attempt.candidate.previewOnly).toBe(true);
+    expect(attempt.candidate.warnings).toContainEqual(expect.stringContaining('later edit'));
+    expect(attempt.after.current).toEqual(latest.after.current);
+    expect(attempt.after.compositionRevision).toBe(3);
+    const corrected = await ask(
+      '保持最新的 90 秒，只把标题还原。',
+      [proposal('Restore only the title', [heading])],
+      [set(heading, title)]
+    );
+    expect(corrected.after.compositionRevision).toBe(4);
+    expect(resolveNativeYOpsPath(corrected.after.current, service)).toEqual({ timeout: 90, title });
+  });
+});

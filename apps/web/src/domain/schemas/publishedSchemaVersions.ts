@@ -35,6 +35,8 @@ export function mergePublishedSchemaVersions(
         return {
           id: publishedSchemaFamilyId(canonicalName),
           artifactId: versions[0]?.artifactId,
+          ownerProjectId: versions[0]?.ownerProjectId,
+          publisherNamespaceId: versions[0]?.publisherNamespaceId,
           name: versions[0]?.displayName ?? versions[0]?.title ?? canonicalName,
           canonicalName,
           description:

@@ -381,7 +381,12 @@ export function WorkspaceWorkbench({
     } catch (err) {
       if (isWorkspaceRevisionConflict(err)) {
         const remote = await loadRemoteWorkspace(workspace);
-        if (remote?.revision !== undefined && command !== 'schema.bind') {
+        // A newer revision cannot authorize the inspected source roles or Schema binding.
+        if (
+          remote?.revision !== undefined &&
+          command !== 'schema.bind' &&
+          command !== 'source.artifact'
+        ) {
           try {
             return await persistWorkspaceDraft({
               ...workspace,

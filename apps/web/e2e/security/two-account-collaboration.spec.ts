@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { waitForRequestBudget } from '../fixtures/api-helpers';
+import { openWorkspaceTool } from '../fixtures/workspace-tools';
 
 const authEnabled = process.env.T3X_E2E_AUTH_ENABLED === '1';
 const runId = `${Date.now()}-${process.pid}`;
@@ -76,9 +77,7 @@ test.describe('two-account browser collaboration', () => {
       });
       await expect(pageA.getByText(/prd-starter-evidence-.* added as source evidence/)).toBeVisible();
 
-      const advancedToolsA = pageA.getByRole('button', { name: 'Advanced tools', exact: true });
-      await advancedToolsA.press('Enter');
-      await pageA.getByRole('menuitem', { name: 'Edit Draft', exact: true }).click();
+      await openWorkspaceTool(pageA, 'Edit Draft');
       const initialDraftDialog = pageA.getByRole('dialog', { name: 'Edit Workspace Draft' });
       await initialDraftDialog.getByRole('button', { name: 'Edit audience', exact: true }).click();
       await initialDraftDialog
@@ -95,7 +94,7 @@ test.describe('two-account browser collaboration', () => {
       );
       await pageA.getByRole('button', { name: /^Save selected as P/ }).click();
       expect((await saveInitialDraft).ok()).toBe(true);
-      await pageA.getByRole('tab', { name: 'Draft preview', exact: true }).click();
+      await openWorkspaceTool(pageA, 'Draft preview');
       const initialUnsavedDialog = pageA.getByRole('dialog', {
         name: 'Unsaved Content changes',
       });
@@ -190,17 +189,7 @@ test.describe('two-account browser collaboration', () => {
       });
       await expect(pageB.getByText(`${evidenceFileName} added as source evidence.`)).toBeVisible();
 
-      const advancedTools = pageB.getByRole('button', { name: 'Advanced tools', exact: true });
-      const editDraft = pageB.getByRole('menuitem', { name: 'Edit Draft', exact: true });
-      await pageB.waitForTimeout(300);
-      await advancedTools.press('Enter');
-      await expect(editDraft)
-        .toBeVisible({ timeout: 1_000 })
-        .catch(async () => {
-          await advancedTools.press('Enter');
-          await expect(editDraft).toBeVisible();
-        });
-      await editDraft.click();
+      await openWorkspaceTool(pageB, 'Edit Draft');
       const draftDialog = pageB.getByRole('dialog', { name: 'Edit Workspace Draft' });
       await expect(draftDialog).toBeVisible();
       await draftDialog.getByRole('button', { name: 'Edit outcome', exact: true }).click();
@@ -231,7 +220,7 @@ test.describe('two-account browser collaboration', () => {
           /\/workspaces\/[^/]+\/authoring\/reviews$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await pageB.getByRole('tab', { name: 'Draft preview', exact: true }).click();
+      await openWorkspaceTool(pageB, 'Draft preview');
       const unsavedDialog = pageB.getByRole('dialog', { name: 'Unsaved Content changes' });
       if (await unsavedDialog.isVisible()) {
         await unsavedDialog

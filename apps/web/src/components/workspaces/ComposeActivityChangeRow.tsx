@@ -11,6 +11,7 @@ import { isComposeObject } from '@/domain/workspaces/composeObjectChanges';
 import type { WorkspaceYOpsDraftOperation } from '@/types/workspaces';
 import styles from './ComposeActivityTimeline.module.css';
 import { ComposeObjectFieldSummary } from './ComposeObjectFieldSummary';
+import { changeMarkers } from './changeMarkers';
 
 function ValueChange({ before, after, kind }: { before: string; after: string; kind: string }) {
   if (kind === 'added') return <ins title={after}>{after}</ins>;
@@ -78,9 +79,9 @@ export function ComposeActivityChangeRow({
         className={styles.changeMark}
         data-kind={kind}
         role="img"
-        aria-label={kind === 'added' ? 'Added' : kind === 'removed' ? 'Removed' : 'Modified'}
+        aria-label={changeMarkers[kind].label}
       >
-        {kind === 'added' ? '+' : kind === 'removed' ? '−' : '~'}
+        {changeMarkers[kind].symbol}
       </span>
       <span className={styles.cardLabel} title={title}>
         {title}

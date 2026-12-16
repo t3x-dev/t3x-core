@@ -2,6 +2,10 @@
 
 import { ArrowLeft, FilePlus2, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import {
+  normalizedTagDraft,
+  PublicCatalogTagsInput,
+} from '@/components/explore/PublicCatalogTagsInput';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,6 +45,7 @@ interface SchemaRegistryProps {
   compositionWorkspace?: SchemaCompositionWorkspaceContext;
   defaultFamilyId: string;
   families: SchemaFamilyPreview[];
+  canManageIdentity?: (family: SchemaFamilyPreview) => boolean;
   onArchiveIdentity?: (family: SchemaFamilyPreview) => Promise<void>;
   onRestoreIdentity?: (family: SchemaFamilyPreview) => Promise<void>;
   onUpdateIdentity?: (family: SchemaFamilyPreview, update: SchemaIdentityUpdate) => Promise<void>;
@@ -53,6 +58,7 @@ export function SchemaRegistry({
   compositionWorkspace,
   defaultFamilyId,
   families,
+  canManageIdentity,
   onArchiveIdentity,
   onRestoreIdentity,
   onUpdateIdentity,
@@ -72,7 +78,7 @@ export function SchemaRegistry({
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
-  const [editTags, setEditTags] = useState('');
+  const [editTags, setEditTags] = useState({ tags: [] as string[], input: '' });
   const [identityPending, setIdentityPending] = useState(false);
   const [identityFeedback, setIdentityFeedback] = useState<string>();
 
@@ -146,7 +152,9 @@ export function SchemaRegistry({
         (release) => release.id === selectedRelease.changesBaseReleaseId
       ) ?? null)
     : null;
-  const canManageSelectedIdentity = isUserManagedSchema(selectedFamily);
+  const canManageSelectedIdentity =
+    isUserManagedSchema(selectedFamily) &&
+    (!selectedFamily || !canManageIdentity || canManageIdentity(selectedFamily));
 
   function handleSelectFamily(familyId: string) {
     setSelectedFamilyId(familyId);
@@ -179,7 +187,7 @@ export function SchemaRegistry({
     if (!selectedFamily) return;
     setEditName(selectedFamily.name);
     setEditDescription(selectedFamily.description);
-    setEditTags(userEditableSchemaTags(selectedFamily.tags).join(', '));
+    setEditTags({ tags: userEditableSchemaTags(selectedFamily.tags), input: '' });
     setEditOpen(true);
   }
 
@@ -191,10 +199,7 @@ export function SchemaRegistry({
       await onUpdateIdentity(selectedFamily, {
         displayName: editName.trim(),
         description: editDescription.trim(),
-        tags: editTags
-          .split(',')
-          .map((tag) => tag.trim())
-          .filter(Boolean),
+        tags: normalizedTagDraft(editTags),
       });
       setEditOpen(false);
       setIdentityFeedback('Schema metadata updated. Published versions were not changed.');
@@ -219,7 +224,7 @@ export function SchemaRegistry({
       setIdentityFeedback(
         archived
           ? 'Schema restored to the active library.'
-          : 'Schema archived. Immutable versions remain addressable.'
+          : 'Schema archived. Public releases are unavailable until restored.'
       );
     } catch (error) {
       setIdentityFeedback(error instanceof Error ? error.message : 'Schema status update failed.');
@@ -360,21 +365,23 @@ export function SchemaRegistry({
                 value={editDescription}
               />
             </label>
-            <label className="grid gap-1.5 text-xs font-medium" htmlFor="schema-tags">
-              Tags (comma separated)
-              <Input
-                id="schema-tags"
-                onChange={(event) => setEditTags(event.target.value)}
-                value={editTags}
-              />
-            </label>
+            <PublicCatalogTagsInput
+              type="schemas"
+              value={editTags}
+              onChange={setEditTags}
+              maxCount={40}
+              maxLength={80}
+              disabled={identityPending}
+            />
           </div>
           <DialogFooter>
             <Button onClick={() => setEditOpen(false)} type="button" variant="canvas-outline">
               Cancel
             </Button>
             <Button
-              disabled={identityPending || !editName.trim()}
+              disabled={
+                identityPending || !editName.trim() || normalizedTagDraft(editTags).length > 40
+              }
               onClick={() => void saveIdentity()}
               type="button"
               variant="commit"
@@ -558,6 +565,9 @@ function SchemaLibrary({
 }
 
 function SchemaIdentityHeader({
+  identityPending,
+  onEdit,
+  onToggleArchive,
   selectedFamily,
 }: {
   identityPending?: boolean;
@@ -579,7 +589,7 @@ function SchemaIdentityHeader({
   );
   return (
     <header>
-      <div className="flex items-start justify-between gap-4 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 p-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-bold">{selectedFamily.name}</h3>
@@ -604,6 +614,32 @@ function SchemaIdentityHeader({
             ))}
           </div>
         </div>
+        {onEdit || onToggleArchive ? (
+          <div className="flex flex-wrap gap-2">
+            {onEdit ? (
+              <Button
+                disabled={identityPending}
+                onClick={onEdit}
+                size="sm"
+                type="button"
+                variant="canvas-outline"
+              >
+                Edit metadata
+              </Button>
+            ) : null}
+            {onToggleArchive ? (
+              <Button
+                disabled={identityPending}
+                onClick={() => void onToggleArchive()}
+                size="sm"
+                type="button"
+                variant="canvas-outline"
+              >
+                {archived ? 'Restore Schema' : 'Archive Schema'}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       <dl className="grid gap-px border-t border-[var(--stroke-divider)] bg-[var(--stroke-divider)] min-[481px]:grid-cols-2 min-[721px]:grid-cols-4">
         <SchemaFact label="Versions" value={String(selectedFamily.releases.length)} mono />

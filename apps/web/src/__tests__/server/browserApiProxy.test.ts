@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchWithTimeout } from '@/infrastructure/core';
+import { fetchWithTimeout, handleResponse } from '@/infrastructure/core';
 import { proxyBrowserApi } from '@/server/browserApiProxy';
 
 const SESSION = 't3xs_browser_session_secret';
@@ -101,6 +101,51 @@ describe('browser API proxy', () => {
     await proxyBrowserApi(incoming, ['v1', 'projects']);
     caller.abort();
     expect(vi.mocked(fetch).mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  });
+
+  it('reports an unavailable API as JSON without exposing upstream details or retrying it', async () => {
+    vi.mocked(fetch).mockRejectedValue(
+      new TypeError(`Connection refused at api.internal:8000 with session ${SESSION}`)
+    );
+    const response = await proxyBrowserApi(request('/api/v1/projects'), ['v1', 'projects']);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-t3x-request-failure')).toBe('SERVICE_UNAVAILABLE');
+    expect(await response.clone().json()).toEqual({
+      success: false,
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'The T3X API is unavailable. Try again shortly.',
+      },
+    });
+
+    vi.mocked(fetch).mockReset().mockResolvedValue(response);
+    await expect(handleResponse(await fetchWithTimeout('/api/v1/projects'))).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'The T3X API is unavailable. Try again shortly.',
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('preserves cancellation instead of reporting an unavailable API', async () => {
+    const caller = new AbortController();
+    const incoming = request('/api/v1/projects', { signal: caller.signal });
+    const cancelled = new DOMException('Cancelled', 'AbortError');
+    vi.mocked(fetch).mockImplementation(async () => {
+      caller.abort(cancelled);
+      throw cancelled;
+    });
+
+    await expect(proxyBrowserApi(incoming, ['v1', 'projects'])).rejects.toBe(cancelled);
+  });
+
+  it('does not relabel unexpected errors as API connection failures', async () => {
+    const unexpected = new Error('Unexpected fetch implementation failure');
+    vi.mocked(fetch).mockRejectedValue(unexpected);
+
+    await expect(proxyBrowserApi(request('/api/v1/projects'), ['v1', 'projects'])).rejects.toBe(
+      unexpected
+    );
   });
 
   it('omits legacy task text and the browser referer from upstream consent', async () => {

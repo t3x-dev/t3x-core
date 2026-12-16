@@ -9,6 +9,7 @@ import { commitByline, commitTitle, formatDate, shortHash } from '@/domain/forma
 import { buildCanonicalStateYaml } from '@/domain/project/stateViewModel';
 import type { ApiCommit } from '@/types/api';
 import styles from './CommitHistoryDiffView.module.css';
+import { CommitReviewLink } from './CommitReviewLink';
 import listStyles from './HistoryList.module.css';
 
 const EMPTY_CONTENT: ApiCommit['content'] = { relations: [], trees: [] };
@@ -126,6 +127,7 @@ export function CommitHistoryDiffCard({
           <Link className={listStyles.textAction} href={structureHref}>
             View Structure
           </Link>
+          <CommitReviewLink commit={commit} className={listStyles.textAction} />
           <button className={listStyles.mobileListLink} type="button" onClick={onListFocus}>
             <ArrowUpRight aria-hidden="true" size={14} /> Commit list
           </button>

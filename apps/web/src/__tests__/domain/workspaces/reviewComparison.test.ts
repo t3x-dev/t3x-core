@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { reviewComparisonRows } from '@/domain/workspaces/reviewComparison';
+import { reviewChangedFields, reviewComparisonRows } from '@/domain/workspaces/reviewComparison';
 
 describe('reviewComparisonRows', () => {
+  it('counts nested changed paths once and keeps deletions, empty objects and type changes', () => {
+    const rows = reviewChangedFields(
+      { group: { name: 'yesterday', stale: null }, nested: false, kept: 0 },
+      { group: { name: 'today', blank: {} }, nested: { enabled: true }, kept: 0 }
+    );
+    expect(rows.map((row) => [row.node.path, row.kind])).toEqual([
+      ['group/name', 'changed'],
+      ['group/stale', 'removed'],
+      ['group/blank', 'added'],
+      ['nested', 'changed'],
+      ['nested/enabled', 'added'],
+    ]);
+  });
   it('aligns exact values and keeps new children beside their parent', () => {
     const rows = reviewComparisonRows(
       { group: { changed: false, removed: null }, sibling: 0 },

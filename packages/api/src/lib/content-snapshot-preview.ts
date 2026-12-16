@@ -4,6 +4,7 @@ import type {
   WorkspaceSchemaDefinitionSnapshot,
 } from '@t3x-dev/api-client';
 import {
+  normalizeCatalogTags,
   prepareContentSnapshotBody,
   StateExportIntegrityError,
   UnsupportedContentSnapshotError,
@@ -108,7 +109,7 @@ export async function prepareContentSnapshot(
   const publication = {
     title: input.title,
     summary: input.summary,
-    tags: [...new Set(input.tags)],
+    tags: normalizeCatalogTags(input.tags),
     publisher: { namespaceId: namespace.namespaceId, slug: namespace.slug },
     ...body,
     schemaStatus: binding.status,

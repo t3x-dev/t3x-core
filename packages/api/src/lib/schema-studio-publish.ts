@@ -1,15 +1,23 @@
-import type { StudioPublishInput, StudioPublishResult } from '@t3x-dev/api-client';
-import { parseWorkspaceSchemaEditCandidate } from '@t3x-dev/application';
+import type {
+  StudioPublishInput,
+  StudioPublishPreview,
+  StudioPublishResult,
+} from '@t3x-dev/api-client';
+import { normalizeCatalogTags, parseWorkspaceSchemaEditCandidate } from '@t3x-dev/application';
 import {
   type AnyDB,
+  findNamespaceById,
   findProjectById,
+  findPublicYSchemaIdentity,
   findWorkspaceDraft,
+  listPublicSchemaContentCases,
   publishYSchemaArtifactVersion,
   transactWorkspaceAuthoring,
 } from '@t3x-dev/storage';
 import { type NodeSchema, normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import type { Context } from 'hono';
 import { assertProjectAccess } from './project-access';
+import { visitorManifest } from './public-schema-projection';
 import {
   emptyNodeProvenance,
   inheritWorkspaceCommitSources,
@@ -24,6 +32,23 @@ import { resolveStudioSource } from './schema-studio';
 import { previewStudio, StudioError } from './schema-studio-preview';
 
 /** Publish the verified candidate bytes, not an editable upstream artifact or client-supplied schema. */
+export async function previewStudioSchemaPublication(
+  c: Context,
+  db: AnyDB,
+  projectId: string,
+  workspaceId: string,
+  input: StudioPublishInput
+): Promise<StudioPublishPreview> {
+  return (await preparePublication(
+    c,
+    db,
+    projectId,
+    workspaceId,
+    input,
+    'preview'
+  )) as StudioPublishPreview;
+}
+
 export async function publishStudioSchema(
   c: Context,
   db: AnyDB,
@@ -31,11 +56,29 @@ export async function publishStudioSchema(
   workspaceId: string,
   input: StudioPublishInput
 ): Promise<StudioPublishResult> {
+  return (await preparePublication(
+    c,
+    db,
+    projectId,
+    workspaceId,
+    input,
+    'publish'
+  )) as StudioPublishResult;
+}
+
+async function preparePublication(
+  c: Context,
+  db: AnyDB,
+  projectId: string,
+  workspaceId: string,
+  input: StudioPublishInput,
+  mode: 'preview' | 'publish'
+): Promise<StudioPublishResult | StudioPublishPreview> {
   const initial = await findWorkspaceDraft(db, projectId, workspaceId);
   if (!initial?.workspace_state) throw new StudioError('NOT_FOUND', 'Workspace not found.');
   const refName = initial.target_branch ?? String(initial.workspace_state.targetBranch ?? 'main');
   // Reuse the authoring lock order without adding an action or advancing the Workspace revision.
-  const result = await transactWorkspaceAuthoring<StudioPublishResult>(
+  const result = await transactWorkspaceAuthoring<StudioPublishResult | StudioPublishPreview>(
     db,
     { projectId, workspaceId, refName },
     async (tx, draft) => {
@@ -87,7 +130,15 @@ export async function publishStudioSchema(
         candidateId: candidate.candidateId,
         revision: candidate.revision,
       });
-      const tags = [...new Set(input.tags)].sort();
+      const tags = normalizeCatalogTags(input.tags).sort();
+      const inheritedIdentity = await findPublicYSchemaIdentity(tx, input.canonicalName);
+      if (inheritedIdentity && inheritedIdentity.publisherNamespaceId !== publisherNamespaceId)
+        throw new StudioError('CONFLICT', 'This Schema name belongs to another publishing space.');
+      if (inheritedIdentity?.lifecycleStatus === 'archived')
+        throw new StudioError('CONFLICT', 'Restore this Schema before publishing a new version.');
+      const publicTitle = inheritedIdentity?.displayName ?? input.title;
+      const publicDescription = inheritedIdentity?.description ?? input.description;
+      const publicTags = inheritedIdentity?.tags ?? tags;
       const sourceViews = await Promise.all(
         preview.sources.map((source) =>
           resolveStudioSource(c, tx, {
@@ -121,12 +172,12 @@ export async function publishStudioSchema(
         apiVersion: 't3x.dev/yschema-blueprint/v1',
         canonicalName: input.canonicalName,
         version: input.version,
-        title: input.title,
-        description: input.description,
+        title: publicTitle,
+        description: publicDescription,
         status: 'published',
         source: 'community',
         license: input.license ?? 'Apache-2.0',
-        tags,
+        tags: publicTags,
         blueprint: {
           compositionApiVersion: 't3x.dev/yschema-composition/v2',
           compositionId: `studio:${preview.selectionHash}`,
@@ -176,6 +227,34 @@ export async function publishStudioSchema(
         },
       };
       const hash = await sha256CompositionValue(manifest);
+      if (input.expectedArtifactHash && input.expectedArtifactHash !== hash)
+        throw new StudioError('CONFLICT', 'Publication changed; preview the public version again.');
+      if (mode === 'preview') {
+        const publisher = await findNamespaceById(tx, publisherNamespaceId);
+        if (!publisher) throw new StudioError('NOT_FOUND', 'Publishing namespace unavailable.');
+        const publicManifest = visitorManifest.parse(manifest);
+        return {
+          workspace: null,
+          value: {
+            canonicalName: input.canonicalName,
+            version: input.version,
+            artifactHash: hash,
+            schemaHash,
+            title: publicTitle,
+            description: publicDescription,
+            publisher: publisher.slug,
+            tags: publicTags,
+            license: manifest.license,
+            releaseNotes: input.releaseNotes,
+            definition: publicManifest.schema ?? {},
+            contentCases: await listPublicSchemaContentCases(tx, {
+              canonicalName: input.canonicalName,
+              version: input.version,
+              artifactHash: hash,
+            }),
+          },
+        };
+      }
       const artifactId = `ysa_${input.canonicalName.replace(/[^a-zA-Z0-9]+/g, '_')}`;
       const published = await publishYSchemaArtifactVersion(tx, {
         artifact_id: artifactId,
@@ -189,9 +268,9 @@ export async function publishStudioSchema(
         status: 'published',
         manifest_json: manifest,
         artifact_hash: hash,
-        display_name: input.title,
-        description: input.description,
-        tags,
+        display_name: publicTitle,
+        description: publicDescription,
+        tags: publicTags,
         path_count: countPaths(schema.nodes),
         provides: [],
         requires: [],

@@ -326,6 +326,17 @@ describe('Workspace assistant route lifetime', () => {
     expect(restored.result.current.isStreaming).toBe(false);
     expect(restored.result.current.messages).toHaveLength(2);
     expect(restored.result.current.messages[1]?.id).toBe('assistant-turn');
+    expect(restored.result.current.messages[1]?.rings).toMatchObject({
+      workspace_assistant: {
+        operations: [
+          {
+            name: 'requestProposal',
+            operationId: 'operation',
+            result: { transitionId: 'candidate' },
+          },
+        ],
+      },
+    });
     expect(restored.result.current.workspaceActivity?.turnId).toBe('assistant-turn');
     expect(onCandidate).toHaveBeenCalledExactlyOnceWith('candidate', 'assistant-turn');
     expect(restored.result.current.warning).toBe('Skipped one item: bad path');

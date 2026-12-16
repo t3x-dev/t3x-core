@@ -811,10 +811,21 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
         .publishCandidate(candidate.projectId, candidate.id, transitionId, {
           request_id: requestId,
         })
+        .then((result) => {
+          if (
+            result.kind !== 'no_change' &&
+            (result.action?.actionId !== requestId ||
+              result.action.generation?.transitionId !== transitionId)
+          )
+            throw new ApiError('UNCONFIRMED', 'The returned receipt does not match this proposal.');
+          return result;
+        })
         .catch(async (error: unknown): Promise<WorkspaceAuthoringOutcome> => {
           if (
-            !(error instanceof ApiError || error instanceof T3xApiError) ||
-            !['TIMEOUT', 'DATA_LOAD_TIMEOUT'].includes(error.code)
+            error instanceof T3xApiError &&
+            error.status >= 400 &&
+            error.status < 500 &&
+            error.status !== 408
           )
             throw error;
           if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');

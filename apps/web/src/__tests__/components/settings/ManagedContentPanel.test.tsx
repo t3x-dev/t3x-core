@@ -6,6 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ManagedContentPanel } from '@/components/settings/ManagedContentPanel';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('@/hooks/explore/useExploreData', () => ({
+  usePublicCatalogTags: () => ({ data: { items: [] } }),
+}));
 
 const api = vi.hoisted(() => ({
   request: vi.fn(),
@@ -75,6 +78,38 @@ it('manages an independent snapshot by its publishing namespace and confirms the
     '/api/v1/namespaces/garden/content-snapshots?limit=24',
   ]);
   expect(api.request.mock.calls[1][1].method).toBe('POST');
+});
+it('edits the public details and refreshes the managed list without changing the snapshot link', async () => {
+  const revised = { ...current, title: 'Seed stock', summary: 'January stock', tags: ['garden'] };
+  api.request
+    .mockResolvedValueOnce(page([current]))
+    .mockResolvedValueOnce(result({ snapshotId: current.snapshotId, status: 'published' }))
+    .mockResolvedValueOnce(page([revised]));
+  render(<ManagedContentPanel />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Seed inventory' }));
+  const editor = within(await screen.findByRole('dialog'));
+  fireEvent.change(editor.getByRole('textbox', { name: 'Title' }), {
+    target: { value: 'Seed stock' },
+  });
+  fireEvent.change(editor.getByRole('textbox', { name: 'Summary' }), {
+    target: { value: 'January stock' },
+  });
+  fireEvent.change(editor.getByPlaceholderText('Choose or create a tag'), {
+    target: { value: 'garden' },
+  });
+  fireEvent.click(editor.getByRole('button', { name: 'Save public details' }));
+  expect(await screen.findByText('Updated “Seed stock”.')).toBeVisible();
+  expect(await screen.findByRole('link', { name: 'Seed stock' })).toHaveAttribute(
+    'href',
+    '/explore/content/cs_once'
+  );
+  expect(api.request.mock.calls[1][0]).toBe('/api/v1/namespaces/garden/content-snapshots/cs_once');
+  expect(api.request.mock.calls[1][1]).toMatchObject({ method: 'PATCH' });
+  expect(JSON.parse(api.request.mock.calls[1][1].body)).toEqual({
+    title: 'Seed stock',
+    summary: 'January stock',
+    tags: ['garden'],
+  });
 });
 it('keeps direct management entry closed for a viewer or editor without the namespace action', () => {
   api.allowed = false;

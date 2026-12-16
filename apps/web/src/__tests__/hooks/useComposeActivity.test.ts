@@ -799,9 +799,11 @@ it('shows a cached saved Draft on return and removes it when revalidation denies
 });
 
 it.each([
-  true,
-  false,
-])('looks up the exact publication after a timeout (confirmed: %s)', async (matches) => {
+  ['timeout', true],
+  ['timeout', false],
+  ['disconnect', true],
+  ['mismatch', false],
+] as const)('looks up the exact publication after a %s (confirmed: %s)', async (failure, matches) => {
   const initial = {
     actions: [],
     selected: null,
@@ -828,7 +830,14 @@ it.each([
       selected: { action, cards: [] },
     })
     .mockResolvedValue(initial);
-  publishCandidate.mockReset().mockRejectedValueOnce(new ApiError('TIMEOUT', 'Request timed out'));
+  publishCandidate.mockReset();
+  if (failure === 'mismatch') publishCandidate.mockResolvedValueOnce({ kind: 'published', action });
+  else
+    publishCandidate.mockRejectedValueOnce(
+      failure === 'timeout'
+        ? new ApiError('TIMEOUT', 'Request timed out')
+        : new TypeError('Connection lost')
+    );
   const { result, unmount } = renderHook(() =>
     useComposeActivity({ id: 'ws', projectId: 'p' } as WorkspaceCandidate, true)
   );

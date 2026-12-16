@@ -6,6 +6,7 @@ import {
   ensureMainBranch,
   findProjectById,
   findWorkspaceDraft,
+  insertPersonalNamespace,
   insertProject,
   insertStatePresentation,
   listProjectYSchemaVersionHistory,
@@ -40,6 +41,9 @@ import { yschemaCompositionRoutes } from '../routes/yschema-composition.openapi'
 
 const app = new Hono();
 app.route('/', yschemaCompositionRoutes);
+const publisher = 'release-author';
+const catalogPath = (id?: string) =>
+  `/v1${id ? `/projects/${id}` : ''}/yschema/catalog?publisher=${publisher}`;
 const image = {
   path: 'images/cover.png',
   alt: 'Author cover',
@@ -70,10 +74,12 @@ beforeAll(async () => {
   db = setup.db;
   cleanup = setup.cleanup;
   await ensureBuiltInYSchemaArtifacts(db);
+  const namespace = await insertPersonalNamespace(db, { slug: publisher });
   projectId = (
     await insertProject(db, {
       ...testData.project({ name: 'Release introduction' }),
       ownerId: 'release-editor',
+      namespaceId: namespace.namespaceId,
     })
   ).projectId;
   await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, projectId));
@@ -153,11 +159,17 @@ it('pins a verified introduction in the immutable release hash and catalog refer
   expect(manifest.registry.presentationRef).toEqual({ projectId, ...reference() });
   const versions = await listProjectYSchemaVersionHistory(db, { project_id: projectId });
   expect(versions[0].artifactHash).toBe(await sha256CompositionValue(versions[0].manifest));
-  const scoped = await app.request(`/v1/projects/${projectId}/yschema/catalog?publisher=release`);
-  expect((await scoped.json()).data.items[0].presentationRef).toEqual({
+  const scoped = await app.request(catalogPath(projectId));
+  expect(scoped.status).toBe(200);
+  const [item] = (await scoped.json()).data.items;
+  expect(item.identity).toMatchObject({ canonicalName: 'release/demo', publisher });
+  expect(item.presentationRef).toEqual({
     projectId,
     ...reference(),
   });
+  const byPrefix = await app.request(`/v1/projects/${projectId}/yschema/catalog?publisher=release`);
+  expect(byPrefix.status).toBe(200);
+  expect((await byPrefix.json()).data.items).toEqual([]);
   // Advancing HEAD never changes the pinned introduction.
   await commitRepositoryYOpsState({
     db,
@@ -168,7 +180,7 @@ it('pins a verified introduction in the immutable release hash and catalog refer
     actor: { kind: 'human', id: 'fixture' },
     intent: 'Next State',
   });
-  const again = await app.request(`/v1/projects/${projectId}/yschema/catalog?publisher=release`);
+  const again = await app.request(catalogPath(projectId));
   expect((await again.json()).data.items[0].presentationRef.commitDigest).toBe(commitDigest);
 });
 it('keeps release hashes and exact presentation references when repository information changes', async () => {
@@ -177,7 +189,7 @@ it('keeps release hashes and exact presentation references when repository infor
     repositoryProfile: { readme: '# Current repository', tags: ['current'] },
   });
   expect(await listProjectYSchemaVersionHistory(db, { project_id: projectId })).toEqual(before);
-  const catalog = await app.request(`/v1/projects/${projectId}/yschema/catalog?publisher=release`);
+  const catalog = await app.request(catalogPath(projectId));
   expect((await catalog.json()).data.items[0].presentationRef).toEqual({
     projectId,
     ...reference(),
@@ -327,11 +339,9 @@ it('does not expose a private introduction reference through public or another p
     .set({ visibility: 'community' })
     .where(eq(yschemaArtifacts.artifactId, artifactId));
   try {
-    for (const route of [
-      '/v1/yschema/catalog?publisher=release',
-      `/v1/projects/${projectId}/yschema/catalog?publisher=release`,
-    ]) {
+    for (const route of [catalogPath(), catalogPath(projectId)]) {
       const response = await app.request(route);
+      expect(response.status).toBe(200);
       const items = (await response.json()).data.items;
       expect(items.length).toBeGreaterThan(0);
       if (route.startsWith('/v1/yschema/'))
@@ -344,12 +354,13 @@ it('does not expose a private introduction reference through public or another p
         ).toBe(true);
     }
     const other = (await insertProject(db, testData.project({ name: 'Catalog reader' }))).projectId;
-    const response = await app.request(`/v1/projects/${other}/yschema/catalog?publisher=release`);
-    expect(
-      (await response.json()).data.items.every(
-        (item: { presentationRef: unknown }) => item.presentationRef === null
-      )
-    ).toBe(true);
+    const response = await app.request(catalogPath(other));
+    expect(response.status).toBe(200);
+    const { items } = (await response.json()).data;
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((item: { presentationRef: unknown }) => item.presentationRef === null)).toBe(
+      true
+    );
   } finally {
     await db
       .update(projects)

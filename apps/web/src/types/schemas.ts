@@ -83,6 +83,8 @@ export interface SchemaReleasePreview extends SchemaRelease {
 export interface SchemaFamilyPreview {
   id: string;
   artifactId?: string;
+  ownerProjectId?: string | null;
+  publisherNamespaceId?: string | null;
   name: string;
   canonicalName: string;
   description: string;

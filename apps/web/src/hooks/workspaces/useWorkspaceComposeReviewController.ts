@@ -231,7 +231,9 @@ export function useWorkspaceComposeReviewController({
     async (nextCandidate: WorkspaceCandidate, command: WorkspaceDraftCommand) => {
       assertActive();
       const isCurrent = captureScope();
-      if (command !== 'schema.bind' || !onDraftCommand) setWorkingCandidate(nextCandidate);
+      // Only expose an exact source selector or Schema binding after the server acknowledges it.
+      if (!onDraftCommand || (command !== 'schema.bind' && command !== 'source.artifact'))
+        setWorkingCandidate(nextCandidate);
       if (command !== 'review.prepare') {
         reviewGenerationRef.current += 1;
         setReview(EMPTY_REVIEW);

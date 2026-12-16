@@ -71,6 +71,26 @@ function fixture(): Omit<PreparedAssistantContext, 'prompt' | 'disclosure'> {
   };
 }
 describe('Assistant model context', () => {
+  it.each([
+    ['node:regions', 'A1', 'regions/[1]', { state: 'present', current: 'NZ' }],
+    ['node:allocation', 'A2', 'timeout', { state: 'unavailable' }],
+    ['node:allocation', 'missing', 'allocation', { state: 'unavailable' }],
+    ['node:regions', 'A1', 'regions/[4]', { state: 'unavailable' }],
+  ] as const)('resolves only a current selection owned by %s at %s and %s', (selectedNodeId, selectedActionId, selectedPath, expected) => {
+    const prepared = fixture();
+    Object.assign(prepared.input, { selectedNodeId, selectedActionId, selectedPath });
+    const result = renderAssistantContext(prepared);
+    const envelope = JSON.parse((result.prompt.messages[0].content as string).split('\n')[1]);
+    expect(envelope.currentTarget).toEqual({
+      nodeId: selectedNodeId,
+      path: selectedPath,
+      ...expected,
+    });
+    expect(envelope.current).toEqual(prepared.current);
+    if (selectedActionId === 'missing')
+      expect(envelope.inspectedAction).toEqual({ actionId: 'missing', state: 'unavailable' });
+  });
+
   it('binds all actions while explaining historical and current values separately', () => {
     const prepared = fixture();
     const result = renderAssistantContext(prepared);
@@ -117,7 +137,7 @@ describe('Assistant model context', () => {
   });
   it('keeps Workspace data in the first text message and appends images to their own turn', () => {
     const prepared = fixture();
-    const image = (id: string) => ({
+    const image = (id: string): PreparedAssistantContext['images'][number] => ({
       materialId: id,
       resource: {
         uri: `t3x://projects/p/materials/${id}`,

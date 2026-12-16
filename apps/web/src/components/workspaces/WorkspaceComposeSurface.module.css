@@ -6,7 +6,6 @@
   overflow: hidden;
 }
 .workspaceContent {
-  /* Keep both stages and their shared header on the same page grid. */
   --project-page-max-width: var(--design-panel-width, 1680px);
   display: flex;
   min-width: 0;
@@ -15,56 +14,6 @@
   flex-direction: column;
   overflow: hidden;
   background: var(--design-page-fill, var(--surface-panel));
-}
-.reviewToolbar {
-  display: flex;
-  min-width: 0;
-  min-height: 38px;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--stroke-divider);
-  padding: 4px 12px;
-  background: var(--surface-panel);
-  scrollbar-width: none;
-}
-.reviewToolbarGroup {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-}
-.reviewToolbarGroup + .reviewToolbarGroup {
-  border-left: 1px solid var(--stroke-divider);
-  padding-left: 10px;
-}
-.reviewTool {
-  display: inline-flex;
-  height: 28px;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  border-radius: var(--radius-md);
-  padding: 0 9px;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 550;
-  white-space: nowrap;
-}
-.reviewTool:hover {
-  background: var(--hover-bg);
-  color: var(--text-primary);
-}
-.reviewTool svg {
-  width: 13px;
-  height: 13px;
-  flex: none;
-}
-.reviewToolActive {
-  background: var(--accent-commit-soft);
-  color: var(--accent-commit);
-  font-weight: 650;
 }
 .surface {
   display: flex;
@@ -895,55 +844,6 @@
   font-size: 10px;
   color: var(--text-secondary);
 }
-.candidatePreview {
-  flex: none;
-  max-height: 30vh;
-  overflow: auto;
-  border-top: 1px solid var(--stroke-divider);
-  padding: 10px 20px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.candidatePreviewHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.candidatePreview summary {
-  cursor: pointer;
-}
-.candidatePreview dl > div {
-  border-top: 1px solid var(--stroke-divider);
-  padding: 8px 0;
-}
-.candidatePreview dt {
-  font-weight: 650;
-}
-.candidatePreview dd {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin: 4px 0;
-}
-.candidatePreview ins,
-.candidatePreview del {
-  border-radius: 4px;
-  padding: 0 4px;
-}
-.candidatePreview ins {
-  background: var(--diff-added-bg);
-  color: var(--diff-added-text);
-  text-decoration: none;
-}
-.candidatePreview del {
-  background: var(--diff-removed-bg);
-  color: var(--diff-removed-text);
-}
-.candidatePreviewHeader button:disabled {
-  opacity: 0.5;
-}
-.candidatePreviewHeader button,
 .candidateNotice button,
 .startConversation {
   flex: none;
@@ -1941,6 +1841,8 @@
   font-size: 11px;
 }
 .discussionComposer .chatContext small {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 0;
   border-radius: 999px;
   background: var(--surface-app);
@@ -2206,20 +2108,6 @@
   background: var(--surface-card);
 }
 
-.reviewToolbar {
-  background: var(--surface-card);
-  padding: 5px 16px;
-}
-.reviewTool {
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 500;
-}
-.reviewToolActive {
-  background: var(--accent-commit-soft);
-  color: var(--accent-commit);
-}
-
 .workspaceTheme {
   --compose-canvas: var(--surface-panel);
   --compose-selected: var(--accent-commit);
@@ -2481,6 +2369,51 @@
   min-height: 0;
   flex: 1;
 }
+.draftActions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.draftActions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-md);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.draftActions button + button {
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: transparent;
+}
+.draftActions button:hover {
+  background: var(--surface-app);
+}
+.draftActions button + button:hover {
+  color: var(--status-error);
+  background: var(--status-error-muted);
+}
+.draftActions svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.draftActions button,
+.draftTiles button {
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
 .draftLauncher nav + nav {
   margin-top: 28px;
 }
@@ -2538,6 +2471,7 @@
   background: var(--accent-commit-soft);
 }
 .workspaceToolTabs button:focus-visible,
+.draftActions button:focus-visible,
 .draftTiles button:focus-visible {
   outline: 2px solid var(--accent-commit);
   outline-offset: -2px;
@@ -3421,6 +3355,9 @@
   flex: 1;
 }
 .changesBody {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
   display: flex;
   min-width: 0;
   flex: 1;

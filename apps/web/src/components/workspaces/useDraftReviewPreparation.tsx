@@ -3,21 +3,46 @@ import type {
   SchemaPreparationTarget,
   WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
-import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { SchemaContentPreparationDialog } from '@/components/schemas/SchemaContentPreparationDialog';
-import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
-import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { hasUnappliedSchemaEdit } from '@/domain/workspaces/schemaBindings';
 import type { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
-import { useFixedReviewHref } from '@/hooks/workspaces/useFixedReviewHref';
 import {
   REVIEW_DRAFT_CHANGED,
   type WorkspaceComposeReviewController,
 } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
 import { useWorkspaceSchemaEditingRequests } from '@/hooks/workspaces/useWorkspaceSchemaEditingRequests';
+
+export type ReviewTarget = {
+  snapshotId: string;
+  number?: string;
+  previousSnapshotId?: string;
+  schemaHash?: string | null;
+  baseDigest: WorkspaceAuthoringView['basis']['baseDigest'];
+  workspaceRevision: number;
+  compositionRevision: number;
+  refName: string;
+  refHead: string | null;
+};
+
+export function reviewTarget(
+  view: WorkspaceAuthoringView,
+  fixed: { snapshotId: string; number?: string }
+): ReviewTarget {
+  return {
+    snapshotId: fixed.snapshotId,
+    number: fixed.number,
+    previousSnapshotId: view.fixedReview?.snapshotId,
+    schemaHash: view.currentSchema?.schemaHash,
+    baseDigest: view.basis.baseDigest,
+    workspaceRevision: view.workspaceRevision,
+    compositionRevision: view.compositionRevision,
+    refName: view.basis.refName,
+    refHead: view.basis.refHead,
+  };
+}
 
 export type DraftReviewInputs = {
   controller: WorkspaceComposeReviewController;
@@ -29,12 +54,10 @@ export function useDraftReviewPreparation({
   activity,
   controller,
   savedSchema,
-  pane,
-  fromCompose = false,
+  onSnapshot,
   guardNavigation = (open) => open(),
 }: DraftReviewInputs & {
-  pane: string;
-  fromCompose?: boolean;
+  onSnapshot: (target: ReviewTarget) => void;
   guardNavigation?: (open: () => void) => void;
 }) {
   const authoring = activity.view;
@@ -51,13 +74,6 @@ export function useDraftReviewPreparation({
         (authoring?.synchronization &&
           (authoring.synchronization.required ||
             authoring.synchronization.currentRefHead !== authoring.basis.refHead))
-    );
-  const router = useRouter();
-  const repositoryPath = getCanonicalRepositoryPath(usePathname());
-  const fixedReviewHref = useFixedReviewHref(repositoryPath);
-  const navigate = (href: string) =>
-    guardNavigation(() =>
-      fromCompose ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })
     );
   const reviewMounted = useRef(true);
   useEffect(() => {
@@ -92,19 +108,25 @@ export function useDraftReviewPreparation({
       prepared = snapshot;
     }, inspected);
     if (!prepared || !reviewMounted.current) return false;
-    const href = await fixedReviewHref(prepared, pane);
-    if (!reviewMounted.current) return false;
-    navigate(href);
+    if (
+      prepared.projectId !== controller.candidate.projectId ||
+      prepared.workspaceId !== controller.candidate.id
+    )
+      throw new Error(REVIEW_DRAFT_CHANGED);
+    const target = reviewTarget(inspected, prepared);
+    guardNavigation(() => onSnapshot(target));
     return true;
   };
-  const prepareReview = async () => {
+  const prepareReview = async (
+    reuse: string | false | undefined = authoring?.fixedReview?.snapshotId
+  ) => {
     if (preparationBusy.current || controller.isBusy || savedSchema.loading || savedSchema.error)
       return;
     if (newerDraft) {
       setPreparationError(REVIEW_DRAFT_CHANGED);
       return;
     }
-    if (!authoring || activity.loading || activity.awaitingPublishRefresh) {
+    if (!authoring || activity.loading || activity.error || activity.awaitingPublishRefresh) {
       setPreparationError('Load the saved Draft before preparing Review.');
       return;
     }
@@ -153,24 +175,18 @@ export function useDraftReviewPreparation({
       if (hasSavedSchema)
         throw new Error('The saved Schema candidate changed. Load the latest Draft and Schema.');
       if (!reviewMounted.current) return;
-      if (fromCompose && authoring.fixedReview) {
+      if (reuse) {
         const current = await activity.readCurrentDraft();
         if (!reviewMounted.current) return;
         if (
           !matchesReviewDraft(current, authoring) ||
-          current.fixedReview?.snapshotId !== authoring.fixedReview.snapshotId
+          current.hasChanges === false ||
+          current.fixedReview?.snapshotId !== reuse
         ) {
           throw new Error(REVIEW_DRAFT_CHANGED);
         }
-        navigate(
-          workspaceReviewHref(controller.candidate.projectId, controller.candidate.id, {
-            snapshotId: current.fixedReview.snapshotId,
-            snapshotNumber: current.fixedReview.number,
-            repositoryPath: current.fixedReview.number ? repositoryPath : undefined,
-            branch: current.basis.refName,
-            pane,
-          })
-        );
+        const target = reviewTarget(current, current.fixedReview);
+        guardNavigation(() => onSnapshot(target));
         return;
       }
       await prepareSnapshot(authoring);
@@ -212,7 +228,10 @@ export function useDraftReviewPreparation({
             savedDraft.workspaceRevision !== receipt.workspaceRevision ||
             savedDraft.compositionRevision !== receipt.compositionRevision ||
             savedDraft.basis.refHead !== receipt.refHead ||
-            savedDraft.synchronization?.required
+            savedDraft.synchronization?.required ||
+            (savedDraft.synchronization &&
+              savedDraft.synchronization.currentRefHead !== receipt.refHead) ||
+            savedDraft.hasChanges === false
           ) {
             throw new Error(REVIEW_DRAFT_CHANGED);
           }

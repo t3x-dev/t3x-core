@@ -10,7 +10,12 @@ import {
 import { WorkspaceCommitHistoryPanel } from '@/components/workspaces/WorkspaceCommitHistoryPanel';
 import type { ApiCommit } from '@/types/api';
 
-const mocks = vi.hoisted(() => ({ history: vi.fn() }));
+const mocks = vi.hoisted(() => ({ history: vi.fn(), checks: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/owner/repo/branches/main/workspaces',
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/hooks/projects/useProjectChecks', () => ({ useProjectChecks: mocks.checks }));
 vi.mock('@/hooks/workspaces/useWorkspaceCommitChanges', () => ({
   useWorkspaceCommitChanges: mocks.history,
 }));
@@ -20,6 +25,7 @@ const commit = {
   message: 'Saved owner',
   committed_at: '2026-10-22T01:00:00Z',
 } as ApiCommit;
+beforeEach(() => mocks.checks.mockReset().mockReturnValue({ current: null }));
 beforeEach(() =>
   mocks.history.mockReset().mockReturnValue({
     loading: false,
@@ -70,6 +76,33 @@ function HistoryWorkspace({ onReturn = vi.fn() }: { onReturn?: () => void }) {
     </>
   );
 }
+it('names only the exact result when a review origin is not available, leaving this panel open', () => {
+  const id = 'rvs_' + '3'.repeat(32);
+  const record = {
+    kind: 'review',
+    id: 'review:' + id,
+    address: 'review-33',
+    payload: {
+      workspace_id: 'ws:main',
+      snapshot_id: id,
+      transition_id: 't2',
+      snapshot: { objects: { commit: { digest: commit.hash } } },
+    },
+  };
+  mocks.checks.mockReturnValue({ current: { records: [record] } });
+  const ui = render(<HistoryWorkspace />);
+  const link = screen.getByRole('link', { name: /View result snapshot/ });
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('href', expect.stringMatching(/^\/owner\/repo\/reviews\/33\?/));
+  expect(screen.queryByText('View original review')).toBeNull();
+  record.payload.snapshot.objects.commit.digest = 'sha256:different';
+  ui.rerender(<HistoryWorkspace />);
+  expect(screen.queryByRole('link', { name: /View result snapshot/ })).toBeNull();
+  expect(screen.getByRole('link', { name: /View review records in Run/ })).toHaveAttribute(
+    'href',
+    expect.stringContaining('commit=sha256%3Aold')
+  );
+});
 it('selects archived values into the shared right-hand Details without expanding the center', () => {
   const back = vi.fn();
   render(<HistoryWorkspace onReturn={back} />);

@@ -115,6 +115,7 @@ describe('ComposeActivityTimeline', () => {
         updatedAt="2026-09-21T11:53:00Z"
       />
     );
+    fireEvent.click(screen.getByText('Recorded operations'));
     fireEvent.click(screen.getByText(/P-04 · YOp 1/));
     fireEvent.click(screen.getByRole('button', { name: 'Inspect allocation: rollout/allocation' }));
     expect(onSelectOperationField).toHaveBeenCalledWith({
@@ -358,6 +359,51 @@ describe('ComposeActivityTimeline', () => {
     expect(screen.getByTestId('row-net')).toHaveTextContent('draft: 10 → 30');
     expect(screen.queryByLabelText('Change activity timeline')).not.toBeInTheDocument();
   });
+  it('keeps reverted history, local edits and pending deletion distinct from an empty saved diff', () => {
+    const activity = fixture();
+    activity.view!.netDiff = [];
+    activity.actions[3].deletionConfirmation = { status: 'required', paths: ['notes/temp'] };
+    activity.operationItems = [
+      {
+        actionId: 'a3',
+        sequence: 4,
+        index: 1,
+        name: 'set',
+        path: 'rollout/allocation',
+        fields: [{ op: 'set', path: 'rollout/allocation', before: 30, after: 10 }],
+      },
+    ];
+    const current = { rollout: { allocation: 10 } };
+    const staged = stageDraftOps(current, [{ set: { path: 'rollout/allocation', value: 50 } }]);
+    const props = {
+      scope: 'all' as const,
+      updatedAt: '2026-09-21',
+      fallback: null,
+      renderRow,
+      staging: { items: staged.items, current, onToggle: vi.fn(), onSaveSelected: vi.fn() },
+    };
+    const view = render(<ComposeActivityTimeline {...props} activity={activity} />);
+    expect(screen.getByText('Saved Draft matches Base.')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toHaveTextContent('10 → 50');
+    expect(screen.getByRole('button', { name: 'Confirm deletion' })).toBeVisible();
+    fireEvent.click(screen.getByText('Recorded operations'));
+    expect(screen.getByText(/P-04 · YOp 1/)).toBeVisible();
+    view.rerender(
+      <ComposeActivityTimeline {...props} activity={{ ...activity, loading: true, view: null }} />
+    );
+    expect(screen.getByText('Loading change activity…')).toBeVisible();
+    expect(screen.queryByText('Saved Draft matches Base.')).toBeNull();
+    view.rerender(
+      <ComposeActivityTimeline
+        {...props}
+        activity={{ ...activity, view: null, error: 'Read failed' }}
+      />
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Read failed');
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(activity.refresh).toHaveBeenCalledOnce();
+  });
   it('shows loaded operation layers while retaining the net Draft result', () => {
     const activity = fixture();
     activity.operationItems = [
@@ -380,10 +426,16 @@ describe('ComposeActivityTimeline', () => {
         updatedAt="2026-09-21"
       />
     );
-    expect(screen.getByRole('region', { name: 'Recorded operation stacks' })).toBeVisible();
-    expect(screen.getByText('Base → Draft result · 1 changed paths')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Base → Draft result · 1 changed paths'));
+    expect(screen.getByTestId('row-net')).toBeVisible();
     expect(screen.getByTestId('row-net')).toHaveTextContent('draft: 10 → 30');
+    const summary = screen.getByText('Recorded operations');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    expect(
+      screen.getByTestId('row-net').compareDocumentPosition(summary) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    fireEvent.click(summary);
+    expect(screen.getByRole('region', { name: 'Recorded operation stacks' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Load older operations' }));
     expect(activity.loadOlder).toHaveBeenCalledOnce();
   });

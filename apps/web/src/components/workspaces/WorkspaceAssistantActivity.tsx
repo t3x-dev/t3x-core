@@ -6,12 +6,13 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
+  CircleAlert,
   GitPullRequest,
   Loader2,
   Search,
   Sparkles,
 } from 'lucide-react';
-import { expandAuthoringCards } from '@/domain/composeActivity';
+import { type OpenChatTarget, replyRows, turnTarget } from '@/domain/workspaces/chatReferences';
 import type { WorkspaceAssistantActivity as Activity } from '@/hooks/sourceThreads/useSourceThreadGeneration';
 import styles from './WorkspaceAssistantActivity.module.css';
 
@@ -28,6 +29,7 @@ export interface AssistantActivityRecord {
 }
 
 const operationLabels: Record<string, string> = {
+  askClarification: 'Request clarification',
   readConversationHistory: 'Read conversation history',
   readSchema: 'Read workspace schema',
   readBaseStructure: 'Read base structure',
@@ -46,9 +48,12 @@ function phaseLabel(
   publication?: AssistantPublication | null,
   publishing = false
 ) {
-  if (publishing) return 'Verifying and publishing Draft changes…';
+  if (publishing) return 'Applying to Draft…';
   if (publication?.kind === 'no_change') return 'Draft already contains this change';
   if (publication?.action) return 'Draft updated';
+  if (activity.phase === 'error') return 'Processing stopped';
+  if (activity.operations.some((operation) => operation.resultStatus === 'blocked'))
+    return 'Proposal blocked';
   if (
     activity.phase === 'complete' &&
     activity.operations.some((operation) => operation.resultStatus === 'no_change')
@@ -58,7 +63,14 @@ function phaseLabel(
   if (activity.phase === 'reading') return 'Reading workspace context…';
   if (activity.phase === 'generating') return 'Generating changes…';
   if (activity.phase === 'responding') return 'Writing response…';
-  if (activity.phase === 'error') return 'Processing stopped';
+  if (activity.operations.some((operation) => operation.question)) return 'Question';
+  if (activity.operations.some((operation) => operation.transitionId)) return 'Proposal generated';
+  if (
+    activity.operations.every(
+      (operation) => operation.name.startsWith('read') || operation.name === 'searchSources'
+    )
+  )
+    return 'Reply only · No Draft changes';
   return 'Processed';
 }
 
@@ -71,12 +83,7 @@ function operationPath(operation: unknown): string | null {
   return null;
 }
 
-function changeLabel(path: string, after: unknown) {
-  if (after && typeof after === 'object' && 'slots' in after) {
-    const slots = after.slots;
-    if (slots && typeof slots === 'object' && 'title' in slots && typeof slots.title === 'string')
-      return slots.title;
-  }
+function changeLabel(path: string) {
   const lastSegment = path.split('/').at(-1) ?? path;
   const key = lastSegment.match(/^\[key=(.+)\]$/)?.[1] ?? lastSegment;
   return key.replaceAll('_', ' ');
@@ -97,6 +104,9 @@ export function WorkspaceAssistantActivity({
     publishing || (!['complete', 'error'].includes(activity.phase) && !publication?.action);
   const action = publication?.action;
   const label = phaseLabel(activity, publication, publishing);
+  const StatusIcon = activity.operations.some((operation) => operation.resultStatus === 'blocked')
+    ? CircleAlert
+    : Check;
 
   return (
     <section
@@ -108,7 +118,7 @@ export function WorkspaceAssistantActivity({
       <details className={styles.process} open={running ? true : undefined}>
         <summary className={styles.processToggle}>
           {!running && activity.phase !== 'error' ? (
-            <Check className={styles.completedMark} aria-hidden="true" />
+            <StatusIcon className={styles.completedMark} aria-hidden="true" />
           ) : null}
           <span className={styles.chevron}>
             <ChevronDown aria-hidden="true" />
@@ -118,7 +128,7 @@ export function WorkspaceAssistantActivity({
         </summary>
         <div className={styles.steps}>
           <div className={styles.step} data-running={activity.phase === 'saving'}>
-            {activity.phase === 'saving' ? (
+            {activity.phase === 'saving' || activity.phase === 'error' ? (
               <Circle aria-hidden="true" />
             ) : (
               <Check aria-hidden="true" />
@@ -127,12 +137,22 @@ export function WorkspaceAssistantActivity({
           </div>
           {activity.operations.map((operation) => {
             const done = operation.status === 'completed';
-            const Icon = done ? Check : operation.name === 'requestProposal' ? Sparkles : Search;
+            const Icon =
+              operation.resultStatus === 'blocked'
+                ? CircleAlert
+                : done
+                  ? Check
+                  : !running
+                    ? Circle
+                    : operation.name === 'requestProposal'
+                      ? Sparkles
+                      : Search;
             return (
               <div key={operation.id}>
-                <div className={styles.step} data-running={!done}>
+                <div className={styles.step} data-running={running && !done}>
                   <Icon aria-hidden="true" />
                   <span>{operationLabels[operation.name] ?? operation.name}</span>
+                  {!done && !running ? <small>Unconfirmed</small> : null}
                   {operation.name === 'requestProposal' && done ? (
                     <small>
                       {operation.resultMessage ??
@@ -153,14 +173,14 @@ export function WorkspaceAssistantActivity({
           {action ? (
             <div className={styles.step}>
               <Check aria-hidden="true" />
-              <span>Published to Content r{action.afterRevision}</span>
+              <span>Saved to Draft · Content r{action.afterRevision}</span>
             </div>
           ) : null}
           {!running && activity.operations.length === 0 ? (
             <div className={styles.step}>
               <Circle aria-hidden="true" />
               <span>
-                {activity.phase === 'error' ? 'No change was confirmed' : 'No edit requested'}
+                {activity.phase === 'error' ? 'No change was confirmed' : 'No tool calls recorded'}
               </span>
             </div>
           ) : null}
@@ -176,27 +196,31 @@ export interface PublishedTurnChanges {
 }
 
 function turnPaths({ action, cards: sourceCards }: PublishedTurnChanges) {
-  const cards = expandAuthoringCards(sourceCards ?? []);
-  return cards.length
-    ? cards.map((card) => ({ path: card.path, before: card.before, after: card.after }))
-    : action.operations.flatMap((operation) => {
-        const path = operationPath(operation);
-        return path ? [{ path, before: undefined, after: undefined }] : [];
-      });
+  const rows = replyRows(sourceCards ?? []);
+  if (rows.length) return rows.map((row) => row.title ?? changeLabel(row.label));
+  const paths = action.operations.map(operationPath).filter((path): path is string => !!path);
+  return [...new Set(paths)].map(changeLabel);
 }
 
 export function WorkspaceTurnReceipt({
   changes,
   onOpen,
+  operationId,
   label = 'This reply',
 }: {
   changes: PublishedTurnChanges;
-  onOpen: () => void;
+  onOpen: OpenChatTarget;
+  operationId?: string;
   label?: string;
 }) {
   const paths = turnPaths(changes);
   return (
-    <button type="button" className={styles.receipt} onClick={() => onOpen()}>
+    <button
+      type="button"
+      data-reply-id={changes.action.generation?.transitionId ?? changes.action.actionId}
+      className={styles.receipt}
+      onClick={(e) => onOpen(turnTarget(changes.action, operationId), e.currentTarget)}
+    >
       <GitPullRequest aria-hidden="true" />
       <span className={styles.receiptBody}>
         <strong>
@@ -206,8 +230,8 @@ export function WorkspaceTurnReceipt({
             : 'Draft update'}
         </strong>
         <small>
-          {paths[0] ? changeLabel(paths[0].path, paths[0].after) : 'Draft'} · Content r
-          {changes.action.beforeRevision} → r{changes.action.afterRevision}
+          {paths[0] ?? 'Draft'} · Content r{changes.action.beforeRevision} → r
+          {changes.action.afterRevision}
         </small>
       </span>
       <ChevronRight aria-hidden="true" />
