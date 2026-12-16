@@ -245,7 +245,8 @@ for (const outcome of ['accepted', 'rejected'] as const) {
           (button as HTMLButtonElement).click();
           (button as HTMLButtonElement).click();
         });
-        await expect(page.getByRole('link', { name: 'View State & export' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+        await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
       } else {
         // Lose only the receipt after the real write, then recover from the original Transition.
         await page.route('**/transition/decide', async (route) => {
@@ -514,8 +515,10 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       } else {
         const [decision] = await Promise.all([waitForDecision(), approve.click()]);
         expect(decision.ok()).toBe(true);
-        await expect(page.getByRole('link', { name: 'View State & export' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+        await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
       }
+      await expect(page).toHaveURL(fixedReviewUrl);
       await page.getByRole('link', { name: 'State', exact: true }).click();
       await expect(page).toHaveURL((url) => url.pathname.toLowerCase() === fixture.repoPath);
       await page.getByRole('tab', { name: 'Structure', exact: true }).click();
@@ -555,7 +558,11 @@ for (const order of ['commit before State', 'State before commit'] as const) {
         });
         expect(laterHead).not.toBe(approvedHead);
         await page.goto(fixedReviewUrl);
-        await page.getByRole('link', { name: 'View State & export' }).click();
+        await expect(page.getByText(approvedHead, { exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
+        await page.goto(
+          `${fixture.repoPath}?view=overview&commit=${encodeURIComponent(approvedHead)}&branch=main`
+        );
         await page.getByRole('tab', { name: 'Structure', exact: true }).click();
         await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
         await page.getByRole('button', { name: 'View latest', exact: true }).click();

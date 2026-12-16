@@ -7,19 +7,13 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { checksHref, checksReturnTo } from '@/domain/project/checks';
-import { repositoryObjectHref } from '@/domain/project/objectLocation';
-import {
-  getCanonicalRepositoryPath,
-  getProjectIdHistoryPath,
-  getProjectIdRepoPath,
-} from '@/domain/project/repoPath';
+import { getCanonicalRepositoryPath, getProjectIdHistoryPath } from '@/domain/project/repoPath';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { workspaceCommitBlocker, workspaceDecisionView } from '@/domain/workspaces/changeDecision';
 import { fieldChangeGroups } from '@/domain/workspaces/changeFields';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
-import { useRepositoryObjectAddress } from '@/hooks/projects/useRepositoryObjectAddress';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import { ChangeDecisionPanel } from './ChangeDecisionPanel';
@@ -132,11 +126,6 @@ export function WorkspaceSnapshotReview({
       : undefined);
   const rejected = decision === 'rejected';
   const commit = recorded?.commit_digest ?? outcomeSnapshot?.objects?.commit?.digest;
-  const commitAddress = useRepositoryObjectAddress(
-    repositoryPath ? projectId : undefined,
-    'commit',
-    commit
-  );
   const snapshotNumber = reviewNumber ?? state.data?.address_number;
   const branch = snapshot?.review.precondition.refName;
   const workspaceHref = workspaceReviewHref(projectId, workspaceId, {
@@ -175,17 +164,6 @@ export function WorkspaceSnapshotReview({
     repositoryPath,
     returnTo: reviewHref,
   });
-  const stateHref =
-    repositoryPath && commitAddress.data
-      ? repositoryObjectHref(
-          repositoryPath,
-          'commits',
-          commitAddress.data.number,
-          new URLSearchParams({ view: 'overview' })
-        )
-      : commit && branch
-        ? `${repositoryPath ?? getProjectIdRepoPath(projectId)}?${new URLSearchParams({ branch, commit, view: 'overview' }).toString()}`
-        : null;
 
   const readOnly =
     (tool && !tool.target) ||
@@ -624,17 +602,7 @@ export function WorkspaceSnapshotReview({
             </>
           ) : null
         }
-        primary={
-          stateHref ? (
-            <Button asChild size="sm">
-              <Link href={stateHref}>View State &amp; export</Link>
-            </Button>
-          ) : state.recovery ? (
-            refresh
-          ) : !readOnly ? (
-            primary
-          ) : null
-        }
+        primary={commit ? null : state.recovery ? refresh : !readOnly ? primary : null}
       >
         {workbench}
       </WorkspaceToolFrame>

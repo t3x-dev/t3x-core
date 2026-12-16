@@ -338,7 +338,7 @@ describe('WorkspaceSnapshotReview', () => {
   });
 });
 
-it('keeps the original snapshot and Run while linking the exact later result and committed State', () => {
+it('keeps the original Review and links the committed result without offering State navigation', () => {
   route.pathname = '/owner/repo/workspaces';
   const data = snapshotResponse();
   data.snapshot.snapshotId = 'rvs_old';
@@ -365,10 +365,8 @@ it('keeps the original snapshot and Run while linking the exact later result and
       snapshotId="rvs_old"
     />
   );
-  expect(screen.getByRole('link', { name: 'View State & export' })).toHaveAttribute(
-    'href',
-    '/owner/repo?branch=feature%2Frelease&commit=sha256%3Acommitted&view=overview'
-  );
+  expect(screen.queryByRole('link', { name: /View State/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Approve and commit' })).not.toBeInTheDocument();
   const delivery = new URL(
     screen.getByRole('link', { name: 'Open Delivery' }).getAttribute('href')!,
     'http://localhost'
