@@ -5,7 +5,6 @@ import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
-import { WorkspaceRouteContext } from '@/hooks/workspaces/workspaceRoute';
 import type { ReviewTarget } from './useDraftReviewPreparation';
 
 interface ReviewEntry {
@@ -96,14 +95,11 @@ export function useWorkspaceLocation() {
   const pathname = usePathname();
   const params = useSearchParams();
   const inline = useReviewHistory()?.inline;
-  const route = useContext(WorkspaceRouteContext);
   return useMemo(
     () =>
-      route
-        ? { pathname: inline?.pathname ?? pathname, params: new URLSearchParams(route.query) }
-        : inline
-          ? { pathname: inline.pathname, params: new URLSearchParams(inline.query) }
-          : { pathname, params },
-    [pathname, params, inline, route?.query]
+      inline
+        ? { pathname: inline.pathname, params: new URLSearchParams(inline.query) }
+        : { pathname, params },
+    [pathname, params, inline]
   );
 }

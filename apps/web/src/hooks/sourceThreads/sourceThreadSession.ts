@@ -155,12 +155,7 @@ export function workspaceChatDraftHasWork(
     sessionKey(getSessionUserId(), projectId, workspaceId, undefined, draftKey)
   );
   if (!session?.ready.getState().value) return true;
-  return (
-    Object.keys(session.draft).length > 0 ||
-    Boolean(
-      sessionValue(session, 'stream.running') || sessionValue(session, 'compose.preparingMessage')
-    )
-  );
+  return Object.keys(session.draft).length > 0 || Boolean(sessionValue(session, 'stream.running'));
 }
 
 export function useWorkspaceChatDraftSummary(
@@ -184,18 +179,14 @@ export function useWorkspaceChatDraftSummary(
   );
   const [files] = useSourceThreadSessionState<File[]>(session, 'compose.attachedFiles', []);
   const [images] = useSourceThreadSessionState<unknown[]>(session, 'compose.attachedImages', []);
-  const sending = Boolean(pending || running || preparing);
   const text =
     input.trim() ||
-    pending?.text?.trim() ||
-    (files.length && (files[0]?.name || 'Attached file')) ||
-    (images.length && 'Attached image') ||
-    (sending && 'Sending…') ||
-    (loaded.error && 'Draft unavailable') ||
-    undefined;
+    pending?.text ||
+    files[0]?.name ||
+    (images.length ? 'Attached image' : undefined);
   return {
-    title: text?.split('\n')[0]?.slice(0, 64),
-    sending: !loaded.value || sending,
+    title: text?.trim().split('\n')[0]?.slice(0, 64),
+    sending: !loaded.value || Boolean(pending || running || preparing),
   };
 }
 

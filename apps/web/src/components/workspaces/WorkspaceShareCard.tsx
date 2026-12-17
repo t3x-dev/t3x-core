@@ -1,12 +1,13 @@
+import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { StateArtifactContent } from '@/components/project/StateArtifactContent';
 import { Button } from '@/components/ui/button';
 import { shortHash } from '@/domain/format/formatters';
 import { commitStructureHref } from '@/domain/project/objectLocation';
+import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 import { buildCanonicalStateYaml } from '@/domain/project/stateViewModel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
-import { useWorkspaceRepositoryPath } from '@/hooks/workspaces/workspaceRoute';
 import type { ApiCommit } from '@/types/api';
 import { WorkspaceToolFrame } from './WorkspaceToolFrame';
 
@@ -85,7 +86,7 @@ function CommittedCard({
   digest: string;
   source: string;
 }) {
-  const repositoryPath = useWorkspaceRepositoryPath();
+  const repositoryPath = getCanonicalRepositoryPath(usePathname());
   const { loadCommit } = useCommitByHash();
   const schema = useCommittedSchema(projectId, digest);
   const [commit, setCommit] = useState<ApiCommit>();

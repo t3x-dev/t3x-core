@@ -26,12 +26,6 @@ describe('Checks identity and navigation', () => {
       '/owner/repo/checks?workspace=ws%3Amain'
     );
   });
-  it('returns to a shared Workspace only for the checked project', () => {
-    const href = '/chat/workspace?project=p&branch=dev%2Fgo';
-    expect(checksReturnTo(href, 'p', '/team/repo/checks')).toBe(href);
-    expect(checksReturnTo(href, 'other', '/team/repo/checks')).toBeNull();
-    expect(checksReturnTo(href + '&project=other', 'p', '/team/repo/checks')).toBeNull();
-  });
   it.each([
     'https://example.com',
     '//example.com',

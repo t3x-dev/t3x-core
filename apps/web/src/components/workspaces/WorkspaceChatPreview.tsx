@@ -1,15 +1,9 @@
 import { type PointerEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-import { type SidebarChat, useChatPreview } from '@/hooks/workspaces/useAccountChats';
+import { useChatPreview } from '@/hooks/workspaces/useChatPreview';
+import type { Conversation } from '@/types/api';
 
-export const NEW_WORKSPACE_CONVERSATION_TITLE = 'New conversation';
-
-export function savedChatTitle(chat: SidebarChat) {
-  const title = chat.title?.trim();
-  return title && title !== NEW_WORKSPACE_CONVERSATION_TITLE ? title : 'Untitled chat';
-}
-
-function ChatExcerpt({ chat }: { chat: SidebarChat }) {
+function ChatExcerpt({ chat }: { chat: Conversation }) {
   const { messages, error, more, loading, loadEarlier } = useChatPreview(
     chat.project_id,
     chat.conversation_id
@@ -17,12 +11,7 @@ function ChatExcerpt({ chat }: { chat: SidebarChat }) {
   return (
     <>
       <header className="border-b px-3 py-2">
-        <p className="truncate font-semibold">{savedChatTitle(chat)}</p>
-        {chat.origin ? (
-          <p className="truncate text-xs text-[var(--text-secondary)]">
-            {chat.origin.project_name} · {chat.origin.branch}
-          </p>
-        ) : null}
+        <p className="truncate font-semibold">{chat.title?.trim() || 'New conversation'}</p>
       </header>
       <section
         className="max-h-[min(18rem,50vh)] overflow-y-auto overscroll-contain space-y-3 p-3 text-[13px] leading-5"
@@ -50,17 +39,16 @@ function ChatExcerpt({ chat }: { chat: SidebarChat }) {
 }
 
 // The row remains an ordinary button. Hovering may read a chat but never selects it.
-export function AccountChatPreview({
+export function WorkspaceChatPreview({
   chat,
   children,
 }: {
-  chat: SidebarChat;
+  chat: Conversation;
   children: ReactElement;
 }) {
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // Reattaching the account rail after a switch can synthesize pointerenter
-  // under a stationary cursor. Only genuine movement should reopen the preview.
+  // A click can move a row under the pointer. Wait for movement before reopening.
   const clicked = useRef<{ x: number; y: number } | null>(null);
   const cancel = () => clearTimeout(timer.current);
   function hover(event: PointerEvent) {

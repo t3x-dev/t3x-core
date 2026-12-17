@@ -150,7 +150,7 @@ describe('Repository Checks', () => {
     );
     expect(screen.getByRole('link', { name: 'Open Workspaces' })).toHaveAttribute(
       'href',
-      '/chat/workspace?project=p&branch=main'
+      '/owner/repo/branches/main/workspaces'
     );
     fireEvent.click(screen.getByRole('button', { name: /Older records/ }));
     await waitFor(() =>
@@ -268,7 +268,7 @@ describe('Repository Checks', () => {
     );
     expect(screen.getByRole('link', { name: 'Open current Workspace' })).toHaveAttribute(
       'href',
-      '/chat/workspace?workspace=ws%3Amain&project=p&branch=main'
+      '/owner/repo/branches/main/workspaces?workspace=ws%3Amain'
     );
     expect(screen.getByRole('link', { name: 'Schema checks & impact' })).toHaveAttribute(
       'href',

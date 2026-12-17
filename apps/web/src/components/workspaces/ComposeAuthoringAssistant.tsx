@@ -49,15 +49,12 @@ import {
 } from '@/hooks/sourceThreads/sourceThreadSession';
 import { useSourceThreadGeneration } from '@/hooks/sourceThreads/useSourceThreadGeneration';
 import { useComposeProposalPosture } from '@/hooks/workspaces/useComposeProposalPosture';
-import type { useNewChatTarget } from '@/hooks/workspaces/useNewChatTarget';
 import type { WorkspaceAssistantContext } from '@/hooks/workspaces/useWorkspaceAuthoring';
-import { useWorkspaceReady } from '@/hooks/workspaces/workspaceRoute';
 import { useChatSessionStore } from '@/store/chatSessionStore';
 import type { AttachedImage } from '@/types/generation';
 import type { WorkspaceProposalPosture } from '@/types/workspaces';
 import { PROPOSAL_POSTURE_OPTIONS, proposalPostureOption } from './ProposalPostureSelector';
 import type { AssistantActivityRecord, AssistantPublication } from './WorkspaceAssistantActivity';
-import { WorkspaceChatTarget } from './WorkspaceChatTarget';
 import {
   type SchemaReceipt,
   WorkspaceComposeChat,
@@ -91,7 +88,6 @@ export function ComposeAuthoringAssistant({
   onConversationChange,
   draftPreparation,
   beforeComposer,
-  chatTarget,
   onOpenTurn,
   schemaReceipt,
 }: {
@@ -106,7 +102,6 @@ export function ComposeAuthoringAssistant({
     cancel: () => void;
   };
   beforeComposer?: ReactNode;
-  chatTarget?: ReturnType<typeof useNewChatTarget>;
   schemaReceipt?: SchemaReceipt;
   onOpenTurn?: OpenChatTarget;
   conversationId?: string;
@@ -341,7 +336,6 @@ export function ComposeAuthoringAssistant({
     onConversationCreated,
     onConversationMissing,
   });
-  useWorkspaceReady(!chat.isLoading || !!chat.error);
   const { setInput } = chat;
   const editInput = (value: string) => {
     setInput(value);
@@ -506,7 +500,6 @@ export function ComposeAuthoringAssistant({
               ? 'You can keep writing or add sources.'
               : null;
   const sendDisabled =
-    chatTarget?.switching ||
     Boolean(
       chat.pendingMessage || firstMessage || draftPreparation?.busy || draftPreparation?.importing
     ) ||
@@ -858,27 +851,10 @@ export function ComposeAuthoringAssistant({
         </p>
       ) : null}
       {beforeComposer}
-      {chatTarget ? (
-        <WorkspaceChatTarget
-          current={chatTarget.current}
-          disabled={Boolean(
-            chatTarget.switching ||
-              firstMessage ||
-              chat.pendingMessage ||
-              chat.isLoading ||
-              chat.isStreaming ||
-              draftPreparation?.busy ||
-              draftPreparation?.importing
-          )}
-          onChoose={
-            conversationId ? undefined : (target) => chatTarget.switchTarget(target, chat.input)
-          }
-        />
-      ) : null}
       <fieldset
         className={styles.discussionComposer}
         aria-label="Message composer"
-        disabled={Boolean(firstMessage || chatTarget?.switching)}
+        disabled={Boolean(firstMessage)}
       >
         {contextLabel ? (
           <div className={styles.chatContext}>

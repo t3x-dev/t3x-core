@@ -197,8 +197,8 @@ describe('ProjectDirectoryPage', () => {
     [
       'design2',
       'Compose',
-      '/chat/workspace?workspaceMode=compose&project=proj_prd&branch=main',
-      '/chat/workspace?workspaceMode=compose&project=proj_prd&branch=main',
+      '/t3x-dev/prd-workflow/branches/main/workspaces?workspaceMode=compose',
+      '/project/proj_prd?workspaceMode=compose&tab=workspaces&branch=main',
     ],
     [
       'design3',
@@ -236,7 +236,7 @@ describe('ProjectDirectoryPage', () => {
     );
     expect(within(row).getByRole('link', { name: 'Compose' })).toHaveAttribute(
       'href',
-      '/chat/workspace?workspaceMode=compose&project=proj_prd&branch=main'
+      '/t3x-dev/prd-workflow/branches/main/workspaces?workspaceMode=compose'
     );
     expect(preloadHead).not.toHaveBeenCalled();
   });

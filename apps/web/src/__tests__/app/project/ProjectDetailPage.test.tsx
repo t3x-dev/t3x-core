@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMIT_CREATED_EVENT } from '@/hooks/commits/commitEvents';
 
@@ -23,7 +23,6 @@ const canvasSurfaceMocks = vi.hoisted(() => ({
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();
-const router = { replace: replaceMock, push: pushMock };
 let searchParamsValue = new URLSearchParams('view=structure');
 let routeParamsValue: Record<string, string> = { projectId: 'proj_test' };
 let pathnameValue = '/t3x-dev/test-project';
@@ -32,7 +31,7 @@ vi.mock('next/navigation', () => ({
   useParams: () => routeParamsValue,
   usePathname: () => pathnameValue,
   useSearchParams: () => searchParamsValue,
-  useRouter: () => router,
+  useRouter: () => ({ replace: replaceMock, push: pushMock }),
 }));
 
 vi.mock('@/hooks/schemas/useSchemaCatalog', () => ({
@@ -150,7 +149,6 @@ vi.mock('@/queries/yschemaValidation', () => ({
   runYSchemaValidation: vi.fn(),
 }));
 
-import WorkspacePage from '@/app/chat/workspace/page';
 import ProjectDetailPage, { ProjectDetailPageContent } from '@/app/project/[projectId]/page';
 import { fetchProject } from '@/queries/project';
 import { fetchLatestYSchemaValidation, runYSchemaValidation } from '@/queries/yschemaValidation';
@@ -295,10 +293,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Test Project' })).toBeInTheDocument()
     );
-    expect(replaceMock).toHaveBeenCalledWith(
-      '/chat/workspace?zoom=1.00&x=10&y=20&project=proj_test&branch=main',
-      { scroll: false }
-    );
+    expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute(
       'href',
       '/project/proj_test?tab=schemas'
@@ -341,20 +336,13 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('region', { name: 'Schema Studio' })).toBeInTheDocument();
 
-    pathnameValue = '/t3x-dev/test-project/branches/feature%2Fnotes/workspaces';
-    searchParamsValue = new URLSearchParams();
     view.rerender(
       <ProjectDetailPageContent initialTabOverride="workspaces" projectIdOverride="proj_test" />
     );
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.queryByRole('region', { name: 'Schema Studio' })).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(replaceMock).toHaveBeenCalledWith(
-        '/chat/workspace?project=proj_test&branch=feature%2Fnotes',
-        { scroll: false }
-      )
-    );
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
   });
 
   it('renders Canvas only on the independent Canvas surface', async () => {
@@ -591,9 +579,11 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(screen.getByRole('tab', { name: /Structure/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
+
+    expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
       'href',
-      '/chat/workspace?project=proj_test&branch=main'
+      '/project/proj_test?tab=workspaces'
     );
   });
 
@@ -614,22 +604,13 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
-  it('opens the main workbench at the unified destination of a legacy Workspace link', async () => {
+  it('renders the clean main Workspaces workbench from the query string', async () => {
     searchParamsValue = new URLSearchParams('tab=workspaces');
-    const view = renderProjectContent();
-    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
-    await waitFor(() =>
-      expect(replaceMock).toHaveBeenCalledWith('/chat/workspace?project=proj_test&branch=main', {
-        scroll: false,
-      })
-    );
-    expect(screen.queryByRole('region', { name: 'Workspace detail' })).not.toBeInTheDocument();
 
-    const destination = new URL(replaceMock.mock.lastCall![0], window.location.origin);
-    pathnameValue = destination.pathname;
-    searchParamsValue = destination.searchParams;
-    replaceMock.mockClear();
-    view.rerender(<WorkspacePage />);
+    renderProjectContent();
+
+    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
+    await act(() => vi.dynamicImportSettled());
     expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
       'Main workspace'
