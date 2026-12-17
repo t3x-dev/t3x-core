@@ -1,25 +1,13 @@
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import type { ContentSnapshot } from '@/domain/workspace-shell/content';
-import {
-  baseline,
-  cleanCopy,
-  comparison,
-  draft,
-  type LocalSnapshot,
-  lastSave,
-  local,
-  localCopy,
-  nextDraft,
-  type SavedSnapshot,
-  savedDraft,
-  updated,
-} from './network';
+import { comparison, type LocalSnapshot, type Sample, type SavedSnapshot } from './network';
 
 export type WorkingSnapshot =
   | LocalSnapshot
   | (ContentSnapshot & { version: { kind: 'working'; id: string; revision: number } });
 type Changes = ReturnType<typeof comparison>;
 interface Copies {
+  baseline: Sample['baseline'];
   saved: SavedSnapshot;
   work: WorkingSnapshot;
   cumulative: Changes;
@@ -46,20 +34,41 @@ export type Step =
 
 // Newest first. Each step keeps the exact subjects used by its links.
 export type Session = [Step, ...Step[]];
-export const initialSession: Session = [
-  {
-    kind: 'start',
-    saved: savedDraft,
-    work: localCopy,
-    cumulative: draft,
-    pending: local,
-  },
-];
-export const exampleUpdate: Session = [
-  { kind: 'sample', saved: nextDraft, work: cleanCopy, cumulative: updated, delta: lastSave },
-  ...initialSession,
-];
+export function createSessions({
+  baseline,
+  savedDraft,
+  localCopy,
+  draft,
+  local,
+  nextDraft,
+  cleanCopy,
+  updated,
+  lastSave,
+}: Sample) {
+  const initialSession: Session = [
+    {
+      kind: 'start',
+      baseline,
+      saved: savedDraft,
+      work: localCopy,
+      cumulative: draft,
+      pending: local,
+    },
+  ];
+  const exampleUpdate: Session = [
+    {
+      kind: 'sample',
+      baseline,
+      saved: nextDraft,
+      work: cleanCopy,
+      cumulative: updated,
+      delta: lastSave,
+    },
+    ...initialSession,
+  ];
 
+  return { initialSession, exampleUpdate };
+}
 export const editableKeys = ['timeoutSeconds', 'maxRetries', 'retryDelayMs'] as const;
 export type EditableKey = (typeof editableKeys)[number];
 export type Edits = Partial<Record<EditableKey, string>>;
@@ -69,10 +78,10 @@ export function inspectEdits({ work }: Step, edits: Edits) {
     const input = edits[key] ?? String(work.data[key]);
     const value = Number(input);
     const error = !/^\d+$/.test(input.trim())
-      ? '请输入非负整数。'
+      ? ('nonnegative' as const)
       : Number.isSafeInteger(value)
         ? undefined
-        : '数值过大，请缩小后再试。';
+        : ('tooLarge' as const);
     return { key, input, value, error, changed: !!error || value !== work.data[key] };
   });
   return {
@@ -83,6 +92,7 @@ export function inspectEdits({ work }: Step, edits: Edits) {
 }
 
 function nextCopies(session: Session, saved: SavedSnapshot, data: ContentSnapshot['data']): Copies {
+  const { baseline } = session[0];
   const work: LocalSnapshot = {
     ...saved,
     version: {
@@ -95,6 +105,7 @@ function nextCopies(session: Session, saved: SavedSnapshot, data: ContentSnapsho
   const hasLocal = pending.result.changes.length > 0;
   return {
     saved,
+    baseline,
     cumulative: comparison(baseline, saved),
     work: hasLocal
       ? work

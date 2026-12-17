@@ -187,6 +187,7 @@
 .search:focus-within,
 .rename:focus-within {
   border-color: var(--accent-commit);
+  box-shadow: 0 0 0 1px var(--accent-commit);
   background: var(--surface-card);
 }
 
@@ -195,6 +196,10 @@
   width: 100%;
   color: var(--text-primary);
   padding-block: 8px;
+}
+
+/* The enclosing search or rename control carries the focus indicator. */
+.sidebar input:focus-visible {
   outline: none;
 }
 

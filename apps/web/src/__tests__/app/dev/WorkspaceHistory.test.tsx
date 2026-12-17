@@ -3,9 +3,12 @@ import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { load } from 'js-yaml';
 import { afterEach, describe, expect, it } from 'vitest';
-import { baseline, committedChanges, previousCommit } from '@/app/dev/workspace-shell/network';
+import { sample } from '@/app/dev/workspace-shell/sample';
 import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
 import { ChangeDetails } from '@/components/workspace-shell/cards/ChangeDetails';
+import { renderDesignSample } from './renderDesignSample';
+
+const { baseline, committedChanges, previousCommit } = sample;
 
 afterEach(cleanup);
 const card = () => screen.getByRole('tabpanel');
@@ -76,7 +79,7 @@ describe('Version history in the workspace shell', () => {
   });
 
   it('names the actual missing commit when a comparison cannot be read', () => {
-    render(
+    renderDesignSample(
       <ChangeDetails
         comparison={{ ...committedChanges, result: { status: 'unavailable', missing: 'to' } }}
       />

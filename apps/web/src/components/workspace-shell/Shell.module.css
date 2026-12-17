@@ -37,7 +37,14 @@
   font-weight: 600;
 }
 
-.status svg {
+.status h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status > svg {
   color: var(--text-secondary);
 }
 
@@ -395,6 +402,29 @@
   max-width: 1000px;
   margin-inline: auto;
   padding-inline: var(--space);
+}
+
+.failure {
+  flex: 1;
+  padding-block: var(--space);
+  overflow: auto;
+}
+
+.failure h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.failure p {
+  color: var(--text-secondary);
+  margin-top: 8px;
+}
+
+.retry {
+  background: var(--accent-commit);
+  color: var(--on-accent);
+  border-radius: 8px;
+  padding: 8px 16px;
 }
 
 .cardAction {

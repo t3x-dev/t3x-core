@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
 import { useAppearance } from '@/components/workspace-shell/appearance';
 import { AppearanceSettings } from '@/components/workspace-shell/cards/AppearanceSettings';
+import { renderDesignSample } from './renderDesignSample';
 
 afterEach(() => {
   cleanup();
@@ -31,7 +32,7 @@ function StandaloneSettings() {
 
 describe('Workspace appearance', () => {
   it('previews several styles on its own and restores focus to the resulting choice', () => {
-    render(<StandaloneSettings />);
+    renderDesignSample(<StandaloneSettings />);
     expect(radio('右侧嵌板')).toBeChecked();
     expect(button('应用到本页')).toBeDisabled();
     fireEvent.click(radio('双卡'));

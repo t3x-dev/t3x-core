@@ -2,17 +2,15 @@
 import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  changeTools,
-  draft,
-  local,
-  networkDiscussion,
-} from '@/app/dev/workspace-shell/changeExamples';
-import { initialSession } from '@/app/dev/workspace-shell/session';
+import { designSample, sample } from '@/app/dev/workspace-shell/sample';
 import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
 import { ChangeDetails } from '@/components/workspace-shell/cards/ChangeDetails';
 import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
+import { renderDesignSample } from './renderDesignSample';
+
+const { changeTools, networkDiscussion, initialSession } = designSample;
+const { draft, local } = sample;
 
 afterEach(cleanup);
 
@@ -41,7 +39,7 @@ describe('Change details', () => {
   });
 
   it('distinguishes missing, empty and failed reads, and presents no simulated write', () => {
-    const { rerender } = render(
+    const { rerender } = renderDesignSample(
       <ChangeDetails comparison={{ ...draft, result: { status: 'loading' } }} />
     );
     expect(screen.getByRole('status')).toHaveTextContent('正在读取');
@@ -73,7 +71,7 @@ describe('Change details', () => {
       appearance: 'inset' as const,
       onMessage: () => {},
     };
-    const { rerender } = render(<WorkspaceShell {...props} tools={tools} />);
+    const { rerender } = renderDesignSample(<WorkspaceShell {...props} tools={tools} />);
     fireEvent.change(screen.getByLabelText('输入消息'), { target: { value: '先别发送' } });
     click(savedName);
     fireEvent.click(within(panel()).getByText('超时时间'));

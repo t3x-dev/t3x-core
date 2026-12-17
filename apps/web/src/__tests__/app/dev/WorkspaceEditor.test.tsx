@@ -2,8 +2,11 @@
 import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyInput, exampleUpdate, initialSession } from '@/app/dev/workspace-shell/session';
+import { designSample } from '@/app/dev/workspace-shell/sample';
 import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
+import { applyInput } from '@/components/workspace-shell/examples/session';
+
+const { exampleUpdate, initialSession } = designSample;
 
 afterEach(() => {
   cleanup();

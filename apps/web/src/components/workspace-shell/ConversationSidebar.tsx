@@ -23,10 +23,11 @@ import {
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import styles from './ConversationSidebar.module.css';
+import { useShellCopy } from './copy';
 import palette from './palette.module.css';
 import type { Thread, ThreadProject } from './shell';
 
-interface SidebarProps {
+export interface SidebarProps {
   projects: ThreadProject[];
   active: { project: string; thread: string };
   open: boolean;
@@ -53,6 +54,7 @@ function ThreadRow({
   select: () => void;
   update: (patch: Partial<Pick<Thread, 'pinned' | 'name'>>) => void;
 }) {
+  const copy = useShellCopy();
   const [name, setName] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const editing = name !== null;
@@ -78,7 +80,7 @@ function ThreadRow({
           <input
             ref={input}
             value={name}
-            aria-label="会话名称"
+            aria-label={copy.conversationName}
             maxLength={80}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
@@ -92,7 +94,7 @@ function ThreadRow({
           />
           <button
             type="submit"
-            aria-label="确认重命名"
+            aria-label={copy.confirmRename}
             disabled={!name.trim()}
             onMouseDown={(event) => event.preventDefault()}
           >
@@ -113,7 +115,7 @@ function ThreadRow({
         aria-label={thread.name}
         aria-current={active ? 'page' : undefined}
       >
-        {thread.pinned && <Pin size={13} aria-label="已置顶" />}
+        {thread.pinned && <Pin size={13} aria-label={copy.pinned} />}
         <span>
           <bdi>{thread.name}</bdi>
           {match && <small>{match}</small>}
@@ -124,8 +126,8 @@ function ThreadRow({
           <button
             type="button"
             className={styles.icon}
-            title="会话操作"
-            aria-label={`${thread.name}的操作`}
+            title={copy.actions}
+            aria-label={copy.actionsFor(thread.name)}
           >
             <Ellipsis size={16} />
           </button>
@@ -133,11 +135,11 @@ function ThreadRow({
         <DropdownMenuContent className={`${palette.scope} ${styles.menu}`} align="end">
           <DropdownMenuItem onSelect={() => update({ pinned: !thread.pinned })}>
             {thread.pinned ? <PinOff size={15} /> : <Pin size={15} />}
-            {thread.pinned ? '取消置顶' : '置顶'}
+            {thread.pinned ? copy.unpin : copy.pin}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setName(thread.name)}>
             <Pencil size={15} />
-            重命名
+            {copy.rename}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -172,6 +174,7 @@ export function useConversationSidebar({
   onChange,
 }: SidebarProps) {
   const drawer = useCompactViewport('(max-width: 999px)');
+  const copy = useShellCopy();
   const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const query = normalize(search);
@@ -193,21 +196,21 @@ export function useConversationSidebar({
 
   const groups = projects.map((project) => ({ project, rows: findThreads(project, query) }));
   const content = (
-    <nav className={styles.sidebar} aria-label="项目与会话">
+    <nav className={styles.sidebar} aria-label={copy.sidebar}>
       <div className={styles.title}>
         {drawer ? (
-          <SheetTitle>会话</SheetTitle>
+          <SheetTitle>{copy.conversations}</SheetTitle>
         ) : (
           <>
             <h2>
               <MessagesSquare size={16} data-tone="purple" aria-hidden="true" />
-              会话
+              {copy.conversations}
             </h2>
             <button
               type="button"
               className={styles.icon}
-              aria-label="收起会话侧栏"
-              title="收起会话侧栏"
+              aria-label={copy.closeSidebar}
+              title={copy.closeSidebar}
               onClick={() => {
                 onClose();
                 requestAnimationFrame(restoreFocus);
@@ -221,15 +224,15 @@ export function useConversationSidebar({
       <div className={styles.body}>
         <button type="button" className={styles.create} onClick={() => go(active.project)}>
           <SquarePen size={17} />
-          新对话
+          {copy.newChat}
         </button>
         <div className={styles.search}>
           <Search size={16} />
           <input
             type="search"
             ref={searchInput}
-            aria-label="搜索会话"
-            placeholder="搜索会话"
+            aria-label={copy.searchChats}
+            placeholder={copy.searchChats}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
@@ -242,7 +245,7 @@ export function useConversationSidebar({
           />
         </div>
         <div className={styles.scroll}>
-          <h3>{query ? '搜索结果' : '项目'}</h3>
+          <h3>{query ? copy.results : copy.projects}</h3>
           {groups.map(({ project, rows }) => {
             if (query && rows.length === 0) return null;
             const expanded = !!query || !collapsed.includes(project.id);
@@ -252,7 +255,7 @@ export function useConversationSidebar({
                 <div className={styles.project}>
                   <button
                     type="button"
-                    title={project.id}
+                    title={project.name}
                     disabled={!!query}
                     aria-expanded={expanded}
                     onClick={() =>
@@ -272,8 +275,8 @@ export function useConversationSidebar({
                     <button
                       type="button"
                       className={styles.icon}
-                      title={`在${project.name}中新建对话`}
-                      aria-label={`在${project.name}中新建对话`}
+                      title={copy.newIn(project.name)}
+                      aria-label={copy.newIn(project.name)}
                       onClick={() => go(project.id)}
                     >
                       <Plus size={16} />
@@ -297,7 +300,7 @@ export function useConversationSidebar({
               </section>
             );
           })}
-          {query && groups.every(({ rows }) => !rows.length) && <output>没有找到匹配的会话</output>}
+          {query && groups.every(({ rows }) => !rows.length) && <output>{copy.noChats}</output>}
         </div>
       </div>
     </nav>

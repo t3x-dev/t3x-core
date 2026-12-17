@@ -1,5 +1,6 @@
 import { ArrowUp, ArrowUpRight, Sparkles } from 'lucide-react';
 import { type Ref, useState } from 'react';
+import { useShellCopy } from './copy';
 import styles from './Shell.module.css';
 import { resolveTool, type Thread, type Tool } from './shell';
 import { useReadingPosition } from './useReadingPosition';
@@ -19,6 +20,7 @@ export function Conversation({
   onOpen: (id: string, origin: HTMLButtonElement) => void;
   onMessage: (text: string) => void;
 }) {
+  const copy = useShellCopy();
   const [input, setInput] = useState('');
   const history = useReadingPosition(true);
 
@@ -34,7 +36,7 @@ export function Conversation({
     <div className={styles.conversation} hidden={!visible}>
       <div className={styles.history} ref={history} role="log" aria-label={thread.name}>
         <div className={styles.messages}>
-          {thread.messages.length === 0 && <p className={styles.welcome}>想讨论什么？</p>}
+          {thread.messages.length === 0 && <p className={styles.welcome}>{copy.welcome}</p>}
           {thread.messages.map((message) =>
             message.author === 'user' ? (
               <p className={styles.question} key={message.id}>
@@ -51,7 +53,7 @@ export function Conversation({
                   <div className={styles.references}>
                     {message.references.map((id) => {
                       const tool = resolveTool(tools, id);
-                      if (!tool) return <span key={id}>无法找到原引用</span>;
+                      if (!tool) return <span key={id}>{copy.missingReference}</span>;
                       return (
                         <button
                           type="button"
@@ -80,8 +82,8 @@ export function Conversation({
       >
         <textarea
           ref={inputRef}
-          placeholder={thread.messages.length ? '继续对话…' : '输入消息…'}
-          aria-label="输入消息"
+          placeholder={thread.messages.length ? copy.continueChat : copy.placeholder}
+          aria-label={copy.message}
           value={input}
           rows={2}
           onChange={(event) => setInput(event.target.value)}
@@ -93,13 +95,8 @@ export function Conversation({
           }}
         />
         <div>
-          <span>仅在本页模拟，刷新后清空</span>
-          <button
-            type="submit"
-            disabled={!input.trim()}
-            aria-label="发送模拟消息"
-            title="发送模拟消息"
-          >
+          <span>{copy.previewNote}</span>
+          <button type="submit" disabled={!input.trim()} aria-label={copy.send} title={copy.send}>
             <ArrowUp size={18} />
           </button>
         </div>

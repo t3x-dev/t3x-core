@@ -16,7 +16,7 @@ export function isSupportedRepositorySuffix(suffix: string): boolean {
   if (scoped) return BRANCH_SUFFIX.test(scoped.suffix);
   return (
     numberedRepositoryObject(suffix) !== null ||
-    /^(?:\/?|\/(?:state|workspaces|pull-requests|checks|community|schemas|discover|browse|settings|diff|history)\/?|\/checks\/[^/]+\/?|\/merge\/[^/]+\/?|\/changes\/[^/]+\/[^/]+\/?|\/sources\/conversations\/[^/]+\/?)$/.test(
+    /^(?:\/?|\/(?:state|workspaces|workspace-shell|pull-requests|checks|community|schemas|discover|browse|settings|diff|history)\/?|\/checks\/[^/]+\/?|\/merge\/[^/]+\/?|\/changes\/[^/]+\/[^/]+\/?|\/sources\/conversations\/[^/]+\/?)$/.test(
       suffix
     )
   );
@@ -51,6 +51,7 @@ export function repositoryLocation(
       [
         'state',
         'workspaces',
+        'workspace-shell',
         'pull-requests',
         'checks',
         'history',
@@ -69,6 +70,11 @@ export function repositoryLocation(
   if (numbered && !base.startsWith('/project/'))
     return `${repositoryObjectHref(base, numbered.section, numbered.number, params)}${hash}`;
   const branch = scoped?.branch ?? (params.get('branch')?.trim() || null);
+  // The preview has no live branch, draft or review to restore.
+  if (tail === '/workspace-shell') {
+    for (const key of ['workspace', 'reviewSnapshot', 'reviewPane', 'candidate'])
+      params.delete(key);
+  }
   if (tail === '/workspaces') {
     return `${workspaceLocation(base, branch, params)}${hash}`;
   }

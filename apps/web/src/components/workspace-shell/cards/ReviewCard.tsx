@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { FieldChange } from '@/domain/workspace-shell/changeComparison';
 import type { ContentSnapshot, ContentVersion } from '@/domain/workspace-shell/content';
 import { CardDecision, DecisionStart } from '../CardDecision';
+import { useShellCopy } from '../copy';
 import { ToolCard } from '../ToolCard';
 import { ChangeFields } from './ChangeDetails';
 import diff from './ChangeDetails.module.css';
@@ -43,6 +44,7 @@ function PendingChoice({
   revision: number;
   discard: () => void;
 }) {
+  const copy = useShellCopy();
   const [choosing, setChoosing] = useState(false);
   const start = useRef<HTMLButtonElement>(null);
   const restore = useRef(false);
@@ -53,27 +55,29 @@ function PendingChoice({
     }
   }, [choosing]);
   if (!choosing) {
-    return <DecisionStart ref={start} label="处理本地修改" onStart={() => setChoosing(true)} />;
+    return (
+      <DecisionStart ref={start} label={copy.resolveLocal} onStart={() => setChoosing(true)} />
+    );
   }
   return (
     <CardDecision
-      title={`副本 ${pending.copy} · ${pending.fields.length} 项未保存`}
-      description={`${pending.fields.join('、')}。放弃会将这些字段恢复到工作区修订 ${revision}，已保存的草稿不变。`}
+      title={copy.pendingTitle(pending.copy, pending.fields.length)}
+      description={copy.discardConsequence(pending.fields, revision)}
       back={{
-        label: '取消',
+        label: copy.cancel,
         run: () => {
           restore.current = true;
           setChoosing(false);
         },
       }}
       confirm={{
-        label: '选择保存',
+        label: copy.chooseSave,
         run: () => {
           setChoosing(false);
           pending.onSave();
         },
       }}
-      discard={{ label: '放弃本地修改', run: discard }}
+      discard={{ label: copy.discardLocal, run: discard }}
     />
   );
 }
@@ -94,31 +98,32 @@ export function ReviewCard(props: ReviewCardProps) {
     onBack,
     preparedId,
   } = props;
+  const copy = useShellCopy();
   const { reading, feedback, run } = useLocalChangeFeedback();
   const { version } = subject;
   const fixed = version.kind === 'review';
   const notice = newer
-    ? `草稿已更新到工作区修订 ${newer.revision}，载入后请重新核对。`
+    ? copy.draftAdvanced(newer.revision)
     : confirmed
       ? undefined
       : unapplied
-        ? '编辑卡里还有未应用的输入，请先处理。'
+        ? copy.editorPending
         : pending
-          ? `另有 ${pending.fields.length} 项本地修改未保存（${pending.fields.join('、')}）。`
+          ? copy.pendingChanges(pending.fields)
           : undefined;
 
   function action() {
     if (newer)
       return (
         <button className={local.primary} type="button" onClick={() => run(newer.load)}>
-          载入修订 {newer.revision}
+          {copy.loadRevision(newer.revision)}
         </button>
       );
     if (confirmed) return null;
     if (unapplied)
       return (
         <button className={local.primary} type="button" onClick={onEdit}>
-          返回编辑
+          {copy.backToEdit}
         </button>
       );
     if (pending)
@@ -134,21 +139,19 @@ export function ReviewCard(props: ReviewCardProps) {
     if (fixed) {
       return (
         <CardDecision
-          title={`${subject.name} · 快照 ${version.id}`}
-          description={`工作区修订 ${version.revision} · ${changes.length} 个字段。确认仅在本页生成模拟回执。`}
-          back={{ label: '返回核对', run: () => run(onBack) }}
-          confirm={{ label: `确认模拟提交 ${version.id}`, run: () => run(onProceed) }}
+          title={copy.snapshotHeading(subject.name, version.id)}
+          description={copy.previewOutcome(version.revision, changes.length)}
+          back={{ label: copy.backToScope, run: () => run(onBack) }}
+          confirm={{ label: copy.confirmMock(version.id), run: () => run(onProceed) }}
           focusBack={false}
         />
       );
     }
     return (
       <div className={local.actions}>
-        <span>
-          修订 {version.revision} · {changes.length} 个字段
-        </span>
+        <span>{copy.reviewScope(version.revision, changes.length)}</span>
         <DecisionStart
-          label={preparedId ? `查看固定版 ${preparedId}` : '准备审阅'}
+          label={preparedId ? copy.viewFixed(preparedId) : copy.prepareReview}
           onStart={() => run(onProceed)}
         />
       </div>
@@ -162,9 +165,9 @@ export function ReviewCard(props: ReviewCardProps) {
           <header className={styles.heading}>
             <h2>
               <ClipboardCheck size={21} data-tone="purple" />
-              审阅与提交
+              {copy.review}
             </h2>
-            <span>{confirmed ? '已完成' : fixed ? '2 / 2　确认固定版本' : '1 / 2　核对范围'}</span>
+            <span>{confirmed ? copy.complete : fixed ? copy.stepReview : copy.stepScope}</span>
             <details>
               <summary>
                 {subject.name} · {subject.path}
@@ -173,7 +176,9 @@ export function ReviewCard(props: ReviewCardProps) {
               <p>
                 {subject.project} / {subject.branch} / {subject.workspace}
               </p>
-              <p>对象标识 {subject.objectId}</p>
+              <p>
+                {copy.objectId} {subject.objectId}
+              </p>
             </details>
           </header>
           <output className={styles.scope} ref={feedback} tabIndex={-1} data-fixed={fixed}>
@@ -184,19 +189,23 @@ export function ReviewCard(props: ReviewCardProps) {
                 ) : fixed ? (
                   <LockKeyhole size={16} data-tone="purple" />
                 ) : null}
-                {fixed ? (confirmed ? '已确认 ' : '固定审阅 ') + version.id : '已保存草稿'}
+                {fixed
+                  ? (confirmed ? copy.confirmed : copy.fixedReview) + version.id
+                  : copy.savedDraft}
               </strong>
-              <span>工作区修订 {version.revision}</span>
+              <span>
+                {copy.revision} {version.revision}
+              </span>
             </span>
             <span className={styles.hint}>
-              基线提交 {baseline} ·{' '}
+              {copy.base} {baseline} ·{' '}
               {confirmed
-                ? '模拟提交只记录在本页，版本历史保持原样。'
+                ? copy.receiptOnly
                 : fixed
-                  ? '仅在本页模拟确认，不会写入分支。'
+                  ? copy.noWrite
                   : preparedId
-                    ? `已保留固定审阅 ${preparedId}，尚未确认。`
-                    : '准备审阅会固定这份模拟草稿。'}
+                    ? copy.retainedReview(preparedId)
+                    : copy.freezeHint}
             </span>
           </output>
           {notice && (
@@ -207,15 +216,15 @@ export function ReviewCard(props: ReviewCardProps) {
           {changes.length ? (
             <ChangeFields key={version.revision} changes={changes} path={subject.path} />
           ) : (
-            <p>与基线相比没有变更。</p>
+            <p>{copy.nothingToReview}</p>
           )}
           <div className={local.links}>
             <button type="button" onClick={onView}>
-              {fixed ? '查看快照' : '查看草稿'}
+              {fixed ? copy.viewSnapshot : copy.viewDraft}
               <ArrowUpRight size={14} />
             </button>
             <button type="button" onClick={onActivity}>
-              操作记录
+              {copy.activity}
               <ArrowUpRight size={14} />
             </button>
           </div>

@@ -23,7 +23,7 @@ export function reviewTransition(
 ): Session {
   if (unapplied) return session;
   if (action.type === 'discard') return discardLocal(session, action.comparisonId);
-  const { saved, work, cumulative, pending } = session[0];
+  const { baseline, saved, work, cumulative, pending } = session[0];
   const draftId = contentId(saved);
   if (
     pending ||
@@ -47,7 +47,7 @@ export function reviewTransition(
       ...saved,
       version: { kind: 'review', id: 'S' + n, revision: saved.version.revision },
     };
-    return [{ kind: 'prepared', snapshot, saved, work, cumulative }, ...session];
+    return [{ kind: 'prepared', baseline, snapshot, saved, work, cumulative }, ...session];
   }
   if (
     !previous ||
@@ -59,6 +59,7 @@ export function reviewTransition(
   return [
     {
       kind: 'confirmed',
+      baseline,
       snapshot: previous.snapshot,
       work,
       saved,

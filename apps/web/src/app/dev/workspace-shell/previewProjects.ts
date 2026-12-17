@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import type { Message, Thread, ThreadProject } from '@/components/workspace-shell/shell';
+import type { ThreadProject } from '@/components/workspace-shell/shell';
+import { useLocalConversations } from '@/components/workspace-shell/useLocalConversations';
 import { initialThreads, replies } from './examples';
 
 export const productId = 'project-notes';
@@ -43,62 +43,7 @@ const projects: ThreadProject[] = [
 const guideReplies = ['可以把这个步骤写在操作示例的前面。', '再补一张操作截图，读者可以对照着试。'];
 
 export function usePreviewProjects() {
-  const [items, setItems] = useState(projects);
-  const [active, setActive] = useState({ project: productId, thread: initialThreads[0].id });
-  const sequence = useRef(0);
-
-  function changeProject(project: string, change: (threads: Thread[]) => Thread[]) {
-    setItems((previous) =>
-      previous.map((p) => (p.id === project ? { ...p, threads: change(p.threads) } : p))
-    );
-  }
-
-  function select(project: string, thread?: string) {
-    if (thread) {
-      setActive({ project, thread });
-      return;
-    }
-    const id = 'new-' + ++sequence.current;
-    changeProject(project, (threads) => [{ id, name: '新对话', messages: [] }, ...threads]);
-    setActive({ project, thread: id });
-  }
-
-  function update(project: string, id: string, patch: Partial<Pick<Thread, 'pinned' | 'name'>>) {
-    changeProject(project, (threads) =>
-      threads.map((thread) => (thread.id === id ? { ...thread, ...patch } : thread))
-    );
-  }
-
-  function add(project: string, id: string, message: Message) {
-    changeProject(project, (threads) => {
-      const thread = threads.find((t) => t.id === id);
-      if (!thread) return threads;
-      const first =
-        thread.name === '新对话' &&
-        message.author === 'user' &&
-        !thread.messages.some((m) => m.author === 'user');
-      const name = first
-        ? Array.from(message.text.replace(/\s+/g, ' ')).slice(0, 32).join('')
-        : thread.name;
-      return [
-        { ...thread, name, messages: [...thread.messages, message] },
-        ...threads.filter((t) => t.id !== id),
-      ];
-    });
-  }
-
-  function send(text?: string) {
-    const { project, thread } = active;
-    const choices = project === productId ? replies : guideReplies;
-    const current = items.find((p) => p.id === project)?.threads.find((t) => t.id === thread);
-    if (!current) return;
-    const index = current.messages.filter((m) => m.author === 'assistant').length;
-    add(project, thread, {
-      id: 'message-' + ++sequence.current,
-      author: text === undefined ? 'assistant' : 'user',
-      text: text ?? choices[index % choices.length],
-    });
-  }
-
-  return { projects: items, active, select, update, send, add };
+  return useLocalConversations(projects, (project) =>
+    project === productId ? replies : guideReplies
+  );
 }

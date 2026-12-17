@@ -3,7 +3,13 @@ import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { load } from 'js-yaml';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
+import { sample } from '@/app/dev/workspace-shell/sample';
+import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
+import { ContentBrowser } from '@/components/workspace-shell/cards/ContentBrowser';
+import { contentId } from '@/domain/workspace-shell/content';
+import { renderDesignSample } from './renderDesignSample';
+
+const {
   baseline,
   cleanCopy,
   draft,
@@ -13,10 +19,7 @@ import {
   nextDraft,
   savedDraft,
   updated,
-} from '@/app/dev/workspace-shell/network';
-import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
-import { ContentBrowser } from '@/components/workspace-shell/cards/ContentBrowser';
-import { contentId } from '@/domain/workspace-shell/content';
+} = sample;
 
 afterEach(() => {
   cleanup();
@@ -87,7 +90,7 @@ describe('Content snapshots in the workspace preview', () => {
 
   it('renders one card independently, preserving raw values and nested structure in YAML', () => {
     const record = { id: contentId(baseline), label: '提交 A' };
-    render(
+    renderDesignSample(
       <ContentBrowser snapshot={baseline} current={record} versions={[record]} onOpen={vi.fn()} />
     );
     expect(screen.getByText('空字符串')).toBeVisible();

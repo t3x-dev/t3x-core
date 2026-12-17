@@ -9,6 +9,7 @@ import {
   History,
   LayoutGrid,
   type LucideIcon,
+  PanelsTopLeft,
   Settings,
 } from 'lucide-react';
 import type { ProjectTabId } from './projectTabModel';
@@ -19,6 +20,7 @@ export const tabIcons: Record<ProjectTabId, LucideIcon> = {
   discover: Compass,
   browse: BookOpen,
   workspaces: Boxes,
+  'workspace-shell': PanelsTopLeft,
   reviews: GitPullRequest,
   checks: CheckCircle2,
   history: History,
