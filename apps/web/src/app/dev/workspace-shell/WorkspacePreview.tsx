@@ -8,6 +8,7 @@ import {
   ChevronDown,
   CircleCheck,
   Database,
+  FileClock,
   GitPullRequest,
   LayoutGrid,
   ListChecks,
@@ -23,6 +24,7 @@ import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/compone
 import palette from '@/components/workspace-shell/palette.module.css';
 import type { Appearance, Message, Tool } from '@/components/workspace-shell/shell';
 import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
+import { changeTools, draftUpdate } from './changeExamples';
 import { examples, initialThreads, replies } from './examples';
 import styles from './Preview.module.css';
 import { SampleForm, SampleList } from './SampleCards';
@@ -43,12 +45,20 @@ const appearances = [
   ['inset', '右侧嵌板'],
 ] as const;
 
-const tools: Tool[] = [
-  { id: 'list', label: '功能清单', icon: ListChecks, tone: 'teal', render: () => <SampleList /> },
+const sampleTools: Tool[] = [
+  {
+    id: 'list',
+    label: '功能清单',
+    group: '示例工具',
+    icon: ListChecks,
+    tone: 'teal',
+    render: () => <SampleList />,
+  },
   ...examples.map(
     (example): Tool => ({
       ...example,
-      render: (onDirtyChange) => <SampleForm example={example} onDirtyChange={onDirtyChange} />,
+      group: '示例工具',
+      render: ({ onDirtyChange }) => <SampleForm example={example} onDirtyChange={onDirtyChange} />,
     })
   ),
 ];
@@ -57,10 +67,12 @@ function PreviewControls({
   appearance,
   onChange,
   onReply,
+  onUpdate,
 }: {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
   onReply: () => void;
+  onUpdate?: () => void;
 }) {
   return (
     <Popover>
@@ -97,6 +109,12 @@ function PreviewControls({
           ))}
         </div>
         <PopoverClose asChild>
+          <button type="button" className={styles.reply} disabled={!onUpdate} onClick={onUpdate}>
+            <FileClock size={16} />
+            {onUpdate ? '模拟草稿更新' : '已模拟更新至工作区修订 8'}
+          </button>
+        </PopoverClose>
+        <PopoverClose asChild>
           <button type="button" className={styles.reply} onClick={onReply}>
             <MessageSquarePlus size={16} />
             追加示例回复
@@ -112,6 +130,18 @@ export function WorkspacePreview() {
   const [appearance, setAppearance] = useState<Appearance>('inset');
   const [threads, setThreads] = useState(initialThreads);
   const [current, setCurrent] = useState(initialThreads[0].id);
+  const [hasUpdate, setHasUpdate] = useState(false);
+
+  function simulateUpdate() {
+    setHasUpdate(true);
+    setThreads((previous) =>
+      previous.map((thread) =>
+        thread.id === 'requirements'
+          ? { ...thread, messages: [...thread.messages, draftUpdate] }
+          : thread
+      )
+    );
+  }
 
   function append(author: Message['author'], text?: string) {
     setThreads((previous) =>
@@ -150,6 +180,7 @@ export function WorkspacePreview() {
           <PreviewControls
             appearance={appearance}
             onChange={setAppearance}
+            onUpdate={hasUpdate ? undefined : simulateUpdate}
             onReply={() => append('assistant')}
           />
         }
@@ -174,7 +205,7 @@ export function WorkspacePreview() {
         threads={threads}
         current={current}
         onSwitch={setCurrent}
-        tools={tools}
+        tools={[...changeTools(hasUpdate), ...sampleTools]}
         onMessage={(text) => append('user', text)}
       />
     </div>

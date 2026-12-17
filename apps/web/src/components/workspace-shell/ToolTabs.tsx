@@ -100,9 +100,12 @@ export function ToolTabs({
             className={styles.sheet}
             tabIndex={-1}
           >
-            {tool.render((changed) => {
-              if (changed) dirty.current.add(tool.id);
-              else dirty.current.delete(tool.id);
+            {tool.render({
+              openTool: onSelect,
+              onDirtyChange: (changed) => {
+                if (changed) dirty.current.add(tool.id);
+                else dirty.current.delete(tool.id);
+              },
             })}
           </Tabs.Content>
         ))}

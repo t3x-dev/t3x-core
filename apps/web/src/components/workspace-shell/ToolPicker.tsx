@@ -1,5 +1,5 @@
 import { Check, PanelRightOpen, Plus } from 'lucide-react';
-import { type Ref, useRef } from 'react';
+import { Fragment, type Ref, useRef } from 'react';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import palette from './palette.module.css';
 import styles from './Shell.module.css';
@@ -56,21 +56,23 @@ export function ToolPicker({
           selected.current = false;
         }}
       >
-        <h3>选择工具</h3>
-        {tools.map(({ id, label, icon: Icon, tone }) => (
-          <PopoverClose asChild key={id}>
-            <button
-              type="button"
-              onClick={() => {
-                selected.current = true;
-                onSelect(id);
-              }}
-            >
-              <Icon size={17} data-tone={tone} />
-              {label}
-              {tabs.includes(id) && <Check size={15} aria-label="已打开" />}
-            </button>
-          </PopoverClose>
+        {tools.map(({ id, label, icon: Icon, tone, group }, index) => (
+          <Fragment key={id}>
+            {(index === 0 || tools[index - 1].group !== group) && <h3>{group ?? '选择工具'}</h3>}
+            <PopoverClose asChild>
+              <button
+                type="button"
+                onClick={() => {
+                  selected.current = true;
+                  onSelect(id);
+                }}
+              >
+                <Icon size={17} data-tone={tone} />
+                {label}
+                {tabs.includes(id) && <Check size={15} aria-label="已打开" />}
+              </button>
+            </PopoverClose>
+          </Fragment>
         ))}
       </PopoverContent>
     </Popover>
