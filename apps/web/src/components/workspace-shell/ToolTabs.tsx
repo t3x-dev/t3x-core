@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import palette from './palette.module.css';
 import styles from './Shell.module.css';
-import type { Tool } from './shell';
+import type { ClosePrompt, Tool } from './shell';
 import { ToolPicker } from './ToolPicker';
 
 interface ToolTabsProps {
@@ -32,7 +32,7 @@ export function ToolTabs({
   onClose,
   children,
 }: ToolTabsProps) {
-  const [closing, setClosing] = useState<Tool | null>(null);
+  const [closing, setClosing] = useState<{ tool: Tool; prompt: ClosePrompt } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const discard = useRef<string | null>(null);
   const dirty = useRef(new Set<string>());
@@ -52,12 +52,14 @@ export function ToolTabs({
   }, [active, activeTab, tabs]);
 
   function requestClose(tool: Tool, button: HTMLButtonElement) {
-    if (!dirty.current.has(tool.id)) {
+    const prompt = tool.closePrompt?.(dirty.current.has(tool.id));
+    if (!prompt) {
+      dirty.current.delete(tool.id);
       onClose(tool.id);
       return;
     }
     trigger.current = button;
-    setClosing(tool);
+    setClosing({ tool, prompt });
   }
 
   return (
@@ -132,21 +134,22 @@ export function ToolTabs({
             }
           }}
         >
-          <DialogTitle>关闭「{closing?.label}」？</DialogTitle>
-          <DialogDescription>这个标签里还有示例输入，关闭后将清空。</DialogDescription>
+          <DialogTitle>关闭「{closing?.tool.label}」？</DialogTitle>
+          <DialogDescription>{closing?.prompt.description}</DialogDescription>
           <div>
             <DialogClose asChild>
-              <button type="button">取消</button>
+              <button type="button">{closing?.prompt.keepLabel}</button>
             </DialogClose>
             <button
               type="button"
               onClick={() => {
                 if (!closing) return;
-                discard.current = closing.id;
+                discard.current = closing.tool.id;
+                closing.prompt.onDiscard?.();
                 setClosing(null);
               }}
             >
-              放弃示例输入并关闭
+              {closing?.prompt.discardLabel}
             </button>
           </div>
         </DialogContent>

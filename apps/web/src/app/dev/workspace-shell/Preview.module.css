@@ -1,4 +1,5 @@
 .preview {
+  container: preview / inline-size;
   display: flex;
   flex-direction: column;
   flex: none;
@@ -71,6 +72,7 @@
 }
 
 .options {
+  container: preview-menu / inline-size;
   width: min(342px, calc(100vw - 24px));
   max-height: var(--radix-popover-content-available-height);
   overflow-y: auto;
@@ -85,13 +87,12 @@
 .choices {
   display: flex;
   gap: 8px;
-  margin-block: 12px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--stroke-divider);
+  margin-block: 12px 6px;
 }
 
 .choices button {
   flex: 1;
+  min-width: 0;
   padding: 6px;
   border-radius: 9px;
   font-size: 0.8125rem;
@@ -110,51 +111,63 @@
   font-weight: 600;
 }
 
-.choices svg {
+.choices svg:first-child {
+  display: block;
+  margin-bottom: 6px;
+}
+.choices svg:not(:first-child) {
   display: inline;
   margin-left: 3px;
 }
 
-.miniature {
+.choices button span {
+  display: block;
+  min-height: 1.5em;
+  font-size: 0.75rem;
+}
+
+@container preview-menu (max-width: 16rem) {
+  .choices {
+    flex-direction: column;
+  }
+  .choices button {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    text-align: start;
+  }
+  .choices svg:first-child {
+    width: 44px;
+    margin: 0;
+  }
+  .choices svg:not(:first-child) {
+    display: none;
+  }
+  .choices button span {
+    margin-inline-start: auto;
+  }
+}
+
+.trying {
+  color: var(--accent-commit);
+}
+
+.settingLinks {
   display: flex;
-  height: 48px;
-  margin-bottom: 4px;
-  padding: 5px;
-  gap: 4px;
-  background: var(--surface-hover);
-  border-radius: 5px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block-end: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--stroke-divider);
 }
 
-.miniature i {
-  flex: 1;
-  background: var(--surface-card);
-  border-radius: 3px;
+.settingLinks button {
+  min-height: 36px;
+  padding: 6px 8px;
+  color: var(--accent-commit);
 }
-
-.miniature[data-option="continuous"] {
-  gap: 2px;
-  padding: 2px;
-}
-
-.miniature[data-option="inset"] i:first-child {
-  background: none;
-}
-
-.miniature[data-option="inset"] i:last-child {
-  margin-top: 5px;
-  border-top-left-radius: 0;
-  position: relative;
-}
-
-.miniature[data-option="inset"] i:last-child::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: -5px;
-  width: 60%;
-  height: 6px;
-  background: inherit;
-  border-radius: 3px 3px 0 0;
+.settingLinks button:hover {
+  text-decoration: underline;
 }
 
 .reply {
@@ -196,12 +209,28 @@
 }
 
 @media (max-width: 420px) {
+  .preview > header > div:first-child {
+    column-gap: 6px;
+  }
   .repo svg,
-  .trigger svg:last-child {
+  .trigger svg:last-child,
+  .trigger:has(.trying) > span:first-of-type {
     display: none;
   }
   .repo,
   .trigger {
     font-size: 0.75rem;
+  }
+}
+
+@container preview (max-width: 22rem) {
+  .repo {
+    display: none;
+  }
+}
+
+@container preview (max-width: 11rem) {
+  .trigger svg {
+    display: none;
   }
 }

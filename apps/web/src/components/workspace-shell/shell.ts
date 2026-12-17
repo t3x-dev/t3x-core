@@ -3,12 +3,20 @@ import type { ReactNode } from 'react';
 
 export type Appearance = 'continuous' | 'cards' | 'inset';
 
+export interface ClosePrompt {
+  description: string;
+  keepLabel: string;
+  discardLabel: string;
+  onDiscard?: () => void;
+}
+
 export interface Tool {
   id: string;
   label: string;
   group?: string;
   icon: LucideIcon;
   tone: 'blue' | 'purple' | 'teal' | 'orange';
+  closePrompt?: (hasInput: boolean) => ClosePrompt | undefined;
   render: (actions: {
     openTool: (id: string) => void;
     onDirtyChange: (dirty: boolean) => void;
