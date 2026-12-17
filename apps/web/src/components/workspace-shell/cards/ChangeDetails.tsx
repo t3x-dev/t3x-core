@@ -2,7 +2,6 @@ import { ArrowRight, ArrowUpRight, ChevronDown, Diff } from 'lucide-react';
 import { useState } from 'react';
 import type {
   ChangeComparison,
-  ChangeVersion,
   FieldChange,
   FieldValue,
 } from '@/domain/workspace-shell/changeComparison';
@@ -17,10 +16,11 @@ interface ChangeDetailsProps {
   related?: { note?: string; label: string; open: () => void };
 }
 
-function versionName(version: ChangeVersion, historicalLocal = false) {
+function versionName(comparison: ChangeComparison, side: 'from' | 'to', historicalLocal = false) {
+  const version = comparison[side];
   switch (version.kind) {
     case 'commit':
-      return `基线提交 ${version.id}`;
+      return comparison.to.kind === 'commit' ? `提交 ${version.id}` : `基线提交 ${version.id}`;
     case 'draft':
       return `已保存草稿 · 工作区修订 ${version.revision}`;
     case 'local':
@@ -33,8 +33,8 @@ function versionName(version: ChangeVersion, historicalLocal = false) {
 function VersionHeading({ comparison, historicalLocal }: ChangeDetailsProps) {
   const [expanded, setExpanded] = useState(false);
   const { name, path, project, workspace, branch, objectId, result } = comparison;
-  const from = versionName(comparison.from);
-  const to = versionName(comparison.to, historicalLocal);
+  const from = versionName(comparison, 'from');
+  const to = versionName(comparison, 'to', historicalLocal);
   return (
     <header className={styles.heading}>
       <div className={styles.title}>
@@ -168,7 +168,7 @@ export function ChangeDetails({ comparison, historicalLocal, newer, related }: C
           {result.status === 'loading' && <output>正在读取比较内容…</output>}
           {result.status === 'unavailable' && (
             <output>
-              无法读取{versionName(comparison[result.missing], historicalLocal)}，暂时无法比较。
+              无法读取{versionName(comparison, result.missing, historicalLocal)}，暂时无法比较。
             </output>
           )}
           {result.status === 'ready' && result.changes.length === 0 && (

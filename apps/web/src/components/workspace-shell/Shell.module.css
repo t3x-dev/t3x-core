@@ -334,6 +334,7 @@
 .tab {
   display: flex;
   flex: none;
+  max-width: 100%;
   align-items: center;
   gap: 3px;
   padding: 0 6px 0 8px;
@@ -343,10 +344,18 @@
 
 .tab [role="tab"] {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 8px;
   align-self: stretch;
   white-space: nowrap;
+}
+
+/* Keep the version suffix and close button in view when space is tight. */
+.tabLabel {
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
 }
 
 .tab[data-selected="true"] {
@@ -364,6 +373,7 @@
 }
 
 .closeTab {
+  flex: none;
   width: 26px;
   height: 26px;
   border-radius: 6px;

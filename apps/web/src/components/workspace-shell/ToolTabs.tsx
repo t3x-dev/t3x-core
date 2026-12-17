@@ -57,6 +57,7 @@ export function ToolTabs({
     reveal();
     const observer = new ResizeObserver(reveal);
     observer.observe(list);
+    for (const tab of list.children) observer.observe(tab);
     return () => observer.disconnect();
   }, [active, activeTab, tabs]);
 
@@ -80,13 +81,16 @@ export function ToolTabs({
               <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
                 <Tabs.Trigger
                   value={tool.id}
+                  title={tool.label}
                   ref={tool.id === active ? activeTab : undefined}
                   onKeyDown={(event) => {
                     if (event.key === 'Delete') requestClose(tool, event.currentTarget);
                   }}
                 >
                   <tool.icon size={16} data-tone={tool.tone} />
-                  {tool.label}
+                  <span className={styles.tabLabel}>
+                    <bdi>{tool.label}</bdi>
+                  </span>
                 </Tabs.Trigger>
                 <button
                   type="button"

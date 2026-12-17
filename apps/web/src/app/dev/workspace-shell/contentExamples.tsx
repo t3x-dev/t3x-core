@@ -6,11 +6,13 @@ import { type ContentSnapshot, contentId } from '@/domain/workspace-shell/conten
 import {
   baseline,
   cleanCopy,
+  committedChanges,
   draft,
   fixedReview,
   local,
   localCopy,
   nextDraft,
+  previousCommit,
   savedDraft,
   updated,
 } from './network';
@@ -47,15 +49,28 @@ function describe(snapshot: ContentSnapshot, hasUpdate: boolean) {
         label: `固定审阅 ${version.id} · 工作区修订 ${version.revision}`,
         compare: { id: comparisonId(draft), label: '查看当时的草稿差异' },
       };
-    case 'commit':
-      return { title: '提交 ' + version.id, label: '已提交版本 ' + version.id };
+    case 'commit': {
+      const base = version.id === baseline.version.id;
+      return {
+        title: '提交 ' + version.id,
+        label: '已提交版本 ' + version.id + (base ? ' · 草稿基线' : ''),
+        compare: {
+          id: comparisonId(committedChanges),
+          label: base ? '与上一版比较' : '对比提交 A',
+        },
+      };
+    }
   }
 }
 
 export function contentTools(hasUpdate: boolean): Tool[] {
-  const snapshots = hasUpdate
-    ? [cleanCopy, nextDraft, fixedReview, baseline, savedDraft, localCopy]
-    : [localCopy, savedDraft, fixedReview, baseline];
+  const snapshots = [
+    ...(hasUpdate ? [cleanCopy, nextDraft] : [localCopy, savedDraft]),
+    fixedReview,
+    baseline,
+    previousCommit,
+    ...(hasUpdate ? [savedDraft, localCopy] : []),
+  ];
   const versions = snapshots.map((snapshot) => ({
     snapshot,
     id: contentId(snapshot),
