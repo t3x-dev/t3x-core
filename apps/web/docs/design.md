@@ -102,6 +102,29 @@ view, loading, and error states. Put commit summaries and State notices in
 Content. At narrower widths, let the header reflow.
 [State scroll and footer](../src/components/project/StatePageFrame.tsx)
 
+### Workspace Shell layout
+
+Start with chat alone. Users can bring tools alongside it, focus on a tool
+and return to chat. An incoming reply keeps hidden tools hidden and preserves
+the reader's place. Keep the status area flexible. A sample label or a mockup
+does not establish a permanent place for branch, Draft or version details.
+Put the [identity needed for a decision](business.md#b-02-object-and-version-labels)
+with the affected object.
+
+Each appearance supports the same three views. Keep the conversation sidebar
+with chat and the tool picker in a reusable tab.
+
+| Appearance | Placement |
+| --- | --- |
+| Continuous | The sidebar runs along the left edge. A divider separates chat and tools on one surface. |
+| Two cards | Chat and its sidebar share a card. Tools occupy the other card. |
+| Right panel | The sidebar opens as a left panel aligned with the tool tabs and panel edges. |
+
+Check that hiding and restoring tools brings back the active tab. When
+returning to chat, restore focus to the originating message link if it is
+still visible or to **Open tools** otherwise. Follow the
+[state lifetime rules](architecture.md#workspace-shell-targets-and-lifetime).
+
 ### Interface language
 
 Use English for product text in shipped views. Apply the same terminology to
