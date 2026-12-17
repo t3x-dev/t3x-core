@@ -1,16 +1,10 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { FileQuestion, Plus, X } from 'lucide-react';
+import { FileQuestion, Plus, Undo2, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import palette from './palette.module.css';
+import { CardDecision, preventRepeatedActivation } from './CardDecision';
 import styles from './Shell.module.css';
-import type { ClosePrompt, Tool } from './shell';
+import type { Tool } from './shell';
+import { CardCloseAction } from './ToolCard';
 
 interface ToolTabsProps {
   tools: Tool[];
@@ -35,9 +29,12 @@ export function ToolTabs({
   onClose,
   children,
 }: ToolTabsProps) {
-  const [closing, setClosing] = useState<{ tool: Tool; prompt: ClosePrompt } | null>(null);
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  const finishing = useRef<string | null>(null);
+  const [closing, setClosing] = useState<{
+    id: string;
+    previous: string | null;
+    trigger: HTMLButtonElement;
+    hasInput: boolean;
+  } | null>(null);
   const dirty = useRef(new Set<string>());
   const opened = tabs.map(
     (id): Tool =>
@@ -64,76 +61,131 @@ export function ToolTabs({
     return () => observer.disconnect();
   }, [active, activeTab, tabs]);
 
-  function requestClose(tool: Tool, button: HTMLButtonElement) {
-    const prompt = tool.closePrompt?.(dirty.current.has(tool.id));
-    if (!prompt) {
+  // Resolve against the current card so a stale input or disabled action can't be applied.
+  const target =
+    closing && closing.id === active ? opened.find((tool) => tool.id === closing.id) : undefined;
+  const prompt = target?.closePrompt?.(closing?.hasInput ?? false);
+  useLayoutEffect(() => {
+    if (closing && !prompt) setClosing(null);
+  }, [closing, prompt]);
+
+  function cancelClose() {
+    setClosing(null);
+    closing?.trigger.focus({ preventScroll: true });
+  }
+
+  function requestClose(tool: Tool, trigger: HTMLButtonElement) {
+    if (tool.id === closing?.id) return cancelClose();
+    const hasInput = dirty.current.has(tool.id);
+    if (!tool.closePrompt?.(hasInput)) {
+      setClosing(null);
       dirty.current.delete(tool.id);
       onClose(tool.id);
       return;
     }
-    trigger.current = button;
-    setClosing({ tool, prompt });
+    setClosing({ id: tool.id, previous: active, trigger, hasInput });
+    if (active !== tool.id) onSelect(tool.id);
   }
 
   function finish(action?: () => void) {
-    if (!closing) return;
-    finishing.current = closing.tool.id;
+    if (!closing || !prompt || closing.id !== active) return;
     action?.();
+    dirty.current.delete(closing.id);
     setClosing(null);
+    onClose(closing.id);
+    if (closing.previous && closing.previous !== closing.id && tabs.includes(closing.previous)) {
+      onSelect(closing.previous);
+    }
   }
 
+  const decision = target && prompt && (
+    <CardDecision
+      title={`关闭「${target.label}」？`}
+      description={prompt.description}
+      back={{ label: prompt.keepLabel, run: cancelClose }}
+      discard={{ label: prompt.discardLabel, run: () => finish(prompt.onDiscard) }}
+      confirm={
+        prompt.confirm && {
+          label: prompt.confirm.label,
+          disabled: prompt.confirm.disabled,
+          run: () => finish(prompt.confirm?.onConfirm),
+        }
+      }
+    />
+  );
+
   return (
-    <>
-      <Tabs.Root value={active ?? ''} onValueChange={onSelect} className={styles.tabRoot}>
-        <div className={styles.toolbar}>
-          <Tabs.List className={styles.tabList} aria-label="已打开的工具">
-            {opened.map((tool) => (
-              <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
-                <Tabs.Trigger
-                  value={tool.id}
-                  title={tool.label}
-                  ref={tool.id === active ? activeTab : undefined}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Delete') requestClose(tool, event.currentTarget);
-                  }}
-                >
-                  <tool.icon size={16} data-tone={tool.tone} />
-                  <span className={styles.tabLabel}>
-                    <bdi>{tool.label}</bdi>
-                  </span>
-                </Tabs.Trigger>
-                <button
-                  type="button"
-                  className={styles.closeTab}
-                  aria-label={`关闭${tool.label}`}
-                  onClick={(event) => requestClose(tool, event.currentTarget)}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            ))}
-          </Tabs.List>
-          <button
-            type="button"
-            className={styles.iconButton}
-            ref={addButton}
-            title="添加工具"
-            aria-label="添加工具"
-            onClick={onAdd}
-          >
-            <Plus size={18} />
-          </button>
-          <div className={styles.spaceActions}>{children}</div>
-        </div>
-        {opened.map((tool) => (
-          <Tabs.Content
-            key={tool.id}
-            value={tool.id}
-            forceMount
-            hidden={tool.id !== active}
-            className={styles.sheet}
-            tabIndex={-1}
-          >
+    <Tabs.Root
+      value={active ?? ''}
+      onValueChange={onSelect}
+      className={styles.tabRoot}
+      onKeyDown={(event) => {
+        if (
+          prompt &&
+          event.key === 'Escape' &&
+          !event.nativeEvent.isComposing &&
+          !event.defaultPrevented
+        ) {
+          event.preventDefault();
+          cancelClose();
+        }
+      }}
+    >
+      <div className={styles.toolbar}>
+        <Tabs.List className={styles.tabList} aria-label="已打开的工具">
+          {opened.map((tool) => (
+            <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
+              <Tabs.Trigger
+                value={tool.id}
+                title={tool.label}
+                ref={tool.id === active ? activeTab : undefined}
+                onKeyDown={(event) => {
+                  if (event.key === 'Delete' && !event.repeat && !event.nativeEvent.isComposing)
+                    requestClose(tool, event.currentTarget);
+                }}
+              >
+                <tool.icon size={16} data-tone={tool.tone} />
+                <span className={styles.tabLabel}>
+                  <bdi>{tool.label}</bdi>
+                </span>
+              </Tabs.Trigger>
+              <button
+                type="button"
+                className={styles.closeTab}
+                aria-label={`${tool.id === target?.id ? '取消关闭' : '关闭'}${tool.label}`}
+                onKeyDown={preventRepeatedActivation}
+                onClick={(event) => requestClose(tool, event.currentTarget)}
+              >
+                {tool.id === target?.id ? <Undo2 size={14} /> : <X size={14} />}
+              </button>
+            </div>
+          ))}
+        </Tabs.List>
+        <button
+          type="button"
+          className={styles.iconButton}
+          ref={addButton}
+          title="添加工具"
+          aria-label="添加工具"
+          onClick={onAdd}
+        >
+          <Plus size={18} />
+        </button>
+        <div className={styles.spaceActions}>{children}</div>
+      </div>
+      {opened.map((tool) => (
+        <Tabs.Content
+          key={tool.id}
+          value={tool.id}
+          forceMount
+          hidden={tool.id !== active}
+          className={styles.sheet}
+          tabIndex={-1}
+          onChangeCapture={() => {
+            if (tool.id === target?.id) setClosing(null);
+          }}
+        >
+          <CardCloseAction.Provider value={tool.id === target?.id ? decision : null}>
             {tool.render({
               openTool: onSelect,
               onDirtyChange: (changed) => {
@@ -141,53 +193,9 @@ export function ToolTabs({
                 else dirty.current.delete(tool.id);
               },
             })}
-          </Tabs.Content>
-        ))}
-      </Tabs.Root>
-      <Dialog
-        open={closing !== null}
-        onOpenChange={(open) => {
-          if (!open) setClosing(null);
-        }}
-      >
-        <DialogContent
-          className={`${palette.scope} ${styles.confirm}`}
-          showCloseButton={false}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            // Wait for the focus trap to be removed before focusing the next tab or Chat.
-            if (finishing.current !== null) {
-              const id = finishing.current;
-              finishing.current = null;
-              dirty.current.delete(id);
-              onClose(id);
-            } else {
-              trigger.current?.focus();
-            }
-          }}
-        >
-          <DialogTitle>关闭「{closing?.tool.label}」？</DialogTitle>
-          <DialogDescription>{closing?.prompt.description}</DialogDescription>
-          <div>
-            <DialogClose asChild>
-              <button type="button">{closing?.prompt.keepLabel}</button>
-            </DialogClose>
-            <button type="button" data-discard="" onClick={() => finish(closing?.prompt.onDiscard)}>
-              {closing?.prompt.discardLabel}
-            </button>
-            {closing?.prompt.confirm && (
-              <button
-                type="button"
-                data-confirm=""
-                disabled={closing.prompt.confirm.disabled}
-                onClick={() => finish(closing.prompt.confirm?.onConfirm)}
-              >
-                {closing.prompt.confirm.label}
-              </button>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
+          </CardCloseAction.Provider>
+        </Tabs.Content>
+      ))}
+    </Tabs.Root>
   );
 }

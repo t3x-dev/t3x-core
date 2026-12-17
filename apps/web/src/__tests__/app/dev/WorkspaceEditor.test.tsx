@@ -144,7 +144,12 @@ describe('Applying local edits in the workspace preview', () => {
     expect(field('超时时间')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('button', { name: '应用到工作副本' })).toBeDisabled();
     click('关闭编辑内容');
-    expect(screen.getByRole('button', { name: '应用并关闭' })).toBeDisabled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(panel()).getByRole('group', { name: '关闭「编辑内容」？' })).toHaveTextContent(
+      '输入有误'
+    );
+    expect(field('超时时间')).toHaveValue('十秒');
+    expect(within(panel()).getByRole('button', { name: '应用并关闭' })).toBeDisabled();
     pick('继续编辑');
     await waitFor(() => expect(screen.getByRole('button', { name: '关闭编辑内容' })).toHaveFocus());
     expect(field('超时时间')).toHaveValue('十秒');
@@ -158,6 +163,30 @@ describe('Applying local edits in the workspace preview', () => {
     pick('编辑内容');
     expect(field('超时时间')).toHaveValue('120');
     expect(guard()).toBe(true);
+  });
+
+  it('cancels at the original control and drops the old close intent when the input changes', () => {
+    openEditor();
+    const originalInput = field('超时时间');
+    input('超时时间', '120');
+    const close = screen.getByRole('button', { name: '关闭编辑内容' });
+    fireEvent.click(close);
+    expect(close).toHaveAccessibleName('取消关闭编辑内容');
+    expect(screen.getByRole('button', { name: '继续编辑' })).toHaveFocus();
+    fireEvent.click(close, { detail: 2 });
+    expect(close).toHaveAccessibleName('关闭编辑内容');
+    expect(field('超时时间')).toBe(originalInput);
+    expect(originalInput).toHaveValue('120');
+    fireEvent.click(close);
+    expect(within(panel()).getByRole('button', { name: '应用并关闭' })).toBeEnabled();
+    input('超时时间', '十秒');
+    expect(screen.queryByRole('button', { name: '应用并关闭' })).toBeNull();
+    expect(originalInput).toHaveValue('十秒');
+    fireEvent.click(close);
+    expect(within(panel()).getByRole('button', { name: '应用并关闭' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('button', { name: '继续编辑' }), { key: 'Escape' });
+    expect(close).toHaveFocus();
+    expect(originalInput).toHaveValue('十秒');
   });
 
   it('applies before closing and removes the unload warning when the local difference is gone', async () => {

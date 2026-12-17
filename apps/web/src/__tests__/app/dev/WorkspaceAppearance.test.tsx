@@ -95,6 +95,11 @@ describe('Workspace appearance', () => {
     expect(button('通栏')).toHaveAccessibleDescription('已应用');
     choose('双卡');
     click('关闭样稿控制');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('tabpanel', { name: '样稿控制' })).toHaveTextContent('放弃试看并关闭');
+    click('取消关闭样稿控制');
+    expect(workspace()).toHaveAttribute('data-appearance', 'cards');
+    click('关闭样稿控制');
     click('放弃试看并关闭');
     await waitFor(() => expect(screen.queryByRole('tab')).toBeNull());
     expect(workspace()).toHaveAttribute('data-appearance', 'continuous');
@@ -155,6 +160,9 @@ describe('Workspace appearance', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: '网络设置 · 草稿差异' }), { button: 0 });
     expect(screen.getByText('network-settings')).toBeVisible();
     click('关闭外观设置');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('tabpanel', { name: '外观设置' })).toHaveTextContent('继续试看');
+    expect(radio('双卡')).toBeChecked();
     click('放弃试看并关闭');
     await waitFor(() => expect(screen.queryByRole('tab', { name: '外观设置' })).toBeNull());
     expect(workspace()).toHaveAttribute('data-appearance', 'inset');

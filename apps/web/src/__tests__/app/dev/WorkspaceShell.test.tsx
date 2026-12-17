@@ -167,6 +167,28 @@ describe('Workspace shell preview', () => {
     expect(button('离线查看')).toHaveFocus();
   });
 
+  it('shows a background close on its own card and disarms it when the target changes', () => {
+    render(<WorkspacePreview />);
+    click('离线查看');
+    input('目标用户', '读者');
+    click('功能清单');
+    click('关闭离线查看');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(tab('离线查看')).toHaveAttribute('aria-selected', 'true');
+    const panel = screen.getByRole('tabpanel', { name: '离线查看' });
+    expect(within(panel).getByRole('textbox', { name: '目标用户' })).toHaveValue('读者');
+    expect(within(panel).getByRole('button', { name: '放弃示例输入并关闭' })).toBeVisible();
+    fireEvent.mouseDown(tab('功能清单'), { button: 0 });
+    fireEvent.mouseDown(tab('离线查看'), { button: 0 });
+    expect(screen.queryByRole('button', { name: '放弃示例输入并关闭' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: '目标用户' })).toHaveValue('读者');
+    fireEvent.mouseDown(tab('功能清单'), { button: 0 });
+    click('关闭离线查看');
+    click('放弃示例输入并关闭');
+    expect(tab('功能清单')).toHaveFocus();
+    expect(screen.queryByRole('tab', { name: '离线查看' })).toBeNull();
+  });
+
   it('keeps the last side separate from the explicit layout, even with overflow tabs', () => {
     let state = initialLayout;
     for (const id of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {

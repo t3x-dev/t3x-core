@@ -1,0 +1,107 @@
+.decision {
+  display: grid;
+  min-width: 0;
+  width: 100%;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+}
+
+.summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  overflow-wrap: anywhere;
+}
+.summary strong {
+  font-weight: 600;
+}
+.summary span {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.buttons {
+  display: flex;
+  flex-flow: row-reverse wrap-reverse;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.buttons button,
+button.start {
+  border: 1px solid var(--stroke-default);
+  border-radius: 8px;
+  padding: 7px 12px;
+  min-height: 38px;
+  font-weight: 550;
+  line-height: 1.5;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+button.start,
+button.back {
+  inline-size: min(100%, 8rem);
+  flex: none;
+}
+
+.buttons .back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--surface-card);
+}
+
+button.start,
+.buttons .confirm {
+  background: var(--accent-commit);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+
+.buttons .discard {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 46%, var(--surface-card));
+  background: color-mix(in srgb, var(--danger) 6%, var(--surface-card));
+}
+
+.buttons .discard:focus-visible {
+  outline-color: var(--danger);
+}
+
+.buttons button:focus-visible,
+button.start:focus-visible {
+  outline-offset: 2px;
+}
+
+.buttons .back:hover {
+  background: var(--surface-soft);
+}
+.buttons .discard:hover {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface-card));
+}
+button.start:hover,
+.buttons .confirm:hover:enabled {
+  filter: brightness(0.92);
+}
+.buttons button:disabled {
+  color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .buttons button,
+  button.start {
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+}
