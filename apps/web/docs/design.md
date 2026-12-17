@@ -102,6 +102,35 @@ view, loading, and error states. Put commit summaries and State notices in
 Content. At narrower widths, let the header reflow.
 [State scroll and footer](../src/components/project/StatePageFrame.tsx)
 
+### Interface language
+
+Use English for product text in shipped views. Apply the same terminology to
+navigation, titles, buttons, field labels, placeholders, tooltips, accessible
+names, confirmations and feedback. Preserve user content, proper names, exact
+identifiers and source evidence in their original language.
+
+- **Name the task once.** Use sentence case and short, familiar words. Prefer
+  one to three words for a routine label. Add the object, version or consequence
+  when omitting it would change the decision. Use the visible label in the
+  accessible name. Disambiguate repeated controls with their target.
+- **Keep one name per meaning.** Reuse the destination title in menus, search
+  results and tabs. Keep synonyms as search terms. Use a verb for an action
+  and a result for a confirmed outcome. Follow the
+  [object vocabulary](business.md#vocabulary-and-identity) and
+  [save meanings](business.md#b-01-local-edits-and-save-meaning).
+- **Write for scanning.** Lead with the result or missing requirement. Use
+  one short sentence if the label needs context. Turn repeated points into
+  aligned rows or a list. Keep independent tasks in their own modules. Move
+  optional background behind a disclosure while keeping risks, recovery and
+  required decision evidence visible.
+
+| Situation | Example |
+| --- | --- |
+| Navigation and tab for the same tool | **Version history** |
+| Two steps with different effects | **Apply to working copy** then **Save selected changes** |
+| A response was lost during a save | **Save unconfirmed** with the affected object and a supported way to check |
+| Several fields need attention | **3 fields need attention** with one linked row per field |
+
 ### Cards and modules
 
 Use cards for distinct objects or cohesive work areas. Give each module a
@@ -113,6 +142,17 @@ For example, State Overview groups README, repository information, structure
 preview, and current version into four modules. State Structure has one
 workbench with Details inside it. On narrow screens, secondary modules can
 stack while retaining their relationship to the main content.
+
+In Workspace Shell, group a tool around one user action. An information card
+supports reading or comparison. An action card makes a change or records a
+decision. Anchor the object or task at the upper left and the main action,
+when present, at the lower right. Keep other elements visually subordinate.
+The body layout and visible card edges can vary with the task and style.
+
+For a consequential two-step action, keep the evidence on the card. Replace
+the first button with a quiet way back and put the specific confirmation
+beside it. Use the accent for an ordinary decision and danger styling for
+discard. Repeating the original click or key must never confirm the action.
 
 ### Layout and density
 
@@ -200,7 +240,7 @@ to adjust density before reducing type size.
 ## Design review
 
 1. Identify the task, primary action, object or version, and evidence the user
-   needs. Check that wording and available actions match the governing contracts.
+   needs. Compare names across entry points and check the [interface language](#interface-language). Check that wording and available actions match the governing contracts.
 2. Review the affected states, including content extremes, loading, confirmed
    empty, failed or stale reads, unconfirmed writes, and recovery where
    relevant. Check that retained data keeps its original identity and that

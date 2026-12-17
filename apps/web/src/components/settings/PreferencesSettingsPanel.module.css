@@ -368,16 +368,16 @@
   background: var(--surface-panel);
 }
 .designSample[data-variant="design1"] {
-  background: #f2e8d5;
-  border-color: #d3b891;
+  background: var(--workbench-ground);
+  border-color: var(--workbench-line);
   grid-template: 8px 1fr 1fr / 1fr 1fr;
 }
 .designSample[data-variant="design1"] b {
-  background: #78513c;
+  background: var(--workbench-link);
 }
 .designSample[data-variant="design1"] span {
-  background: #fff8e8;
-  border-color: #ccb799;
+  background: var(--workbench-paper);
+  border-color: var(--workbench-line);
 }
 .designSample[data-variant="design2"] {
   background: #17241e;
