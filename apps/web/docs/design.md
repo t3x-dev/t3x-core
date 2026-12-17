@@ -154,6 +154,15 @@ the first button with a quiet way back and put the specific confirmation
 beside it. Use the accent for an ordinary decision and danger styling for
 discard. Repeating the original click or key must never confirm the action.
 
+#### Card recovery
+
+If one Workspace Shell card fails to render, name the affected tool and
+offer a retry in its tab. Warn when the card may lose temporary input.
+Reserve page-wide feedback for failures affecting the whole page. To check
+isolation, leave text in chat and another card, trigger a render failure
+and retry. Both inputs must remain usable. A display retry follows the
+[command recovery rules](business.md#b-05-failure-and-recovery-feedback).
+
 ### Layout and density
 
 Choose density by region and task. A single page can use both patterns.
@@ -178,6 +187,13 @@ Wrap or expand long values and offer a keyboard- and touch-accessible way to
 read any truncated information.
 
 ### Color and tokens
+
+The default WebUI design, **Card desk**, and Workspace Shell share the
+[workbench colors](../src/styles/design-variants.css). Keep the page,
+repository header and cards neutral in both light and dark modes. Check
+that the default design preview in Settings matches the rendered page.
+Other selected designs may use their own surfaces. Warning and change
+indicators retain their semantic colors.
 
 Build workbench surfaces and typography on a grayscale hierarchy. Use white
 and near-white grays in light mode, with dark grays in dark mode. Establish
