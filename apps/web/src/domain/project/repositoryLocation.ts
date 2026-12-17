@@ -16,19 +16,19 @@ export function isSupportedRepositorySuffix(suffix: string): boolean {
   if (scoped) return BRANCH_SUFFIX.test(scoped.suffix);
   return (
     numberedRepositoryObject(suffix) !== null ||
-    /^(?:\/?|\/(?:state|workspaces|pull-requests|checks|community|schemas|discover|browse|settings|diff|history|knowledge-graph)\/?|\/checks\/[^/]+\/?|\/merge\/[^/]+\/?|\/changes\/[^/]+\/[^/]+\/?|\/sources\/conversations\/[^/]+\/?)$/.test(
+    /^(?:\/?|\/(?:state|workspaces|pull-requests|checks|community|schemas|discover|browse|settings|diff|history)\/?|\/checks\/[^/]+\/?|\/merge\/[^/]+\/?|\/changes\/[^/]+\/[^/]+\/?|\/sources\/conversations\/[^/]+\/?)$/.test(
       suffix
     )
   );
 }
 
-/** Retired output pages must not fall back to State or canonicalize to an active view. */
+/** Retired pages must not fall back to State or canonicalize to an active view. */
 export function isRetiredRepositoryLocation(
   suffix: string,
   searchParams: { get: (key: string) => string | null }
 ): boolean {
   return (
-    /^\/(?:outputs|leaf)(?:\/|$)/.test(suffix) ||
+    /^\/(?:outputs|leaf|knowledge-graph)(?:\/|$)/.test(suffix) ||
     (/^(?:\/?|\/state\/?)$/.test(suffix) && searchParams.get('tab') === 'outputs')
   );
 }

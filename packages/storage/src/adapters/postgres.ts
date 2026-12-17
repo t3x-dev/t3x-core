@@ -1122,21 +1122,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     CREATE INDEX IF NOT EXISTS idx_leaf_output_edits_leaf ON leaf_output_edits(leaf_id);
     CREATE INDEX IF NOT EXISTS idx_leaf_output_edits_project ON leaf_output_edits(project_id);
 
-    -- Notifications (Item 16 — persistent alerts)
-    CREATE TABLE IF NOT EXISTS notifications (
-      id TEXT PRIMARY KEY,
-      type TEXT NOT NULL,
-      title TEXT NOT NULL,
-      message TEXT NOT NULL,
-      project_id TEXT,
-      ref_id TEXT,
-      read BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_notifications_project ON notifications(project_id);
-    CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(read);
-    CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at);
-
     -- Extraction Feedback table (anchoring L4)
     CREATE TABLE IF NOT EXISTS extraction_feedback (
       id TEXT PRIMARY KEY,
@@ -1419,70 +1404,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     CREATE INDEX IF NOT EXISTS idx_nr_commit ON node_relations(commit_hash);
     CREATE INDEX IF NOT EXISTS idx_nr_project ON node_relations(project_id);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_nr_pair ON node_relations(commit_hash, source_id, target_id, type);
-
-    -- Rename legacy sentence columns before state index table references
-    DO $$
-    BEGIN
-      IF EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public'
-          AND table_name = 'knowledge_node_members'
-          AND column_name = 'content_sentence_id'
-      ) THEN
-        ALTER TABLE knowledge_node_members RENAME COLUMN content_sentence_id TO content_node_id;
-      ELSIF EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public'
-          AND table_name = 'knowledge_node_members'
-          AND column_name = 'sentence_id'
-      ) THEN
-        ALTER TABLE knowledge_node_members RENAME COLUMN sentence_id TO content_node_id;
-      END IF;
-      IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_knm_content_sentence') THEN
-        ALTER INDEX idx_knm_content_sentence RENAME TO idx_knm_content_node;
-      ELSIF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_knm_sentence') THEN
-        ALTER INDEX idx_knm_sentence RENAME TO idx_knm_content_node;
-      END IF;
-    END
-    $$;
-
-    -- ═══════════════════════════════════════════════════════════════════════════
-    -- State index (cross-conversation entity/topic graph)
-    -- ═══════════════════════════════════════════════════════════════════════════
-
-    CREATE TABLE IF NOT EXISTS knowledge_nodes (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      label TEXT NOT NULL,
-      type TEXT NOT NULL DEFAULT 'topic',
-      summary TEXT,
-      member_count INT NOT NULL DEFAULT 0,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-    CREATE INDEX IF NOT EXISTS idx_kn_project ON knowledge_nodes (project_id);
-
-    CREATE TABLE IF NOT EXISTS knowledge_node_members (
-      node_id TEXT NOT NULL REFERENCES knowledge_nodes(id) ON DELETE CASCADE,
-      content_node_id TEXT NOT NULL,
-      commit_hash TEXT NOT NULL,
-      PRIMARY KEY (node_id, content_node_id)
-    );
-    CREATE INDEX IF NOT EXISTS idx_knm_content_node ON knowledge_node_members (content_node_id);
-
-    CREATE TABLE IF NOT EXISTS knowledge_edges (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      source_node_id TEXT NOT NULL REFERENCES knowledge_nodes(id) ON DELETE CASCADE,
-      target_node_id TEXT NOT NULL REFERENCES knowledge_nodes(id) ON DELETE CASCADE,
-      type TEXT NOT NULL,
-      weight REAL NOT NULL DEFAULT 0,
-      evidence JSONB,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-    CREATE INDEX IF NOT EXISTS idx_ke_project ON knowledge_edges (project_id);
-    CREATE INDEX IF NOT EXISTS idx_ke_source ON knowledge_edges (source_node_id);
-    CREATE INDEX IF NOT EXISTS idx_ke_target ON knowledge_edges (target_node_id);
 
     -- Migration: Add autopilot_config column to projects (Knowledge Autopilot)
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS autopilot_config JSONB;

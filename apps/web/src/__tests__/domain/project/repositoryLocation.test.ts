@@ -217,6 +217,8 @@ it.each([
   '/leaf',
   '/leaf/id',
   '/leaf/id/extra',
+  '/knowledge-graph',
+  '/knowledge-graph/',
 ])('recognizes the retired repository route %s', (suffix) => {
   expect(isRetiredRepositoryLocation(suffix, new URLSearchParams())).toBe(true);
   expect(isSupportedRepositorySuffix(suffix)).toBe(false);
@@ -229,7 +231,6 @@ it.each(['', '/', '/state', '/state/'])('rejects the old Outputs query on %s', (
 });
 
 it.each([
-  '/knowledge-graph',
   '/history',
   '/schemas',
   '/browse',

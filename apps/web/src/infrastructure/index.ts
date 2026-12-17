@@ -17,7 +17,6 @@ export * from './diff';
 export * from './export';
 export * from './generation';
 export * from './health';
-export * from './knowledge-graph';
 export * from './leaves';
 export * from './llm';
 export * from './local-config';

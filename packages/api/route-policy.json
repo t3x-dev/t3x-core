@@ -393,14 +393,6 @@
     {
       "source": "commits.openapi.ts",
       "method": "GET",
-      "path": "/v1/commits/{hash}/history",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "commits.openapi.ts",
-      "method": "GET",
       "path": "/v1/projects/{projectId}/commits/{hash}/changes",
       "policy": "project",
       "rationale": "Project-scoped read of verified immutable Commit evidence.",
@@ -763,54 +755,6 @@
       "action": "project:edit"
     },
     {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "DELETE",
-      "path": "/v1/projects/{projectId}/knowledge-graph",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "POST",
-      "path": "/v1/projects/{projectId}/knowledge-graph/build",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/knowledge-graph/nodes",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/knowledge-graph/nodes/{nodeId}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/knowledge-graph/nodes/{nodeId}/neighbors",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/knowledge-graph/search",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
       "source": "llm.openapi.ts",
       "method": "GET",
       "path": "/v1/llm/models",
@@ -1055,30 +999,6 @@
       "path": "/v1/namespaces/me",
       "policy": "authenticated",
       "rationale": "Authenticated user surface without a cross-project resource."
-    },
-    {
-      "source": "notifications.openapi.ts",
-      "method": "GET",
-      "path": "/v1/notifications",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource.",
-      "action": "project:read"
-    },
-    {
-      "source": "notifications.openapi.ts",
-      "method": "POST",
-      "path": "/v1/notifications/{id}/read",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource.",
-      "action": "project:edit"
-    },
-    {
-      "source": "notifications.openapi.ts",
-      "method": "POST",
-      "path": "/v1/notifications/read-all",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource.",
-      "action": "project:edit"
     },
     {
       "source": "pins.openapi.ts",
@@ -1615,14 +1535,6 @@
       "path": "/v1/runs/ingest",
       "policy": "runner-service",
       "rationale": "Internal Runner service credential boundary."
-    },
-    {
-      "source": "search.openapi.ts",
-      "method": "POST",
-      "path": "/v1/search",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
     },
     {
       "source": "share.openapi.ts",

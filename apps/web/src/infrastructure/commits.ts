@@ -352,21 +352,6 @@ export async function getApiCommitOperations(
   return handleResponse<ApiCommitOperationsResponse>(res);
 }
 
-/**
- * Get commit ancestor chain as ApiCommit[].
- */
-export async function getApiCommitHistory(commitHash: string, limit = 50): Promise<ApiCommit[]> {
-  const query = buildQueryString({ limit });
-  const res = await fetchWithTimeout(
-    `${API_V1}/commits/${encodeURIComponent(commitHash)}/history?${query}`
-  );
-  const data = await handleResponse<{
-    commits: Array<ApiCommit | CommitHistoryProjection>;
-    truncated: boolean;
-  }>(res);
-  return data.commits.map((commit) => normalizeApiCommit(commit));
-}
-
 // ============================================================================
 // ApiCommit helper functions
 // ============================================================================

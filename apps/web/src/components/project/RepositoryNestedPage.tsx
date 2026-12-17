@@ -14,9 +14,6 @@ const Merge = dynamic(() => import('@/app/project/[projectId]/merge/[mergeId]/pa
 const History = dynamic(() =>
   import('@/components/history/CommitHistoryPage').then((m) => m.CommitHistoryPage)
 );
-const Knowledge = dynamic(() =>
-  import('@/components/knowledge-graph/KnowledgeGraphPage').then((m) => m.KnowledgeGraphPage)
-);
 const Source = dynamic(() =>
   import('@/components/sources/ConversationSourceEvidencePage').then(
     (m) => m.ConversationSourceEvidencePage
@@ -60,9 +57,6 @@ export function RepositoryNestedPage({
       break;
     case 'history':
       content = <History projectId={projectId} commitHash={commitHash} />;
-      break;
-    case 'knowledge-graph':
-      content = <Knowledge projectId={projectId} />;
       break;
     case 'sources':
       content = (
