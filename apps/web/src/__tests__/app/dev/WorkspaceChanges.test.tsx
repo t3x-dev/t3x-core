@@ -8,6 +8,7 @@ import {
   local,
   networkDiscussion,
 } from '@/app/dev/workspace-shell/changeExamples';
+import { initialSession } from '@/app/dev/workspace-shell/session';
 import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
 import { ChangeDetails } from '@/components/workspace-shell/cards/ChangeDetails';
 import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
@@ -64,7 +65,7 @@ describe('Change details', () => {
   });
 
   it('keeps a separate tab and expansion per range, including after reordering the tools', () => {
-    const tools = changeTools(false);
+    const tools = changeTools(initialSession);
     const props = {
       threads: [{ id: 'test', name: '测试', messages: networkDiscussion }],
       current: 'test',

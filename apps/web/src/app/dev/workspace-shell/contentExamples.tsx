@@ -3,45 +3,32 @@ import { ContentBrowser } from '@/components/workspace-shell/cards/ContentBrowse
 import type { Tool } from '@/components/workspace-shell/shell';
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import { type ContentSnapshot, contentId } from '@/domain/workspace-shell/content';
-import {
-  baseline,
-  cleanCopy,
-  committedChanges,
-  draft,
-  fixedReview,
-  local,
-  localCopy,
-  nextDraft,
-  previousCommit,
-  savedDraft,
-  updated,
-} from './network';
+import { baseline, committedChanges, draft, fixedReview, previousCommit } from './network';
+import type { Session, Step } from './session';
 
-function describe(snapshot: ContentSnapshot, hasUpdate: boolean) {
+function describe(snapshot: ContentSnapshot, step: Step, working: boolean) {
   const { version } = snapshot;
   switch (version.kind) {
     case 'local':
       return {
         title: '副本内容 ' + version.id,
-        label: hasUpdate
-          ? '更新前的本地副本 ' + version.id
-          : '工作副本 ' + version.id + ' · 未保存',
-        compare: { id: comparisonId(local), label: '查看本地差异' },
+        label: working ? '工作副本 ' + version.id + ' · 未保存' : '更新前的本地副本 ' + version.id,
+        compare: step.pending && { id: comparisonId(step.pending), label: '查看本地差异' },
       };
     case 'working':
       return {
-        title: '工作副本',
-        label: '工作副本 · 与草稿一致，工作区修订 ' + version.revision,
-        compare: { id: comparisonId(updated), label: '查看草稿差异' },
+        title: working ? '工作副本' : '副本内容 ' + version.id,
+        label:
+          (working ? '工作副本' : '当时的工作副本 ' + version.id) +
+          ' · 与草稿一致，工作区修订 ' +
+          version.revision,
+        compare: { id: comparisonId(step.cumulative), label: '查看草稿差异' },
       };
     case 'draft':
       return {
         title: '草稿内容 ' + version.revision,
         label: '已保存草稿 · 工作区修订 ' + version.revision,
-        compare: {
-          id: comparisonId(version.revision === savedDraft.version.revision ? draft : updated),
-          label: '对比基线提交 A',
-        },
+        compare: { id: comparisonId(step.cumulative), label: '对比基线提交 A' },
       };
     case 'review':
       return {
@@ -63,30 +50,48 @@ function describe(snapshot: ContentSnapshot, hasUpdate: boolean) {
   }
 }
 
-export function contentTools(hasUpdate: boolean): Tool[] {
-  const snapshots = [
-    ...(hasUpdate ? [cleanCopy, nextDraft] : [localCopy, savedDraft]),
-    fixedReview,
-    baseline,
-    previousCommit,
-    ...(hasUpdate ? [savedDraft, localCopy] : []),
-  ];
-  const versions = snapshots.map((snapshot) => ({
+export function contentTools(session: Session, edit: Pick<Tool, 'id' | 'label'>): Tool[] {
+  const [latest] = session;
+  const initial = session[session.length - 1];
+  const subjects = new Map<string, { snapshot: ContentSnapshot; step: Step }>();
+  function include(snapshot: ContentSnapshot, step: Step) {
+    const id = contentId(snapshot);
+    if (!subjects.has(id)) subjects.set(id, { snapshot, step });
+  }
+  include(latest.work, latest);
+  include(latest.saved, latest);
+  for (const snapshot of [fixedReview, baseline, previousCommit]) include(snapshot, initial);
+  for (const step of session.slice(1)) {
+    include(step.saved, step);
+    include(step.work, step);
+  }
+  const active = contentId(latest.work);
+  const versions = Array.from(subjects, ([id, { snapshot, step }]) => ({
+    id,
     snapshot,
-    id: contentId(snapshot),
-    ...describe(snapshot, hasUpdate),
+    step,
+    ...describe(snapshot, step, id === active),
   }));
-  const active = contentId(hasUpdate ? cleanCopy : localCopy);
-  const previous = new Set([savedDraft, localCopy, fixedReview].map(contentId));
+  // Applying one's own edits moves the live view. The separate update example
+  // starts a new copy and leaves the original tab pinned to L1.
+  const sample = session.find((step) => step.kind === 'sample');
+  const live = 'work:' + contentId(sample?.work ?? initial.work);
   return versions.map((current) => {
-    const { snapshot } = current;
+    const { snapshot, step } = current;
     const working = current.id === active;
+    const tabId = working
+      ? live
+      : sample && current.id === contentId(initial.work)
+        ? 'work:' + current.id
+        : current.id;
     const newer =
-      hasUpdate && previous.has(current.id)
-        ? { id: contentId(nextDraft), label: '查看修订 8' }
+      snapshot.version.kind !== 'commit' &&
+      step.saved.version.revision !== latest.saved.version.revision
+        ? { id: contentId(latest.saved), label: '查看修订 ' + latest.saved.version.revision }
         : undefined;
     return {
-      id: current.id,
+      id: tabId,
+      aliases: tabId === current.id ? undefined : [current.id],
       label: `${snapshot.name} · ${current.title}`,
       icon: Layers,
       tone: 'blue',
@@ -112,6 +117,7 @@ export function contentTools(hasUpdate: boolean): Tool[] {
           versions={versions}
           current={current}
           compare={current.compare}
+          edit={working ? edit : undefined}
           newer={newer}
           onOpen={openTool}
         />

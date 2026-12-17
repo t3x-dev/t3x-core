@@ -26,6 +26,7 @@ interface ContentBrowserProps {
   current: Link;
   versions: Link[];
   compare?: Link;
+  edit?: Link;
   newer?: Link;
   onOpen: (id: string) => void;
 }
@@ -146,7 +147,7 @@ const views = [
 ] as const;
 
 export function ContentBrowser(props: ContentBrowserProps) {
-  const { snapshot, newer, compare, onOpen } = props;
+  const { snapshot, newer, compare, edit, onOpen } = props;
   const [view, setView] = useState<(typeof views)[number]['label']>('阅读');
   const reading = useReadingPosition();
 
@@ -162,6 +163,12 @@ export function ContentBrowser(props: ContentBrowserProps) {
             </div>
             <div className={styles.versions}>
               <VersionChoice {...props} />
+              {edit && (
+                <button className={styles.link} type="button" onClick={() => onOpen(edit.id)}>
+                  {edit.label}
+                  <ArrowUpRight size={14} />
+                </button>
+              )}
               {newer && (
                 <button className={styles.link} type="button" onClick={() => onOpen(newer.id)}>
                   {newer.label}
