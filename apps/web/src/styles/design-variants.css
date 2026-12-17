@@ -1,26 +1,31 @@
-/* Each design owns its materials. Light and Dark still control reading surfaces. */
+/* Shared by the default design and the standalone Workspace Shell preview. */
+:root {
+  --workbench-ground: light-dark(#f4f5f7, #121417);
+  --workbench-paper: light-dark(#fff, #1d2025);
+  --workbench-panel: light-dark(#f6f7f9, #252930);
+  --workbench-line: light-dark(#d7dce2, #414852);
+  --workbench-ink: light-dark(#1d232b, #f1f3f6);
+  --workbench-muted: light-dark(#515b68, #c2c9d1);
+  --workbench-link: light-dark(#0969da, #82bcff);
+}
+
 html[data-design="design1"] {
   --design-page-inset: max(12px, 3%);
-  --design-ground: light-dark(#eee7d7, #27221d);
-  --design-panel: light-dark(#f6f1e6, #312a22);
-  --design-paper: light-dark(#fffcf4, #3b3126);
-  --design-ink: light-dark(#302820, #fff0d9);
-  --design-muted: light-dark(#65594c, #d0beaa);
-  --design-line: light-dark(#ccbd9f, #66523e);
-  --design-link: light-dark(#793c22, #ffb590);
-  --design-display: Georgia, "Times New Roman", serif;
+  --design-ground: var(--workbench-ground);
+  --design-paper: var(--workbench-paper);
+  --design-panel: var(--workbench-panel);
+  --design-line: var(--workbench-line);
+  --design-ink: var(--workbench-ink);
+  --design-muted: var(--workbench-muted);
+  --design-link: var(--workbench-link);
+  --design-display: var(--font-sans, system-ui), sans-serif;
   --design-radius: 14px;
-  --design-lift: 0 3px 0 color-mix(in srgb, var(--design-line) 64%, transparent);
-  --design-banner: light-dark(#ebd5a8, #4c392b);
-  --design-banner-ink: light-dark(#35291d, #ffeacd);
-  --design-motif: repeating-radial-gradient(
-    ellipse at 114% 134%,
-    transparent 0 8px,
-    #91683960 9px 10px,
-    transparent 11px 18px
-  );
-  --design-solid: #543321;
-  --design-on-solid: #fff4dc;
+  --design-lift: 0 1px 3px #11182708;
+  --design-banner: var(--design-paper);
+  --design-banner-ink: var(--design-ink);
+  --design-motif: none;
+  --design-solid: var(--design-ink);
+  --design-on-solid: var(--design-paper);
 }
 html[data-design="design2"] {
   --design-page-inset: 0px;
@@ -110,6 +115,9 @@ html[data-design] {
   --management-selected-bg: var(--accent-commit-soft);
   --workspace-panel: var(--design-paper);
   --sidebar-panel: var(--design-panel);
+}
+html[data-design="design1"] {
+  --management-header-bg: var(--design-paper);
 }
 html[data-design].dark {
   color-scheme: dark;

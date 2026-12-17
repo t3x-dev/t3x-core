@@ -8,6 +8,7 @@ see the repository's [stability summary](../../docs/stability.md).
 | Document | Responsibility |
 | --- | --- |
 | [Agent guide](AGENTS.md) | Task scope, required reading and verification |
+| [Shared UI responsibilities](docs/shared-ui.md) | Find the owner of a rule, coordinate changes across views and extend shared behavior |
 | [Architecture](docs/architecture.md) | Module boundaries, state ownership, transport and frontend contracts |
 | [Business contracts](docs/business.md) | Core objects, workflow rules and frontend business contracts |
 | [Schema and Instance](docs/schema-instance.md) | Diagrams of the domain model, user actions and change states |
