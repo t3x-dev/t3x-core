@@ -2,6 +2,20 @@
   "version": 1,
   "routes": [
     {
+      "source": "account-chats.openapi.ts",
+      "method": "GET",
+      "path": "/v1/me/workspace-chats",
+      "policy": "authenticated",
+      "rationale": "Session owner only. Each Workspace membership is filtered by current project read access."
+    },
+    {
+      "source": "account-chats.openapi.ts",
+      "method": "PUT",
+      "path": "/v1/me/workspace-chat-folders",
+      "policy": "authenticated",
+      "rationale": "Only the current session owner may update private chat organization."
+    },
+    {
       "source": "api-keys.openapi.ts",
       "method": "GET",
       "path": "/v1/api-keys",

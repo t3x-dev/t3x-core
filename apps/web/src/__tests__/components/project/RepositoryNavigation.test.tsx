@@ -95,6 +95,26 @@ function Repository({
   );
 }
 
+it.each([
+  'one',
+  'two',
+])('links repository %s to the same account Workspace with its own branch', (projectId) => {
+  render(
+    <RepositoryNavigation
+      repoPath={'/team/' + projectId}
+      settingsHref="/settings"
+      onSettingsNavigate={() => {}}
+      projectId={projectId}
+      projectIdNavigation={false}
+      branch="dev/go"
+      activeTab="state"
+    />
+  );
+  expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
+    'href',
+    '/chat/workspace?project=' + projectId + '&branch=dev%2Fgo'
+  );
+});
 it('prefetches Schema in view and other common routes on pointer or keyboard intent', () => {
   render(<Repository workspaceId="draft-1" />);
   const tab = (name: string) => screen.getByRole('link', { name });

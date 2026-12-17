@@ -11,7 +11,7 @@ vi.mock(import('@/infrastructure/projects'), async (importOriginal) => ({
 }));
 
 it('searches before paginating and keeps the selected project outside the current results', async () => {
-  const picked = { project_id: 'picked', name: 'Picked' };
+  const picked = { project_id: 'picked', name: 'Picked', canonical_path: '/team/Picked' };
   listProjectPage
     .mockResolvedValueOnce({ items: [picked], next_cursor: 'first', has_more: true })
     .mockResolvedValueOnce({
@@ -37,7 +37,7 @@ it('searches before paginating and keeps the selected project outside the curren
     expect.any(AbortSignal)
   );
   fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'picked' } });
-  expect(pick).toHaveBeenCalledWith('picked', 'Picked');
+  expect(pick).toHaveBeenCalledWith('picked', 'Picked', '/team/Picked');
   view.rerender(
     <RepositoryProjectPicker id="project" label="Project" value="picked" onChange={pick} />
   );

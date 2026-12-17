@@ -832,7 +832,7 @@ describe('ProjectStateTab', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      expect.stringContaining('tab=workspaces')
+      '/chat/workspace?workspaceMode=compose&project=proj_test&branch=main'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
     const code = await screen.findByRole('region', { name: 'Canonical YAML content' });
@@ -1471,7 +1471,7 @@ describe('ProjectStateTab', () => {
     );
     expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
       'href',
-      '/project/proj_test?workspaceMode=compose&tab=workspaces&branch=main'
+      '/chat/workspace?workspaceMode=compose&project=proj_test&branch=main'
     );
     const tree = screen.getByRole('region', { name: 'State structure' });
     expect(within(tree).getByRole('region', { name: 'State structure rows' })).toHaveAttribute(
@@ -2164,14 +2164,14 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('tablist', { name: 'State views' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
       'href',
-      '/project/proj_test?workspaceMode=compose&tab=workspaces&branch=main'
+      '/chat/workspace?workspaceMode=compose&project=proj_test&branch=main'
     );
     expect(screen.queryByRole('button', { name: 'New branch' })).not.toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Overview/ }), { button: 0 });
     expect(await screen.findByText('No commits yet')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      '/project/proj_test?workspaceMode=compose&tab=workspaces&branch=main'
+      '/chat/workspace?workspaceMode=compose&project=proj_test&branch=main'
     );
   });
 
@@ -2531,7 +2531,7 @@ describe('ProjectStateTab', () => {
     ).toBeVisible();
     expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
       'href',
-      '/t3x-dev/test-project/branches/feature%2Fprd-audience/workspaces?workspaceMode=compose'
+      '/chat/workspace?workspaceMode=compose&project=proj_test&branch=feature%2Fprd-audience'
     );
     view.unmount();
     navigationMocks.pathname = '/t3x-dev/test-project/branches/feature%2Fprd-audience';

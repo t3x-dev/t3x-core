@@ -384,7 +384,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
     expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
       release.title
     );
-    expect(screen.getByText(release.title, { selector: 'header span' })).toBeVisible();
+    expect(screen.queryByText(release.title, { selector: 'header span' })).not.toBeInTheDocument();
   });
 
   it('opens Chat without saving a Draft', () => {

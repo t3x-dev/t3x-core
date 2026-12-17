@@ -1,4 +1,4 @@
-import { getProjectIdRepoPath } from './repoPath';
+import { ACCOUNT_WORKSPACE_PATH, getProjectIdRepoPath } from './repoPath';
 
 export type CheckRecordKind = 'review' | 'validation' | 'schema' | 'pull-request';
 export interface CheckRecord {
@@ -242,7 +242,12 @@ export function checksReturnTo(
   const bases = [getProjectIdRepoPath(projectId), currentBase];
   let target: string;
   try {
-    target = decodeURIComponent(new URL(value, 'http://checks.local').pathname);
+    const url = new URL(value, 'http://checks.local');
+    if (url.pathname === ACCOUNT_WORKSPACE_PATH) {
+      const projects = url.searchParams.getAll('project');
+      return projects.length === 1 && projects[0] === projectId ? value : null;
+    }
+    target = decodeURIComponent(url.pathname);
   } catch {
     return null;
   }

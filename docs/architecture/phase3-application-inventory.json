@@ -29,11 +29,12 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 80,
-    "filesUsingGetDB": 75,
+    "routeFiles": 81,
+    "filesUsingGetDB": 76,
     "filesUsingAssertProjectAccess": 57,
     "filesUsingRequireTransitionAuthority": 7,
     "getDBWithoutProjectAccess": [
+      "packages/api/src/routes/account-chats.openapi.ts",
       "packages/api/src/routes/auth-local.openapi.ts",
       "packages/api/src/routes/auth-me.openapi.ts",
       "packages/api/src/routes/comparisons.openapi.ts",
@@ -208,6 +209,7 @@
     "apps/web/src/app/[owner]/[repository]/[[...repoPath]]/page.tsx",
     "apps/web/src/app/project/[projectId]/page.tsx",
     "apps/web/src/components/checks/WorkspaceChecksRedirect.tsx",
+    "apps/web/src/components/project/ProjectWorkspacesEntry.tsx",
     "apps/web/src/components/project/ProjectWorkspacesTab.tsx",
     "apps/web/src/components/schemas/SchemaCatalogExperience.tsx",
     "apps/web/src/components/workspaces/ChangeDecisionHandoff.tsx",

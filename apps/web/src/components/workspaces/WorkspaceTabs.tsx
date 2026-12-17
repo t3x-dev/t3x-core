@@ -88,12 +88,9 @@ export function WorkspaceTabs(props: WorkspaceTabsProps) {
 
   return (
     <WorkspaceComposeReviewSurface
-      branchOptions={props.branchOptions}
       candidate={props.candidate}
       controller={controller}
       previewRequested={props.activeTab !== 'chat' && props.activeTab !== 'ops'}
-      onBranchChange={props.onWorkspaceBranchChange}
-      onCreateBranch={props.onCreateWorkspaceBranch}
       onPreviewHandled={() => props.onWorkflowTabChange?.('chat')}
     />
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkspaceChecksRedirect } from '@/components/checks/WorkspaceChecksRedirect';
 import { useWorkspaceLocation } from '@/components/workspaces/WorkspaceReviewHistory';
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
@@ -12,6 +12,7 @@ import {
 } from '@/data/workspaceCandidates';
 import { repositoryObjectHref } from '@/domain/project/objectLocation';
 import {
+  accountWorkspaceHref,
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
   repositoryBranch,
@@ -25,6 +26,7 @@ import {
 } from '@/hooks/materials/useProjectMaterials';
 import { useRepositoryObjectAddressResolver } from '@/hooks/projects/useRepositoryObjectAddress';
 import { useSessionUserId } from '@/hooks/shared/useSession';
+import { useWorkspaceReady, WorkspaceRouteContext } from '@/hooks/workspaces/workspaceRoute';
 import { usePinsStore } from '@/store/pinsStore';
 import type { SourceBundleItem, WorkspaceCandidate } from '@/types/workspaces';
 import { markNavigationTiming } from '@/utils/navigationTiming';
@@ -97,7 +99,8 @@ export function ProjectWorkspacesTab({
 function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspacesTabProps) {
   const resolveObjectAddress = useRepositoryObjectAddressResolver();
   const { pathname, params: searchParams } = useWorkspaceLocation();
-  const repositoryPath = getCanonicalRepositoryPath(pathname);
+  const accountRoute = useContext(WorkspaceRouteContext);
+  const repositoryPath = accountRoute?.repositoryPath ?? getCanonicalRepositoryPath(pathname);
   const router = useRouter();
   const routeQuery = searchParams.toString();
   const navigationScope = useMemo(
@@ -170,7 +173,19 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
   const branchWorkspace = branch ? selectWorkspaceForBranch(candidates, branch, branchHead) : null;
   const requestedCandidate = candidates.find((candidate) => candidate.id === requestedWorkspaceId);
   useEffect(() => {
-    if (!repositoryPath || branch || !requestedCandidate || projectWorkspaces.loading) return;
+    if (branch || !requestedCandidate || projectWorkspaces.loading) return;
+    if (accountRoute) {
+      router.replace(
+        accountWorkspaceHref(
+          projectId,
+          requestedCandidate.targetBranch,
+          new URLSearchParams(routeQuery)
+        ) + window.location.hash,
+        { scroll: false }
+      );
+      return;
+    }
+    if (!repositoryPath) return;
     router.replace(
       `${workspaceLocation(
         repositoryPath,
@@ -179,7 +194,16 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
       )}${window.location.hash}`,
       { scroll: false }
     );
-  }, [branch, repositoryPath, requestedCandidate, projectWorkspaces.loading, routeQuery, router]);
+  }, [
+    accountRoute,
+    projectId,
+    branch,
+    repositoryPath,
+    requestedCandidate,
+    projectWorkspaces.loading,
+    routeQuery,
+    router,
+  ]);
   const selectedCandidate = requestedWorkspaceId
     ? requestedCandidate && (!branch || requestedCandidate.targetBranch === branch)
       ? requestedCandidate
@@ -208,6 +232,10 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
       (projectWorkspaces.workspaces.length === 0 || (branch && !hasMatchingPersistedWorkspace))) ||
     (Boolean(branch) && branchesLoading && !branchKnown && !hasMatchingPersistedWorkspace);
 
+  useWorkspaceReady(
+    !workbenchLoading &&
+      !!(navigationError || (branchesError && !branchKnown && !hasMatchingPersistedWorkspace))
+  );
   useEffect(() => {
     markNavigationTiming('workspaces', 'shell');
     if (
@@ -245,16 +273,27 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
       const params = new URLSearchParams(routeQuery);
       params.set('branch', nextBranch);
       params.delete('workspace');
-      const href = repositoryPath
-        ? workspaceLocation(repositoryPath, nextBranch, params)
-        : `?${params}`;
+      params.delete('chat');
+      const href = accountRoute
+        ? accountWorkspaceHref(projectId, nextBranch, params)
+        : repositoryPath
+          ? workspaceLocation(repositoryPath, nextBranch, params)
+          : `?${params}`;
       const navigate = () => {
         if (isCurrent()) router.replace(href, { scroll: false });
       };
       if (requestNavigation) requestNavigation(navigate);
       else navigate();
     },
-    [captureNavigation, refreshBranches, repositoryPath, router, routeQuery]
+    [
+      accountRoute,
+      projectId,
+      captureNavigation,
+      refreshBranches,
+      repositoryPath,
+      router,
+      routeQuery,
+    ]
   );
 
   const handleCreateWorkspaceBranch = useCallback(

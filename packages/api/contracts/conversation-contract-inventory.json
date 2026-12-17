@@ -3,6 +3,7 @@
   "purpose": "Own the Generation and Source Thread contracts after repository-writer convergence.",
   "compatibility_states": ["retained", "compatibility", "removal_candidate"],
   "route_modules": [
+    "packages/api/src/routes/account-chats.openapi.ts",
     "packages/api/src/routes/chat.openapi.ts",
     "packages/api/src/routes/conversations.openapi.ts",
     "packages/api/src/routes/source-chat-draft-replies.openapi.ts",
@@ -187,6 +188,16 @@
           "method": "PUT",
           "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-chat/archive",
           "source": "packages/api/src/routes/workspace-chat-history.openapi.ts"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/me/workspace-chats",
+          "source": "packages/api/src/routes/account-chats.openapi.ts"
+        },
+        {
+          "method": "PUT",
+          "path": "/v1/me/workspace-chat-folders",
+          "source": "packages/api/src/routes/account-chats.openapi.ts"
         }
       ],
       "consumers": [
@@ -204,6 +215,16 @@
           "kind": "application",
           "file": "apps/web/src/hooks/workspaces/useWorkspaceConversations.ts",
           "token": "setWorkspaceChatArchived("
+        },
+        {
+          "kind": "application",
+          "file": "apps/web/src/hooks/workspaces/useAccountChats.ts",
+          "token": "fetchAccountChats("
+        },
+        {
+          "kind": "application",
+          "file": "apps/web/src/hooks/workspaces/useAccountChats.ts",
+          "token": "saveChatFolders("
         }
       ]
     },

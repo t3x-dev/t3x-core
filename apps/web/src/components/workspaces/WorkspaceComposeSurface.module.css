@@ -3726,10 +3726,6 @@
   }
 }
 
-:global(html:is([data-design="design1"], [data-design="design2"]))
-  .workspaceTheme:has([role="tabpanel"]:not([hidden]) > .composeBoard) {
-  background-color: var(--design-page-fill, var(--surface-card));
-}
 :global(html[data-design="design2"]) .composeBoard {
   /* The rails reserve chat space; let the middle track absorb narrow-window rounding and gutters. */
   --compose-chat-min: 0px;
@@ -3770,4 +3766,63 @@
     .chatPanel {
     margin-inline-end: 8px;
   }
+}
+
+.conversationRow > button.accountChat:first-child {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  height: 48px;
+  gap: 0;
+}
+.accountChat small {
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatTarget {
+  width: var(--compose-reading-width);
+  margin: 6px auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.chatTarget > button,
+.chatTarget > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.chatTarget > button {
+  background: var(--surface-app);
+  border: 1px solid var(--stroke-divider);
+}
+.chatTarget > button:hover,
+.chatTarget > button[data-state="open"] {
+  background: var(--hover-bg);
+  color: var(--text-primary);
+}
+.chatTarget > button:disabled {
+  opacity: 0.6;
+}
+.chatTarget svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.chatTarget span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chatTarget span + svg {
+  color: var(--accent-commit);
+  margin-left: 6px;
 }
