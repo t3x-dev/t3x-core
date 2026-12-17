@@ -71,7 +71,6 @@ describe('Change details', () => {
       current: 'test',
       title: '测试',
       appearance: 'inset' as const,
-      onSwitch: () => {},
       onMessage: () => {},
     };
     const { rerender } = render(<WorkspaceShell {...props} tools={tools} />);

@@ -11,7 +11,7 @@ import styles from './Preview.module.css';
 export interface PreviewActions {
   onReply: () => void;
   onUpdate?: () => void;
-  sampleShown: boolean;
+  sampleShown?: boolean;
 }
 
 export function PreviewControls({
@@ -67,14 +67,16 @@ export function PreviewControls({
         </div>
         <section className={styles.examples}>
           <h3>模拟数据</h3>
-          <button type="button" className={styles.reply} disabled={!onUpdate} onClick={onUpdate}>
-            <FileClock size={17} />
-            {onUpdate
-              ? '模拟草稿更新'
-              : sampleShown
-                ? '已模拟更新至工作区修订 8'
-                : '已手动编辑，暂停模拟更新'}
-          </button>
+          {sampleShown !== undefined && (
+            <button type="button" className={styles.reply} disabled={!onUpdate} onClick={onUpdate}>
+              <FileClock size={17} />
+              {onUpdate
+                ? '模拟草稿更新'
+                : sampleShown
+                  ? '已模拟更新至工作区修订 8'
+                  : '已手动编辑，暂停模拟更新'}
+            </button>
+          )}
           <button
             type="button"
             className={styles.reply}

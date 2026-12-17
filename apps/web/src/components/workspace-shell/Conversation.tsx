@@ -1,64 +1,20 @@
-import { ArrowUp, ArrowUpRight, Check, ChevronDown, MessagesSquare, Sparkles } from 'lucide-react';
-import { useState } from 'react';
-import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import palette from './palette.module.css';
+import { ArrowUp, ArrowUpRight, Sparkles } from 'lucide-react';
+import { type Ref, useState } from 'react';
 import styles from './Shell.module.css';
 import { resolveTool, type Thread, type Tool } from './shell';
 import { useReadingPosition } from './useReadingPosition';
 
-export function ThreadPicker({
-  threads,
-  current,
-  onSwitch,
-}: {
-  threads: Thread[];
-  current: string;
-  onSwitch: (id: string) => void;
-}) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" className={styles.threadPicker} title="切换会话">
-          <MessagesSquare size={18} data-tone="purple" />
-          {threads.find((thread) => thread.id === current)?.name}
-          <ChevronDown size={15} />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        className={`${palette.scope} ${styles.menu}`}
-        align="start"
-        sideOffset={6}
-        collisionPadding={12}
-        aria-label="切换会话"
-      >
-        <h3>会话</h3>
-        {threads.map((thread) => (
-          <PopoverClose key={thread.id} asChild>
-            <button
-              type="button"
-              onClick={() => onSwitch(thread.id)}
-              aria-current={thread.id === current}
-            >
-              <MessagesSquare size={16} data-tone="purple" />
-              {thread.name}
-              {thread.id === current && <Check size={16} />}
-            </button>
-          </PopoverClose>
-        ))}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 export function Conversation({
   thread,
   visible,
+  inputRef,
   tools,
   onOpen,
   onMessage,
 }: {
   thread: Thread;
   visible: boolean;
+  inputRef?: Ref<HTMLTextAreaElement>;
   tools: Tool[];
   onOpen: (id: string, origin: HTMLButtonElement) => void;
   onMessage: (text: string) => void;
@@ -78,6 +34,7 @@ export function Conversation({
     <div className={styles.conversation} hidden={!visible}>
       <div className={styles.history} ref={history} role="log" aria-label={thread.name}>
         <div className={styles.messages}>
+          {thread.messages.length === 0 && <p className={styles.welcome}>想讨论什么？</p>}
           {thread.messages.map((message) =>
             message.author === 'user' ? (
               <p className={styles.question} key={message.id}>
@@ -122,7 +79,8 @@ export function Conversation({
         }}
       >
         <textarea
-          placeholder="继续对话…"
+          ref={inputRef}
+          placeholder={thread.messages.length ? '继续对话…' : '输入消息…'}
           aria-label="输入消息"
           value={input}
           rows={2}

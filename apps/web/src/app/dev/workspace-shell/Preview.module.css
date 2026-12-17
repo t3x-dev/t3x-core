@@ -8,6 +8,14 @@
   background: var(--surface-app);
 }
 
+.workArea,
+.project:not([hidden]) {
+  display: flex;
+  min-width: 0;
+  min-height: 420px;
+  flex: 1;
+}
+
 .preview > header {
   --design-link: var(--accent-commit);
   background: var(--surface-card);

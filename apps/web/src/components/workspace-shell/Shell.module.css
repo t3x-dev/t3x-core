@@ -119,12 +119,32 @@
   padding: 5px 9px;
 }
 
-.threadPicker {
+.threadPicker,
+.threadTitle {
+  min-width: 0;
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  max-width: 100%;
   font-weight: 600;
 }
 
+.threadTitle,
+.threadPicker span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.threadTitle {
+  padding-inline: 9px;
+}
+
+.chatBar:has(.open) :is(.threadPicker, .threadTitle) {
+  max-width: max(46px, calc(100% - 6.5rem - 14px));
+}
+
 .open,
-.threadPicker svg:last-child,
+.threadPicker svg,
 .iconButton,
 .closeTab {
   color: var(--text-secondary);
@@ -138,48 +158,16 @@
 .open:hover,
 .threadPicker:hover,
 .iconButton:hover,
-.closeTab:hover,
-.threadPicker[data-state="open"],
-.iconButton[data-state="open"],
-.open[data-state="open"] {
+.closeTab:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.menu {
-  padding: 6px;
-  border-radius: 12px;
-  width: min(252px, calc(100vw - 24px));
-  max-height: min(440px, var(--radix-popover-content-available-height));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.menu h3 {
-  margin: 6px 10px;
-  font-size: 0.75rem;
-  color: var(--text-tertiary);
-  font-weight: 500;
-}
-
-.menu button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  width: 100%;
-  border-radius: 7px;
-  text-align: left;
-}
-
-.menu button:hover,
-.menu button[aria-current="true"] {
-  background: var(--surface-soft);
-}
-
-.menu button svg + svg {
-  margin-inline-start: auto;
-  color: var(--accent-commit);
+.welcome {
+  align-self: center;
+  margin-top: min(18vh, 160px);
+  font-size: 1.25rem;
+  font-weight: 550;
 }
 
 .history {

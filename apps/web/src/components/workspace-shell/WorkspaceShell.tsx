@@ -6,11 +6,12 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
+  PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
 } from 'lucide-react';
 import { type Ref, useImperativeHandle, useLayoutEffect, useReducer, useRef } from 'react';
-import { Conversation, ThreadPicker } from './Conversation';
+import { Conversation } from './Conversation';
 import styles from './Shell.module.css';
 import {
   type Appearance,
@@ -28,6 +29,7 @@ const pickerId = 'shell:tool-picker';
 
 export interface WorkspaceShellHandle {
   openTool: (id: string) => void;
+  showConversation: () => void;
 }
 
 interface ShellProps {
@@ -37,7 +39,7 @@ interface ShellProps {
   threads: Thread[];
   current: string;
   tools: Tool[];
-  onSwitch: (id: string) => void;
+  navigation?: { open: boolean; toggle: () => void; trigger: Ref<HTMLButtonElement> };
   onMessage: (text: string) => void;
 }
 
@@ -48,18 +50,20 @@ export function WorkspaceShell({
   threads,
   current,
   tools,
-  onSwitch,
+  navigation,
   onMessage,
 }: ShellProps) {
   const [layout, dispatch] = useReducer(layoutReducer, initialLayout);
   const { active, tabs, side, space } = layout;
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const threadName = threads.find((thread) => thread.id === current)?.name;
   const openButton = useRef<HTMLButtonElement>(null);
   const origin = useRef<HTMLButtonElement | null>(null);
   const activeTab = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const previousTab = useRef<string | null>(null);
-  const focus = useRef<Side | 'add' | 'search' | null>(null);
+  const focus = useRef<Side | 'add' | 'search' | 'composer' | null>(null);
 
   function returnToChat() {
     const link = origin.current;
@@ -80,6 +84,7 @@ export function WorkspaceShell({
     if (focus.current === 'tools') activeTab.current?.focus({ preventScroll: true });
     if (focus.current === 'search') search.current?.focus();
     if (focus.current === 'add') addButton.current?.focus();
+    if (focus.current === 'composer') composer.current?.focus({ preventScroll: true });
     focus.current = null;
   });
 
@@ -92,7 +97,14 @@ export function WorkspaceShell({
     dispatch({ type: 'open', id, replace });
   }
 
-  useImperativeHandle(ref, () => ({ openTool: open }));
+  useImperativeHandle(ref, () => ({
+    openTool: open,
+    showConversation() {
+      origin.current = null;
+      focus.current = 'composer';
+      dispatch({ type: 'conversation' });
+    },
+  }));
 
   function showPicker() {
     if (active !== pickerId) previousTab.current = active;
@@ -161,14 +173,23 @@ export function WorkspaceShell({
           onPointerDownCapture={() => markSide('chat')}
         >
           <div className={styles.chatBar}>
-            <ThreadPicker
-              threads={threads}
-              current={current}
-              onSwitch={(id) => {
-                if (id !== current) origin.current = null;
-                onSwitch(id);
-              }}
-            />
+            {navigation && !navigation.open ? (
+              <button
+                type="button"
+                ref={navigation.trigger}
+                className={styles.threadPicker}
+                onClick={navigation.toggle}
+                aria-label="打开会话侧栏"
+                title="打开会话侧栏"
+              >
+                <PanelLeftOpen size={18} />
+                <span>{threadName}</span>
+              </button>
+            ) : (
+              <span className={styles.threadTitle} title={threadName}>
+                {threadName}
+              </span>
+            )}
             {space === 'chat' && (
               <button
                 type="button"
@@ -186,6 +207,7 @@ export function WorkspaceShell({
               key={thread.id}
               thread={thread}
               visible={current === thread.id}
+              inputRef={current === thread.id ? composer : undefined}
               tools={tools}
               onOpen={open}
               onMessage={onMessage}
