@@ -42,6 +42,7 @@ import { contentTools } from './contentExamples';
 import { examples, initialThreads, replies } from './examples';
 import styles from './Preview.module.css';
 import { SampleForm, SampleList } from './SampleCards';
+import { versionTools } from './versionExamples';
 
 const navigation = [
   [Database, 'State'],
@@ -278,6 +279,7 @@ export function WorkspacePreview() {
         tools={[
           ...contentTools(hasUpdate),
           ...changeTools(hasUpdate),
+          ...versionTools,
           ...activityTools(hasUpdate),
           settings,
           ...sampleTools,

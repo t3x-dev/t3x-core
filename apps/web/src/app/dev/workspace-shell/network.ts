@@ -71,6 +71,13 @@ function snapshot<V extends ContentSnapshot['version']>(
   };
 }
 
+export const previousCommit = snapshot(
+  { kind: 'commit', id: 'P' },
+  {
+    ...committed,
+    timeoutSeconds: 15,
+  }
+);
 export const baseline = snapshot({ kind: 'commit', id: 'A' }, committed);
 export const savedDraft = snapshot({ kind: 'draft', revision: 7 }, saved);
 export const fixedReview = snapshot({ kind: 'review', id: 'S1', revision: 7 }, saved);
@@ -99,6 +106,7 @@ export const draft = comparison(baseline, savedDraft);
 export const local = comparison(savedDraft, localCopy);
 export const updated = comparison(baseline, nextDraft);
 export const lastSave = comparison(savedDraft, nextDraft);
+export const committedChanges = comparison(previousCommit, baseline);
 
 export const savedReceipt = 'save:' + contentId(savedDraft);
 export const updatedReceipt = 'save:' + contentId(nextDraft);

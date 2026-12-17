@@ -16,7 +16,16 @@ import type { Tool } from './shell';
 import picker from './ToolPicker.module.css';
 
 function normalize(text: string) {
-  return text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  return text.normalize('NFKC').toLowerCase();
+}
+
+function matches(text: string, terms: string[]) {
+  // Single-character identifiers must not match an arbitrary letter in a field name.
+  const tokens = text.split(/[^a-z0-9]+/);
+  const compact = text.replace(/\s+/g, '');
+  return terms.every((term) =>
+    /^[a-z0-9]$/.test(term) ? tokens.includes(term) : compact.includes(term)
+  );
 }
 
 function menuItems(tools: Tool[]) {
@@ -47,9 +56,7 @@ function Choices({
   const list = useRef<HTMLDivElement>(null);
   const terms = value.trim().split(/\s+/).map(normalize).filter(Boolean);
   const items = menuItems(tools);
-  const results = terms.length
-    ? items.filter((item) => terms.every((term) => item.text.includes(term)))
-    : [];
+  const results = terms.length ? items.filter((item) => matches(item.text, terms)) : [];
   const extras = items.filter((item) => item.section === 'more');
 
   function choice({ tool, label }: Item) {

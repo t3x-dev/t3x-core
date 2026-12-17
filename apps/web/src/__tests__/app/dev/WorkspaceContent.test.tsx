@@ -130,7 +130,7 @@ describe('Content snapshots in the workspace preview', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /^切换内容版本/ })).toHaveFocus()
     );
-    switchTo(/已提交/);
+    switchTo(/已提交版本 A/);
     await waitFor(() => expect(tab('网络设置 · 提交 A')).toHaveFocus());
     expect(panel()).toHaveTextContent('30 秒');
     expect(input()).toHaveValue('我看到的版本');
