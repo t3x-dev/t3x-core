@@ -3,27 +3,33 @@
   --edge: 24px;
   --space: clamp(18px, 2.6vw, 42px);
   --chat-width: 800px;
-  --max-width: 1760px;
   --toolbar: 52px;
   --gap: 16px;
+  --inset-bar: 46px;
+  --corner: 14px;
   container: workspace / inline-size;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   flex: 1;
   min-height: 420px;
   min-width: 0;
+  max-width: 1760px;
+  margin-inline: auto;
+  padding: 0 var(--gutter) var(--edge);
   background: var(--surface-app);
 }
 
-.status,
-.panes {
-  width: 100%;
-  max-width: var(--max-width);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
+/* Keep the conversation and its sidebar centered as one unit when tools are put away. */
+.shell[data-space="chat"]:not([data-appearance="continuous"]) {
+  --dock-column: 2;
+  --pane-column: 3;
+  grid-template-columns: 1fr auto minmax(0, var(--chat-width)) 1fr;
 }
 
 .status {
+  grid-row: 1;
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   min-height: 50px;
@@ -36,17 +42,20 @@
 }
 
 .switcher {
+  grid-row: 2;
+  grid-column: 1 / -1;
   display: none;
 }
 
 .panes {
+  grid-row: 3;
+  grid-column: var(--pane-column, 2);
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
-  flex: 1;
   gap: var(--gap);
-  padding-bottom: var(--edge);
 }
 
 .shell[data-space="split"] .panes {
@@ -79,7 +88,7 @@
 .chat,
 .tools {
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--corner);
   border: 1px solid var(--stroke-default);
   background: var(--surface-card);
 }
@@ -453,18 +462,30 @@
 
 /* The same panels and tabs stay mounted in all three appearances. */
 .shell[data-appearance="continuous"] {
-  --edge: 0px;
   --gap: 0px;
-  --max-width: none;
+  --dock-row: 1 / -1;
+  max-width: none;
+  padding: 0;
   background: var(--surface-card);
 }
 
 .shell[data-appearance="continuous"] .status {
+  grid-column: 2;
+  padding-inline: var(--gutter);
   border-bottom: 1px solid var(--stroke-divider);
 }
 
-.shell[data-appearance="continuous"] .panes {
-  padding-inline: 0;
+@media (min-width: 1000px) {
+  .shell[data-appearance="cards"][data-navigation] .chat {
+    border-inline-start: 0;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+}
+
+.shell[data-appearance="inset"] {
+  --inset-join: -1px;
+  --tab-corner: 13px;
 }
 
 .shell:not([data-appearance="cards"]) :is(.chat, .tools) {
@@ -507,7 +528,7 @@
 .shell[data-appearance="inset"] .toolbar {
   padding-inline: 0;
   border: 0;
-  min-height: 46px;
+  min-height: var(--inset-bar);
 }
 
 .shell[data-appearance="inset"] .tabList {
@@ -518,7 +539,7 @@
 .shell[data-appearance="inset"] .tab {
   padding-inline: 13px 7px;
   border: 1px solid transparent;
-  border-radius: 13px 13px 0 0;
+  border-radius: var(--tab-corner) var(--tab-corner) 0 0;
 }
 
 .shell[data-appearance="inset"] .tab[data-selected="true"] {
@@ -528,15 +549,15 @@
 }
 
 .shell[data-appearance="inset"] .sheet {
-  border-radius: 0 14px 14px;
+  border-radius: 0 var(--corner) var(--corner);
   border: 1px solid var(--stroke-default);
-  margin-top: -1px;
+  margin-top: var(--inset-join);
 }
 
 .shell[data-appearance="inset"]
   .toolbar:not(:has(.tab:first-child[data-selected="true"]))
   ~ .sheet {
-  border-top-left-radius: 14px;
+  border-top-left-radius: var(--corner);
 }
 
 @media (max-height: 780px) {
@@ -654,5 +675,30 @@
   }
   .shell[data-appearance="inset"] .tab {
     padding-inline: 8px 3px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .iconButton,
+  .open,
+  .threadPicker,
+  .closeTab,
+  .tab {
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast),
+      border-color var(--transition-fast);
+  }
+
+  .sheet:not([hidden]),
+  .conversation:not([hidden]) .history {
+    animation: reveal var(--duration-fast) var(--ease-out);
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0.55;
+    transform: translateY(3px);
   }
 }

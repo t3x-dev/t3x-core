@@ -4,6 +4,7 @@ import {
   Ellipsis,
   Folder,
   FolderOpen,
+  MessagesSquare,
   PanelLeftClose,
   Pencil,
   Pin,
@@ -160,7 +161,8 @@ function findThreads(project: ThreadProject, query: string) {
     .sort((a, b) => Number(!!b.thread.pinned) - Number(!!a.thread.pinned));
 }
 
-export function ConversationSidebar({
+// Keep browsing state above the per-project shells when the active project changes.
+export function useConversationSidebar({
   active,
   projects,
   open,
@@ -189,7 +191,6 @@ export function ConversationSidebar({
     } else onSelect(project, thread);
   }
 
-  if (!open && !drawer) return null;
   const groups = projects.map((project) => ({ project, rows: findThreads(project, query) }));
   const content = (
     <nav className={styles.sidebar} aria-label="项目与会话">
@@ -198,7 +199,10 @@ export function ConversationSidebar({
           <SheetTitle>会话</SheetTitle>
         ) : (
           <>
-            <h2>会话</h2>
+            <h2>
+              <MessagesSquare size={16} data-tone="purple" aria-hidden="true" />
+              会话
+            </h2>
             <button
               type="button"
               className={styles.icon}
@@ -214,89 +218,97 @@ export function ConversationSidebar({
           </>
         )}
       </div>
-      <button type="button" className={styles.create} onClick={() => go(active.project)}>
-        <SquarePen size={17} />
-        新对话
-      </button>
-      <div className={styles.search}>
-        <Search size={16} />
-        <input
-          type="search"
-          ref={searchInput}
-          aria-label="搜索会话"
-          placeholder="搜索会话"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === 'Escape' && search) {
-              event.preventDefault();
-              setSearch('');
-            }
-          }}
-        />
-      </div>
-      <div className={styles.scroll}>
-        <h3>{query ? '搜索结果' : '项目'}</h3>
-        {groups.map(({ project, rows }) => {
-          if (query && rows.length === 0) return null;
-          const expanded = !!query || !collapsed.includes(project.id);
-          const FolderIcon = expanded ? FolderOpen : Folder;
-          return (
-            <section key={project.id} aria-label={project.name}>
-              <div className={styles.project}>
-                <button
-                  type="button"
-                  title={project.id}
-                  disabled={!!query}
-                  aria-expanded={expanded}
-                  onClick={() =>
-                    setCollapsed((ids) =>
-                      expanded ? [...ids, project.id] : ids.filter((id) => id !== project.id)
-                    )
-                  }
-                >
-                  {!query && <ChevronRight size={14} />}
-                  <FolderIcon
-                    size={16}
-                    data-tone={active.project === project.id ? 'blue' : undefined}
-                  />
-                  <span>{project.name}</span>
-                </button>
-                {!query && (
+      <div className={styles.body}>
+        <button type="button" className={styles.create} onClick={() => go(active.project)}>
+          <SquarePen size={17} />
+          新对话
+        </button>
+        <div className={styles.search}>
+          <Search size={16} />
+          <input
+            type="search"
+            ref={searchInput}
+            aria-label="搜索会话"
+            placeholder="搜索会话"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Escape' && search) {
+                event.preventDefault();
+                setSearch('');
+              }
+            }}
+          />
+        </div>
+        <div className={styles.scroll}>
+          <h3>{query ? '搜索结果' : '项目'}</h3>
+          {groups.map(({ project, rows }) => {
+            if (query && rows.length === 0) return null;
+            const expanded = !!query || !collapsed.includes(project.id);
+            const FolderIcon = expanded ? FolderOpen : Folder;
+            return (
+              <section key={project.id} aria-label={project.name}>
+                <div className={styles.project}>
                   <button
                     type="button"
-                    className={styles.icon}
-                    title={`在${project.name}中新建对话`}
-                    aria-label={`在${project.name}中新建对话`}
-                    onClick={() => go(project.id)}
+                    title={project.id}
+                    disabled={!!query}
+                    aria-expanded={expanded}
+                    onClick={() =>
+                      setCollapsed((ids) =>
+                        expanded ? [...ids, project.id] : ids.filter((id) => id !== project.id)
+                      )
+                    }
                   >
-                    <Plus size={16} />
-                  </button>
-                )}
-              </div>
-              {expanded && (
-                <ul>
-                  {rows.map(({ thread, match }) => (
-                    <ThreadRow
-                      key={thread.id}
-                      thread={thread}
-                      match={match}
-                      active={active.project === project.id && active.thread === thread.id}
-                      select={() => go(project.id, thread.id)}
-                      update={(patch) => onChange(project.id, thread.id, patch)}
+                    {!query && <ChevronRight size={14} />}
+                    <FolderIcon
+                      size={16}
+                      data-tone={active.project === project.id ? 'blue' : undefined}
                     />
-                  ))}
-                </ul>
-              )}
-            </section>
-          );
-        })}
-        {query && groups.every(({ rows }) => !rows.length) && <output>没有找到匹配的会话</output>}
+                    <span>{project.name}</span>
+                  </button>
+                  {!query && (
+                    <button
+                      type="button"
+                      className={styles.icon}
+                      title={`在${project.name}中新建对话`}
+                      aria-label={`在${project.name}中新建对话`}
+                      onClick={() => go(project.id)}
+                    >
+                      <Plus size={16} />
+                    </button>
+                  )}
+                </div>
+                {expanded && (
+                  <ul>
+                    {rows.map(({ thread, match }) => (
+                      <ThreadRow
+                        key={thread.id}
+                        thread={thread}
+                        match={match}
+                        active={active.project === project.id && active.thread === thread.id}
+                        select={() => go(project.id, thread.id)}
+                        update={(patch) => onChange(project.id, thread.id, patch)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+          {query && groups.every(({ rows }) => !rows.length) && <output>没有找到匹配的会话</output>}
+        </div>
       </div>
     </nav>
   );
-  if (!drawer) return content;
+  if (!drawer) {
+    return (
+      <div className={styles.dock} inert={!open} aria-hidden={!open}>
+        {content}
+      </div>
+    );
+  }
   return (
     <Sheet
       open={open}

@@ -22,6 +22,30 @@ const menu = async (name: string) => {
 };
 
 describe('Project conversations', () => {
+  it('keeps one sidebar across style changes and removes it from keyboard navigation when closed', async () => {
+    render(<WorkspacePreview />);
+    const sidebar = () => screen.queryByRole('navigation', { name: '项目与会话' });
+    expect(sidebar()).toBeNull();
+    write('输入消息', '稍后发送');
+    click('打开会话侧栏');
+    const original = sidebar();
+    search('同步策略');
+    click('样稿控制');
+    for (const style of ['双卡', '通栏', '右侧嵌板']) {
+      click(style);
+      expect(sidebar()).toBe(original);
+      expect(screen.getByRole('searchbox', { name: '搜索会话' })).toHaveValue('同步策略');
+      expect(input('输入消息')).toHaveValue('稍后发送');
+    }
+    click('收起会话侧栏');
+    expect(sidebar()).toBeNull();
+    expect(original?.closest('[inert]')).not.toBeNull();
+    await waitFor(() => expect(button('打开会话侧栏')).toHaveFocus());
+    click('打开会话侧栏');
+    expect(screen.getByRole('searchbox', { name: '搜索会话' })).toHaveFocus();
+    expect(button('同步策略')).toBeVisible();
+  });
+
   it('retains the input per conversation and independent instances of the same tool per project', () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
     const storage = vi.spyOn(Storage.prototype, 'setItem');
