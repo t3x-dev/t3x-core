@@ -17,6 +17,7 @@ interface SaveChangesProps {
   onSave: (keys: string[]) => void;
   onBrowse: () => void;
   onEdit: () => void;
+  onReview: () => void;
 }
 
 export function SaveChanges({
@@ -29,6 +30,7 @@ export function SaveChanges({
   onSave,
   onBrowse,
   onEdit,
+  onReview,
 }: SaveChangesProps) {
   const { reading, feedback, run } = useLocalChangeFeedback();
   const prefix = useId();
@@ -94,6 +96,10 @@ export function SaveChanges({
                 </button>
                 <button type="button" onClick={onBrowse}>
                   查看草稿
+                  <ArrowUpRight size={14} />
+                </button>
+                <button type="button" onClick={onReview}>
+                  审阅与提交
                   <ArrowUpRight size={14} />
                 </button>
               </div>

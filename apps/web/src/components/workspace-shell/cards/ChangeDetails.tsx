@@ -148,6 +148,22 @@ function ChangeRow({ field, path }: { field: FieldChange; path: string }) {
   );
 }
 
+export function ChangeFields({ changes, path }: { changes: readonly FieldChange[]; path: string }) {
+  return (
+    <>
+      <div className={`${styles.columns} ${styles.labels}`} aria-hidden="true">
+        <span>字段</span>
+        <span>类型</span>
+        <span>变更前</span>
+        <span>变更后</span>
+      </div>
+      {changes.map((field) => (
+        <ChangeRow key={field.key} field={field} path={path} />
+      ))}
+    </>
+  );
+}
+
 export function ChangeDetails({ comparison, historicalLocal, newer, related }: ChangeDetailsProps) {
   const reading = useReadingPosition();
   const { result, path } = comparison;
@@ -175,15 +191,8 @@ export function ChangeDetails({ comparison, historicalLocal, newer, related }: C
             <output>这两个版本之间没有字段变化。</output>
           )}
           {result.status === 'ready' && result.changes.length > 0 && (
-            <div className={`${styles.columns} ${styles.labels}`} aria-hidden="true">
-              <span>字段</span>
-              <span>类型</span>
-              <span>变更前</span>
-              <span>变更后</span>
-            </div>
+            <ChangeFields changes={result.changes} path={path} />
           )}
-          {result.status === 'ready' &&
-            result.changes.map((field) => <ChangeRow key={field.key} field={field} path={path} />)}
           {related && (
             <div className={styles.related}>
               {related.note}

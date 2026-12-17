@@ -1,4 +1,12 @@
-import { ClipboardCheck, Diff, ListChecks, PencilLine, ReceiptText, Save } from 'lucide-react';
+import {
+  ClipboardCheck,
+  Diff,
+  ListChecks,
+  PencilLine,
+  ReceiptText,
+  Save,
+  Undo2,
+} from 'lucide-react';
 import { ChangeDetails } from '@/components/workspace-shell/cards/ChangeDetails';
 import { type HistoryItem, HistoryList } from '@/components/workspace-shell/cards/HistoryList';
 import type { Tool } from '@/components/workspace-shell/shell';
@@ -13,9 +21,9 @@ import {
   savedDraft,
   savedReceipt,
 } from './network';
-import { type SaveStep, type Session, type Step, savedValues } from './session';
+import { changedValues, type SaveStep, type Session, type Step } from './session';
 
-const history = {
+export const history = {
   id: 'network-activity',
   label: '操作记录',
   icon: ListChecks,
@@ -96,7 +104,7 @@ function saveEvent(step: SaveStep): HistoryItem {
     context: (sample ? '模拟更新' : '你') + ' · 工作区修订 ' + revision,
     summary: sample
       ? '超时时间保存为 90 秒，同时更新了缓存和同步设置。'
-      : '已保存到模拟草稿 · ' + savedValues(step).join('、'),
+      : '已保存到模拟草稿 · ' + changedValues(delta).join('、'),
     links: [
       { id: comparisonId(delta), label: '本次差异' },
       { id: contentId(saved), label: '草稿内容' },
@@ -170,6 +178,36 @@ export function activityTools(session: Session): Tool[] {
     if (step.kind === 'start') continue;
     if (step.kind === 'edit') {
       items.push(applied(step));
+    } else if ('snapshot' in step) {
+      const { snapshot, cumulative, kind } = step;
+      const id = contentId(snapshot);
+      items.push({
+        id: kind + ':' + id,
+        icon: ClipboardCheck,
+        tone: 'purple',
+        time: '本次预览',
+        title: kind === 'prepared' ? '准备固定审阅' : '确认模拟提交',
+        context: `你 · 快照 ${snapshot.version.id} · 工作区修订 ${snapshot.version.revision}`,
+        summary:
+          kind === 'prepared'
+            ? `固定了与基线相比的 ${cumulative.result.changes.length} 项变更。`
+            : '仅在本页记录确认，分支和版本历史保持原样。',
+        links: [
+          { id, label: '查看快照' },
+          { id: comparisonId(cumulative), label: '当时的差异' },
+        ],
+      });
+    } else if (step.kind === 'discard') {
+      items.push({
+        id: 'discard:' + contentId(step.work),
+        icon: Undo2,
+        tone: 'orange',
+        time: '本次预览',
+        title: '放弃本地修改',
+        context: `你 · 工作区修订 ${step.saved.version.revision}`,
+        summary: `已放弃 ${step.discarded.result.changes.length} 项本地修改，草稿保持原样。`,
+        links: [{ id: comparisonId(step.discarded), label: '放弃前的差异' }],
+      });
     } else {
       const event = saveEvent(step);
       items.push(withReceipt(event));

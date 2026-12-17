@@ -152,7 +152,7 @@
 }
 
 .row summary {
-  padding-block: 11px;
+  padding-block: var(--comparison-row-padding, 11px);
   font-size: 0.9375rem;
 }
 

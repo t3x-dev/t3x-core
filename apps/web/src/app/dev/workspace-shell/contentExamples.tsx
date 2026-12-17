@@ -3,7 +3,7 @@ import { ContentBrowser } from '@/components/workspace-shell/cards/ContentBrowse
 import type { Tool } from '@/components/workspace-shell/shell';
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import { type ContentSnapshot, contentId } from '@/domain/workspace-shell/content';
-import { baseline, committedChanges, draft, fixedReview, previousCommit } from './network';
+import { baseline, committedChanges, fixedReview, previousCommit } from './network';
 import type { Session, Step } from './session';
 
 function describe(snapshot: ContentSnapshot, step: Step, working: boolean) {
@@ -34,7 +34,7 @@ function describe(snapshot: ContentSnapshot, step: Step, working: boolean) {
       return {
         title: '审阅 ' + version.id,
         label: `固定审阅 ${version.id} · 工作区修订 ${version.revision}`,
-        compare: { id: comparisonId(draft), label: '查看当时的草稿差异' },
+        compare: { id: comparisonId(step.cumulative), label: '查看当时的草稿差异' },
       };
     case 'commit': {
       const base = version.id === baseline.version.id;
@@ -60,6 +60,9 @@ export function contentTools(session: Session, edit: Pick<Tool, 'id' | 'label'>)
   }
   include(latest.work, latest);
   include(latest.saved, latest);
+  for (const step of session) {
+    if (step.kind === 'prepared') include(step.snapshot, step);
+  }
   for (const snapshot of [fixedReview, baseline, previousCommit]) include(snapshot, initial);
   for (const step of session.slice(1)) {
     include(step.saved, step);
