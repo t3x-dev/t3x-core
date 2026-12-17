@@ -17,13 +17,25 @@ import {
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import header from '@/components/layout/AppHeader.module.css';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  type AppearanceState,
+  appearances,
+  useAppearance,
+} from '@/components/workspace-shell/appearance';
+import {
+  AppearanceSettings,
+  AppearanceThumbnail,
+} from '@/components/workspace-shell/cards/AppearanceSettings';
 import palette from '@/components/workspace-shell/palette.module.css';
-import type { Appearance, Message, Tool } from '@/components/workspace-shell/shell';
-import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
+import type { Message, Tool } from '@/components/workspace-shell/shell';
+import {
+  WorkspaceShell,
+  type WorkspaceShellHandle,
+} from '@/components/workspace-shell/WorkspaceShell';
 import { changeTools, draftUpdate } from './changeExamples';
 import { examples, initialThreads, replies } from './examples';
 import styles from './Preview.module.css';
@@ -39,11 +51,25 @@ const navigation = [
   [Settings, 'Settings'],
 ] as const;
 
-const appearances = [
-  ['continuous', '通栏'],
-  ['cards', '双卡'],
-  ['inset', '右侧嵌板'],
-] as const;
+function appearanceTool(appearance: AppearanceState): Tool {
+  return {
+    id: 'appearance',
+    group: '工作区',
+    label: '外观设置',
+    icon: SlidersHorizontal,
+    tone: 'purple',
+    render: () => <AppearanceSettings appearance={appearance} />,
+    closePrompt: () =>
+      appearance.previewing
+        ? {
+            description: '正在试看外观。放弃后将恢复上次应用的风格。',
+            keepLabel: '继续试看',
+            discardLabel: '放弃试看并关闭',
+            onDiscard: appearance.cancel,
+          }
+        : undefined,
+  };
+}
 
 const sampleTools: Tool[] = [
   {
@@ -58,6 +84,14 @@ const sampleTools: Tool[] = [
     (example): Tool => ({
       ...example,
       group: '示例工具',
+      closePrompt: (hasInput) =>
+        hasInput
+          ? {
+              description: '这个标签里还有示例输入，关闭后将清空。',
+              keepLabel: '取消',
+              discardLabel: '放弃示例输入并关闭',
+            }
+          : undefined,
       render: ({ onDirtyChange }) => <SampleForm example={example} onDirtyChange={onDirtyChange} />,
     })
   ),
@@ -65,21 +99,28 @@ const sampleTools: Tool[] = [
 
 function PreviewControls({
   appearance,
-  onChange,
+  openAppearance,
   onReply,
   onUpdate,
 }: {
-  appearance: Appearance;
-  onChange: (appearance: Appearance) => void;
+  appearance: AppearanceState;
+  openAppearance: () => void;
   onReply: () => void;
   onUpdate?: () => void;
 }) {
+  const opening = useRef(false);
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className={styles.trigger}>
+        <button
+          type="button"
+          className={styles.trigger}
+          aria-label="样稿控制"
+          aria-description={appearance.previewing ? '外观试看中' : undefined}
+        >
           <SlidersHorizontal size={15} />
-          样稿控制
+          <span>样稿控制</span>
+          {appearance.previewing && <span className={styles.trying}>试看中</span>}
           <ChevronDown size={14} />
         </button>
       </PopoverTrigger>
@@ -89,24 +130,48 @@ function PreviewControls({
         collisionPadding={12}
         className={`${palette.scope} ${styles.options}`}
         aria-label="样稿控制"
+        onCloseAutoFocus={(event) => {
+          if (opening.current) event.preventDefault();
+          opening.current = false;
+        }}
       >
         <h2>工作区风格</h2>
         <div className={styles.choices}>
-          {appearances.map(([id, name]) => (
+          {appearances.map(({ id, name }) => (
             <button
               key={id}
               type="button"
-              aria-pressed={appearance === id}
-              onClick={() => onChange(id)}
+              aria-label={name}
+              aria-description={appearance.status(id) || undefined}
+              aria-pressed={appearance.shown === id}
+              onClick={() => appearance.show(id)}
             >
-              <span data-option={id} aria-hidden="true" className={styles.miniature}>
-                <i />
-                <i />
-              </span>
+              <AppearanceThumbnail variant={id} />
               {name}
-              {appearance === id && <Check size={13} aria-hidden="true" />}
+              {appearance.shown === id && <Check size={13} aria-hidden="true" />}
+              <span>{appearance.status(id)}</span>
             </button>
           ))}
+        </div>
+        <div className={styles.settingLinks}>
+          <PopoverClose asChild>
+            <button
+              type="button"
+              onClick={() => {
+                opening.current = true;
+                openAppearance();
+              }}
+            >
+              打开外观设置
+            </button>
+          </PopoverClose>
+          {appearance.previewing && (
+            <PopoverClose asChild>
+              <button type="button" onClick={appearance.cancel}>
+                取消试看
+              </button>
+            </PopoverClose>
+          )}
         </div>
         <PopoverClose asChild>
           <button type="button" className={styles.reply} disabled={!onUpdate} onClick={onUpdate}>
@@ -127,7 +192,9 @@ function PreviewControls({
 }
 
 export function WorkspacePreview() {
-  const [appearance, setAppearance] = useState<Appearance>('inset');
+  const workspace = useRef<WorkspaceShellHandle>(null);
+  const appearance = useAppearance('inset');
+  const settings = appearanceTool(appearance);
   const [threads, setThreads] = useState(initialThreads);
   const [current, setCurrent] = useState(initialThreads[0].id);
   const [hasUpdate, setHasUpdate] = useState(false);
@@ -179,7 +246,7 @@ export function WorkspacePreview() {
         end={
           <PreviewControls
             appearance={appearance}
-            onChange={setAppearance}
+            openAppearance={() => workspace.current?.openTool(settings.id)}
             onUpdate={hasUpdate ? undefined : simulateUpdate}
             onReply={() => append('assistant')}
           />
@@ -200,12 +267,13 @@ export function WorkspacePreview() {
         }
       />
       <WorkspaceShell
+        ref={workspace}
         title="产品需求"
-        appearance={appearance}
+        appearance={appearance.shown}
         threads={threads}
         current={current}
         onSwitch={setCurrent}
-        tools={[...changeTools(hasUpdate), ...sampleTools]}
+        tools={[...changeTools(hasUpdate), settings, ...sampleTools]}
         onMessage={(text) => append('user', text)}
       />
     </div>

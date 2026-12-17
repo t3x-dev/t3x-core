@@ -1,7 +1,7 @@
 'use client';
 
 import { Box, Maximize2, MessageSquare, Minimize2, PanelRightClose } from 'lucide-react';
-import { useLayoutEffect, useReducer, useRef } from 'react';
+import { type Ref, useImperativeHandle, useLayoutEffect, useReducer, useRef } from 'react';
 import { Conversation, ThreadPicker } from './Conversation';
 import styles from './Shell.module.css';
 import {
@@ -15,7 +15,12 @@ import {
 import { ToolPicker } from './ToolPicker';
 import { ToolTabs } from './ToolTabs';
 
+export interface WorkspaceShellHandle {
+  openTool: (id: string) => void;
+}
+
 interface ShellProps {
+  ref?: Ref<WorkspaceShellHandle>;
   title: string;
   appearance: Appearance;
   threads: Thread[];
@@ -26,6 +31,7 @@ interface ShellProps {
 }
 
 export function WorkspaceShell({
+  ref,
   title,
   appearance,
   threads,
@@ -62,10 +68,13 @@ export function WorkspaceShell({
   });
 
   function open(id: string, link?: HTMLButtonElement) {
+    if (!tools.some((tool) => tool.id === id)) return;
     if (link || space === 'chat') origin.current = link ?? null;
     focus.current = 'tools';
     dispatch({ type: 'open', id });
   }
+
+  useImperativeHandle(ref, () => ({ openTool: open }));
 
   function close(id: string) {
     focus.current = tabs.length === 1 ? 'chat' : 'tools';
