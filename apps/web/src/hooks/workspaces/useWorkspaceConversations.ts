@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteConversation,
   type UpdateConversationInput,
@@ -12,8 +12,6 @@ import {
   type WorkspaceChatRevisionReceipt,
 } from '@/infrastructure/workspaceChatMessages';
 import { fetchConversation, fetchConversations } from '@/queries/conversations';
-
-import { AccountChatsContext, useAccountChats } from './useAccountChats';
 
 const PAGE_SIZE = 20;
 
@@ -92,20 +90,15 @@ export function useWorkspaceConversations(projectId: string, enabled = true, wor
     [enabled, projectId, scope, workspaceId]
   );
 
-  const shared = useContext(AccountChatsContext);
-  const refreshDirectory = shared?.refresh;
-  const refetch = useCallback(() => {
-    refreshDirectory?.();
-    return load(0);
-  }, [load, refreshDirectory]);
+  const refetch = useCallback(() => load(0), [load]);
   useEffect(() => {
     scope.active = true;
-    void load(0);
+    void refetch();
     return () => {
       scope.active = false;
       ++scope.request;
     };
-  }, [load, scope]);
+  }, [refetch, scope]);
 
   const update = useCallback(
     async (conversationId: string, input: UpdateConversationInput) => {
@@ -144,10 +137,7 @@ export function useWorkspaceConversations(projectId: string, enabled = true, wor
     [projectId, workspaceId, scope]
   );
   const current = enabled && snapshot?.scope === scope ? snapshot : undefined;
-  const localDirectory = useAccountChats(!shared && enabled && !!workspaceId, current?.data);
-  const directory = shared ?? localDirectory;
   return {
-    directory,
     data: current?.data ?? null,
     workspaceChatIds: history?.scope === scope ? history.conversation_ids : undefined,
     archivedIds: history?.scope === scope ? history.archived_ids : undefined,

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useState } from 'react';
 import styles from '@/components/layout/AppHeader.module.css';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
-import { accountWorkspaceHref } from '@/domain/project/repoPath';
 import { prefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
 import { prefetchProjectCheckList } from '@/hooks/projects/useProjectChecks';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -40,20 +39,13 @@ export function RepositoryNavigation({
   function renderTab(tab: (typeof PROJECT_TABS)[number]) {
     const Icon = tabIcons[tab.id];
     const selected = tab.id === activeTab || (tab.id === 'discover' && activeTab === 'browse');
-    const href =
-      tab.id === 'workspaces' && projectId
-        ? accountWorkspaceHref(
-            projectId,
-            branch,
-            workspaceId ? new URLSearchParams({ workspace: workspaceId }) : undefined
-          )
-        : projectTabHref(tab.id, {
-            repoPath,
-            settingsHref,
-            projectIdNavigation,
-            branch,
-            workspaceId,
-          });
+    const href = projectTabHref(tab.id, {
+      repoPath,
+      settingsHref,
+      projectIdNavigation,
+      branch,
+      workspaceId,
+    });
     const canPrefetch = !selected && !projectIdNavigation;
     const prefetchOnIntent =
       canPrefetch && (tab.id === 'workspaces' || tab.id === 'reviews' || tab.id === 'checks');

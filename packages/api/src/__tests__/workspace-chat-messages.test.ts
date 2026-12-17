@@ -11,7 +11,6 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { requestPrincipalFromSession, setRequestPrincipal } from '../lib/request-principal';
 import { workspaceAccessMiddleware } from '../middleware/workspace-access';
-import { accountChatRoutes } from '../routes/account-chats.openapi';
 import { conversationRoutes } from '../routes/conversations.openapi';
 import { turnRoutes } from '../routes/turns.openapi';
 import { workspaceChatHistoryRoutes } from '../routes/workspace-chat-history.openapi';
@@ -50,7 +49,6 @@ describe('Workspace chat message command', () => {
   app.route('/', turnRoutes);
   app.route('/', conversationRoutes);
   app.route('/', workspaceChatHistoryRoutes);
-  app.route('/', accountChatRoutes);
   beforeAll(async () => {
     setup = await setupTestDB();
     runtime.db = setup.db;
@@ -382,80 +380,6 @@ describe('Workspace chat message command', () => {
         conversation_ids: [],
         archived_ids: [],
       });
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-  it('lists only this session owner’s chats across readable projects and keeps folder settings private', async () => {
-    const first = await fixture('account-a', 'alice');
-    const second = await fixture('account-b', 'alice');
-    const other = await fixture('account-c', 'bob');
-    vi.stubEnv('AUTH_DISABLED', 'false');
-    try {
-      const list = (user: string, query = '') =>
-        app.request('/v1/me/workspace-chats' + query, { headers: { 'x-test-user': user } });
-      const save = (user: string, revision = 0) =>
-        app.request('/v1/me/workspace-chat-folders', {
-          method: 'PUT',
-          headers: { 'x-test-user': user, 'content-type': 'application/json' },
-          body: JSON.stringify({
-            user_id: user,
-            revision,
-            folders: [{ id: 'f', name: 'Private', pinned: true }],
-            placements: {},
-            removed: [],
-          }),
-        });
-      for (const [project, user] of [
-        [first, 'alice'],
-        [second, 'alice'],
-        [other, 'bob'],
-      ] as const) {
-        expect(
-          (
-            await send(
-              project,
-              { request_id: project, content: 'Hello ' + project, title: project },
-              user
-            )
-          ).status
-        ).toBe(200);
-      }
-      // Reproduce an older linked chat with no persisted thread and an unrelated project chat.
-      await setup.sql`DELETE FROM workspace_chat_threads WHERE draft_id IN (SELECT id FROM drafts WHERE project_id=${second})`;
-      await insertConversation(setup.db, { projectId: first, title: 'Not in a private workspace' });
-      // A pending repository name must still allow opening the chat by project ID.
-      await setup.sql`UPDATE repository_paths SET resolvable=false WHERE project_id=${second}`;
-      expect((await list('')).status).toBe(403);
-      const response = await list('alice');
-      expect(response.status).toBe(200);
-      const data = (await response.json()).data;
-      expect(data.chats.map((item: { project_id: string }) => item.project_id).sort()).toEqual(
-        [first, second].sort()
-      );
-      expect(data.chats[0]).toMatchObject({ workspace_id: workspaceId, branch: 'main' });
-      expect(data.chats).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            project_id: first,
-            canonical_path: expect.stringMatching(/^\/test-[a-f0-9]+\/account-a$/),
-          }),
-          expect.objectContaining({ project_id: second, canonical_path: null }),
-        ])
-      );
-      const page = (await (await list('alice', '?limit=1')).json()).data;
-      expect(page.has_more).toBe(true);
-      expect(
-        (await (await list('alice', '?limit=1&offset=1')).json()).data.chats[0].conversation_id
-      ).not.toBe(page.chats[0].conversation_id);
-      expect((await save('alice')).status).toBe(200);
-      expect((await save('alice')).status).toBe(409);
-      expect((await (await list('alice')).json()).data.preferences.folders[0].pinned).toBe(true);
-      const bob = (await (await list('bob')).json()).data;
-      expect(bob.preferences.folders).toEqual([]);
-      expect(bob.chats.map((item: { project_id: string }) => item.project_id)).toEqual([other]);
-      await setup.sql`UPDATE projects SET deleted_at=now() WHERE project_id=${first}`;
-      expect((await (await list('alice')).json()).data.chats).toHaveLength(1);
     } finally {
       vi.unstubAllEnvs();
     }

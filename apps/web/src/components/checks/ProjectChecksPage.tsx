@@ -24,9 +24,9 @@ import {
   textValue,
 } from '@/domain/project/checks';
 import {
-  accountWorkspaceHref,
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
+  workspaceLocation,
 } from '@/domain/project/repoPath';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
@@ -45,7 +45,7 @@ export function ProjectChecksPage({
   const pathname = usePathname();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
-  const workspacesHref = accountWorkspaceHref(projectId, 'main');
+  const workspacesHref = workspaceLocation(base, 'main');
   const query = useSearchParams().toString();
   const router = useRouter();
   const params = new URLSearchParams(query);
@@ -432,7 +432,9 @@ function CheckDetails({
             Schema: p.schema_hash,
           };
   const workspaceQuery = new URLSearchParams();
+  if (!repositoryPath) workspaceQuery.set('tab', 'workspaces');
   workspaceQuery.set('workspace', view.workspace);
+  if (view.branch) workspaceQuery.set('branch', view.branch);
   return (
     <>
       <section className={styles.summary} aria-label="Checked target" data-design-card>
@@ -461,7 +463,7 @@ function CheckDetails({
             </Link>
           ) : null}
           {view.workspace ? (
-            <Link href={accountWorkspaceHref(projectId, view.branch || null, workspaceQuery)}>
+            <Link href={workspaceLocation(base, view.branch || null, workspaceQuery)}>
               Open current Workspace <ArrowRight size={14} />
             </Link>
           ) : null}

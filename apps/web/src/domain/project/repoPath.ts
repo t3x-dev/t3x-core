@@ -36,9 +36,7 @@ export function repositoryAgentAccessHref(repositoryPath: string, branch = 'main
 
 /** Call from a resolved repository route, where the first two segments are the address. */
 export function getCanonicalRepositoryPath(pathname: string): string | undefined {
-  return pathname === ACCOUNT_WORKSPACE_PATH || pathname.startsWith('/project/')
-    ? undefined
-    : pathname.split('/').slice(0, 3).join('/');
+  return pathname.startsWith('/project/') ? undefined : pathname.split('/').slice(0, 3).join('/');
 }
 
 export function repositoryBranchRoute(suffix: string): { branch: string; suffix: string } | null {
@@ -81,21 +79,6 @@ export function repositoryBranchHref(
   } else if (branch) params.set('branch', branch);
   else params.delete('branch');
   return `${path}${params.size ? `?${params}` : ''}`;
-}
-
-export const ACCOUNT_WORKSPACE_PATH = '/chat/workspace';
-
-export function accountWorkspaceHref(
-  projectId: string,
-  branch?: string | null,
-  query?: URLSearchParams
-) {
-  const params = new URLSearchParams(query);
-  params.delete('tab');
-  params.set('project', projectId);
-  if (branch) params.set('branch', branch);
-  else if (!params.has('branch') && !params.has('workspace')) params.set('branch', 'main');
-  return ACCOUNT_WORKSPACE_PATH + '?' + params;
 }
 
 export function workspaceLocation(base: string, branch: string | null, query?: URLSearchParams) {

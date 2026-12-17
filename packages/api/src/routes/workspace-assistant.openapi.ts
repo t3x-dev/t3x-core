@@ -54,7 +54,6 @@ import { workspaceAuthoringState } from '../lib/workspace-authoring';
 import { readGenerationReceipt } from '../lib/workspace-generation-publication';
 import { ErrorResponseSchema } from '../schemas/common';
 
-import { accountChatRoutes } from './account-chats.openapi';
 import { workspaceChatHistoryRoutes } from './workspace-chat-history.openapi';
 
 const Request = z
@@ -95,7 +94,6 @@ const Request = z
 const Params = z.object({ projectId: z.string().min(1), workspaceId: z.string().min(1) });
 export const workspaceAssistantRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 workspaceAssistantRoutes.route('/', workspaceChatHistoryRoutes);
-workspaceAssistantRoutes.route('/', accountChatRoutes);
 workspaceAssistantRoutes.onError((error, c) => {
   if (error instanceof HTTPException) return error.getResponse();
   if (error instanceof StudioError)

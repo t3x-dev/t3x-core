@@ -139,7 +139,7 @@ export function ProjectShell({
             onSettingsNavigate={() => {
               if (project.id) rememberRepositorySettingsReturn(project.id, settingsHref);
             }}
-            projectId={project.id}
+            projectId={idNavigation ? undefined : project.id}
             projectIdNavigation={idNavigation}
             branch={branch}
             workspaceId={workspaceId}

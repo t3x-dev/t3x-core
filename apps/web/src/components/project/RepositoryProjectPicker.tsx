@@ -13,13 +13,11 @@ export function RepositoryProjectPicker({
   editableOnly = false,
   disabled = false,
   selectClassName,
-  selectedLabel,
 }: {
   id: string;
   label: string;
   value: string;
-  selectedLabel?: string;
-  onChange: (id: string, label: string, canonicalPath: string | null) => void;
+  onChange: (id: string, label: string) => void;
   editableOnly?: boolean;
   disabled?: boolean;
   selectClassName?: string;
@@ -36,7 +34,6 @@ export function RepositoryProjectPicker({
     .filter((project) => !editableOnly || project.can_edit !== false)
     .map((project) => ({
       id: project.project_id,
-      path: project.canonical_path,
       label: project.namespace ? `${project.namespace}/${project.name}` : project.name,
     }));
 
@@ -64,14 +61,12 @@ export function RepositoryProjectPicker({
           const option = options.find((item) => item.id === event.target.value);
           if (!option && event.target.value) return;
           setSelected(option);
-          onChange(option?.id ?? '', option?.label ?? '', option?.path ?? null);
+          onChange(option?.id ?? '', option?.label ?? '');
         }}
       >
         <option value="">Choose a project</option>
         {value && !options.some((option) => option.id === value) && (
-          <option value={value}>
-            {selected?.id === value ? selected.label : (selectedLabel ?? value)}
-          </option>
+          <option value={value}>{selected?.id === value ? selected.label : value}</option>
         )}
         {options.map((option) => (
           <option key={option.id} value={option.id}>

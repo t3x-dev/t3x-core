@@ -15,11 +15,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { getProjectTabSegment } from '@/components/project/projectTabModel';
-import {
-  accountWorkspaceHref,
-  getCanonicalRepositoryPath,
-  getProjectIdHistoryPath,
-} from '@/domain/project/repoPath';
+import { getCanonicalRepositoryPath, getProjectIdHistoryPath } from '@/domain/project/repoPath';
 import { useNamespaceCollaboration } from '@/hooks/accounts/useNamespaceCollaboration';
 import { useProjectCollaboration } from '@/hooks/accounts/useProjectCollaboration';
 import { useProjectCommunityActivity } from '@/hooks/project/useProjectCommunityActivity';
@@ -96,7 +92,9 @@ export function ProjectCommunityTab({
   const settingsPath = `${getCanonicalRepositoryPath(pathname) ?? projectPath}/settings`;
   const pullRequestsPath = `${projectPath}?tab=${getProjectTabSegment('reviews')}`;
   const focusedBranch = branch?.trim() || 'main';
-  const workspacePath = accountWorkspaceHref(projectId, focusedBranch);
+  const workspacePath = branch?.trim()
+    ? `${projectPath}?${new URLSearchParams({ tab: 'workspaces', branch: focusedBranch }).toString()}`
+    : `${projectPath}?tab=workspaces`;
   const destinations: CommunityDestination[] = [
     {
       description: 'Prepare and revise changes.',
@@ -263,11 +261,7 @@ export function ProjectCommunityTab({
                     </div>
                     <Link
                       className={styles.openObject}
-                      href={accountWorkspaceHref(
-                        projectId,
-                        workspace.targetBranch,
-                        new URLSearchParams({ workspace: workspace.id })
-                      )}
+                      href={`${projectPath}?${new URLSearchParams({ tab: 'workspaces', branch: workspace.targetBranch, workspace: workspace.id }).toString()}`}
                     >
                       Open workspace
                       <ArrowRight aria-hidden="true" />
