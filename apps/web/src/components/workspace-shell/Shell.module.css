@@ -247,6 +247,11 @@
   color: var(--text-tertiary);
 }
 
+.references > span {
+  color: var(--text-tertiary);
+  font-size: 0.8125rem;
+}
+
 .references button:hover {
   border-color: var(--accent-commit);
   color: var(--accent-commit);

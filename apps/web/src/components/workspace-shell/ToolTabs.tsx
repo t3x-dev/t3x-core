@@ -1,5 +1,5 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { X } from 'lucide-react';
+import { FileQuestion, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import {
   Dialog,
@@ -36,7 +36,16 @@ export function ToolTabs({
   const trigger = useRef<HTMLButtonElement | null>(null);
   const discard = useRef<string | null>(null);
   const dirty = useRef(new Set<string>());
-  const opened = tabs.map((id) => tools.find((tool) => tool.id === id)!);
+  const opened = tabs.map(
+    (id): Tool =>
+      tools.find((tool) => tool.id === id) ?? {
+        id,
+        label: '内容不可用',
+        icon: FileQuestion,
+        tone: 'orange',
+        render: () => <output>无法找到原对象或版本。</output>,
+      }
+  );
 
   useLayoutEffect(() => {
     const item = activeTab.current?.parentElement;

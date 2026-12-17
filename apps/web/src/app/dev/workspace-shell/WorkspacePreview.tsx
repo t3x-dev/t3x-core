@@ -54,7 +54,7 @@ const navigation = [
 function appearanceTool(appearance: AppearanceState): Tool {
   return {
     id: 'appearance',
-    group: '工作区',
+    entries: [{ section: 'settings', keywords: '风格 通栏 双卡 右侧嵌板' }],
     label: '外观设置',
     icon: SlidersHorizontal,
     tone: 'purple',
@@ -75,7 +75,7 @@ const sampleTools: Tool[] = [
   {
     id: 'list',
     label: '功能清单',
-    group: '示例工具',
+    entries: [{ section: 'more' }],
     icon: ListChecks,
     tone: 'teal',
     render: () => <SampleList />,
@@ -83,7 +83,7 @@ const sampleTools: Tool[] = [
   ...examples.map(
     (example): Tool => ({
       ...example,
-      group: '示例工具',
+      entries: [{ section: 'more', keywords: example.summary }],
       closePrompt: (hasInput) =>
         hasInput
           ? {

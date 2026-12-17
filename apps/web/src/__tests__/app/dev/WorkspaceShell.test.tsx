@@ -121,8 +121,10 @@ describe('Workspace shell preview', () => {
     click('功能清单');
     fireEvent.click(screen.getByRole('button', { name: /^项目标签/ }));
     click('添加工具');
+    pick('更多工具');
     pick('离线查看');
     click('添加工具');
+    pick('更多工具');
     pick('项目搜索');
     click('离线查看');
     expect(screen.getAllByRole('tab')).toHaveLength(3);
@@ -141,6 +143,7 @@ describe('Workspace shell preview', () => {
   it('restores focus and retains text on cancel, then drops only the discarded form', async () => {
     render(<WorkspacePreview />);
     click('打开工具');
+    pick('更多工具');
     pick('离线查看');
     input('目标用户', '读者');
     click('关闭离线查看');

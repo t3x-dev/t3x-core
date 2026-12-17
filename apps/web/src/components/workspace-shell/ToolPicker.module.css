@@ -1,0 +1,113 @@
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: min(24rem, calc(100vw - 24px));
+  max-height: min(29rem, var(--radix-popover-content-available-height));
+  padding: 8px;
+  border-radius: 13px;
+  box-shadow:
+    0 10px 32px #121d301a,
+    0 1px 5px #121d300a;
+  overflow-y: auto;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid var(--stroke-default);
+  border-radius: 8px;
+  gap: 9px;
+  padding: 0 8px 0 11px;
+  margin: 2px;
+  color: var(--text-tertiary);
+  background: var(--surface-soft);
+}
+
+.search:focus-within {
+  border-color: var(--accent-commit);
+  background: var(--surface-card);
+}
+
+.search input {
+  min-width: 0;
+  width: 100%;
+  padding: 8px 0;
+  color: var(--text-primary);
+}
+
+.search input:focus-visible {
+  outline: none;
+}
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+.search button {
+  padding: 5px;
+  border-radius: 6px;
+}
+
+.list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: min(55px, 20vh);
+  scrollbar-width: thin;
+}
+
+.list h3 {
+  margin: 8px 10px 4px;
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.list button {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 10px;
+  gap: 9px;
+  align-items: center;
+  font-weight: 500;
+  text-align: start;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.menu button:hover {
+  background: var(--surface-soft);
+}
+
+.list button > svg:last-child {
+  margin-inline-start: auto;
+  color: var(--text-tertiary);
+}
+
+.list button > svg[aria-label] {
+  color: var(--accent-commit);
+}
+
+.list small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 1px;
+}
+
+.footer {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--stroke-divider);
+}
+
+.footer button {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}

@@ -8,6 +8,7 @@ import {
   type Appearance,
   initialLayout,
   layoutReducer,
+  resolveTool,
   type Side,
   type Thread,
   type Tool,
@@ -67,8 +68,9 @@ export function WorkspaceShell({
     focus.current = null;
   });
 
-  function open(id: string, link?: HTMLButtonElement) {
-    if (!tools.some((tool) => tool.id === id)) return;
+  function open(reference: string, link?: HTMLButtonElement) {
+    const id = tabs.includes(reference) ? reference : resolveTool(tools, reference)?.id;
+    if (!id) return;
     if (link || space === 'chat') origin.current = link ?? null;
     focus.current = 'tools';
     dispatch({ type: 'open', id });
