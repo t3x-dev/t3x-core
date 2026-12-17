@@ -7,18 +7,21 @@ import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import { contentId } from '@/domain/workspace-shell/content';
 import { receiptId } from './network';
 import { reviewTool } from './reviewExamples';
+import type { SampleCopy } from './sample';
 import {
   applyInput,
   changedValues,
+  type createSessions,
   type Edits,
-  exampleUpdate,
-  initialSession,
   inspectEdits,
   type Session,
   saveSelected,
 } from './session';
 
-export function useExampleSession() {
+export function useExampleSession(
+  copy: SampleCopy,
+  { initialSession, exampleUpdate }: ReturnType<typeof createSessions>
+) {
   const [session, setSession] = useState<Session>(initialSession);
   const [edits, setEdits] = useState<Edits>({});
   const [current] = session;
@@ -44,7 +47,7 @@ export function useExampleSession() {
 
   const editor: Tool = {
     id: 'network-editor',
-    label: '编辑内容',
+    label: copy.editContent,
     icon: PencilLine,
     tone: 'blue',
     entries: [
@@ -53,7 +56,7 @@ export function useExampleSession() {
         keywords: [
           work.name,
           work.path,
-          '工作副本',
+          copy.workingCopy,
           ...fields.map(({ key }) => work.fields[key].label),
         ].join(' '),
       },
@@ -61,13 +64,11 @@ export function useExampleSession() {
     closePrompt: () =>
       dirty
         ? {
-            description: invalid
-              ? '输入有误。放弃只会清除未应用的输入。'
-              : '应用会更新工作副本，草稿保持原值。',
-            keepLabel: '继续编辑',
-            discardLabel: '放弃输入并关闭',
+            description: invalid ? copy.invalidClose : copy.applyCloseHint,
+            keepLabel: copy.keepEdits,
+            discardLabel: copy.discardInput,
             onDiscard: () => setEdits({}),
-            confirm: { label: '应用并关闭', disabled: invalid, onConfirm: apply },
+            confirm: { label: copy.applyClose, disabled: invalid, onConfirm: apply },
           }
         : undefined,
     render: ({ openTool }) => (
@@ -77,6 +78,7 @@ export function useExampleSession() {
         revision={saved.version.revision}
         fields={fields.map((field) => ({
           ...field,
+          error: field.error ? copy[field.error] : undefined,
           onInput: (value: string) => setEdits((before) => ({ ...before, [field.key]: value })),
         }))}
         applied={current.kind === 'edit'}
@@ -91,7 +93,7 @@ export function useExampleSession() {
   const lastWork = session.find((step) => !('snapshot' in step));
   const save: Tool = {
     id: 'network-save',
-    label: '保存修改',
+    label: copy.saveChanges,
     icon: Save,
     tone: 'blue',
     entries: pending
@@ -101,7 +103,7 @@ export function useExampleSession() {
             keywords: [
               work.name,
               work.path,
-              '本地修改 草稿 选择保存',
+              copy.saveKeywords,
               ...pending.result.changes.map((item) => item.label),
             ].join(' '),
           },
@@ -130,7 +132,7 @@ export function useExampleSession() {
       />
     ),
   };
-  const review: Tool = reviewTool(session, dirty, setSession, editor.id, save.id);
+  const review: Tool = reviewTool(copy, session, dirty, setSession, editor.id, save.id);
   return {
     editor,
     review,

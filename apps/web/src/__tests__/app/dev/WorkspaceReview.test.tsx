@@ -3,18 +3,19 @@ import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { load } from 'js-yaml';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { baseline, fixedReview, local, savedDraft } from '@/app/dev/workspace-shell/network';
-import { reviewAt, reviewTransition } from '@/app/dev/workspace-shell/review';
+import { designSample, sample } from '@/app/dev/workspace-shell/sample';
+import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
+import { reviewAt, reviewTransition } from '@/components/workspace-shell/examples/review';
 import {
   applyInput,
-  exampleUpdate,
-  initialSession,
   type Session,
   saveSelected,
-} from '@/app/dev/workspace-shell/session';
-import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
+} from '@/components/workspace-shell/examples/session';
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import { contentId } from '@/domain/workspace-shell/content';
+
+const { exampleUpdate, initialSession } = designSample;
+const { baseline, fixedReview, local, savedDraft } = sample;
 
 afterEach(() => {
   cleanup();

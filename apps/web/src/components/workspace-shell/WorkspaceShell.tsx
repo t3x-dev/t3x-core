@@ -19,6 +19,7 @@ import {
   useRef,
 } from 'react';
 import { Conversation } from './Conversation';
+import { useShellCopy } from './copy';
 import styles from './Shell.module.css';
 import {
   type Appearance,
@@ -42,6 +43,7 @@ export interface WorkspaceShellHandle {
 interface ShellProps {
   ref?: Ref<WorkspaceShellHandle>;
   title: string;
+  status?: ReactNode;
   appearance: Appearance;
   threads: Thread[];
   current: string;
@@ -58,6 +60,7 @@ interface ShellProps {
 export function WorkspaceShell({
   ref,
   title,
+  status,
   appearance,
   threads,
   current,
@@ -65,6 +68,7 @@ export function WorkspaceShell({
   navigation,
   onMessage,
 }: ShellProps) {
+  const copy = useShellCopy();
   const [layout, dispatch] = useReducer(layoutReducer, initialLayout);
   const { active, tabs, side, space } = layout;
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -132,7 +136,7 @@ export function WorkspaceShell({
 
   const picker: Tool = {
     id: pickerId,
-    label: '选择工具',
+    label: copy.chooseTool,
     icon: Grid2X2,
     tone: 'blue',
     render: () => (
@@ -151,8 +155,8 @@ export function WorkspaceShell({
   }
 
   const focused = space === 'focus';
-  const collapse = focused ? '返回对话' : '收起工具';
-  const expand = focused ? '恢复并排' : '专注工具';
+  const collapse = focused ? copy.returnToChat : copy.collapseTools;
+  const expand = focused ? copy.restorePanels : copy.focusTools;
 
   return (
     <section
@@ -161,19 +165,20 @@ export function WorkspaceShell({
       data-space={space}
       data-side={side}
       data-navigation={navigation?.open || undefined}
-      aria-label="工作区"
+      aria-label={copy.workspace}
     >
-      <h1 className={styles.status}>
+      <div className={styles.status}>
         <Box size={17} />
-        {title}
-      </h1>
+        <h1>{title}</h1>
+        {status}
+      </div>
       {space === 'split' && (
-        <fieldset className={styles.switcher} aria-label="显示区域">
+        <fieldset className={styles.switcher} aria-label={copy.area}>
           <button type="button" aria-pressed={side === 'chat'} onClick={() => markSide('chat')}>
-            对话
+            {copy.chat}
           </button>
           <button type="button" aria-pressed={side === 'tools'} onClick={() => markSide('tools')}>
-            工具
+            {copy.tools}
           </button>
         </fieldset>
       )}
@@ -181,7 +186,7 @@ export function WorkspaceShell({
       <div className={styles.panes}>
         <section
           className={styles.chat}
-          aria-label="对话"
+          aria-label={copy.chat}
           hidden={focused}
           onFocusCapture={() => markSide('chat')}
           onPointerDownCapture={() => markSide('chat')}
@@ -193,8 +198,8 @@ export function WorkspaceShell({
                 ref={navigation.trigger}
                 className={styles.threadPicker}
                 onClick={navigation.toggle}
-                aria-label="打开会话侧栏"
-                title="打开会话侧栏"
+                aria-label={copy.openSidebar}
+                title={copy.openSidebar}
               >
                 <PanelLeftOpen size={18} />
                 <span>{threadName}</span>
@@ -212,7 +217,7 @@ export function WorkspaceShell({
                 onClick={() => (active && active !== pickerId ? open(active) : showPicker())}
               >
                 <PanelRightOpen size={16} />
-                打开工具
+                {copy.openTools}
               </button>
             )}
           </div>
@@ -230,7 +235,7 @@ export function WorkspaceShell({
         </section>
         <section
           className={styles.tools}
-          aria-label="工具区"
+          aria-label={copy.toolsArea}
           hidden={space === 'chat'}
           onFocusCapture={() => markSide('tools')}
           onPointerDownCapture={() => markSide('tools')}

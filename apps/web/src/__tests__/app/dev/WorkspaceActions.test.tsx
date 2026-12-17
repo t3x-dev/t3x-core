@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
 import { resolveTool, type Thread, type Tool } from '@/components/workspace-shell/shell';
 import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
+import { renderDesignSample } from './renderDesignSample';
 
 afterEach(cleanup);
 
@@ -145,7 +146,7 @@ describe('Workspace tool choices', () => {
 
   it('maintains one live input across two former actions, a hidden menu item and a reordered catalog', () => {
     const other = { ...merged, id: 'unrelated', aliases: [], entries: [], label: '其他' };
-    const { rerender } = render(<WorkspaceShell {...props} tools={[merged, other]} />);
+    const { rerender } = renderDesignSample(<WorkspaceShell {...props} tools={[merged, other]} />);
     expect(screen.getByText('无法找到原引用')).toBeVisible();
     click('合并后的卡');
     const input = screen.getByLabelText('填写意见');
@@ -169,7 +170,7 @@ describe('Workspace tool choices', () => {
     expect(resolveTool([other, merged], 'first')).toBeUndefined();
     expect(resolveTool([merged, other], 'first')).toBeUndefined();
     expect(resolveTool([other, merged], 'card')).toBe(merged);
-    const { rerender } = render(<WorkspaceShell {...props} tools={[merged]} />);
+    const { rerender } = renderDesignSample(<WorkspaceShell {...props} tools={[merged]} />);
     click('合并后的卡');
     rerender(<WorkspaceShell {...props} tools={[]} />);
     expect(screen.getByRole('tabpanel')).toHaveTextContent('无法找到原对象或版本');

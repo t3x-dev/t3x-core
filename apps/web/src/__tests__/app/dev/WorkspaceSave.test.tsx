@@ -2,17 +2,18 @@
 import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { baseline, fixedReview, localCopy, savedDraft } from '@/app/dev/workspace-shell/network';
+import { designSample, sample } from '@/app/dev/workspace-shell/sample';
+import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
 import {
   applyInput,
   editableKeys,
-  exampleUpdate,
-  initialSession,
   type Session,
   saveSelected,
-} from '@/app/dev/workspace-shell/session';
-import { WorkspacePreview } from '@/app/dev/workspace-shell/WorkspacePreview';
+} from '@/components/workspace-shell/examples/session';
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
+
+const { exampleUpdate, initialSession } = designSample;
+const { baseline, fixedReview, localCopy, savedDraft } = sample;
 
 afterEach(() => {
   cleanup();

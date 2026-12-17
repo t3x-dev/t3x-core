@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUpRight, Check, Save } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { FieldChange } from '@/domain/workspace-shell/changeComparison';
 import type { ContentSnapshot } from '@/domain/workspace-shell/content';
+import { useShellCopy } from '../copy';
 import { ToolCard } from '../ToolCard';
 import { LocalChangeHeading } from './LocalChangeHeading';
 import styles from './LocalChanges.module.css';
@@ -32,6 +33,7 @@ export function SaveChanges({
   onEdit,
   onReview,
 }: SaveChangesProps) {
+  const copy = useShellCopy();
   const { reading, feedback, run } = useLocalChangeFeedback();
   const prefix = useId();
   const [selection, setSelection] = useState({ basis, keys: [] as string[] });
@@ -51,16 +53,14 @@ export function SaveChanges({
       action={
         changes.length > 0 && (
           <div className={styles.actions}>
-            <span aria-live="polite">
-              已选 {selected.length} / {changes.length}
-            </span>
+            <span aria-live="polite">{copy.selectedFields(selected.length, changes.length)}</span>
             <button
               type="button"
               className={styles.primary}
               disabled={!selected.length}
               onClick={save}
             >
-              保存选中项
+              {copy.saveSelected}
             </button>
           </div>
         )
@@ -68,8 +68,8 @@ export function SaveChanges({
     >
       <div ref={reading} className={styles.reading}>
         <div>
-          <LocalChangeHeading icon={Save} title="保存修改" work={work}>
-            模拟草稿 · 工作区修订 {revision}
+          <LocalChangeHeading icon={Save} title={copy.saveChanges} work={work}>
+            {copy.sampleDraft} · {copy.revision} {revision}
           </LocalChangeHeading>
           {result && (
             <div className={styles.receipt}>
@@ -77,47 +77,46 @@ export function SaveChanges({
                 <Check size={17} />
                 <span>
                   {result.fields.length === 1
-                    ? '已保存 · ' + result.fields[0]
-                    : '已保存 ' + result.fields.length + ' 个字段'}
+                    ? copy.savedField(result.fields[0])
+                    : copy.savedFields(result.fields.length)}
                 </span>
               </output>
-              {result.fields.length > 1 && <p>{result.fields.join('、')}</p>}
-              <p>
-                {changes.length ? '剩余 ' + changes.length + ' 项未保存。' : '工作副本与草稿一致。'}
-              </p>
+              {result.fields.length > 1 && <p>{result.fields.join(copy.joiner)}</p>}
+              <p>{changes.length ? copy.remainingChanges(changes.length) : copy.matchesDraft}</p>
               <div className={styles.links}>
                 <button type="button" onClick={result.onDelta}>
-                  本次差异
+                  {copy.stepDiff}
                   <ArrowUpRight size={14} />
                 </button>
                 <button type="button" onClick={result.onReceipt}>
-                  保存回执
+                  {copy.receipt}
                   <ArrowUpRight size={14} />
                 </button>
                 <button type="button" onClick={onBrowse}>
-                  查看草稿
+                  {copy.viewDraft}
                   <ArrowUpRight size={14} />
                 </button>
                 <button type="button" onClick={onReview}>
-                  审阅与提交
+                  {copy.review}
                   <ArrowUpRight size={14} />
                 </button>
               </div>
             </div>
           )}
-          {unapplied && <p className={styles.warning}>未应用的输入仍留在编辑卡，本次不会保存。</p>}
-          {stale && changes.length > 0 && (
-            <p className={styles.warning}>工作副本已更新，请重新选择要保存的字段。</p>
-          )}
+          {unapplied && <p className={styles.warning}>{copy.editsExcluded}</p>}
+          {stale && changes.length > 0 && <p className={styles.warning}>{copy.selectionChanged}</p>}
           {changes.length > 0 ? (
-            <fieldset className={styles.choices} aria-label="本地修改">
+            <fieldset className={styles.choices} aria-label={copy.localChanges}>
               <div className={styles.caption}>
-                <h3>本地修改{work.version.kind === 'local' ? ' · ' + work.version.id : ''}</h3>
+                <h3>
+                  {copy.localChanges}
+                  {work.version.kind === 'local' ? ' · ' + work.version.id : ''}
+                </h3>
                 <button
                   type="button"
                   onClick={() => select(all ? [] : changes.map((item) => item.key))}
                 >
-                  {all ? '取消全选' : '全选'}
+                  {all ? copy.deselectAll : copy.selectAll}
                 </button>
               </div>
               {changes.map(({ key, label, unit, before, after }) => {
@@ -140,31 +139,31 @@ export function SaveChanges({
                     <span>{label}</span>
                     <span id={prefix + key} className={styles.values}>
                       <span>
-                        <span className="sr-only">草稿</span>
+                        <span className="sr-only">{copy.draft}</span>
                         {String(before)} {unit}
                       </span>
-                      <ArrowRight size={15} aria-label="改为" />
+                      <ArrowRight size={15} aria-label={copy.changeTo} />
                       <strong>
-                        <span className="sr-only">工作副本</span>
+                        <span className="sr-only">{copy.workingCopy}</span>
                         {String(after)} {unit}
                       </strong>
                     </span>
                   </label>
                 );
               })}
-              <p>勾选要保存的字段，未选项留在工作副本。</p>
+              <p>{copy.selectionHint}</p>
             </fieldset>
           ) : (
-            !result && <output className={styles.status}>当前没有可保存的本地修改。</output>
+            !result && <output className={styles.status}>{copy.nothingToSave}</output>
           )}
           <div className={styles.links}>
             <button type="button" onClick={onEdit}>
-              返回编辑
+              {copy.backToEdit}
               <ArrowUpRight size={14} />
             </button>
             {!result && (
               <button type="button" onClick={onBrowse}>
-                查看草稿
+                {copy.viewDraft}
                 <ArrowUpRight size={14} />
               </button>
             )}

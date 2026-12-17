@@ -11,31 +11,24 @@ import {
   ListChecks,
   PanelsTopLeft,
   Settings,
-  SlidersHorizontal,
   Users,
 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import header from '@/components/layout/AppHeader.module.css';
-import { type AppearanceState, useAppearance } from '@/components/workspace-shell/appearance';
-import { useConversationSidebar } from '@/components/workspace-shell/ConversationSidebar';
-import { AppearanceSettings } from '@/components/workspace-shell/cards/AppearanceSettings';
+import { useAppearance } from '@/components/workspace-shell/appearance';
+import { useAppearanceTool } from '@/components/workspace-shell/cards/AppearanceSettings';
+import { ShellCopyContext } from '@/components/workspace-shell/copy';
 import palette from '@/components/workspace-shell/palette.module.css';
 import type { Tool } from '@/components/workspace-shell/shell';
-import {
-  WorkspaceShell,
-  type WorkspaceShellHandle,
-} from '@/components/workspace-shell/WorkspaceShell';
-import { activityTools } from './activityExamples';
-import { changeTools, draftUpdate } from './changeExamples';
-import { contentTools } from './contentExamples';
-import { useExampleSession } from './editExamples';
+import { useShellNavigation } from '@/components/workspace-shell/useShellNavigation';
+import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
 import { examples } from './examples';
 import styles from './Preview.module.css';
 import { PreviewControls } from './PreviewControls';
+import { previewCopy } from './previewCopy';
 import { productId, usePreviewProjects } from './previewProjects';
 import { SampleForm, SampleList } from './SampleCards';
-import { versionTools } from './versionExamples';
+import { designSample } from './sample';
 
 const navigation = [
   [Database, 'State'],
@@ -46,26 +39,6 @@ const navigation = [
   [LayoutGrid, 'Community'],
   [Settings, 'Settings'],
 ] as const;
-
-function appearanceTool(appearance: AppearanceState): Tool {
-  return {
-    id: 'appearance',
-    entries: [{ section: 'settings', keywords: '风格 通栏 双卡 右侧嵌板' }],
-    label: '外观设置',
-    icon: SlidersHorizontal,
-    tone: 'purple',
-    render: () => <AppearanceSettings appearance={appearance} />,
-    closePrompt: () =>
-      appearance.previewing
-        ? {
-            description: '正在试看外观。放弃后将恢复上次应用的风格。',
-            keepLabel: '继续试看',
-            discardLabel: '放弃试看并关闭',
-            onDiscard: appearance.cancel,
-          }
-        : undefined,
-  };
-}
 
 const sampleTools: Tool[] = [
   {
@@ -98,34 +71,24 @@ const guideTools = sampleTools
   .map((tool): Tool => ({ ...tool, entries: [{ section: 'common' }] }));
 
 export function WorkspacePreview() {
-  const workspace = useRef<WorkspaceShellHandle>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  return (
+    <ShellCopyContext.Provider value={previewCopy}>
+      <DesignPreview />
+    </ShellCopyContext.Provider>
+  );
+}
+
+function DesignPreview() {
   const appearance = useAppearance('inset');
-  const settings = appearanceTool(appearance);
-  const { projects, active, select, update, send, add } = usePreviewProjects();
-  const { session, editor, save, review, simulate } = useExampleSession();
-  const previous = useRef(active);
-  const sidebar = useConversationSidebar({
-    open,
-    projects,
-    active,
-    onSelect: select,
-    onChange: update,
-    onClose: () => setOpen(false),
-    restoreFocus: () => toggle.current?.focus(),
-  });
-
-  useLayoutEffect(() => {
-    if (previous.current === active) return;
-    previous.current = active;
-    workspace.current?.showConversation();
-  }, [active]);
-
+  const settings = useAppearanceTool(appearance);
+  const conversations = usePreviewProjects();
+  const { projects, active, send, add } = conversations;
+  const { workspace, forProject } = useShellNavigation(conversations);
+  const { tools: examplesForProject, session, simulate } = designSample.useTools();
   function simulateUpdate() {
     if (!simulate) return;
     simulate();
-    add(productId, 'requirements', draftUpdate);
+    add(productId, 'requirements', designSample.draftUpdate);
   }
 
   const controls: Tool = {
@@ -149,16 +112,7 @@ export function WorkspacePreview() {
     ),
   };
 
-  const productTools = [
-    ...contentTools(session, editor),
-    editor,
-    ...changeTools(session, save),
-    ...versionTools,
-    ...activityTools(session),
-    review,
-    save,
-    ...sampleTools,
-  ];
+  const productTools = [...examplesForProject, ...sampleTools];
 
   return (
     <div className={`${palette.scope} ${styles.preview}`} lang="zh-CN">
@@ -171,7 +125,7 @@ export function WorkspacePreview() {
             <span className={styles.repo}>
               <Bot size={16} /> {active.project}
             </span>
-            <span className={header.contextBadge}>模拟数据</span>
+            <span className={header.contextBadge}>{previewCopy.sampleData}</span>
           </>
         }
         end={
@@ -209,17 +163,10 @@ export function WorkspacePreview() {
           return (
             <div key={project.id} hidden={!visible} className={styles.project}>
               <WorkspaceShell
-                ref={visible ? workspace : null}
+                {...forProject(project.id)}
                 title={project.name}
                 appearance={appearance.shown}
                 threads={project.threads}
-                current={visible ? active.thread : ''}
-                navigation={{
-                  open,
-                  sidebar: visible ? sidebar : null,
-                  trigger: visible ? toggle : null,
-                  toggle: () => setOpen(true),
-                }}
                 tools={[...tools, settings, controls]}
                 onMessage={send}
               />

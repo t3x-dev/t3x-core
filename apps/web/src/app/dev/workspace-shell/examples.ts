@@ -13,7 +13,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import type { Thread, Tool } from '@/components/workspace-shell/shell';
-import { networkDiscussion } from './changeExamples';
+import { designSample } from './sample';
 
 export interface Example extends Omit<Tool, 'render'> {
   summary: string;
@@ -112,7 +112,7 @@ export const initialThreads: Thread[] = [
         text: '离线时只读，没下载的项目等联网后再打开。\n还有一点要确认，怎么提醒用户本地内容可能已经过期？',
         references: ['offline', 'list'],
       },
-      ...networkDiscussion,
+      ...designSample.networkDiscussion,
     ],
   },
   {

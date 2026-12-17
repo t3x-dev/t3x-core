@@ -11,6 +11,7 @@ import {
 import { useRef, useState } from 'react';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { ContentSnapshot, ContentValue } from '@/domain/workspace-shell/content';
+import { type ShellCopy, useShellCopy } from '../copy';
 import palette from '../palette.module.css';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
@@ -32,6 +33,7 @@ interface ContentBrowserProps {
 }
 
 function VersionChoice({ snapshot, current, versions, onOpen }: ContentBrowserProps) {
+  const copy = useShellCopy();
   const opening = useRef(false);
   return (
     <Popover>
@@ -39,7 +41,7 @@ function VersionChoice({ snapshot, current, versions, onOpen }: ContentBrowserPr
         <button
           type="button"
           className={styles.version}
-          aria-label={'切换内容版本，' + current.label}
+          aria-label={copy.switchVersion + current.label}
         >
           {current.label}
           <ChevronDown size={15} />
@@ -49,7 +51,7 @@ function VersionChoice({ snapshot, current, versions, onOpen }: ContentBrowserPr
         align="start"
         sideOffset={5}
         collisionPadding={12}
-        aria-label="内容版本"
+        aria-label={copy.versions}
         className={`${palette.scope} ${styles.options}`}
         onCloseAutoFocus={(event) => {
           // The shell focuses a newly opened tab. Escape stays with the trigger.
@@ -68,18 +70,18 @@ function VersionChoice({ snapshot, current, versions, onOpen }: ContentBrowserPr
               }}
             >
               {label}
-              {id === current.id && <Check size={15} aria-label="正在查看" />}
+              {id === current.id && <Check size={15} aria-label={copy.viewing} />}
             </button>
           </PopoverClose>
         ))}
         <dl>
-          <dt>仓库</dt>
+          <dt>{copy.repository}</dt>
           <dd>{snapshot.project}</dd>
-          <dt>分支</dt>
+          <dt>{copy.branch}</dt>
           <dd>{snapshot.branch}</dd>
-          <dt>工作区</dt>
+          <dt>{copy.workspace}</dt>
           <dd>{snapshot.workspace}</dd>
-          <dt>对象</dt>
+          <dt>{copy.object}</dt>
           <dd>{snapshot.objectId}</dd>
         </dl>
       </PopoverContent>
@@ -87,18 +89,18 @@ function VersionChoice({ snapshot, current, versions, onOpen }: ContentBrowserPr
   );
 }
 
-function displayValue(value: ContentValue, unit?: string): string {
-  if (value === null) return '空值 (null)';
-  if (value === '') return '空字符串';
-  if (typeof value === 'boolean') return value ? '开启' : '关闭';
+function displayValue(copy: ShellCopy, value: ContentValue, unit?: string): string {
+  if (value === null) return copy.nullValue;
+  if (value === '') return copy.emptyString;
+  if (typeof value === 'boolean') return value ? copy.enabled : copy.close;
   if (typeof value === 'number' && unit) return `${value} ${unit}`;
   if (Array.isArray(value))
-    return value.length ? value.map((child) => displayValue(child)).join('、') : '[]';
+    return value.length ? value.map((child) => displayValue(copy, child)).join(copy.joiner) : '[]';
   if (typeof value === 'object')
     return (
       Object.entries(value)
-        .map(([key, child]) => key + ' · ' + displayValue(child))
-        .join('，') || '{}'
+        .map(([key, child]) => key + ' · ' + displayValue(copy, child))
+        .join(copy.joiner) || '{}'
     );
   return String(value);
 }
@@ -141,14 +143,15 @@ function TreeNode({
 }
 
 const views = [
-  { label: '阅读', icon: FileText },
-  { label: '结构', icon: FolderTree },
+  { label: 'read', icon: FileText },
+  { label: 'structure', icon: FolderTree },
   { label: 'YAML' },
 ] as const;
 
 export function ContentBrowser(props: ContentBrowserProps) {
+  const copy = useShellCopy();
   const { snapshot, newer, compare, edit, onOpen } = props;
-  const [view, setView] = useState<(typeof views)[number]['label']>('阅读');
+  const [view, setView] = useState<(typeof views)[number]['label']>('read');
   const reading = useReadingPosition();
 
   return (
@@ -178,7 +181,7 @@ export function ContentBrowser(props: ContentBrowserProps) {
             </div>
           </header>
           <div className={styles.toolbar}>
-            <fieldset aria-label="内容视图">
+            <fieldset aria-label={copy.contentView}>
               {views.map((item) => (
                 <button
                   key={item.label}
@@ -187,7 +190,7 @@ export function ContentBrowser(props: ContentBrowserProps) {
                   onClick={() => setView(item.label)}
                 >
                   {'icon' in item && <item.icon size={14} />}
-                  {item.label}
+                  {item.label === 'YAML' ? item.label : copy[item.label]}
                 </button>
               ))}
             </fieldset>
@@ -198,19 +201,19 @@ export function ContentBrowser(props: ContentBrowserProps) {
               </button>
             )}
           </div>
-          {view === '阅读' &&
+          {view === 'read' &&
             Object.entries(snapshot.data).map(([key, value]) => {
               const meta = snapshot.fields[key];
               return (
                 <dl key={key} className={styles.row}>
                   <dt>{meta?.label ?? key}</dt>
                   <dd data-muted={value === null || value === ''}>
-                    {displayValue(value, meta?.unit)}
+                    {displayValue(copy, value, meta?.unit)}
                   </dd>
                 </dl>
               );
             })}
-          <ul hidden={view !== '结构'} className={styles.tree}>
+          <ul hidden={view !== 'structure'} className={styles.tree}>
             <TreeNode name={snapshot.path} value={snapshot.data} root />
           </ul>
           {view === 'YAML' && <pre>{dump(snapshot.data, { lineWidth: -1, noRefs: true })}</pre>}

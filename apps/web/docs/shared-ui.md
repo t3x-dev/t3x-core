@@ -30,6 +30,26 @@ These scopes describe responsibility. A local preview may exercise navigation
 and interaction with examples. A simulated result grants no authority over a
 repository.
 
+### Workspace Shell example
+
+The repository [tab](../src/components/project/projectTabModel.ts) opens
+`/{owner}/{repo}/workspace-shell`. [The page](../src/components/project/RepositoryWorkspaceShell.tsx)
+uses the existing repository header and access checks. Its conversations,
+layout choices and [example data](../src/components/workspace-shell/examples/tools.ts)
+are local to the mounted preview. Refreshing or leaving the page resets them.
+The adjacent **Workspace** tab still opens the live branch workspace.
+
+| Change | Start here | Check |
+| --- | --- | --- |
+| Rename or add a tool | [Tool definition and reference resolution](../src/components/workspace-shell/shell.ts) and [English text](../src/components/workspace-shell/copy.ts) | Search, chat and card links still resolve the intended object and comparison range after reordering. |
+| Change how a tool opens or closes | [Shell](../src/components/workspace-shell/WorkspaceShell.tsx) and [tab handling](../src/components/workspace-shell/ToolTabs.tsx) | Closing targets the right input. A render failure and retry stay in one tab. |
+| Change card content or confirmation | [Card frame](../src/components/workspace-shell/ToolCard.tsx), [decision controls](../src/components/workspace-shell/CardDecision.tsx) and the affected [card](../src/components/workspace-shell/cards/) | Verify the [visual priorities](design.md#cards-and-modules) and that cancelling preserves input. |
+
+For a merge, keep an old reference only if it maps to one unambiguous target.
+Show an unavailable target when a reference can no longer be resolved.
+[Repository preview tests](../src/__tests__/components/project/RepositoryWorkspaceShell.test.tsx)
+exercise these boundaries with local examples.
+
 ### Example of a timeout
 
 1. [Transport](../src/infrastructure/core.ts) reports that a response did not

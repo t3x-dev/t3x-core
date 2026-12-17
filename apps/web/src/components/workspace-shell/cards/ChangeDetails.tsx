@@ -5,6 +5,7 @@ import type {
   FieldChange,
   FieldValue,
 } from '@/domain/workspace-shell/changeComparison';
+import { type ShellCopy, useShellCopy } from '../copy';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import styles from './ChangeDetails.module.css';
@@ -16,37 +17,43 @@ interface ChangeDetailsProps {
   related?: { note?: string; links: { label: string; open: () => void }[] };
 }
 
-function versionName(comparison: ChangeComparison, side: 'from' | 'to', historicalLocal = false) {
+function versionName(
+  copy: ShellCopy,
+  comparison: ChangeComparison,
+  side: 'from' | 'to',
+  historicalLocal = false
+) {
   const version = comparison[side];
   switch (version.kind) {
     case 'commit':
-      return comparison.to.kind === 'commit' ? `提交 ${version.id}` : `基线提交 ${version.id}`;
+      return comparison.to.kind === 'commit'
+        ? copy.commitName(version.id)
+        : copy.baseName(version.id);
     case 'draft':
-      return `已保存草稿 · 工作区修订 ${version.revision}`;
+      return copy.savedVersion(version.revision);
     case 'local':
-      return historicalLocal
-        ? `打开时的本地副本 ${version.id}`
-        : `本地副本 ${version.id}（未保存）`;
+      return historicalLocal ? copy.initialCopy(version.id) : copy.unsavedCopy(version.id);
   }
 }
 
 function VersionHeading({ comparison, historicalLocal }: ChangeDetailsProps) {
+  const copy = useShellCopy();
   const [expanded, setExpanded] = useState(false);
   const { name, path, project, workspace, branch, objectId, result } = comparison;
-  const from = versionName(comparison, 'from');
-  const to = versionName(comparison, 'to', historicalLocal);
+  const from = versionName(copy, comparison, 'from');
+  const to = versionName(copy, comparison, 'to', historicalLocal);
   return (
     <header className={styles.heading}>
       <div className={styles.title}>
         <Diff size={22} data-tone="teal" aria-hidden="true" />
         <h2>{name}</h2>
         <code>{path}</code>
-        {result.status === 'ready' && <span>{result.changes.length} 个字段</span>}
+        {result.status === 'ready' && <span>{copy.fieldCount(result.changes.length)}</span>}
       </div>
       <div className={styles.range}>
         <span>{from}</span>
         <span>
-          <ArrowRight size={17} aria-label="到" />
+          <ArrowRight size={17} aria-label={copy.to} />
           {to}
         </span>
       </div>
@@ -56,29 +63,29 @@ function VersionHeading({ comparison, historicalLocal }: ChangeDetailsProps) {
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
-        版本详情 <ChevronDown size={16} />
+        {copy.versionDetails} <ChevronDown size={16} />
       </button>
       {expanded && (
         <dl>
-          <dt>项目</dt>
+          <dt>{copy.projects}</dt>
           <dd>{project}</dd>
-          <dt>分支</dt>
+          <dt>{copy.branch}</dt>
           <dd>
             <code>{branch}</code>
           </dd>
-          <dt>工作区</dt>
+          <dt>{copy.workspace}</dt>
           <dd>{workspace}</dd>
-          <dt>对象标识</dt>
+          <dt>{copy.objectId}</dt>
           <dd>
             <code>{objectId}</code>
           </dd>
-          <dt>对象路径</dt>
+          <dt>{copy.objectPath}</dt>
           <dd>
             <code>{path}</code>
           </dd>
-          <dt>比较起点</dt>
+          <dt>{copy.fromVersion}</dt>
           <dd>{from}</dd>
-          <dt>比较终点</dt>
+          <dt>{copy.toVersion}</dt>
           <dd>{to}</dd>
         </dl>
       )}
@@ -86,24 +93,22 @@ function VersionHeading({ comparison, historicalLocal }: ChangeDetailsProps) {
   );
 }
 
-function formatValue(value: FieldValue | undefined, unit?: string) {
-  if (value === undefined) return '无此字段';
-  if (value === null) return '空值 (null)';
-  if (value === '') return '空字符串';
+function formatValue(copy: ShellCopy, value: FieldValue | undefined, unit?: string) {
+  if (value === undefined) return copy.missingField;
+  if (value === null) return copy.nullValue;
+  if (value === '') return copy.emptyString;
   if (typeof value === 'string') return JSON.stringify(value);
   return typeof value === 'number' && unit ? `${value} ${unit}` : String(value);
 }
 
-const marks = {
-  added: { symbol: '+', label: '新增' },
-  removed: { symbol: '−', label: '删除' },
-  modified: { symbol: '∼', label: '修改' },
-};
+const marks = { added: '+', removed: '−', modified: '∼' };
 
 function ChangeRow({ field, path }: { field: FieldChange; path: string }) {
+  const copy = useShellCopy();
   const { before, after, label, unit } = field;
   const kind = before === undefined ? 'added' : after === undefined ? 'removed' : 'modified';
-  const { symbol, label: action } = marks[kind];
+  const symbol = marks[kind];
+  const action = copy[kind];
   return (
     <details className={styles.row}>
       <summary className={styles.columns}>
@@ -119,29 +124,29 @@ function ChangeRow({ field, path }: { field: FieldChange; path: string }) {
           {action}
         </span>
         <span className={styles.before}>
-          <span className="sr-only">变更前</span>
-          {formatValue(before, unit)}
+          <span className="sr-only">{copy.before}</span>
+          {formatValue(copy, before, unit)}
         </span>
         <ArrowRight size={16} aria-hidden="true" />
         <span className={styles.after} data-absent={after === undefined}>
-          <span className="sr-only">变更后</span>
-          {formatValue(after, unit)}
+          <span className="sr-only">{copy.after}</span>
+          {formatValue(copy, after, unit)}
         </span>
       </summary>
       <dl>
-        <dt>完整路径</dt>
+        <dt>{copy.fullPath}</dt>
         <dd>
           <code>
             {path}.{field.key}
           </code>
         </dd>
-        <dt>变更前</dt>
+        <dt>{copy.before}</dt>
         <dd>
-          <code>{JSON.stringify(before) ?? '无此字段'}</code>
+          <code>{JSON.stringify(before) ?? copy.missingField}</code>
         </dd>
-        <dt>变更后</dt>
+        <dt>{copy.after}</dt>
         <dd>
-          <code>{JSON.stringify(after) ?? '无此字段'}</code>
+          <code>{JSON.stringify(after) ?? copy.missingField}</code>
         </dd>
       </dl>
     </details>
@@ -149,13 +154,14 @@ function ChangeRow({ field, path }: { field: FieldChange; path: string }) {
 }
 
 export function ChangeFields({ changes, path }: { changes: readonly FieldChange[]; path: string }) {
+  const copy = useShellCopy();
   return (
     <>
       <div className={`${styles.columns} ${styles.labels}`} aria-hidden="true">
-        <span>字段</span>
-        <span>类型</span>
-        <span>变更前</span>
-        <span>变更后</span>
+        <span>{copy.field}</span>
+        <span>{copy.type}</span>
+        <span>{copy.before}</span>
+        <span>{copy.after}</span>
       </div>
       {changes.map((field) => (
         <ChangeRow key={field.key} field={field} path={path} />
@@ -165,6 +171,7 @@ export function ChangeFields({ changes, path }: { changes: readonly FieldChange[
 }
 
 export function ChangeDetails({ comparison, historicalLocal, newer, related }: ChangeDetailsProps) {
+  const copy = useShellCopy();
   const reading = useReadingPosition();
   const { result, path } = comparison;
   return (
@@ -174,21 +181,21 @@ export function ChangeDetails({ comparison, historicalLocal, newer, related }: C
           <VersionHeading comparison={comparison} historicalLocal={historicalLocal} />
           {newer && (
             <div className={styles.notice} aria-live="polite">
-              有更新的草稿
+              {copy.newerDraft}
               <button type="button" onClick={newer.open}>
                 {newer.label}
                 <ArrowUpRight size={15} />
               </button>
             </div>
           )}
-          {result.status === 'loading' && <output>正在读取比较内容…</output>}
+          {result.status === 'loading' && <output>{copy.loadingChanges}</output>}
           {result.status === 'unavailable' && (
             <output>
-              无法读取{versionName(comparison, result.missing, historicalLocal)}，暂时无法比较。
+              {copy.cannotCompare(versionName(copy, comparison, result.missing, historicalLocal))}
             </output>
           )}
           {result.status === 'ready' && result.changes.length === 0 && (
-            <output>这两个版本之间没有字段变化。</output>
+            <output>{copy.noChanges}</output>
           )}
           {result.status === 'ready' && result.changes.length > 0 && (
             <ChangeFields changes={result.changes} path={path} />

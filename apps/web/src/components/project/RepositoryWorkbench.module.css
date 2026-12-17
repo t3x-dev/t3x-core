@@ -21,6 +21,11 @@
   scrollbar-gutter: auto;
 }
 
+/* Workspace Shell owns the inset for its chat, sidebar and tool panel. */
+.shell > main[data-project-view="workspace-shell"] {
+  --design-page-inset: 0px;
+}
+
 /* Only the working pane gets a frame; navigation and context sit on the page. */
 .primary {
   min-width: 0;

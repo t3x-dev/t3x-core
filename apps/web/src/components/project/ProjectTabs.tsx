@@ -1,12 +1,10 @@
 import Link from 'next/link';
 import {
-  getProjectTabSegment,
   PROJECT_TABS,
   type ProjectTabId,
-  projectTabKeepsWorkspace,
+  projectTabHref,
 } from '@/components/project/projectTabModel';
 import { usePrefetchRepositorySchema } from '@/components/project/RepositoryRouteContext';
-import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import { cn } from '@/utils/cn';
 import { beginNavigationTiming } from '@/utils/navigationTiming';
 
@@ -44,33 +42,13 @@ export function ProjectTabs({
           (tab.id === 'state' && activeTab === 'history') ||
           (tab.id === 'discover' && activeTab === 'browse');
         const visibleLabel = tab.id === 'reviews' ? 'PRs' : tab.label;
-        const baseHref =
-          tab.id === 'settings'
-            ? settingsHref
-            : tab.id === 'state'
-              ? repoPath
-              : projectIdNavigation
-                ? `${repoPath}?tab=${getProjectTabSegment(tab.id)}`
-                : `${repoPath}/${getProjectTabSegment(tab.id)}`;
-        const context = new URLSearchParams();
-        if (branch && tab.id !== 'settings') {
-          context.set('branch', branch);
-        }
-        if (workspaceId && projectTabKeepsWorkspace(tab.id)) {
-          context.set('workspace', workspaceId);
-        }
-        if (tab.id === 'checks' || tab.id === 'reviews' || tab.id === 'community')
-          context.delete('branch');
-        const href =
-          tab.id === 'settings'
-            ? settingsHref
-            : projectIdNavigation
-              ? `${baseHref}${context.size ? `${baseHref.includes('?') ? '&' : '?'}${context}` : ''}`
-              : repositoryLocation(
-                  repoPath,
-                  tab.id === 'state' ? '' : `/${getProjectTabSegment(tab.id)}`,
-                  context.toString()
-                );
+        const href = projectTabHref(tab.id, {
+          repoPath,
+          settingsHref,
+          projectIdNavigation,
+          branch,
+          workspaceId,
+        });
         return (
           <Link
             aria-label={tab.label}

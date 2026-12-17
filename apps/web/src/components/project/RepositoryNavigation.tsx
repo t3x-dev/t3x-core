@@ -87,7 +87,7 @@ export function RepositoryNavigation({
 
   const phases = [
     { label: 'Explore', tabs: ['state'] },
-    { label: 'Edit', tabs: ['workspaces', 'schemas'] },
+    { label: 'Edit', tabs: ['workspaces', 'workspace-shell', 'schemas'] },
     { label: 'Review', tabs: ['checks', 'reviews'] },
   ];
   return (

@@ -1,10 +1,50 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { FileQuestion, Plus, Undo2, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { CardDecision, preventRepeatedActivation } from './CardDecision';
+import { useShellCopy } from './copy';
 import styles from './Shell.module.css';
 import type { Tool } from './shell';
-import { CardCloseAction } from './ToolCard';
+import { CardCloseAction, ToolCard } from './ToolCard';
+
+interface ToolPanelProps {
+  tool: Tool;
+  actions: Parameters<Tool['render']>[0];
+}
+
+// Invoke the renderer inside the boundary, including synchronous failures in the adapter.
+function ToolContent({ tool, actions }: ToolPanelProps) {
+  return tool.render(actions);
+}
+
+function ToolPanel(props: ToolPanelProps) {
+  const copy = useShellCopy();
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <ErrorBoundary
+      key={attempt}
+      fallback={
+        <ToolCard
+          action={
+            <button type="button" className={styles.retry} onClick={() => setAttempt(attempt + 1)}>
+              {copy.retry}
+            </button>
+          }
+        >
+          <div className={styles.failure} role="alert">
+            <h2>{props.tool.label}</h2>
+            <p>
+              {copy.failedTool} {copy.retryNotice}
+            </p>
+          </div>
+        </ToolCard>
+      }
+    >
+      <ToolContent {...props} />
+    </ErrorBoundary>
+  );
+}
 
 interface ToolTabsProps {
   tools: Tool[];
@@ -29,6 +69,7 @@ export function ToolTabs({
   onClose,
   children,
 }: ToolTabsProps) {
+  const copy = useShellCopy();
   const [closing, setClosing] = useState<{
     id: string;
     previous: string | null;
@@ -40,10 +81,10 @@ export function ToolTabs({
     (id): Tool =>
       tools.find((tool) => tool.id === id) ?? {
         id,
-        label: '内容不可用',
+        label: copy.unavailable,
         icon: FileQuestion,
         tone: 'orange',
-        render: () => <output>无法找到原对象或版本。</output>,
+        render: () => <output>{copy.missingObject}</output>,
       }
   );
 
@@ -100,7 +141,7 @@ export function ToolTabs({
 
   const decision = target && prompt && (
     <CardDecision
-      title={`关闭「${target.label}」？`}
+      title={copy.confirmClose(target.label)}
       description={prompt.description}
       back={{ label: prompt.keepLabel, run: cancelClose }}
       discard={{ label: prompt.discardLabel, run: () => finish(prompt.onDiscard) }}
@@ -132,7 +173,7 @@ export function ToolTabs({
       }}
     >
       <div className={styles.toolbar}>
-        <Tabs.List className={styles.tabList} aria-label="已打开的工具">
+        <Tabs.List className={styles.tabList} aria-label={copy.openTabs}>
           {opened.map((tool) => (
             <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
               <Tabs.Trigger
@@ -152,7 +193,7 @@ export function ToolTabs({
               <button
                 type="button"
                 className={styles.closeTab}
-                aria-label={`${tool.id === target?.id ? '取消关闭' : '关闭'}${tool.label}`}
+                aria-label={`${tool.id === target?.id ? copy.cancelClose : copy.close}${tool.label}`}
                 onKeyDown={preventRepeatedActivation}
                 onClick={(event) => requestClose(tool, event.currentTarget)}
               >
@@ -165,8 +206,8 @@ export function ToolTabs({
           type="button"
           className={styles.iconButton}
           ref={addButton}
-          title="添加工具"
-          aria-label="添加工具"
+          title={copy.addTool}
+          aria-label={copy.addTool}
           onClick={onAdd}
         >
           <Plus size={18} />
@@ -186,13 +227,16 @@ export function ToolTabs({
           }}
         >
           <CardCloseAction.Provider value={tool.id === target?.id ? decision : null}>
-            {tool.render({
-              openTool: onSelect,
-              onDirtyChange: (changed) => {
-                if (changed) dirty.current.add(tool.id);
-                else dirty.current.delete(tool.id);
-              },
-            })}
+            <ToolPanel
+              tool={tool}
+              actions={{
+                openTool: onSelect,
+                onDirtyChange: (changed) => {
+                  if (changed) dirty.current.add(tool.id);
+                  else dirty.current.delete(tool.id);
+                },
+              }}
+            />
           </CardCloseAction.Provider>
         </Tabs.Content>
       ))}

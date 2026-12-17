@@ -1,12 +1,13 @@
 import { ArrowUpRight, Check, FileClock, MessageSquarePlus, PanelsTopLeft } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { type AppearanceState, appearances } from '@/components/workspace-shell/appearance';
+import type { AppearanceState } from '@/components/workspace-shell/appearance';
 import {
   AppearanceActions,
   AppearanceThumbnail,
 } from '@/components/workspace-shell/cards/AppearanceSettings';
 import { ToolCard } from '@/components/workspace-shell/ToolCard';
 import styles from './Preview.module.css';
+import { previewCopy } from './previewCopy';
 
 export interface PreviewActions {
   onReply: () => void;
@@ -44,7 +45,7 @@ export function PreviewControls({
           </button>
         </div>
         <div className={styles.choices}>
-          {appearances.map(({ id, name }) => (
+          {previewCopy.layouts.map(({ id, name }) => (
             <button
               key={id}
               type="button"

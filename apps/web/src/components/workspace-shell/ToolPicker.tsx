@@ -1,5 +1,6 @@
 import { ArrowLeft, Check, ChevronRight, Grid2X2, Search, X } from 'lucide-react';
 import { type RefObject, useRef, useState } from 'react';
+import { useShellCopy } from './copy';
 import type { Tool } from './shell';
 import { ToolCard } from './ToolCard';
 import picker from './ToolPicker.module.css';
@@ -43,6 +44,7 @@ export function ToolPicker({
   select: (id: string) => void;
   cancel: () => void;
 }) {
+  const copy = useShellCopy();
   const [value, setValue] = useState('');
   const [more, setMore] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -73,7 +75,7 @@ export function ToolPicker({
           {label}
           {tool.label !== label && <small>{tool.label}</small>}
         </span>
-        {tabs.includes(tool.id) && <Check size={15} aria-label="已打开" />}
+        {tabs.includes(tool.id) && <Check size={15} aria-label={copy.alreadyOpen} />}
       </button>
     );
   }
@@ -97,7 +99,7 @@ export function ToolPicker({
     <ToolCard>
       <fieldset
         className={picker.menu}
-        aria-label="工具目录"
+        aria-label={copy.catalog}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.preventDefault();
@@ -107,15 +109,15 @@ export function ToolPicker({
       >
         <h2>
           <Grid2X2 size={21} data-tone="blue" />
-          选择工具
+          {copy.chooseTool}
         </h2>
         <div className={picker.search}>
           <Search size={16} aria-hidden="true" />
           <input
             type="search"
             ref={search}
-            aria-label="搜索内容、变更、版本"
-            placeholder="搜索内容、变更、版本…"
+            aria-label={copy.search}
+            placeholder={`${copy.search}…`}
             value={value}
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={(event) => {
@@ -129,7 +131,7 @@ export function ToolPicker({
           {value && (
             <button
               type="button"
-              aria-label="清空搜索"
+              aria-label={copy.clearSearch}
               onClick={() => {
                 setValue('');
                 search.current?.focus();
@@ -143,7 +145,7 @@ export function ToolPicker({
           {terms.length ? (
             <>
               <h3 aria-live="polite">
-                {results.length ? `${results.length} 个结果` : '没有匹配的内容，试试其他关键词'}
+                {results.length ? copy.resultCount(results.length) : copy.noTools}
               </h3>
               {results.map(choice)}
             </>
@@ -151,21 +153,21 @@ export function ToolPicker({
             <>
               <button type="button" onClick={() => showMore(false)}>
                 <ArrowLeft size={16} />
-                返回常用工具
+                {copy.backToTools}
               </button>
-              <h3>示例工具</h3>
+              <h3>{copy.examples}</h3>
               <div className={picker.grid}>{extras.map(choice)}</div>
             </>
           ) : (
             <>
-              {group('common', '常用')}
-              {group('current', '当前工作')}
+              {group('common', copy.common)}
+              {group('current', copy.current)}
               <div className={`${picker.grid} ${picker.footer}`}>
                 {items.filter((item) => item.section === 'settings').map(choice)}
                 {extras.length > 0 && (
                   <button type="button" onClick={() => showMore(true)}>
                     <Grid2X2 size={16} />
-                    更多工具
+                    {copy.more}
                     <ChevronRight size={15} />
                   </button>
                 )}

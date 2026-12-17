@@ -4,11 +4,13 @@ import { ReviewCard } from '@/components/workspace-shell/cards/ReviewCard';
 import type { Tool } from '@/components/workspace-shell/shell';
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import { contentId } from '@/domain/workspace-shell/content';
-import { history } from './activityExamples';
+import { activityId } from './activityExamples';
 import { type ReviewAction, reviewAt, reviewTransition } from './review';
+import type { SampleCopy } from './sample';
 import { changedValues, type Session } from './session';
 
 function ReviewPreview({
+  copy,
   session,
   unapplied,
   dispatch,
@@ -16,6 +18,7 @@ function ReviewPreview({
   onEdit,
   onSave,
 }: {
+  copy: SampleCopy;
   session: Session;
   unapplied: boolean;
   dispatch: (action: ReviewAction) => void;
@@ -30,12 +33,12 @@ function ReviewPreview({
   // Returning to the scope changes only the view. The exact snapshot remains pinned.
   const [returnedFrom, setReturnedFrom] = useState<string | null>(null);
   const scope = session.find((step) => contentId(step.saved) === draftId);
-  if (!scope) return <output>无法找到这份草稿，请重新打开审阅。</output>;
+  if (!scope) return <output>{copy.draftMissing}</output>;
   const record = reviewAt(session, draftId);
   const showScope = record?.kind === 'prepared' && returnedFrom === contentId(record.snapshot);
   const target = showScope ? scope.saved : (record?.snapshot ?? scope.saved);
   const { cumulative } = record ?? scope;
-  if (cumulative.from.kind !== 'commit') return <output>无法定位这份草稿的基线提交。</output>;
+  if (cumulative.from.kind !== 'commit') return <output>{copy.baseMissing}</output>;
   const pending = latest.pending;
   const newer = draftId !== latestId;
   return (
@@ -63,7 +66,7 @@ function ReviewPreview({
       }
       onEdit={onEdit}
       onView={() => openTool(contentId(target))}
-      onActivity={() => openTool(history.id)}
+      onActivity={() => openTool(activityId)}
       preparedId={showScope ? record.snapshot.version.id : undefined}
       onBack={() => {
         if (record?.kind === 'prepared') setReturnedFrom(contentId(record.snapshot));
@@ -78,6 +81,7 @@ function ReviewPreview({
 }
 
 export function reviewTool(
+  copy: SampleCopy,
   session: Session,
   unapplied: boolean,
   setSession: Dispatch<SetStateAction<Session>>,
@@ -86,17 +90,18 @@ export function reviewTool(
 ): Tool {
   return {
     id: 'network-review',
-    label: '审阅与提交',
+    label: copy.review,
     icon: ClipboardCheck,
     tone: 'purple',
     entries: [
       {
         section: 'current',
-        keywords: [session[0].saved.name, '核对范围 固定版本 草稿 模拟提交'].join(' '),
+        keywords: [session[0].saved.name, copy.reviewKeywords].join(' '),
       },
     ],
     render: ({ openTool }) => (
       <ReviewPreview
+        copy={copy}
         session={session}
         unapplied={unapplied}
         dispatch={(action) =>

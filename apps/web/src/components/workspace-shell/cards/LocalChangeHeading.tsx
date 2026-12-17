@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ContentSnapshot } from '@/domain/workspace-shell/content';
+import { useShellCopy } from '../copy';
 
 export function LocalChangeHeading({
   icon: Icon,
@@ -13,6 +14,7 @@ export function LocalChangeHeading({
   work: ContentSnapshot;
   children: ReactNode;
 }) {
+  const copy = useShellCopy();
   return (
     <header>
       <h2>
@@ -26,7 +28,9 @@ export function LocalChangeHeading({
         <p>
           {work.project} / {work.branch} / {work.workspace}
         </p>
-        <p>对象标识 {work.objectId}</p>
+        <p>
+          {copy.objectId} {work.objectId}
+        </p>
       </details>
       <p>{children}</p>
     </header>

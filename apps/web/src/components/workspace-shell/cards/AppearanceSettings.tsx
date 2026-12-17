@@ -1,7 +1,8 @@
 import { SlidersHorizontal } from 'lucide-react';
 import { type RefObject, useId, useRef } from 'react';
-import { type AppearanceState, appearances } from '../appearance';
-import type { Appearance } from '../shell';
+import type { AppearanceState } from '../appearance';
+import { useShellCopy } from '../copy';
+import type { Appearance, Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import styles from './AppearanceSettings.module.css';
@@ -56,6 +57,7 @@ export function AppearanceActions({
   applied: RefObject<HTMLElement | null>;
   trial: RefObject<HTMLElement | null>;
 }) {
+  const copy = useShellCopy();
   // Both actions remove or disable their own button.
   function cancel() {
     applied.current?.focus();
@@ -70,12 +72,14 @@ export function AppearanceActions({
   return (
     <div className={styles.actions}>
       <span>
-        <span className={styles.optional}>仅本页生效，</span>刷新后重置。
+        <span className={styles.optional}>{copy.thisPage}</span>
+        {copy.resets}
       </span>
       <div>
         {appearance.previewing && (
-          <button type="button" aria-label="取消试看" onClick={cancel}>
-            取消<span className={styles.optional}>试看</span>
+          <button type="button" aria-label={copy.cancelPreview} onClick={cancel}>
+            {copy.cancel}
+            <span className={styles.optional}>{copy.trial}</span>
           </button>
         )}
         <button
@@ -84,7 +88,7 @@ export function AppearanceActions({
           disabled={!appearance.previewing}
           onClick={apply}
         >
-          应用到本页
+          {copy.applyHere}
         </button>
       </div>
     </div>
@@ -92,6 +96,7 @@ export function AppearanceActions({
 }
 
 export function AppearanceSettings({ appearance }: { appearance: AppearanceState }) {
+  const copy = useShellCopy();
   const group = useId();
   const reading = useReadingPosition();
   const applied = useRef<HTMLInputElement>(null);
@@ -106,11 +111,11 @@ export function AppearanceSettings({ appearance }: { appearance: AppearanceState
           <header>
             <h2>
               <SlidersHorizontal size={22} data-tone="purple" />
-              外观设置
+              {copy.appearance}
             </h2>
-            <p>切换风格时保留对话和工具中的输入。</p>
+            <p>{copy.appearanceHint}</p>
           </header>
-          {appearances.map(({ id, name, description, short }) => (
+          {copy.layouts.map(({ id, name, description, short }) => (
             <label key={id} className={styles.option}>
               <AppearanceThumbnail variant={id} />
               <strong>{name}</strong>
@@ -139,4 +144,25 @@ export function AppearanceSettings({ appearance }: { appearance: AppearanceState
       </div>
     </ToolCard>
   );
+}
+
+export function useAppearanceTool(appearance: AppearanceState): Tool {
+  const copy = useShellCopy();
+  return {
+    id: 'appearance',
+    entries: [{ section: 'settings', keywords: copy.layoutTerms }],
+    label: copy.appearance,
+    icon: SlidersHorizontal,
+    tone: 'purple',
+    render: () => <AppearanceSettings appearance={appearance} />,
+    closePrompt: () =>
+      appearance.previewing
+        ? {
+            description: copy.closeTrial,
+            keepLabel: copy.keepPreview,
+            discardLabel: copy.discardTrial,
+            onDiscard: appearance.cancel,
+          }
+        : undefined,
+  };
 }
