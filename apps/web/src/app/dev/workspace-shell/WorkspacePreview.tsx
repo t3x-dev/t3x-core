@@ -18,7 +18,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import header from '@/components/layout/AppHeader.module.css';
 import { type AppearanceState, useAppearance } from '@/components/workspace-shell/appearance';
-import { ConversationSidebar } from '@/components/workspace-shell/ConversationSidebar';
+import { useConversationSidebar } from '@/components/workspace-shell/ConversationSidebar';
 import { AppearanceSettings } from '@/components/workspace-shell/cards/AppearanceSettings';
 import palette from '@/components/workspace-shell/palette.module.css';
 import type { Tool } from '@/components/workspace-shell/shell';
@@ -106,6 +106,15 @@ export function WorkspacePreview() {
   const { projects, active, select, update, send, add } = usePreviewProjects();
   const { session, editor, save, review, simulate } = useExampleSession();
   const previous = useRef(active);
+  const sidebar = useConversationSidebar({
+    open,
+    projects,
+    active,
+    onSelect: select,
+    onChange: update,
+    onClose: () => setOpen(false),
+    restoreFocus: () => toggle.current?.focus(),
+  });
 
   useLayoutEffect(() => {
     if (previous.current === active) return;
@@ -194,15 +203,6 @@ export function WorkspacePreview() {
         }
       />
       <div className={styles.workArea}>
-        <ConversationSidebar
-          open={open}
-          projects={projects}
-          active={active}
-          onSelect={select}
-          onChange={update}
-          onClose={() => setOpen(false)}
-          restoreFocus={() => toggle.current?.focus()}
-        />
         {projects.map((project) => {
           const visible = project.id === active.project;
           const tools = project.id === productId ? productTools : guideTools;
@@ -214,7 +214,12 @@ export function WorkspacePreview() {
                 appearance={appearance.shown}
                 threads={project.threads}
                 current={visible ? active.thread : ''}
-                navigation={{ open, trigger: visible ? toggle : null, toggle: () => setOpen(true) }}
+                navigation={{
+                  open,
+                  sidebar: visible ? sidebar : null,
+                  trigger: visible ? toggle : null,
+                  toggle: () => setOpen(true),
+                }}
                 tools={[...tools, settings, controls]}
                 onMessage={send}
               />

@@ -1,10 +1,103 @@
+.dock {
+  --sidebar-width: clamp(230px, 19vw, 284px);
+  grid-row: var(--dock-row, 3);
+  grid-column: var(--dock-column, 1);
+  overflow: clip;
+  min-height: 0;
+  width: var(--sidebar-width);
+}
+
+.dock[aria-hidden="true"] {
+  width: 0;
+}
+
+.dock .sidebar {
+  height: 100%;
+  width: var(--sidebar-width);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding-inline: 12px;
+}
+
+.dock .title {
+  padding-inline: 22px 12px;
+}
+
+[data-appearance="cards"] .dock .sidebar {
+  border: 1px solid var(--stroke-default);
+  border-right-color: var(--stroke-divider);
+  border-radius: var(--corner) 0 0 var(--corner);
+}
+
+[data-appearance="cards"] .dock .title {
+  min-height: var(--toolbar);
+  border-bottom: 1px solid var(--stroke-divider);
+}
+
+[data-appearance="cards"] .body {
+  padding-top: 12px;
+}
+
+[data-space="focus"][data-appearance="cards"] .dock[aria-hidden="false"],
+[data-appearance="inset"] .dock[aria-hidden="false"] {
+  margin-inline-end: var(--gap);
+}
+
+[data-space="focus"][data-appearance="cards"] .dock .sidebar {
+  border-radius: var(--corner);
+  border-color: var(--stroke-default);
+}
+
+[data-appearance="inset"] .dock .sidebar {
+  border: 0;
+  background: transparent;
+}
+
+.title h2 svg {
+  display: none;
+}
+
+[data-appearance="inset"] .dock .title h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+[data-appearance="inset"] .dock .title h2 svg {
+  display: block;
+}
+
+[data-appearance="inset"] .dock .title {
+  align-self: flex-start;
+  min-height: var(--inset-bar);
+  gap: 10px;
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-bottom-color: var(--surface-card);
+  border-radius: var(--tab-corner) var(--tab-corner) 0 0;
+  padding-inline: 16px 8px;
+  z-index: 1;
+}
+
+[data-appearance="inset"] .dock .body {
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  margin-top: var(--inset-join);
+  border-radius: 0 var(--corner) var(--corner);
+  padding-top: 12px;
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;
-  width: clamp(230px, 19vw, 284px);
   flex: none;
   min-height: 0;
-  padding: 0 12px;
   color: var(--text-primary);
   background: var(--surface-card);
   border-right: 1px solid var(--stroke-default);
@@ -36,7 +129,7 @@
 .title {
   min-height: 50px;
   justify-content: space-between;
-  padding-inline-start: 10px;
+  padding-inline-start: 22px;
 }
 
 .title h2 {
@@ -235,5 +328,41 @@
   }
   .drawer .title {
     min-height: 52px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dock {
+    transition:
+      width var(--transition-normal),
+      margin-inline-end var(--transition-normal);
+  }
+  .dock .sidebar {
+    transition:
+      transform var(--transition-normal),
+      opacity var(--transition-fast);
+  }
+  .dock[aria-hidden="true"] .sidebar {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  .project button:enabled > svg:first-child {
+    transition: transform var(--transition-fast);
+  }
+  .project + ul {
+    animation: openGroup var(--duration-fast) var(--ease-out);
+  }
+  .row,
+  .sidebar button {
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+}
+
+@keyframes openGroup {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
   }
 }

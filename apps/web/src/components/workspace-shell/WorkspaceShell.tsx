@@ -10,7 +10,14 @@ import {
   PanelRightClose,
   PanelRightOpen,
 } from 'lucide-react';
-import { type Ref, useImperativeHandle, useLayoutEffect, useReducer, useRef } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+} from 'react';
 import { Conversation } from './Conversation';
 import styles from './Shell.module.css';
 import {
@@ -39,7 +46,12 @@ interface ShellProps {
   threads: Thread[];
   current: string;
   tools: Tool[];
-  navigation?: { open: boolean; toggle: () => void; trigger: Ref<HTMLButtonElement> };
+  navigation?: {
+    open: boolean;
+    sidebar: ReactNode;
+    toggle: () => void;
+    trigger: Ref<HTMLButtonElement>;
+  };
   onMessage: (text: string) => void;
 }
 
@@ -148,6 +160,7 @@ export function WorkspaceShell({
       data-appearance={appearance}
       data-space={space}
       data-side={side}
+      data-navigation={navigation?.open || undefined}
       aria-label="工作区"
     >
       <h1 className={styles.status}>
@@ -164,6 +177,7 @@ export function WorkspaceShell({
           </button>
         </fieldset>
       )}
+      {navigation?.sidebar}
       <div className={styles.panes}>
         <section
           className={styles.chat}
