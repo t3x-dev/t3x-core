@@ -291,15 +291,24 @@ open separately. Renaming or reordering tools must preserve those targets.
 A menu can offer the latest version without changing an open comparison.
 Show a missing or ambiguous reference as unavailable.
 
-Keep unsent text with its conversation and unapplied input with its tool
-target. Switching tabs, hiding or focusing tools and changing the layout
-preserve both. Check the tab being closed for pending input or an unconfirmed
-layout preview, even when another tab is active. Cancelling keeps the input.
+Keep unsent text and reading position with each conversation. Switching
+conversations within a project leaves its tools open. Keep the target,
+unapplied input and reading position with each tab across layout changes,
+including hiding or focusing tools. Removing a picker entry leaves an open
+result available. Check the tab being closed for pending input or an
+unconfirmed layout preview, even when another tab is active. Cancelling
+keeps the input.
+
+All appearance controls on one preview page share the displayed layout and
+the last applied layout. Only **Apply layout** changes the restore point.
+Cancelling a trial restores that choice, including after several previews.
+The [sample page lifetime](#workspace-shell-navigation) limits both values.
 
 **Verify** Open a comparison from chat and search after reordering the tools.
 Change one version and check that both ranges remain inspectable. Switch
 layouts and cancel closing an inactive editor. Its input and the unsent
-message must still belong to their original targets.
+message must still belong to their original targets. Apply one layout,
+try another and cancel. Reopening Appearance must show the applied choice.
 
 ### A-02: Read, refresh and invalidation
 

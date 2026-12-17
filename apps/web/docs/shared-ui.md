@@ -31,6 +31,8 @@ These scopes describe who owns a decision within the existing
 
 ### Workspace Shell example
 
+Use the [tool guide](workspace-shell.md#find-a-tool) to identify the action
+and the [layout guide](design.md#workspace-shell-layout) to place it.
 The [repository tab](../src/components/project/projectTabModel.ts) follows
 [Workspace Shell navigation](architecture.md#workspace-shell-navigation).
 The [page](../src/components/project/RepositoryWorkspaceShell.tsx) combines
@@ -46,7 +48,11 @@ repository view retains its [English interface](design.md#interface-language).
 | Change how a tool opens or closes | [Shell](../src/components/workspace-shell/WorkspaceShell.tsx) and [tab handling](../src/components/workspace-shell/ToolTabs.tsx) | Check pending input in the tab being closed and [card recovery](design.md#card-recovery). |
 | Change card content or confirmation | [Card frame](../src/components/workspace-shell/ToolCard.tsx), [decision controls](../src/components/workspace-shell/CardDecision.tsx) and the affected [card](../src/components/workspace-shell/cards/) | Verify the [visual priorities](design.md#cards-and-modules) and that cancelling preserves input. |
 
-For a merge, keep an old reference only if it maps to one unambiguous target.
+Keep tool-specific decisions out of chat, the shell and the card frame.
+When splitting, merging or retiring tools, identify which actions still
+need an entry point and how to preserve unfinished work. Keep an old
+reference only if it maps to one unambiguous target.
+
 Use the [repository preview tests](../src/__tests__/components/project/RepositoryWorkspaceShell.test.tsx)
 for local examples and the [address tests](../src/__tests__/domain/project/repositoryLocation.test.ts)
 for navigation.
