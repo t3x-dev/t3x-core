@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import palette from './palette.module.css';
 import styles from './Shell.module.css';
-import type { Thread, Tool } from './shell';
+import { resolveTool, type Thread, type Tool } from './shell';
 import { useReadingPosition } from './useReadingPosition';
 
 export function ThreadPicker({
@@ -93,8 +93,8 @@ export function Conversation({
                 {message.references && (
                   <div className={styles.references}>
                     {message.references.map((id) => {
-                      const tool = tools.find((item) => item.id === id);
-                      if (!tool) return null;
+                      const tool = resolveTool(tools, id);
+                      if (!tool) return <span key={id}>无法找到原引用</span>;
                       return (
                         <button
                           type="button"

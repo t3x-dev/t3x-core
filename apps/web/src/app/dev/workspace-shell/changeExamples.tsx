@@ -93,10 +93,28 @@ export function changeTools(hasUpdate: boolean): Tool[] {
     const isLocal = to.kind === 'local';
     const scope = isLocal ? '本地' : '草稿';
     const version = to.kind === 'draft' ? to.revision : to.id;
+    const historical = hasUpdate && id !== updatedId;
+    const changes = comparison.result.status === 'ready' ? comparison.result.changes : [];
     return {
       id,
       label: `${comparison.name} · ${scope}${hasUpdate ? ' ' + version : ''}`,
-      group: '变更详情',
+      entries: [
+        {
+          section: historical ? 'search' : isLocal ? 'current' : 'common',
+          label: isLocal ? '本地差异' : '查看变更',
+          keywords: [
+            comparison.path,
+            '变更详情',
+            isLocal ? '本地 ' + version : '修订 ' + version,
+            ...changes.flatMap(({ key, label, before, after }) => [
+              comparison.path + '.' + key,
+              label,
+              before,
+              after,
+            ]),
+          ].join(' '),
+        },
+      ],
       icon: Diff,
       tone: 'teal',
       render: ({ openTool }) => (

@@ -10,10 +10,18 @@ export interface ClosePrompt {
   onDiscard?: () => void;
 }
 
+// A menu action may change its destination. A tab keeps the exact target it opened.
+export interface ToolEntry {
+  section: 'common' | 'current' | 'settings' | 'more' | 'search';
+  label?: string;
+  keywords?: string;
+}
+
 export interface Tool {
   id: string;
   label: string;
-  group?: string;
+  aliases?: string[];
+  entries?: ToolEntry[];
   icon: LucideIcon;
   tone: 'blue' | 'purple' | 'teal' | 'orange';
   closePrompt?: (hasInput: boolean) => ClosePrompt | undefined;
@@ -21,6 +29,13 @@ export interface Tool {
     openTool: (id: string) => void;
     onDirtyChange: (dirty: boolean) => void;
   }) => ReactNode;
+}
+
+export function resolveTool(tools: Tool[], reference: string) {
+  const exact = tools.find((tool) => tool.id === reference);
+  if (exact) return exact;
+  const matches = tools.filter((tool) => tool.aliases?.includes(reference));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export interface Message {
