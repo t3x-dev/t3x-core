@@ -176,6 +176,7 @@ new and changed WebUI links. This section records the current entry points.
 | History for one branch | `/team/repo/branches/main/history?q=fix` |
 | History across branches | `/team/repo/history` |
 | Workspace for an explicit branch | `/team/repo/branches/main/workspaces?workspaceMode=review&reviewPane=yaml` |
+| [Workspace Shell with sample data](#workspace-shell-navigation) | `/team/repo/workspace-shell` |
 | State at an exact Commit | `/team/repo/commits/42` |
 | History for the same Commit | `/team/repo/history/42` |
 | Fixed Review | `/team/repo/reviews/17?reviewPane=yaml` |
@@ -258,7 +259,7 @@ singleton component or new cache dependency.
 | State | Frontend owner | Sharing boundary |
 | --- | --- | --- |
 | Unapplied input | The active editor | Keep it local until Apply or an explicit discard. |
-| Unsaved working copy | The Workspace editing session | Editors and local previews derive from the same saved baseline plus the same local changes. |
+| Unsaved working copy | The Workspace editing session | Editors and previews of that working copy derive from the same saved baseline plus the same local changes. |
 | Saved Draft projection | The Workspace data coordinator | Consumers of the selected revision share its content, effective Schema and basis; they do not reconstruct their own authoritative Draft. |
 | Fixed Review projection | The exact review identity | Review views share that record's base/result and evidence, independently of the live Draft. |
 | Committed State projection | The exact Commit/State identity | State readers derive from that version, independently of current Workspace edits. |
@@ -280,6 +281,25 @@ a cross-principal or continuously shared Draft.
 **Acceptance:** two views of one selected revision agree; local changes appear
 in every working-copy view; identity/project/Workspace switches never expose
 or apply another scope's data. Buffer lifetime follows [B-01](business.md#b-01-local-edits-and-save-meaning).
+
+#### Workspace Shell targets and lifetime
+
+Within a workspace, identify a tool target by the task, object and any pinned
+version. Comparisons include both versions in order. Chat references, tool
+search and card links reuse the tab for the same target. Different ranges
+open separately. Renaming or reordering tools must preserve those targets.
+A menu can offer the latest version without changing an open comparison.
+Show a missing or ambiguous reference as unavailable.
+
+Keep unsent text with its conversation and unapplied input with its tool
+target. Switching tabs, hiding or focusing tools and changing the layout
+preserve both. Check the tab being closed for pending input or an unconfirmed
+layout preview, even when another tab is active. Cancelling keeps the input.
+
+**Verify** Open a comparison from chat and search after reordering the tools.
+Change one version and check that both ranges remain inspectable. Switch
+layouts and cancel closing an inactive editor. Its input and the unsent
+message must still belong to their original targets.
 
 ### A-02: Read, refresh and invalidation
 
@@ -391,6 +411,9 @@ Retain the four-layer boundaries above and apply these placement rules:
   scope and matching check update; directory placement alone grants no exception.
   Next.js server transport remains separate from application mutation authority.
 
+Use the [shared UI responsibility map](shared-ui.md#how-the-parts-cooperate)
+to identify which callers share a decision.
+
 **Acceptance:** check dependency boundaries and the affected shared operation's
 callers. A layout or label change must not introduce an additional evaluator for
 version identity, permission, readiness or recovery.
@@ -475,6 +498,26 @@ Apply these rules to new and changed WebUI links and controls.
 forward, and supported old links. Check exact identity, authorization, and
 valid anchors during normalization. Confirm that reopening a navigation
 address leaves persisted data unchanged.
+
+#### Workspace Shell navigation
+
+While **Workspace Shell** uses [sample data](business.md#workspace-shell-sample-data),
+open it as a separate repository view at `/{owner}/{repo}/workspace-shell`.
+Use `/project/{projectId}?tab=workspace-shell` when the canonical address is
+unavailable. Apply the usual repository access checks. Leave branch,
+Workspace, Schema candidate and Review selections out of preview links.
+**Workspace** keeps its branch address and the existing
+[protections for leaving an editor](business.md#b-01-local-edits-and-save-meaning).
+
+The repository supplies the page identity. Sample conversations, layout
+choices and edits belong to that preview alone. Reset them on page exit,
+reload or repository change. Sample actions must never send live messages,
+load private Drafts, change account preferences or write to the repository.
+
+**Verify** With a branch and Workspace selected, check that only the live
+Workspace link carries that selection. Open the preview by project ID and
+by repository address. Send a sample message, simulate a save and reopen the
+page. Check for fresh examples, no private Draft reads and no live writes.
 
 ## Current implementation gaps
 

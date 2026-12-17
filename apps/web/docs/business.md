@@ -199,6 +199,18 @@ users to read protocol digests for routine work.
 **Acceptance:** users can match the same object/version across views, distinguish
 counts from revisions, and distinguish a confirmed empty base from a failed load.
 
+#### Workspace Shell sample data
+
+The repository name identifies where the user opened the preview. Keep
+**Sample data** visible above the examples and explain
+[when the examples reset](architecture.md#workspace-shell-navigation).
+Label simulated decisions and receipts clearly. They establish no saved
+Draft, Review readiness or Commit in that repository. A preview of edits to
+a real working copy still follows [B-01](#b-01-local-edits-and-save-meaning).
+
+**Verify** After a simulated confirmation, the user can tell which example
+was confirmed and that repository history remains unchanged.
+
 ### B-03: The version being reviewed
 
 Current-Draft Review uses the explicitly inspected saved Draft revision. Its
@@ -311,6 +323,11 @@ with the following user-facing meaning:
 Keep consequential save/recovery feedback available in the affected workflow;
 a transient toast alone is insufficient. Show the structured failure code and
 raw details as inspectable evidence, with plain-language guidance first.
+
+If a Workspace Shell card fails to render during a save or decision,
+retrying the display must never resubmit the command. Check that a confirmed
+save stays confirmed and an unresolved save still requires
+[reconciliation](architecture.md#a-03-write-acknowledgement-and-recovery).
 
 Map recovery to the actual failing condition and available action. Source
 replacement, deletion confirmation and missing evidence are different problems;
