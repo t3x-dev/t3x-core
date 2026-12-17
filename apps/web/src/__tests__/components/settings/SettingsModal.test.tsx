@@ -170,10 +170,6 @@ vi.mock('@/components/settings/ProvidersSettingsPanel', () => ({
   ProvidersSettingsPanel: () => <div>Mock Providers Panel</div>,
 }));
 
-vi.mock('@/components/shared/NotificationBell', () => ({
-  NotificationBell: () => null,
-}));
-
 vi.mock('@/components/shared/VerificationBadge', () => ({
   VerificationBadge: () => null,
 }));

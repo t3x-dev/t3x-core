@@ -9,8 +9,8 @@ import {
 } from '../lib/errors';
 
 describe('ErrorCodes', () => {
-  it('has 91 error codes', () => {
-    expect(Object.keys(ErrorCodes)).toHaveLength(91);
+  it('has 87 error codes', () => {
+    expect(Object.keys(ErrorCodes)).toHaveLength(87);
   });
 
   it('key equals value for every code', () => {
@@ -52,9 +52,6 @@ describe('ErrorCodes', () => {
         "GENERATION_NOT_CONFIGURED": "GENERATION_NOT_CONFIGURED",
         "GENERATION_NO_CHANGE": "GENERATION_NO_CHANGE",
         "GET_FAILED": "GET_FAILED",
-        "GRAPH_BUILD_FAILED": "GRAPH_BUILD_FAILED",
-        "GRAPH_NODE_NOT_FOUND": "GRAPH_NODE_NOT_FOUND",
-        "GRAPH_NOT_BUILT": "GRAPH_NOT_BUILT",
         "HASH_CONFLICT": "HASH_CONFLICT",
         "HISTORY_FAILED": "HISTORY_FAILED",
         "HISTORY_MISMATCH": "HISTORY_MISMATCH",
@@ -90,7 +87,6 @@ describe('ErrorCodes', () => {
         "REVIEW_ACTION_FAILED": "REVIEW_ACTION_FAILED",
         "REVIEW_REQUIRED": "REVIEW_REQUIRED",
         "SCHEMA_UNAVAILABLE": "SCHEMA_UNAVAILABLE",
-        "SEARCH_FAILED": "SEARCH_FAILED",
         "SEMANTIC_NOT_CONFIGURED": "SEMANTIC_NOT_CONFIGURED",
         "SEMANTIC_NOT_SUPPORTED": "SEMANTIC_NOT_SUPPORTED",
         "SERVICE_UNAVAILABLE": "SERVICE_UNAVAILABLE",
@@ -134,7 +130,6 @@ describe('ErrorStatusCodes', () => {
       'PIN_NOT_FOUND',
       'CONVERSATION_NOT_FOUND',
       'HISTORY_NOT_FOUND',
-      'GRAPH_NODE_NOT_FOUND',
     ];
     for (const code of notFoundCodes) {
       expect(ErrorStatusCodes[code]).toBe(404);
@@ -161,7 +156,6 @@ describe('ErrorStatusCodes', () => {
       'INTERNAL_ERROR',
       'DATABASE_ERROR',
       'GENERATION_FAILED',
-      'GRAPH_BUILD_FAILED',
       'HISTORY_FAILED',
       'SUGGEST_FAILED',
       'PROMOTE_FAILED',

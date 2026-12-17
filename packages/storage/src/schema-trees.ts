@@ -21,7 +21,6 @@ import {
   numeric,
   pgTable,
   primaryKey,
-  real,
   text,
   timestamp,
   uniqueIndex,
@@ -1194,58 +1193,6 @@ export type RecipeRecord = typeof recipes.$inferSelect;
 export type RecipeInsert = typeof recipes.$inferInsert;
 
 // ═══════════════════════════════════════════════════════════════════════════
-// notifications: Persistent notification system (Item 16)
-// ═══════════════════════════════════════════════════════════════════════════
-
-/**
- * Persistent notifications for proactive alerts.
- *
- * Events:
- * - commit.created: New knowledge committed
- * - merge.completed: Merge finished
- * - leaf.generated: Leaf output generated
- * - leaf.stale: Leaf references outdated commit
- * - conflict.detected: Conflicting knowledge found
- * - info: General information
- */
-export const notifications = pgTable(
-  'notifications',
-  {
-    /** Unique ID: "notif_" + uuid-slice */
-    id: text('id').primaryKey(),
-
-    /** Notification type */
-    type: text('type').notNull(),
-
-    /** Short title */
-    title: text('title').notNull(),
-
-    /** Detailed message */
-    message: text('message').notNull(),
-
-    /** Associated project (nullable for system-wide notifications) */
-    projectId: text('project_id'),
-
-    /** Reference ID for linking to the source entity (commit hash, leaf id, etc.) */
-    refId: text('ref_id'),
-
-    /** Read status */
-    read: boolean('read').notNull().default(false),
-
-    /** When the notification was created */
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => ({
-    projectIdx: index('idx_notifications_project').on(table.projectId),
-    readIdx: index('idx_notifications_read').on(table.read),
-    createdAtIdx: index('idx_notifications_created').on(table.createdAt),
-  })
-);
-
-export type NotificationRecord = typeof notifications.$inferSelect;
-export type NotificationInsert = typeof notifications.$inferInsert;
-
-// ═══════════════════════════════════════════════════════════════════════════
 // yops_log: Append-only YOps Records (T3X dialect)
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -1398,85 +1345,6 @@ export const topics = pgTable(
 
 export type TopicRecord = typeof topics.$inferSelect;
 export type TopicInsert = typeof topics.$inferInsert;
-
-// ═══════════════════════════════════════════════════════════════════════════
-// State index (cross-conversation entity/topic graph)
-// ═══════════════════════════════════════════════════════════════════════════
-
-export const knowledgeNodes = pgTable(
-  'knowledge_nodes',
-  {
-    id: text('id').primaryKey(),
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.projectId, { onDelete: 'cascade' }),
-    label: text('label').notNull(),
-    type: text('type').notNull().default('topic'),
-    summary: text('summary'),
-    memberCount: integer('member_count').notNull().default(0),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => ({
-    projectIdx: index('idx_kn_project').on(table.projectId),
-  })
-);
-
-export type KnowledgeNodeRecord = typeof knowledgeNodes.$inferSelect;
-export type KnowledgeNodeInsert = typeof knowledgeNodes.$inferInsert;
-
-export const knowledgeNodeMembers = pgTable(
-  'knowledge_node_members',
-  {
-    nodeId: text('node_id')
-      .notNull()
-      .references(() => knowledgeNodes.id, { onDelete: 'cascade' }),
-    contentNodeId: text('content_node_id').notNull(),
-    commitHash: text('commit_hash').notNull(),
-  },
-  (table) => ({
-    pk: primaryKey({ columns: [table.nodeId, table.contentNodeId] }),
-    contentNodeIdx: index('idx_knm_content_node').on(table.contentNodeId),
-  })
-);
-
-export type KnowledgeNodeMemberRecord = typeof knowledgeNodeMembers.$inferSelect;
-export type KnowledgeNodeMemberInsert = typeof knowledgeNodeMembers.$inferInsert;
-
-export const knowledgeEdges = pgTable(
-  'knowledge_edges',
-  {
-    id: text('id').primaryKey(),
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.projectId, { onDelete: 'cascade' }),
-    sourceNodeId: text('source_node_id')
-      .notNull()
-      .references(() => knowledgeNodes.id, { onDelete: 'cascade' }),
-    targetNodeId: text('target_node_id')
-      .notNull()
-      .references(() => knowledgeNodes.id, { onDelete: 'cascade' }),
-    type: text('type').notNull(),
-    weight: real('weight').notNull().default(0),
-    evidence:
-      jsonb('evidence').$type<
-        Array<{
-          source_node_key: string;
-          target_node_key: string;
-          relation_type: string;
-        }>
-      >(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => ({
-    projectIdx: index('idx_ke_project').on(table.projectId),
-    sourceIdx: index('idx_ke_source').on(table.sourceNodeId),
-    targetIdx: index('idx_ke_target').on(table.targetNodeId),
-  })
-);
-
-export type KnowledgeEdgeRecord = typeof knowledgeEdges.$inferSelect;
-export type KnowledgeEdgeInsert = typeof knowledgeEdges.$inferInsert;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // token_usage: LLM Token Consumption Tracking

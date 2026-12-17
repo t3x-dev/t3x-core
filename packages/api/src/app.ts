@@ -89,13 +89,11 @@ import {
   healthRoutes,
   importRoutes,
   ingestRoutes,
-  knowledgeGraphRoutes,
   llmRoutes,
   localConfigRoutes,
   materialsRoutes,
   mergeRoutes,
   namespaceRoutes,
-  notificationsRoutes,
   pinsRoutes,
   projectChecksRoutes,
   projectRoutes,
@@ -107,7 +105,6 @@ import {
   runnerRoutes,
   runsRoutes,
   schemaStudioRoutes,
-  searchRoutes,
   shareRoutes,
   skillArtifactRoutes,
   sourceChatDraftReplyRoutes,
@@ -311,10 +308,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', importRoutes);
   api.route('/', materialsRoutes);
   api.route('/', ingestRoutes);
-  api.route('/', notificationsRoutes);
   api.route('/', providersRoutes);
-  api.route('/', searchRoutes);
-  api.route('/', knowledgeGraphRoutes);
   api.route('/', llmRoutes);
   if (options?.enableLocalConfigRoutes) {
     api.route('/', localConfigRoutes);
@@ -398,8 +392,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Pull requests', description: 'Branch review and deterministic merge workflows' },
       { name: 'Export', description: 'Export operations' },
       { name: 'Generation', description: 'Model generation and provider discovery' },
-      { name: 'Search', description: 'State and project search' },
-      { name: 'State Index', description: 'State graph nodes, edges, and membership' },
       { name: 'Runner', description: 'Grey-box agent evaluation' },
       {
         name: 'Transition',
@@ -421,7 +413,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Import', description: 'Import project data from archives' },
       { name: 'Materials', description: 'Imported materials and source documents' },
       { name: 'Ingest', description: 'External content ingestion' },
-      { name: 'Notifications', description: 'User and system notifications' },
       { name: 'Providers', description: 'LLM provider configuration and status' },
       { name: 'Usage', description: 'Token and request usage metering' },
       { name: 'Topics', description: 'Topic extraction and project topic management' },

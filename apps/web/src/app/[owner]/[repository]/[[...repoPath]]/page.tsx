@@ -207,18 +207,7 @@ function OwnerRepoProjectPageContent() {
         onRetry={object.refetch}
       />
     );
-  if (
-    [
-      'settings',
-      'diff',
-      'merge',
-      'changes',
-      'checks',
-      'history',
-      'knowledge-graph',
-      'sources',
-    ].includes(view)
-  )
+  if (['settings', 'diff', 'merge', 'changes', 'checks', 'history', 'sources'].includes(view))
     return (
       <RepositoryNestedPage
         key={address.project_id}

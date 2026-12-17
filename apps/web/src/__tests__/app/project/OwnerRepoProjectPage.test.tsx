@@ -823,6 +823,7 @@ it('leaves namespace directory and new-repository routes out of repository resol
 
 it.each([
   { segments: ['outputs'], query: '' },
+  { segments: ['knowledge-graph'], query: '' },
   { segments: ['leaf', 'old'], query: '' },
   { segments: [], query: 'tab=outputs&leaf=old' },
 ])('returns not found for retired repository view $segments $query', ({ segments, query }) => {
