@@ -56,7 +56,7 @@ describe('ProjectCommunityTab', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Workspaces' })).toHaveAttribute(
       'href',
-      '/project/project%20one?tab=workspaces'
+      '/chat/workspace?project=project+one&branch=main'
     );
   });
 
@@ -65,7 +65,7 @@ describe('ProjectCommunityTab', () => {
 
     expect(screen.getByRole('link', { name: 'Workspaces' })).toHaveAttribute(
       'href',
-      '/project/project%20one?tab=workspaces&branch=feature%2Frelease'
+      '/chat/workspace?project=project+one&branch=feature%2Frelease'
     );
     expect(screen.getByRole('link', { name: 'Commit history' })).toHaveAttribute(
       'href',
@@ -191,7 +191,7 @@ describe('ProjectCommunityTab', () => {
 
     expect(await screen.findByRole('link', { name: 'Open workspace' })).toHaveAttribute(
       'href',
-      '/project/project%20one?tab=workspaces&branch=feature%2Frelease&workspace=workspace_7'
+      '/chat/workspace?workspace=workspace_7&project=project+one&branch=feature%2Frelease'
     );
   });
   it('filters all records with real counts, including beyond the sixth workspace', async () => {

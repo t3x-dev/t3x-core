@@ -48,10 +48,10 @@ import {
 import { Input } from '@/components/ui/input';
 import { DEFAULT_PROJECT_NAME } from '@/domain/project/defaults';
 import {
+  accountWorkspaceHref,
   DEFAULT_OWNER_SLUG,
   getProjectIdHistoryPath,
   getProjectRepoPath,
-  workspaceLocation,
 } from '@/domain/project/repoPath';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import {
@@ -249,7 +249,11 @@ function repositoryTasks(project: ProjectSummary) {
       {
         label: 'Compose',
         icon: Pencil,
-        href: workspaceLocation(base, 'main', new URLSearchParams({ workspaceMode: 'compose' })),
+        href: accountWorkspaceHref(
+          project.id,
+          'main',
+          new URLSearchParams({ workspaceMode: 'compose' })
+        ),
       },
       { label: 'Schema', icon: Braces, href: section('schemas') },
     ],
@@ -257,7 +261,11 @@ function repositoryTasks(project: ProjectSummary) {
       {
         label: 'Review draft',
         icon: FileDiff,
-        href: workspaceLocation(base, 'main', new URLSearchParams({ workspaceMode: 'review' })),
+        href: accountWorkspaceHref(
+          project.id,
+          'main',
+          new URLSearchParams({ workspaceMode: 'review' })
+        ),
       },
       { label: 'Pull requests', icon: GitPullRequest, href: section('pull-requests') },
       { label: 'Runs', icon: CheckCircle2, href: section('checks') },

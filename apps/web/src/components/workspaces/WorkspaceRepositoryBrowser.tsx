@@ -1,8 +1,8 @@
 import { ArrowLeft, ArrowRight, ExternalLink, RotateCw } from 'lucide-react';
-import { usePathname } from 'next/navigation';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { getProjectTabLabel, projectTabHref } from '@/components/project/projectTabModel';
-import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
+import { getProjectIdRepoPath } from '@/domain/project/repoPath';
+import { useWorkspaceRepositoryPath } from '@/hooks/workspaces/workspaceRoute';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import styles from './WorkspaceComposeSurface.module.css';
 import type { RepositoryTool } from './WorkspaceDraftToolPanel';
@@ -26,7 +26,7 @@ export function WorkspaceRepositoryBrowser({
   active: boolean;
   showTools: boolean;
 }) {
-  const canonical = getCanonicalRepositoryPath(usePathname());
+  const canonical = useWorkspaceRepositoryPath();
   const repoPath = canonical ?? getProjectIdRepoPath(candidate.projectId);
   const src = projectTabHref(tool, {
     repoPath,

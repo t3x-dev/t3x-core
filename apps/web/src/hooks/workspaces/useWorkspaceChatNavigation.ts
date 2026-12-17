@@ -90,13 +90,14 @@ export function useWorkspaceChatNavigation(projectId: string, workspaceId: strin
         fallback.set(key, serialized);
       }
       window.dispatchEvent(new Event(changed));
+      return next.selected?.id;
     },
     [key]
   );
 
   const openDraft = useCallback(
     (folder?: ChatDraftFolder) => {
-      update((current) => {
+      return update((current) => {
         const existing = current.drafts.find(
           (draft) =>
             draft.folder?.id === folder?.id &&

@@ -60,6 +60,7 @@ import {
 import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
 import { commitStructureHref, historyCommitHref } from '@/domain/project/objectLocation';
 import {
+  accountWorkspaceHref,
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
@@ -67,7 +68,6 @@ import {
   repositoryAgentAccessHref,
   repositoryBranch,
   repositoryBranchHref,
-  workspaceLocation,
 } from '@/domain/project/repoPath';
 import {
   filterCollapsedStateRows,
@@ -704,8 +704,8 @@ export function ProjectStateTab({
     inspectedBranch,
     new URLSearchParams(repositoryPath ? '' : 'tab=schemas')
   );
-  const workspaceHref = workspaceLocation(
-    repositoryPath ?? getProjectIdRepoPath(projectId),
+  const workspaceHref = accountWorkspaceHref(
+    projectId,
     inspectedBranch,
     new URLSearchParams({ workspaceMode: 'compose' })
   );
