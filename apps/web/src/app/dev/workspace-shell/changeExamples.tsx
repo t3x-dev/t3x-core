@@ -3,7 +3,15 @@ import { ChangeDetails } from '@/components/workspace-shell/cards/ChangeDetails'
 import type { Message, Tool } from '@/components/workspace-shell/shell';
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import { contentId } from '@/domain/workspace-shell/content';
-import { draft, local, localCopy, nextDraft, updated } from './network';
+import {
+  draft,
+  local,
+  localCopy,
+  nextDraft,
+  savedReceipt,
+  updated,
+  updatedReceipt,
+} from './network';
 
 export { draft, local } from './network';
 
@@ -17,7 +25,7 @@ export const networkDiscussion: Message[] = [
     id: 'comparison',
     author: 'assistant',
     text: '草稿里保存的是 60 秒。后来改的 90 秒还在本地。',
-    references: [draftId, localId, contentId(localCopy)],
+    references: [draftId, localId, contentId(localCopy), savedReceipt],
   },
 ];
 
@@ -25,7 +33,7 @@ export const draftUpdate: Message = {
   id: 'updated-draft',
   author: 'assistant',
   text: '草稿已更新到工作区修订 8，超时时间现在是 90 秒。上面的链接仍指向更新前的版本。',
-  references: [updatedId, contentId(nextDraft)],
+  references: [updatedId, contentId(nextDraft), updatedReceipt],
 };
 
 export function changeTools(hasUpdate: boolean): Tool[] {

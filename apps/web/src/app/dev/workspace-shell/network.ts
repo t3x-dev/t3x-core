@@ -3,7 +3,7 @@ import type {
   ChangeVersion,
   FieldValue,
 } from '@/domain/workspace-shell/changeComparison';
-import type { ContentSnapshot } from '@/domain/workspace-shell/content';
+import { type ContentSnapshot, contentId } from '@/domain/workspace-shell/content';
 
 const network = {
   project: 't3x-dev/project-notes',
@@ -98,3 +98,7 @@ function comparison(from: Endpoint, to: Endpoint): ChangeComparison {
 export const draft = comparison(baseline, savedDraft);
 export const local = comparison(savedDraft, localCopy);
 export const updated = comparison(baseline, nextDraft);
+export const lastSave = comparison(savedDraft, nextDraft);
+
+export const savedReceipt = 'save:' + contentId(savedDraft);
+export const updatedReceipt = 'save:' + contentId(nextDraft);
