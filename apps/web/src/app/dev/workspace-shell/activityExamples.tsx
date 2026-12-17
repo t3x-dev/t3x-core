@@ -7,16 +7,13 @@ import { contentId } from '@/domain/workspace-shell/content';
 import {
   draft,
   fixedReview,
-  lastSave,
   local,
   localCopy,
-  nextDraft,
+  receiptId,
   savedDraft,
   savedReceipt,
-  updated,
-  updatedReceipt,
 } from './network';
-import type { Session, Step } from './session';
+import { type SaveStep, type Session, type Step, savedValues } from './session';
 
 const history = {
   id: 'network-activity',
@@ -65,20 +62,6 @@ const edit: HistoryItem = {
   ],
 };
 
-const secondSave: HistoryItem = {
-  id: updatedReceipt,
-  icon: Save,
-  tone: 'blue',
-  time: '09:25',
-  title: '保存网络设置',
-  context: '模拟更新 · 工作区修订 8',
-  summary: '超时时间保存为 90 秒，同时更新了缓存和同步设置。',
-  links: [
-    { id: comparisonId(lastSave), label: '本次差异' },
-    { id: contentId(nextDraft), label: '草稿内容' },
-  ],
-};
-
 function receipt(item: HistoryItem, revision: number): Tool {
   return {
     id: item.id,
@@ -100,28 +83,64 @@ function receipt(item: HistoryItem, revision: number): Tool {
   };
 }
 
-const lastSaveComparison: Tool = {
-  id: comparisonId(lastSave),
-  label: '本次保存 · 7 → 8',
-  icon: Diff,
-  tone: 'teal',
-  entries: [{ section: 'search', keywords: subject + ' 保存差异 修订7 修订8' }],
-  render: ({ openTool }) => (
-    <ChangeDetails
-      comparison={lastSave}
-      related={{
-        label: '查看草稿累计差异',
-        note: '本次只比较工作区修订 7 和 8。',
-        open: () => openTool(comparisonId(updated)),
-      }}
-    />
-  ),
-};
+function saveEvent(step: SaveStep): HistoryItem {
+  const { kind, saved, delta } = step;
+  const sample = kind === 'sample';
+  const revision = saved.version.revision;
+  return {
+    id: receiptId(saved),
+    icon: Save,
+    tone: 'blue',
+    time: sample ? '09:25' : '本次预览',
+    title: '保存网络设置',
+    context: (sample ? '模拟更新' : '你') + ' · 工作区修订 ' + revision,
+    summary: sample
+      ? '超时时间保存为 90 秒，同时更新了缓存和同步设置。'
+      : '已保存到模拟草稿 · ' + savedValues(step).join('、'),
+    links: [
+      { id: comparisonId(delta), label: '本次差异' },
+      { id: contentId(saved), label: '草稿内容' },
+    ],
+  };
+}
 
-function applied(step: Step, index: number): HistoryItem {
+function saveComparison({ delta, cumulative, saved }: SaveStep): Tool {
+  const to = saved.version.revision;
+  if (delta.from.kind !== 'draft') throw new Error('Missing draft basis in save example');
+  const from = delta.from.revision;
+  return {
+    id: comparisonId(delta),
+    label: '本次保存 · ' + from + ' → ' + to,
+    icon: Diff,
+    tone: 'teal',
+    entries: [
+      {
+        section: 'search',
+        keywords: [
+          subject,
+          '保存差异',
+          '修订' + from,
+          '修订' + to,
+          ...delta.result.changes.map((item) => item.label),
+        ].join(' '),
+      },
+    ],
+    render: ({ openTool }) => (
+      <ChangeDetails
+        comparison={delta}
+        related={{
+          note: '本次只比较工作区修订 ' + from + ' 和 ' + to + '。',
+          links: [{ label: '查看草稿累计差异', open: () => openTool(comparisonId(cumulative)) }],
+        }}
+      />
+    ),
+  };
+}
+
+function applied(step: Extract<Step, { kind: 'edit' }>): HistoryItem {
   const { work, pending, fields } = step;
   return {
-    id: 'apply:' + index,
+    id: 'apply:' + contentId(work),
     icon: PencilLine,
     tone: 'orange',
     title: '应用到工作副本',
@@ -140,21 +159,24 @@ function applied(step: Step, index: number): HistoryItem {
   };
 }
 
+function withReceipt(item: HistoryItem): HistoryItem {
+  return { ...item, links: [...item.links, { id: item.id, label: '保存回执' }] };
+}
+
 export function activityTools(session: Session): Tool[] {
-  const hasUpdate = session.some((step) => step.kind === 'sample');
-  const timeline = [
-    ...session
-      .slice(0, -1)
-      .map((step, i) => (step.kind === 'sample' ? secondSave : applied(step, session.length - i))),
-    edit,
-    review,
-    firstSave,
-  ];
-  const items = timeline.map((item) =>
-    item.id === savedReceipt || item.id === updatedReceipt
-      ? { ...item, links: [...item.links, { id: item.id, label: '保存回执' }] }
-      : item
-  );
+  const items: HistoryItem[] = [];
+  const details: Tool[] = [];
+  for (const step of session) {
+    if (step.kind === 'start') continue;
+    if (step.kind === 'edit') {
+      items.push(applied(step));
+    } else {
+      const event = saveEvent(step);
+      items.push(withReceipt(event));
+      details.push(receipt(event, step.saved.version.revision), saveComparison(step));
+    }
+  }
+  items.push(edit, review, withReceipt(firstSave));
   return [
     {
       ...history,
@@ -171,6 +193,6 @@ export function activityTools(session: Session): Tool[] {
       ),
     },
     receipt(firstSave, savedDraft.version.revision),
-    ...(hasUpdate ? [receipt(secondSave, nextDraft.version.revision), lastSaveComparison] : []),
+    ...details,
   ];
 }

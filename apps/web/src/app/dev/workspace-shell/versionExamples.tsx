@@ -67,8 +67,7 @@ export const versionTools: Tool[] = [
       <ChangeDetails
         comparison={committedChanges}
         related={{
-          label: '查看提交 A',
-          open: () => openTool(contentId(baseline)),
+          links: [{ label: '查看提交 A', open: () => openTool(contentId(baseline)) }],
         }}
       />
     ),

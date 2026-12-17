@@ -118,5 +118,6 @@ export const updated = comparison(baseline, nextDraft);
 export const lastSave = comparison(savedDraft, nextDraft);
 export const committedChanges = comparison(previousCommit, baseline);
 
-export const savedReceipt = 'save:' + contentId(savedDraft);
-export const updatedReceipt = 'save:' + contentId(nextDraft);
+export const receiptId = (snapshot: SavedSnapshot) => 'save:' + contentId(snapshot);
+export const savedReceipt = receiptId(savedDraft);
+export const updatedReceipt = receiptId(nextDraft);

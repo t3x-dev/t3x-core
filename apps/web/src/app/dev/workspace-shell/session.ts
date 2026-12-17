@@ -1,3 +1,4 @@
+import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import type { ContentSnapshot } from '@/domain/workspace-shell/content';
 import {
   baseline,
@@ -5,6 +6,7 @@ import {
   comparison,
   draft,
   type LocalSnapshot,
+  lastSave,
   local,
   localCopy,
   nextDraft,
@@ -17,14 +19,24 @@ export type WorkingSnapshot =
   | LocalSnapshot
   | (ContentSnapshot & { version: { kind: 'working'; id: string; revision: number } });
 type Changes = ReturnType<typeof comparison>;
-export interface Step {
-  kind: 'start' | 'sample' | 'edit';
+interface Copies {
   saved: SavedSnapshot;
   work: WorkingSnapshot;
   cumulative: Changes;
   pending?: Changes;
-  fields: string[];
 }
+export type SaveStep = Copies & { kind: 'save' | 'sample'; delta: Changes };
+
+export function savedValues({ delta }: SaveStep) {
+  return delta.result.changes.map(({ label, after, unit }) =>
+    [label, after, unit].filter((value) => value !== undefined).join(' ')
+  );
+}
+
+export type Step =
+  | SaveStep
+  | (Copies & { kind: 'edit'; fields: string[] })
+  | (Copies & { kind: 'start' });
 
 // Newest first. Each step keeps the exact subjects used by its links.
 export type Session = [Step, ...Step[]];
@@ -35,11 +47,10 @@ export const initialSession: Session = [
     work: localCopy,
     cumulative: draft,
     pending: local,
-    fields: [],
   },
 ];
 export const exampleUpdate: Session = [
-  { kind: 'sample', saved: nextDraft, work: cleanCopy, cumulative: updated, fields: [] },
+  { kind: 'sample', saved: nextDraft, work: cleanCopy, cumulative: updated, delta: lastSave },
   ...initialSession,
 ];
 
@@ -65,12 +76,7 @@ export function inspectEdits({ work }: Step, edits: Edits) {
   };
 }
 
-export function nextStep(
-  session: Session,
-  saved: SavedSnapshot,
-  data: ContentSnapshot['data'],
-  fields: string[]
-): Step {
+function nextCopies(session: Session, saved: SavedSnapshot, data: ContentSnapshot['data']): Copies {
   const work: LocalSnapshot = {
     ...saved,
     version: { kind: 'local', id: 'L' + (session.length + 1) },
@@ -79,7 +85,6 @@ export function nextStep(
   const pending = comparison(saved, work);
   const hasLocal = pending.result.changes.length > 0;
   return {
-    kind: 'edit',
     saved,
     cumulative: comparison(baseline, saved),
     work: hasLocal
@@ -89,7 +94,6 @@ export function nextStep(
           version: { kind: 'working', id: work.version.id, revision: saved.version.revision },
         },
     pending: hasLocal ? pending : undefined,
-    fields,
   };
 }
 
@@ -101,12 +105,31 @@ export function applyInput(session: Session, edits: Edits): Session {
   const changed = fields.filter((field) => field.changed);
   for (const field of changed) data[field.key] = field.value;
   return [
-    nextStep(
-      session,
-      current.saved,
-      data,
-      changed.map((field) => field.key)
-    ),
+    {
+      ...nextCopies(session, current.saved, data),
+      kind: 'edit',
+      fields: changed.map((field) => field.key),
+    },
+    ...session,
+  ];
+}
+
+// This fixture has a synchronous, in-memory result. Real revisions can only come
+// from the server. A selection is valid for one exact draft-to-copy range.
+export function saveSelected(session: Session, basis: string, keys: readonly string[]): Session {
+  const { pending, saved, work } = session[0];
+  if (!pending || comparisonId(pending) !== basis || !keys.length) return session;
+  const selected = pending.result.changes.filter((field) => keys.includes(field.key));
+  if (selected.length !== keys.length) return session;
+  const data = { ...saved.data };
+  for (const field of selected) data[field.key] = work.data[field.key];
+  const next: SavedSnapshot = {
+    ...saved,
+    version: { kind: 'draft', revision: saved.version.revision + 1 },
+    data,
+  };
+  return [
+    { ...nextCopies(session, next, work.data), kind: 'save', delta: comparison(saved, next) },
     ...session,
   ];
 }
