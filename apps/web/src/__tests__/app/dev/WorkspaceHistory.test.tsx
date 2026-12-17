@@ -11,7 +11,11 @@ afterEach(cleanup);
 const card = () => screen.getByRole('tabpanel');
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const pick = (name: string | RegExp) =>
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  fireEvent.click(
+    within(screen.queryByRole('dialog') ?? screen.getByRole('tabpanel')).getByRole('button', {
+      name,
+    })
+  );
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
 const documentData = () => load(card().querySelector('pre')?.textContent ?? '');
 
@@ -39,6 +43,7 @@ describe('Version history in the workspace shell', () => {
     expect(documentData()).toEqual(baseline.data);
     click('样稿控制');
     pick('模拟草稿更新');
+    click('关闭样稿控制');
     expect(documentData()).toEqual(baseline.data);
     tab('版本历史');
     expect(card().textContent).toEqual(original);

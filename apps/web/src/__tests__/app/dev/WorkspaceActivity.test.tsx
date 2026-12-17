@@ -8,14 +8,14 @@ afterEach(cleanup);
 const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => fireEvent.click(button(name));
 const card = () => screen.getByRole('tabpanel');
-const openTool = (name: string) =>
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+const openTool = (name: string) => fireEvent.click(within(card()).getByRole('button', { name }));
 const row = (name: string) => within(card()).getByRole('article', { name });
 const follow = (item: string, link: string) =>
   fireEvent.click(within(row(item)).getByRole('button', { name: link }));
 const update = () => {
   click('样稿控制');
   openTool('模拟草稿更新');
+  click('关闭样稿控制');
 };
 
 describe('Operation records and receipts', () => {

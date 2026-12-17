@@ -22,7 +22,11 @@ function input(name: string, value: string) {
   fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
 }
 function pick(name: string) {
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  fireEvent.click(
+    within(screen.queryByRole('dialog') ?? screen.getByRole('tabpanel')).getByRole('button', {
+      name,
+    })
+  );
 }
 function tab(name: string) {
   return screen.getByRole('tab', { name });
@@ -43,7 +47,8 @@ describe('Workspace shell preview', () => {
     expect(shell()).toHaveAttribute('data-space', 'chat');
     expect(screen.queryByRole('tablist')).toBeNull();
     click('打开工具');
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(tab('选择工具')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
     await waitFor(() => expect(button('打开工具')).toHaveFocus());
     expect(shell()).toHaveAttribute('data-space', 'chat');
   });
@@ -60,19 +65,21 @@ describe('Workspace shell preview', () => {
     expect(button('离线查看')).toHaveFocus();
     click('样稿控制');
     pick('追加示例回复');
-    expect(shell()).toHaveAttribute('data-space', 'chat');
+    expect(shell()).toHaveAttribute('data-space', 'split');
     expect(screen.getByRole('log').querySelectorAll('strong')).toHaveLength(3);
-    click('样稿控制');
     pick('双卡');
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    pick('应用到本页');
+    click('关闭样稿控制');
+    click('收起工具');
     click('打开工具');
     expect(tab('离线查看')).toHaveFocus();
     click('专注工具');
     expect(screen.queryByRole('log')).toBeNull();
     click('样稿控制');
     pick('通栏');
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    pick('应用到本页');
+    click('关闭样稿控制');
     expect(shell()).toHaveAttribute('data-space', 'focus');
     expect(shell()).toHaveAttribute('data-appearance', 'continuous');
     click('恢复并排');

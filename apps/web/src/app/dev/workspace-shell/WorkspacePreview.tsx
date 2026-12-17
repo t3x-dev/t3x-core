@@ -4,15 +4,12 @@ import {
   Bot,
   Boxes,
   Braces,
-  Check,
-  ChevronDown,
   CircleCheck,
   Database,
-  FileClock,
   GitPullRequest,
   LayoutGrid,
   ListChecks,
-  MessageSquarePlus,
+  PanelsTopLeft,
   Settings,
   SlidersHorizontal,
   Users,
@@ -20,16 +17,8 @@ import {
 import { useRef, useState } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import header from '@/components/layout/AppHeader.module.css';
-import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  type AppearanceState,
-  appearances,
-  useAppearance,
-} from '@/components/workspace-shell/appearance';
-import {
-  AppearanceSettings,
-  AppearanceThumbnail,
-} from '@/components/workspace-shell/cards/AppearanceSettings';
+import { type AppearanceState, useAppearance } from '@/components/workspace-shell/appearance';
+import { AppearanceSettings } from '@/components/workspace-shell/cards/AppearanceSettings';
 import palette from '@/components/workspace-shell/palette.module.css';
 import type { Message, Tool } from '@/components/workspace-shell/shell';
 import {
@@ -42,6 +31,7 @@ import { contentTools } from './contentExamples';
 import { useExampleSession } from './editExamples';
 import { examples, initialThreads, replies } from './examples';
 import styles from './Preview.module.css';
+import { PreviewControls } from './PreviewControls';
 import { SampleForm, SampleList } from './SampleCards';
 import { versionTools } from './versionExamples';
 
@@ -101,106 +91,6 @@ const sampleTools: Tool[] = [
   ),
 ];
 
-function PreviewControls({
-  appearance,
-  openAppearance,
-  onReply,
-  onUpdate,
-  sampleShown,
-}: {
-  appearance: AppearanceState;
-  openAppearance: () => void;
-  onReply: () => void;
-  onUpdate?: () => void;
-  sampleShown: boolean;
-}) {
-  const opening = useRef(false);
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={styles.trigger}
-          aria-label="样稿控制"
-          aria-description={appearance.previewing ? '外观试看中' : undefined}
-        >
-          <SlidersHorizontal size={15} />
-          <span>样稿控制</span>
-          {appearance.previewing && <span className={styles.trying}>试看中</span>}
-          <ChevronDown size={14} />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={8}
-        collisionPadding={12}
-        className={`${palette.scope} ${styles.options}`}
-        aria-label="样稿控制"
-        onCloseAutoFocus={(event) => {
-          if (opening.current) event.preventDefault();
-          opening.current = false;
-        }}
-      >
-        <h2>工作区风格</h2>
-        <div className={styles.choices}>
-          {appearances.map(({ id, name }) => (
-            <button
-              key={id}
-              type="button"
-              aria-label={name}
-              aria-description={appearance.status(id) || undefined}
-              aria-pressed={appearance.shown === id}
-              onClick={() => appearance.show(id)}
-            >
-              <AppearanceThumbnail variant={id} />
-              {name}
-              {appearance.shown === id && <Check size={13} aria-hidden="true" />}
-              <span>{appearance.status(id)}</span>
-            </button>
-          ))}
-        </div>
-        <div className={styles.settingLinks}>
-          <PopoverClose asChild>
-            <button
-              type="button"
-              onClick={() => {
-                opening.current = true;
-                openAppearance();
-              }}
-            >
-              打开外观设置
-            </button>
-          </PopoverClose>
-          {appearance.previewing && (
-            <PopoverClose asChild>
-              <button type="button" onClick={appearance.cancel}>
-                取消试看
-              </button>
-            </PopoverClose>
-          )}
-        </div>
-        <PopoverClose asChild>
-          <button type="button" className={styles.reply} disabled={!onUpdate} onClick={onUpdate}>
-            <FileClock size={16} />
-            {onUpdate
-              ? '模拟草稿更新'
-              : sampleShown
-                ? '已模拟更新至工作区修订 8'
-                : '已手动编辑，暂停模拟更新'}
-          </button>
-        </PopoverClose>
-        <PopoverClose asChild>
-          <button type="button" className={styles.reply} onClick={onReply}>
-            <MessageSquarePlus size={16} />
-            追加示例回复
-          </button>
-        </PopoverClose>
-        <p>仅使用模拟数据，刷新后重置。</p>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 export function WorkspacePreview() {
   const workspace = useRef<WorkspaceShellHandle>(null);
   const appearance = useAppearance('inset');
@@ -240,6 +130,24 @@ export function WorkspacePreview() {
     );
   }
 
+  const controls: Tool = {
+    id: 'preview-controls',
+    label: '样稿控制',
+    icon: PanelsTopLeft,
+    tone: 'teal',
+    entries: [{ section: 'settings', keywords: '模拟 草稿更新 追加 示例回复' }],
+    closePrompt: settings.closePrompt,
+    render: ({ openTool }) => (
+      <PreviewControls
+        appearance={appearance}
+        openAppearance={() => openTool(settings.id)}
+        sampleShown={session.some((step) => step.kind === 'sample')}
+        onUpdate={simulate ? simulateUpdate : undefined}
+        onReply={() => append('assistant')}
+      />
+    ),
+  };
+
   return (
     <div className={`${palette.scope} ${styles.preview}`} lang="zh-CN">
       <AppHeader
@@ -255,13 +163,17 @@ export function WorkspacePreview() {
           </>
         }
         end={
-          <PreviewControls
-            appearance={appearance}
-            openAppearance={() => workspace.current?.openTool(settings.id)}
-            sampleShown={session.some((step) => step.kind === 'sample')}
-            onUpdate={simulate ? simulateUpdate : undefined}
-            onReply={() => append('assistant')}
-          />
+          <button
+            type="button"
+            className={styles.trigger}
+            aria-label={controls.label}
+            aria-description={appearance.previewing ? '外观试看中' : undefined}
+            onClick={() => workspace.current?.openTool(controls.id)}
+          >
+            <controls.icon size={16} />
+            <span>{controls.label}</span>
+            {appearance.previewing && <span className={styles.trying}>试看中</span>}
+          </button>
         }
         secondaryNavigation={
           <nav className={header.tabs} aria-label="仓库导航示例">
@@ -294,6 +206,7 @@ export function WorkspacePreview() {
           review,
           save,
           settings,
+          controls,
           ...sampleTools,
         ]}
         onMessage={(text) => append('user', text)}

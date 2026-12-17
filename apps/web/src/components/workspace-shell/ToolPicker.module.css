@@ -1,15 +1,19 @@
 .menu {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  width: min(24rem, calc(100vw - 24px));
-  max-height: min(29rem, var(--radix-popover-content-available-height));
-  padding: 8px;
-  border-radius: 13px;
-  box-shadow:
-    0 10px 32px #121d301a,
-    0 1px 5px #121d300a;
-  overflow-y: auto;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  padding-block: 20px 12px;
+  gap: 14px;
+}
+
+.menu h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.25rem;
+  font-weight: 640;
 }
 
 .search {
@@ -20,7 +24,7 @@
   border-radius: 8px;
   gap: 9px;
   padding: 0 8px 0 11px;
-  margin: 2px;
+  margin: 0;
   color: var(--text-tertiary);
   background: var(--surface-soft);
 }
@@ -33,7 +37,7 @@
 .search input {
   min-width: 0;
   width: 100%;
-  padding: 8px 0;
+  padding: 10px 0;
   color: var(--text-primary);
 }
 
@@ -51,21 +55,27 @@
 .list {
   overflow-y: auto;
   overscroll-behavior: contain;
-  min-height: min(55px, 20vh);
+  min-height: 0;
+  overflow-anchor: none;
+  padding-block-end: 8px;
   scrollbar-width: thin;
 }
 
 .list h3 {
-  margin: 8px 10px 4px;
+  margin: 6px 0 8px;
   color: var(--text-tertiary);
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: 550;
+}
+
+.list section + section {
+  margin-top: 20px;
 }
 
 .list button {
   display: flex;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 9px 10px;
   gap: 9px;
   align-items: center;
@@ -97,17 +107,48 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 1px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(11rem, 33.333% - 4px)), 1fr));
+  gap: 6px;
+}
+
+.list section:first-child .grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(11rem, 50% - 3px)), 1fr));
+}
+
+.list section .grid button {
+  min-height: 56px;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 10px;
+}
+.list section .grid button:hover {
+  border-color: var(--stroke-default);
 }
 
 .footer {
-  margin-top: 8px;
-  padding-top: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  margin-top: 20px;
+  padding-top: 10px;
   border-top: 1px solid var(--stroke-divider);
 }
 
 .footer button {
   font-size: 0.8125rem;
   color: var(--text-secondary);
+}
+
+@media (max-height: 780px) {
+  .menu {
+    gap: 10px;
+    padding-block: 12px 4px;
+  }
+  .list section .grid button {
+    min-height: 44px;
+    padding: 7px 10px;
+  }
+  .list section + section,
+  .footer {
+    margin-top: 12px;
+  }
 }

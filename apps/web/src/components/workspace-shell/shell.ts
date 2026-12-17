@@ -64,25 +64,40 @@ export interface Layout {
 export const initialLayout: Layout = { space: 'chat', side: 'chat', tabs: [], active: null };
 
 type Action =
-  | { type: 'open' | 'close'; id: string }
+  | { type: 'open'; id: string; replace?: string }
+  | { type: 'close'; id: string; returnTo?: string | null }
   | { type: 'side'; side: Side }
   | { type: 'collapse' | 'expand' | 'restore' };
 
 export function layoutReducer(state: Layout, action: Action): Layout {
   switch (action.type) {
-    case 'open':
+    case 'open': {
+      const { id, replace } = action;
+      let tabs = state.tabs;
+      if (replace && tabs.includes(replace) && replace !== id) {
+        tabs = tabs.includes(id)
+          ? tabs.filter((tab) => tab !== replace)
+          : tabs.map((tab) => (tab === replace ? id : tab));
+      } else if (!tabs.includes(id)) {
+        tabs = [...tabs, id];
+      }
       return {
         space: state.space === 'focus' ? 'focus' : 'split',
         side: 'tools',
-        active: action.id,
-        tabs: state.tabs.includes(action.id) ? state.tabs : [...state.tabs, action.id],
+        active: id,
+        tabs,
       };
+    }
     case 'close': {
       const index = state.tabs.indexOf(action.id);
       if (index === -1) return state;
       const tabs = state.tabs.filter((id) => id !== action.id);
       if (!tabs.length) return initialLayout;
-      const active = state.active === action.id ? tabs[Math.max(0, index - 1)] : state.active;
+      const fallback =
+        action.returnTo && tabs.includes(action.returnTo)
+          ? action.returnTo
+          : tabs[Math.max(0, index - 1)];
+      const active = state.active === action.id ? fallback : state.active;
       return { ...state, tabs, active };
     }
     case 'side':

@@ -1,5 +1,5 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { FileQuestion, X } from 'lucide-react';
+import { FileQuestion, Plus, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import {
   Dialog,
@@ -11,13 +11,14 @@ import {
 import palette from './palette.module.css';
 import styles from './Shell.module.css';
 import type { ClosePrompt, Tool } from './shell';
-import { ToolPicker } from './ToolPicker';
 
 interface ToolTabsProps {
   tools: Tool[];
   tabs: string[];
   active: string | null;
   activeTab: RefObject<HTMLButtonElement | null>;
+  addButton: RefObject<HTMLButtonElement | null>;
+  onAdd: () => void;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   children: ReactNode;
@@ -28,6 +29,8 @@ export function ToolTabs({
   tabs,
   active,
   activeTab,
+  addButton,
+  onAdd,
   onSelect,
   onClose,
   children,
@@ -110,7 +113,16 @@ export function ToolTabs({
               </div>
             ))}
           </Tabs.List>
-          <ToolPicker compact tools={tools} tabs={tabs} onSelect={onSelect} />
+          <button
+            type="button"
+            className={styles.iconButton}
+            ref={addButton}
+            title="添加工具"
+            aria-label="添加工具"
+            onClick={onAdd}
+          >
+            <Plus size={18} />
+          </button>
           <div className={styles.spaceActions}>{children}</div>
         </div>
         {opened.map((tool) => (

@@ -62,7 +62,6 @@
 }
 
 .trigger:hover,
-.trigger[data-state="open"],
 .reply:hover:not(:disabled) {
   background: var(--surface-soft);
 }
@@ -72,30 +71,47 @@
 }
 
 .options {
-  container: preview-menu / inline-size;
-  width: min(342px, calc(100vw - 24px));
-  max-height: var(--radix-popover-content-available-height);
+  container: preview-controls / inline-size;
+  flex: 1;
   overflow-y: auto;
-  border-radius: 13px;
-  padding: 16px;
+  overscroll-behavior: contain;
+  min-height: 0;
+  scrollbar-width: thin;
+  margin-inline-end: calc(-1 * var(--space));
+  padding-inline-end: var(--space);
+  padding-block: 20px;
+}
+
+.options h2,
+.settingLinks button,
+.choices button span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .options h2 {
+  font-size: 1.25rem;
+  font-weight: 640;
+  gap: 10px;
+}
+
+.options h3 {
   font-weight: 600;
+  font-size: 0.9375rem;
 }
 
 .choices {
   display: flex;
-  gap: 8px;
-  margin-block: 12px 6px;
+  gap: 10px;
 }
 
 .choices button {
   flex: 1;
   min-width: 0;
-  padding: 6px;
-  border-radius: 9px;
-  font-size: 0.8125rem;
+  padding: 12px 8px 8px;
+  border-radius: 10px;
+  font-size: 0.875rem;
   color: var(--text-secondary);
   border: 1px solid var(--stroke-default);
 }
@@ -108,43 +124,45 @@
   border-color: var(--accent-commit);
   background: var(--accent-commit-soft);
   color: var(--accent-commit);
-  font-weight: 600;
 }
 
-.choices svg:first-child {
+.choices button > svg {
   display: block;
-  margin-bottom: 6px;
+  margin: 0 auto 10px;
+  max-width: 8rem;
 }
-.choices svg:not(:first-child) {
-  display: inline;
-  margin-left: 3px;
+
+.choices button strong {
+  font-weight: 550;
 }
 
 .choices button span {
-  display: block;
+  justify-content: center;
   min-height: 1.5em;
   font-size: 0.75rem;
 }
 
-@container preview-menu (max-width: 16rem) {
+@container preview-controls (max-width: 17rem) {
   .choices {
     flex-direction: column;
   }
   .choices button {
     display: flex;
     gap: 8px;
+    flex-wrap: wrap;
     align-items: center;
+    padding: 9px;
     text-align: start;
   }
-  .choices svg:first-child {
-    width: 44px;
+  .choices button > svg {
+    width: min(22%, 64px);
     margin: 0;
-  }
-  .choices svg:not(:first-child) {
-    display: none;
   }
   .choices button span {
     margin-inline-start: auto;
+  }
+  .choices button span:empty {
+    display: none;
   }
 }
 
@@ -155,35 +173,65 @@
 .settingLinks {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  padding-block-end: 6px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid var(--stroke-divider);
+  margin-block: 16px 8px;
 }
 
 .settingLinks button {
-  min-height: 36px;
-  padding: 6px 8px;
+  min-height: 34px;
   color: var(--accent-commit);
+  font-size: 0.8125rem;
 }
 .settingLinks button:hover {
   text-decoration: underline;
 }
 
+.examples {
+  margin-block-start: 24px;
+  border-top: 1px solid var(--stroke-divider);
+  padding-top: 20px;
+}
+.examples h3 {
+  margin-bottom: 8px;
+}
+
 .reply {
   width: 100%;
-  padding: 8px;
-  border-radius: 6px;
+  text-align: start;
+  padding: 10px 8px;
+  border-radius: 8px;
+  gap: 10px;
 }
 
 .reply svg {
   color: var(--purple);
 }
 
-.options p {
+.examples output {
   color: var(--text-tertiary);
-  font-size: 0.75rem;
-  margin: 8px 8px 0;
+  font-size: 0.8125rem;
+  padding-inline: 8px;
+}
+
+@media (max-height: 780px) {
+  .options {
+    padding-block: 12px;
+  }
+  .choices button > svg {
+    max-width: min(100%, 6rem);
+    margin-bottom: 4px;
+  }
+  .settingLinks {
+    margin-block: 8px;
+  }
+  .examples {
+    margin-block-start: 16px;
+    padding-top: 14px;
+  }
+  .reply {
+    padding-block: 8px;
+  }
 }
 
 @media (max-width: 760px) {
@@ -213,7 +261,6 @@
     column-gap: 6px;
   }
   .repo svg,
-  .trigger svg:last-child,
   .trigger:has(.trying) > span:first-of-type {
     display: none;
   }

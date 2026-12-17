@@ -28,7 +28,11 @@ const panel = () => screen.getByRole('tabpanel');
 const inCard = (name: string | RegExp) =>
   fireEvent.click(within(panel()).getByRole('button', { name }));
 const pick = (name: string | RegExp) =>
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  fireEvent.click(
+    within(screen.queryByRole('dialog') ?? screen.getByRole('tabpanel')).getByRole('button', {
+      name,
+    })
+  );
 const switchTo = (name: string | RegExp) => {
   inCard(/^切换内容版本/);
   pick(name);
@@ -148,6 +152,7 @@ describe('Content snapshots in the workspace preview', () => {
     inCard('YAML');
     click('样稿控制');
     pick('模拟草稿更新');
+    click('关闭样稿控制');
     expect(yaml()).toEqual(fixedReview.data);
     inCard('查看当时的草稿差异');
     expect(panel()).toHaveTextContent('工作区修订 7');

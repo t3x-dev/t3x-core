@@ -22,7 +22,11 @@ const panel = () => screen.getByRole('tabpanel');
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const click = (name: string | RegExp) => fireEvent.click(button(name));
 const pick = (name: string | RegExp) =>
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  fireEvent.click(
+    within(screen.queryByRole('dialog') ?? screen.getByRole('tabpanel')).getByRole('button', {
+      name,
+    })
+  );
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
 const check = (name: string) => screen.getByRole('checkbox', { name });
 const input = (name: string, value: string) =>
@@ -144,9 +148,9 @@ describe('A selection belongs to the exact working changes in the preview', () =
     expect(guard()).toBe(false);
     expect(screen.queryByRole('button', { name: '保存选中项' })).toBeNull();
     click('添加工具');
-    const picker = screen.getByRole('dialog');
+    const picker = screen.getByRole('tabpanel', { name: '选择工具' });
     expect(within(picker).queryByText('保存修改')).toBeNull();
-    fireEvent.keyDown(picker, { key: 'Escape' });
+    fireEvent.keyDown(within(picker).getByRole('searchbox'), { key: 'Escape' });
     expect(panel()).toHaveTextContent('工作区修订 9');
     click('查看草稿');
     expect(panel()).toHaveTextContent('120 秒');
