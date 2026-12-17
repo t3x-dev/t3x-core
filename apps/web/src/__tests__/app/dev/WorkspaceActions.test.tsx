@@ -28,7 +28,6 @@ const props = {
   threads: [thread],
   current: thread.id,
   onMessage: () => {},
-  onSwitch: () => {},
 };
 const merged: Tool = {
   id: 'card',

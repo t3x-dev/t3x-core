@@ -15,7 +15,7 @@ const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => fireEvent.click(button(name));
 const choose = (name: string) =>
   fireEvent.click(
-    within(screen.queryByRole('dialog') ?? screen.getByRole('tabpanel')).getByRole('button', {
+    within(screen.getByRole('tabpanel')).getByRole('button', {
       name,
     })
   );
@@ -146,8 +146,8 @@ describe('Workspace appearance', () => {
     await waitFor(() => expect(appearanceTab()).toHaveFocus());
     expect(workspace()).toHaveAttribute('data-appearance', 'cards');
     click('恢复并排');
-    click('需求讨论');
-    choose('同步策略');
+    click('打开会话侧栏');
+    click('同步策略');
     click('跨设备同步');
     click('关闭跨设备同步');
     fireEvent.mouseDown(appearanceTab(), { button: 0 });
@@ -159,8 +159,7 @@ describe('Workspace appearance', () => {
     await waitFor(() => expect(screen.queryByRole('tab', { name: '外观设置' })).toBeNull());
     expect(workspace()).toHaveAttribute('data-appearance', 'inset');
     expect(screen.getByText('network-settings')).toBeVisible();
-    click('同步策略');
-    choose('需求讨论');
+    click('需求讨论');
     expect(input('输入消息')).toHaveValue('还没有发送');
     click('离线查看');
     expect(input('目标用户')).toHaveValue('出差同事');

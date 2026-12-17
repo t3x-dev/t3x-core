@@ -14,13 +14,14 @@ import {
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import header from '@/components/layout/AppHeader.module.css';
 import { type AppearanceState, useAppearance } from '@/components/workspace-shell/appearance';
+import { ConversationSidebar } from '@/components/workspace-shell/ConversationSidebar';
 import { AppearanceSettings } from '@/components/workspace-shell/cards/AppearanceSettings';
 import palette from '@/components/workspace-shell/palette.module.css';
-import type { Message, Tool } from '@/components/workspace-shell/shell';
+import type { Tool } from '@/components/workspace-shell/shell';
 import {
   WorkspaceShell,
   type WorkspaceShellHandle,
@@ -29,9 +30,10 @@ import { activityTools } from './activityExamples';
 import { changeTools, draftUpdate } from './changeExamples';
 import { contentTools } from './contentExamples';
 import { useExampleSession } from './editExamples';
-import { examples, initialThreads, replies } from './examples';
+import { examples } from './examples';
 import styles from './Preview.module.css';
 import { PreviewControls } from './PreviewControls';
+import { productId, usePreviewProjects } from './previewProjects';
 import { SampleForm, SampleList } from './SampleCards';
 import { versionTools } from './versionExamples';
 
@@ -91,43 +93,30 @@ const sampleTools: Tool[] = [
   ),
 ];
 
+const guideTools = sampleTools
+  .filter((tool) => ['download', 'sharing', 'members'].includes(tool.id))
+  .map((tool): Tool => ({ ...tool, entries: [{ section: 'common' }] }));
+
 export function WorkspacePreview() {
   const workspace = useRef<WorkspaceShellHandle>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const appearance = useAppearance('inset');
   const settings = appearanceTool(appearance);
-  const [threads, setThreads] = useState(initialThreads);
-  const [current, setCurrent] = useState(initialThreads[0].id);
+  const { projects, active, select, update, send, add } = usePreviewProjects();
   const { session, editor, save, review, simulate } = useExampleSession();
+  const previous = useRef(active);
+
+  useLayoutEffect(() => {
+    if (previous.current === active) return;
+    previous.current = active;
+    workspace.current?.showConversation();
+  }, [active]);
 
   function simulateUpdate() {
     if (!simulate) return;
     simulate();
-    setThreads((previous) =>
-      previous.map((thread) =>
-        thread.id === 'requirements'
-          ? { ...thread, messages: [...thread.messages, draftUpdate] }
-          : thread
-      )
-    );
-  }
-
-  function append(author: Message['author'], text?: string) {
-    setThreads((previous) =>
-      previous.map((thread) => {
-        if (thread.id !== current) return thread;
-        const index = thread.messages.length;
-        const message = {
-          id: String(index),
-          author,
-          text:
-            text ??
-            replies[
-              thread.messages.filter((m) => m.author === 'assistant').length % replies.length
-            ],
-        };
-        return { ...thread, messages: [...thread.messages, message] };
-      })
-    );
+    add(productId, 'requirements', draftUpdate);
   }
 
   const controls: Tool = {
@@ -139,14 +128,28 @@ export function WorkspacePreview() {
     closePrompt: settings.closePrompt,
     render: ({ openTool }) => (
       <PreviewControls
+        key={active.thread}
         appearance={appearance}
         openAppearance={() => openTool(settings.id)}
-        sampleShown={session.some((step) => step.kind === 'sample')}
-        onUpdate={simulate ? simulateUpdate : undefined}
-        onReply={() => append('assistant')}
+        sampleShown={
+          active.project === productId ? session.some((step) => step.kind === 'sample') : undefined
+        }
+        onUpdate={active.project === productId && simulate ? simulateUpdate : undefined}
+        onReply={() => send()}
       />
     ),
   };
+
+  const productTools = [
+    ...contentTools(session, editor),
+    editor,
+    ...changeTools(session, save),
+    ...versionTools,
+    ...activityTools(session),
+    review,
+    save,
+    ...sampleTools,
+  ];
 
   return (
     <div className={`${palette.scope} ${styles.preview}`} lang="zh-CN">
@@ -157,7 +160,7 @@ export function WorkspacePreview() {
               <Users size={16} /> t3x-dev <span>/</span>
             </span>
             <span className={styles.repo}>
-              <Bot size={16} /> project-notes
+              <Bot size={16} /> {active.project}
             </span>
             <span className={header.contextBadge}>模拟数据</span>
           </>
@@ -190,27 +193,35 @@ export function WorkspacePreview() {
           </nav>
         }
       />
-      <WorkspaceShell
-        ref={workspace}
-        title="产品需求"
-        appearance={appearance.shown}
-        threads={threads}
-        current={current}
-        onSwitch={setCurrent}
-        tools={[
-          ...contentTools(session, editor),
-          editor,
-          ...changeTools(session, save),
-          ...versionTools,
-          ...activityTools(session),
-          review,
-          save,
-          settings,
-          controls,
-          ...sampleTools,
-        ]}
-        onMessage={(text) => append('user', text)}
-      />
+      <div className={styles.workArea}>
+        <ConversationSidebar
+          open={open}
+          projects={projects}
+          active={active}
+          onSelect={select}
+          onChange={update}
+          onClose={() => setOpen(false)}
+          restoreFocus={() => toggle.current?.focus()}
+        />
+        {projects.map((project) => {
+          const visible = project.id === active.project;
+          const tools = project.id === productId ? productTools : guideTools;
+          return (
+            <div key={project.id} hidden={!visible} className={styles.project}>
+              <WorkspaceShell
+                ref={visible ? workspace : null}
+                title={project.name}
+                appearance={appearance.shown}
+                threads={project.threads}
+                current={visible ? active.thread : ''}
+                navigation={{ open, trigger: visible ? toggle : null, toggle: () => setOpen(true) }}
+                tools={[...tools, settings, controls]}
+                onMessage={send}
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

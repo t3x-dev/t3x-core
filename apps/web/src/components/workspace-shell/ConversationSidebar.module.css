@@ -1,0 +1,239 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  width: clamp(230px, 19vw, 284px);
+  flex: none;
+  min-height: 0;
+  padding: 0 12px;
+  color: var(--text-primary);
+  background: var(--surface-card);
+  border-right: 1px solid var(--stroke-default);
+}
+
+.drawer[data-slot="sheet-content"] {
+  width: min(312px, 90vw);
+  padding: 0;
+  border: none;
+  background: var(--surface-card);
+}
+
+.drawer .sidebar {
+  flex: 1;
+  width: 100%;
+}
+
+.title,
+.create,
+.search,
+.project,
+.row,
+.rename,
+.sidebar button {
+  display: flex;
+  align-items: center;
+}
+
+.title {
+  min-height: 50px;
+  justify-content: space-between;
+  padding-inline-start: 10px;
+}
+
+.title h2 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sidebar button {
+  border-radius: 7px;
+  gap: 9px;
+  min-height: 34px;
+  text-align: start;
+}
+
+.sidebar .icon {
+  justify-content: center;
+  color: var(--text-tertiary);
+  min-width: 32px;
+  min-height: 30px;
+  flex-shrink: 0;
+}
+
+.sidebar .icon:hover,
+.sidebar .icon[data-state="open"] {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.sidebar .create {
+  font-weight: 550;
+  padding: 8px 11px;
+  border: 1px solid var(--stroke-default);
+  background: var(--surface-card);
+}
+
+.create svg {
+  color: var(--accent-commit);
+}
+
+.search,
+.rename {
+  gap: 10px;
+  padding-inline: 11px;
+  border: 1px solid transparent;
+  background: var(--surface-soft);
+  border-radius: 8px;
+  color: var(--text-tertiary);
+}
+
+.search {
+  margin-block: 8px 14px;
+}
+
+.search:focus-within,
+.rename:focus-within {
+  border-color: var(--accent-commit);
+  background: var(--surface-card);
+}
+
+.sidebar input {
+  min-width: 0;
+  width: 100%;
+  color: var(--text-primary);
+  padding-block: 8px;
+  outline: none;
+}
+
+.sidebar input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 6px 12px 24px 0;
+  margin-inline-end: -12px;
+}
+
+.scroll h3 {
+  font-size: 0.75rem;
+  font-weight: 550;
+  color: var(--text-tertiary);
+  margin: 0 10px 6px;
+}
+
+.scroll section + section {
+  margin-top: 14px;
+}
+
+.scroll output {
+  display: block;
+  padding: 8px 10px;
+  color: var(--text-secondary);
+}
+
+.project button:first-child {
+  flex: 1;
+  min-width: 0;
+  gap: 7px;
+  font-weight: 550;
+  padding-inline-start: 5px;
+  min-height: 36px;
+}
+
+.project button[aria-expanded="true"]:enabled > svg:first-child {
+  transform: rotate(90deg);
+}
+
+.project button:enabled > svg:first-child {
+  color: var(--text-tertiary);
+}
+
+.sidebar .create:hover,
+.project button:first-child:enabled:hover,
+.row:hover,
+.row:has([data-state="open"]) {
+  background: var(--surface-soft);
+}
+
+.row,
+.rename {
+  margin: 2px 0 2px 20px;
+  padding-inline-end: 3px;
+  border-radius: 8px;
+}
+
+.row[data-active="true"] {
+  color: var(--accent-commit);
+  background: var(--accent-commit-soft);
+  font-weight: 550;
+}
+
+.row .thread {
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+  padding: 8px 5px 8px 11px;
+}
+
+.thread span,
+.thread bdi,
+.thread small,
+.project span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.thread small {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.rename button {
+  padding: 0 7px;
+  color: var(--accent-commit);
+}
+
+.menu[role="menu"] {
+  min-width: 8rem;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  border-radius: 10px;
+  border: 1px solid var(--stroke-default);
+}
+
+.menu [role="menuitem"] {
+  font-size: 0.875rem;
+  padding: 8px 10px;
+  gap: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.menu [data-highlighted] {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+@media (hover: hover) {
+  .row:not(:hover, :focus-within, [data-active="true"]) .icon:not([data-state="open"]) {
+    opacity: 0;
+  }
+}
+
+@media (max-height: 780px) {
+  .title {
+    min-height: 42px;
+  }
+  .drawer .title {
+    min-height: 52px;
+  }
+}

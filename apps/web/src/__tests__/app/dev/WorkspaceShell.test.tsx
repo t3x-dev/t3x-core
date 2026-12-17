@@ -23,7 +23,7 @@ function input(name: string, value: string) {
 }
 function pick(name: string) {
   fireEvent.click(
-    within(screen.queryByRole('dialog') ?? screen.getByRole('tabpanel')).getByRole('button', {
+    within(screen.getByRole('tabpanel')).getByRole('button', {
       name,
     })
   );
@@ -96,8 +96,8 @@ describe('Workspace shell preview', () => {
     input('输入消息', '第一段');
     click('离线查看');
     input('目标用户', '旅客');
-    click('需求讨论');
-    pick('同步策略');
+    click('打开会话侧栏');
+    click('同步策略');
     expect(screen.getByRole('textbox', { name: '输入消息' })).toHaveValue('');
     expect(tab('离线查看')).toHaveAttribute('aria-selected', 'true');
     input('输入消息', '同步的例子');
@@ -106,8 +106,7 @@ describe('Workspace shell preview', () => {
     input('输入消息', '第二段');
     click('跨设备同步');
     input('目标用户', '跨设备的读者');
-    click('同步策略');
-    pick('需求讨论');
+    click('需求讨论');
     expect(screen.getByRole('log')).not.toHaveTextContent('同步的例子');
     expect(screen.getByRole('textbox', { name: '输入消息' })).toHaveValue('第一段');
     click('离线查看');
@@ -118,8 +117,7 @@ describe('Workspace shell preview', () => {
     expect(screen.getByRole('textbox', { name: '目标用户' })).toHaveValue('旅客');
     click('专注工具');
     click('返回对话');
-    click('需求讨论');
-    pick('同步策略');
+    click('同步策略');
     expect(screen.getByRole('textbox', { name: '输入消息' })).toHaveValue('第二段');
   });
 

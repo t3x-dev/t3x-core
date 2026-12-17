@@ -50,6 +50,13 @@ export interface Thread {
   id: string;
   name: string;
   messages: Message[];
+  pinned?: boolean;
+}
+
+export interface ThreadProject {
+  id: string;
+  name: string;
+  threads: Thread[];
 }
 
 export type Side = 'chat' | 'tools';
@@ -67,7 +74,7 @@ type Action =
   | { type: 'open'; id: string; replace?: string }
   | { type: 'close'; id: string; returnTo?: string | null }
   | { type: 'side'; side: Side }
-  | { type: 'collapse' | 'expand' | 'restore' };
+  | { type: 'collapse' | 'expand' | 'restore' | 'conversation' };
 
 export function layoutReducer(state: Layout, action: Action): Layout {
   switch (action.type) {
@@ -102,6 +109,8 @@ export function layoutReducer(state: Layout, action: Action): Layout {
     }
     case 'side':
       return state.side === action.side ? state : { ...state, side: action.side };
+    case 'conversation':
+      return { ...state, space: state.space === 'focus' ? 'split' : state.space, side: 'chat' };
     case 'collapse':
       return { ...state, space: 'chat', side: 'chat' };
     case 'expand':
