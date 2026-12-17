@@ -44,6 +44,7 @@ function Choices({
   const [value, setValue] = useState('');
   const [more, setMore] = useState(false);
   const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const terms = value.trim().split(/\s+/).map(normalize).filter(Boolean);
   const items = menuItems(tools);
   const results = terms.length
@@ -53,7 +54,21 @@ function Choices({
 
   function choice({ tool, label }: Item) {
     return (
-      <button key={tool.id + label} type="button" onClick={() => select(tool.id)}>
+      <button
+        key={JSON.stringify([tool.id, label])}
+        type="button"
+        onClick={() => select(tool.id)}
+        onKeyDown={(event) => {
+          if (!terms.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+          event.preventDefault();
+          const next =
+            event.key === 'ArrowDown'
+              ? event.currentTarget.nextElementSibling
+              : event.currentTarget.previousElementSibling;
+          if (next instanceof HTMLButtonElement) next.focus();
+          else search.current?.focus();
+        }}
+      >
         <tool.icon size={17} data-tone={tool.tone} />
         <span>
           {label}
@@ -91,10 +106,11 @@ function Choices({
           value={value}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing && results.length) {
-              event.preventDefault();
-              select(results[0].tool.id);
-            }
+            if (event.nativeEvent.isComposing || !results.length) return;
+            if (event.key !== 'Enter' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            if (event.key === 'Enter' && results.length === 1) select(results[0].tool.id);
+            else list.current?.querySelector('button')?.focus();
           }}
         />
         {value && (
@@ -110,7 +126,7 @@ function Choices({
           </button>
         )}
       </div>
-      <div className={picker.list} key={terms.length ? value : more ? 'more' : 'main'}>
+      <div ref={list} className={picker.list} key={terms.length ? value : more ? 'more' : 'main'}>
         {terms.length ? (
           <>
             <h3 aria-live="polite">

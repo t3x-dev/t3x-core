@@ -37,6 +37,7 @@ import {
   type WorkspaceShellHandle,
 } from '@/components/workspace-shell/WorkspaceShell';
 import { changeTools, draftUpdate } from './changeExamples';
+import { contentTools } from './contentExamples';
 import { examples, initialThreads, replies } from './examples';
 import styles from './Preview.module.css';
 import { SampleForm, SampleList } from './SampleCards';
@@ -273,7 +274,7 @@ export function WorkspacePreview() {
         threads={threads}
         current={current}
         onSwitch={setCurrent}
-        tools={[...changeTools(hasUpdate), settings, ...sampleTools]}
+        tools={[...contentTools(hasUpdate), ...changeTools(hasUpdate), settings, ...sampleTools]}
         onMessage={(text) => append('user', text)}
       />
     </div>

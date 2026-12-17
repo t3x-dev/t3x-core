@@ -103,7 +103,7 @@ describe('Workspace appearance', () => {
     fireEvent.change(input('输入消息'), { target: { value: '还没有发送' } });
     click('离线查看');
     fireEvent.change(input('目标用户'), { target: { value: '出差同事' } });
-    click('网络设置 · 草稿');
+    click('网络设置 · 草稿差异');
     click('版本详情');
     click('添加工具');
     choose('外观设置');
@@ -124,7 +124,7 @@ describe('Workspace appearance', () => {
     click('跨设备同步');
     click('关闭跨设备同步');
     expect(radio('双卡')).toBeChecked();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: '网络设置 · 草稿' }), { button: 0 });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '网络设置 · 草稿差异' }), { button: 0 });
     expect(screen.getByText('network-settings')).toBeVisible();
     click('关闭外观设置');
     click('放弃试看并关闭');

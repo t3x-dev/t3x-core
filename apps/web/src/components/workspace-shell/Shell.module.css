@@ -622,6 +622,12 @@
   .toolbar {
     gap: 2px;
   }
+  .tab [role="tab"] {
+    font-size: 0.8125rem;
+  }
+  .tab [role="tab"] svg {
+    display: none;
+  }
   .iconButton {
     width: 32px;
   }

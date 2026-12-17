@@ -15,8 +15,8 @@ import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 
 afterEach(cleanup);
 
-const savedName = '网络设置 · 草稿';
-const localName = '网络设置 · 本地';
+const savedName = '网络设置 · 草稿差异';
+const localName = '网络设置 · 本地差异';
 const panel = () => screen.getByRole('tabpanel');
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
@@ -122,7 +122,7 @@ describe('Change details', () => {
     expect(panel()).toHaveTextContent('工作区修订 7');
     expect(within(panel()).getByText('60 秒')).toBeVisible();
     expect(within(panel()).getByText('network-settings')).toBeVisible();
-    click('网络设置 · 草稿 8');
+    click('网络设置 · 草稿差异 8');
     expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(within(panel()).getByText('client.network.retryPolicy')).toBeVisible();
   });
