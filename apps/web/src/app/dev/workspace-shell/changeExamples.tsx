@@ -37,7 +37,7 @@ export const draftUpdate: Message = {
   references: [updatedId, contentId(nextDraft), updatedReceipt],
 };
 
-export function changeTools(session: Session): Tool[] {
+export function changeTools(session: Session, save?: Pick<Tool, 'id' | 'label'>): Tool[] {
   // Show a saved range once even when several local edits share its basis.
   const result: Tool[] = [];
   const revisions = new Set<number>();
@@ -47,12 +47,17 @@ export function changeTools(session: Session): Tool[] {
       result.push(changeTool(session, step, step.cumulative));
       revisions.add(revision);
     }
-    if (step.pending) result.push(changeTool(session, step, step.pending));
+    if (step.pending) result.push(changeTool(session, step, step.pending, save));
   }
   return result;
 }
 
-function changeTool(session: Session, step: Step, comparison: Step['cumulative']): Tool {
+function changeTool(
+  session: Session,
+  step: Step,
+  comparison: Step['cumulative'],
+  save?: Pick<Tool, 'id' | 'label'>
+): Tool {
   const [latest] = session;
   const { to } = comparison;
   const isLocal = to.kind === 'local';
@@ -67,7 +72,7 @@ function changeTool(session: Session, step: Step, comparison: Step['cumulative']
     label: `${comparison.name} · ${scope}${session.length > 1 ? ' ' + version : ''}`,
     entries: [
       {
-        section: historical ? 'search' : isLocal ? 'current' : 'common',
+        section: historical || isLocal ? 'search' : 'common',
         label: isLocal ? '查看本地修改' : '查看变更',
         keywords: [
           comparison.path,
@@ -100,15 +105,23 @@ function changeTool(session: Session, step: Step, comparison: Step['cumulative']
           isLocal
             ? {
                 note: historical ? undefined : '本地修改尚未写入草稿。',
-                label: '查看草稿差异',
-                open: () => openTool(comparisonId(step.cumulative)),
+                links: [
+                  { label: '查看草稿差异', open: () => openTool(comparisonId(step.cumulative)) },
+                  ...(save && !historical
+                    ? [{ label: save.label, open: () => openTool(save.id) }]
+                    : []),
+                ],
               }
             : step.pending
               ? localLink(step.pending, historical, openTool)
               : prior
                 ? {
-                    label: '查看修订 ' + prior.saved.version.revision,
-                    open: () => openTool(comparisonId(prior.cumulative)),
+                    links: [
+                      {
+                        label: '查看修订 ' + prior.saved.version.revision,
+                        open: () => openTool(comparisonId(prior.cumulative)),
+                      },
+                    ],
                   }
                 : undefined
         }
@@ -124,7 +137,11 @@ function localLink(
 ) {
   return {
     note: historical ? undefined : '另有 ' + pending.result.changes.length + ' 项本地修改未保存。',
-    label: historical ? '查看当时的本地差异' : '查看本地差异',
-    open: () => openTool(comparisonId(pending)),
+    links: [
+      {
+        label: historical ? '查看当时的本地差异' : '查看本地差异',
+        open: () => openTool(comparisonId(pending)),
+      },
+    ],
   };
 }

@@ -2,8 +2,9 @@ import { ArrowUpRight, Check, PencilLine } from 'lucide-react';
 import { useId } from 'react';
 import type { ContentSnapshot } from '@/domain/workspace-shell/content';
 import { ToolCard } from '../ToolCard';
-import { useReadingPosition } from '../useReadingPosition';
+import { LocalChangeHeading } from './LocalChangeHeading';
 import styles from './LocalChanges.module.css';
+import { useLocalChangeFeedback } from './useLocalChangeFeedback';
 
 interface EditField {
   key: string;
@@ -22,6 +23,7 @@ interface ContentEditorProps {
   onApply: () => void;
   onBrowse: () => void;
   onCompare?: () => void;
+  onChoose?: () => void;
 }
 
 export function ContentEditor({
@@ -33,8 +35,9 @@ export function ContentEditor({
   onApply,
   onBrowse,
   onCompare,
+  onChoose,
 }: ContentEditorProps) {
-  const reading = useReadingPosition();
+  const { reading, feedback, run } = useLocalChangeFeedback();
   const prefix = useId();
   const dirty = fields.some((field) => field.changed);
   const invalid = fields.some((field) => !!field.error);
@@ -45,11 +48,7 @@ export function ContentEditor({
           className={styles.primary}
           type="button"
           disabled={!dirty || invalid}
-          onClick={() => {
-            onApply();
-            const viewport = reading.current;
-            if (viewport) viewport.scrollTop = viewport.scrollHeight;
-          }}
+          onClick={() => run(onApply)}
         >
           应用到工作副本
         </button>
@@ -57,27 +56,12 @@ export function ContentEditor({
     >
       <div className={styles.reading} ref={reading}>
         <div>
-          <header>
-            <h2>
-              <PencilLine data-tone="blue" size={21} />
-              编辑内容
-            </h2>
-            <details>
-              <summary>
-                {work.name} · {work.path}
-              </summary>
-              <p>
-                {work.project} / {work.branch} / {work.workspace}
-              </p>
-              <p>对象标识 {work.objectId}</p>
-            </details>
-            <p>
-              {work.version.kind === 'local'
-                ? '工作副本 ' + work.version.id + ' · 有未保存修改'
-                : '工作副本与草稿一致'}{' '}
-              · 工作区修订 {revision}
-            </p>
-          </header>
+          <LocalChangeHeading icon={PencilLine} title="编辑内容" work={work}>
+            {work.version.kind === 'local'
+              ? '工作副本 ' + work.version.id + ' · 有未保存修改'
+              : '工作副本与草稿一致'}{' '}
+            · 工作区修订 {revision}
+          </LocalChangeHeading>
           {fields.map(({ key, error, changed, input, onInput }) => {
             const { label, unit } = work.fields[key];
             const id = prefix + key;
@@ -113,7 +97,7 @@ export function ContentEditor({
               </div>
             );
           })}
-          <output className={styles.status}>
+          <output ref={feedback} tabIndex={-1} className={styles.status}>
             {dirty ? (
               invalid ? (
                 '请先修正标出的输入。'
@@ -134,6 +118,12 @@ export function ContentEditor({
               查看工作副本
               <ArrowUpRight size={14} />
             </button>
+            {onChoose && !dirty && (
+              <button type="button" onClick={onChoose}>
+                选择保存
+                <ArrowUpRight size={14} />
+              </button>
+            )}
             {onCompare && (
               <button type="button" onClick={onCompare}>
                 查看本地差异

@@ -1,4 +1,5 @@
 .reading {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -116,6 +117,11 @@
   color: var(--teal);
 }
 
+.reading output:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
+}
+
 .links {
   flex-wrap: wrap;
   gap: 2px 16px;
@@ -157,7 +163,130 @@ button.primary:disabled {
   background: var(--surface-hover);
 }
 
+.actions,
+.caption,
+.values,
+.receipt output {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+.actions button {
+  font-size: 0.875rem;
+}
+.caption {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.caption h3 {
+  font-weight: 600;
+}
+.caption button {
+  color: var(--accent-commit);
+  padding: 6px 0 6px 10px;
+}
+
+.caption button:hover {
+  text-decoration: underline;
+}
+.choices {
+  min-width: 0;
+}
+.choices p {
+  margin-top: 12px;
+}
+.choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  font-weight: 500;
+  gap: 6px 12px;
+  padding: 16px 12px;
+  border-top: 1px solid var(--stroke-divider);
+  cursor: pointer;
+}
+.choice:last-of-type {
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.choice:hover {
+  background: var(--surface-soft);
+}
+.choice[data-selected="true"] {
+  background: var(--accent-commit-soft);
+}
+.choice input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent-commit);
+}
+.choice input:focus-visible {
+  outline-offset: 3px;
+}
+.values {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 19rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.values strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.receipt {
+  padding: 14px 16px 8px;
+  margin-bottom: 12px;
+  background: var(--surface-soft);
+  border-radius: 9px;
+}
+.receipt output {
+  font-size: 0.9375rem;
+  font-weight: 580;
+}
+.receipt svg:first-child {
+  color: var(--teal);
+}
+.receipt p {
+  margin-top: 6px;
+}
+.reading .warning {
+  color: var(--orange);
+  margin-bottom: 10px;
+}
+
+@container edit-card (max-width: 28rem) {
+  .choice {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 12px 8px;
+  }
+  .values {
+    grid-column: 2;
+    gap: 5px;
+  }
+}
+
 @container edit-card (max-width: 22rem) {
+  .receipt {
+    padding: 10px 12px 6px;
+    margin-bottom: 8px;
+  }
+  .links {
+    column-gap: 10px;
+  }
+  .receipt .links {
+    font-size: 0.8125rem;
+    margin-top: 4px;
+  }
   .row {
     grid-template-columns: minmax(0, 1fr);
   }

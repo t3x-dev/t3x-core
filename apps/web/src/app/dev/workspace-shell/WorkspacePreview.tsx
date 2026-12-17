@@ -207,7 +207,7 @@ export function WorkspacePreview() {
   const settings = appearanceTool(appearance);
   const [threads, setThreads] = useState(initialThreads);
   const [current, setCurrent] = useState(initialThreads[0].id);
-  const { session, editor, simulate } = useExampleSession();
+  const { session, editor, save, simulate } = useExampleSession();
 
   function simulateUpdate() {
     if (!simulate) return;
@@ -288,9 +288,10 @@ export function WorkspacePreview() {
         tools={[
           ...contentTools(session, editor),
           editor,
-          ...changeTools(session),
+          ...changeTools(session, save),
           ...versionTools,
           ...activityTools(session),
+          save,
           settings,
           ...sampleTools,
         ]}

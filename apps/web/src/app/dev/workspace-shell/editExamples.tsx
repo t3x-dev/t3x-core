@@ -1,9 +1,11 @@
-import { PencilLine } from 'lucide-react';
+import { PencilLine, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ContentEditor } from '@/components/workspace-shell/cards/ContentEditor';
+import { SaveChanges } from '@/components/workspace-shell/cards/SaveChanges';
 import type { Tool } from '@/components/workspace-shell/shell';
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import { contentId } from '@/domain/workspace-shell/content';
+import { receiptId } from './network';
 import {
   applyInput,
   type Edits,
@@ -11,6 +13,8 @@ import {
   initialSession,
   inspectEdits,
   type Session,
+  savedValues,
+  saveSelected,
 } from './session';
 
 export function useExampleSession() {
@@ -19,7 +23,7 @@ export function useExampleSession() {
   const [current] = session;
   const { work, saved, pending } = current;
   const { fields, dirty, invalid } = inspectEdits(current, edits);
-  const protect = dirty || (current.kind === 'edit' && !!pending);
+  const protect = dirty || (current.kind !== 'start' && !!pending);
 
   useEffect(() => {
     if (!protect) return;
@@ -78,11 +82,54 @@ export function useExampleSession() {
         onApply={apply}
         onBrowse={() => openTool(contentId(work))}
         onCompare={pending ? () => openTool(comparisonId(pending)) : undefined}
+        onChoose={pending ? () => openTool(save.id) : undefined}
+      />
+    ),
+  };
+  const basis = pending ? comparisonId(pending) : contentId(work);
+  const save: Tool = {
+    id: 'network-save',
+    label: '保存修改',
+    icon: Save,
+    tone: 'blue',
+    entries: pending
+      ? [
+          {
+            section: 'current',
+            keywords: [
+              work.name,
+              work.path,
+              '本地修改 草稿 选择保存',
+              ...pending.result.changes.map((item) => item.label),
+            ].join(' '),
+          },
+        ]
+      : [],
+    render: ({ openTool }) => (
+      <SaveChanges
+        work={work}
+        revision={saved.version.revision}
+        basis={basis}
+        changes={pending?.result.changes ?? []}
+        unapplied={dirty}
+        result={
+          current.kind === 'save'
+            ? {
+                fields: savedValues(current),
+                onDelta: () => openTool(comparisonId(current.delta)),
+                onReceipt: () => openTool(receiptId(saved)),
+              }
+            : undefined
+        }
+        onBrowse={() => openTool(contentId(saved))}
+        onEdit={() => openTool(editor.id)}
+        onSave={(keys) => setSession((previous) => saveSelected(previous, basis, keys))}
       />
     ),
   };
   return {
     editor,
+    save,
     session,
     simulate:
       current.kind === 'start' && !dirty

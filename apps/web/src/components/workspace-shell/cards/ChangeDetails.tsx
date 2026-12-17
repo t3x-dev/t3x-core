@@ -13,7 +13,7 @@ interface ChangeDetailsProps {
   comparison: ChangeComparison;
   historicalLocal?: boolean;
   newer?: { label: string; open: () => void };
-  related?: { note?: string; label: string; open: () => void };
+  related?: { note?: string; links: { label: string; open: () => void }[] };
 }
 
 function versionName(comparison: ChangeComparison, side: 'from' | 'to', historicalLocal = false) {
@@ -187,10 +187,12 @@ export function ChangeDetails({ comparison, historicalLocal, newer, related }: C
           {related && (
             <div className={styles.related}>
               {related.note}
-              <button type="button" onClick={related.open}>
-                {related.label}
-                <ArrowUpRight size={15} />
-              </button>
+              {related.links.map((link) => (
+                <button type="button" key={link.label} onClick={link.open}>
+                  {link.label}
+                  <ArrowUpRight size={15} />
+                </button>
+              ))}
             </div>
           )}
         </div>
