@@ -1,0 +1,253 @@
+.reading {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  margin-inline-end: calc(-1 * var(--space));
+  padding-inline-end: var(--space);
+  overflow-wrap: anywhere;
+  container: content-card / inline-size;
+}
+
+.reading > div {
+  padding-block: 20px;
+}
+
+.title,
+.versions,
+.toolbar,
+.toolbar fieldset,
+.reading button,
+.options button,
+.tree summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.title,
+.versions,
+.toolbar {
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+
+.title h2 {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  font-weight: 640;
+}
+
+.title code,
+.tree span,
+.row dd[data-muted="true"] {
+  font-size: 0.8125rem;
+  color: var(--text-tertiary);
+}
+
+.versions {
+  margin-block: 6px 14px;
+}
+
+.reading button {
+  padding: 5px 8px;
+  border-radius: 6px;
+  min-height: 32px;
+  font-weight: 500;
+  text-align: start;
+}
+
+.reading .version {
+  margin-inline-start: -8px;
+  font-size: 0.9375rem;
+}
+
+.version svg {
+  color: var(--text-tertiary);
+}
+.version:hover,
+.version[aria-expanded="true"],
+.options button:hover,
+.tree summary:hover {
+  background: var(--surface-soft);
+}
+
+.options {
+  padding: 6px;
+  border-radius: 11px;
+  width: min(21rem, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.options button {
+  padding: 9px 10px;
+  width: 100%;
+  border-radius: 6px;
+  text-align: start;
+  justify-content: space-between;
+}
+
+.options button[aria-current="true"] {
+  color: var(--accent-commit);
+  background: var(--accent-commit-soft);
+}
+
+.options dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  margin-top: 6px;
+  border-top: 1px solid var(--stroke-divider);
+  padding: 11px 10px 6px;
+  font-size: 0.8125rem;
+}
+
+.options dt {
+  color: var(--text-tertiary);
+}
+
+.toolbar {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--stroke-divider);
+  padding-block-end: 12px;
+  font-size: 0.8125rem;
+}
+
+.toolbar fieldset {
+  padding: 3px;
+  gap: 2px;
+  background: var(--surface-soft);
+  border-radius: 9px;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+}
+
+.toolbar fieldset button {
+  min-height: 30px;
+  padding: 4px 10px;
+  flex: auto;
+  justify-content: center;
+  gap: 5px;
+}
+
+.toolbar button:hover {
+  color: var(--accent-commit);
+}
+.toolbar button[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: var(--surface-card);
+  box-shadow: 0 1px 3px #121d3021;
+}
+
+.reading .link {
+  padding-inline: 4px;
+  color: var(--accent-commit);
+  font-size: 0.8125rem;
+  gap: 3px;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 2px 14px;
+  padding-block: 11px;
+  border-bottom: 1px solid var(--stroke-divider);
+  line-height: 1.6;
+}
+
+.row dt {
+  color: var(--text-secondary);
+}
+.row dd {
+  font-weight: 500;
+  white-space: pre-wrap;
+}
+
+.reading pre,
+.tree {
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  margin-block: 12px;
+}
+
+.reading pre {
+  background: var(--surface-soft);
+  border-radius: 9px;
+  padding: 14px;
+  white-space: pre-wrap;
+}
+
+.tree summary {
+  list-style: none;
+  display: flex;
+  cursor: pointer;
+  padding-block: 5px;
+  color: var(--accent-commit);
+  border-radius: 5px;
+}
+
+.tree summary:focus-visible {
+  outline: 2px solid var(--accent-commit);
+}
+
+.tree summary::-webkit-details-marker {
+  display: none;
+}
+.tree details[open] > summary svg {
+  transform: rotate(90deg);
+}
+.tree ul {
+  border-inline-start: 1px solid var(--stroke-default);
+  margin-inline-start: 7px;
+  padding-inline-start: 1rem;
+}
+
+.tree li:has(> code) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 6px 3px;
+}
+
+.tree li > code:last-child {
+  color: var(--teal);
+}
+
+@container content-card (max-width: 24rem) {
+  .toolbar {
+    gap: 7px;
+  }
+  .toolbar fieldset button {
+    padding-inline: 8px;
+    min-height: 34px;
+  }
+  .toolbar fieldset svg {
+    display: none;
+  }
+  .row {
+    padding-block: 9px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+}
+
+@container content-card (max-width: 16rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row dt {
+    font-size: 0.8125rem;
+  }
+}

@@ -66,8 +66,23 @@ describe('Workspace tool choices', () => {
     expect(picker().getByRole('button', { name: /查看变更.*网络设置/ })).toBeVisible();
     fireEvent.keyDown(search(), { key: 'Enter', isComposing: true });
     expect(screen.queryByRole('tab')).toBeNull();
+    expect(search()).toHaveFocus();
     fireEvent.keyDown(search(), { key: 'Enter' });
-    await waitFor(() => expect(screen.getByRole('tab', { name: '网络设置 · 草稿' })).toHaveFocus());
+    expect(screen.queryByRole('tab')).toBeNull();
+    const options = picker()
+      .getAllByRole('button')
+      .filter((button) => button.getAttribute('aria-label') !== '清空搜索');
+    expect(options[0]).toHaveFocus();
+    fireEvent.keyDown(options[0], { key: 'ArrowDown' });
+    expect(options[1]).toHaveFocus();
+    fireEvent.keyDown(options[1], { key: 'ArrowUp' });
+    fireEvent.keyDown(options[0], { key: 'ArrowUp' });
+    expect(search()).toHaveFocus();
+    type('CLIENT.network.timeoutSeconds 修订７ 变更');
+    fireEvent.keyDown(search(), { key: 'Enter' });
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: '网络设置 · 草稿差异' })).toHaveFocus()
+    );
     click('添加工具');
     expect(search()).toHaveValue('');
     type('离线查看');
@@ -78,22 +93,22 @@ describe('Workspace tool choices', () => {
 
   it('moves current actions forward without moving open tabs, old message links or pinned results', () => {
     render(<WorkspacePreview />);
-    click('网络设置 · 草稿');
+    click('网络设置 · 草稿差异');
     click('版本详情');
     click('样稿控制');
     click('模拟草稿更新');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('工作区修订 7');
     click('添加工具');
-    expect(picker().queryByText('网络设置 · 草稿 7')).toBeNull();
-    expect(picker().queryByText('网络设置 · 本地 L1')).toBeNull();
-    pick(/查看变更.*草稿 8/);
+    expect(picker().queryByText('网络设置 · 草稿差异 7')).toBeNull();
+    expect(picker().queryByText('网络设置 · 本地差异 L1')).toBeNull();
+    pick(/查看变更.*草稿差异 8/);
     expect(screen.getByRole('tabpanel')).toHaveTextContent('工作区修订 8');
     click('添加工具');
     type('修订 7');
-    pick(/查看变更.*草稿 7/);
+    pick(/查看变更.*草稿差异 7/);
     expect(screen.getByRole('tabpanel')).toHaveTextContent('network-settings');
-    click('关闭网络设置 · 草稿 7');
-    click('网络设置 · 草稿 7');
+    click('关闭网络设置 · 草稿差异 7');
+    click('网络设置 · 草稿差异 7');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('工作区修订 7');
     expect(screen.getAllByRole('tab')).toHaveLength(2);
   });
