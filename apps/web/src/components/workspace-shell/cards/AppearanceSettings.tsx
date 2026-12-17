@@ -1,5 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { useId, useRef } from 'react';
+import { type RefObject, useId, useRef } from 'react';
 import { type AppearanceState, appearances } from '../appearance';
 import type { Appearance } from '../shell';
 import { ToolCard } from '../ToolCard';
@@ -47,12 +47,15 @@ export function AppearanceThumbnail({ variant }: { variant: Appearance }) {
   );
 }
 
-export function AppearanceSettings({ appearance }: { appearance: AppearanceState }) {
-  const group = useId();
-  const reading = useReadingPosition();
-  const applied = useRef<HTMLInputElement>(null);
-  const trial = useRef<HTMLInputElement>(null);
-
+export function AppearanceActions({
+  appearance,
+  applied,
+  trial,
+}: {
+  appearance: AppearanceState;
+  applied: RefObject<HTMLElement | null>;
+  trial: RefObject<HTMLElement | null>;
+}) {
   // Both actions remove or disable their own button.
   function cancel() {
     applied.current?.focus();
@@ -65,29 +68,38 @@ export function AppearanceSettings({ appearance }: { appearance: AppearanceState
   }
 
   return (
+    <div className={styles.actions}>
+      <span>
+        <span className={styles.optional}>仅本页生效，</span>刷新后重置。
+      </span>
+      <div>
+        {appearance.previewing && (
+          <button type="button" aria-label="取消试看" onClick={cancel}>
+            取消<span className={styles.optional}>试看</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.apply}
+          disabled={!appearance.previewing}
+          onClick={apply}
+        >
+          应用到本页
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function AppearanceSettings({ appearance }: { appearance: AppearanceState }) {
+  const group = useId();
+  const reading = useReadingPosition();
+  const applied = useRef<HTMLInputElement>(null);
+  const trial = useRef<HTMLInputElement>(null);
+
+  return (
     <ToolCard
-      action={
-        <div className={styles.actions}>
-          <span>
-            <span className={styles.optional}>仅本页生效，</span>刷新后重置。
-          </span>
-          <div>
-            {appearance.previewing && (
-              <button type="button" aria-label="取消试看" onClick={cancel}>
-                取消<span className={styles.optional}>试看</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className={styles.apply}
-              disabled={!appearance.previewing}
-              onClick={apply}
-            >
-              应用到本页
-            </button>
-          </div>
-        </div>
-      }
+      action={<AppearanceActions appearance={appearance} applied={applied} trial={trial} />}
     >
       <div className={styles.reading} ref={reading}>
         <div>

@@ -1,6 +1,14 @@
 'use client';
 
-import { Box, Maximize2, MessageSquare, Minimize2, PanelRightClose } from 'lucide-react';
+import {
+  Box,
+  Grid2X2,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  PanelRightClose,
+  PanelRightOpen,
+} from 'lucide-react';
 import { type Ref, useImperativeHandle, useLayoutEffect, useReducer, useRef } from 'react';
 import { Conversation, ThreadPicker } from './Conversation';
 import styles from './Shell.module.css';
@@ -15,6 +23,8 @@ import {
 } from './shell';
 import { ToolPicker } from './ToolPicker';
 import { ToolTabs } from './ToolTabs';
+
+const pickerId = 'shell:tool-picker';
 
 export interface WorkspaceShellHandle {
   openTool: (id: string) => void;
@@ -46,7 +56,10 @@ export function WorkspaceShell({
   const openButton = useRef<HTMLButtonElement>(null);
   const origin = useRef<HTMLButtonElement | null>(null);
   const activeTab = useRef<HTMLButtonElement>(null);
-  const focus = useRef<Side | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const previousTab = useRef<string | null>(null);
+  const focus = useRef<Side | 'add' | 'search' | null>(null);
 
   function returnToChat() {
     const link = origin.current;
@@ -65,23 +78,49 @@ export function WorkspaceShell({
   useLayoutEffect(() => {
     if (focus.current === 'chat') returnToChat();
     if (focus.current === 'tools') activeTab.current?.focus({ preventScroll: true });
+    if (focus.current === 'search') search.current?.focus();
+    if (focus.current === 'add') addButton.current?.focus();
     focus.current = null;
   });
 
-  function open(reference: string, link?: HTMLButtonElement) {
+  function open(reference: string, link?: HTMLButtonElement, replace?: string) {
     const id = tabs.includes(reference) ? reference : resolveTool(tools, reference)?.id;
     if (!id) return;
+    if (id === pickerId && active !== pickerId) previousTab.current = active;
     if (link || space === 'chat') origin.current = link ?? null;
     focus.current = 'tools';
-    dispatch({ type: 'open', id });
+    dispatch({ type: 'open', id, replace });
   }
 
   useImperativeHandle(ref, () => ({ openTool: open }));
 
-  function close(id: string) {
-    focus.current = tabs.length === 1 ? 'chat' : 'tools';
-    dispatch({ type: 'close', id });
+  function showPicker() {
+    if (active !== pickerId) previousTab.current = active;
+    if (space === 'chat') origin.current = null;
+    focus.current = 'search';
+    dispatch({ type: 'open', id: pickerId });
   }
+
+  function close(id: string, cancelled = false) {
+    focus.current = tabs.length === 1 ? 'chat' : cancelled ? 'add' : 'tools';
+    dispatch({ type: 'close', id, returnTo: id === pickerId ? previousTab.current : null });
+  }
+
+  const picker: Tool = {
+    id: pickerId,
+    label: '选择工具',
+    icon: Grid2X2,
+    tone: 'blue',
+    render: () => (
+      <ToolPicker
+        tools={tools}
+        tabs={tabs}
+        search={search}
+        select={(id) => open(id, undefined, pickerId)}
+        cancel={() => close(pickerId, true)}
+      />
+    ),
+  };
 
   function markSide(value: Side) {
     if (side !== value) dispatch({ type: 'side', side: value });
@@ -131,13 +170,15 @@ export function WorkspaceShell({
               }}
             />
             {space === 'chat' && (
-              <ToolPicker
-                tools={tools}
-                tabs={tabs}
-                onSelect={open}
-                triggerRef={openButton}
-                resume={active ? () => open(active) : undefined}
-              />
+              <button
+                type="button"
+                ref={openButton}
+                className={styles.open}
+                onClick={() => (active && active !== pickerId ? open(active) : showPicker())}
+              >
+                <PanelRightOpen size={16} />
+                打开工具
+              </button>
             )}
           </div>
           {threads.map((thread) => (
@@ -159,7 +200,9 @@ export function WorkspaceShell({
           onPointerDownCapture={() => markSide('tools')}
         >
           <ToolTabs
-            tools={tools}
+            tools={[...tools, picker]}
+            addButton={addButton}
+            onAdd={showPicker}
             tabs={tabs}
             active={active}
             activeTab={activeTab}

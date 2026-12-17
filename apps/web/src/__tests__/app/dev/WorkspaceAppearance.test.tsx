@@ -14,7 +14,11 @@ afterEach(() => {
 const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => fireEvent.click(button(name));
 const choose = (name: string) =>
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  fireEvent.click(
+    within(screen.queryByRole('dialog') ?? screen.getByRole('tabpanel')).getByRole('button', {
+      name,
+    })
+  );
 const radio = (name: string) => screen.getByRole('radio', { name });
 const input = (name: string) => screen.getByRole('textbox', { name });
 const workspace = () => screen.getByRole('region', { name: '工作区' });
@@ -48,11 +52,12 @@ describe('Workspace appearance', () => {
     expect(button('应用到本页')).toBeDisabled();
   });
 
-  it('uses one trial from the header, picker and card, without forcing Chat to open a tool', async () => {
+  it('opens the same controls card from the header and catalog with a single shared trial', async () => {
     render(<WorkspacePreview />);
     click('样稿控制');
     choose('双卡');
-    expect(workspace()).toHaveAttribute('data-space', 'chat');
+    expect(workspace()).toHaveAttribute('data-space', 'split');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(workspace()).toHaveAttribute('data-appearance', 'cards');
     expect(button('双卡')).toHaveAttribute('aria-pressed', 'true');
     expect(button('右侧嵌板')).toHaveAccessibleDescription('已应用');
@@ -66,13 +71,35 @@ describe('Workspace appearance', () => {
     click('样稿控制');
     expect(button('通栏')).toHaveAccessibleDescription('试看中');
     choose('取消试看');
-    expect(workspace()).toHaveAttribute('data-space', 'chat');
+    expect(workspace()).toHaveAttribute('data-space', 'split');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(workspace()).toHaveAttribute('data-appearance', 'inset');
-    click('打开工具');
     expect(button('应用到本页')).toBeDisabled();
+    click('添加工具');
+    choose('样稿控制已打开');
+    expect(screen.getByRole('tab', { name: '样稿控制' })).toHaveFocus();
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    click('关闭样稿控制');
     click('添加工具');
     choose('外观设置已打开');
     expect(screen.getAllByRole('tab')).toHaveLength(1);
+  });
+
+  it('applies a style in the preview card and restores it on a later discarded trial', async () => {
+    render(<WorkspacePreview />);
+    click('打开工具');
+    choose('样稿控制');
+    choose('通栏');
+    choose('应用到本页');
+    expect(button('通栏')).toHaveFocus();
+    expect(button('通栏')).toHaveAccessibleDescription('已应用');
+    choose('双卡');
+    click('关闭样稿控制');
+    click('放弃试看并关闭');
+    await waitFor(() => expect(screen.queryByRole('tab')).toBeNull());
+    expect(workspace()).toHaveAttribute('data-appearance', 'continuous');
+    click('样稿控制');
+    expect(button('通栏')).toHaveAccessibleDescription('已应用');
   });
 
   it('keeps the last applied choice until reload, with no device, account or network writes', () => {
@@ -123,6 +150,7 @@ describe('Workspace appearance', () => {
     choose('同步策略');
     click('跨设备同步');
     click('关闭跨设备同步');
+    fireEvent.mouseDown(appearanceTab(), { button: 0 });
     expect(radio('双卡')).toBeChecked();
     fireEvent.mouseDown(screen.getByRole('tab', { name: '网络设置 · 草稿差异' }), { button: 0 });
     expect(screen.getByText('network-settings')).toBeVisible();

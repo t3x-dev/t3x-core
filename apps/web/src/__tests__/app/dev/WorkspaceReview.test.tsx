@@ -24,7 +24,11 @@ const card = () => screen.getByRole('tabpanel');
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const click = (name: string | RegExp) => fireEvent.click(button(name));
 const pick = (name: string | RegExp) =>
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  fireEvent.click(
+    within(screen.queryByRole('dialog') ?? screen.getByRole('tabpanel')).getByRole('button', {
+      name,
+    })
+  );
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
 const absent = (name: string) => expect(within(card()).queryByRole('button', { name })).toBeNull();
 const input = (name: string, value: string) =>
@@ -290,6 +294,7 @@ describe('A decision belongs to one fixed sample in the review card', () => {
     expect(card()).toHaveTextContent('工作区修订 7');
     click('样稿控制');
     pick('模拟草稿更新');
+    click('关闭样稿控制');
     expect(card()).toHaveTextContent('60 秒');
     expect(card()).not.toHaveTextContent('90 秒');
     absent('准备审阅');

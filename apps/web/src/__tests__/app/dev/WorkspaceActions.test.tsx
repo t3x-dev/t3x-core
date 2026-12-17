@@ -10,7 +10,7 @@ import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
 afterEach(cleanup);
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-const picker = () => within(screen.getByRole('dialog', { name: '选择工具' }));
+const picker = () => within(screen.getByRole('tabpanel', { name: '选择工具' }));
 const pick = (name: string | RegExp) => fireEvent.click(picker().getByRole('button', { name }));
 const search = () => picker().getByRole('searchbox');
 const type = (value: string) => fireEvent.change(search(), { target: { value } });
@@ -56,7 +56,7 @@ describe('Workspace tool choices', () => {
     type('找不到的关键词');
     expect(picker().getByText(/没有匹配/)).toBeVisible();
     fireEvent.keyDown(search(), { key: 'Enter' });
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getAllByRole('tab')).toEqual([screen.getByRole('tab', { name: '选择工具' })]);
     pick('清空搜索');
     expect(search()).toHaveFocus();
     pick('更多工具');
@@ -65,10 +65,10 @@ describe('Workspace tool choices', () => {
     type('  CLIENT.network.timeoutSeconds    修订７  ');
     expect(picker().getByRole('button', { name: /查看变更.*网络设置/ })).toBeVisible();
     fireEvent.keyDown(search(), { key: 'Enter', isComposing: true });
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getAllByRole('tab')).toEqual([screen.getByRole('tab', { name: '选择工具' })]);
     expect(search()).toHaveFocus();
     fireEvent.keyDown(search(), { key: 'Enter' });
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getAllByRole('tab')).toEqual([screen.getByRole('tab', { name: '选择工具' })]);
     const options = picker()
       .getAllByRole('button')
       .filter((button) => button.getAttribute('aria-label') !== '清空搜索');
@@ -91,12 +91,43 @@ describe('Workspace tool choices', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(1);
   });
 
+  it('keeps one chooser while browsing tabs and replaces it with the selected destination', () => {
+    render(<WorkspacePreview />);
+    click('离线查看');
+    const input = screen.getByLabelText('目标用户');
+    fireEvent.change(input, { target: { value: '上班途中' } });
+    click('功能清单');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '离线查看' }), { button: 0 });
+    click('添加工具');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    type('编辑内容');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '功能清单' }), { button: 0 });
+    click('添加工具');
+    click('添加工具');
+    expect(search()).toHaveValue('编辑内容');
+    expect(search()).toHaveFocus();
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    fireEvent.keyDown(search(), { key: 'Escape' });
+    expect(screen.getByRole('tab', { name: '功能清单' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '离线查看' }), { button: 0 });
+    click('添加工具');
+    fireEvent.keyDown(search(), { key: 'Escape' });
+    expect(screen.getByRole('tab', { name: '离线查看' })).toHaveAttribute('aria-selected', 'true');
+    click('添加工具');
+    type('离线查看');
+    pick(/离线查看已打开/);
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByLabelText('目标用户')).toBe(input);
+    expect(input).toHaveValue('上班途中');
+  });
+
   it('moves current actions forward without moving open tabs, old message links or pinned results', () => {
     render(<WorkspacePreview />);
     click('网络设置 · 草稿差异');
     click('版本详情');
     click('样稿控制');
     click('模拟草稿更新');
+    click('关闭样稿控制');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('工作区修订 7');
     click('添加工具');
     expect(picker().queryByText('网络设置 · 草稿差异 7')).toBeNull();

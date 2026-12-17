@@ -86,7 +86,9 @@ describe('Change details', () => {
     rerender(<WorkspaceShell {...props} tools={[...tools].reverse()} />);
     click('添加工具');
     fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: new RegExp(savedName) })
+      within(screen.getByRole('tabpanel', { name: '选择工具' })).getByRole('button', {
+        name: new RegExp(savedName),
+      })
     );
     expect(panel()).toHaveAccessibleName(savedName);
     expect(within(panel()).getByText('client.network.timeoutSeconds')).toBeVisible();
@@ -110,6 +112,7 @@ describe('Change details', () => {
     click('查看本地差异');
     click('样稿控制');
     click('模拟草稿更新');
+    click('关闭样稿控制');
     expect(panel()).toHaveTextContent('打开时的本地副本 L1');
     expect(panel()).not.toHaveTextContent('未保存');
     expect(screen.getAllByRole('tab')).toHaveLength(2);

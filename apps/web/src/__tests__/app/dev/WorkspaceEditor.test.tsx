@@ -13,7 +13,11 @@ afterEach(() => {
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const panel = () => screen.getByRole('tabpanel');
 const pick = (name: string | RegExp) =>
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  fireEvent.click(
+    within(screen.queryByRole('dialog') ?? screen.getByRole('tabpanel')).getByRole('button', {
+      name,
+    })
+  );
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
 const field = (name: string) => screen.getByRole('textbox', { name });
 const input = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
@@ -94,7 +98,8 @@ describe('Applying local edits in the workspace preview', () => {
     click('样稿控制');
     expect(screen.getByRole('button', { name: /暂停模拟更新/ })).toBeDisabled();
     pick('双卡');
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    pick('应用到本页');
+    click('关闭样稿控制');
     click('专注工具');
     click('恢复并排');
     click('收起工具');
@@ -164,7 +169,9 @@ describe('Applying local edits in the workspace preview', () => {
     await waitFor(() => expect(screen.queryByRole('tab')).toBeNull());
     expect(guard()).toBe(false);
     click('打开工具');
-    expect(within(screen.getByRole('dialog')).queryByText('查看本地修改')).toBeNull();
+    expect(
+      within(screen.getByRole('tabpanel', { name: '选择工具' })).queryByText('查看本地修改')
+    ).toBeNull();
     pick(/^浏览内容/);
     expect(panel()).toHaveTextContent('工作副本 · 与草稿一致，工作区修订 7');
     expect(panel()).toHaveTextContent('60 秒');
