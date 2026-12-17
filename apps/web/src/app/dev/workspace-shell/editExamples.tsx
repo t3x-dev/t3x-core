@@ -6,14 +6,15 @@ import type { Tool } from '@/components/workspace-shell/shell';
 import { comparisonId } from '@/domain/workspace-shell/changeComparison';
 import { contentId } from '@/domain/workspace-shell/content';
 import { receiptId } from './network';
+import { reviewTool } from './reviewExamples';
 import {
   applyInput,
+  changedValues,
   type Edits,
   exampleUpdate,
   initialSession,
   inspectEdits,
   type Session,
-  savedValues,
   saveSelected,
 } from './session';
 
@@ -87,6 +88,7 @@ export function useExampleSession() {
     ),
   };
   const basis = pending ? comparisonId(pending) : contentId(work);
+  const lastWork = session.find((step) => !('snapshot' in step));
   const save: Tool = {
     id: 'network-save',
     label: '保存修改',
@@ -113,22 +115,25 @@ export function useExampleSession() {
         changes={pending?.result.changes ?? []}
         unapplied={dirty}
         result={
-          current.kind === 'save'
+          lastWork?.kind === 'save'
             ? {
-                fields: savedValues(current),
-                onDelta: () => openTool(comparisonId(current.delta)),
+                fields: changedValues(lastWork.delta),
+                onDelta: () => openTool(comparisonId(lastWork.delta)),
                 onReceipt: () => openTool(receiptId(saved)),
               }
             : undefined
         }
         onBrowse={() => openTool(contentId(saved))}
         onEdit={() => openTool(editor.id)}
+        onReview={() => openTool(review.id)}
         onSave={(keys) => setSession((previous) => saveSelected(previous, basis, keys))}
       />
     ),
   };
+  const review: Tool = reviewTool(session, dirty, setSession, editor.id, save.id);
   return {
     editor,
+    review,
     save,
     session,
     simulate:

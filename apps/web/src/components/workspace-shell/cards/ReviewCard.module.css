@@ -1,0 +1,106 @@
+.body {
+  --comparison-row-padding: 7px;
+  flex: 1;
+}
+
+.body > div {
+  max-width: 49rem;
+  margin-inline: auto;
+}
+
+.heading,
+.heading h2,
+.heading summary,
+.identity,
+.identity strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.heading {
+  flex-wrap: wrap;
+  padding-block: 18px 10px;
+}
+
+.heading h2 {
+  font-size: 1.25rem;
+  font-weight: 640;
+  line-height: 1.4;
+}
+
+.heading > span {
+  margin-inline-start: auto;
+}
+
+.heading details {
+  width: 100%;
+}
+
+.heading summary {
+  width: fit-content;
+  font-weight: 510;
+  max-width: 100%;
+}
+
+.heading details[open] svg {
+  transform: rotate(180deg);
+}
+
+.heading > span,
+.heading p,
+.hint,
+.notice {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.body .scope {
+  display: grid;
+  gap: 3px;
+  color: var(--text-primary);
+  background: var(--surface-soft);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-block-end: 5px;
+}
+
+.identity {
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.identity strong {
+  gap: 6px;
+  font-weight: 600;
+}
+
+.identity > span {
+  text-wrap: balance;
+}
+
+.body .scope[data-fixed="true"] {
+  background: var(--accent-commit-soft);
+}
+
+.scope:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
+}
+
+.notice {
+  color: var(--orange);
+  padding-block: 6px;
+}
+
+@container comparison (max-width: 33rem) {
+  .body .scope,
+  .notice {
+    margin-block-end: 10px;
+  }
+}
+@container comparison (max-width: 24rem) {
+  .heading > span {
+    margin-inline-start: 0;
+  }
+}

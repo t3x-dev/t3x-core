@@ -26,15 +26,21 @@ interface Copies {
   pending?: Changes;
 }
 export type SaveStep = Copies & { kind: 'save' | 'sample'; delta: Changes };
+export type ReviewCopy = ContentSnapshot & {
+  version: { kind: 'review'; id: string; revision: number };
+};
+export type ReviewStep = Copies & { kind: 'prepared' | 'confirmed'; snapshot: ReviewCopy };
 
-export function savedValues({ delta }: SaveStep) {
-  return delta.result.changes.map(({ label, after, unit }) =>
+export function changedValues({ result }: Changes) {
+  return result.changes.map(({ label, after, unit }) =>
     [label, after, unit].filter((value) => value !== undefined).join(' ')
   );
 }
 
 export type Step =
   | SaveStep
+  | ReviewStep
+  | (Copies & { kind: 'discard'; discarded: Changes })
   | (Copies & { kind: 'edit'; fields: string[] })
   | (Copies & { kind: 'start' });
 
@@ -79,7 +85,10 @@ export function inspectEdits({ work }: Step, edits: Edits) {
 function nextCopies(session: Session, saved: SavedSnapshot, data: ContentSnapshot['data']): Copies {
   const work: LocalSnapshot = {
     ...saved,
-    version: { kind: 'local', id: 'L' + (session.length + 1) },
+    version: {
+      kind: 'local',
+      id: 'L' + (session.filter((step) => !('snapshot' in step)).length + 1),
+    },
     data,
   };
   const pending = comparison(saved, work);
@@ -130,6 +139,15 @@ export function saveSelected(session: Session, basis: string, keys: readonly str
   };
   return [
     { ...nextCopies(session, next, work.data), kind: 'save', delta: comparison(saved, next) },
+    ...session,
+  ];
+}
+
+export function discardLocal(session: Session, basis: string): Session {
+  const { pending, saved } = session[0];
+  if (!pending || comparisonId(pending) !== basis) return session;
+  return [
+    { ...nextCopies(session, saved, saved.data), kind: 'discard', discarded: pending },
     ...session,
   ];
 }
