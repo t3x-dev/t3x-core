@@ -56,7 +56,7 @@ const next = {
   backgroundSync: true,
 };
 
-// Only scalar fields vary in this fixture. The nested list is shared by every version.
+// Only scalar fields vary in this fixture.
 const destinations = { devices: ['电脑', '手机'] };
 
 function snapshot<V extends ContentSnapshot['version']>(
@@ -83,11 +83,13 @@ export const savedDraft = snapshot({ kind: 'draft', revision: 7 }, saved);
 export const fixedReview = snapshot({ kind: 'review', id: 'S1', revision: 7 }, saved);
 export const localCopy = snapshot({ kind: 'local', id: 'L1' }, unsaved);
 export const nextDraft = snapshot({ kind: 'draft', revision: 8 }, next);
-export const cleanCopy = snapshot({ kind: 'working', revision: 8 }, next);
+export const cleanCopy = snapshot({ kind: 'working', id: 'L2', revision: 8 }, next);
 
+export type SavedSnapshot = ContentSnapshot & { version: { kind: 'draft'; revision: number } };
+export type LocalSnapshot = ContentSnapshot & { version: { kind: 'local'; id: string } };
 type Endpoint = ContentSnapshot & { version: ChangeVersion };
 
-function comparison(from: Endpoint, to: Endpoint): ChangeComparison {
+export function comparison(from: Endpoint, to: Endpoint) {
   const changes = Object.entries(fields).flatMap(([key, meta]) => {
     const before = from.data[key];
     const after = to.data[key];
@@ -95,11 +97,19 @@ function comparison(from: Endpoint, to: Endpoint): ChangeComparison {
     if (
       (before != null && typeof before === 'object') ||
       (after != null && typeof after === 'object')
-    )
+    ) {
+      // A refreshed module or a copied fixture can recreate this fixed JSON list.
+      if (JSON.stringify(before) === JSON.stringify(after)) return [];
       throw new Error('Expected a scalar in the network preview');
+    }
     return [{ ...meta, key, before, after }];
   });
-  return { ...network, from: from.version, to: to.version, result: { status: 'ready', changes } };
+  return {
+    ...network,
+    from: from.version,
+    to: to.version,
+    result: { status: 'ready', changes },
+  } satisfies ChangeComparison;
 }
 
 export const draft = comparison(baseline, savedDraft);

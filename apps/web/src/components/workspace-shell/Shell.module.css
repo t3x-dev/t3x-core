@@ -409,6 +409,11 @@
 
 .confirm {
   max-width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: clamp(14px, 4vw, 24px);
+  gap: 16px;
   border-radius: 14px;
   background: var(--surface-card);
 }
@@ -439,8 +444,23 @@
   background: var(--surface-soft);
 }
 
-.confirm button:last-child {
+.confirm button[data-discard] {
   color: var(--danger);
+}
+
+.confirm button[data-confirm] {
+  color: var(--on-accent);
+  background: var(--accent-commit);
+  border-color: transparent;
+}
+
+.confirm button[data-confirm]:focus-visible {
+  outline-offset: 2px;
+}
+
+.confirm button[data-confirm]:disabled {
+  background: var(--surface-hover);
+  color: var(--text-tertiary);
 }
 
 /* The same panels and tabs stay mounted in all three appearances. */

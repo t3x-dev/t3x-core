@@ -34,7 +34,7 @@ export function ToolTabs({
 }: ToolTabsProps) {
   const [closing, setClosing] = useState<{ tool: Tool; prompt: ClosePrompt } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const discard = useRef<string | null>(null);
+  const finishing = useRef<string | null>(null);
   const dirty = useRef(new Set<string>());
   const opened = tabs.map(
     (id): Tool =>
@@ -70,6 +70,13 @@ export function ToolTabs({
     }
     trigger.current = button;
     setClosing({ tool, prompt });
+  }
+
+  function finish(action?: () => void) {
+    if (!closing) return;
+    finishing.current = closing.tool.id;
+    action?.();
+    setClosing(null);
   }
 
   return (
@@ -137,9 +144,9 @@ export function ToolTabs({
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             // Wait for the focus trap to be removed before focusing the next tab or Chat.
-            if (discard.current !== null) {
-              const id = discard.current;
-              discard.current = null;
+            if (finishing.current !== null) {
+              const id = finishing.current;
+              finishing.current = null;
               dirty.current.delete(id);
               onClose(id);
             } else {
@@ -153,17 +160,19 @@ export function ToolTabs({
             <DialogClose asChild>
               <button type="button">{closing?.prompt.keepLabel}</button>
             </DialogClose>
-            <button
-              type="button"
-              onClick={() => {
-                if (!closing) return;
-                discard.current = closing.tool.id;
-                closing.prompt.onDiscard?.();
-                setClosing(null);
-              }}
-            >
+            <button type="button" data-discard="" onClick={() => finish(closing?.prompt.onDiscard)}>
               {closing?.prompt.discardLabel}
             </button>
+            {closing?.prompt.confirm && (
+              <button
+                type="button"
+                data-confirm=""
+                disabled={closing.prompt.confirm.disabled}
+                onClick={() => finish(closing.prompt.confirm?.onConfirm)}
+              >
+                {closing.prompt.confirm.label}
+              </button>
+            )}
           </div>
         </DialogContent>
       </Dialog>

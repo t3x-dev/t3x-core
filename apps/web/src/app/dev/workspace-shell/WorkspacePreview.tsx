@@ -39,6 +39,7 @@ import {
 import { activityTools } from './activityExamples';
 import { changeTools, draftUpdate } from './changeExamples';
 import { contentTools } from './contentExamples';
+import { useExampleSession } from './editExamples';
 import { examples, initialThreads, replies } from './examples';
 import styles from './Preview.module.css';
 import { SampleForm, SampleList } from './SampleCards';
@@ -105,11 +106,13 @@ function PreviewControls({
   openAppearance,
   onReply,
   onUpdate,
+  sampleShown,
 }: {
   appearance: AppearanceState;
   openAppearance: () => void;
   onReply: () => void;
   onUpdate?: () => void;
+  sampleShown: boolean;
 }) {
   const opening = useRef(false);
   return (
@@ -179,7 +182,11 @@ function PreviewControls({
         <PopoverClose asChild>
           <button type="button" className={styles.reply} disabled={!onUpdate} onClick={onUpdate}>
             <FileClock size={16} />
-            {onUpdate ? '模拟草稿更新' : '已模拟更新至工作区修订 8'}
+            {onUpdate
+              ? '模拟草稿更新'
+              : sampleShown
+                ? '已模拟更新至工作区修订 8'
+                : '已手动编辑，暂停模拟更新'}
           </button>
         </PopoverClose>
         <PopoverClose asChild>
@@ -200,10 +207,11 @@ export function WorkspacePreview() {
   const settings = appearanceTool(appearance);
   const [threads, setThreads] = useState(initialThreads);
   const [current, setCurrent] = useState(initialThreads[0].id);
-  const [hasUpdate, setHasUpdate] = useState(false);
+  const { session, editor, simulate } = useExampleSession();
 
   function simulateUpdate() {
-    setHasUpdate(true);
+    if (!simulate) return;
+    simulate();
     setThreads((previous) =>
       previous.map((thread) =>
         thread.id === 'requirements'
@@ -250,7 +258,8 @@ export function WorkspacePreview() {
           <PreviewControls
             appearance={appearance}
             openAppearance={() => workspace.current?.openTool(settings.id)}
-            onUpdate={hasUpdate ? undefined : simulateUpdate}
+            sampleShown={session.some((step) => step.kind === 'sample')}
+            onUpdate={simulate ? simulateUpdate : undefined}
             onReply={() => append('assistant')}
           />
         }
@@ -277,10 +286,11 @@ export function WorkspacePreview() {
         current={current}
         onSwitch={setCurrent}
         tools={[
-          ...contentTools(hasUpdate),
-          ...changeTools(hasUpdate),
+          ...contentTools(session, editor),
+          editor,
+          ...changeTools(session),
           ...versionTools,
-          ...activityTools(hasUpdate),
+          ...activityTools(session),
           settings,
           ...sampleTools,
         ]}

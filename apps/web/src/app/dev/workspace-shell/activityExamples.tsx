@@ -16,6 +16,7 @@ import {
   updated,
   updatedReceipt,
 } from './network';
+import type { Session, Step } from './session';
 
 const history = {
   id: 'network-activity',
@@ -117,9 +118,38 @@ const lastSaveComparison: Tool = {
   ),
 };
 
-export function activityTools(hasUpdate: boolean): Tool[] {
-  const timeline = [edit, review, firstSave];
-  if (hasUpdate) timeline.unshift(secondSave);
+function applied(step: Step, index: number): HistoryItem {
+  const { work, pending, fields } = step;
+  return {
+    id: 'apply:' + index,
+    icon: PencilLine,
+    tone: 'orange',
+    title: '应用到工作副本',
+    time: '本次预览',
+    context: work.version.kind === 'local' ? '你 · 本地副本 ' + work.version.id : '你 · 与草稿一致',
+    summary:
+      '修改了' +
+      fields.map((key) => work.fields[key].label).join('、') +
+      '。草稿仍为工作区修订 ' +
+      step.saved.version.revision +
+      '。',
+    links: [
+      ...(pending ? [{ id: comparisonId(pending), label: '本地差异' }] : []),
+      { id: contentId(work), label: '当时的副本' },
+    ],
+  };
+}
+
+export function activityTools(session: Session): Tool[] {
+  const hasUpdate = session.some((step) => step.kind === 'sample');
+  const timeline = [
+    ...session
+      .slice(0, -1)
+      .map((step, i) => (step.kind === 'sample' ? secondSave : applied(step, session.length - i))),
+    edit,
+    review,
+    firstSave,
+  ];
   const items = timeline.map((item) =>
     item.id === savedReceipt || item.id === updatedReceipt
       ? { ...item, links: [...item.links, { id: item.id, label: '保存回执' }] }

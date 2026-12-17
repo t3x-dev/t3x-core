@@ -3,7 +3,7 @@ import type { ChangeVersion, ComparisonTarget, FieldValue } from './changeCompar
 export type ContentVersion =
   | ChangeVersion
   | { kind: 'review'; id: string; revision: number }
-  | { kind: 'working'; revision: number };
+  | { kind: 'working'; id: string; revision: number };
 
 export type ContentValue =
   | FieldValue
