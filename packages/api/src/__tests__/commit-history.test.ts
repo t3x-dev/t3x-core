@@ -195,24 +195,6 @@ describe('CommitV2 read routes', () => {
     });
   });
 
-  it('walks only CommitV2 parents and reports truncation accurately', async () => {
-    const truncated = await app.request(
-      `/v1/commits/${encodeURIComponent(childDigest)}/history?project_id=${projectId}&limit=1`
-    );
-    expect(truncated.status).toBe(200);
-    expect(await truncated.json()).toMatchObject({
-      data: { commits: [{ id: childDigest }], truncated: true },
-    });
-
-    const complete = await app.request(
-      `/v1/commits/${encodeURIComponent(childDigest)}/history?project_id=${projectId}&limit=2`
-    );
-    expect(complete.status).toBe(200);
-    expect(await complete.json()).toMatchObject({
-      data: { commits: [{ id: childDigest }, { id: rootDigest }], truncated: false },
-    });
-  });
-
   it('returns the verified shared Transition view', async () => {
     const response = await app.request(
       `/v1/projects/${projectId}/commits/${encodeURIComponent(childDigest)}/transition-view?ref=main`

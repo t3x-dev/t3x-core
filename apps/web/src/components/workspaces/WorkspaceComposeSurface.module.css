@@ -3726,10 +3726,6 @@
   }
 }
 
-:global(html:is([data-design="design1"], [data-design="design2"]))
-  .workspaceTheme:has([role="tabpanel"]:not([hidden]) > .composeBoard) {
-  background-color: var(--design-page-fill, var(--surface-card));
-}
 :global(html[data-design="design2"]) .composeBoard {
   /* The rails reserve chat space; let the middle track absorb narrow-window rounding and gutters. */
   --compose-chat-min: 0px;

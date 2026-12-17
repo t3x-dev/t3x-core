@@ -127,6 +127,8 @@ vi.mock('@/infrastructure/workspaceAssistant', async (importOriginal) => ({
 const activityMocks = vi.hoisted(() => ({
   value: undefined as ReturnType<typeof useComposeActivity> | undefined,
 }));
+const turnPreview = vi.hoisted(() => vi.fn());
+vi.mock('@/queries/turns', () => ({ fetchTurns: turnPreview }));
 const conversationMocks = vi.hoisted(() => ({
   value: {
     data: { conversations: [] as Array<Record<string, unknown>> },
@@ -1702,6 +1704,50 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     openInspector();
     expect(screen.getByRole('button', { name: 'Expand conversation panel' })).toBeVisible();
     expect(chat.getByRole('heading', { name: 'Testing content request' })).toBeVisible();
+  });
+
+  it('previews a Workspace chat on hover without changing the active chat until clicked', async () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    conversationMocks.value.data.conversations = ['Alpha', 'Beta', 'Other workspace'].map(
+      (title, i) => ({
+        conversation_id: 'chat-' + i,
+        project_id: candidate.projectId,
+        title,
+        created_at: '2026-10-2' + i,
+        metadata: { workspace_id: i === 2 ? 'other' : candidate.id },
+      })
+    );
+    turnPreview.mockReset().mockResolvedValue({
+      turns: [
+        {
+          project_id: candidate.projectId,
+          conversation_id: 'chat-1',
+          turn_hash: 't',
+          role: 'user',
+          content: 'Beta excerpt',
+        },
+      ],
+    });
+    renderCompose(candidate);
+    const alpha = screen.getByRole('button', { name: 'Alpha' });
+    const beta = screen.getByRole('button', { name: 'Beta' });
+    expect(screen.queryByRole('button', { name: 'Other workspace' })).not.toBeInTheDocument();
+    fireEvent.click(alpha);
+    fireEvent.pointerEnter(alpha, { pointerType: 'mouse' });
+    fireEvent.pointerLeave(alpha);
+    fireEvent.pointerEnter(beta, { pointerType: 'mouse' });
+    expect(turnPreview).not.toHaveBeenCalled();
+    expect(await screen.findByText('Beta excerpt')).toBeVisible();
+    expect(turnPreview).toHaveBeenCalledTimes(1);
+    expect(turnPreview).toHaveBeenCalledWith(
+      candidate.projectId,
+      'chat-1',
+      expect.objectContaining({ order: 'desc' })
+    );
+    expect(alpha).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(beta);
+    expect(screen.queryByText('Beta excerpt')).not.toBeInTheDocument();
+    expect(beta).toHaveAttribute('aria-current', 'page');
   });
 
   it('switches independent chat histories and starts a new conversation blank', async () => {

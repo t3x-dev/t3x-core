@@ -927,69 +927,6 @@ commitRoutes.openapi(getTransitionViewRoute, async (c) => {
 });
 
 // ============================================================
-// GET /v1/commits/:hash/history — Get commit ancestor chain
-// ============================================================
-
-const getHistoryRoute = createRoute({
-  method: 'get',
-  path: '/v1/commits/{hash}/history',
-  request: {
-    params: HashParamSchema,
-    query: z.object({
-      project_id: z.string().min(1),
-      limit: z.coerce.number().int().min(1).max(500).default(50),
-    }),
-  },
-  responses: {
-    200: {
-      content: { 'application/json': { schema: SuccessResponseSchema(z.any()) } },
-      description: 'History chain',
-    },
-    404: {
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-      description: 'Commit not found',
-    },
-  },
-});
-
-commitRoutes.openapi(getHistoryRoute, async (c) => {
-  const { hash } = c.req.valid('param');
-  const { project_id: projectId, limit } = c.req.valid('query');
-  const db = await getDB();
-  const decodedHash = decodeURIComponent(hash);
-  const accessResult = await assertProjectAccess(c, db, projectId);
-  if (accessResult instanceof Response) return accessResult;
-
-  const visited = new Set<string>();
-  const queue = [decodedHash];
-  const queued = new Set(queue);
-  const commits = [];
-
-  while (queue.length > 0 && commits.length < limit) {
-    const currentHash = queue.shift()!;
-    if (visited.has(currentHash)) continue;
-    visited.add(currentHash);
-
-    const commit = await getCommitHistoryEntry(db, projectId, currentHash);
-    if (!commit) continue;
-    commits.push(commit);
-
-    for (const parentHash of commit.parents) {
-      if (!visited.has(parentHash) && !queued.has(parentHash)) {
-        queued.add(parentHash);
-        queue.push(parentHash);
-      }
-    }
-  }
-
-  if (commits.length === 0) {
-    return errorResponse(c, 'COMMIT_NOT_FOUND', `Commit ${decodedHash} not found`);
-  }
-
-  return c.json({ success: true as const, data: { commits, truncated: queue.length > 0 } }, 200);
-});
-
-// ============================================================
 // GET /v1/commits/:hash/operations — Get operations that produced a commit
 // ============================================================
 

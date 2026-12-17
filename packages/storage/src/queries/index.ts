@@ -199,26 +199,6 @@ export {
   listGlobalSettings,
   setGlobalSetting,
 } from './global-settings';
-// State index (cross-conversation entity/topic graph)
-export {
-  deleteKnowledgeGraphByProject,
-  findEdgesByNode,
-  findKnowledgeNodeById,
-  findKnowledgeNodesByProject,
-  findMembersByNode,
-  findNeighborNodes,
-  findNodeByContentId,
-  insertKnowledgeEdge,
-  insertKnowledgeEdges,
-  insertKnowledgeNode,
-  insertKnowledgeNodes,
-  insertNodeMembers,
-  type KnowledgeEdgeOutput,
-  type KnowledgeNodeOutput,
-  type NeighborNodeOutput,
-  type NodeMemberOutput,
-  searchKnowledgeNodes,
-} from './knowledge-graph';
 // Leaf History (generation history for leaves)
 export {
   type CreateLeafHistoryInputExtended,
@@ -317,19 +297,6 @@ export {
   type InsertNodeModificationInput,
   insertNodeModification,
 } from './node-modifications';
-// Notifications (persistent alerts, Item 16)
-export {
-  type CreateNotificationInput,
-  deleteOldNotifications,
-  findNotificationById,
-  getUnreadCount,
-  insertNotification,
-  type ListNotificationsOptions,
-  listNotifications as listNotificationsFromDB,
-  markAllNotificationsRead,
-  markNotificationRead,
-  type NotificationType,
-} from './notifications';
 // Cursor Pagination
 export { type CursorPage, decodeCursor, encodeCursor, toCursorPage } from './pagination';
 // Pins (source selection for commits and context)

@@ -195,6 +195,7 @@ import {
   useDraftReviewPreparation,
 } from './useDraftReviewPreparation';
 import { useWorkspaceContentNavigation } from './useWorkspaceContentNavigation';
+import { WorkspaceChatPreview } from './WorkspaceChatPreview';
 import {
   type CommitChangeInspection,
   WorkspaceCommitChangeDetails,
@@ -2853,15 +2854,16 @@ function WorkspaceConversationSidebar({
     const selected = conversation.conversation_id === activeConversationId;
     return (
       <div className={composeStyles.conversationRow} key={conversation.conversation_id}>
-        <button
-          type="button"
-          aria-current={selected ? 'page' : undefined}
-          title={title}
-          onClick={() => selectConversation(conversation.conversation_id)}
-        >
-          <MessageSquare aria-hidden="true" />
-          <span>{title}</span>
-        </button>
+        <WorkspaceChatPreview chat={conversation}>
+          <button
+            type="button"
+            aria-current={selected ? 'page' : undefined}
+            onClick={() => selectConversation(conversation.conversation_id)}
+          >
+            <MessageSquare aria-hidden="true" />
+            <span>{title}</span>
+          </button>
+        </WorkspaceChatPreview>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" aria-label={`Actions for ${title}`}>

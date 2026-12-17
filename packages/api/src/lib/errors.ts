@@ -112,9 +112,6 @@ export const ErrorCodes = {
   SEMANTIC_NOT_SUPPORTED: 'SEMANTIC_NOT_SUPPORTED',
   SEMANTIC_NOT_CONFIGURED: 'SEMANTIC_NOT_CONFIGURED',
 
-  // Search errors
-  SEARCH_FAILED: 'SEARCH_FAILED',
-
   // Operation-specific errors
   HISTORY_FAILED: 'HISTORY_FAILED',
   SUGGEST_FAILED: 'SUGGEST_FAILED',
@@ -142,11 +139,6 @@ export const ErrorCodes = {
   INVALID_STATUS: 'INVALID_STATUS',
   UNRESOLVED_PAIRS: 'UNRESOLVED_PAIRS',
   LLM_NOT_CONFIGURED: 'LLM_NOT_CONFIGURED',
-
-  // State index errors
-  GRAPH_BUILD_FAILED: 'GRAPH_BUILD_FAILED',
-  GRAPH_NODE_NOT_FOUND: 'GRAPH_NODE_NOT_FOUND',
-  GRAPH_NOT_BUILT: 'GRAPH_NOT_BUILT',
 
   // Autopilot errors
   AUTOPILOT_CONFIG_INVALID: 'AUTOPILOT_CONFIG_INVALID',
@@ -274,9 +266,6 @@ export const ErrorStatusCodes: Record<ErrorCode, number> = {
   SEMANTIC_NOT_SUPPORTED: 400,
   SEMANTIC_NOT_CONFIGURED: 400,
 
-  // Search errors
-  SEARCH_FAILED: 500,
-
   // Operation-specific errors
   HISTORY_FAILED: 500,
   SUGGEST_FAILED: 500,
@@ -298,11 +287,6 @@ export const ErrorStatusCodes: Record<ErrorCode, number> = {
   INVALID_STATUS: 400,
   UNRESOLVED_PAIRS: 400,
   LLM_NOT_CONFIGURED: 400,
-
-  // State index errors
-  GRAPH_BUILD_FAILED: 500,
-  GRAPH_NODE_NOT_FOUND: 404,
-  GRAPH_NOT_BUILT: 400,
 
   // Autopilot errors
   AUTOPILOT_CONFIG_INVALID: 400,
