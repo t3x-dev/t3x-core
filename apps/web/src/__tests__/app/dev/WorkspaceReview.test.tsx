@@ -30,7 +30,8 @@ const pick = (name: string | RegExp) =>
     })
   );
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
-const absent = (name: string) => expect(within(card()).queryByRole('button', { name })).toBeNull();
+const absent = (name: string | RegExp) =>
+  expect(within(card()).queryByRole('button', { name })).toBeNull();
 const input = (name: string, value: string) =>
   fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
 const read = () => load(card().querySelector('pre')?.textContent ?? '');
@@ -161,7 +162,15 @@ describe('A decision belongs to one fixed sample in the review card', () => {
     expect(card()).toHaveTextContent('最大重试次数 5 次');
     absent('准备审阅');
     click('处理本地修改');
-    expect(screen.getByRole('dialog')).toHaveTextContent('副本 L3');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(card()).getByRole('group', { name: /副本 L3/ })).toHaveTextContent(
+      '最大重试次数 5 次'
+    );
+    expect(card()).toHaveTextContent('120 秒');
+    expect(button('取消')).toHaveFocus();
+    expect(fireEvent.keyDown(button('取消'), { key: 'Enter', repeat: true })).toBe(false);
+    fireEvent.click(button('放弃本地修改'), { detail: 2 });
+    expect(button('选择保存')).toBeVisible();
     pick('取消');
     await waitFor(() => expect(button('处理本地修改')).toHaveFocus());
     click('处理本地修改');
@@ -177,12 +186,12 @@ describe('A decision belongs to one fixed sample in the review card', () => {
     expect(card()).toHaveTextContent('4 个字段');
     expect(card()).toHaveTextContent('120 秒');
     expect(card()).toHaveTextContent('5 次');
-    absent('确认模拟提交');
+    absent(/^确认模拟提交/);
     click('准备审阅');
     expect(within(card()).getByRole('status')).toHaveFocus();
     expect(card()).toHaveTextContent('固定审阅 S2');
-    fireEvent.click(button('确认模拟提交'), { detail: 2 });
-    expect(button('确认模拟提交')).toBeVisible();
+    fireEvent.click(button('确认模拟提交 S2'), { detail: 2 });
+    expect(button('确认模拟提交 S2')).toBeVisible();
     click('收起工具');
     click('打开工具');
     click('关闭审阅与提交');
@@ -190,10 +199,10 @@ describe('A decision belongs to one fixed sample in the review card', () => {
     pick('审阅与提交');
     expect(screen.getAllByRole('tab', { name: '审阅与提交' })).toHaveLength(1);
     expect(card()).toHaveTextContent('固定审阅 S2');
-    click('确认模拟提交');
+    click('确认模拟提交 S2');
     expect(card()).toHaveTextContent('已确认 S2');
     expect(within(card()).getByRole('status')).toHaveFocus();
-    absent('确认模拟提交');
+    absent(/^确认模拟提交/);
     click('操作记录');
     const item = screen.getByText('确认模拟提交').closest('article');
     expect(item).toHaveTextContent('快照 S2 · 工作区修订 9');
@@ -233,23 +242,23 @@ describe('A decision belongs to one fixed sample in the review card', () => {
     tab('编辑内容');
     input('超时时间', '180');
     tab('审阅与提交');
-    absent('确认模拟提交');
+    absent(/^确认模拟提交/);
     click('返回编辑');
     expect(screen.getByRole('textbox', { name: '超时时间' })).toHaveValue('180');
     click('应用到工作副本');
     tab('审阅与提交');
     expect(card()).toHaveTextContent('180 秒');
-    absent('确认模拟提交');
+    absent(/^确认模拟提交/);
     tab('保存修改');
     save('超时时间');
     click('审阅与提交');
     expect(card()).toHaveTextContent('固定审阅 S2');
     expect(card()).toHaveTextContent('120 秒');
     expect(card()).not.toHaveTextContent('180 秒');
-    absent('确认模拟提交');
+    absent(/^确认模拟提交/);
     click('载入修订 10');
     expect(card()).toHaveTextContent('180 秒');
-    absent('确认模拟提交');
+    absent(/^确认模拟提交/);
     click('准备审阅');
     expect(card()).toHaveTextContent('固定审阅 S3');
     click('查看快照');
@@ -263,20 +272,68 @@ describe('A decision belongs to one fixed sample in the review card', () => {
     expect(card()).not.toHaveTextContent('180 秒');
   });
 
+  it('returns to the saved range without a receipt and reopens the exact pinned snapshot', () => {
+    editAndSaveTimeout();
+    save('最大重试次数');
+    click('审阅与提交');
+    click('准备审阅');
+    expect(button('确认模拟提交 S2')).not.toHaveFocus();
+    expect(fireEvent.keyDown(button('确认模拟提交 S2'), { key: 'Enter', repeat: true })).toBe(
+      false
+    );
+    click('返回核对');
+    expect(card()).toHaveTextContent('已保存草稿');
+    expect(card()).toHaveTextContent('已保留固定审阅 S2');
+    absent(/^确认模拟提交/);
+    click('操作记录');
+    expect(within(card()).queryByText('确认模拟提交')).toBeNull();
+    tab('审阅与提交');
+    click('查看固定版 S2');
+    expect(card()).toHaveTextContent('固定审阅 S2');
+    expect(card()).toHaveTextContent('工作区修订 9');
+    expect(button('确认模拟提交 S2')).toBeVisible();
+    fireEvent.keyDown(button('返回核对'), { key: 'Escape' });
+    expect(button('查看固定版 S2')).toBeVisible();
+  });
+
+  it('cannot resume an old decision after returning and saving a new revision', () => {
+    editAndSaveTimeout();
+    save('最大重试次数');
+    click('审阅与提交');
+    click('准备审阅');
+    click('返回核对');
+    tab('编辑内容');
+    input('超时时间', '180');
+    click('应用到工作副本');
+    tab('保存修改');
+    save('超时时间');
+    click('审阅与提交');
+    expect(card()).toHaveTextContent('120 秒');
+    absent('查看固定版 S2');
+    absent(/^确认模拟提交/);
+    click('载入修订 10');
+    expect(card()).toHaveTextContent('180 秒');
+    expect(card()).not.toHaveTextContent('已保留固定审阅 S2');
+    absent(/^确认模拟提交/);
+    click('准备审阅');
+    expect(button('确认模拟提交 S3')).toBeVisible();
+    absent('确认模拟提交 S2');
+  });
+
   it('discards just the named local remainder on request and preserves the old comparison and saved values', async () => {
     editAndSaveTimeout();
     click('审阅与提交');
     click('处理本地修改');
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent('最大重试次数 5 次');
-    expect(dialog).not.toHaveTextContent('超时时间');
+    const decision = within(card()).getByRole('group', { name: /副本 L3/ });
+    expect(decision).toHaveTextContent('最大重试次数 5 次');
+    expect(decision).not.toHaveTextContent('超时时间');
     pick('放弃本地修改');
     await waitFor(() => expect(button('准备审阅')).toBeVisible());
     expect(within(card()).getByRole('status')).toHaveFocus();
     expect(card()).toHaveTextContent('120 秒');
     expect(card()).toHaveTextContent('3 次');
     expect(card()).not.toHaveTextContent('5 次');
-    absent('确认模拟提交');
+    absent(/^确认模拟提交/);
     tab('编辑内容');
     expect(screen.getByRole('textbox', { name: '最大重试次数' })).toHaveValue('3');
     tab('审阅与提交');

@@ -1,17 +1,8 @@
 import { ArrowUpRight, CheckCircle2, ChevronDown, ClipboardCheck, LockKeyhole } from 'lucide-react';
-import { useRef } from 'react';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { FieldChange } from '@/domain/workspace-shell/changeComparison';
 import type { ContentSnapshot, ContentVersion } from '@/domain/workspace-shell/content';
-import palette from '../palette.module.css';
-import shell from '../Shell.module.css';
+import { CardDecision, DecisionStart } from '../CardDecision';
 import { ToolCard } from '../ToolCard';
 import { ChangeFields } from './ChangeDetails';
 import diff from './ChangeDetails.module.css';
@@ -39,6 +30,8 @@ interface ReviewCardProps {
   onView: () => void;
   onActivity: () => void;
   onProceed: () => void;
+  onBack: () => void;
+  preparedId?: string;
 }
 
 function PendingChoice({
@@ -50,60 +43,38 @@ function PendingChoice({
   revision: number;
   discard: () => void;
 }) {
-  const afterClose = useRef<(() => void) | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const start = useRef<HTMLButtonElement>(null);
+  const restore = useRef(false);
+  useLayoutEffect(() => {
+    if (!choosing && restore.current) {
+      start.current?.focus({ preventScroll: true });
+      restore.current = false;
+    }
+  }, [choosing]);
+  if (!choosing) {
+    return <DecisionStart ref={start} label="处理本地修改" onStart={() => setChoosing(true)} />;
+  }
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <button className={local.primary} type="button">
-          处理本地修改
-        </button>
-      </DialogTrigger>
-      <DialogContent
-        className={`${palette.scope} ${shell.confirm}`}
-        showCloseButton={false}
-        onCloseAutoFocus={(event) => {
-          const done = afterClose.current;
-          if (!done) return;
-          afterClose.current = null;
-          event.preventDefault();
-          done();
-        }}
-      >
-        <DialogTitle>如何处理这 {pending.fields.length} 项本地修改？</DialogTitle>
-        <DialogDescription>
-          副本 {pending.copy} 中的{pending.fields.join('、')}
-          尚未保存。放弃会把这些字段恢复到工作区修订 {revision}
-          ，已保存的草稿保持原样。
-        </DialogDescription>
-        <div>
-          <DialogClose asChild>
-            <button type="button">取消</button>
-          </DialogClose>
-          <DialogClose asChild>
-            <button
-              type="button"
-              data-discard=""
-              onClick={() => {
-                afterClose.current = discard;
-              }}
-            >
-              放弃本地修改
-            </button>
-          </DialogClose>
-          <DialogClose asChild>
-            <button
-              type="button"
-              data-confirm=""
-              onClick={() => {
-                afterClose.current = pending.onSave;
-              }}
-            >
-              选择保存
-            </button>
-          </DialogClose>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <CardDecision
+      title={`副本 ${pending.copy} · ${pending.fields.length} 项未保存`}
+      description={`${pending.fields.join('、')}。放弃会将这些字段恢复到工作区修订 ${revision}，已保存的草稿不变。`}
+      back={{
+        label: '取消',
+        run: () => {
+          restore.current = true;
+          setChoosing(false);
+        },
+      }}
+      confirm={{
+        label: '选择保存',
+        run: () => {
+          setChoosing(false);
+          pending.onSave();
+        },
+      }}
+      discard={{ label: '放弃本地修改', run: discard }}
+    />
   );
 }
 
@@ -120,6 +91,8 @@ export function ReviewCard(props: ReviewCardProps) {
     onView,
     onActivity,
     onProceed,
+    onBack,
+    preparedId,
   } = props;
   const { reading, feedback, run } = useLocalChangeFeedback();
   const { version } = subject;
@@ -158,21 +131,26 @@ export function ReviewCard(props: ReviewCardProps) {
         />
       );
     if (!changes.length) return null;
+    if (fixed) {
+      return (
+        <CardDecision
+          title={`${subject.name} · 快照 ${version.id}`}
+          description={`工作区修订 ${version.revision} · ${changes.length} 个字段。确认仅在本页生成模拟回执。`}
+          back={{ label: '返回核对', run: () => run(onBack) }}
+          confirm={{ label: `确认模拟提交 ${version.id}`, run: () => run(onProceed) }}
+          focusBack={false}
+        />
+      );
+    }
     return (
       <div className={local.actions}>
         <span>
-          {fixed ? `快照 ${version.id}` : `修订 ${version.revision}`} · {changes.length} 个字段
+          修订 {version.revision} · {changes.length} 个字段
         </span>
-        <button
-          key={version.kind}
-          className={local.primary}
-          type="button"
-          onClick={(event) => {
-            if (event.detail <= 1) run(onProceed);
-          }}
-        >
-          {fixed ? '确认模拟提交' : '准备审阅'}
-        </button>
+        <DecisionStart
+          label={preparedId ? `查看固定版 ${preparedId}` : '准备审阅'}
+          onStart={() => run(onProceed)}
+        />
       </div>
     );
   }
@@ -216,7 +194,9 @@ export function ReviewCard(props: ReviewCardProps) {
                 ? '模拟提交只记录在本页，版本历史保持原样。'
                 : fixed
                   ? '仅在本页模拟确认，不会写入分支。'
-                  : '准备审阅会固定这份模拟草稿。'}
+                  : preparedId
+                    ? `已保留固定审阅 ${preparedId}，尚未确认。`
+                    : '准备审阅会固定这份模拟草稿。'}
             </span>
           </output>
           {notice && (

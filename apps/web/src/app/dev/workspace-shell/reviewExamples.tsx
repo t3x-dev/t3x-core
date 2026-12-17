@@ -27,10 +27,13 @@ function ReviewPreview({
   const latestId = contentId(latest.saved);
   // An open tab follows only an explicit load, even after our own save.
   const [draftId, inspect] = useState(latestId);
+  // Returning to the scope changes only the view. The exact snapshot remains pinned.
+  const [returnedFrom, setReturnedFrom] = useState<string | null>(null);
   const scope = session.find((step) => contentId(step.saved) === draftId);
   if (!scope) return <output>无法找到这份草稿，请重新打开审阅。</output>;
   const record = reviewAt(session, draftId);
-  const target = record?.snapshot ?? scope.saved;
+  const showScope = record?.kind === 'prepared' && returnedFrom === contentId(record.snapshot);
+  const target = showScope ? scope.saved : (record?.snapshot ?? scope.saved);
   const { cumulative } = record ?? scope;
   if (cumulative.from.kind !== 'commit') return <output>无法定位这份草稿的基线提交。</output>;
   const pending = latest.pending;
@@ -61,11 +64,15 @@ function ReviewPreview({
       onEdit={onEdit}
       onView={() => openTool(contentId(target))}
       onActivity={() => openTool(history.id)}
-      onProceed={
-        record
-          ? () => dispatch({ type: 'confirm', snapshotId: contentId(record.snapshot) })
-          : () => dispatch({ type: 'prepare', comparisonId: comparisonId(cumulative) })
-      }
+      preparedId={showScope ? record.snapshot.version.id : undefined}
+      onBack={() => {
+        if (record?.kind === 'prepared') setReturnedFrom(contentId(record.snapshot));
+      }}
+      onProceed={() => {
+        if (showScope) setReturnedFrom(null);
+        else if (record) dispatch({ type: 'confirm', snapshotId: contentId(record.snapshot) });
+        else dispatch({ type: 'prepare', comparisonId: comparisonId(cumulative) });
+      }}
     />
   );
 }
