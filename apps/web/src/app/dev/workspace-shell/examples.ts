@@ -13,6 +13,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import type { Thread, Tool } from '@/components/workspace-shell/shell';
+import { networkDiscussion } from './changeExamples';
 
 export interface Example extends Omit<Tool, 'render'> {
   summary: string;
@@ -105,14 +106,13 @@ export const initialThreads: Thread[] = [
     name: '需求讨论',
     messages: [
       { id: 'q1', author: 'user', text: '我想加个离线查看功能，坐飞机时也能看项目。' },
-      { id: 'a1', author: 'assistant', text: '离线时可以查看哪些项目？需要支持编辑吗？' },
-      { id: 'q2', author: 'user', text: '只看已经下载的项目，先不支持编辑。' },
       {
-        id: 'a2',
+        id: 'a1',
         author: 'assistant',
         text: '离线时只读，没下载的项目等联网后再打开。\n还有一点要确认，怎么提醒用户本地内容可能已经过期？',
         references: ['offline', 'list'],
       },
+      ...networkDiscussion,
     ],
   },
   {

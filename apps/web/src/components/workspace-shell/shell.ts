@@ -6,9 +6,13 @@ export type Appearance = 'continuous' | 'cards' | 'inset';
 export interface Tool {
   id: string;
   label: string;
+  group?: string;
   icon: LucideIcon;
   tone: 'blue' | 'purple' | 'teal' | 'orange';
-  render: (onDirtyChange: (dirty: boolean) => void) => ReactNode;
+  render: (actions: {
+    openTool: (id: string) => void;
+    onDirtyChange: (dirty: boolean) => void;
+  }) => ReactNode;
 }
 
 export interface Message {

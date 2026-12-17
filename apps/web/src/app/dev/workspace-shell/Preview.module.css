@@ -62,8 +62,12 @@
 
 .trigger:hover,
 .trigger[data-state="open"],
-.reply:hover {
+.reply:hover:not(:disabled) {
   background: var(--surface-soft);
+}
+
+.reply:disabled {
+  color: var(--text-secondary);
 }
 
 .options {
