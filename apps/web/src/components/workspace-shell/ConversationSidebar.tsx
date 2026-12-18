@@ -182,8 +182,11 @@ export function useConversationSidebar({
   const query = normalize(search);
   const pending = useRef<(() => void) | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  // Restoring a docked sidebar on page entry should not take keyboard focus.
+  const wasOpen = useRef(open);
   useEffect(() => {
-    if (open && !drawer) searchInput.current?.focus();
+    if (open && !wasOpen.current && !drawer) searchInput.current?.focus();
+    wasOpen.current = open;
   }, [open, drawer]);
 
   function go(project: string, thread?: string) {

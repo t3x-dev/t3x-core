@@ -238,6 +238,7 @@ beforeEach(() => {
   api.workspaceId = crypto.randomUUID();
   vi.resetAllMocks();
   sessionStorage.clear();
+  localStorage.clear();
   api.branches = ['main', 'dev'];
   api.read.mockImplementation(async (_project, id) =>
     id === api.workspaceId + '-dev' ? { ...view, basis: { ...basis, refName: 'dev' } } : view
@@ -472,6 +473,61 @@ describe('Workspace Shell attachments', () => {
     });
     expect(screen.queryByLabelText('Attachments')).toBeNull();
     expect(api.upload).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workspace Shell view preferences', () => {
+  const shell = () => screen.getByRole('region', { name: 'Workspace' });
+  const choose = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+
+  it('restores the applied layout, never an unfinished preview, after leaving the page', async () => {
+    await open();
+    click('Appearance');
+    expect(shell()).not.toHaveTextContent('Resets on reload');
+    choose('Two cards');
+    click('Apply layout');
+    choose('Continuous');
+    expect(shell()).toHaveAttribute('data-appearance', 'continuous');
+    cleanup();
+
+    await open();
+    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('Appearance'));
+    expect(screen.getByRole('radio', { name: 'Two cards' })).toBeChecked();
+    expect(get('Apply layout')).toBeDisabled();
+    choose('Right panel');
+    click('Cancel preview');
+    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('remembers both panels independently and restores only the picker, even after focus', async () => {
+    await open();
+    click('Open conversations');
+    click('Open tools');
+    click('Branches');
+    click('Focus tools');
+    cleanup();
+
+    await open();
+    expect(shell()).toHaveAttribute('data-space', 'split');
+    expect(get('Close conversations')).toBeVisible();
+    expect(screen.getByRole('searchbox', { name: 'Search conversations' })).not.toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Choose a tool' })).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Branches' })).toBeNull();
+    click('Hide tools');
+    cleanup();
+
+    await open();
+    expect(get('Open tools')).toBeVisible();
+    click('Close conversations');
+    click('Open tools');
+    click('Close Choose a tool');
+    cleanup();
+
+    await open();
+    expect(get('Open conversations')).toBeVisible();
+    expect(get('Open tools')).toBeVisible();
   });
 });
 

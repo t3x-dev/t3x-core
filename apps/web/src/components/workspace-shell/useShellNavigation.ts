@@ -7,15 +7,19 @@ export function useShellNavigation({
   active,
   select,
   update,
+  sidebarPreference,
 }: {
   projects: SidebarProps['projects'];
   active: SidebarProps['active'];
   select: SidebarProps['onSelect'];
   update?: SidebarProps['onChange'];
+  sidebarPreference?: { open: boolean; setOpen: (open: boolean) => void };
 }) {
   const workspace = useRef<WorkspaceShellHandle>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = sidebarPreference?.open ?? localOpen;
+  const setOpen = sidebarPreference?.setOpen ?? setLocalOpen;
 
   const previous = useRef(active);
   const sidebar = useConversationSidebar({

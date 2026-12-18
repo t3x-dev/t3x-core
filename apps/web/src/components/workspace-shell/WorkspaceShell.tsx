@@ -52,6 +52,7 @@ interface ShellProps {
   title: string;
   status?: ReactNode;
   appearance: Appearance;
+  toolsPreference?: { open: boolean; setOpen: (open: boolean) => void };
   threads: Thread[];
   current: string;
   tools: Tool[];
@@ -70,6 +71,7 @@ export function WorkspaceShell({
   title,
   status,
   appearance,
+  toolsPreference,
   threads,
   current,
   tools,
@@ -78,8 +80,16 @@ export function WorkspaceShell({
   renderConversation,
 }: ShellProps) {
   const copy = useShellCopy();
-  const [layout, dispatch] = useReducer(layoutReducer, initialLayout);
+  // Restore visibility only. Tool targets and inputs belong to the current workspace.
+  const [layout, dispatch] = useReducer(layoutReducer, toolsPreference?.open, (open) =>
+    open ? layoutReducer(initialLayout, { type: 'open', id: pickerId }) : initialLayout
+  );
   const { active, tabs, side, space } = layout;
+  const toolsOpen = space !== 'chat';
+  useLayoutEffect(() => {
+    if (toolsPreference && toolsPreference.open !== toolsOpen) toolsPreference.setOpen(toolsOpen);
+  }, [toolsOpen, toolsPreference]);
+
   const [reads, setReads] = useState<Tool[]>([]);
   const retained = reads.filter((read) => !tools.some((tool) => tool.id === read.id));
   const composer = useRef<HTMLTextAreaElement>(null);

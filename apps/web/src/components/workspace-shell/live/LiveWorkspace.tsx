@@ -1,11 +1,12 @@
 'use client';
 
 import { GitBranch } from 'lucide-react';
-import { type ReactNode, useMemo, useRef } from 'react';
+import { createContext, type ReactNode, useContext, useMemo, useRef } from 'react';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import { selectWorkspaceForBranch } from '@/domain/workspaces/navigation';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import { type LiveContext, useLiveWorkspaceChat } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
@@ -23,14 +24,55 @@ import styles from './RichMessage.module.css';
 
 type LiveProps = Omit<BranchControls, 'inventory' | 'blocked'>;
 
+const layouts = ['inset', 'cards', 'continuous'] as const;
+const visibility = ['closed', 'open'] as const;
+
+function useLiveLayout({ projectId, branch }: LiveProps) {
+  const [layout, rememberLayout] = useViewPreference(
+    't3x.workspace-shell:layout',
+    layouts,
+    'inset'
+  );
+  const [sidebar, rememberSidebar] = useViewPreference(
+    't3x.workspace-shell:sidebar',
+    visibility,
+    'closed'
+  );
+  const [tools, rememberTools, ready] = useViewPreference(
+    `t3x.workspace-shell:tools:${JSON.stringify([projectId, branch])}`,
+    visibility,
+    'closed'
+  );
+  return {
+    ready,
+    layout,
+    rememberLayout,
+    sidebarPreference: {
+      open: sidebar === 'open',
+      setOpen: (open: boolean) => rememberSidebar(open ? 'open' : 'closed'),
+    },
+    toolsPreference: {
+      open: tools === 'open',
+      setOpen: (open: boolean) => rememberTools(open ? 'open' : 'closed'),
+    },
+  };
+}
+
+// Keep the same choices through loading, branch recovery and the connected chat.
+const LiveLayout = createContext<ReturnType<typeof useLiveLayout> | null>(null);
+
 export default function LiveWorkspace(props: LiveProps) {
   const user = useSessionUserId();
   const epoch = useSessionReadEpoch();
+  const preferences = useLiveLayout(props);
+  if (!preferences.ready) return <output>Opening chat…</output>;
   return (
-    <BranchWorkspace
-      key={JSON.stringify([user, epoch, props.projectId, props.branch])}
-      {...props}
-    />
+    <LiveLayout.Provider value={preferences}>
+      <BranchWorkspace
+        key={JSON.stringify([user, epoch, props.projectId, props.branch])}
+        {...props}
+      />
+    </LiveLayout.Provider>
   );
 }
 
@@ -122,6 +164,7 @@ function ChatStart({
   chooseBranch?: boolean;
   children: ReactNode;
 }) {
+  const { layout, toolsPreference } = useContext(LiveLayout)!;
   const workspace = useRef<WorkspaceShellHandle>(null);
   const branches = branchTool(controls);
   const open = () => workspace.current?.openTool(branches.id);
@@ -130,7 +173,8 @@ function ChatStart({
       ref={workspace}
       title="Workspace Shell"
       status={<BranchStatus branch={controls.branch} open={open} />}
-      appearance="inset"
+      appearance={layout}
+      toolsPreference={toolsPreference}
       threads={[{ id: 'new', name: 'New chat', messages: [] }]}
       current="new"
       tools={[branches]}
@@ -235,7 +279,8 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
   const { activity, view } = context;
   const session = useLiveWorkspaceChat(context);
   const { current, conversations, scope, revision, proposal, latest } = session;
-  const appearance = useAppearance('inset');
+  const { layout, rememberLayout, toolsPreference, sidebarPreference } = useContext(LiveLayout)!;
+  const appearance = useAppearance(layout, rememberLayout);
   const settings = useAppearanceTool(appearance);
   const branches = branchTool({
     ...controls,
@@ -251,6 +296,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
     active,
     projects: [{ id: scope.projectId, name: controls.projectName, threads }],
     select: session.select,
+    sidebarPreference,
   });
   const catalog = useMemo(
     () =>
@@ -295,6 +341,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         </>
       }
       appearance={appearance.shown}
+      toolsPreference={toolsPreference}
       threads={threads}
       tools={[...withSuggestion(catalog.tools, suggestion), branches, settings]}
       renderConversation={(surface) => (

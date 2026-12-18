@@ -72,8 +72,14 @@ export function AppearanceActions({
   return (
     <div className={styles.actions}>
       <span>
-        <span className={styles.optional}>{copy.thisPage}</span>
-        {copy.resets}
+        {appearance.persistent ? (
+          'Applies to this browser.'
+        ) : (
+          <>
+            <span className={styles.optional}>{copy.thisPage}</span>
+            {copy.resets}
+          </>
+        )}
       </span>
       <div>
         {appearance.previewing && (
