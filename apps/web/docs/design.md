@@ -125,6 +125,16 @@ returning to chat, restore focus to the originating message link if it is
 still visible or to **Open tools** otherwise. Follow the
 [state lifetime rules](architecture.md#workspace-shell-targets-and-lifetime).
 
+### Workspace chat messages
+
+Choose the [lightest interaction that completes the task](workspace-chat.md#choose-a-response).
+Keep a short explanation next to the value, question or action it concerns.
+Show the object and version before its details. Put the main action at the
+lower right of an action card. A simple answer needs no tool suggestion.
+Receiving a card leaves the open tab, layout and keyboard focus alone.
+Only an explicit selection opens a tool or inserts an answer. Keep an
+unavailable reference and its explanation with the original message.
+
 ### Interface language
 
 Use English for product text in shipped views. Apply the same terminology to

@@ -1,10 +1,33 @@
 # Workspace Shell
 
 Open **Workspace Shell** beside **Workspace** in repository navigation.
-The repository name is real. [Sample data](business.md#workspace-shell-sample-data)
-resets when you leave or reload. Use **Workspace** for live branch work.
-See [navigation and isolation](architecture.md#workspace-shell-navigation)
-for the address and access rules.
+The repository name is real. The page opens with [sample data](business.md#workspace-shell-sample-data)
+that resets on navigation or reload. **Connect workspace** opens a private
+workspace selector. See [navigation and isolation](architecture.md#workspace-shell-navigation).
+
+## Live chat
+
+Select an active workspace by name and branch. If a Draft needs preparation,
+check the import prompt before proceeding. The **Live chat** control shows
+the branch and returns to the workspace list. **Sample data** takes you back
+to the examples. The two modes keep separate tools and conversations.
+
+- Sending a message saves it in the selected workspace. Choose an available
+  model in the composer. A model without tool support can still reply in text.
+- Ask to inspect a field or compare the saved Draft with its base. A link,
+  preview or **Current work** suggestion opens the same read-only target as
+  the tool picker. Open tools stay on the versions you inspected.
+- For a missing decision, select an option or type an answer. You can edit
+  the composer or choose **Undo answer** before sending.
+- Request a content change. **View diff** shows the entire proposed change.
+  **Apply to draft** saves that candidate to the real Draft. Wait for the
+  [server receipt](business.md#workspace-chat-proposals) to confirm the result.
+  Use **Workspace** for manual editing, Schema changes, Decisions and Commits.
+
+For example, ask to change only a timeout from 60 to 90 seconds. Inspect
+the old and new values, then decide whether to save. An open comparison
+against the earlier Draft keeps its original range. A new comparison can
+show the 90-second value after the save. The Commit stays unchanged.
 
 ## Find a tool
 

@@ -176,7 +176,7 @@ new and changed WebUI links. This section records the current entry points.
 | History for one branch | `/team/repo/branches/main/history?q=fix` |
 | History across branches | `/team/repo/history` |
 | Workspace for an explicit branch | `/team/repo/branches/main/workspaces?workspaceMode=review&reviewPane=yaml` |
-| [Workspace Shell with sample data](#workspace-shell-navigation) | `/team/repo/workspace-shell` |
+| [Workspace Shell](#workspace-shell-navigation) | `/team/repo/workspace-shell` |
 | State at an exact Commit | `/team/repo/commits/42` |
 | History for the same Commit | `/team/repo/history/42` |
 | Fixed Review | `/team/repo/reviews/17?reviewPane=yaml` |
@@ -302,7 +302,14 @@ keeps the input.
 All appearance controls on one preview page share the displayed layout and
 the last applied layout. Only **Apply layout** changes the restore point.
 Cancelling a trial restores that choice, including after several previews.
-The [sample page lifetime](#workspace-shell-navigation) limits both values.
+The [current shell surface](#workspace-shell-navigation) limits both values.
+
+For live references, include the workspace, content epoch, baseline and
+Content revision in a Draft target. A reset can restart revision numbering.
+A fixed Review uses the exact snapshot ID. Keep an open read-only card on
+its inspected data when the picker advances. The [live tool catalog](../src/components/workspace-shell/live/liveTools.tsx)
+resolves links, card actions, search and **Current work**. The shell owns
+navigation and retains open reads. It has no authority to save.
 
 **Verify** Open a comparison from chat and search after reordering the tools.
 Change one version and check that both ranges remain inspectable. Switch
@@ -510,8 +517,8 @@ address leaves persisted data unchanged.
 
 #### Workspace Shell navigation
 
-While **Workspace Shell** uses [sample data](business.md#workspace-shell-sample-data),
-open it as a separate repository view at `/{owner}/{repo}/workspace-shell`.
+Open **Workspace Shell** at `/{owner}/{repo}/workspace-shell` with
+[sample data](business.md#workspace-shell-sample-data) selected.
 Use `/project/{projectId}?tab=workspace-shell` when the canonical address is
 unavailable. Apply the usual repository access checks. Leave branch,
 Workspace, Schema candidate and Review selections out of preview links.
@@ -523,10 +530,17 @@ choices and edits belong to that preview alone. Reset them on page exit,
 reload or repository change. Sample actions must never send live messages,
 load private Drafts, change account preferences or write to the repository.
 
-**Verify** With a branch and Workspace selected, check that only the live
-Workspace link carries that selection. Open the preview by project ID and
-by repository address. Send a sample message, simulate a save and reopen the
-page. Check for fresh examples, no private Draft reads and no live writes.
+**Connect workspace** mounts the live selector. After explicit selection,
+[Live Workspace](../src/components/workspace-shell/live/LiveWorkspace.tsx)
+uses the existing workspace conversation, authoring and model hooks. Scope
+private reads and tabs to the authenticated session, project and workspace.
+Changing any of them invalidates the previous live surface. Reloading opens
+the sample again. Reconnecting can recover saved turns from the server.
+
+**Verify** Open either address with a separate branch selection in Workspace.
+Check that the example resets on reload and makes no private Draft reads or
+live writes. Connect a workspace and verify the [chat interaction contract](workspace-chat.md)
+against the selected project, workspace and versions.
 
 ## Current implementation gaps
 

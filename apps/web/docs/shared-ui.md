@@ -35,15 +35,17 @@ Use the [tool guide](workspace-shell.md#find-a-tool) to identify the action
 and the [layout guide](design.md#workspace-shell-layout) to place it.
 The [repository tab](../src/components/project/projectTabModel.ts) follows
 [Workspace Shell navigation](architecture.md#workspace-shell-navigation).
-The [page](../src/components/project/RepositoryWorkspaceShell.tsx) combines
-the shared shell with [example tools](../src/components/workspace-shell/examples/tools.ts).
-Follow [B-02 for sample results](business.md#workspace-shell-sample-data).
+The [page](../src/components/project/RepositoryWorkspaceShell.tsx) opens with
+[example tools](../src/components/workspace-shell/examples/tools.ts) and can
+connect a [live conversation](workspace-shell.md#live-chat). Follow B-02 for
+[sample results](business.md#workspace-shell-sample-data) and [live saves](business.md#workspace-chat-proposals).
 The [development preview](../src/app/dev/workspace-shell/WorkspacePreview.tsx)
 can supply its own language and controls. Keep those overrides local so the
 repository view retains its [English interface](design.md#interface-language).
 
 | Change | Start here | Check |
 | --- | --- | --- |
+| Add a rich reply | [Interaction contract](workspace-chat.md) and [renderer](../src/components/workspace-shell/live/RichMessage.tsx) | Check the allowed target, historical fallback and who can act. |
 | Rename or add a tool | [Tool definition and reference resolution](../src/components/workspace-shell/shell.ts) and [English text](../src/components/workspace-shell/copy.ts) | Check [tab identity and comparison ranges](architecture.md#workspace-shell-targets-and-lifetime) across search, chat and card links. |
 | Change how a tool opens or closes | [Shell](../src/components/workspace-shell/WorkspaceShell.tsx) and [tab handling](../src/components/workspace-shell/ToolTabs.tsx) | Check pending input in the tab being closed and [card recovery](design.md#card-recovery). |
 | Change card content or confirmation | [Card frame](../src/components/workspace-shell/ToolCard.tsx), [decision controls](../src/components/workspace-shell/CardDecision.tsx) and the affected [card](../src/components/workspace-shell/cards/) | Verify the [visual priorities](design.md#cards-and-modules) and that cancelling preserves input. |
