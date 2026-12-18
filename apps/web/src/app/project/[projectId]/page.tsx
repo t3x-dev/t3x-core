@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasWorkspace } from '@/components/canvas';
 import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
@@ -42,6 +42,10 @@ import { useCanvasStore } from '@/store/canvasStore';
 import { type ProjectSummary, useProjectStore } from '@/store/projectStore';
 import { isIntroDemoQueryEnabled } from '@/utils/introDemo';
 import { recordRecentProjectOpen } from '@/utils/recentProjects';
+
+const RepositoryWorkspaceShell = lazy(
+  () => import('@/components/project/RepositoryWorkspaceShell')
+);
 
 export default function ProjectDetailPage() {
   return (
@@ -447,6 +451,12 @@ export function ProjectDetailPageContent({
       case 'discover':
       case 'browse':
         return <ProjectSchemasTab projectId={projectId} tab={activeTab} />;
+      case 'workspace-shell':
+        return (
+          <Suspense fallback={<LoadingSpinner message="Loading Workspace Shell…" />}>
+            <RepositoryWorkspaceShell key={projectId} projectId={projectId} name={project.name} />
+          </Suspense>
+        );
       case 'workspaces':
         return (
           <ProjectWorkspacesEntry

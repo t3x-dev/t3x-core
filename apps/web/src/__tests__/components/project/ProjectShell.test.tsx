@@ -51,7 +51,13 @@ describe('ProjectShell', () => {
       </ProjectShell>
     );
 
-    for (const activeTab of ['schemas', 'discover', 'browse', 'workspaces'] as const) {
+    for (const activeTab of [
+      'schemas',
+      'discover',
+      'browse',
+      'workspaces',
+      'workspace-shell',
+    ] as const) {
       view.rerender(
         <ProjectShell activeTab={activeTab} project={project}>
           <div>{activeTab} content</div>
@@ -84,6 +90,9 @@ describe('ProjectShell', () => {
     expect(screen.getByText('Public')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Global' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
+    const shell = screen.getByRole('link', { name: 'Workspace Shell' });
+    expect(shell).toHaveAttribute('href', '/t3x-dev/Test-Project/workspace-shell');
+    expect(shell).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       '/t3x-dev/Test-Project/settings'

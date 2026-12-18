@@ -8,13 +8,7 @@
   background-color: var(--design-panel);
 }
 .backdrop[data-backdrop="design1"] {
-  background-image:
-    radial-gradient(ellipse at 92% 22%, light-dark(#dfbf8c, #503a2a), transparent 60%),
-    radial-gradient(ellipse at 0% 82%, light-dark(#f2d8af, #443426), transparent 58%);
-}
-.mesh {
-  width: 100%;
-  height: 100%;
+  background-color: var(--design-ground);
 }
 
 /* The CSS projection in Magic UI's Retro Grid, scaled to the viewport. */

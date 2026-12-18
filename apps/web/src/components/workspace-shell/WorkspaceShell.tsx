@@ -1,0 +1,279 @@
+'use client';
+
+import {
+  Box,
+  Grid2X2,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+} from 'lucide-react';
+import {
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+} from 'react';
+import { Conversation } from './Conversation';
+import { useShellCopy } from './copy';
+import styles from './Shell.module.css';
+import {
+  type Appearance,
+  initialLayout,
+  layoutReducer,
+  resolveTool,
+  type Side,
+  type Thread,
+  type Tool,
+} from './shell';
+import { ToolPicker } from './ToolPicker';
+import { ToolTabs } from './ToolTabs';
+
+const pickerId = 'shell:tool-picker';
+
+export interface WorkspaceShellHandle {
+  openTool: (id: string) => void;
+  showConversation: () => void;
+}
+
+interface ShellProps {
+  ref?: Ref<WorkspaceShellHandle>;
+  title: string;
+  status?: ReactNode;
+  appearance: Appearance;
+  threads: Thread[];
+  current: string;
+  tools: Tool[];
+  navigation?: {
+    open: boolean;
+    sidebar: ReactNode;
+    toggle: () => void;
+    trigger: Ref<HTMLButtonElement>;
+  };
+  onMessage: (text: string) => void;
+}
+
+export function WorkspaceShell({
+  ref,
+  title,
+  status,
+  appearance,
+  threads,
+  current,
+  tools,
+  navigation,
+  onMessage,
+}: ShellProps) {
+  const copy = useShellCopy();
+  const [layout, dispatch] = useReducer(layoutReducer, initialLayout);
+  const { active, tabs, side, space } = layout;
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const threadName = threads.find((thread) => thread.id === current)?.name;
+  const openButton = useRef<HTMLButtonElement>(null);
+  const origin = useRef<HTMLButtonElement | null>(null);
+  const activeTab = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const previousTab = useRef<string | null>(null);
+  const focus = useRef<Side | 'add' | 'search' | 'composer' | null>(null);
+
+  function returnToChat() {
+    const link = origin.current;
+    const history = link?.closest('[role="log"]');
+    if (link && history && !link.closest('[hidden]')) {
+      const bounds = history.getBoundingClientRect();
+      const item = link.getBoundingClientRect();
+      if (item.top >= bounds.top && item.bottom <= bounds.bottom) {
+        link.focus({ preventScroll: true });
+        return;
+      }
+    }
+    openButton.current?.focus({ preventScroll: true });
+  }
+
+  useLayoutEffect(() => {
+    if (focus.current === 'chat') returnToChat();
+    if (focus.current === 'tools') activeTab.current?.focus({ preventScroll: true });
+    if (focus.current === 'search') search.current?.focus();
+    if (focus.current === 'add') addButton.current?.focus();
+    if (focus.current === 'composer') composer.current?.focus({ preventScroll: true });
+    focus.current = null;
+  });
+
+  function open(reference: string, link?: HTMLButtonElement, replace?: string) {
+    const id = tabs.includes(reference) ? reference : resolveTool(tools, reference)?.id;
+    if (!id) return;
+    if (id === pickerId && active !== pickerId) previousTab.current = active;
+    if (link || space === 'chat') origin.current = link ?? null;
+    focus.current = 'tools';
+    dispatch({ type: 'open', id, replace });
+  }
+
+  useImperativeHandle(ref, () => ({
+    openTool: open,
+    showConversation() {
+      origin.current = null;
+      focus.current = 'composer';
+      dispatch({ type: 'conversation' });
+    },
+  }));
+
+  function showPicker() {
+    if (active !== pickerId) previousTab.current = active;
+    if (space === 'chat') origin.current = null;
+    focus.current = 'search';
+    dispatch({ type: 'open', id: pickerId });
+  }
+
+  function close(id: string, cancelled = false) {
+    focus.current = tabs.length === 1 ? 'chat' : cancelled ? 'add' : 'tools';
+    dispatch({ type: 'close', id, returnTo: id === pickerId ? previousTab.current : null });
+  }
+
+  const picker: Tool = {
+    id: pickerId,
+    label: copy.chooseTool,
+    icon: Grid2X2,
+    tone: 'blue',
+    render: () => (
+      <ToolPicker
+        tools={tools}
+        tabs={tabs}
+        search={search}
+        select={(id) => open(id, undefined, pickerId)}
+        cancel={() => close(pickerId, true)}
+      />
+    ),
+  };
+
+  function markSide(value: Side) {
+    if (side !== value) dispatch({ type: 'side', side: value });
+  }
+
+  const focused = space === 'focus';
+  const collapse = focused ? copy.returnToChat : copy.collapseTools;
+  const expand = focused ? copy.restorePanels : copy.focusTools;
+
+  return (
+    <section
+      className={styles.shell}
+      data-appearance={appearance}
+      data-space={space}
+      data-side={side}
+      data-navigation={navigation?.open || undefined}
+      aria-label={copy.workspace}
+    >
+      <div className={styles.status}>
+        <Box size={17} />
+        <h1>{title}</h1>
+        {status}
+      </div>
+      {space === 'split' && (
+        <fieldset className={styles.switcher} aria-label={copy.area}>
+          <button type="button" aria-pressed={side === 'chat'} onClick={() => markSide('chat')}>
+            {copy.chat}
+          </button>
+          <button type="button" aria-pressed={side === 'tools'} onClick={() => markSide('tools')}>
+            {copy.tools}
+          </button>
+        </fieldset>
+      )}
+      {navigation?.sidebar}
+      <div className={styles.panes}>
+        <section
+          className={styles.chat}
+          aria-label={copy.chat}
+          hidden={focused}
+          onFocusCapture={() => markSide('chat')}
+          onPointerDownCapture={() => markSide('chat')}
+        >
+          <div className={styles.chatBar}>
+            {navigation && !navigation.open ? (
+              <button
+                type="button"
+                ref={navigation.trigger}
+                className={styles.threadPicker}
+                onClick={navigation.toggle}
+                aria-label={copy.openSidebar}
+                title={copy.openSidebar}
+              >
+                <PanelLeftOpen size={18} />
+                <span>{threadName}</span>
+              </button>
+            ) : (
+              <span className={styles.threadTitle} title={threadName}>
+                {threadName}
+              </span>
+            )}
+            {space === 'chat' && (
+              <button
+                type="button"
+                ref={openButton}
+                className={styles.open}
+                onClick={() => (active && active !== pickerId ? open(active) : showPicker())}
+              >
+                <PanelRightOpen size={16} />
+                {copy.openTools}
+              </button>
+            )}
+          </div>
+          {threads.map((thread) => (
+            <Conversation
+              key={thread.id}
+              thread={thread}
+              visible={current === thread.id}
+              inputRef={current === thread.id ? composer : undefined}
+              tools={tools}
+              onOpen={open}
+              onMessage={onMessage}
+            />
+          ))}
+        </section>
+        <section
+          className={styles.tools}
+          aria-label={copy.toolsArea}
+          hidden={space === 'chat'}
+          onFocusCapture={() => markSide('tools')}
+          onPointerDownCapture={() => markSide('tools')}
+        >
+          <ToolTabs
+            tools={[...tools, picker]}
+            addButton={addButton}
+            onAdd={showPicker}
+            tabs={tabs}
+            active={active}
+            activeTab={activeTab}
+            onSelect={open}
+            onClose={close}
+          >
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-label={expand}
+              title={expand}
+              onClick={() => dispatch({ type: focused ? 'restore' : 'expand' })}
+            >
+              {focused ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            </button>
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-label={collapse}
+              title={collapse}
+              onClick={() => {
+                focus.current = 'chat';
+                dispatch({ type: 'collapse' });
+              }}
+            >
+              {focused ? <MessageSquare size={17} /> : <PanelRightClose size={17} />}
+            </button>
+          </ToolTabs>
+        </section>
+      </div>
+    </section>
+  );
+}

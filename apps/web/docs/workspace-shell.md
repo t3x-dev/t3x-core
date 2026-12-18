@@ -1,0 +1,78 @@
+# Workspace Shell
+
+Open **Workspace Shell** beside **Workspace** in repository navigation.
+The repository name is real. [Sample data](business.md#workspace-shell-sample-data)
+resets when you leave or reload. Use **Workspace** for live branch work.
+See [navigation and isolation](architecture.md#workspace-shell-navigation)
+for the address and access rules.
+
+## Find a tool
+
+Start in chat. A message reference opens the object it names. **Open tools**
+restores the last tool or opens **Choose a tool** if there are no tabs.
+Use **+** to return to the picker. Search by object, field or version.
+Selecting a result opens it in place or returns to its existing tab.
+Escape cancels the picker.
+
+| Tool | What to look for in the sample |
+| --- | --- |
+| Browse content | Read, Structure and YAML show the same selected version. |
+| View changes | Compare field values between two versions. Each comparison range has its own tab. |
+| Edit content | Apply valid input to the working copy. The saved Draft stays unchanged. |
+| Save changes | Select applied changes to save. Unselected fields remain local. |
+| Activity | Inspect an operation, its receipt and the versions it involved. |
+| Version history | Inspect committed versions and their differences. |
+| Review and submit | Check the full Draft against its base, then confirm a fixed snapshot in the same card. |
+| Appearance | Start with Right panel. Try another layout, apply it to this page or cancel to restore the last applied layout. |
+
+**Current work** depends on the task. For example, after saving the last
+local change, **Save changes** leaves the picker. Its open tab still shows
+the result. Repository-wide pages remain available in repository navigation.
+
+## Trace one change
+
+In **Network settings**, open the Draft and local changes from chat.
+The [sample](../src/components/workspace-shell/examples/network.ts) starts
+with a 30-second timeout in Commit A, 60 seconds in Draft revision 7 and
+90 seconds in the working copy. Review S1 captures revision 7.
+
+1. In **Edit content**, set **Timeout** to 120 seconds and **Max retries**
+   to 5. Choose **Apply to working copy**.
+2. In **Save changes**, select only **Timeout** and choose **Save selected changes**.
+   The sample Draft now has 120 seconds and 3 retries. The working copy
+   still has 5 retries.
+3. Save the remaining field. In **Activity**, the last save shows just the
+   retry change. **Review and submit** compares the selected saved Draft
+   with Commit A, including the earlier timeout change.
+4. Choose **Prepare review**. Check the snapshot identity before confirming.
+   **Back to scope** leaves it unconfirmed. A simulated confirmation adds
+   an activity record. S1 still shows 60 seconds and Commit A still shows 30.
+
+The [edit stages](business.md#b-01-local-edits-and-save-meaning) and
+[review identity](business.md#b-03-the-version-being-reviewed) explain which
+values can change at each step.
+
+## Scope a tool change
+
+Start with the action a person wants to complete. Keep supporting controls
+such as copying a path inside the card. A task that needs its own inspection
+or decision can have a separate card. Use the [layout guide](design.md#workspace-shell-layout)
+to place it and the [component map](shared-ui.md#workspace-shell-example)
+to find shared controls, entry points and tests.
+
+### Requirement maturity
+
+For Workspace Shell work with AI, assess requirement maturity per action.
+Approval of the shell alone leaves each tool's business scope open.
+
+| Level | What is known | Next step |
+| --- | --- | --- |
+| R0 · Direction | Desired direction | Identify the problem and goal. |
+| R1 · Problem | The user's difficulty | Define the need and scope. |
+| R2 · Requirement | The capability the user needs | Choose a design and interaction. |
+| R3 · Design | How the action should work | Specify edge cases, acceptance criteria and implementation steps. |
+| R4 · Task | Work, approach and completion criteria | Implement and verify. |
+
+At R0–R2, people define the requirement and scope. AI can organize evidence
+and questions. It cannot promote an item on its own. AI implementation
+requires both an R3 or R4 decision and authorization for that scope.

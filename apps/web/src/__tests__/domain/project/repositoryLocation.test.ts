@@ -42,6 +42,18 @@ it.each([
   }
 });
 
+it('keeps the local Workspace Shell out of live branch and review locations', () => {
+  const stale = 'branch=topic&workspace=w&reviewSnapshot=r&reviewPane=checks&candidate=old';
+  expect(repositoryLocation('/team/Repo', '/workspace-shell', stale)).toBe(
+    '/team/Repo/workspace-shell'
+  );
+  expect(repositoryLocation('/team/Repo', '', 'tab=workspace-shell&' + stale, '#tools')).toBe(
+    '/team/Repo/workspace-shell#tools'
+  );
+  expect(isSupportedRepositorySuffix('/branches/topic/workspace-shell')).toBe(false);
+  expect(isSupportedRepositorySuffix('/workspace-shell/draft')).toBe(false);
+});
+
 it('uses main for a short entry without overriding an explicitly addressed Workspace', () => {
   expect(repositoryLocation('/team/Repo', '', '')).toBe('/team/Repo');
   expect(repositoryLocation('/team/Repo', '/schemas', '')).toBe('/team/Repo/branches/main/schemas');

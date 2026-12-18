@@ -6,6 +6,7 @@ export type ProjectTabId =
   | 'discover'
   | 'browse'
   | 'workspaces'
+  | 'workspace-shell'
   | 'reviews'
   | 'checks'
   | 'history'
@@ -22,6 +23,7 @@ export const PROJECT_TABS: ProjectTabDefinition[] = [
   { id: 'state', label: 'State' },
   { id: 'schemas', label: 'Schema' },
   { id: 'workspaces', label: 'Workspace' },
+  { id: 'workspace-shell', label: 'Workspace Shell' },
   { id: 'checks', label: 'Run' },
   { id: 'reviews', label: 'Pull requests', segment: 'pull-requests' },
   { id: 'community', label: 'Community' },
@@ -102,7 +104,8 @@ export function projectTabHref(
   if (branch) params.set('branch', branch);
   if (workspaceId && projectTabKeepsWorkspace(tab)) params.set('workspace', workspaceId);
   if (projectIdNavigation) {
-    if (tab === 'checks' || tab === 'reviews' || tab === 'community') params.delete('branch');
+    if (tab === 'checks' || tab === 'reviews' || tab === 'community' || tab === 'workspace-shell')
+      params.delete('branch');
     return `${repoPath}${params.size ? `?${params}` : ''}`;
   }
   return repositoryLocation(
