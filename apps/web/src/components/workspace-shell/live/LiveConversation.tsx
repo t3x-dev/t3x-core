@@ -10,18 +10,13 @@ import type { LiveContext, LiveSession } from '@/hooks/workspaces/useLiveWorkspa
 import shell from '../Shell.module.css';
 import { useReadingPosition } from '../useReadingPosition';
 import type { ConversationSurface } from '../WorkspaceShell';
-import {
-  AttachFiles,
-  AttachmentTray,
-  SentAttachments,
-  useChatAttachments,
-} from './ChatAttachments';
+import { AttachmentTray, SentAttachments, useChatAttachments } from './ChatAttachments';
 import type { LiveTools } from './liveTools';
 import { ProposalMode } from './ProposalMode';
 import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
 import styles from './RichMessage.module.css';
-import { SourcePicker } from './SourcePicker';
+import { ComposerFiles } from './SourcePicker';
 
 export function LiveConversation({
   session,
@@ -281,19 +276,18 @@ export function LiveConversation({
         />
         <div>
           {context.canEdit && (
-            <>
-              <AttachFiles uploads={uploads} />
-              <SourcePicker
-                sources={session.sources}
-                disabled={
-                  chat.isLoading ||
-                  chat.isStreaming ||
-                  !!chat.pendingMessage ||
-                  session.blocked ||
-                  proposal.busy
-                }
-              />
-            </>
+            <ComposerFiles
+              uploads={uploads}
+              sources={session.sources}
+              sourcesDisabled={
+                chat.isLoading ||
+                chat.isStreaming ||
+                !!chat.pendingMessage ||
+                session.blocked ||
+                session.history.busy ||
+                proposal.busy
+              }
+            />
           )}
           <span>
             {!context.canEdit

@@ -23,11 +23,31 @@
 .trigger:disabled {
   opacity: 0.6;
 }
-.menu {
+.menu[role="menu"] {
+  border-radius: 12px;
+  padding: 5px;
   max-height: min(340px, var(--radix-dropdown-menu-content-available-height));
   overflow-y: auto;
   min-width: 220px;
   max-width: min(340px, calc(100vw - 24px));
+}
+.menu [role="menuitem"],
+.menu [role="menuitemcheckbox"] {
+  min-height: 36px;
+  border-radius: 7px;
+  gap: 9px;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.menu [role="menuitem"] > svg {
+  color: var(--text-secondary);
+}
+.menu [role="menuitem"][data-highlighted] > svg {
+  color: var(--accent-commit);
+}
+.menu .caption {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
 }
 .name {
   white-space: nowrap;

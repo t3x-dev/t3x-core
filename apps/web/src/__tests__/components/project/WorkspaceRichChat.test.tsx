@@ -290,10 +290,36 @@ describe('Workspace Shell sources', () => {
     });
   }
   async function picker() {
-    const btn = await screen.findByRole('button', { name: /Workspace sources/ });
+    const btn = await screen.findByRole('button', { name: /Files and sources/ });
     fireEvent.keyDown(btn, { key: 'ArrowDown' });
-    return screen.findByRole('menuitem', { name: 'Upload source' });
+    return screen.findByRole('menuitem', { name: 'Add to workspace' });
   }
+  it('offers one file menu with separate message and workspace destinations', async () => {
+    await open();
+    expect(
+      screen.getAllByRole('button', { name: /Files and sources|Attach files|Workspace sources/ })
+    ).toHaveLength(1);
+    const attachment = vi.spyOn(screen.getByLabelText('Select files'), 'click');
+    const source = vi.spyOn(screen.getByLabelText('Upload source material'), 'click');
+    await picker();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Attach to message' }));
+    expect(attachment).toHaveBeenCalledOnce();
+    expect(source).not.toHaveBeenCalled();
+    fireEvent.click(await picker());
+    expect(source).toHaveBeenCalledOnce();
+    expect(attachment).toHaveBeenCalledOnce();
+    expect(api.upload).not.toHaveBeenCalled();
+  });
+  it('keeps attachments available when sources cannot load', async () => {
+    api.pins.mockRejectedValueOnce(new Error('Unavailable'));
+    await open();
+    await screen.findByRole('button', { name: 'Retry sources' });
+    expect(await picker()).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Attach to message' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
   it('includes only selected project materials, without attaching them to the user turn', async () => {
     api.materials.mockResolvedValue([source, { ...source, id: 'm2', title: 'Deferred' }]);
     api.pins.mockResolvedValue([{ id: 'pin2', type: 'import', ref_id: 'm2' }]);
@@ -305,7 +331,7 @@ describe('Workspace Shell sources', () => {
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Notes/ }));
     await waitFor(() => expect(api.pin).toHaveBeenCalledWith('project', 'import', 'm1'));
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-    await screen.findByRole('button', { name: 'Workspace sources (1 included)' });
+    await screen.findByRole('button', { name: 'Files and sources · 1 workspace source' });
     api.fetch.mockResolvedValueOnce(turn('Read source'));
     send();
     await screen.findByText('Read source');
@@ -341,7 +367,7 @@ describe('Workspace Shell sources', () => {
         })
       )
     );
-    await screen.findByRole('button', { name: 'Workspace sources (1 included)' });
+    await screen.findByRole('button', { name: 'Files and sources · 1 workspace source' });
     expect(api.pin).toHaveBeenCalledWith('project', 'import', 'm1');
     expect(api.save).not.toHaveBeenCalled();
   });
@@ -481,7 +507,8 @@ describe('Workspace Shell attachments', () => {
 
   it('provides no upload action to a reader', async () => {
     await open(false);
-    expect(screen.queryByLabelText('Attach files')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Files and sources/ })).toBeNull();
+    expect(screen.queryByLabelText('Upload source material')).toBeNull();
     fireEvent.drop(screen.getByRole('textbox', { name: 'Message' }), {
       dataTransfer: { files: [note] },
     });

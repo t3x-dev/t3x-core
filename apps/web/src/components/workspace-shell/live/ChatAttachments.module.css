@@ -1,4 +1,3 @@
-.attach,
 .file button,
 .tray p button {
   display: inline-grid;
@@ -9,18 +8,11 @@
   color: var(--text-secondary);
   border-radius: 6px;
 }
-.attach {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-}
-.attach:enabled:hover,
 .file button:enabled:hover,
 .tray p button:hover {
   color: var(--accent-commit);
   background: var(--surface-hover);
 }
-.attach:disabled,
 .file button:disabled {
   opacity: 0.5;
 }

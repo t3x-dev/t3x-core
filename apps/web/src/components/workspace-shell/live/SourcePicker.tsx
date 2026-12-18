@@ -1,6 +1,9 @@
-import { FileUp, Library, LoaderCircle } from 'lucide-react';
+import { FileUp, LoaderCircle, Paperclip } from 'lucide-react';
 import { useRef } from 'react';
-import { chatAttachmentKind } from '@/components/generation/attachedImageFile';
+import {
+  CHAT_ATTACHMENT_ACCEPT,
+  chatAttachmentKind,
+} from '@/components/generation/attachedImageFile';
 import {
   DOCUMENT_SOURCE_ACCEPTED_TYPES,
   unsupportedChatMaterialSourceMessage,
@@ -16,23 +19,44 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { LiveSession } from '@/hooks/workspaces/useLiveWorkspaceChat';
+import type { Uploads } from './ChatAttachments';
 import styles from './SourcePicker.module.css';
 
-export function SourcePicker({
+export function ComposerFiles({
+  uploads,
   sources,
-  disabled,
+  sourcesDisabled,
 }: {
   sources: LiveSession['sources'];
-  disabled: boolean;
+  uploads: Pick<Uploads, 'add' | 'disabled'>;
+  sourcesDisabled: boolean;
 }) {
-  const picker = useRef<HTMLInputElement>(null);
+  const attachmentPicker = useRef<HTMLInputElement>(null);
+  const sourcePicker = useRef<HTMLInputElement>(null);
   const count = sources.ids.length;
-  const locked = disabled || sources.busy || !sources.ready;
+  const locked = sourcesDisabled || sources.busy || !sources.ready;
+  const label = count
+    ? `Files and sources · ${count} workspace ${count === 1 ? 'source' : 'sources'}`
+    : 'Files and sources';
   return (
     <>
       <input
         hidden
-        ref={picker}
+        ref={attachmentPicker}
+        type="file"
+        multiple
+        aria-label="Select files"
+        accept={CHAT_ATTACHMENT_ACCEPT}
+        disabled={uploads.disabled}
+        onChange={(event) => {
+          const batch = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = '';
+          void uploads.add(batch);
+        }}
+      />
+      <input
+        hidden
+        ref={sourcePicker}
         type="file"
         aria-label="Upload source material"
         accept={DOCUMENT_SOURCE_ACCEPTED_TYPES}
@@ -59,34 +83,37 @@ export function SourcePicker({
               <button
                 type="button"
                 className={styles.trigger}
-                disabled={disabled || sources.busy}
-                aria-label={`Workspace sources (${count} included)`}
+                disabled={uploads.disabled && locked}
+                aria-label={label}
                 aria-busy={sources.busy}
               >
                 {sources.busy ? (
                   <LoaderCircle size={17} className={styles.spinner} />
                 ) : (
-                  <Library size={17} />
+                  <Paperclip size={17} />
                 )}
                 {count > 0 && <small>{count}</small>}
               </button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent>
-            {count
-              ? sources.choices
-                  .filter((item) => item.included)
-                  .map((item) => item.title)
-                  .join(' · ')
-              : 'Workspace sources'}
-          </TooltipContent>
+          <TooltipContent>{label}</TooltipContent>
         </Tooltip>
         <DropdownMenuContent side="top" align="start" className={styles.menu}>
-          <DropdownMenuLabel>Workspace sources</DropdownMenuLabel>
-          <DropdownMenuItem disabled={locked} onSelect={() => picker.current?.click()}>
-            <FileUp size={16} /> Upload source
+          <DropdownMenuItem
+            disabled={uploads.disabled}
+            onSelect={() => attachmentPicker.current?.click()}
+          >
+            <Paperclip size={16} /> Attach to message
           </DropdownMenuItem>
-          {sources.choices.length > 0 && <DropdownMenuSeparator />}
+          <DropdownMenuItem disabled={locked} onSelect={() => sourcePicker.current?.click()}>
+            <FileUp size={16} /> Add to workspace
+          </DropdownMenuItem>
+          {sources.choices.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className={styles.caption}>Workspace sources</DropdownMenuLabel>
+            </>
+          )}
           {sources.choices.map((item) => (
             <DropdownMenuCheckboxItem
               key={item.id}

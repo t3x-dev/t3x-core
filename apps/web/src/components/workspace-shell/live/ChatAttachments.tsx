@@ -1,14 +1,12 @@
-import { FileText, ImageIcon, LoaderCircle, Paperclip, X } from 'lucide-react';
+import { FileText, ImageIcon, LoaderCircle, X } from 'lucide-react';
 import Image from 'next/image';
-import { type ClipboardEvent, type DragEvent, useRef, useState } from 'react';
+import { type ClipboardEvent, type DragEvent, useState } from 'react';
 import {
-  CHAT_ATTACHMENT_ACCEPT,
   chatAttachmentKind,
   clipboardFiles,
   fileToAttachedImage,
 } from '@/components/generation/attachedImageFile';
 import { unsupportedChatMaterialSourceMessage } from '@/components/import/documentAcceptTypes';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ChatMessage, ChatMessageImage } from '@/hooks/conversations/useChatHistory';
 import { useMaterialImageSrc } from '@/hooks/materials/useMaterialImageSrc';
 import { useSourceThreadSessionState } from '@/hooks/sourceThreads/sourceThreadSession';
@@ -120,43 +118,7 @@ export function useChatAttachments(session: LiveSession, canEdit: boolean) {
   };
 }
 
-type Uploads = ReturnType<typeof useChatAttachments>;
-
-export function AttachFiles({ uploads }: { uploads: Uploads }) {
-  const picker = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <input
-        hidden
-        type="file"
-        multiple
-        aria-label="Select files"
-        disabled={uploads.disabled}
-        ref={picker}
-        accept={CHAT_ATTACHMENT_ACCEPT}
-        onChange={(event) => {
-          const batch = Array.from(event.currentTarget.files ?? []);
-          event.currentTarget.value = '';
-          void uploads.add(batch);
-        }}
-      />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label="Attach files"
-            disabled={uploads.disabled}
-            className={styles.attach}
-            onClick={() => picker.current?.click()}
-          >
-            <Paperclip size={17} />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>Attach files to message</TooltipContent>
-      </Tooltip>
-    </>
-  );
-}
+export type Uploads = ReturnType<typeof useChatAttachments>;
 
 function Preview({ image }: { image: ChatMessageImage }) {
   const src = useMaterialImageSrc(image);
