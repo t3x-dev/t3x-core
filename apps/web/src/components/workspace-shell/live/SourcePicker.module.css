@@ -1,0 +1,51 @@
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 5px;
+  border-radius: 16px;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+.trigger:enabled:hover,
+.trigger[data-state="open"] {
+  background: var(--surface-hover);
+  color: var(--accent-commit);
+}
+.trigger small {
+  color: var(--accent-commit);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.trigger:disabled {
+  opacity: 0.6;
+}
+.menu {
+  max-height: min(340px, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+  min-width: 220px;
+  max-width: min(340px, calc(100vw - 24px));
+}
+.name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.menu small {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  opacity: 0.76;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.9s linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

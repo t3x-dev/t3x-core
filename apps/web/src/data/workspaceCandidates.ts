@@ -315,7 +315,7 @@ export function getWorkspacePreviewCandidates(
   }));
 }
 
-function materialToSourceBundleItem(material: Material) {
+export function materialToSourceBundleItem(material: Material) {
   return {
     id: materialSourceId(material.id),
     type: materialSourceBundleType(material),

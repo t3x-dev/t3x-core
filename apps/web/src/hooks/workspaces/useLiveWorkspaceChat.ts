@@ -17,6 +17,7 @@ import type { useComposeActivity } from './useComposeActivity';
 import { useComposeProposalPosture } from './useComposeProposalPosture';
 import { useWorkspaceChatNavigation } from './useWorkspaceChatNavigation';
 import { useWorkspaceChatRevision } from './useWorkspaceChatRevision';
+import { useWorkspaceChatSources } from './useWorkspaceChatSources';
 import { useWorkspaceConversations } from './useWorkspaceConversations';
 
 export interface LiveContext {
@@ -35,6 +36,7 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
     navigation.scope,
     view.workspaceRevision
   );
+  const sources = useWorkspaceChatSources({ candidate, activity, view, canEdit }, revision);
   const list = useWorkspaceConversations(projectId, true, workspaceId);
   const { posture } = useComposeProposalPosture(workspaceId);
   const model = useChatModelSelection({});
@@ -64,9 +66,7 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
       onChatRevision: acknowledge,
       allowProposal: canEdit && !blocked && !view.synchronization?.required,
       posture,
-      sourceMaterialIds: (view.sources ?? []).flatMap((source) =>
-        source.materialId ? [source.materialId] : []
-      ),
+      sourceMaterialIds: sources.ids,
       // Candidates become actionable only through the verified preview. Never
       // publish from an SSE callback, including on recovered or legacy events.
     },
@@ -88,6 +88,7 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
   const latest = last?.role === 'assistant' ? replies.get(last.id) : undefined;
   const active =
     !blocked &&
+    !sources.busy &&
     !chat.isLoading &&
     !chat.isStreaming &&
     !chat.pendingMessage &&
@@ -152,6 +153,7 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
 
   return {
     scope,
+    sources,
     fields,
     thread,
     chat,
@@ -173,6 +175,8 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
     ready:
       canEdit &&
       !blocked &&
+      !sources.busy &&
+      !sources.initializing &&
       model.isSelectionReady &&
       !chat.pendingMessage &&
       !chat.isLoading &&

@@ -14,6 +14,7 @@ import {
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import RepositoryWorkspaceShell from '@/components/project/RepositoryWorkspaceShell';
+import { usePinsStore } from '@/store/pinsStore';
 
 // A streamed reply intentionally finishes its reveal before actions become interactive.
 configure({ asyncUtilTimeout: 5000 });
@@ -29,6 +30,11 @@ const api = vi.hoisted(() => ({
   read: vi.fn(),
   save: vi.fn(),
   upload: vi.fn(),
+  materials: vi.fn(),
+  pins: vi.fn(),
+  pin: vi.fn(),
+  unpin: vi.fn(),
+  workspace: vi.fn(),
   previewCandidate: vi.fn(),
   publishCandidate: vi.fn(),
   listTurns: vi.fn(),
@@ -106,13 +112,16 @@ vi.mock('@/infrastructure/sourceThreads', () => ({
 vi.mock('@/infrastructure/generation', () => ({
   generationApi: { complete: async () => ({ content: 'Live notes' }) },
 }));
+vi.mock('@/queries/pins', () => ({ fetchPins: api.pins }));
+vi.mock('@/queries/materials', () => ({ fetchMaterialsByProject: api.materials }));
+vi.mock('@/commands/pins', () => ({ createPin: api.pin, deletePin: api.unpin }));
 vi.mock('@/infrastructure/materials', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/materials')>()),
   uploadDocumentMaterial: api.upload,
 }));
 vi.mock('@/infrastructure/workspaceChatMessages', () => ({ saveWorkspaceChatMessage: api.save }));
 vi.mock('@/infrastructure/sharedApiClient', () => ({
-  getSharedApiClient: () => ({ workspaces: { authoring: api } }),
+  getSharedApiClient: () => ({ workspaces: { authoring: api, get: api.workspace } }),
 }));
 
 const changes = [{ nodeId: 'n', path: 'network/timeout', before: 30, after: 60 }];
@@ -233,6 +242,9 @@ beforeEach(() => {
   api.read.mockImplementation(async (_project, id) =>
     id === api.workspaceId + '-dev' ? { ...view, basis: { ...basis, refName: 'dev' } } : view
   );
+  usePinsStore.getState().setCurrentProjectId(null);
+  api.pins.mockResolvedValue([]);
+  api.materials.mockResolvedValue([]);
   api.previewCandidate.mockResolvedValue(preview);
   api.listTurns.mockResolvedValue({ turns: [] });
   api.save.mockImplementation(async (_project, _ws, input) => ({
@@ -245,6 +257,99 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('Workspace Shell sources', () => {
+  const file = new File(['notes'], 'notes.md', { type: 'text/markdown' });
+  const source = {
+    id: 'm1',
+    project_id: 'project',
+    title: 'Notes',
+    source_type: 'document',
+    filename: file.name,
+    token_estimate: 3,
+  };
+  function chooseSource(material: File) {
+    fireEvent.change(screen.getByLabelText('Upload source material'), {
+      target: { files: [material] },
+    });
+  }
+  async function picker() {
+    const btn = await screen.findByRole('button', { name: /Workspace sources/ });
+    fireEvent.keyDown(btn, { key: 'ArrowDown' });
+    return screen.findByRole('menuitem', { name: 'Upload source' });
+  }
+  it('includes only selected project materials, without attaching them to the user turn', async () => {
+    api.materials.mockResolvedValue([source, { ...source, id: 'm2', title: 'Deferred' }]);
+    api.pins.mockResolvedValue([{ id: 'pin2', type: 'import', ref_id: 'm2' }]);
+    api.pin.mockResolvedValue({ id: 'pin1', type: 'import', ref_id: 'm1' });
+    await open();
+    await picker();
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Deferred/ }));
+    await waitFor(() => expect(api.unpin).toHaveBeenCalledWith('pin2'));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Notes/ }));
+    await waitFor(() => expect(api.pin).toHaveBeenCalledWith('project', 'import', 'm1'));
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await screen.findByRole('button', { name: 'Workspace sources (1 included)' });
+    api.fetch.mockResolvedValueOnce(turn('Read source'));
+    send();
+    await screen.findByText('Read source');
+    expect(JSON.parse(api.fetch.mock.calls[0][1].body).source_material_ids).toEqual(['m1']);
+    expect(api.save.mock.calls[0][2].content_blocks).toBeUndefined();
+    expect(api.draft).not.toHaveBeenCalled();
+    expect(api.upload).not.toHaveBeenCalled();
+  });
+  it('adds a reusable document with the latest workspace revision and keeps existing sources', async () => {
+    await open();
+    const existing = { id: 'chat:old', type: 'chat', conversationId: 'old' };
+    api.workspace.mockResolvedValue({
+      workspace: {
+        projectId: 'project',
+        id: api.workspaceId,
+        targetBranch: 'main',
+        revision: 7,
+        sourceBundle: [existing],
+      },
+    });
+    api.pin.mockResolvedValue({ id: 'pin1', type: 'import', ref_id: 'm1' });
+    api.materials.mockResolvedValue([source]);
+    api.upload.mockResolvedValue(source);
+    api.draft.mockResolvedValue({});
+    fireEvent.click(await picker());
+    chooseSource(file);
+    await waitFor(() =>
+      expect(api.draft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: api.workspaceId,
+          revision: 7,
+          sourceBundle: [existing, expect.objectContaining({ materialId: 'm1', title: 'Notes' })],
+        })
+      )
+    );
+    await screen.findByRole('button', { name: 'Workspace sources (1 included)' });
+    expect(api.pin).toHaveBeenCalledWith('project', 'import', 'm1');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+  it('rejects unsupported documents and refuses to bind to a changed draft', async () => {
+    api.upload.mockResolvedValue(source);
+    await open();
+    chooseSource(new File(['bad'], 'old.xls'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Legacy .xls');
+    expect(api.upload).not.toHaveBeenCalled();
+    api.workspace.mockResolvedValue({
+      workspace: {
+        projectId: 'project',
+        id: api.workspaceId,
+        targetBranch: 'main',
+        revision: 8,
+        sourceBundle: [],
+      },
+    });
+    chooseSource(file);
+    await screen.findByText(/Refresh the draft before adding/);
+    expect(api.pin).not.toHaveBeenCalled();
+    expect(api.draft).not.toHaveBeenCalled();
+  });
 });
 
 describe('Workspace Shell attachments', () => {

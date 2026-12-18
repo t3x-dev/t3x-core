@@ -20,6 +20,7 @@ import type { LiveTools } from './liveTools';
 import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
 import styles from './RichMessage.module.css';
+import { SourcePicker } from './SourcePicker';
 
 export function LiveConversation({
   session,
@@ -150,6 +151,22 @@ export function LiveConversation({
           )}
         </div>
       </div>
+      {session.sources.error && (
+        <div className={styles.feedback} role="alert">
+          {session.sources.error}
+          <button type="button" onClick={() => session.sources.report('')}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {context.canEdit && (session.sources.loadError || session.sources.inventoryError) && (
+        <div className={styles.feedback} role="alert">
+          Some sources are unavailable.
+          <button type="button" onClick={session.sources.retry}>
+            Retry sources
+          </button>
+        </div>
+      )}
       {session.historyError && (
         <div className={styles.feedback} role="alert">
           Chat list unavailable.{' '}
@@ -262,7 +279,21 @@ export function LiveConversation({
           }}
         />
         <div>
-          {context.canEdit && <AttachFiles uploads={uploads} />}
+          {context.canEdit && (
+            <>
+              <AttachFiles uploads={uploads} />
+              <SourcePicker
+                sources={session.sources}
+                disabled={
+                  chat.isLoading ||
+                  chat.isStreaming ||
+                  !!chat.pendingMessage ||
+                  session.blocked ||
+                  proposal.busy
+                }
+              />
+            </>
+          )}
           <span>
             {!context.canEdit
               ? 'Read only'
