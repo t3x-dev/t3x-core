@@ -539,6 +539,10 @@ describe('Workspace Shell attachments', () => {
 describe('Workspace Shell view preferences', () => {
   const shell = () => screen.getByRole('region', { name: 'Workspace' });
   const choose = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+  function openAppearance() {
+    click('Open tools');
+    click('Appearance');
+  }
 
   it('restores the ordered tabs and rechecks the exact original receipt without another write', async () => {
     const published = () =>
@@ -625,14 +629,14 @@ describe('Workspace Shell view preferences', () => {
 
   it('clears private tool targets on session invalidation and keeps layout preferences', async () => {
     await open();
-    click('Appearance');
-    choose('Two cards');
+    openAppearance();
+    choose('Continuous');
     click('Apply layout');
     cleanup();
 
     invalidateSessionReads();
     await open();
-    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    expect(shell()).toHaveAttribute('data-appearance', 'continuous');
     expect(screen.getByRole('tab', { name: 'Choose a tool' })).toBeVisible();
     expect(screen.queryByRole('tab', { name: 'Appearance' })).toBeNull();
   });
@@ -649,7 +653,8 @@ describe('Workspace Shell view preferences', () => {
     ];
     try {
       await open();
-      click('Appearance');
+      expect(shell()).toHaveAttribute('data-appearance', 'cards');
+      openAppearance();
       const toggle = screen.getByRole('switch', { name: 'Resize panels' });
       fireEvent.click(toggle);
       click('Apply layout');
@@ -682,7 +687,9 @@ describe('Workspace Shell view preferences', () => {
     const sidebar = () => screen.getByRole('separator', { name: 'Resize conversations' });
     const split = () => screen.getByRole('separator', { name: 'Resize chat and tools' });
     await open();
-    click('Appearance');
+    openAppearance();
+    choose('Right panel');
+    click('Apply layout');
     click('Open conversations');
     toggle();
     fireEvent.keyDown(sidebar(), { key: 'ArrowRight' });
@@ -723,27 +730,30 @@ describe('Workspace Shell view preferences', () => {
     expect(api.save).not.toHaveBeenCalled();
   });
 
-  it('restores the applied layout, never an unfinished preview, after leaving the page', async () => {
+  it('defaults to two cards, offers Appearance in the picker and restores only the applied layout', async () => {
     await open();
-    click('Appearance');
+    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
+    openAppearance();
+    expect(screen.getByRole('radio', { name: 'Two cards' })).toBeChecked();
     expect(shell()).not.toHaveTextContent('Resets on reload');
-    choose('Two cards');
+    choose('Right panel');
     click('Apply layout');
     choose('Continuous');
     expect(shell()).toHaveAttribute('data-appearance', 'continuous');
     cleanup();
 
     await open();
-    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    expect(shell()).toHaveAttribute('data-appearance', 'inset');
     expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveAttribute(
       'aria-selected',
       'true'
     );
-    expect(screen.getByRole('radio', { name: 'Two cards' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Right panel' })).toBeChecked();
     expect(get('Apply layout')).toBeDisabled();
-    choose('Right panel');
+    choose('Two cards');
     click('Cancel preview');
-    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    expect(shell()).toHaveAttribute('data-appearance', 'inset');
     expect(api.save).not.toHaveBeenCalled();
   });
 

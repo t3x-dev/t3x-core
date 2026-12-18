@@ -21,8 +21,8 @@ export default function RepositoryWorkspaceSample({
 }) {
   const copy = useShellCopy();
   const conversations = useLocalConversations([{ id: projectId, name, threads }]);
-  const { workspace, forProject } = useShellNavigation(conversations);
-  const appearance = useAppearance('inset');
+  const { forProject } = useShellNavigation(conversations);
+  const appearance = useAppearance();
   const settings = useAppearanceTool(appearance);
   const { tools } = preview.useTools();
   return (
@@ -34,17 +34,6 @@ export default function RepositoryWorkspaceSample({
           <span className={styles.sample}>{copy.sampleData}</span>
           <button type="button" className={styles.back} onClick={exit}>
             Back to chat
-          </button>
-          <button
-            type="button"
-            className={styles.layout}
-            aria-label={settings.label}
-            aria-description={appearance.previewing ? copy.previewing : undefined}
-            onClick={() => workspace.current?.openTool(settings.id)}
-          >
-            <settings.icon size={16} />
-            {settings.label}
-            {appearance.previewing && <span>{copy.previewing}</span>}
           </button>
         </>
       }
