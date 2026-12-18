@@ -3,7 +3,7 @@
  * with tools filtered by the requested toolset(s).
  *
  * Core toolset:
- *   t3x_query, t3x_commit, t3x_edit, t3x_extract, t3x_generate,
+ *   t3x_query, t3x_commit, t3x_edit, t3x_extract,
  *   t3x_resolve_repository, t3x_committed_state, t3x_open_workspace
  *
  * Advanced toolset (3 additional tools):
@@ -50,7 +50,6 @@ import { contextDef, contextHandler } from './tools/context.js';
 import { commitDef, commitHandler } from './tools/core/commit.js';
 import { editDef, editHandler } from './tools/core/edit.js';
 import { extractDef, extractHandler } from './tools/core/extract.js';
-import { generateDef, generateHandler } from './tools/core/generate.js';
 import { queryDef, queryHandler } from './tools/core/query.js';
 import { draftReviewDef, draftReviewHandler } from './tools/draft-review.js';
 import { openWorkspaceDef, openWorkspaceHandler } from './tools/open-workspace.js';
@@ -111,7 +110,6 @@ const CORE_TOOLS: ToolEntry[] = [
   { def: commitDef, handler: commitHandler },
   { def: editDef, handler: editHandler },
   { def: extractDef, handler: extractHandler },
-  { def: generateDef, handler: generateHandler },
   { def: repositoryLocationDef, handler: repositoryLocationHandler },
   { def: committedStateDef, handler: committedStateHandler },
   { def: openWorkspaceDef, handler: openWorkspaceHandler },
@@ -188,7 +186,7 @@ Transition lifecycle (only if the opt-in transition toolset and API backend are 
 12. commit_transition — create CommitV2 and advance the ref by exact expected-head CAS
 - t3x_commit_result — read back the fixed Commit and current ref and authorized Workspace
 
-t3x_generate creates validated outputs from committed state.`;
+t3x_committed_state reads and exports a committed State.`;
 
 const BUSINESS_INSTRUCTIONS = `Use the advertised T3X tools and their enabled actions. The API authorizes each request.
 When a tool returns isError, read the message, diagnostic reference, and any next action in its text response. Tell the user when an unexpected error blocks the task, a write's outcome is unconfirmed, or an authorized person must act. Include the failed operation, what is known, and the next action. Use the existing authorized reads to confirm an interrupted write before retrying. Read Run and Delivery statuses and Review findings even when the tool call succeeds.`;

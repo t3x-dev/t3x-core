@@ -4,6 +4,7 @@ import {
   buildDraftOp,
   createDraftChildOp,
   deleteDraftOp,
+  draftStructureRows,
   editDraftOp,
   parseDraftValue,
   walkDraftStructure,
@@ -31,6 +32,16 @@ const envelope = {
 };
 
 describe('draftStructure', () => {
+  it('locates only actual Structure rows, including relations', () => {
+    const rows = draftStructureRows({
+      ...envelope,
+      content: { ...envelope.content, relations: [{ from: 'a', to: 'b' }] },
+    }).map((row) => row.path);
+    expect(rows).toContain('content/relations/[0]/from');
+    expect(rows).toContain('content/trees/[key=prd]');
+    expect(rows).not.toContain('content/trees');
+  });
+
   it('walks a semantic envelope with authoring paths', () => {
     const nodes = walkDraftStructure(envelope);
     expect(nodes.map((node) => node.path)).toEqual([

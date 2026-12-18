@@ -8,6 +8,7 @@ import {
   inspectRepositoryName,
   NAMESPACE_ROLES,
   namespaceRoleAllows,
+  normalizeCatalogTags,
   PROJECT_GRANT_ROLES,
   projectGrantRoleAllows,
 } from '@t3x-dev/application';
@@ -39,7 +40,6 @@ import {
   turns,
 } from '../schema';
 import { transitionCommits } from '../schema-transition-commits';
-import { leaves } from '../schema-trees';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import {
   repositoryAddress,
@@ -114,7 +114,11 @@ export async function insertProject(db: AnyDB, input: CreateProjectInput): Promi
   const metadata = { ...input.metadata };
   // This reserved key is writable only through the explicit profile contract.
   delete metadata.repository_profile;
-  if (input.repositoryProfile) metadata.repository_profile = input.repositoryProfile;
+  if (input.repositoryProfile)
+    metadata.repository_profile = {
+      ...input.repositoryProfile,
+      tags: normalizeCatalogTags(input.repositoryProfile.tags),
+    };
   const metadataJson = input.metadata || input.repositoryProfile ? JSON.stringify(metadata) : null;
 
   const [project] = await db
@@ -269,7 +273,7 @@ export async function findProjects(
             coalesce((select ${namespaces.slug} from ${namespaces}
               where ${namespaces.namespaceId} = ${projects.namespaceId}), ''),
             ${projects.name},
-            coalesce(${projects.metadataJson}::jsonb->>'description', ''),
+            coalesce(${description}, ''),
             coalesce((select string_agg(tag.name, ' ' order by tag.position)
               from jsonb_array_elements_text(case
                 when jsonb_typeof(${projects.metadataJson}::jsonb#>'{repository_profile,tags}') = 'array'
@@ -282,13 +286,23 @@ export async function findProjects(
           )
       : undefined,
     options.tag
-      ? sql<boolean>`coalesce(${projects.metadataJson}::jsonb->'repository_profile'->'tags', '[]'::jsonb) @> ${JSON.stringify([options.tag])}::jsonb`
+      ? sql<boolean>`exists (
+          select 1 from jsonb_array_elements_text(case
+            when jsonb_typeof(${projects.metadataJson}::jsonb#>'{repository_profile,tags}') = 'array'
+            then ${projects.metadataJson}::jsonb#>'{repository_profile,tags}' else '[]'::jsonb end
+          ) as tags(name) where lower(btrim(tags.name)) = lower(btrim(${options.tag}))
+        )`
       : undefined,
     options.tags?.length
-      ? sql<boolean>`coalesce(${projects.metadataJson}::jsonb->'repository_profile'->'tags', '[]'::jsonb) ?| array[${sql.join(
-          options.tags.map((tag) => sql`${tag}`),
-          sql`, `
-        )}]::text[]`
+      ? sql<boolean>`exists (
+          select 1 from jsonb_array_elements_text(case
+            when jsonb_typeof(${projects.metadataJson}::jsonb#>'{repository_profile,tags}') = 'array'
+            then ${projects.metadataJson}::jsonb#>'{repository_profile,tags}' else '[]'::jsonb end
+          ) as tags(name) where lower(btrim(tags.name)) in (${sql.join(
+            options.tags.map((tag) => sql`lower(btrim(${tag}))`),
+            sql`, `
+          )})
+        )`
       : undefined,
     escapedTagSearch
       ? sql<boolean>`exists (
@@ -426,10 +440,34 @@ export async function updateProject(
     // read/modify/write in JS would lose concurrent edits to unrelated fields.
     const current = sql`COALESCE(${projects.metadataJson}::jsonb, '{}'::jsonb)`;
     const merged = sql`(${current} || ${JSON.stringify(metadata)}::jsonb)`;
+    const profile = updates.repositoryProfile
+      ? {
+          ...updates.repositoryProfile,
+          ...(updates.repositoryProfile.tags !== undefined
+            ? { tags: normalizeCatalogTags(updates.repositoryProfile.tags) }
+            : {}),
+        }
+      : undefined;
+    const incomingProfile = sql`${JSON.stringify(profile)}::jsonb`;
+    const oldProfile = sql`COALESCE(${current}->'repository_profile', '{}'::jsonb)`;
+    const mergedProfile = sql`(${oldProfile} || ${incomingProfile})`;
+    const storedTags = sql`case when jsonb_typeof(${oldProfile}->'tags') = 'array'
+      then ${oldProfile}->'tags' else '[]'::jsonb end`;
+    const profileWithTags =
+      profile?.tags === undefined
+        ? mergedProfile
+        : sql`jsonb_set(${mergedProfile}, '{tags}', coalesce((
+            select jsonb_agg(coalesce((
+              select btrim(prior.name) from jsonb_array_elements_text(${storedTags})
+                with ordinality as prior(name, position)
+              where lower(btrim(prior.name)) = lower(incoming.name)
+              order by prior.position limit 1
+            ), incoming.name) order by incoming.position)
+            from jsonb_array_elements_text(${incomingProfile}->'tags')
+              with ordinality as incoming(name, position)
+          ), '[]'::jsonb))`;
     updateData.metadataJson = updates.repositoryProfile
-      ? sql`jsonb_set(${merged}, '{repository_profile}',
-          COALESCE(${current}->'repository_profile', '{}'::jsonb)
-          || ${JSON.stringify(updates.repositoryProfile)}::jsonb)::text`
+      ? sql`jsonb_set(${merged}, '{repository_profile}', ${profileWithTags})::text`
       : sql`${merged}::text`;
   }
   if (updates.providerConfig !== undefined) {
@@ -510,7 +548,7 @@ const projectListCounts = {
   conversationsCount: sql<number>`(select count(*)::int from ${conversations} where ${eq(conversations.projectId, projects.projectId)})`,
   commitsCount: sql<number>`(select count(*)::int from ${transitionCommits} where ${eq(transitionCommits.projectId, projects.projectId)})`,
   branchesCount: sql<number>`(select count(*)::int from ${branches} where ${eq(branches.projectId, projects.projectId)})`,
-  outputsCount: sql<number>`(select count(*)::int from ${leaves} where ${and(eq(leaves.projectId, projects.projectId), isNotNull(leaves.generatedAt))})`,
+  outputsCount: sql<number>`0`,
 };
 
 /** Read counts for the authorized page in one database round trip. */

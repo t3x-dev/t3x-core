@@ -1,22 +1,19 @@
 import {
   API_BASE,
   cleanupProject,
-  createTestCommit,
   createTestConversation,
-  createTestLeaf,
   createTestPin,
   createTestProject,
   createTestTurn,
 } from '../fixtures/api-helpers';
 import { expect, test } from '../fixtures/test';
-import { generateNodes } from '../fixtures/test-data-factory';
 
 /**
  * Pin & Context Management E2E Tests
  *
  * Tests pin CRUD operations and context assembly:
  * - Create conversation pin
- * - Create leaf pin
+ * - Create conversation turn pin
  * - List pins for a project
  * - Delete pin
  * - Context memory reflects pinned items
@@ -27,10 +24,9 @@ test.describe('Pin & Context Management', () => {
 
   let projectId: string;
   let conversationId: string;
-  let commitHash: string;
-  let leafId: string;
+  let turnHash: string;
   let convPinId: string;
-  let leafPinId: string;
+  let turnPinId: string;
 
   test.beforeAll(async ({ request }) => {
     const { projectId: id } = await createTestProject(request, `Pin E2E ${Date.now()}`);
@@ -38,7 +34,7 @@ test.describe('Pin & Context Management', () => {
 
     // Create conversation with turns
     conversationId = await createTestConversation(request, projectId, 'Pin test conversation');
-    await createTestTurn(request, projectId, conversationId, 'user', 'I prefer dark mode.');
+    turnHash = await createTestTurn(request, projectId, conversationId, 'user', 'I prefer dark mode.');
     await createTestTurn(
       request,
       projectId,
@@ -47,12 +43,6 @@ test.describe('Pin & Context Management', () => {
       'Noted, dark mode preference saved.'
     );
 
-    // Create commit and leaf
-    const nodes = generateNodes(3);
-    commitHash = await createTestCommit(request, projectId, nodes, {
-      message: 'Pin test commit',
-    });
-    leafId = await createTestLeaf(request, commitHash, projectId);
   });
 
   test.afterAll(async ({ request }) => {
@@ -66,11 +56,11 @@ test.describe('Pin & Context Management', () => {
     expect(convPinId).toMatch(/^pin_/);
   });
 
-  // PC-02: Create a leaf pin via API
-  test('PC-02: Create leaf pin', async ({ request }) => {
-    leafPinId = await createTestPin(request, projectId, 'leaf', leafId);
-    expect(leafPinId).toBeDefined();
-    expect(leafPinId).toMatch(/^pin_/);
+  // PC-02: Create a conversation turn pin via API
+  test('PC-02: Create conversation turn pin', async ({ request }) => {
+    turnPinId = await createTestPin(request, projectId, 'conversation_turn', turnHash);
+    expect(turnPinId).toBeDefined();
+    expect(turnPinId).toMatch(/^pin_/);
   });
 
   // PC-03: List pins for project returns both pins
@@ -85,12 +75,12 @@ test.describe('Pin & Context Management', () => {
 
     const pinIds = pins.map((p: { id: string }) => p.id);
     expect(pinIds).toContain(convPinId);
-    expect(pinIds).toContain(leafPinId);
+    expect(pinIds).toContain(turnPinId);
   });
 
   // PC-04: Delete a pin via API
   test('PC-04: Delete pin', async ({ request }) => {
-    const deleteRes = await request.delete(`${API_BASE}/pins/${leafPinId}`);
+    const deleteRes = await request.delete(`${API_BASE}/pins/${turnPinId}`);
     const deleteData = await deleteRes.json();
     expect(deleteData.success).toBe(true);
     expect(deleteData.data.deleted).toBe(true);
@@ -99,7 +89,7 @@ test.describe('Pin & Context Management', () => {
     const listRes = await request.get(`${API_BASE}/projects/${projectId}/pins`);
     const listData = await listRes.json();
     const pinIds = listData.data.map((p: { id: string }) => p.id);
-    expect(pinIds).not.toContain(leafPinId);
+    expect(pinIds).not.toContain(turnPinId);
   });
 
   // PC-05: Context memory includes pinned conversation content

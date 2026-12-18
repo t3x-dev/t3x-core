@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
   ConfirmContentSnapshotSchema,
+  ContentSnapshotPreviewInputSchema,
   ContentSnapshotReceiptSchema,
   ManagedContentPageSchema,
   PublicContentPageSchema,
@@ -18,6 +19,7 @@ import {
   projects,
   readPublicContentSnapshot,
   saveContentSnapshot,
+  updateContentSnapshotMetadata,
   withdrawContentSnapshot,
 } from '@t3x-dev/storage';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -87,6 +89,24 @@ const withdrawRoute = createRoute({
   tags: ['Content'],
   summary: 'Withdraw a snapshot using the current publishing namespace authority',
   request: { params: z.object({ id, snapshotId: id }) },
+  responses: receiptResponse,
+});
+const updateMetadataRoute = createRoute({
+  method: 'patch',
+  path: '/v1/namespaces/{id}/content-snapshots/{snapshotId}',
+  tags: ['Content'],
+  summary: 'Edit public presentation metadata of a published Content snapshot',
+  request: {
+    params: z.object({ id, snapshotId: id }),
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: ContentSnapshotPreviewInputSchema.omit({ commitDigest: true }),
+        },
+      },
+    },
+  },
   responses: receiptResponse,
 });
 const managedRoute = createRoute({
@@ -217,6 +237,25 @@ contentSnapshotRoutes.openapi(withdrawRoute, async (c) => {
     return data
       ? c.json({ success: true as const, data }, 200)
       : errorResponse(c, 'NOT_FOUND', 'Snapshot unavailable in this namespace');
+  });
+});
+
+contentSnapshotRoutes.openapi(updateMetadataRoute, async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  const { id: namespaceId, snapshotId } = c.req.valid('param');
+  const input = c.req.valid('json');
+  const db = await getDB();
+  return db.transaction(async (tx) => {
+    const writer = tx as AnyDB;
+    const space = await findNamespaceById(writer, namespaceId);
+    if (!space) return errorResponse(c, 'NOT_FOUND', 'Publishing namespace unavailable');
+    await lockCollaborationNamespace(writer, namespaceId);
+    const denied = await assertNamespaceAccess(c, writer, space, 'content:manage');
+    if (denied) return denied;
+    const data = await updateContentSnapshotMetadata(writer, namespaceId, snapshotId, input);
+    return data
+      ? c.json({ success: true as const, data }, 200)
+      : errorResponse(c, 'NOT_FOUND', 'Published snapshot unavailable in this namespace');
   });
 });
 

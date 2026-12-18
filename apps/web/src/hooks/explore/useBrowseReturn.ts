@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 type Section = {
   data?: { items: unknown[]; has_more: boolean };
   error?: string;
+  moreError?: string;
   morePending: boolean;
   loadMore: () => Promise<void>;
 };
@@ -45,7 +46,7 @@ export function useBrowseReturn(scope: string | null, sections: Record<string, S
         ready = false;
       } else if (section.data.items.length < count && section.data.has_more) {
         ready = false;
-        if (!section.morePending && !section.error) void section.loadMore();
+        if (!section.morePending && !section.error && !section.moreError) void section.loadMore();
       }
     }
     if (ready) {

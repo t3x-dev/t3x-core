@@ -47,7 +47,9 @@ const ok = (data: unknown) => Response.json({ success: true, data });
 function transport(respond: ResponseFor) {
   const mock = vi.fn(async (path: RequestInfo | URL, options?: RequestInit) => {
     expect(options?.credentials).toBe('omit');
-    return respond(new URL(String(path), 'http://localhost'));
+    const url = new URL(String(path), 'http://localhost');
+    if (url.pathname === base + 'tags') return ok({ items: ['survey'] });
+    return respond(url);
   });
   vi.stubGlobal('fetch', mock);
   return mock;
@@ -83,6 +85,10 @@ it.each([
     return ok(page([first], 'page-two'));
   });
   const list = listing();
+  expect(await screen.findByRole('link', { name: 'survey' })).toHaveAttribute(
+    'href',
+    '/explore/browse?type=content&contentTag=survey'
+  );
   fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
   const title = await screen.findByRole('button', { name: second.title, exact: true });
   title.focus();
@@ -117,6 +123,35 @@ it.each([
   expect(calls.filter((url) => url.searchParams.get('cursor') === 'page-two')).toHaveLength(2);
 });
 
+it('retries a failed Content page without clearing published snapshots', async () => {
+  let failNext = true;
+  const fetch = transport((url) => {
+    expect(url.pathname).toBe(base + 'content');
+    if (!url.searchParams.has('cursor')) return ok(page([first], 'page-two'));
+    if (failNext) {
+      failNext = false;
+      return Response.json(
+        { success: false, error: { message: 'Temporary outage' } },
+        { status: 500 }
+      );
+    }
+    return ok(page([second]));
+  });
+  listing();
+  expect(await screen.findByRole('button', { name: first.title, exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+  expect(await screen.findByRole('button', { name: 'Retry next page' })).toBeVisible();
+  expect(screen.getByRole('button', { name: first.title, exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry next page' }));
+  expect(await screen.findByRole('button', { name: second.title, exact: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: first.title, exact: true })).toBeVisible();
+  const calls = fetch.mock.calls
+    .map(([path]) => new URL(String(path), 'http://local'))
+    .filter((url) => url.pathname === base + 'content');
+  expect(calls.filter((url) => !url.searchParams.has('cursor'))).toHaveLength(1);
+  expect(calls.filter((url) => url.searchParams.get('cursor') === 'page-two')).toHaveLength(2);
+});
+
 it('keeps Schema, Content and repository filters in their own public requests', async () => {
   route.query = 'q=field&publisher=schema-team&contentTag=survey&projectTag=botany';
   const fetch = transport((url) =>
@@ -136,7 +171,75 @@ it('keeps Schema, Content and repository filters in their own public requests', 
   };
   expect(paramsFor('content')).toEqual({ q: 'field', limit: '24', tag: 'survey' });
   expect(paramsFor('projects')).toEqual({ q: 'field', limit: '24', tag: 'botany' });
-  expect(paramsFor('catalog')).toEqual({ q: 'field', limit: '24', publisher: 'schema-team' });
+  expect(paramsFor('catalog')).toEqual({
+    q: 'field',
+    limit: '24',
+    group: 'artifact',
+    publisher: 'schema-team',
+  });
+});
+
+it.each([
+  ['unbound', 'This version had no Schema binding.'],
+  ['unknown', 'The Schema binding for this version could not be established.'],
+  ['bound', 'This version used a Schema. A matching public release is unavailable.'],
+] as const)('explains %s binding without guessing a release', async (status, explanation) => {
+  route.query = '';
+  transport((url) => {
+    expect(url.pathname).toBe(base + 'content/second');
+    return ok({ ...detail, schemaStatus: status });
+  });
+  snapshot();
+  expect(await screen.findByText(explanation)).toBeVisible();
+  expect(screen.getByText(/Fixed published snapshot/)).toBeVisible();
+  expect(screen.queryByRole('link', { name: /Schema ·/ })).toBeNull();
+});
+
+it('reads and copies one fixed payload with its exact public links', async () => {
+  route.query = '';
+  const clipboard = vi.fn(async (_value: string) => {});
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: clipboard },
+  });
+  transport((url) => {
+    expect(url.pathname).toBe(base + 'content/second');
+    return ok({
+      ...detail,
+      body: {
+        ...detail.body,
+        relations: [{ from: 'observation', to: 'observation', type: 'follows' }],
+      },
+      schemaStatus: 'bound',
+      schemaRelease: {
+        canonicalName: 'science/observation',
+        version: '1.2.0',
+        artifactHash: `sha256:${'2'.repeat(64)}`,
+      },
+      sourceProject: { projectId: 'public-source', name: 'Source repository' },
+    });
+  });
+  snapshot();
+  expect(await screen.findByText('heron', { exact: true })).toBeVisible();
+  expect(screen.getByText('follows', { exact: true })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'science/observation 1.2.0' })).toHaveAttribute(
+    'href',
+    '/explore/schemas/science/observation/1.2.0'
+  );
+  expect(screen.getByRole('link', { name: 'Source repository' })).toHaveAttribute(
+    'href',
+    '/explore/browse?project=public-source'
+  );
+  fireEvent.click(screen.getByText('Exact public payload'));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
+  await waitFor(() => expect(clipboard).toHaveBeenCalledOnce());
+  const copied = JSON.parse(clipboard.mock.calls[0]![0]);
+  expect(copied).toMatchObject({
+    snapshotId: 'second',
+    body: { trees: [{ slots: { bird: 'heron' } }], relations: [{ type: 'follows' }] },
+    schemaRelease: { version: '1.2.0' },
+  });
+  expect(screen.getByText('Copied')).toBeVisible();
 });
 
 it.each([

@@ -16,7 +16,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { showToast } from '@/components/layout/Toast';
 import { E2ETestCard } from '@/components/optimiser/E2ETestCard';
-import { LeafSelector } from '@/components/optimiser/LeafSelector';
 import { QuickStatsBar } from '@/components/optimiser/metrics/QuickStatsBar';
 import { RunsTable } from '@/components/optimiser/RunsTable';
 import { KeyboardHintBar } from '@/components/shared/KeyboardHintBar';
@@ -74,7 +73,6 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const prepare = searchParams.get('prepare') === '1';
-  const initialLeafId = searchParams.get('leaf_id') || undefined;
   const runner = useQuery({
     queryKey: ['evaluation-runner-health'],
     queryFn: checkRunnerHealth,
@@ -369,25 +367,6 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
           )}
         </CardContent>
       </Card>
-
-      {/* Leaf Selector — run from a Leaf's generated output */}
-      {!projectId && (
-        <LeafSelector
-          agents={deployAgents}
-          runnerHealthy={runnerHealthy === true}
-          initialLeafId={initialLeafId}
-          onRunComplete={async (runId) => {
-            await loadRuns(filterModel);
-            try {
-              const options = await getRunFilterOptions(projectId);
-              setFilterOptions(options);
-            } catch (_err) {
-              // Filter options refresh is best-effort
-            }
-            router.push(`/deploy/eval/${runId}`);
-          }}
-        />
-      )}
 
       {/* E2E Quick Test (collapsible) */}
       {projectId ? (

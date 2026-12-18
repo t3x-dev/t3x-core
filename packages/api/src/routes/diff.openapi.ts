@@ -2,7 +2,6 @@
  * Diff Routes (OpenAPI)
  *
  * POST /v1/diff/two-way - Calculate two-way structured diff
- * POST /v1/diff/three-way - Calculate three-way structured diff
  * POST /v1/diff/frame - Frame-based diff between two commits
  */
 
@@ -46,22 +45,6 @@ const TwoWayBodySchema = z.object({
   // Mode 3: direct segments (legacy)
   baseId: z.string().optional(),
   baseSegments: z.array(DiffSegmentSchema).optional(),
-  targetId: z.string().optional(),
-  targetSegments: z.array(DiffSegmentSchema).optional(),
-  // Common options
-  threshold: z.number().optional(),
-});
-
-const ThreeWayBodySchema = z.object({
-  // Mode 1: turn hash
-  baseTurnHash: z.string().optional(),
-  sourceTurnHash: z.string().optional(),
-  targetTurnHash: z.string().optional(),
-  // Mode 2: direct segments (legacy)
-  baseId: z.string().optional(),
-  baseSegments: z.array(DiffSegmentSchema).optional(),
-  sourceId: z.string().optional(),
-  sourceSegments: z.array(DiffSegmentSchema).optional(),
   targetId: z.string().optional(),
   targetSegments: z.array(DiffSegmentSchema).optional(),
   // Common options
@@ -144,59 +127,6 @@ const twoWayRoute = createRoute({
     404: {
       description: 'Not found',
       content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-    500: {
-      description: 'Server error',
-      content: {
-        'application/json': {
-          schema: z.object({
-            success: z.literal(false),
-            error: z.object({ code: z.string(), message: z.string() }),
-          }),
-        },
-      },
-    },
-  },
-});
-
-const threeWayRoute = createRoute({
-  method: 'post',
-  path: '/v1/diff/three-way',
-  tags: ['Diff'],
-  summary: 'Calculate three-way structured diff',
-  request: {
-    body: {
-      content: { 'application/json': { schema: ThreeWayBodySchema } },
-    },
-  },
-  responses: {
-    200: {
-      description: 'Three-way diff result',
-      content: {
-        'application/json': { schema: z.object({ success: z.literal(true), data: z.any() }) },
-      },
-    },
-    400: {
-      description: 'Bad request',
-      content: {
-        'application/json': {
-          schema: z.object({
-            success: z.literal(false),
-            error: z.object({ code: z.string(), message: z.string() }),
-          }),
-        },
-      },
-    },
-    404: {
-      description: 'Not found',
-      content: {
-        'application/json': {
-          schema: z.object({
-            success: z.literal(false),
-            error: z.object({ code: z.string(), message: z.string() }),
-          }),
-        },
-      },
     },
     500: {
       description: 'Server error',
@@ -387,30 +317,6 @@ diffRoutes.openapi(twoWayRoute, async (c) => {
       'Provide either (base_commit_hash, target_commit_hash), (baseTurnHash, targetTurnHash), or (baseId, baseSegments, targetId, targetSegments)'
     );
   }
-});
-
-/**
- * POST /v1/diff/three-way - Calculate three-way structured diff
- */
-diffRoutes.openapi(threeWayRoute, async (c) => {
-  const body = c.req.valid('json');
-
-  if (
-    (body.baseTurnHash && body.sourceTurnHash && body.targetTurnHash) ||
-    (body.baseId && body.sourceId && body.targetId)
-  ) {
-    return errorResponse(
-      c,
-      'DEPRECATED',
-      'Legacy three-way segment diff was removed. Use merge preparation for conflict resolution or commit-hash diff endpoints for version comparison.'
-    );
-  }
-
-  return errorResponse(
-    c,
-    'INVALID_REQUEST',
-    'Provide either (baseTurnHash, sourceTurnHash, targetTurnHash) or (baseId, sourceId, targetId with segments)'
-  );
 });
 
 /**

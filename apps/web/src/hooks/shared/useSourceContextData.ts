@@ -1,5 +1,5 @@
 /**
- * useSourceContextData — Fetches turn context and leaf data for commit source display.
+ * useSourceContextData — Fetches conversation turn context for commit source display.
  *
  * Extracted from CommitSourceContext to separate data fetching from rendering.
  */
@@ -7,70 +7,23 @@
 import { useEffect, useState } from 'react';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { checkContentIntegrity } from '@/domain/format/truncationUtils';
-import type { Leaf } from '@/infrastructure';
 import * as api from '@/infrastructure';
 import type {
   ContentIntegrityStatus,
   NodeWithHighlight,
-  NodeWithSource,
   TurnWithHighlights,
 } from '@/types/sourceContext';
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Leaf Cache (module-level, shared across instances)
-// ═══════════════════════════════════════════════════════════════════════════
-
-const leafCache = new Map<string, { data: Leaf; fetchedAt: number }>();
-const LEAF_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-
-async function fetchLeafCached(leafId: string): Promise<Leaf | null> {
-  const cached = leafCache.get(leafId);
-  if (cached && Date.now() - cached.fetchedAt < LEAF_CACHE_TTL) {
-    return cached.data;
-  }
-  try {
-    const leaf = await api.getLeaf(leafId);
-    leafCache.set(leafId, { data: leaf, fetchedAt: Date.now() });
-    return leaf;
-  } catch {
-    return null;
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Types
-// ═══════════════════════════════════════════════════════════════════════════
-
-export interface LeafContentNode {
-  node: NodeWithSource;
-  leafId: string;
-}
-
-export interface LeafWithNodes {
-  leafId: string;
-  leaf: Leaf | null;
-  nodes: LeafContentNode[];
-  loading: boolean;
-  error: string | null;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Hook
-// ═══════════════════════════════════════════════════════════════════════════
-
 export function useSourceContextData(
   turnHashes: string[],
-  leafIds: string[],
   byTurn: Map<string, NodeWithHighlight[]>,
-  byLeaf: Map<string, LeafContentNode[]>,
   compact: boolean
 ) {
   const [turnData, setTurnData] = useState<Map<string, TurnWithHighlights>>(new Map());
-  const [leafData, setLeafData] = useState<Map<string, LeafWithNodes>>(new Map());
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (turnHashes.length === 0 && leafIds.length === 0) {
+    if (turnHashes.length === 0) {
       setIsLoading(false);
       return;
     }
@@ -135,42 +88,10 @@ export function useSourceContextData(
         }
       });
 
-      // --- Fetch leaves ---
-      const newLeafData = new Map<string, LeafWithNodes>();
-
-      const leafPromises = leafIds.map(async (leafId) => {
-        const nodeGroup = byLeaf.get(leafId) || [];
-
-        try {
-          const leaf = await fetchLeafCached(leafId);
-          if (!cancelled) {
-            newLeafData.set(leafId, {
-              leafId,
-              leaf,
-              nodes: nodeGroup,
-              loading: false,
-              error: leaf ? null : 'Leaf not found',
-            });
-          }
-        } catch (err) {
-          const errorMsg = formatUserFacingError(err, 'Failed to load leaf.');
-          if (!cancelled) {
-            newLeafData.set(leafId, {
-              leafId,
-              leaf: null,
-              nodes: nodeGroup,
-              loading: false,
-              error: errorMsg,
-            });
-          }
-        }
-      });
-
-      await Promise.all([...turnPromises, ...leafPromises]);
+      await Promise.all(turnPromises);
 
       if (!cancelled) {
         setTurnData(newTurnData);
-        setLeafData(newLeafData);
         setIsLoading(false);
       }
     };
@@ -180,7 +101,7 @@ export function useSourceContextData(
     return () => {
       cancelled = true;
     };
-  }, [turnHashes, leafIds, byTurn, byLeaf, compact]);
+  }, [turnHashes, byTurn, compact]);
 
-  return { turnData, leafData, isLoading };
+  return { turnData, isLoading };
 }

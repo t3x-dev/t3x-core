@@ -88,42 +88,6 @@ export function toConversationReadModel(conversation: {
   };
 }
 
-export function toLeafReadModel(leaf: {
-  id: string;
-  commit_hash: string;
-  type: string;
-  title?: string;
-  constraints: unknown[];
-  config: Record<string, unknown>;
-  output?: string;
-  generated_at?: string;
-  assertions?: unknown[];
-  runner_assertions?: unknown[];
-  project_id: string;
-  created_at: string;
-  created_by?: string;
-}) {
-  return {
-    kind: 'leaf' as const,
-    leaf_id: leaf.id,
-    project_id: leaf.project_id,
-    commit_hash: leaf.commit_hash,
-    type: leaf.type,
-    title: leaf.title ?? null,
-    config: leaf.config,
-    constraint_count: leaf.constraints.length,
-    assertion_count: leaf.assertions?.length ?? 0,
-    runner_assertion_count: leaf.runner_assertions?.length ?? 0,
-    has_output: Boolean(leaf.output),
-    generated_at: leaf.generated_at ?? null,
-    created_at: leaf.created_at,
-    created_by: leaf.created_by ?? null,
-    constraints: leaf.constraints,
-    assertions: leaf.assertions ?? [],
-    runner_assertions: leaf.runner_assertions ?? [],
-  };
-}
-
 export function toMergeDraftReadModel(draft: {
   draftId: string;
   projectId: string;

@@ -4,7 +4,9 @@ import { createAssistantCapabilities } from '../lib/workspace-assistant/capabili
 import { ASSISTANT_SYSTEM } from '../lib/workspace-assistant/policy';
 
 const mocks = vi.hoisted(() => ({
-  guard: vi.fn(async () => {}),
+  guard: vi.fn(async (_db: unknown, _context: unknown, authorize: () => Promise<void>) =>
+    authorize()
+  ),
   generate: vi.fn(async () => ({ view: { transitionId: 'content-candidate' }, reused: false })),
 }));
 vi.mock('../lib/workspace-assistant/context', () => ({
@@ -14,7 +16,7 @@ vi.mock(import('../lib/proposal-generation'), async (importOriginal) => ({
   ...(await importOriginal()),
   generateTransitionProposal: mocks.generate,
 }));
-function fixture(confirmedSettingsId?: string) {
+function fixture(confirmedSettingsId?: string, signal?: AbortSignal) {
   const show = vi.fn(async () => ({ settingsId: 'card', status: 'pending' }));
   const propose = vi.fn(async () => ({
     kind: 'schema',
@@ -24,6 +26,7 @@ function fixture(confirmedSettingsId?: string) {
   const authorize = vi.fn(async () => {});
   const input = {
     db: {},
+    signal,
     prepared: {
       input: { projectId: 'p', workspaceId: 'ws', userTurnHash: 'turn' },
       workspaceRevision: 2,
@@ -47,6 +50,50 @@ function fixture(confirmedSettingsId?: string) {
   );
   return { capabilities, show, propose, authorize };
 }
+describe('Workspace tool access', () => {
+  it('checks each read against the pinned context and stops on a stale revision', async () => {
+    const { capabilities, authorize } = fixture();
+    await capabilities.readSchema.execute({}, 'first');
+    expect(authorize).toHaveBeenCalledExactlyOnceWith('read');
+    mocks.guard.mockRejectedValueOnce(new Error('Draft context changed'));
+    await expect(
+      capabilities.askClarification.execute(
+        {
+          question: 'Which field?',
+          options: [],
+        },
+        'question'
+      )
+    ).rejects.toThrow('Draft context changed');
+  });
+
+  it('rechecks proposal access on the same tool between calls', async () => {
+    const { capabilities, authorize } = fixture();
+    mocks.generate.mockClear();
+    const args = { instruction: 'Edit title' };
+    await capabilities.requestProposal.execute(args, 'op');
+    expect(authorize.mock.calls).toEqual([['propose'], ['read']]);
+    authorize.mockRejectedValueOnce(new Error('Proposal access revoked'));
+    await expect(capabilities.requestProposal.execute(args, 'next')).rejects.toThrow(
+      'access revoked'
+    );
+    expect(mocks.generate).toHaveBeenCalledOnce();
+  });
+
+  it('cannot start generation when the user stops during the final context check', async () => {
+    const controller = new AbortController();
+    const { capabilities } = fixture(undefined, controller.signal);
+    mocks.generate.mockClear();
+    mocks.guard.mockImplementationOnce(async () => {
+      controller.abort();
+    });
+    await expect(
+      capabilities.requestProposal.execute({ instruction: 'Edit title' }, 'op')
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+});
+
 describe('Schema tool confirmation boundary', () => {
   it('requires clarification for a missing or ineligible explicit parent instead of silently relocating a child', () => {
     expect(ASSISTANT_SYSTEM).toContain('Preserve the parent explicitly named by the user');

@@ -22,7 +22,7 @@ import type { ShareLink } from '@/types/api';
 import { cn } from '@/utils/cn';
 
 interface ShareLinkButtonProps {
-  entityType: 'leaf' | 'run' | 'comparison' | 'commit';
+  entityType: 'run' | 'comparison' | 'commit';
   entityId: string;
   className?: string;
 }

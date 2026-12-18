@@ -342,7 +342,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
     await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole('tab', { name: 'Compose' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
   });
 
   it('renders Canvas only on the independent Canvas surface', async () => {
@@ -604,6 +604,26 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
+  it('mounts the English shell independently of the live Workspace on a project ID link', async () => {
+    searchParamsValue = new URLSearchParams('tab=workspace-shell');
+    renderProjectContent();
+    expect(screen.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(screen.getByRole('link', { name: 'Workspace' })).not.toHaveAttribute('aria-current');
+    await act(() => vi.dynamicImportSettled());
+    const shell = await screen.findByRole('region', { name: 'Workspace' });
+    expect(shell.closest('main')).toHaveClass('overflow-hidden');
+    expect(shell.closest('[lang]')).toHaveAttribute('lang', 'en');
+    expect(shell).not.toHaveTextContent('Sample data');
+    expect(shell).not.toHaveTextContent('Connect workspace');
+    expect(screen.getByRole('button', { name: 'Open tools' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Draft' })).not.toBeInTheDocument();
+    expect(stateHookMocks.refreshWorkspaces).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
   it('renders the clean main Workspaces workbench from the query string', async () => {
     searchParamsValue = new URLSearchParams('tab=workspaces');
 
@@ -611,7 +631,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
     await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole('tab', { name: 'Compose' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
       'Main workspace'
     );

@@ -7,11 +7,12 @@ import {
   StatePresentationSchema,
   WorkspaceSchemaPendingSchema,
 } from '@t3x-dev/api-client';
-import { createStatePresentation } from '@t3x-dev/application';
+import { createStatePresentation, normalizeCatalogTags } from '@t3x-dev/application';
 import {
   type AnyDB,
   ConflictError,
   decodeCursor,
+  findNamespaceById,
   findProjectById,
   findStatePresentation,
   findWorkspaceDraft,
@@ -39,6 +40,7 @@ import {
 import type { Context } from 'hono';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { assertNamespaceAccess } from '../lib/namespace-access';
 import { assertProjectAccess } from '../lib/project-access';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
 import { readSchemaEditorPicks } from '../lib/schema-editor-picks';
@@ -201,7 +203,7 @@ const PublishWorkspaceCompositionRequestSchema = z
       .enum(['Apache-2.0', 'MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'CC0-1.0'])
       .optional(),
     presentation_ref: PublishPresentationReferenceSchema.optional(),
-    tags: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
+    tags: z.array(z.string().trim().max(80)).max(40).optional(),
   })
   .strict()
   .openapi('PublishWorkspaceYSchemaCompositionRequest');
@@ -372,6 +374,7 @@ const visitorCatalogRoute = createRoute({
   request: {
     query: CatalogQuerySchema.extend({
       publicSourceProjectId: z.string().trim().min(1).max(256).optional(),
+      group: z.literal('artifact').optional(),
     }),
   },
   summary: 'Read registry-published definitions available to visitors',
@@ -477,7 +480,7 @@ const UpdateSchemaIdentityRequestSchema = z
     if_revision: z.number().int().positive(),
     display_name: z.string().trim().min(1).max(80).optional(),
     description: z.string().trim().max(500).optional(),
-    tags: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
+    tags: z.array(z.string().trim().max(80)).max(40).optional(),
   })
   .strict();
 
@@ -532,6 +535,79 @@ const setSchemaLifecycleRoute = createRoute({
     },
     403: {
       description: 'Project access denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'Metadata revision conflict',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+const PublicSchemaIdentityParamsSchema = z.object({
+  namespaceId: z.string().min(1),
+  artifactId: z.string().min(1),
+});
+
+const updatePublicSchemaIdentityRoute = createRoute({
+  method: 'patch',
+  path: '/v1/namespaces/{namespaceId}/yschemas/{artifactId}',
+  tags: ['YSchema'],
+  summary: 'Manage the catalog metadata of a namespace-owned public Schema',
+  request: {
+    params: PublicSchemaIdentityParamsSchema,
+    body: {
+      required: true,
+      content: { 'application/json': { schema: UpdateSchemaIdentityRequestSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Updated public Schema identity',
+      content: { 'application/json': { schema: SuccessResponseSchema(z.any()) } },
+    },
+    403: {
+      description: 'Namespace management denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Namespace unavailable',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'Metadata revision conflict',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+const setPublicSchemaLifecycleRoute = createRoute({
+  method: 'post',
+  path: '/v1/namespaces/{namespaceId}/yschemas/{artifactId}/{action}',
+  tags: ['YSchema'],
+  summary: 'Archive or restore a namespace-owned public Schema',
+  request: {
+    params: PublicSchemaIdentityParamsSchema.extend({ action: z.enum(['archive', 'restore']) }),
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: z.object({ if_revision: z.number().int().positive() }).strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Updated public Schema lifecycle',
+      content: { 'application/json': { schema: SuccessResponseSchema(z.any()) } },
+    },
+    403: {
+      description: 'Namespace management denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Namespace unavailable',
       content: { 'application/json': { schema: ErrorResponseSchema } },
     },
     409: {
@@ -755,7 +831,10 @@ yschemaCompositionRoutes.openapi(projectCatalogRoute, async (c) => {
 async function readSchemaCatalog(
   c: Context,
   db: AnyDB,
-  query: z.infer<typeof CatalogQuerySchema> & { publicSourceProjectId?: string },
+  query: z.infer<typeof CatalogQuerySchema> & {
+    publicSourceProjectId?: string;
+    group?: 'artifact';
+  },
   scope?: 'visitor' | { projectId: string; permissionMs: number }
 ) {
   const project = typeof scope === 'object' ? scope : undefined;
@@ -779,6 +858,7 @@ async function readSchemaCatalog(
           await listYSchemaCatalogReleases(db, {
             ...query,
             registry_only: registryOnly,
+            latest_per_artifact: registryOnly && query.group === 'artifact',
             public_source_project_id: query.publicSourceProjectId,
             project_id: project?.projectId,
             any_tags: catalogCollections.find((item) => item.id === query.collection)?.tags,
@@ -907,6 +987,46 @@ yschemaCompositionRoutes.openapi(setSchemaLifecycleRoute, async (c) => {
   if (!updated) {
     return errorResponse(c, 'CONFLICT', 'Schema metadata changed or the Schema is unavailable.');
   }
+  return c.json({ success: true as const, data: artifactViewToManifest(updated) }, 200);
+});
+
+yschemaCompositionRoutes.openapi(updatePublicSchemaIdentityRoute, async (c) => {
+  const { namespaceId, artifactId } = c.req.valid('param');
+  const input = c.req.valid('json');
+  const db = await getDB();
+  const namespace = await findNamespaceById(db, namespaceId);
+  if (!namespace) return errorResponse(c, 'NOT_FOUND', 'Namespace unavailable.');
+  const access = await assertNamespaceAccess(c, db, namespace, 'namespace:update');
+  if (access instanceof Response) return access;
+  const updated = await updateYSchemaArtifactIdentity(db, {
+    artifact_id: artifactId,
+    publisher_namespace_id: namespaceId,
+    if_revision: input.if_revision,
+    display_name: input.display_name,
+    description: input.description,
+    tags: input.tags ? normalizeCatalogTags(input.tags) : undefined,
+  });
+  if (!updated)
+    return errorResponse(c, 'CONFLICT', 'Schema metadata changed or the Schema is unavailable.');
+  return c.json({ success: true as const, data: artifactViewToManifest(updated) }, 200);
+});
+
+yschemaCompositionRoutes.openapi(setPublicSchemaLifecycleRoute, async (c) => {
+  const { namespaceId, artifactId, action } = c.req.valid('param');
+  const input = c.req.valid('json');
+  const db = await getDB();
+  const namespace = await findNamespaceById(db, namespaceId);
+  if (!namespace) return errorResponse(c, 'NOT_FOUND', 'Namespace unavailable.');
+  const access = await assertNamespaceAccess(c, db, namespace, 'namespace:update');
+  if (access instanceof Response) return access;
+  const updated = await updateYSchemaArtifactIdentity(db, {
+    artifact_id: artifactId,
+    publisher_namespace_id: namespaceId,
+    if_revision: input.if_revision,
+    lifecycle_status: action === 'archive' ? 'archived' : 'active',
+  });
+  if (!updated)
+    return errorResponse(c, 'CONFLICT', 'Schema metadata changed or the Schema is unavailable.');
   return c.json({ success: true as const, data: artifactViewToManifest(updated) }, 200);
 });
 
@@ -1663,12 +1783,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 function projectSchemaTags(tags: string[] | undefined, source = 'team'): string[] {
-  return Array.from(
-    new Set([
-      ...(tags ?? []).filter((tag) => !tag.toLowerCase().startsWith('source:')),
-      `source:${source}`,
-    ])
-  ).sort();
+  return normalizeCatalogTags([
+    ...(tags ?? []).filter((tag) => !tag.toLowerCase().startsWith('source:')),
+    `source:${source}`,
+  ]).sort();
 }
 
 async function findCompositionComparison({

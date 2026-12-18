@@ -26,8 +26,6 @@ describe('explicit route action policy', () => {
     expect(actionFor('POST', '/v1/projects/{id}/transfer')).toBe('project:transfer');
     expect(actionFor('POST', '/v1/api-keys')).toBe('project:edit');
     expect(actionFor('POST', '/v1/diff/two-way')).toBe('project:read');
-    expect(actionFor('GET', '/v1/notifications')).toBe('project:read');
-    expect(actionFor('POST', '/v1/notifications/{id}/read')).toBe('project:edit');
     expect(actionFor('POST', '/v1/usage')).toBe('project:edit');
   });
 

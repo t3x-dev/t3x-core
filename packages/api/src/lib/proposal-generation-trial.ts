@@ -73,13 +73,20 @@ function itemKey(append: Record<string, unknown>): string | undefined {
   return typeof key === 'string' && /^[a-z][a-z0-9_]*$/u.test(key) ? key : undefined;
 }
 
-/** Partial publication uses stable mapping keys and keyed tree nodes only. */
-function editScope(operation: unknown): Scope | undefined {
+/** Single-target edits. A move or rename can write another path, too. */
+export function fieldEditPayload(operation: unknown) {
   if (!isRecord(operation) || Object.keys(operation).length !== 1) return;
   const payload =
     operation.set ?? operation.append ?? operation.define ?? operation.unset ?? operation.drop;
   if (!isRecord(payload) || typeof payload.path !== 'string' || !payload.path) return;
-  const segments = parseNativeYOpsPath(payload.path);
+  return { path: payload.path, append: operation.append ? payload : undefined };
+}
+
+/** Partial publication uses stable mapping keys and keyed tree nodes only. */
+function editScope(operation: unknown): Scope | undefined {
+  const edit = fieldEditPayload(operation);
+  if (!edit) return;
+  const segments = parseNativeYOpsPath(edit.path);
   const tail = segments.at(-1);
   if (
     !segments.length ||
@@ -90,11 +97,11 @@ function editScope(operation: unknown): Scope | undefined {
   )
     return;
   const scope = segments.map((segment) => JSON.stringify(segment));
-  if (operation.append) {
-    const key = itemKey(payload);
+  if (edit.append) {
+    const key = itemKey(edit.append);
     if (key) scope.push(JSON.stringify({ type: 'match', key: 'key', value: key }));
     // A rejected append with an undecodable value cannot modify an existing keyed item.
-    else if (!Object.hasOwn(payload, 'value')) scope.push('invalid append value');
+    else if (!Object.hasOwn(edit.append, 'value')) scope.push('invalid append value');
   }
   return scope;
 }

@@ -1,7 +1,6 @@
 import {
   cleanupProject,
   createTestCommitFromTrees,
-  createTestLeaf,
   createTestMergeDraft,
   createTestProject,
 } from './fixtures/api-helpers';
@@ -109,7 +108,6 @@ test.describe('Open-source workbench visual smoke', () => {
         parents: [promptBaseHash],
       }
     );
-    await createTestLeaf(request, promptTargetHash, projectId);
 
     const mergeBaseHash = await createTestCommitFromTrees(
       request,

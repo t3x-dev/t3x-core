@@ -63,7 +63,9 @@ describe('CommitV2 merge routes', () => {
       refName: 'main',
       expectedHead: null,
       target: createRepositoryYOpsStateFromSemanticContent({
-        trees: [{ key: 'shared', slots: { value: 'base' }, children: [] }],
+        trees: [
+          { key: 'shared', slots: { value: 'base', b: 0, c: 0, removed: true }, children: [] },
+        ],
         relations: [],
       }),
       actor: HUMAN,
@@ -77,7 +79,7 @@ describe('CommitV2 merge routes', () => {
       expectedHead: base.commitDigest,
       target: createRepositoryYOpsStateFromSemanticContent({
         trees: [
-          { key: 'shared', slots: { value: 'source' }, children: [] },
+          { key: 'shared', slots: { value: 'source', b: 0, c: 6, removed: true }, children: [] },
           { key: 'source_only', slots: { enabled: true }, children: [] },
         ],
         relations: [],
@@ -92,7 +94,7 @@ describe('CommitV2 merge routes', () => {
       expectedHead: base.commitDigest,
       target: createRepositoryYOpsStateFromSemanticContent({
         trees: [
-          { key: 'shared', slots: { value: 'target' }, children: [] },
+          { key: 'shared', slots: { value: 'target', b: 9, c: 0 }, children: [] },
           { key: 'target_only', slots: { enabled: true }, children: [] },
         ],
         relations: [],
@@ -224,6 +226,35 @@ describe('CommitV2 merge routes', () => {
     await expect(
       getTransitionRefHead(mockDB, { projectId, refName: 'main' })
     ).resolves.toMatchObject({ head: target.commitDigest });
+  });
+
+  it('projects automatic slot resolutions for new and older workspace drafts', async () => {
+    const { source, target } = await fixture();
+    const created = await postDraft(source.commitDigest, target.commitDigest);
+    expect(created.status).toBe(201);
+    const draft = ((await created.json()) as any).data;
+    expect(draft.prepared.conflicts[0].autoMergedSlots).toEqual({ b: 9, c: 6 });
+
+    const path = `/v1/merge/drafts/${draft.draftId}`;
+    const saved = await app.request(path, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prepared: await prepare(source.commitDigest, target.commitDigest),
+        decisions: decisions(),
+        expected_decision_revision: draft.decisionRevision,
+      }),
+    });
+    expect(saved.status).toBe(200);
+    const older = ((await saved.json()) as any).data;
+    expect(older.prepared.conflicts[0].autoMergedSlots).toBeUndefined();
+
+    const reopened = await app.request(path);
+    expect(reopened.status).toBe(200);
+    const latest = ((await reopened.json()) as any).data;
+    expect(latest.prepared.conflicts[0].autoMergedSlots).toEqual({ b: 9, c: 6 });
+    expect(latest.decisions).toEqual(older.decisions);
+    expect(latest.decisionRevision).toBe(older.decisionRevision);
   });
 
   it('commits a merge draft and its ref update atomically through CommitV2', async () => {

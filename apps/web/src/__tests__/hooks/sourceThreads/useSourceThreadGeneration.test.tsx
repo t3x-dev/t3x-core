@@ -326,6 +326,17 @@ describe('Workspace assistant route lifetime', () => {
     expect(restored.result.current.isStreaming).toBe(false);
     expect(restored.result.current.messages).toHaveLength(2);
     expect(restored.result.current.messages[1]?.id).toBe('assistant-turn');
+    expect(restored.result.current.messages[1]?.rings).toMatchObject({
+      workspace_assistant: {
+        operations: [
+          {
+            name: 'requestProposal',
+            operationId: 'operation',
+            result: { transitionId: 'candidate' },
+          },
+        ],
+      },
+    });
     expect(restored.result.current.workspaceActivity?.turnId).toBe('assistant-turn');
     expect(onCandidate).toHaveBeenCalledExactlyOnceWith('candidate', 'assistant-turn');
     expect(restored.result.current.warning).toBe('Skipped one item: bad path');
@@ -907,4 +918,35 @@ it('rechecks the workspace for a definitively rejected revision and keeps one lo
     run.finish.resolve();
   });
   await waitFor(() => expect(view.result.current.isStreaming).toBe(false));
+});
+
+it.each([
+  'project',
+  'conversation',
+  'role',
+  'revision',
+])('keeps the same command pending when the %s receipt is invalid', async (field) => {
+  const initial = options();
+  const view = renderHook(() => useSourceThreadGeneration(initial));
+  await waitFor(() => expect(view.result.current.isLoading).toBe(false));
+  mocks.saveMessage.mockResolvedValueOnce({
+    turn_hash: 'foreign-turn',
+    project_id: field === 'project' ? 'foreign-project' : initial.projectId,
+    conversation_id: field === 'conversation' ? 'wrong-chat' : initial.conversationId,
+    workspace_revision: field === 'revision' ? 0 : 8,
+    role: field === 'role' ? 'assistant' : 'user',
+  });
+  await act(async () => view.result.current.sendMessage('Check this receipt'));
+  const request = mocks.saveMessage.mock.calls[0]?.[2];
+  expect(view.result.current.pendingMessage?.canWithdraw).toBe(false);
+  expect(view.result.current.messages.some((m) => m.id === 'foreign-turn')).toBe(false);
+  expect(mocks.stream).not.toHaveBeenCalled();
+  const run = streamRun();
+  run.text.resolve();
+  run.finish.resolve();
+  act(() => view.result.current.retryPendingMessage());
+  await waitFor(() => expect(view.result.current.isStreaming).toBe(false));
+  expect(mocks.saveMessage.mock.calls[1]?.[2]).toEqual(request);
+  expect(mocks.stream).toHaveBeenCalledTimes(1);
+  expect(view.result.current.pendingMessage).toBeNull();
 });

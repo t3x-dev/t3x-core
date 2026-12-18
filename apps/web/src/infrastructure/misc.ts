@@ -19,7 +19,6 @@ import {
   toLocalProviderId,
 } from '@/types/providers';
 import { API_V1, ApiError, fetchWithTimeout, handleResponse, injectAuthHeaders } from './core';
-import type { LeafType } from './leaves';
 
 export type {
   LocalProviderCredentialInput,
@@ -54,7 +53,7 @@ export interface ShareResolveResult {
 }
 
 export async function createShareLink(
-  entityType: 'leaf' | 'run' | 'comparison' | 'commit',
+  entityType: 'run' | 'comparison' | 'commit',
   entityId: string
 ): Promise<ShareLink> {
   const res = await fetchWithTimeout(`${API_V1}/share`, {
@@ -89,7 +88,14 @@ export async function listShareLinks(entityType: string, entityId: string): Prom
 // Templates
 // ============================================================================
 
-export type TemplateLeafType = Exclude<LeafType, 'deploy_agent'>;
+export type TemplateLeafType =
+  | 'tweet'
+  | 'linkedin'
+  | 'reddit'
+  | 'threads'
+  | 'article'
+  | 'email'
+  | 'slack';
 
 export interface TemplateVariable {
   name: string;
@@ -677,41 +683,4 @@ export async function* streamPlatformImport(
   if (!res.ok) await throwStreamError(res);
 
   yield* parseSseStream(res);
-}
-
-// ============================================================================
-// Notifications
-// ============================================================================
-
-export interface NotificationItem {
-  id: string;
-  type: string;
-  title: string;
-  message: string;
-  project_id: string | null;
-  ref_id: string | null;
-  read: boolean;
-  created_at: string;
-}
-
-export async function listNotifications(projectId?: string): Promise<NotificationItem[]> {
-  const query = new URLSearchParams();
-  if (projectId) query.set('project_id', projectId);
-  const res = await fetchWithTimeout(`${API_V1}/notifications?${query}`);
-  return handleResponse<NotificationItem[]>(res);
-}
-
-export async function markNotificationRead(id: string): Promise<void> {
-  const res = await fetchWithTimeout(`${API_V1}/notifications/${encodeURIComponent(id)}/read`, {
-    method: 'POST',
-  });
-  await handleResponse<{ read: boolean }>(res);
-}
-
-export async function markAllNotificationsRead(projectId?: string): Promise<{ count: number }> {
-  const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
-  const res = await fetchWithTimeout(`${API_V1}/notifications/read-all${query}`, {
-    method: 'POST',
-  });
-  return handleResponse<{ count: number }>(res);
 }

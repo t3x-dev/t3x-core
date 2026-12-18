@@ -381,7 +381,12 @@ export function WorkspaceWorkbench({
     } catch (err) {
       if (isWorkspaceRevisionConflict(err)) {
         const remote = await loadRemoteWorkspace(workspace);
-        if (remote?.revision !== undefined && command !== 'schema.bind') {
+        // A newer revision cannot authorize the inspected source roles or Schema binding.
+        if (
+          remote?.revision !== undefined &&
+          command !== 'schema.bind' &&
+          command !== 'source.artifact'
+        ) {
           try {
             return await persistWorkspaceDraft({
               ...workspace,
@@ -469,10 +474,7 @@ export function WorkspaceWorkbench({
   }
 
   return (
-    <section
-      className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface-panel)]"
-      data-project-id={projectId}
-    >
+    <section className="flex h-full min-h-0 flex-col overflow-hidden" data-project-id={projectId}>
       {selectedWorkspace?.revision ? (
         <WorkspaceSchemaPendingNotice
           projectId={projectId}
@@ -598,7 +600,7 @@ function WorkspaceDetail({
     <section
       aria-label="Workspace detail"
       aria-description={candidate.title}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-panel)]"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <div className="flex min-h-0 flex-1 flex-col">
         <WorkspaceTabs

@@ -2,11 +2,16 @@
 import {
   type StudioPreview,
   StudioPublishInputSchema,
+  type StudioPublishPreview,
   type StudioPublishResult,
 } from '@t3x-dev/api-client';
 import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import {
+  normalizedTagDraft,
+  PublicCatalogTagsInput,
+} from '@/components/explore/PublicCatalogTagsInput';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -17,9 +22,12 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { exploreContentPath } from '@/domain/project/exploreLocation';
 import { schemaSourceReleaseHref } from '@/domain/schemas/schemaProvenance';
 import { studioPublicationBlocker } from '@/domain/schemas/studioPublication';
+import { usePreviewStudioPublication } from '@/hooks/schemas/usePreviewStudioPublication';
 import { usePublishStudioSchema } from '@/hooks/schemas/usePublishStudioSchema';
+import { SchemaDefinitionReader } from './SchemaDefinitionReader';
 import { SchemaDefinitionTree } from './SchemaDefinitionTree';
 import { SchemaEditorSelect } from './SchemaEditorSelect';
 
@@ -39,6 +47,7 @@ export function StudioPublishDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const publish = usePublishStudioSchema(projectId, workspaceId);
+  const previewPublication = usePreviewStudioPublication(projectId, workspaceId);
   const id = useId();
   const mounted = useRef(true);
   const submitting = useRef(false);
@@ -51,6 +60,11 @@ export function StudioPublishDialog({
   const [title, setTitle] = useState('My Schema');
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
+  const [tags, setTags] = useState({ tags: [] as string[], input: '' });
+  const [visitorPreview, setVisitorPreview] = useState<{
+    inputKey: string;
+    data: StudioPublishPreview;
+  }>();
   const [license, setLicense] =
     useState<NonNullable<import('@t3x-dev/api-client').StudioPublishInput['license']>>(
       'Apache-2.0'
@@ -74,7 +88,10 @@ export function StudioPublishDialog({
     description,
     releaseNotes: notes,
     license,
+    tags: normalizedTagDraft(tags),
   });
+  const inputKey = parsed.success ? JSON.stringify(parsed.data) : '';
+  const currentPreview = visitorPreview?.inputKey === inputKey ? visitorPreview.data : undefined;
   const issues = showValidation && !parsed.success ? parsed.error.flatten().fieldErrors : {};
   useEffect(() => {
     mounted.current = true;
@@ -82,6 +99,26 @@ export function StudioPublishDialog({
       mounted.current = false;
     };
   }, []);
+  async function previewAsVisitor() {
+    if (submitting.current || blocker) return;
+    if (!parsed.success) {
+      setShowValidation(true);
+      return;
+    }
+    submitting.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const data = await previewPublication(parsed.data);
+      if (mounted.current) setVisitorPreview({ inputKey, data });
+    } catch (cause) {
+      if (mounted.current)
+        setError(cause instanceof Error ? cause.message : 'Could not preview this publication.');
+    } finally {
+      submitting.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting.current || blocker) return;
@@ -94,11 +131,18 @@ export function StudioPublishDialog({
       );
       return;
     }
+    if (!currentPreview) {
+      setError('Preview the current public details before publishing.');
+      return;
+    }
     submitting.current = true;
     setBusy(true);
     setError(undefined);
     try {
-      const release = await publish(parsed.data);
+      const release = await publish({
+        ...parsed.data,
+        expectedArtifactHash: currentPreview.artifactHash,
+      });
       if (mounted.current) setResult(release);
     } catch (cause) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : 'Publication failed.');
@@ -115,7 +159,7 @@ export function StudioPublishDialog({
         if (!busy) onOpenChange(open);
       }}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[85vh] min-w-0 overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Publish schema to public catalog</DialogTitle>
           <DialogDescription>
@@ -138,17 +182,18 @@ export function StudioPublishDialog({
             </Button>
           </section>
         ) : (
-          <form className="grid gap-3" noValidate onSubmit={(event) => void submit(event)}>
+          <form className="grid min-w-0 gap-3" noValidate onSubmit={(event) => void submit(event)}>
             <p className="text-sm">
               Schema candidate r{preview.freshness.candidateRevision} · Workspace r
               {preview.workspace?.revision}
             </p>
             {preview.schema ? (
-              <details>
+              <details className="min-w-0 overflow-x-auto">
                 <summary className="text-sm underline">View checked definition</summary>
                 <SchemaDefinitionTree schema={preview.schema} />
               </details>
             ) : null}
+            <h3 className="text-sm font-semibold">Public details</h3>
             <label htmlFor={`${id}-name`} className="grid gap-1 text-sm">
               Schema identifier
               <Input
@@ -223,6 +268,17 @@ export function StudioPublishDialog({
                 maxLength={500}
               />
             </label>
+            <PublicCatalogTagsInput
+              type="schemas"
+              value={tags}
+              onChange={setTags}
+              maxCount={40}
+              maxLength={80}
+              disabled={busy}
+            />
+            <p className="text-xs text-[var(--text-secondary)]">
+              Publishing space is confirmed by the server in the visitor preview.
+            </p>
             <label htmlFor={`${id}-notes`} className="grid gap-1 text-sm">
               Release notes
               <Textarea
@@ -257,13 +313,64 @@ export function StudioPublishDialog({
             <p className="break-all text-xs text-[var(--text-secondary)]">
               Reviewed Schema Hash: {preview.schemaHash}
             </p>
+            {currentPreview ? (
+              <section
+                className="grid min-w-0 gap-3 overflow-x-auto rounded border border-[var(--stroke-divider)] p-3"
+                aria-label="Visitor preview"
+              >
+                <h3 className="text-sm font-semibold">Visitor preview</h3>
+                <p className="text-lg font-semibold">{currentPreview.title}</p>
+                <p className="text-sm text-[var(--text-secondary)]">
+                  {currentPreview.canonicalName} · {currentPreview.version} · Published by{' '}
+                  {currentPreview.publisher}
+                </p>
+                {currentPreview.description ? <p>{currentPreview.description}</p> : null}
+                <p className="text-xs">License · {currentPreview.license}</p>
+                {currentPreview.tags.length > 0 ? (
+                  <p className="text-xs">Tags · {currentPreview.tags.join(', ')}</p>
+                ) : null}
+                {currentPreview.releaseNotes ? <p>{currentPreview.releaseNotes}</p> : null}
+                <SchemaDefinitionReader
+                  key={currentPreview.artifactHash}
+                  definition={currentPreview.definition}
+                  version={currentPreview.version}
+                />
+                <div>
+                  <h4 className="text-sm font-semibold">Public Content cases</h4>
+                  {currentPreview.contentCases.length ? (
+                    <ul>
+                      {currentPreview.contentCases.map((item) => (
+                        <li key={item.snapshotId}>
+                          <Link href={exploreContentPath(item.snapshotId)}>{item.title}</Link>
+                          {item.sourceProject ? (
+                            <>
+                              {' '}
+                              ·{' '}
+                              <Link
+                                href={`/project/${encodeURIComponent(item.sourceProject.projectId)}`}
+                              >
+                                {item.sourceProject.name}
+                              </Link>
+                            </>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      No public Content cases for this exact release.
+                    </p>
+                  )}
+                </div>
+              </section>
+            ) : null}
             {blocker ? <p role="alert">{blocker}</p> : null}
             {error ? (
               <p role="alert" className="text-sm text-[var(--status-error)]">
                 {error}
               </p>
             ) : null}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -272,7 +379,15 @@ export function StudioPublishDialog({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || !!blocker}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy || !!blocker}
+                onClick={() => void previewAsVisitor()}
+              >
+                {busy ? 'Checking…' : 'Preview as visitor'}
+              </Button>
+              <Button type="submit" disabled={busy || !!blocker || !currentPreview}>
                 {busy ? 'Publishing…' : 'Publish publicly'}
               </Button>
             </div>

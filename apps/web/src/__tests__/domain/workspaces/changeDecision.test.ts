@@ -13,7 +13,7 @@ const POSTURE_TOOL = '@t3x-dev/core/proposal-generation-posture';
 it('blocks a net-zero Review but allows a Schema-only change', () => {
   const ready = view();
   ready.checks.validation.runs = [
-    { predicate: { schemaResource: { digest: boundReview.draft.schemaHash } } },
+    { predicate: { outcome: 'passed', schemaResource: { digest: boundReview.draft.schemaHash } } },
   ] as never;
   expect(workspaceCommitBlocker(boundReview, ready)).toBeUndefined();
   expect(
@@ -148,6 +148,66 @@ function view({
 }
 
 describe('changeCheckRows', () => {
+  it('never accepts an unverified replay or a bound observation without an outcome', () => {
+    const snapshot = view({ accept: { disposition: 'allowed', reasons: [] } });
+    snapshot.checks.validation.runs = [
+      {
+        predicate: { schemaResource: { digest: boundReview.draft.schemaHash }, outcome: 'passed' },
+      },
+    ] as never;
+    snapshot.checks.replay.outcomes = [];
+    expect(workspaceCommitBlocker(boundReview, snapshot)).toContain('Verified replay');
+    snapshot.checks.replay.outcomes = ['verified'];
+    snapshot.checks.validation.outcomes = [];
+    expect(workspaceCommitBlocker(boundReview, snapshot)).toContain('no conclusive');
+  });
+  it('only labels absent external evidence required when a policy reason identifies it', () => {
+    const snapshot = view({
+      accept: {
+        disposition: 'denied',
+        reasons: [
+          { code: 'RUNNER_REQUIRED', message: 'Required' },
+          { code: 'HUMAN_CONFIRMATION_REQUIRED', message: 'Required' },
+        ],
+      },
+    });
+    snapshot.checks.runner = {
+      ...snapshot.checks.runner,
+      observation: 'no_statement_observed',
+      outcomes: [],
+      runs: [],
+    };
+    expect(
+      changeCheckRows(snapshot)
+        .slice(-2)
+        .map((row) => [row.id, row.status])
+    ).toEqual([
+      ['runner', 'missing'],
+      ['confirmation', 'missing'],
+    ]);
+    snapshot.capabilities.accept.reasons = [];
+    expect(changeCheckRows(snapshot).map((row) => row.id)).toEqual([
+      'integrity',
+      'replay',
+      'validation',
+    ]);
+  });
+  it('keeps missing evidence separate from observations without an outcome and scoped exemptions', () => {
+    const snapshot = view();
+    snapshot.checks.validation = { observation: 'observed', runs: [], outcomes: [] };
+    snapshot.checks.replay.outcomes = [];
+    snapshot.checks.runner.outcomes = [];
+    const rows = changeCheckRows(snapshot, 'not_applicable');
+    for (const row of rows.slice(1)) {
+      expect(row.status).toBe('inconclusive');
+      expect(row.summary).toMatch(/without a conclusive outcome/);
+    }
+    expect(rows.at(-1)?.findings).toHaveLength(1);
+    snapshot.checks.validation.observation = 'no_statement_observed';
+    expect(changeCheckRows(snapshot)[2].status).toBe('missing');
+    expect(changeCheckRows(snapshot, 'not_applicable')[2].status).toBe('not_applicable');
+    expect(changeCheckRows(snapshot, 'not_applicable')[1].status).toBe('inconclusive');
+  });
   it.each([
     { outcomes: [], status: 'missing', summary: 'No replay result was recorded.' },
     { outcomes: ['verified'], status: 'passed', summary: 'Replay reproduced the reviewed result.' },

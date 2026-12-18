@@ -1,0 +1,106 @@
+.reading {
+  composes: reading from "../ToolCard.module.css";
+  container: history-card / inline-size;
+  overflow-wrap: anywhere;
+}
+
+.reading > div {
+  padding-block: 18px;
+}
+
+.reading header,
+.heading,
+.links,
+.reading button,
+.reading h2 {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+}
+
+.reading header,
+.heading {
+  justify-content: space-between;
+}
+.reading header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+
+.reading h2 {
+  font-size: 1.25rem;
+  font-weight: 640;
+}
+.reading header p {
+  width: 100%;
+}
+.reading header p,
+.context,
+.heading span {
+  color: var(--text-tertiary);
+  font-size: 0.8125rem;
+}
+
+.reading article {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 14px;
+  padding-top: 18px;
+}
+
+.reading article > svg {
+  margin-top: 3px;
+}
+.reading article:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 47px;
+  left: 8px;
+  bottom: -12px;
+  width: 1px;
+  background: var(--stroke-default);
+}
+
+.heading h3 {
+  font-size: 0.96875rem;
+  font-weight: 600;
+}
+
+.heading span {
+  font-variant-numeric: tabular-nums;
+}
+.context {
+  margin-block: 3px 6px;
+}
+.links {
+  gap: 0 16px;
+  margin-top: 3px;
+}
+
+.reading button {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  min-height: 32px;
+  gap: 2px;
+  padding-inline: 2px;
+  color: var(--accent-commit);
+  border-radius: 4px;
+}
+.reading button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@container history-card (max-width: 24rem) {
+  .reading article {
+    column-gap: 8px;
+  }
+  .links {
+    gap: 0 10px;
+  }
+  .reading button {
+    min-height: 36px;
+  }
+}

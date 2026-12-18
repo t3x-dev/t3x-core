@@ -151,7 +151,7 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
     await expect(page).toHaveURL(
       (url) => url.pathname.endsWith('/branches/feature%2Fprd-audience/workspaces')
     );
-    await expect(page.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Workspace', exact: true })).toHaveAttribute(
       'aria-current',
       'page'
     );

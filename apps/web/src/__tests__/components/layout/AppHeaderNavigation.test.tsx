@@ -169,12 +169,17 @@ describe('Application header navigation', () => {
       'State',
       'Schema',
       'Workspace',
+      'Workspace Shell',
       'Run',
       'Pull requests',
       'Community',
       'Settings',
     ]);
     expect(tabs.queryByRole('link', { name: 'Browse' })).not.toBeInTheDocument();
+    expect(tabs.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
+      'href',
+      '/orbit/release/branches/feature%2Frelease/workspace-shell'
+    );
     for (const label of ['Schema', 'Workspace']) {
       const link = tabs.getByRole('link', { name: label });
       const target = new URL(link.getAttribute('href')!, 'http://localhost');

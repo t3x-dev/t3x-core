@@ -1,6 +1,5 @@
 'use client';
 
-import { usePathname, useSearchParams } from 'next/navigation';
 import {
   type ReactNode,
   Suspense,
@@ -27,6 +26,10 @@ import {
   RepositoryViewData,
   useRepositoryRouteParams,
 } from '@/components/project/RepositoryRouteContext';
+import {
+  useWorkspaceLocation,
+  WorkspaceReviewHistory,
+} from '@/components/workspaces/WorkspaceReviewHistory';
 import { repositoryBranch, repositoryBranchRoute } from '@/domain/project/repoPath';
 import { isRetiredRepositoryLocation } from '@/domain/project/repositoryLocation';
 import { usePrefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
@@ -96,8 +99,7 @@ function RepositoryLayoutContent({
   startupEpoch: number;
 }) {
   const { owner, name, creating, organizationSettings } = useRepositoryRouteParams();
-  const pathname = usePathname();
-  const query = useSearchParams();
+  const { pathname, params: query } = useWorkspaceLocation();
   const suffix = `/${pathname.split('/').slice(3).join('/')}`;
   const retired = isRetiredRepositoryLocation(suffix, query);
   const settings = !organizationSettings && !retired && suffix.replace(/\/$/, '') === '/settings';
@@ -185,9 +187,20 @@ function RepositoryLayoutContent({
       : null;
   const liveWorkspace =
     viewSuffix === '/workspaces' &&
-    !query.get('reviewSnapshot') &&
+    !query.has('reviewSnapshot') &&
     query.get('reviewPane') !== 'checks';
-  const viewNeedsData = ['', '/state', '/schemas'].includes(viewSuffix) || liveWorkspace;
+  const legacyFixed =
+    (viewSuffix === '/workspaces' || (!viewSuffix && query.get('tab') === 'workspaces')) &&
+    (query.has('reviewSnapshot') || query.get('reviewPane') === 'checks');
+  // A retained live inventory subscribes to focus and realtime events. A direct Review
+  // must release it even when it follows a visit to Workspace in the very same tab.
+  const fixedAddress = legacyFixed || /^\/(reviews|changes)(?:\/|$)/.test(viewSuffix);
+  const shellBranch =
+    viewSuffix === '/workspace-shell' ? (repositoryBranch(pathname, query) ?? 'main') : undefined;
+  const viewNeedsData =
+    (!legacyFixed && ['', '/state', '/schemas'].includes(viewSuffix)) ||
+    liveWorkspace ||
+    !!shellBranch;
   const earlySchemaRead =
     viewSuffix === '/schemas' &&
     !address?.redirect &&
@@ -226,7 +239,7 @@ function RepositoryLayoutContent({
         <RepositoryViewData
           active={viewNeedsData}
           initialSchema={initial}
-          projectId={projectId}
+          projectId={fixedAddress ? null : projectId}
           stateBranch={
             ['', '/state'].includes(viewSuffix) && !query.get('commit')
               ? (repositoryBranch(pathname, query) ?? 'main')
@@ -236,10 +249,12 @@ function RepositoryLayoutContent({
             earlySchemaRead ? (repositoryBranch(pathname, query) ?? undefined) : undefined
           }
           schemaWorkspaceId={earlySchemaRead ? (query.get('workspace') ?? undefined) : undefined}
+          scopeToBranch={!!shellBranch}
           workspaceBranch={
-            liveWorkspace && !query.get('workspace')
+            shellBranch ??
+            (liveWorkspace && !query.get('workspace')
               ? (repositoryBranch(pathname, query) ?? undefined)
-              : undefined
+              : undefined)
           }
         >
           {navigationProject ? (
@@ -271,14 +286,16 @@ export default function RepositoryLayoutClient({
   const startupEpoch = useRef(useSessionReadEpoch());
   return (
     <Suspense fallback={null}>
-      <RepositoryLayoutContent
-        key={userId}
-        userId={userId}
-        startup={startup}
-        startupEpoch={startupEpoch.current}
-      >
-        {children}
-      </RepositoryLayoutContent>
+      <WorkspaceReviewHistory>
+        <RepositoryLayoutContent
+          key={userId}
+          userId={userId}
+          startup={startup}
+          startupEpoch={startupEpoch.current}
+        >
+          {children}
+        </RepositoryLayoutContent>
+      </WorkspaceReviewHistory>
     </Suspense>
   );
 }

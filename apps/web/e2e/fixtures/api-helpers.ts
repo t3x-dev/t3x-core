@@ -1,7 +1,4 @@
-import { execFile } from 'node:child_process';
-import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import type { APIRequestContext } from '@playwright/test';
 import type { DemoTreeNode } from './open-source-demo-datasets';
 
@@ -227,37 +224,12 @@ async function ensureTestBranch(
 }
 
 /**
- * Create a leaf from a commit
- */
-export async function createTestLeaf(
-  _request: APIRequestContext,
-  commitHash: string,
-  projectId: string,
-  constraints?: Array<{ type: string; value: string; match_mode?: string }>,
-  options?: { output?: string; title?: string }
-): Promise<string> {
-  // Archive fixtures may only be seeded into the full runner's disposable local DB.
-  if (process.env.T3X_E2E_FULL !== '1' || process.env.DATABASE_URL || new URL(API_ORIGIN).hostname !== '127.0.0.1') {
-    throw new Error('Historical Leaf fixtures require the isolated full-stack runner');
-  }
-  const port = Number(process.env.T3X_PG_PORT);
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid fixture DB port');
-  // Keep storage's native ESM dependencies outside Playwright's module loader.
-  const { stdout } = await promisify(execFile)(process.execPath, [
-    path.join(__dirname, 'seed-archived-leaf.mjs'),
-    JSON.stringify({ commitHash, projectId, constraints, options }),
-  ]);
-  return JSON.parse(stdout.trim()).id;
-
-}
-
-/**
  * Create a pin
  */
 export async function createTestPin(
   request: APIRequestContext,
   projectId: string,
-  type: 'conversation' | 'leaf',
+  type: 'conversation' | 'conversation_turn',
   refId: string
 ): Promise<string> {
   const response = await request.post(`${API_BASE}/projects/${projectId}/pins`, {

@@ -13,7 +13,6 @@
  */
 
 import { z } from '@hono/zod-openapi';
-import { ALL_LEAF_TYPES, LEAF_TYPES } from '@t3x-dev/core';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Local SemanticContent Schema (mirrors @t3x-dev/core SemanticContentSchema)
@@ -219,225 +218,6 @@ export const GetCommitResponse = SuccessResponse(CommitResponse);
 export const ListCommitsResponse = SuccessResponse(z.array(CommitResponse));
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Leaves API
-// ═══════════════════════════════════════════════════════════════════════════
-
-// Use LEAF_TYPES from @t3x-dev/core as single source of truth
-const LeafTypeEnum = z.enum(LEAF_TYPES);
-
-// All valid types stored in leaves table (generation + deploy)
-const AnyLeafTypeEnum = z.enum(ALL_LEAF_TYPES);
-
-const LeafSemanticPointStateSchema = z.enum(['included', 'excluded']);
-
-const LeafSemanticPointOverrideSchema = z.object({
-  point_id: z.string(),
-  state: LeafSemanticPointStateSchema,
-});
-
-// LeafConfig schema (matches LeafConfig type from @t3x-dev/core)
-const LeafConfigSchema = z
-  .object({
-    prompt_template: z.string().optional(),
-    model: z.string().optional(),
-    max_tokens: z.number().optional(),
-    user_instruction: z.string().optional(),
-    semantic_point_overrides: z.array(LeafSemanticPointOverrideSchema).optional(),
-  })
-  .passthrough();
-
-// POST /v1/leaves
-export const CreateLeafRequest = z.object({
-  commit_hash: z.string(),
-  type: AnyLeafTypeEnum,
-  title: z.string().optional(),
-  constraints: z.array(ConstraintSchema).default([]),
-  config: LeafConfigSchema.default({}),
-  project_id: z.string(),
-});
-
-export const LeafResponse = z.object({
-  id: z.string(),
-  commit_hash: z.string(),
-  type: AnyLeafTypeEnum,
-  title: z.string().nullable(),
-  constraints: z.array(ConstraintSchema),
-  config: LeafConfigSchema,
-  output: z.string().nullable(),
-  generated_at: z.string().nullable(),
-  assertions: z.array(AssertionSchema).nullable(),
-  runner_assertions: z.array(AssertionSchema).nullable(),
-  project_id: z.string(),
-  created_at: z.string(),
-  created_by: z.string().nullable(),
-});
-
-export const CreateLeafResponse = SuccessResponse(LeafResponse);
-export const GetLeafResponse = SuccessResponse(LeafResponse);
-export const ListLeavesResponse = SuccessResponse(z.array(LeafResponse));
-
-// PATCH /v1/leaves/:id
-export const UpdateLeafRequest = z.object({
-  title: z.string().max(500).optional(),
-  constraints: z.array(ConstraintSchema).max(100).optional(),
-  config: LeafConfigSchema.optional(),
-  output: z.string().max(1_000_000).nullable().optional(),
-});
-
-export const UpdateLeafResponse = SuccessResponse(LeafResponse);
-
-// DELETE /v1/leaves/:id
-export const DeleteLeafResponse = SuccessResponse(
-  z.object({
-    deleted: z.literal(true),
-    id: z.string(),
-  })
-);
-
-// POST /v1/leaves/:id/generate
-export const GenerateLeafOutputRequest = z
-  .object({
-    /** Generation mode: 'fast' (1 round), 'standard' (2 rounds), 'thorough' (3 rounds) */
-    mode: z.enum(['fast', 'standard', 'thorough']).optional(),
-    /** Style preferences for thorough mode (Round 3) */
-    style_preferences: z
-      .object({
-        tone: z.string().optional(),
-        length: z.string().optional(),
-        formality: z.string().optional(),
-      })
-      .optional(),
-  })
-  .optional();
-
-export const GenerateLeafOutputResponse = SuccessResponse(
-  z.object({
-    output: z.string(),
-    generated_at: z.string(),
-    validation: z
-      .object({
-        all_passed: z.boolean(),
-        passed_count: z.number(),
-        failed_count: z.number(),
-        attempts: z.number(),
-      })
-      .optional(),
-    /** Multi-round generation details (present when mode is standard or thorough) */
-    rounds: z
-      .array(
-        z.object({
-          name: z.string(),
-          round_number: z.number(),
-          constraints_passed: z.boolean(),
-          failed_constraints: z.array(z.string()),
-        })
-      )
-      .optional(),
-    /** Total rounds executed */
-    total_rounds: z.number().optional(),
-    /** Generation mode used */
-    mode: z.enum(['fast', 'standard', 'thorough']).optional(),
-  })
-);
-
-// POST /v1/leaves/:id/validate
-export const ValidateLeafOutputRequest = z
-  .object({
-    use_semantic: z.boolean().default(false),
-  })
-  .optional();
-
-export const ValidateLeafOutputResponse = SuccessResponse(
-  z.object({
-    leaf: LeafResponse,
-    validation: z.object({
-      all_passed: z.boolean(),
-      passed_count: z.number(),
-      failed_count: z.number(),
-    }),
-  })
-);
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Leaf History API
-// ═══════════════════════════════════════════════════════════════════════════
-
-// GET /v1/leaves/:id/history
-export const LeafHistoryResponse = z.object({
-  id: z.string(), // lhist_xxx
-  leaf_id: z.string(), // 关联的 Leaf ID
-  output: z.string(), // 生成的输出内容
-  config: LeafConfigSchema, // 生成时使用的配置
-  model: z.string(), // 使用的 LLM 模型
-  generated_at: z.string(), // 生成时间 ISO8601
-  created_by: z.string().nullable(), // 触发生成的用户/系统
-});
-
-export const GetLeafHistoryResponse = SuccessResponse(LeafHistoryResponse);
-export const ListLeafHistoryResponse = SuccessResponse(z.array(LeafHistoryResponse));
-
-// POST /v1/leaves/:id/restore
-export const RestoreLeafOutputRequest = z.object({
-  history_id: z.string(), // 要恢复的历史记录 ID
-});
-
-export const RestoreLeafOutputResponse = SuccessResponse(LeafResponse);
-
-// DELETE /v1/leaf-history/:id
-export const DeleteLeafHistoryResponse = SuccessResponse(
-  z.object({
-    deleted: z.literal(true),
-    id: z.string(),
-  })
-);
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Batch Generation API
-// ═══════════════════════════════════════════════════════════════════════════
-
-// POST /v1/commits/{hash}/leaves/batch
-// 单个 leaf 的配置（批量创建时使用）
-export const BatchLeafConfig = z.object({
-  type: LeafTypeEnum, // leaf type (tweet, linkedin, email, etc.)
-  title: z.string().optional(), // 可选标题
-  constraints: z.array(ConstraintSchema).default([]), // 约束条件
-  config: LeafConfigSchema.default({}), // 生成配置
-});
-
-// 批量生成请求
-export const BatchGenerateRequest = z.object({
-  project_id: z.string().min(1), // 项目 ID
-  leaves: z
-    .array(BatchLeafConfig)
-    .min(1, 'At least one leaf config is required')
-    .max(10, 'Maximum 10 leaves per batch'), // leaf 配置数组 (1-10 个)
-  skip_generation: z.boolean().default(false), // 是否跳过生成，仅创建 leaves
-});
-
-// 单个 leaf 的结果
-export const BatchLeafResult = z.object({
-  leaf: LeafResponse.nullable(), // 成功时返回 leaf 数据
-  error: z
-    .object({
-      code: z.string(), // 错误码
-      message: z.string(), // 错误信息
-    })
-    .nullable(), // 失败时返回错误信息
-});
-
-// 批量生成响应
-export const BatchGenerateResponse = SuccessResponse(
-  z.object({
-    results: z.array(BatchLeafResult), // 每个 leaf 的结果
-    summary: z.object({
-      total: z.number(), // 总数
-      succeeded: z.number(), // 成功数
-      failed: z.number(), // 失败数
-    }),
-  })
-);
-
-// ═══════════════════════════════════════════════════════════════════════════
 // Pins API
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -445,7 +225,7 @@ const PinTypeEnum = z.enum(['conversation', 'conversation_turn', 'leaf', 'import
 
 // POST /v1/projects/:id/pins
 export const CreatePinRequest = z.object({
-  type: PinTypeEnum,
+  type: z.enum(['conversation', 'conversation_turn', 'import']),
   ref_id: z.string(),
   selected_assertion_ids: z.array(z.string()).optional(),
 });
@@ -536,10 +316,6 @@ export const ExtractionStyleSchema = z.object({
 export type CreateCommitRequestType = z.infer<typeof CreateCommitRequest>;
 export type CommitResponseType = z.infer<typeof CommitResponse>;
 
-export type CreateLeafRequestType = z.infer<typeof CreateLeafRequest>;
-export type UpdateLeafRequestType = z.infer<typeof UpdateLeafRequest>;
-export type LeafResponseType = z.infer<typeof LeafResponse>;
-
 export type CreatePinRequestType = z.infer<typeof CreatePinRequest>;
 export type PinResponseType = z.infer<typeof PinResponse>;
 export type UpdatePinAssertionsRequestType = z.infer<typeof UpdatePinAssertionsRequest>;
@@ -619,11 +395,3 @@ export const ExecuteMergeResponse = SuccessResponse(CommitResponse);
 export type MergeResultType = z.infer<typeof MergeResultSchema>;
 export type PrepareMergeRequestType = z.infer<typeof PrepareMergeRequest>;
 export type ExecuteMergeRequestType = z.infer<typeof ExecuteMergeRequest>;
-
-export type LeafHistoryResponseType = z.infer<typeof LeafHistoryResponse>;
-export type RestoreLeafOutputRequestType = z.infer<typeof RestoreLeafOutputRequest>;
-
-export type BatchLeafConfigType = z.infer<typeof BatchLeafConfig>;
-export type BatchGenerateRequestType = z.infer<typeof BatchGenerateRequest>;
-export type BatchLeafResultType = z.infer<typeof BatchLeafResult>;
-export type BatchGenerateResponseType = z.infer<typeof BatchGenerateResponse>;

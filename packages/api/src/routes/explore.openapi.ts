@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
   ExploreSchemaReleaseSchema,
+  PublicCatalogTagSuggestionsSchema,
   PublicProjectDetailSchema,
   PublicProjectPageSchema,
   SchemaTargetPageSchema,
@@ -11,6 +12,8 @@ import {
   findProjects,
   getRepositoryAddress,
   getRepositoryAddresses,
+  listPublicCatalogTagSuggestions,
+  listPublicSchemaContentCases,
   listYSchemaCatalogReleases,
 } from '@t3x-dev/storage';
 import { sha256CompositionValue } from '@t3x-dev/yschema';
@@ -26,6 +29,7 @@ import {
   listAuthorizedProjectActionsForPage,
 } from '../lib/project-access';
 import { descriptionLimit, publicCard } from '../lib/public-project-card';
+import { visitorManifest } from '../lib/public-schema-projection';
 import { projectMetadataFields } from '../lib/repository-profile';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
 import { schemaEcosystemStarters } from '../lib/schema-ecosystem-starters';
@@ -101,6 +105,30 @@ const visitorProjectRoute = createRoute({
   ...publicProjectRoute,
   path: '/v1/public/explore/projects/{projectId}',
 });
+const publicTagSuggestionsRoute = createRoute({
+  method: 'get',
+  path: '/v1/public/explore/tags',
+  tags: ['Explore'],
+  summary: 'Suggest tags from currently public works of one object type',
+  request: {
+    query: z
+      .object({
+        type: z.enum(['schemas', 'content', 'projects']),
+        q: z.string().trim().max(64).optional(),
+        limit: z.coerce.number().int().min(1).max(50).default(20),
+      })
+      .strict(),
+  },
+  responses: {
+    ...errors,
+    200: {
+      description: 'Case-insensitive tag identities with first stored spelling',
+      content: {
+        'application/json': { schema: SuccessResponseSchema(PublicCatalogTagSuggestionsSchema) },
+      },
+    },
+  },
+});
 const schemaTargetsRoute = createRoute({
   method: 'get',
   path: '/v1/explore/schema-targets',
@@ -173,7 +201,8 @@ async function projectIntroductions(
     findProjects(db, {
       ...query,
       visibility: 'public',
-      public_description_limit: visitor ? descriptionLimit : undefined,
+      directory_search: true,
+      public_description_limit: descriptionLimit,
     })
   );
   const ids = page.items.map((project) => project.projectId);
@@ -204,6 +233,16 @@ exploreRoutes.openapi(publicProjectsRoute, (c) =>
 exploreRoutes.openapi(visitorProjectsRoute, (c) =>
   projectIntroductions(c, c.req.valid('query'), true)
 );
+exploreRoutes.openapi(publicTagSuggestionsRoute, async (c) => {
+  const query = c.req.valid('query');
+  const db = await getDB();
+  const items = await listPublicCatalogTagSuggestions(db, query.type, query.q, query.limit);
+  c.header('Cache-Control', 'private, no-store');
+  return c.json(
+    { success: true as const, data: PublicCatalogTagSuggestionsSchema.parse({ items }) },
+    200
+  );
+});
 
 async function projectIntroduction(c: Context, projectId: string, visitor: boolean) {
   const db = await getDB();
@@ -211,20 +250,36 @@ async function projectIntroduction(c: Context, projectId: string, visitor: boole
   c.header('Cache-Control', 'private, no-store');
   if (!project || project.visibility !== 'public')
     return errorResponse(c, 'NOT_FOUND', 'Public project unavailable');
-  const [address, access] = await Promise.all([
+  const [address, authorized] = await Promise.all([
     getRepositoryAddress(db, project),
-    visitor
-      ? undefined
-      : evaluateProjectAccess(db, project.projectId, getProjectAccessPrincipal(c), 'project:read', {
-          allowLocalBypass: isAuthenticationDisabled(),
-        }),
+    visitor ? undefined : listAuthorizedProjectActionsForPage(c, db, [project.projectId]),
   ]);
-  const card = publicCard(project, address.namespace, access?.allowed ?? false);
+  const actions = authorized?.get(project.projectId) ?? [];
+  const canRead = actions.includes('project:read');
+  const canOpenSettings = actions.some(
+    (action) => action !== 'project:read' && action !== 'project:edit'
+  );
+  const card = publicCard(project, address.namespace, canRead);
   const { repository_profile } = projectMetadataFields(project.metadataJson);
   return c.json(
     {
       success: true as const,
-      data: PublicProjectDetailSchema.parse({ ...card, readme: repository_profile.readme }),
+      data: PublicProjectDetailSchema.parse({
+        ...card,
+        readme: repository_profile.readme,
+        access: {
+          readable: [
+            'overview',
+            'published-schemas',
+            'published-content',
+            ...(canRead ? (['state', 'branches', 'history'] as const) : []),
+          ],
+          actions: [
+            ...(actions.includes('project:edit') ? (['edit-repository'] as const) : []),
+            ...(canOpenSettings ? (['open-settings'] as const) : []),
+          ],
+        },
+      }),
     },
     200
   );
@@ -313,43 +368,17 @@ exploreRoutes.openapi(schemaReleaseRoute, async (c) => {
         readme: typeof view.manifest.readme === 'string' ? view.manifest.readme : null,
         manifest: view.manifest,
         nodeProvenance: await readReleaseNodeProvenance(c, db, view.manifest),
+        contentCases: await listPublicSchemaContentCases(db, {
+          canonicalName: query.canonicalName,
+          version: query.version,
+          artifactHash: view.artifactHash,
+        }),
       }),
     },
     200
   );
 });
 
-// Visitor reading exposes the published field contract. Registry, authoring and provenance
-// records inside old manifests can still point at commits or Workspaces in a private source.
-const visitorNode = z.object({
-  required: z.boolean().optional(),
-  repeated: z.boolean().optional(),
-  requiredSlots: z.array(z.string()).optional(),
-  slots: z
-    .record(
-      z.string(),
-      z.object({
-        type: z.string().optional(),
-        enum: z
-          .array(z.union([z.string(), z.number(), z.boolean(), z.null()]))
-          .optional()
-          .catch(undefined),
-      })
-    )
-    .optional(),
-});
-const visitorDefinition = z.object({ nodes: z.record(z.string(), visitorNode).optional() });
-const visitorManifest = z.object({
-  apiVersion: z.string().optional(),
-  canonicalName: z.string().optional(),
-  version: z.string().optional(),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  license: z.string().optional(),
-  readme: z.string().optional(),
-  schema: visitorDefinition.optional(),
-  contribution: visitorDefinition.optional(),
-});
 exploreRoutes.openapi(visitorSchemaReleaseRoute, async (c) => {
   c.header('Cache-Control', 'private, no-store');
   const { canonicalName, version, expectedHash } = c.req.valid('query');
@@ -388,6 +417,11 @@ exploreRoutes.openapi(visitorSchemaReleaseRoute, async (c) => {
         artifactHash: view.artifactHash,
         readme: definition.data.readme ?? null,
         manifest: { ...definition.data, ...(sample ? { starter: sample } : {}) },
+        contentCases: await listPublicSchemaContentCases(db, {
+          canonicalName,
+          version,
+          artifactHash: view.artifactHash,
+        }),
       }),
     },
     200

@@ -183,13 +183,6 @@ describe('t3x_query handler', () => {
     expect(data.object.schema).toBe('t3x/commit/v2');
   });
 
-  it('returns a leaf by id', async () => {
-    const result = await queryHandler({ target: 'leaf', id: 'leaf_test1' });
-    expect(result.isError).toBeUndefined();
-    const data = JSON.parse(result.content[0].text);
-    expect(data.id).toBe('leaf_test1');
-  });
-
   it('returns a pin by id', async () => {
     const result = await queryHandler({ target: 'pin', id: 'pin_test1' });
     expect(result.isError).toBeUndefined();
@@ -352,14 +345,6 @@ describe('t3x_query handler', () => {
     const data = JSON.parse(result.content[0].text);
     expect(Array.isArray(data)).toBe(true);
     expect(data[0].digest).toBe('sha256:abc');
-  });
-
-  it('lists leaves by project', async () => {
-    const result = await queryHandler({ target: 'leaves', project_id: 'proj_test1' });
-    expect(result.isError).toBeUndefined();
-    const data = JSON.parse(result.content[0].text);
-    expect(Array.isArray(data)).toBe(true);
-    expect(data[0].id).toBe('leaf_test1');
   });
 
   it('lists pins by project', async () => {

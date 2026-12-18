@@ -104,7 +104,7 @@ describe('project-scoped repository information', () => {
     expect(initialized.name).toBe('Final-Repo');
     expect(initialized.repository_profile).toEqual({
       readme: '# Final-Repo\n\nActual description\n',
-      tags: ['中文', 'Custom', 'custom'],
+      tags: ['中文', 'Custom'],
     });
     expect((await read(initialized.project_id)).repository_profile).toEqual(
       initialized.repository_profile
@@ -141,10 +141,18 @@ describe('project-scoped repository information', () => {
     expect((await read(id)).repository_profile).toEqual({ readme: '# Revised', tags: ['中文'] });
     expect((await put(id, { repository_profile: { tags: [' 新 ', '新'] } })).status).toBe(200);
     expect((await read(id)).repository_profile).toEqual({ readme: '# Revised', tags: ['新'] });
+    expect(
+      (await put(id, { repository_profile: { tags: ['新', ' Design ', 'design'] } })).status
+    ).toBe(200);
+    expect((await put(id, { repository_profile: { tags: ['DESIGN', '新'] } })).status).toBe(200);
+    expect((await read(id)).repository_profile).toEqual({
+      readme: '# Revised',
+      tags: ['Design', '新'],
+    });
     expect((await put(id, { name: 'Renamed' })).status).toBe(200);
     expect((await read(id)).repository_profile.readme).toBe('# Revised');
     expect((await put(id, { repository_profile: { readme: '' } })).status).toBe(200);
-    expect((await read(id)).repository_profile).toEqual({ readme: '', tags: ['新'] });
+    expect((await read(id)).repository_profile).toEqual({ readme: '', tags: ['Design', '新'] });
     expect((await put(id, { repository_profile: { tags: [] } })).status).toBe(200);
     const after = await findProjectById(db, id);
     expect(after).toMatchObject({
@@ -215,6 +223,58 @@ describe('project-scoped repository information', () => {
     expect((await detail.json()).data).toMatchObject({ icon, repositoryPath: null });
     expect((await put(id, { repository_profile: { icon: null } })).status).toBe(200);
     expect((await read(id)).repository_profile).toEqual({ ...p.repository_profile, icon: null });
+  });
+
+  it('keeps edited repository information, public introduction, and discovery in sync', async () => {
+    const p = await create({ name: 'Introduction', metadata: { secret: 'NEVER_PUBLIC' } });
+    const id = p.project_id;
+    const outsider = appFor('profile-outsider');
+    const detailPath = `/v1/explore/projects/${id}`;
+    expect((await outsider.request(detailPath)).status).toBe(404);
+    expect(
+      (await put(id, { repository_profile: { readme: '# Public guide', tags: [' Trail '] } }))
+        .status
+    ).toBe(200);
+    expect((await put(id, { metadata: { description: 'A trail guide' } })).status).toBe(200);
+    await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, id));
+
+    const detail = await outsider.request(detailPath);
+    expect(detail.status).toBe(200);
+    const introduction = (await detail.json()).data;
+    expect(introduction).toMatchObject({
+      projectId: id,
+      description: 'A trail guide',
+      readme: '# Public guide',
+      tags: ['Trail'],
+      repositoryPath: null,
+      access: { readable: ['overview', 'published-schemas', 'published-content'] },
+    });
+    expect(JSON.stringify(introduction)).not.toContain('NEVER_PUBLIC');
+    const results = await outsider.request('/v1/explore/projects?tag=trail&q=guide');
+    expect(
+      (await results.json()).data.items.map((item: { projectId: string }) => item.projectId)
+    ).toContain(id);
+
+    expect((await put(id, { repository_profile: { tags: ['Trail', ' Field '] } })).status).toBe(
+      200
+    );
+    expect((await put(id, { metadata: { description: 'Field notes' } })).status).toBe(200);
+    expect(
+      (
+        await outsider.request('/v1/explore/projects?tag=trail&q=guide').then((r) => r.json())
+      ).data.items.map((item: { projectId: string }) => item.projectId)
+    ).not.toContain(id);
+    const updated = (await (await outsider.request(detailPath)).json()).data;
+    expect(updated).toMatchObject({ description: 'Field notes', tags: ['Trail', 'Field'] });
+    expect(updated.readme).toBe('# Public guide');
+
+    await db.update(projects).set({ visibility: 'private' }).where(eq(projects.projectId, id));
+    expect((await outsider.request(detailPath)).status).toBe(404);
+    expect(
+      (await (await outsider.request('/v1/explore/projects?tag=field')).json()).data.items.map(
+        (item: { projectId: string }) => item.projectId
+      )
+    ).not.toContain(id);
   });
 
   it('searches saved tags in the namespace before paginating', async () => {

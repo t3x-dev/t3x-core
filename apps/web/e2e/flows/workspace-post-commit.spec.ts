@@ -1,215 +1,16 @@
 import type { APIRequestContext } from '@playwright/test';
 import { deferred } from '../../src/__tests__/hooks/deferred';
+import { API_BASE, cleanupProject, createTestBranch } from '../fixtures/api-helpers';
 import {
-  API_BASE,
-  cleanupProject,
-  createTestBranch,
-  createTestMaterial,
-  createTestProject,
-} from '../fixtures/api-helpers';
+  WORKSPACE_PRD,
+  type WorkspaceChange,
+  createRenewedWorkspaceFixture,
+  prepareWorkspaceChange,
+  readWorkspace,
+  saveWorkspaceChange,
+} from '../fixtures/renewed-workspace';
 import { expect, test } from '../fixtures/test';
-
-const WORKSPACE_PRD = {
-  title: 'Post-commit workspace smoke',
-  summary: {
-    problem: 'Users need to continue working after a commit.',
-    audience: 'Product teams',
-    outcome: 'A fresh iteration keeps the committed baseline.',
-  },
-  requirements: {
-    continue_after_commit: {
-      title: 'Continue after commit',
-      priority: 'must',
-      acceptance: ['Users can continue from the committed baseline.'],
-    },
-  },
-};
-
-interface RenewedWorkspaceFixture {
-  commitHash: string;
-  projectId: string;
-  repoPath: string;
-  workspaceId: string;
-}
-
-function repoSlug(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/-{2,}/g, '-');
-}
-
-async function createRenewedWorkspaceFixture(
-  request: APIRequestContext,
-  scenario: string
-): Promise<RenewedWorkspaceFixture> {
-  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const projectName = `Post commit ${scenario} ${token}`;
-  const { projectId } = await createTestProject(request, projectName);
-  const material = await createTestMaterial(
-    request,
-    projectId,
-    'Product teams need to continue working from the committed PRD baseline.'
-  );
-  const workspaceId = 'workspace_branch:main';
-  const endpoint = `${API_BASE}/projects/${projectId}/workspaces/${encodeURIComponent(workspaceId)}`;
-  try {
-    let currentResponse = await request.get(endpoint);
-    if (currentResponse.status() === 404) {
-      const created = await request.patch(endpoint, {
-        data: {
-          workspace: {
-            id: workspaceId,
-            projectId,
-            title: 'Main workspace',
-            targetBranch: 'main',
-            status: 'draft',
-            summary: '',
-            updatedAt: new Date().toISOString(),
-            baseCommitHash: null,
-            sourceBundle: [
-              {
-                id: `material:${material.materialId}`,
-                type: 'document',
-                title: 'release-evidence.txt',
-                materialId: material.materialId,
-                contentHash: material.contentHash,
-              },
-            ],
-            schemaBindings: [
-              {
-                canonicalName: 't3x/prd',
-                mode: 'pinned',
-                schemaName: 'PRD Schema',
-                version: 'v2',
-              },
-            ],
-            schemaCandidate: { summary: '', fields: [] },
-            schemaReview: { verdict: 'ready', summary: '', gaps: [] },
-            yopsDraft: { id: `draft:${workspaceId}`, operations: [] },
-            outputTargets: [],
-          },
-        },
-      });
-      expect(created.ok(), await created.text()).toBe(true);
-      currentResponse = await request.get(endpoint);
-    }
-    expect(currentResponse.ok(), await currentResponse.text()).toBe(true);
-    const current = (await currentResponse.json()).data.workspace;
-    const initialized = await request.post(`${endpoint}/authoring`, {
-      data: {
-        request_id: `initialize-${token}`,
-        expected_workspace_revision: current.revision,
-        expected_ref_head: null,
-      },
-    });
-    expect(initialized.ok(), await initialized.text()).toBe(true);
-    const initializedData = (await initialized.json()).data;
-    const action = await request.post(`${endpoint}/authoring/actions`, {
-      data: {
-        request_id: `action-${token}`,
-        expected_workspace_revision: initializedData.workspaceRevision,
-        expected_revision: initializedData.compositionRevision,
-        expected_ref_head: null,
-        operations: [{ set: { path: 'prd', value: WORKSPACE_PRD } }],
-        reason: `Prepare the ${scenario} post-commit baseline.`,
-      },
-    });
-    expect(action.ok(), await action.text()).toBe(true);
-    const actionData = (await action.json()).data;
-    const review = await request.post(`${endpoint}/authoring/reviews`, {
-      data: {
-        request_id: `review-${token}`,
-        expected_workspace_revision: actionData.workspaceRevision,
-        expected_revision: actionData.compositionRevision,
-        expected_ref_head: null,
-      },
-    });
-    expect(review.ok(), await review.text()).toBe(true);
-    const reviewed = (await review.json()).data;
-    const decision = await request.post(
-      `${API_BASE}/projects/${projectId}/transitions/${reviewed.view.transition_id}/decisions`,
-      {
-        data: {
-          request_id: `decision-${token}`,
-          outcome: 'accepted',
-          precondition: reviewed.view.precondition,
-        },
-      }
-    );
-    expect(decision.ok(), await decision.text()).toBe(true);
-    const decisionData = (await decision.json()).data;
-    const committed = await request.post(
-      `${API_BASE}/projects/${projectId}/transitions/${reviewed.view.transition_id}/commits`,
-      {
-        data: {
-          request_id: `commit-${token}`,
-          decision_digest: decisionData.decision_digest,
-          expected_head: reviewed.view.precondition.ref_head,
-        },
-      }
-    );
-    expect(committed.ok(), await committed.text()).toBe(true);
-    const commitHash = (await committed.json()).data.commit_digest as string;
-    return {
-      commitHash,
-      projectId,
-      repoPath: `/t3x-dev/${repoSlug(projectName)}`,
-      workspaceId,
-    };
-  } catch (error) {
-    await cleanupProject(request, projectId).catch(() => {});
-    throw error;
-  }
-}
-
-async function readWorkspace(request: APIRequestContext, fixture: RenewedWorkspaceFixture) {
-  const response = await request.get(
-    `${API_BASE}/projects/${fixture.projectId}/workspaces/${encodeURIComponent(fixture.workspaceId)}`
-  );
-  expect(response.status()).toBe(200);
-  return (await response.json()).data.workspace;
-}
-
-interface WorkspaceChange {
-  projectId: string;
-  workspaceId: string;
-  expectedHead: string;
-  path: string;
-  value: unknown;
-}
-
-async function prepareWorkspaceChange(request: APIRequestContext, input: WorkspaceChange) {
-  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const endpoint = `${API_BASE}/projects/${input.projectId}/workspaces/${encodeURIComponent(input.workspaceId)}`;
-  const currentResponse = await request.get(endpoint);
-  expect(currentResponse.ok(), await currentResponse.text()).toBe(true);
-  const current = (await currentResponse.json()).data.workspace;
-  const action = await request.post(`${endpoint}/authoring/actions`, {
-    data: {
-      request_id: `action-${token}`,
-      expected_workspace_revision: current.revision,
-      expected_revision: current.authoringLedger.compositionRevision,
-      expected_ref_head: input.expectedHead,
-      operations: [{ set: { path: input.path, value: input.value } }],
-      reason: 'Verify continuation from an exact committed version.',
-    },
-  });
-  expect(action.ok(), await action.text()).toBe(true);
-  const actionData = (await action.json()).data;
-  const review = await request.post(`${endpoint}/authoring/reviews`, {
-    data: {
-      request_id: `review-${token}`,
-      expected_workspace_revision: actionData.workspaceRevision,
-      expected_revision: actionData.compositionRevision,
-      expected_ref_head: input.expectedHead,
-    },
-  });
-  expect(review.ok(), await review.text()).toBe(true);
-  return (await review.json()).data.view;
-}
+import { openWorkspaceTool } from '../fixtures/workspace-tools';
 
 async function commitWorkspaceChange(
   request: APIRequestContext,
@@ -261,10 +62,8 @@ test('post-commit: accepted change renews the main Workspace from the committed 
       `${fixture.repoPath}/workspaces?workspace=${encodeURIComponent(fixture.workspaceId)}`
     );
     await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Compose', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
+    await expect(page.getByRole('tablist', { name: 'Workspace stage' })).toHaveCount(0);
     await expect(page.getByRole('complementary', { name: 'Post-commit actions' })).toHaveCount(0);
 
     await page.goto(`${fixture.repoPath}?view=overview&commit=${encodeURIComponent(fixture.commitHash)}`);
@@ -393,6 +192,278 @@ test('post-commit: historical State creates an isolated branch Workspace pinned 
   }
 });
 
+for (const outcome of ['accepted', 'rejected'] as const) {
+  test(`inline Review: ${outcome} records one decision for the inspected snapshot`, async ({
+    page,
+    request,
+  }, testInfo) => {
+    test.setTimeout(60_000);
+    const fixture = await createRenewedWorkspaceFixture(request, 'inline ' + outcome);
+    const title = 'Continue with the inspected title';
+    try {
+      const { endpoint } = await saveWorkspaceChange(request, {
+        ...fixture,
+        expectedHead: fixture.commitHash,
+        path: 'prd/title',
+        value: title,
+      });
+      const writes: string[] = [];
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && /\/(authoring\/reviews|transition\/decide)$/.test(r.url()))
+          writes.push(new URL(r.url()).pathname);
+      });
+      await page.setViewportSize({ width: 1087, height: 850 });
+      await page.goto(fixture.repoPath + '/branches/main/workspaces');
+      const prepare = page.getByRole('button', { name: 'Review changes', exact: true });
+      await expect(prepare).toBeEnabled();
+      const [pinned] = await Promise.all([
+        page.waitForResponse((r) => /\/transition\/review-snapshots\/rvs_[^?]+$/.test(r.url())),
+        prepare.click(),
+      ]);
+      expect(pinned.ok(), await pinned.text()).toBe(true);
+      const fixed = (await pinned.json()).data;
+      expect(fixed.snapshot.review.precondition.refHead).toBe(fixture.commitHash);
+      expect(fixed.schema_review.draftContent.prd.title).toBe(title);
+      const fields = page.getByRole('list', { name: 'Content changes' });
+      const change = fields.getByRole('button', { name: 'Inspect prd/title' });
+      await expect(change).toContainText(WORKSPACE_PRD.title);
+      await expect(change).toContainText(title);
+      await expect(change).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
+      const approve = page.getByRole('button', { name: 'Approve and commit', exact: true });
+      await expect(approve).toBeEnabled();
+      if (outcome === 'accepted') {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(change).toBeInViewport({ ratio: 1 });
+        await expect(approve).toBeInViewport({ ratio: 1 });
+        await page.screenshot({
+          path: testInfo.outputPath('inline-review.png'),
+          animations: 'disabled',
+        });
+        // Both events hit the same mounted action before the server can reply.
+        await approve.evaluate((button) => {
+          (button as HTMLButtonElement).click();
+          (button as HTMLButtonElement).click();
+        });
+        await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+        await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
+      } else {
+        // Lose only the receipt after the real write, then recover from the original Transition.
+        await page.route('**/transition/decide', async (route) => {
+          const response = await route.fetch();
+          expect(response.ok(), await response.text()).toBe(true);
+          await route.abort('failed');
+        });
+        await page.getByRole('button', { name: 'More actions' }).press('Enter');
+        await expect(
+          page.getByText(/keeps an audit record and leaves the branch unchanged/)
+        ).toBeVisible();
+        await page.getByRole('menuitem', { name: 'Reject change' }).press('Enter');
+        await expect(page.getByText(/records the rejection|Rejected\. The Draft/)).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Retry original decision' })).toHaveCount(0);
+      }
+      const get = async (suffix: string) => {
+        const read = await request.get(endpoint + '/transition/review-snapshots/' + suffix);
+        expect(read.ok(), await read.text()).toBe(true);
+        return (await read.json()).data;
+      };
+      const original = await get(fixed.snapshot_id);
+      const result = await get('latest?transition_id=' + encodeURIComponent(fixed.transition_id));
+      expect(original.snapshot_digest).toBe(fixed.snapshot_digest);
+      expect(original.snapshot).toEqual(fixed.snapshot);
+      expect(result.transition_id).toBe(fixed.transition_id);
+      expect(result.review_digest).toBe(fixed.review_digest);
+      expect(result.snapshot.objects.result.digest).toBe(fixed.snapshot.objects.result.digest);
+      expect(result.snapshot.transition.decision.outcome).toBe(outcome);
+      const commit = result.snapshot.objects.commit?.digest ?? null;
+      const workspace = await readWorkspace(request, fixture);
+      if (outcome === 'accepted') {
+        expect(commit).toMatch(/^sha256:[a-f0-9]{64}$/);
+        expect(workspace.baseCommitHash).toBe(commit);
+        await expect(page.getByText(commit, { exact: true })).toBeVisible();
+        await page.getByRole('link', { name: 'View commit in History' }).click();
+        const historyLink = page.getByRole('link', { name: 'View original review' });
+        await expect(historyLink).toBeVisible();
+        const historyPath = new URL(page.url()).pathname;
+        const inventory: string[] = [];
+        page.on('request', (request) => {
+          const path = new URL(request.url()).pathname;
+          if (path.endsWith('/workspaces')) inventory.push(path);
+        });
+        await historyLink.click();
+        await expect(page).toHaveURL((url) =>
+          url.pathname.endsWith('/reviews/' + original.address_number)
+        );
+        await expect(page.getByRole('button', { name: 'Inspect prd/title' })).toContainText(title);
+        await expect(page.getByText(commit, { exact: true })).toBeVisible();
+        await expect(approve).toHaveCount(0);
+        // Returning focus must not restart an earlier live Workspace subscription.
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await Promise.all([
+          page.waitForResponse((response) =>
+            response.url().endsWith('/transition/review-snapshots/' + original.snapshot_id)
+          ),
+          page.getByRole('button', { name: 'Refresh', exact: true }).click(),
+        ]);
+        expect(inventory).toEqual([]);
+        await page.getByRole('link', { name: 'Back to source' }).click();
+        await expect(page).toHaveURL((url) => url.pathname === historyPath);
+        await expect(historyLink).toHaveAttribute(
+          'href',
+          new RegExp('/reviews/' + original.address_number + '[?]')
+        );
+      } else {
+        expect(commit).toBeNull();
+        expect(workspace.baseCommitHash).toBe(fixture.commitHash);
+      }
+      expect(writes.filter((path) => path.endsWith('/authoring/reviews'))).toHaveLength(1);
+      expect(writes.filter((path) => path.endsWith('/transition/decide'))).toHaveLength(1);
+      await testInfo.attach('review-readback', {
+        contentType: 'application/json',
+        body: JSON.stringify(
+          {
+            outcome,
+            original: original.snapshot_id,
+            digest: original.snapshot_digest,
+            reviewDigest: result.review_digest,
+            transition: result.transition_id,
+            result: result.snapshot_id,
+            from: fixture.commitHash,
+            commit,
+            workspaceBase: workspace.baseCommitHash,
+            writes,
+          },
+          null,
+          2
+        ),
+      });
+    } finally {
+      await cleanupProject(request, fixture.projectId);
+    }
+  });
+}
+
+test('inline Review: preserve the chat on back and forward, resolve only the pinned snapshot on direct visits', async ({
+  page,
+  request,
+}, testInfo) => {
+  test.setTimeout(75000);
+  const fixture = await createRenewedWorkspaceFixture(request, 'navigation');
+  const title = 'Inspected Version A';
+  const direct = await page.context().newPage();
+  const denied: string[] = [];
+  const fixedReads: string[] = [];
+  const writes: string[] = [];
+  const record = (r: import('@playwright/test').Request) => {
+    const path = new URL(r.url()).pathname;
+    if (!path.startsWith('/api/')) return;
+    if (r.method() !== 'GET' && r.method() !== 'HEAD') writes.push(path);
+    if (path.includes('/transition/review-snapshots/')) {
+      if (!path.endsWith('/latest')) fixedReads.push(path.split('/').at(-1)!);
+    } else if (/\/(workspaces|schema-studio|authoring|conversations|materials)(\/|$)/.test(path))
+      denied.push(path);
+  };
+  direct.on('request', record);
+  try {
+    const prepared = await prepareWorkspaceChange(request, {
+      ...fixture,
+      expectedHead: fixture.commitHash,
+      path: 'prd/title',
+      value: title,
+    });
+    const latest = await request.get(
+      `${API_BASE}/projects/${fixture.projectId}/workspaces/${encodeURIComponent(fixture.workspaceId)}/transition/review-snapshots/latest?transition_id=${prepared.transition_id}`
+    );
+    expect(latest.ok(), await latest.text()).toBe(true);
+    const id = (await latest.json()).data.snapshot_id;
+    const start = fixture.repoPath + '/branches/main/workspaces';
+    await page.goto(start);
+    const chat = page.getByRole('textbox', { name: 'Workspace instruction' });
+    await chat.fill('Unsent note');
+    await page.getByRole('button', { name: 'Open review', exact: true }).click();
+    const inspect = page.getByRole('button', { name: 'Inspect prd/title' });
+    await expect(inspect).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open review', exact: true })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/reviews\/\d+\?reviewPane=changes$/);
+    const exact = page.url();
+    await page.getByRole('button', { name: /^Details Full tree/ }).click();
+    await page.getByRole('button', { name: 'YAML', exact: true }).click();
+    await expect(page).toHaveURL(/reviewPane=yaml$/);
+    await expect(chat).toHaveValue('Unsent note');
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    await page.getByRole('button', { name: /^Details Full tree/ }).click();
+    await expect(page).toHaveURL(exact);
+    const number = new URL(exact).pathname.split('/').at(-1)!;
+    await expect(chat).toHaveValue('Unsent note');
+    await page.goBack();
+    await expect(page).toHaveURL((url) => url.pathname.toLowerCase() === start);
+    await expect(inspect).not.toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open review', exact: true })).toBeEnabled();
+    await expect(chat).toHaveValue('Unsent note');
+    await page.goForward();
+    await expect(page).toHaveURL(exact);
+    await expect(inspect).toBeVisible();
+    await page.getByRole('button', { name: 'Edit draft', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname.toLowerCase() === start);
+    await expect(page.getByRole('tab', { name: 'Changes', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(chat).toHaveValue('Unsent note');
+    await page.goBack();
+    await expect(inspect).toBeVisible();
+    await expect(chat).toHaveValue('Unsent note');
+
+    const ws = encodeURIComponent(fixture.workspaceId);
+    const legacy = fixture.repoPath + '/workspaces?workspace=' + ws + '&reviewSnapshot=' + id;
+    const directInspect = direct.getByRole('button', { name: 'Inspect prd/title' });
+    for (const url of [
+      exact,
+      legacy,
+      fixture.repoPath + '/changes/' + ws + '/' + id + '#evidence',
+    ]) {
+      await direct.goto(url);
+      await expect(direct).toHaveURL((u) => u.pathname.endsWith('/reviews/' + number));
+      await expect(directInspect).toBeVisible();
+      await expect(direct.getByRole('textbox', { name: 'Workspace instruction' })).toHaveCount(0);
+      if (url.includes('#')) expect(new URL(direct.url()).hash).toBe('#evidence');
+    }
+    await direct.reload();
+    await expect(directInspect).toBeVisible();
+    expect(fixedReads.length).toBeGreaterThanOrEqual(4);
+    expect([...new Set(fixedReads)]).toEqual([id]);
+    await direct.goto(legacy + '&reviewPane=checks');
+    await expect(direct).toHaveURL((u) => u.pathname.endsWith('/checks/review-' + number));
+    await direct.getByRole('link', { name: 'Back to source' }).click();
+    await expect(direct).toHaveURL((u) => u.pathname.endsWith('/reviews/' + number));
+    await expect(directInspect).toBeVisible();
+    await direct.goto(fixture.repoPath + '/reviews/' + number + '?reviewPane=checks');
+    await expect(direct).toHaveURL((u) => u.pathname.endsWith('/checks/review-' + number));
+    await direct.getByRole('link', { name: 'Open Review snapshot' }).click();
+    await expect(directInspect).toBeVisible();
+    await direct.getByRole('link', { name: 'Back to source' }).click();
+    await expect(direct).toHaveURL((u) => u.pathname.endsWith('/checks/review-' + number));
+    expect([...new Set(fixedReads)]).toEqual([id]);
+    await direct.goto(
+      fixture.repoPath + '/branches/main/workspaces?workspace=' + ws + '&reviewSnapshot='
+    );
+    await expect(direct.getByText(/Invalid fixed Review address/)).toBeVisible();
+    await direct.goto(fixture.repoPath + '/workspaces?reviewSnapshot=' + id);
+    await expect(direct.getByText(/Workspace ID is required/)).toBeVisible();
+    await direct.goto(fixture.repoPath + '/reviews/999999999999');
+    await expect(direct.getByText(/not found|unavailable/i).first()).toBeVisible();
+    expect(denied).toEqual([]);
+    expect(writes).toEqual([]);
+    await testInfo.attach('review-navigation', {
+      contentType: 'application/json',
+      body: JSON.stringify({ number, id, fixedReads, privateReads: denied, writes }, null, 2),
+    });
+  } finally {
+    await direct.close();
+    await cleanupProject(request, fixture.projectId);
+  }
+});
+
 for (const order of ['commit before State', 'State before commit'] as const) {
   test(`post-commit: ${order} discovers the approved title through branch navigation`, async ({
     page,
@@ -419,7 +490,7 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       const { branches } = (await heads.json()).data;
       const main = branches.find((branch: { name: string }) => branch.name === 'main');
       expect(main?.head_commit_hash).toBe(fixture.commitHash);
-      await page.getByRole('tab', { name: 'Draft preview', exact: true }).click();
+      await openWorkspaceTool(page, 'Draft preview');
       await page.getByRole('link', { name: 'Open review', exact: true }).click();
       await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
       const fixedReviewUrl = page.url();
@@ -444,8 +515,10 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       } else {
         const [decision] = await Promise.all([waitForDecision(), approve.click()]);
         expect(decision.ok()).toBe(true);
-        await expect(page.getByRole('link', { name: 'View State & export' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+        await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
       }
+      await expect(page).toHaveURL(fixedReviewUrl);
       await page.getByRole('link', { name: 'State', exact: true }).click();
       await expect(page).toHaveURL((url) => url.pathname.toLowerCase() === fixture.repoPath);
       await page.getByRole('tab', { name: 'Structure', exact: true }).click();
@@ -485,7 +558,11 @@ for (const order of ['commit before State', 'State before commit'] as const) {
         });
         expect(laterHead).not.toBe(approvedHead);
         await page.goto(fixedReviewUrl);
-        await page.getByRole('link', { name: 'View State & export' }).click();
+        await expect(page.getByText(approvedHead, { exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
+        await page.goto(
+          `${fixture.repoPath}?view=overview&commit=${encodeURIComponent(approvedHead)}&branch=main`
+        );
         await page.getByRole('tab', { name: 'Structure', exact: true }).click();
         await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
         await page.getByRole('button', { name: 'View latest', exact: true }).click();

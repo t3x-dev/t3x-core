@@ -3,8 +3,12 @@ import styles from './ExploreExperience.module.css';
 
 type Topic = { id: string; title: string };
 function tagTopics(items?: { tags: string[] }[]): Topic[] {
-  const tags = new Set(items?.flatMap((item) => item.tags));
-  return [...tags].slice(0, 6).map((tag) => ({ id: tag, title: tag }));
+  const tags = new Map<string, string>();
+  for (const tag of items?.flatMap((item) => item.tags) ?? []) {
+    const identity = tag.trim().toLowerCase();
+    if (identity && !tags.has(identity)) tags.set(identity, tag);
+  }
+  return [...tags.values()].slice(0, 6).map((tag) => ({ id: tag, title: tag }));
 }
 
 export function DiscoveryTopics({

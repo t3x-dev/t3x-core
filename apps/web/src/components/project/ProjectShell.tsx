@@ -154,10 +154,12 @@ export function ProjectShell({
       )}
       <main
         data-page-frame="workbench"
+        data-project-view={activeTab}
         className={
           immersive ||
           activeTab === 'state' ||
           activeTab === 'workspaces' ||
+          activeTab === 'workspace-shell' ||
           activeTab === 'history'
             ? 'relative min-h-0 flex-1 overflow-hidden'
             : activeTab === 'reviews' ||

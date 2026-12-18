@@ -46,6 +46,27 @@ export async function publishStudioSchema(
   );
 }
 
+export async function previewStudioPublication(
+  projectId: string,
+  workspaceId: string,
+  input: import('@t3x-dev/api-client').StudioPublishInput
+) {
+  const { StudioPublishPreviewSchema } = await import('@t3x-dev/api-client');
+  return StudioPublishPreviewSchema.parse(
+    await handleResponse(
+      await fetchWithTimeout(
+        `${API_V1}/projects/${encodeURIComponent(projectId)}/schema-studio/publish/${encodeURIComponent(workspaceId)}/preview`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+          cache: 'no-store',
+        }
+      )
+    )
+  );
+}
+
 export async function previewSchemaContentPreparation(
   projectId: string,
   workspaceId: string,

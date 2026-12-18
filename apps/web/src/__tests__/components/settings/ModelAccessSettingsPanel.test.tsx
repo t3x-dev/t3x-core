@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   settings: {
     config: {
       default_model: 'gpt-5.4',
-      enabled_models: ['gpt-5.4', 'claude-sonnet-4-6'],
+      enabled_models: ['gpt-6.3-astra', 'gpt-5.4', 'claude-sonnet-4-6'],
       task_defaults: {
         compose: { fallback_model: null, primary_model: 'gpt-5.4' },
         extraction: { fallback_model: null, primary_model: 'gpt-5.4' },
@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
     loading: false,
     providers: [
       {
-        available_models: ['gpt-5.4'],
+        available_models: ['gpt-6.3-astra', 'gpt-5.4'],
         configured: true,
         default_model: 'gpt-5.4',
         id: 'openai',
@@ -59,15 +59,17 @@ describe('ModelAccessSettingsPanel', () => {
     mocks.runTest.mockResolvedValue({ latency_ms: 42, ok: true });
   });
 
-  it('tests a model connection and shows the result', async () => {
+  it('shares the provider connection result while keeping the configured model selected', async () => {
     render(<ModelAccessSettingsPanel />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Test GPT-5.4' }));
+    expect(screen.getByRole('combobox', { name: 'Default model' })).toHaveValue('gpt-5.4');
+    fireEvent.click(screen.getByRole('button', { name: 'Test GPT-6.3 Astra' }));
 
     await waitFor(() => {
       expect(mocks.runTest).toHaveBeenCalledWith('openai');
     });
-    expect(await screen.findByText('Connected · 42ms')).toBeInTheDocument();
+    expect(mocks.runTest).toHaveBeenCalledTimes(1);
+    expect(await screen.findAllByText('Connected · 42ms')).toHaveLength(2);
   });
 
   it('tests every enabled provider from the section action', async () => {
@@ -78,6 +80,7 @@ describe('ModelAccessSettingsPanel', () => {
     await waitFor(() => {
       expect(mocks.runTest).toHaveBeenCalledWith('openai');
       expect(mocks.runTest).toHaveBeenCalledWith('anthropic');
+      expect(mocks.runTest).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -88,9 +91,9 @@ describe('ModelAccessSettingsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Test GPT-5.4' }));
 
     expect(
-      await screen.findByText(
+      await screen.findAllByText(
         'Could not reach the model provider. Check the network and API endpoint, then test again.'
       )
-    ).toBeInTheDocument();
+    ).toHaveLength(2);
   });
 });

@@ -290,7 +290,7 @@ function Destination({
           </button>
         </div>
       )}
-      {!targets.loading && !targets.error && !items.length && (
+      {!targets.loading && !targets.error && !items.length && !targets.data?.has_more && (
         <p className="text-sm text-[var(--text-secondary)]">
           {query
             ? 'No editable projects match your search.'
@@ -362,6 +362,16 @@ function CandidateConfirmation({
       // The idempotent endpoint rechecks live destination/source authority even for existing candidates.
       const candidate = await studio.add(source);
       if (!candidate) return;
+      const pin = candidate.source;
+      if (
+        !candidate.available ||
+        !pin ||
+        pin.projectId !== (source.sourceProjectId ?? null) ||
+        pin.canonicalName !== source.canonicalName ||
+        (source.version !== 'latest' && pin.version !== source.version) ||
+        (source.expectedHash !== undefined && pin.hash !== source.expectedHash)
+      )
+        throw new Error('This exact release is no longer available.');
       toast.success('Schema saved to Studio');
       onDone(open);
       if (open)

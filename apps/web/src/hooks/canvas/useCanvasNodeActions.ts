@@ -4,22 +4,20 @@
  *
  * Owns the I/O previously in canvasNodeSlice async methods per v2 §2.5.
  * The slice retains state + state-only setters (setProjectData,
- * mergeProjectData, setLeavesByCommit, addToNodes) which this hook
+ * mergeProjectData, addToNodes) which this hook
  * calls after the I/O resolves.
  */
 
 import { useCallback } from 'react';
 import { createConversation } from '@/commands/conversations';
-import { toEmbeddedLeaf } from '@/hooks/canvas/leafEmbedding';
 import { composeCanvasFromFetches } from '@/hooks/canvas/useCanvasNodeActions.compose';
 import { fetchCommits } from '@/infrastructure/commits';
 import { listProjectWorkspaces } from '@/infrastructure/workspaces';
 import { fetchAllConversations } from '@/queries/conversations';
-import { fetchLeavesByProject } from '@/queries/leaves';
 import { fetchTurn } from '@/queries/turns';
 import { useCanvasStore } from '@/store/canvasStore';
-import type { Conversation, Leaf } from '@/types/api';
-import type { EmbeddedLeaf, NodeKind } from '@/types/nodes';
+import type { Conversation } from '@/types/api';
+import type { NodeKind } from '@/types/nodes';
 
 export function useCanvasNodeActions() {
   const load = useCallback(
@@ -37,13 +35,9 @@ export function useCanvasNodeActions() {
       useCanvasStore.setState({ projectId });
 
       try {
-        const [conversations, apiCommits, projectLeaves, workspaces] = await Promise.all([
+        const [conversations, apiCommits, workspaces] = await Promise.all([
           fetchAllConversations(projectId),
           fetchCommits(projectId, undefined, 100),
-          fetchLeavesByProject(projectId).catch((err) => {
-            console.warn('[useCanvasNodeActions] Failed to load leaves:', err);
-            return [] as Leaf[];
-          }),
           listProjectWorkspaces(projectId).catch((err) => {
             console.warn('[useCanvasNodeActions] Failed to load workspaces:', err);
             return [];
@@ -93,7 +87,6 @@ export function useCanvasNodeActions() {
           projectId,
           conversations,
           apiCommits,
-          projectLeaves,
           turnToConvMap,
           existingNodePositions,
           workspaces
@@ -114,22 +107,6 @@ export function useCanvasNodeActions() {
     []
   );
 
-  const refresh = useCallback(async (projectId: string): Promise<void> => {
-    try {
-      const projectLeaves = await fetchLeavesByProject(projectId).catch(() => [] as Leaf[]);
-      const leavesByCommit = new Map<string, EmbeddedLeaf[]>();
-      for (const leaf of projectLeaves) {
-        const embedded = toEmbeddedLeaf(leaf);
-        const existing = leavesByCommit.get(leaf.commit_hash) || [];
-        existing.push(embedded);
-        leavesByCommit.set(leaf.commit_hash, existing);
-      }
-      useCanvasStore.getState().setLeavesByCommit(leavesByCommit);
-    } catch {
-      // silent
-    }
-  }, []);
-
   const add = useCallback(
     async (
       kind: NodeKind,
@@ -144,18 +121,10 @@ export function useCanvasNodeActions() {
         return createConversation(store.projectId, 'Untitled Unit', undefined, position);
       }
 
-      if (kind === 'leaf') {
-        store.notifyCallback?.(
-          'To create a Leaf, click "Add output" on a committed Unit node.',
-          'warning'
-        );
-        return;
-      }
-
       throw new Error(`Cannot create node of kind "${kind}" directly.`);
     },
     []
   );
 
-  return { load, refresh, add };
+  return { load, add };
 }

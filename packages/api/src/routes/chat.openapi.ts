@@ -11,6 +11,7 @@
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
 import type { GenerationRuntimeProviderId, LLMPrompt, LLMProvider, LLMResult } from '@t3x-dev/core';
 import {
+  buildOpenAIChatCompletionBody,
   GENERATION_RUNTIME_PROVIDER_IDS,
   isGenerationRuntimeProviderId,
   LLMProviderError,
@@ -412,15 +413,17 @@ async function callOpenAINonStreaming(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      model,
-      temperature,
-      max_completion_tokens: maxTokens,
-      messages: messages.map((message) => ({
-        role: message.role,
-        content: toOpenAIContent(message.content),
-      })),
-    }),
+    body: JSON.stringify(
+      buildOpenAIChatCompletionBody({
+        model,
+        temperature,
+        maxTokens,
+        messages: messages.map((message) => ({
+          role: message.role,
+          content: toOpenAIContent(message.content),
+        })),
+      })
+    ),
     signal: AbortSignal.timeout(120000),
   });
 

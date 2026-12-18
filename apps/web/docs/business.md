@@ -9,7 +9,7 @@ the vocabulary needed to discuss frontend behavior.
 The inherited system contracts and frontend contracts B-01 through B-07 are
 normative. They define target behavior and acceptance expectations. API/source
 references explain concepts and help locate implementation; they do not prove
-that the current UI conforms. Keep [implementation gap summaries](#current-implementation-gaps)
+that the current UI conforms. Keep implementation gap summaries
 separate from these decisions and follow the
 [documentation maintenance policy](architecture.md#verification-and-maintenance)
 for what belongs in the team's work records.
@@ -199,6 +199,39 @@ users to read protocol digests for routine work.
 **Acceptance:** users can match the same object/version across views, distinguish
 counts from revisions, and distinguish a confirmed empty base from a failed load.
 
+#### Workspace Shell sample data
+
+The repository name identifies where the user opened the preview. Keep
+**Sample data** visible above the examples and explain
+[when the examples reset](architecture.md#workspace-shell-navigation).
+Label simulated decisions and receipts clearly. They establish no saved
+Draft, Review readiness or Commit in that repository. A preview of edits to
+a real working copy still follows [B-01](#b-01-local-edits-and-save-meaning).
+
+**Verify** After a simulated confirmation, the user can tell which example
+was confirmed and that repository history remains unchanged.
+
+#### Workspace chat proposals
+
+In [live chat](workspace-shell.md#live-chat), sending a message saves the
+user turn. Choosing a clarification only fills the composer. A content
+proposal is a candidate against a specific saved Draft. The chat preview
+never applies changes to a local editor or chooses a Decision.
+
+**Apply to draft** is an explicit save of the whole previewed candidate.
+Show the diff, scope and warnings first. Bind the action to the original
+operation and Transition. Verify current membership, access, revisions and
+base before writing. A stale preview requires a fresh proposal.
+Use the same request identity when checking or retrying the same save.
+Only a matching authoritative result establishes a Draft receipt. Distinguish
+no change, refusal, unconfirmed save and confirmed save with a failed refresh.
+The last case requires a new read. Preserve the acknowledged outcome.
+
+**Verify** A model requesting immediate application still produces a preview.
+Switching conversations, opening a reference or replaying history never saves
+a candidate. A second click or lost response cannot apply the same change
+twice. Check the saved Draft separately from the fixed Review and Commit.
+
 ### B-03: The version being reviewed
 
 Current-Draft Review uses the explicitly inspected saved Draft revision. Its
@@ -312,6 +345,11 @@ Keep consequential save/recovery feedback available in the affected workflow;
 a transient toast alone is insufficient. Show the structured failure code and
 raw details as inspectable evidence, with plain-language guidance first.
 
+If a Workspace Shell card fails to render during a save or decision,
+retrying the display must never resubmit the command. Check that a confirmed
+save stays confirmed and an unresolved save still requires
+[reconciliation](architecture.md#a-03-write-acknowledgement-and-recovery).
+
 Map recovery to the actual failing condition and available action. Source
 replacement, deletion confirmation and missing evidence are different problems;
 a generic fix-fields or retry instruction must not stand in for a missing
@@ -391,14 +429,6 @@ the branch.
 **Acceptance:** Schema-only exemptions preserve their precise scope; older checks
 do not authorize a new revision; failed/inconclusive/missing evidence stays
 visible and an authorized override does not erase the failure.
-
-## Current implementation gaps
-
-For B-07, [fixed Review](../src/domain/workspaces/changeDecision.ts) maps both
-an absent observation and an observation with no outcome to `missing`.
-[Workspace preparation](../src/components/workspaces/WorkspaceComposeReviewSurface.tsx)
-maps both to `pending`. The status mapping still needs to preserve observation
-and outcome separately and account for when evidence is required.
 
 ## Applying these contracts
 

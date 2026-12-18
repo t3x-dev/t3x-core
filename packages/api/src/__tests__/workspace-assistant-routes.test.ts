@@ -36,6 +36,8 @@ import {
 } from '../lib/workspace-authoring';
 import { llmRoutes } from '../routes/llm.openapi';
 import { workspaceAssistantRoutes } from '../routes/workspace-assistant.openapi';
+import { workspaceAuthoringRoutes } from '../routes/workspace-authoring.openapi';
+import type { AppEnv } from '../types';
 import { setupTestDB } from './setup';
 
 const runtime = vi.hoisted(() => ({ db: null as unknown, generate: vi.fn() }));
@@ -51,7 +53,7 @@ vi.mock('../lib/provider-resolver', () => ({
 describe('Workspace Assistant streaming boundary', () => {
   let setup: Awaited<ReturnType<typeof setupTestDB>>;
   const actor = { kind: 'human' as const, id: 'human:local-user' };
-  const app = new Hono().route('/', workspaceAssistantRoutes);
+  const app = new Hono<AppEnv>().route('/', workspaceAssistantRoutes);
   beforeAll(async () => {
     setup = await setupTestDB();
     runtime.db = setup.db;
@@ -119,6 +121,20 @@ describe('Workspace Assistant streaming boundary', () => {
       body: JSON.stringify(body),
     });
 
+  it('rejects direct edits and Schema confirmations on the rich surface before inference', async () => {
+    const { url, body } = await fixture('rich-preview-only');
+    const previousCalls = vi.mocked(resolveProviderAndModel).mock.calls.length;
+    for (const extra of [
+      { exact_edit: { operations: [{ set: { path: 'title', value: 'Bypass' } }] } },
+      { confirmed_settings_id: 'schema-change' },
+    ]) {
+      const response = await send(url, { ...body, message_format: 'rich-v1', ...extra });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain('Rich replies support previews only.');
+    }
+    expect(resolveProviderAndModel).toHaveBeenCalledTimes(previousCalls);
+  });
+
   function managedApp(model: GenerationModel, denied = false, canPropose = false) {
     const resolve = vi.fn<GenerationProviderRuntime['resolve']>(async () => ({ ok: true, model }));
     const providerRuntime: GenerationProviderRuntime = {
@@ -146,7 +162,7 @@ describe('Workspace Assistant streaming boundary', () => {
         : { outcome: 'admitted' as const, admission: { id: 'admission' } }
     );
     const settle = vi.fn<InferenceAdmissionPolicy['settle']>(async () => {});
-    const app = new Hono();
+    const app = new Hono<AppEnv>();
     app.use('*', async (c, next) => {
       c.set('requestPrincipal', {
         subject: { kind: 'human', principal_id: 'hosted-user' },
@@ -174,6 +190,7 @@ describe('Workspace Assistant streaming boundary', () => {
     );
     app.route('/', llmRoutes);
     app.route('/', workspaceAssistantRoutes);
+    app.route('/', workspaceAuthoringRoutes);
     return { app, resolve, authorize, settle };
   }
 
@@ -220,7 +237,7 @@ describe('Workspace Assistant streaming boundary', () => {
       generate,
       ...(mode === 'stream' ? { stream } : {}),
     });
-    const catalog = await hosted.app.request('/v1/llm/models').then((r) => r.json());
+    const catalog = await (await hosted.app.request('/v1/llm/models')).json();
     const selected = catalog.data.providers[0];
     expect(selected.name).toBe('managed');
     const response = await hosted.app.request(f.url, {
@@ -260,11 +277,14 @@ describe('Workspace Assistant streaming boundary', () => {
         attemptIndex: index,
         feature: 'workspace.assistant.chat',
       });
-      expect(hosted.settle.mock.calls[index][0].terminal.receipt).toMatchObject({
-        resolvedProvider: evidence.provider,
-        resolvedModel: evidence.model,
-        usage: evidence.usage,
-        providerRequestId: evidence.providerRequestId,
+      expect(hosted.settle.mock.calls[index][0].terminal).toMatchObject({
+        kind: 'receipt',
+        receipt: {
+          resolvedProvider: evidence.provider,
+          resolvedModel: evidence.model,
+          usage: evidence.usage,
+          providerRequestId: evidence.providerRequestId,
+        },
       });
     }
     if (mode === 'tools') {
@@ -287,9 +307,10 @@ describe('Workspace Assistant streaming boundary', () => {
 
   it.each([
     ['completed', 'I proposed setting the audience to enterprise operators.'],
+    ['empty', 'The proposal was generated. The assistant returned no explanation.'],
     ['deadline', 'The proposal was generated. The follow-up reply timed out.'],
     ['failed', 'The proposal was generated. The follow-up reply could not be completed.'],
-  ])('delivers and persists a proposal with a %s managed reply', async (outcome, reply) => {
+  ])('delivers and persists a proposal when the managed reply is %s', async (outcome, reply) => {
     const f = await fixture(`managed-proposal-${outcome}`, true);
     const evidence = {
       provider: 'hosted-gateway',
@@ -350,6 +371,8 @@ describe('Workspace Assistant streaming boundary', () => {
       generate.mockRejectedValueOnce(
         new GenerationModelError('gateway_unavailable', 'not_started')
       );
+    } else if (outcome === 'empty') {
+      generate.mockResolvedValueOnce({ output: [], evidence });
     } else {
       generate.mockResolvedValueOnce({ output: [{ type: 'text', text: reply }], evidence });
     }
@@ -409,6 +432,67 @@ describe('Workspace Assistant streaming boundary', () => {
       request: { maxOutputTokens: 128 },
     });
     expect(third?.[0].request.tools).toBeUndefined();
+    if (outcome === 'completed') {
+      const receiptUrl = f.url.replace('/stream', '/operations/' + operation.operationId);
+      const authoring = '/v1/projects/' + f.projectId + '/workspaces/ws/authoring';
+      const candidateUrl = authoring + '/candidates/' + operation.result.transitionId;
+      const readOnly = managedApp({
+        specificationVersion: GENERATION_MODEL_SPECIFICATION_VERSION,
+        provider: 'managed-service',
+        modelId: 'balanced',
+        capabilities: ['text'],
+        generate,
+      });
+      const view = async (path: string, server = hosted.app) => (await server.request(path)).json();
+      expect((await view(receiptUrl)).data).toMatchObject({
+        status: 'candidate',
+        transitionId: operation.result.transitionId,
+      });
+      expect((await view(candidateUrl + '/preview', readOnly.app)).data).toMatchObject({
+        canApply: false,
+        compositionRevision: 0,
+      });
+      const save = (server: typeof hosted.app) =>
+        server.request(candidateUrl + '/publication', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ request_id: 'compose:' + operation.result.transitionId }),
+        });
+      expect((await save(readOnly.app)).status).toBe(403);
+      expect((await view(candidateUrl + '/preview')).data).toMatchObject({
+        canApply: true,
+        compositionRevision: 0,
+      });
+      const saved = await (await save(hosted.app)).json();
+      expect(saved.data).toMatchObject({ kind: 'published', compositionRevision: 1 });
+      expect((await (await save(hosted.app)).json()).data.kind).toBe('reused');
+      await publishWorkspaceAuthoringAction(setup.db, {
+        projectId: f.projectId,
+        workspaceId: 'ws',
+        actor,
+        channel: 'manual',
+        actionId: 'later',
+        expectedWorkspaceRevision: saved.data.workspaceRevision,
+        expectedRevision: 1,
+        expectedRefHead: null,
+        operations: [{ set: { path: 'prd/audience', value: 'later audience' } }],
+      });
+      expect((await view(receiptUrl)).data).toMatchObject({
+        status: 'published',
+        actionId: saved.data.action.actionId,
+        changes: {
+          action: {
+            beforeRevision: 0,
+            afterRevision: 1,
+            operations: [{ set: { path: 'prd/audience', value: 'enterprise operators' } }],
+          },
+          cards: [{ path: 'prd', after: { audience: 'enterprise operators' } }],
+        },
+      });
+      expect((await view(authoring)).data.current.prd.audience).toBe('later audience');
+      expect((await view(receiptUrl.replace('/ws/', '/other/'))).data.status).toBe('unknown');
+      expect((await view(receiptUrl, app)).data.status).toBe('unknown');
+    }
   });
 
   it('does not fall back to local credentials on managed resolution or admission failure', async () => {
@@ -443,6 +527,29 @@ describe('Workspace Assistant streaming boundary', () => {
     expect(resolveProviderAndModel).not.toHaveBeenCalled();
     expect(hosted.settle).not.toHaveBeenCalled();
   });
+  it('does not acknowledge or persist an empty rich reply', async () => {
+    const f = await fixture('empty-reply');
+    runtime.generate.mockResolvedValueOnce({
+      text: '  ',
+      usage: { inputTokens: 5, outputTokens: 1 },
+    });
+    const response = await send(f.url, { ...f.body, message_format: 'rich-v1' });
+    const events = (await response.text())
+      .split('\n')
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => JSON.parse(line.slice(6)));
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      message: expect.stringContaining('empty reply'),
+    });
+    expect(events.some((event) => event.type === 'done')).toBe(false);
+    const turns = await findTurnsByConversation(setup.db, {
+      conversationId: f.input.conversationId,
+      order: 'asc',
+    });
+    expect(turns.map((turn) => turn.role)).toEqual(['user']);
+  });
+
   it('streams context and model output, persists exactly one assistant turn before done, and leaves Draft unchanged', async () => {
     const f = await fixture('stream');
     runtime.generate.mockResolvedValue({

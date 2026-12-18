@@ -17,6 +17,7 @@ it.each([
     '',
     '/schemas',
     '/workspaces',
+    '/workspace-shell',
     '/history',
     '/diff',
     '/sources/conversations/source',
@@ -25,8 +26,8 @@ it.each([
     const href = repositoryLocation('/team/Repo', section, query.toString(), '#field');
     const url = new URL(href, 'http://local');
     expect(url.pathname).toBe(
-      branch === 'main' && !section
-        ? '/team/Repo'
+      branch === 'main' && (!section || section === '/workspace-shell')
+        ? '/team/Repo' + section
         : `/team/Repo/branches/${encodeURIComponent(branch)}${section}`
     );
     expect(url.searchParams.has('branch')).toBe(false);
@@ -40,6 +41,24 @@ it.each([
       )
     ).toBe(href);
   }
+});
+
+it('keeps only the selected branch when entering Workspace Shell from a review', () => {
+  const stale = 'branch=topic&workspace=w&reviewSnapshot=r&reviewPane=checks&candidate=old';
+  expect(repositoryLocation('/team/Repo', '/workspace-shell', stale)).toBe(
+    '/team/Repo/branches/topic/workspace-shell'
+  );
+  expect(repositoryLocation('/team/Repo', '', 'tab=workspace-shell&' + stale, '#tools')).toBe(
+    '/team/Repo/branches/topic/workspace-shell#tools'
+  );
+  expect(repositoryLocation('/team/Repo', '/branches/dev/workspace-shell', stale)).toBe(
+    '/team/Repo/branches/dev/workspace-shell'
+  );
+  expect(repositoryLocation('/team/Repo', '/workspace-shell', 'workspace=other')).toBe(
+    '/team/Repo/workspace-shell'
+  );
+  expect(isSupportedRepositorySuffix('/branches/topic/workspace-shell')).toBe(true);
+  expect(isSupportedRepositorySuffix('/workspace-shell/draft')).toBe(false);
 });
 
 it('uses main for a short entry without overriding an explicitly addressed Workspace', () => {
@@ -217,6 +236,8 @@ it.each([
   '/leaf',
   '/leaf/id',
   '/leaf/id/extra',
+  '/knowledge-graph',
+  '/knowledge-graph/',
 ])('recognizes the retired repository route %s', (suffix) => {
   expect(isRetiredRepositoryLocation(suffix, new URLSearchParams())).toBe(true);
   expect(isSupportedRepositorySuffix(suffix)).toBe(false);
@@ -229,7 +250,6 @@ it.each(['', '/', '/state', '/state/'])('rejects the old Outputs query on %s', (
 });
 
 it.each([
-  '/knowledge-graph',
   '/history',
   '/schemas',
   '/browse',

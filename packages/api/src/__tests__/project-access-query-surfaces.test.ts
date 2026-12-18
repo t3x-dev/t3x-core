@@ -14,9 +14,7 @@ vi.mock('../lib/db', () => ({
 
 import { generationRoutes } from '../routes/chat.openapi';
 import { contextRoutes } from '../routes/context.openapi';
-import { knowledgeGraphRoutes } from '../routes/knowledge-graph.openapi';
 import { materialsRoutes } from '../routes/materials.openapi';
-import { searchRoutes } from '../routes/search.openapi';
 
 function createAuthenticatedApp(userId: string) {
   const app = new Hono();
@@ -34,9 +32,7 @@ function createAuthenticatedApp(userId: string) {
   });
   app.route('/', generationRoutes);
   app.route('/', contextRoutes);
-  app.route('/', knowledgeGraphRoutes);
   app.route('/', materialsRoutes);
-  app.route('/', searchRoutes);
   return app;
 }
 
@@ -68,9 +64,7 @@ function createProjectAgentApp(projectId: string) {
   });
   app.route('/', generationRoutes);
   app.route('/', contextRoutes);
-  app.route('/', knowledgeGraphRoutes);
   app.route('/', materialsRoutes);
-  app.route('/', searchRoutes);
   return app;
 }
 
@@ -78,9 +72,7 @@ function createLocalApp() {
   const app = new Hono();
   app.route('/', generationRoutes);
   app.route('/', contextRoutes);
-  app.route('/', knowledgeGraphRoutes);
   app.route('/', materialsRoutes);
-  app.route('/', searchRoutes);
   return app;
 }
 
@@ -147,29 +139,10 @@ describe('project ownership on query and generation surfaces', () => {
     await cleanup();
   });
 
-  it('blocks project context and search reads', async () => {
+  it('blocks cross-project context reads', async () => {
     const app = createAuthenticatedApp('user_owner');
 
     await expectForbidden(await app.request(`/v1/projects/${otherProjectId}/context`));
-    await expectForbidden(
-      await app.request('/v1/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project_id: otherProjectId, query: 'private' }),
-      })
-    );
-  });
-
-  it('blocks every cross-project knowledge graph surface', async () => {
-    const app = createAuthenticatedApp('user_owner');
-    const base = `/v1/projects/${otherProjectId}/knowledge-graph`;
-
-    await expectForbidden(await app.request(`${base}/build`, { method: 'POST' }));
-    await expectForbidden(await app.request(`${base}/nodes`));
-    await expectForbidden(await app.request(`${base}/nodes/private-node`));
-    await expectForbidden(await app.request(`${base}/nodes/private-node/neighbors`));
-    await expectForbidden(await app.request(`${base}/search?q=private`));
-    await expectForbidden(await app.request(base, { method: 'DELETE' }));
   });
 
   it('blocks material listing, detail, archive, and upload before parsing files', async () => {
@@ -208,24 +181,6 @@ describe('project ownership on query and generation surfaces', () => {
       data: { commit_hash: null, trees: [] },
     });
 
-    const search = await app.request('/v1/search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project_id: ownerProjectId, query: 'owner-visible' }),
-    });
-    expect(search.status).toBe(200);
-    await expect(search.json()).resolves.toMatchObject({
-      success: true,
-      data: { nodes: [], count: 0 },
-    });
-
-    const graph = await app.request(`/v1/projects/${ownerProjectId}/knowledge-graph/nodes`);
-    expect(graph.status).toBe(200);
-    await expect(graph.json()).resolves.toMatchObject({
-      success: true,
-      data: { nodes: [], count: 0 },
-    });
-
     const materials = await app.request(`/v1/projects/${ownerProjectId}/materials`);
     expect(materials.status).toBe(200);
     const materialsBody = (await materials.json()) as {
@@ -260,22 +215,12 @@ describe('project ownership on query and generation surfaces', () => {
     await expectForbidden(await app.request(`/v1/projects/${otherProjectId}/materials`));
   });
 
-  it('returns project-not-found before query, provider, or graph work starts', async () => {
+  it('returns project-not-found before query or provider work starts', async () => {
     const app = createAuthenticatedApp('user_owner');
     const missingProjectId = 'proj_missing_query_surface';
 
     await expectProjectNotFound(await app.request(`/v1/projects/${missingProjectId}/context`));
-    await expectProjectNotFound(
-      await app.request(`/v1/projects/${missingProjectId}/knowledge-graph/nodes`)
-    );
     await expectProjectNotFound(await app.request(`/v1/projects/${missingProjectId}/materials`));
-    await expectProjectNotFound(
-      await app.request('/v1/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project_id: missingProjectId, query: 'missing' }),
-      })
-    );
     await expectProjectNotFound(
       await app.request('/v1/chat', {
         method: 'POST',

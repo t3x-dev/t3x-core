@@ -1,6 +1,8 @@
+import type { WorkspaceChatBlock, WorkspaceRichMessage } from '@t3x-dev/api-client';
 import type { DraftActionLedger, DraftDocument } from '@t3x-dev/application';
-import type { LLMPrompt } from '@t3x-dev/core';
+import type { LLMPrompt, LLMProvider } from '@t3x-dev/core';
 import type { InferenceScope } from '../inference';
+import type { GenerationModel } from '../model-runtime-contract';
 import type {
   ProposalGenerationImageInput,
   ProposalGenerationSourceInput,
@@ -12,8 +14,11 @@ import type { WorkspaceAuthoringBasis } from '../workspace-authoring';
 export interface AssistantAttention {
   selectedActionId?: string;
   selectedNodeId?: string;
+  selectedPath?: string;
 }
 export interface AssistantContextInput extends AssistantAttention {
+  richMessages?: boolean;
+  displayPaths?: string[];
   projectId: string;
   workspaceId: string;
   conversationId?: string;
@@ -28,6 +33,13 @@ export interface AssistantTurn {
   content: string;
   imageMaterialIds?: string[];
 }
+export interface AssistantFieldChange {
+  path: string;
+  before?: DraftDocument;
+  after?: DraftDocument;
+  current?: DraftDocument;
+  changedSince: boolean;
+}
 /** Server-only preparation. Never serialize this object as a prompt. */
 export interface PreparedAssistantContext {
   input: AssistantContextInput;
@@ -36,6 +48,7 @@ export interface PreparedAssistantContext {
   basis: WorkspaceAuthoringBasis;
   ledger: DraftActionLedger;
   current: DraftDocument;
+  recentFields?: ReadonlyMap<string, AssistantFieldChange[]>;
   manifestDigest: string;
   /** Sources include documents attached to user turns in the window. */
   sources: ProposalGenerationSourceInput[];
@@ -66,3 +79,57 @@ export interface AssistantInference {
   runId: string;
   scope: InferenceScope;
 }
+
+export type AssistantModelBinding =
+  | { provider: LLMProvider; generationModel?: never }
+  | { provider?: never; generationModel: GenerationModel };
+
+export interface AssistantCapability {
+  definition: Parameters<NonNullable<LLMProvider['generateWithTools']>>[1][number];
+  execute(input: unknown, operationId: string): Promise<unknown>;
+}
+export type AssistantCapabilities = Record<string, AssistantCapability>;
+
+export type AssistantEvent =
+  | { type: 'capabilities'; tools: boolean; proposal: boolean }
+  | { type: 'text'; content: string }
+  | {
+      type: 'operation';
+      name: string;
+      operationId: string;
+      status: 'started' | 'completed';
+      result?: unknown;
+      block?: WorkspaceChatBlock;
+    }
+  | { type: 'proposal_ready'; transitionId: string }
+  | {
+      type: 'done';
+      reason:
+        | 'completed'
+        | 'step_limit'
+        | 'cancelled'
+        | 'awaiting_confirmation'
+        | 'awaiting_answer';
+    };
+
+export type WorkspaceChatEvent =
+  | AssistantEvent
+  | {
+      type: 'context';
+      workspaceRevision: number;
+      compositionRevision: number;
+      disclosure: PreparedAssistantContext['disclosure'];
+      subject?: WorkspaceRichMessage;
+    };
+
+export type AssistantModelInput = AssistantModelBinding & {
+  model: string;
+  reasoningEffort?: 'low' | 'medium' | 'high';
+  inference: AssistantInference;
+  signal?: AbortSignal;
+};
+
+export type AssistantModelResponse = Awaited<
+  ReturnType<NonNullable<LLMProvider['generateWithTools']>>
+>;
+export type AssistantToolCall = AssistantModelResponse['tool_calls'][number];

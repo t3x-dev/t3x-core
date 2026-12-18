@@ -632,7 +632,6 @@ describe('MCP protocol tool flows', () => {
         't3x_commit',
         't3x_edit',
         't3x_extract',
-        't3x_generate',
         't3x_diff',
         't3x_merge',
         't3x_admin',
@@ -740,35 +739,5 @@ describe('MCP protocol tool flows', () => {
     expect(diff.summary.modified).toBe(1);
 
     await client.close();
-  });
-
-  it('surfaces generate boundary errors to protocol clients', async () => {
-    const { client } = await connectClientAndServer();
-
-    const result = await client.callTool({
-      name: 't3x_generate',
-      arguments: { commit_hash: 'sha256:commit1' },
-    });
-
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('LEAF_WRITER_RETIRED');
-
-    await client.close();
-  });
-
-  it('returns Leaf retirement over the MCP protocol', async () => {
-    const { client } = await connectClientAndServer();
-    try {
-      for (const call of [
-        { name: 't3x_admin', arguments: { action: 'create_leaf' } },
-        { name: 't3x_generate', arguments: { leaf_id: 'historic' } },
-      ]) {
-        const result = await client.callTool(call);
-        expect(result.isError).toBe(true);
-        expect(result.content[0].text).toContain('LEAF_WRITER_RETIRED');
-      }
-    } finally {
-      await client.close();
-    }
   });
 });

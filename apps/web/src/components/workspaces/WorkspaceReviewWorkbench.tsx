@@ -1,8 +1,8 @@
 'use client';
 
 import type { WorkspaceFullSchemaReview } from '@t3x-dev/api-client';
-import { Code2, Eye, GitCompareArrows } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ChevronRight, Code2, Eye, GitCompareArrows } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './WorkspaceReviewWorkbench.module.css';
@@ -60,6 +60,9 @@ export function useWorkspaceReviewSubject(
 /** Presentation only: the caller owns the current Draft or the immutable Review data. */
 export function WorkspaceReviewWorkbench({
   embedded = false,
+  showStatus = !embedded,
+  overview,
+  initiallyExpanded,
   title,
   status,
   actions,
@@ -81,6 +84,9 @@ export function WorkspaceReviewWorkbench({
   children,
 }: {
   embedded?: boolean;
+  showStatus?: boolean;
+  overview?: ReactNode;
+  initiallyExpanded?: boolean;
   title: ReactNode;
   status: ReactNode;
   actions?: ReactNode;
@@ -101,6 +107,8 @@ export function WorkspaceReviewWorkbench({
   readinessBelowDetails?: boolean;
   children: ReactNode;
 }) {
+  const [showDetails, setExpanded] = useState<boolean>();
+  const expanded = showDetails ?? Boolean(initiallyExpanded);
   const inSidebar = readinessBelowDetails && Boolean(sidebar);
   const reviewActions = readiness ? (
     <section
@@ -115,87 +123,113 @@ export function WorkspaceReviewWorkbench({
       className={styles.workbench}
       aria-label="Workspace Review"
       data-embedded={embedded || undefined}
+      data-overview={!!overview || undefined}
     >
-      <header className={styles.heading} data-design-banner={embedded ? undefined : true}>
-        <div>
-          <h1>{title}</h1>
-          {!embedded && <p>{status}</p>}
-        </div>
-        <div className={styles.actions}>{actions}</div>
-      </header>
+      {title || actions || showStatus ? (
+        <header className={styles.heading} data-design-banner={embedded ? undefined : true}>
+          <div>
+            {title && <h1>{title}</h1>}
+            {showStatus && <p>{status}</p>}
+          </div>
+          <div className={styles.actions}>{actions}</div>
+        </header>
+      ) : null}
       {!inSidebar && reviewActions}
       {notice ? <div className={styles.notice}>{notice}</div> : null}
-      {!hideNavigation ? (
-        <div className={styles.toolbar} data-design-tools>
-          <nav className={styles.subjects} aria-label="Review subject">
-            {SUBJECTS.map((item) => (
-              <button
-                type="button"
-                key={item}
-                aria-pressed={subject === item && subjectChanges[item]}
-                disabled={loading || !subjectChanges[item]}
-                title={
-                  !loading && !subjectChanges[item]
-                    ? `No ${item === 'content' ? 'Content' : 'Schema'} changes available to review`
-                    : undefined
-                }
-                onClick={() => onSubjectChange(item)}
-              >
-                {item === 'content' ? 'Content' : 'Schema'}
-              </button>
-            ))}
-          </nav>
-          {viewAction}
-          <nav className={styles.views} aria-label="Review views">
-            {VIEWS.map(({ id, label, detail, icon: Icon }) => (
-              <button
-                type="button"
-                key={id}
-                disabled={loading}
-                aria-label={label}
-                aria-current={pane === id ? 'page' : undefined}
-                onClick={() => onPaneChange(id)}
-              >
-                <Icon aria-hidden="true" />
-                <span>
-                  <strong>{label}</strong>
-                  <small>{detail}</small>
-                </span>
-              </button>
-            ))}
-          </nav>
+      {overview && (
+        <div className={styles.overview}>
+          {!expanded && overview}
+          <button
+            type="button"
+            className={styles.expandDetails}
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <ChevronRight size={14} aria-hidden="true" /> Details{' '}
+            <span>Full tree, YAML and operations</span>
+          </button>
         </div>
-      ) : null}
-      <div className={styles.body} data-has-inspector={Boolean(sidebar)}>
-        <div className={styles.main}>
-          <div className={styles.content} data-review-pane={pane} data-review-subject={subject}>
-            {contentStatus ??
-              (loading ? (
-                <output className={styles.empty}>Loading change review…</output>
-              ) : subjectChanges.content || subjectChanges.schema ? (
-                children
-              ) : (
-                (emptyState ?? (
-                  <p className={styles.empty}>No Content or Schema changes available to review.</p>
-                ))
-              ))}
-          </div>
-          {details ? (
-            <details className={styles.details}>
-              <summary>Version details</summary>
-              {details}
-            </details>
-          ) : null}
-        </div>
-        {sidebar ? (
-          <aside className={styles.sidebar} aria-label="Review Details">
-            <div className={styles.sidebarContent}>
-              {sidebar}
-              {inSidebar && reviewActions}
+      )}
+      {(!overview || expanded) && (
+        <>
+          {!hideNavigation ? (
+            <div className={styles.toolbar} data-design-tools>
+              <nav className={styles.subjects} aria-label="Review subject">
+                {SUBJECTS.map((item) => (
+                  <button
+                    type="button"
+                    key={item}
+                    aria-pressed={subject === item && subjectChanges[item]}
+                    disabled={loading || !subjectChanges[item]}
+                    title={
+                      !loading && !subjectChanges[item]
+                        ? `No ${item === 'content' ? 'Content' : 'Schema'} changes available to review`
+                        : undefined
+                    }
+                    onClick={() => onSubjectChange(item)}
+                  >
+                    {item === 'content' ? 'Content' : 'Schema'}
+                  </button>
+                ))}
+              </nav>
+              {viewAction}
+              <nav className={styles.views} aria-label="Review views">
+                {VIEWS.map(({ id, label, detail, icon: Icon }) => (
+                  <button
+                    type="button"
+                    key={id}
+                    disabled={loading}
+                    aria-label={label}
+                    aria-current={pane === id ? 'page' : undefined}
+                    onClick={() => {
+                      if (overview) setExpanded(true);
+                      onPaneChange(id);
+                    }}
+                  >
+                    <Icon aria-hidden="true" />
+                    <span>
+                      <strong>{label}</strong>
+                      <small>{detail}</small>
+                    </span>
+                  </button>
+                ))}
+              </nav>
             </div>
-          </aside>
-        ) : null}
-      </div>
+          ) : null}
+          <div className={styles.body} data-has-inspector={Boolean(sidebar)}>
+            <div className={styles.main}>
+              <div className={styles.content} data-review-pane={pane} data-review-subject={subject}>
+                {contentStatus ??
+                  (loading ? (
+                    <output className={styles.empty}>Loading change review…</output>
+                  ) : subjectChanges.content || subjectChanges.schema ? (
+                    children
+                  ) : (
+                    (emptyState ?? (
+                      <p className={styles.empty}>
+                        No Content or Schema changes available to review.
+                      </p>
+                    ))
+                  ))}
+              </div>
+              {details ? (
+                <details className={styles.details}>
+                  <summary>Version details</summary>
+                  {details}
+                </details>
+              ) : null}
+            </div>
+            {sidebar ? (
+              <aside className={styles.sidebar} aria-label="Review Details">
+                <div className={styles.sidebarContent}>
+                  {sidebar}
+                  {inSidebar && reviewActions}
+                </div>
+              </aside>
+            ) : null}
+          </div>
+        </>
+      )}
     </section>
   );
 }

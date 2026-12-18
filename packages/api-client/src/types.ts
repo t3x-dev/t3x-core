@@ -509,7 +509,7 @@ export interface Pin {
 }
 
 export interface CreatePinInput {
-  type: 'conversation' | 'conversation_turn' | 'leaf' | 'import';
+  type: 'conversation' | 'conversation_turn' | 'import';
   ref_id: string;
   selected_assertion_ids?: string[];
 }
@@ -821,6 +821,8 @@ export interface WorkspaceTransitionDecisionEnvelope extends WorkspaceTransition
 
 export interface WorkspaceTransitionReviewSnapshotEnvelope {
   address_number?: string;
+  can_request_accept?: boolean;
+  can_request_reject?: boolean;
   can_request_override?: boolean;
   recorded_outcome?: {
     decision_digest: string;
@@ -912,36 +914,6 @@ export type ChatResponse = GenerationResponse;
 /** @deprecated Use GenerationProviderCatalog. */
 export type ChatProvider = GenerationProviderCatalog;
 
-// Leaf types
-export interface Leaf {
-  id: string;
-  commit_hash: string;
-  type: string;
-  title: string | null;
-  constraints: unknown[];
-  config: Record<string, unknown> | null;
-  output: string | null;
-  assertions: unknown[];
-  project_id: string;
-  created_at: string;
-}
-
-export interface CreateLeafInput {
-  commit_hash: string;
-  type: string;
-  title?: string;
-  constraints?: unknown[];
-  config?: Record<string, unknown>;
-  project_id: string;
-}
-
-export interface GenerateLeafInput {
-  model?: string;
-  provider?: string;
-}
-
-export type ListLeavesResponse = Leaf[];
-
 // Share types
 export interface ShareToken {
   id: string;
@@ -956,7 +928,7 @@ export interface ShareToken {
 }
 
 export interface CreateShareTokenInput {
-  entity_type: string;
+  entity_type: 'run' | 'comparison' | 'commit';
   entity_id: string;
   project_id: string;
   expires_in_hours?: number;
@@ -1049,25 +1021,6 @@ export interface PlatformImportResult {
 // ============================================
 
 // Check
-export interface CheckInput {
-  project_id: string;
-  text: string;
-  leaf_ids?: string[];
-}
-
-export interface CheckViolation {
-  leaf_id: string;
-  constraint_id: string;
-  type: 'require' | 'exclude';
-  value: string;
-  reason?: string;
-}
-
-export interface CheckResult {
-  passed: boolean;
-  violations: CheckViolation[];
-}
-
 // Context
 export interface ExtractTree {
   key: string;

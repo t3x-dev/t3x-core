@@ -1,0 +1,45 @@
+'use client';
+
+import { lazy, Suspense, useState } from 'react';
+import LiveWorkspace from '@/components/workspace-shell/live/LiveWorkspace';
+import palette from '@/components/workspace-shell/palette.module.css';
+import styles from './RepositoryWorkspaceShell.module.css';
+
+const SampleWorkspace = lazy(() => import('./RepositoryWorkspaceSample'));
+
+interface ShellProps {
+  projectId: string;
+  name: string;
+  canEdit?: boolean;
+  branch?: string;
+  onBranchChange: (branch: string) => void;
+}
+
+export default function RepositoryWorkspaceShell({
+  projectId,
+  name,
+  canEdit = false,
+  branch = 'main',
+  onBranchChange,
+}: ShellProps) {
+  const [sample, setSample] = useState(false);
+  return (
+    <div lang="en" className={`${palette.scope} ${styles.page}`}>
+      <div className={styles.live} hidden={sample}>
+        <LiveWorkspace
+          projectId={projectId}
+          projectName={name}
+          branch={branch}
+          canEdit={canEdit}
+          change={onBranchChange}
+          showSample={() => setSample(true)}
+        />
+      </div>
+      {sample && (
+        <Suspense fallback={<output>Opening sample…</output>}>
+          <SampleWorkspace projectId={projectId} name={name} exit={() => setSample(false)} />
+        </Suspense>
+      )}
+    </div>
+  );
+}

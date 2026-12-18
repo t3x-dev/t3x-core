@@ -109,11 +109,9 @@
   font-size: 10px;
 }
 .identity code {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12px;
 }
 .fieldPreview {
   max-height: 64px;
@@ -154,9 +152,8 @@
 .field code,
 .values del,
 .values ins {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .field code {
   color: var(--text-primary);

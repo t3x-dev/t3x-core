@@ -43,7 +43,6 @@ export { canonText, hashText, sha256 } from './common';
 // ═══════════════════════════════════════════════════════════════════════════
 export {
   buildConversationContext,
-  buildLeafContext,
   buildMemoryFromPins,
   type ContextBuildInput,
   type ConversationData,
@@ -65,6 +64,7 @@ export {
   type BuildExtractionTargetCatalogInput,
   type BuildExtractionTargetCatalogResult,
   buildExtractionTargetCatalog,
+  buildOpenAIChatCompletionBody,
   type CompiledMutationPlan,
   type CompileInput,
   type CompressionV2Metadata,
@@ -158,59 +158,31 @@ export {
   // Types
   type BuildPromptOptions,
   type BuiltPrompt,
-  buildCorrectivePrompt,
   // Generation (GEN-1)
   buildLeafPrompt,
-  // Constraint Suggestion
-  buildRound1Prompt,
-  buildRound2Prompt,
-  buildRound3Prompt,
   buildSystemPrompt,
   type ConstraintCheckResult,
-  type ConstraintSuggestionResult,
-  type CorrectivePromptOptions,
-  DEFAULT_MODEL,
-  DEFAULT_TEMPERATURE,
   // Default templates
   DEFAULT_TEMPLATES,
   deriveLeafSemanticPoints,
   formatConstraints,
   formatSelectedSemanticPoints,
-  type GenerateOptions,
-  type GenerateResult,
-  GenerationError,
-  type GenerationMode,
   generateAssertionId,
-  // Generation (GEN-2)
-  generateLeafOutput,
   getAllDefaultTemplates,
   getDefaultTemplate,
   getIncludedLeafSemanticPoints,
   getTypeInstructions,
-  isGenerationConfigured,
   type LeafSemanticPoint,
   type LeafTemplate,
-  type ModeGenerateOptions,
-  type MultiRoundOptions,
-  type MultiRoundResult,
-  modeGenerate,
-  multiRoundGenerate,
-  type RoundConfig,
   SEMANTIC_EXCLUDE_THRESHOLD,
   // Constants
   SEMANTIC_REQUIRE_THRESHOLD,
   type SemanticThreshold,
-  type StylePreferences,
-  type SuggestConstraintsOptions,
-  type SuggestedConstraint,
-  suggestConstraints,
-  suggestionsToConstraints,
   type ValidateOptions,
   type ValidationResult,
   // Validation (VAL-1, VAL-2)
   validateConstraints,
   validateConstraintsExactOnly,
-  validateConstraintsSimple,
   validateTemplateSyntax,
 } from './leaf';
 // ═══════════════════════════════════════════════════════════════════════════
@@ -219,6 +191,7 @@ export {
 export {
   type Capability,
   createProviderForModel,
+  DEFAULT_OPENAI_MODEL,
   GENERATION_RUNTIME_PROVIDER_ID_BY_PUBLIC_PROVIDER,
   GENERATION_RUNTIME_PROVIDER_IDS,
   type GenerationProviderAlias,

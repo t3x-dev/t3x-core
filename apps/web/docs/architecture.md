@@ -158,6 +158,8 @@ new and changed WebUI links. This section records the current entry points.
   these addresses, public project introductions, and exact public Schema
   release links. Guest reads use the public Explore API projection. Repository
   State and project-scoped releases require their existing access checks.
+  Public Project introduction and permission-based navigation follow the
+  [Explore contract](explore.md#e-01-public-project-introduction-and-navigation).
 - With authentication enabled, `/` sends visitors to Discover. A signed-in
   user continues to their personal namespace or its setup. An expired session
   on a public page resumes guest browsing. A protected destination requires
@@ -174,6 +176,7 @@ new and changed WebUI links. This section records the current entry points.
 | History for one branch | `/team/repo/branches/main/history?q=fix` |
 | History across branches | `/team/repo/history` |
 | Workspace for an explicit branch | `/team/repo/branches/main/workspaces?workspaceMode=review&reviewPane=yaml` |
+| [Workspace Shell](#workspace-shell-navigation) | `/team/repo/workspace-shell` or `/team/repo/branches/{branch}/workspace-shell` |
 | State at an exact Commit | `/team/repo/commits/42` |
 | History for the same Commit | `/team/repo/history/42` |
 | Fixed Review | `/team/repo/reviews/17?reviewPane=yaml` |
@@ -256,7 +259,7 @@ singleton component or new cache dependency.
 | State | Frontend owner | Sharing boundary |
 | --- | --- | --- |
 | Unapplied input | The active editor | Keep it local until Apply or an explicit discard. |
-| Unsaved working copy | The Workspace editing session | Editors and local previews derive from the same saved baseline plus the same local changes. |
+| Unsaved working copy | The Workspace editing session | Editors and previews of that working copy derive from the same saved baseline plus the same local changes. |
 | Saved Draft projection | The Workspace data coordinator | Consumers of the selected revision share its content, effective Schema and basis; they do not reconstruct their own authoritative Draft. |
 | Fixed Review projection | The exact review identity | Review views share that record's base/result and evidence, independently of the live Draft. |
 | Committed State projection | The exact Commit/State identity | State readers derive from that version, independently of current Workspace edits. |
@@ -278,6 +281,41 @@ a cross-principal or continuously shared Draft.
 **Acceptance:** two views of one selected revision agree; local changes appear
 in every working-copy view; identity/project/Workspace switches never expose
 or apply another scope's data. Buffer lifetime follows [B-01](business.md#b-01-local-edits-and-save-meaning).
+
+#### Workspace Shell targets and lifetime
+
+Within a workspace, identify a tool target by the task, object and any pinned
+version. Comparisons include both versions in order. Chat references, tool
+search and card links reuse the tab for the same target. Different ranges
+open separately. Renaming or reordering tools must preserve those targets.
+A menu can offer the latest version without changing an open comparison.
+Show a missing or ambiguous reference as unavailable.
+
+Keep unsent text and reading position with each conversation. Switching
+conversations within a project leaves its tools open. Keep the target,
+unapplied input and reading position with each tab across layout changes,
+including hiding or focusing tools. Removing a picker entry leaves an open
+result available. Check the tab being closed for pending input or an
+unconfirmed layout preview, even when another tab is active. Cancelling
+keeps the input.
+
+All appearance controls on one preview page share the displayed layout and
+the last applied layout. Only **Apply layout** changes the restore point.
+Cancelling a trial restores that choice, including after several previews.
+The [current shell surface](#workspace-shell-navigation) limits both values.
+
+For live references, include the workspace, content epoch, baseline and
+Content revision in a Draft target. A reset can restart revision numbering.
+A fixed Review uses the exact snapshot ID. Keep an open read-only card on
+its inspected data when the picker advances. The [live tool catalog](../src/components/workspace-shell/live/liveTools.tsx)
+resolves links, card actions, search and **Current work**. The shell owns
+navigation and retains open reads. It has no authority to save.
+
+**Verify** Open a comparison from chat and search after reordering the tools.
+Change one version and check that both ranges remain inspectable. Switch
+layouts and cancel closing an inactive editor. Its input and the unsent
+message must still belong to their original targets. Apply one layout,
+try another and cancel. Reopening Appearance must show the applied choice.
 
 ### A-02: Read, refresh and invalidation
 
@@ -389,6 +427,9 @@ Retain the four-layer boundaries above and apply these placement rules:
   scope and matching check update; directory placement alone grants no exception.
   Next.js server transport remains separate from application mutation authority.
 
+Use the [shared UI responsibility map](shared-ui.md#how-the-parts-cooperate)
+to identify which callers share a decision.
+
 **Acceptance:** check dependency boundaries and the affected shared operation's
 callers. A layout or label change must not introduce an additional evaluator for
 version identity, permission, readiness or recovery.
@@ -474,10 +515,38 @@ forward, and supported old links. Check exact identity, authorization, and
 valid anchors during normalization. Confirm that reopening a navigation
 address leaves persisted data unchanged.
 
+#### Workspace Shell navigation
+
+Open chat on `main` at `/{owner}/{repo}/workspace-shell`. For another branch
+use `/{owner}/{repo}/branches/{branch}/workspace-shell`. Encode the branch as
+one path segment. The ID fallback uses `/project/{projectId}?tab=workspace-shell`
+and an optional `branch` parameter. Carry an explicit branch across repository
+tabs. Drop private Workspace IDs, Schema candidates and fixed Review selections.
+
+[Live Workspace](../src/components/workspace-shell/live/LiveWorkspace.tsx)
+reads the selected branch's workspaces under the current project and session.
+Prefer the user's active branch workspace. A missing branch or mismatched
+Draft leaves branch navigation available. Opening the page never saves a Draft
+or sends a message. Require explicit preparation for an uninitialized Draft.
+
+The [Branches card](../src/components/workspace-shell/live/BranchCard.tsx)
+uses the repository's branch inventory and creation command. Switch after
+the server acknowledges the requested name and project. Load the target
+branch's inherited workspace even if an older project list is cached.
+Isolate open tools, conversations and pending input by their owning scope.
+Keep the existing [Workspace editor protections](business.md#b-01-local-edits-and-save-meaning).
+
+Load the [sample](../src/components/project/RepositoryWorkspaceSample.tsx)
+only on request. Its actions stay local. Returning to chat, leaving the page
+or reloading clears the [examples](business.md#workspace-shell-sample-data).
+
+**Verify** Switch branches with unsent text, return and check the original
+composer. Reject late data for a different branch. Check that a sample edit
+leaves the live [conversation and Draft](workspace-chat.md) unchanged.
+
 ## Current implementation gaps
 
 | Contract | Observed behavior |
 | --- | --- |
-| A-01, A-03 | The [Decision recovery record](../src/hooks/workspaces/useWorkspaceReviewSnapshot.ts) is keyed by project, Workspace and Transition. Its key omits the authenticated session and principal, and [session cleanup](../src/infrastructure/session.ts) leaves the recovery record in browser storage. |
 | A-04 | A relative import of the same module can bypass checks that match its alias. The app allowlist also records module imports rather than operations. The project page's allowed [YSchema validation query module](../src/queries/yschemaValidation.ts) exposes both a read and a write. |
 | A-05 | Diff, source evidence and project-scoped Schema releases still have routes or producers that carry internal identifiers. Some compatibility link builders still emit old forms when their caller only has an internal identifier. |

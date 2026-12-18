@@ -183,6 +183,21 @@ export function walkDraftStructure(current: unknown): DraftStructureNode[] {
   );
 }
 
+/** Only paths with a visible target in the Structure tool can be selected from Chat. */
+export function draftStructureRows(current: unknown): DraftStructureNode[] {
+  const nodes = walkDraftStructure(current);
+  if (!isSemanticEnvelope(current)) return nodes;
+  const rows = nodes.filter((node) => node.path !== 'content/trees');
+  const relations = current.content.relations;
+  if (Array.isArray(relations) && relations.length)
+    rows.push(
+      ...walkDraftStructure({ content: { relations } }).filter((node) =>
+        node.path.startsWith('content/relations')
+      )
+    );
+  return rows;
+}
+
 /** Extra row-menu ops. Pencil / trash / + already cover set, unset, drop, append, and define. */
 export function availableDraftOps(node: DraftStructureNode): DraftYOpName[] {
   const segment = lastDraftPathSegment(node.path);

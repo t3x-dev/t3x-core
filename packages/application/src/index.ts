@@ -1,3 +1,4 @@
+export * from './catalog-tags';
 export * from './change';
 export * from './identity';
 export * from './rendering';

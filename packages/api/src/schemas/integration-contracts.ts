@@ -25,38 +25,6 @@ export const ExtractTree: z.ZodType<unknown> = z
   });
 
 // ============================================================
-// Check
-// ============================================================
-
-export const CheckRequest = z
-  .object({
-    project_id: z.string().min(1).describe('Project ID'),
-    text: z.string().min(1).max(100_000).describe('Text to validate against constraints'),
-    leaf_ids: z
-      .array(z.string())
-      .optional()
-      .describe('Check specific leaves only (default: all project leaves)'),
-  })
-  .openapi('CheckRequest');
-
-export const CheckViolation = z
-  .object({
-    leaf_id: z.string(),
-    constraint_id: z.string(),
-    type: z.enum(['require', 'exclude']),
-    value: z.string(),
-    reason: z.string().optional(),
-  })
-  .openapi('CheckViolation');
-
-export const CheckResponse = z
-  .object({
-    passed: z.boolean(),
-    violations: z.array(CheckViolation),
-  })
-  .openapi('CheckResponse');
-
-// ============================================================
 // Context (Show)
 // ============================================================
 

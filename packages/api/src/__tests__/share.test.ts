@@ -5,7 +5,7 @@
  */
 
 import type { AnyDB } from '@t3x-dev/storage';
-import { createLeaf, insertProject } from '@t3x-dev/storage';
+import { createShareToken, insertProject, insertRun } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setupTestDB, testData } from './setup';
@@ -27,7 +27,7 @@ import { shareRoutes } from '../routes/share.openapi';
 describe('Share Routes', () => {
   let cleanup: () => Promise<void>;
   let testProjectId: string;
-  let testLeafId: string;
+  let testRunId: string;
   const app = new Hono();
   app.route('/', shareRoutes);
 
@@ -40,14 +40,13 @@ describe('Share Routes', () => {
     const project = await insertProject(mockDB, testData.project({ name: 'Share Test Project' }));
     testProjectId = project.projectId;
 
-    // Create a test leaf (share links currently support leaf entity type)
-    const leaf = await createLeaf(mockDB, {
-      commit_hash: 'sha256:test_commit_hash_for_share',
-      type: 'tweet',
-      title: 'Test Shareable Leaf',
+    // Create a test run
+    const run = await insertRun(mockDB, {
+      run_id: 'run_share_fixture',
       project_id: testProjectId,
+      status: 'completed',
     });
-    testLeafId = leaf.id;
+    testRunId = run.runId;
   });
 
   afterAll(async () => {
@@ -60,8 +59,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'leaf',
-          entity_id: testLeafId,
+          entity_type: 'run',
+          entity_id: testRunId,
         }),
       });
 
@@ -72,8 +71,8 @@ describe('Share Routes', () => {
       expect(data.data.id).toMatch(/^share_/);
       expect(data.data.token).toBeDefined();
       expect(data.data.token.length).toBeGreaterThan(0);
-      expect(data.data.entity_type).toBe('leaf');
-      expect(data.data.entity_id).toBe(testLeafId);
+      expect(data.data.entity_type).toBe('run');
+      expect(data.data.entity_id).toBe(testRunId);
       expect(data.data.project_id).toBe(testProjectId);
       expect(data.data.created_at).toBeDefined();
       expect(data.data.revoked_at).toBeNull();
@@ -84,8 +83,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'leaf',
-          entity_id: 'leaf_nonexistent_id',
+          entity_type: 'run',
+          entity_id: 'run_nonexistent_id',
         }),
       });
 
@@ -101,7 +100,7 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'leaf',
+          entity_type: 'run',
           // missing entity_id
         }),
       });
@@ -117,7 +116,7 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'leaf',
+          entity_type: 'run',
           entity_id: '',
         }),
       });
@@ -138,8 +137,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'leaf',
-          entity_id: testLeafId,
+          entity_type: 'run',
+          entity_id: testRunId,
         }),
       });
       const data: ApiResponse = await res.json();
@@ -155,11 +154,25 @@ describe('Share Routes', () => {
       expect(data.success).toBe(true);
       expect(data.data.token_info).toBeDefined();
       expect(data.data.token_info.token).toBe(createdToken);
-      expect(data.data.token_info.entity_type).toBe('leaf');
-      expect(data.data.token_info.entity_id).toBe(testLeafId);
+      expect(data.data.token_info.entity_type).toBe('run');
+      expect(data.data.token_info.entity_id).toBe(testRunId);
       expect(data.data.entity).toBeDefined();
-      expect(data.data.entity.id).toBe(testLeafId);
-      expect(data.data.entity.title).toBe('Test Shareable Leaf');
+      expect(data.data.entity.runId).toBe(testRunId);
+    });
+
+    it('no longer resolves a historical Leaf share token', async () => {
+      const share = await createShareToken(mockDB, {
+        entity_type: 'leaf',
+        entity_id: 'leaf_archived',
+        project_id: testProjectId,
+      });
+
+      const response = await app.request(`/v1/share/${share.token}`);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({
+        success: false,
+        error: { code: 'SHARE_ENTITY_NOT_FOUND' },
+      });
     });
 
     it('returns 404 for invalid token', async () => {
@@ -178,8 +191,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'leaf',
-          entity_id: testLeafId,
+          entity_type: 'run',
+          entity_id: testRunId,
         }),
       });
       const createData: ApiResponse = await createRes.json();
@@ -209,8 +222,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'leaf',
-          entity_id: testLeafId,
+          entity_type: 'run',
+          entity_id: testRunId,
         }),
       });
       const createData: ApiResponse = await createRes.json();
@@ -243,33 +256,32 @@ describe('Share Routes', () => {
   });
 
   describe('GET /v1/share/entity/:type/:id', () => {
-    let entityLeafId: string;
+    let entityRunId: string;
 
     beforeAll(async () => {
-      // Create a leaf specifically for list tests
-      const leaf = await createLeaf(mockDB, {
-        commit_hash: 'sha256:test_commit_hash_for_share',
-        type: 'email',
-        title: 'List Test Leaf',
+      // Create a run specifically for list tests
+      const run = await insertRun(mockDB, {
+        run_id: 'run_share_list',
         project_id: testProjectId,
+        status: 'completed',
       });
-      entityLeafId = leaf.id;
+      entityRunId = run.runId;
 
-      // Create multiple share tokens for this leaf
+      // Create multiple share tokens for this run
       for (let i = 0; i < 3; i++) {
         await app.request('/v1/share', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            entity_type: 'leaf',
-            entity_id: entityLeafId,
+            entity_type: 'run',
+            entity_id: entityRunId,
           }),
         });
       }
     });
 
     it('lists share tokens for an entity', async () => {
-      const res = await app.request(`/v1/share/entity/leaf/${entityLeafId}`);
+      const res = await app.request(`/v1/share/entity/run/${entityRunId}`);
 
       expect(res.status).toBe(200);
 
@@ -277,12 +289,12 @@ describe('Share Routes', () => {
       expect(data.success).toBe(true);
       expect(Array.isArray(data.data)).toBe(true);
       expect(data.data.length).toBe(3);
-      expect(data.data.every((t: ApiResponse) => t.entity_id === entityLeafId)).toBe(true);
-      expect(data.data.every((t: ApiResponse) => t.entity_type === 'leaf')).toBe(true);
+      expect(data.data.every((t: ApiResponse) => t.entity_id === entityRunId)).toBe(true);
+      expect(data.data.every((t: ApiResponse) => t.entity_type === 'run')).toBe(true);
     });
 
     it('returns empty array for entity with no tokens', async () => {
-      const res = await app.request('/v1/share/entity/leaf/leaf_no_tokens');
+      const res = await app.request('/v1/share/entity/run/run_no_tokens');
 
       expect(res.status).toBe(200);
 
@@ -292,12 +304,11 @@ describe('Share Routes', () => {
     });
 
     it('excludes revoked tokens from list', async () => {
-      // Create a leaf with known tokens
-      const leaf = await createLeaf(mockDB, {
-        commit_hash: 'sha256:test_commit_hash_for_share',
-        type: 'article',
-        title: 'Revoke List Test Leaf',
+      // Create a run with known tokens
+      const run = await insertRun(mockDB, {
+        run_id: 'run_share_revoke',
         project_id: testProjectId,
+        status: 'completed',
       });
 
       // Create 2 tokens
@@ -305,8 +316,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'leaf',
-          entity_id: leaf.id,
+          entity_type: 'run',
+          entity_id: run.runId,
         }),
       });
       const data1: ApiResponse = await res1.json();
@@ -315,8 +326,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'leaf',
-          entity_id: leaf.id,
+          entity_type: 'run',
+          entity_id: run.runId,
         }),
       });
 
@@ -326,7 +337,7 @@ describe('Share Routes', () => {
       });
 
       // List should show only 1
-      const listRes = await app.request(`/v1/share/entity/leaf/${leaf.id}`);
+      const listRes = await app.request(`/v1/share/entity/run/${run.runId}`);
       const listData: ApiResponse = await listRes.json();
 
       expect(listData.success).toBe(true);

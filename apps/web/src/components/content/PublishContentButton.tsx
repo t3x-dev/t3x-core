@@ -2,6 +2,10 @@
 import { Globe2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import {
+  normalizedTagDraft,
+  PublicCatalogTagsInput,
+} from '@/components/explore/PublicCatalogTagsInput';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -29,29 +33,27 @@ export function PublishContentButton(props: Props) {
         account.current_membership.membership_id,
       ])}
       {...props}
+      publisherSlug={account.namespace.slug}
     />
   );
 }
 
-function PublicationDialog({ projectId, commitDigest }: Props) {
+function PublicationDialog({
+  projectId,
+  commitDigest,
+  publisherSlug,
+}: Props & { publisherSlug: string }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
-  const [tags, setTags] = useState('');
+  const [tags, setTags] = useState({ tags: [] as string[], input: '' });
   const { review, published, error, busy, running, submit, reset } =
     useContentPublication(projectId);
   function send() {
     const input = {
       title: title.trim(),
       summary: summary.trim(),
-      tags: [
-        ...new Set(
-          tags
-            .split(',')
-            .map((t) => t.trim())
-            .filter(Boolean)
-        ),
-      ],
+      tags: normalizedTagDraft(tags),
       commitDigest,
     };
     void submit(input);
@@ -72,7 +74,7 @@ function PublicationDialog({ projectId, commitDigest }: Props) {
           <Globe2 size={14} /> Publish Content
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[88dvh] min-w-0 overflow-x-hidden overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {published
@@ -86,7 +88,7 @@ function PublicationDialog({ projectId, commitDigest }: Props) {
               ? 'Readers can open this fixed version.'
               : review
                 ? 'Anyone can read the body and links shown below. The snapshot stays public if its source becomes private or is deleted. A space administrator can withdraw the public link. Downloaded copies remain with readers.'
-                : 'Choose the title and directory details for this committed version.'}
+                : 'Set the public details for this exact Commit, then check the visitor view before publishing.'}
           </DialogDescription>
         </DialogHeader>
         {published ? (
@@ -101,13 +103,24 @@ function PublicationDialog({ projectId, commitDigest }: Props) {
               send();
             }}
           >
-            <p className="break-all text-xs">
-              Source commit (author view) <code>{commitDigest}</code>
-            </p>
+            <section
+              aria-label="Publication source"
+              className="grid gap-1 rounded-md border border-[var(--stroke-divider)] p-3 text-xs"
+            >
+              <p>
+                Publishing space:{' '}
+                <strong>{review?.preview.publication.publisher.slug ?? publisherSlug}</strong>
+              </p>
+              <p className="break-all">
+                Exact source Commit: <code>{commitDigest}</code>
+              </p>
+              <p>The public preview below shows the fixed body and currently visible links.</p>
+            </section>
             {review ? (
               <ContentReading publication={review.preview.publication} />
             ) : (
               <fieldset className="grid gap-3" disabled={busy}>
+                <legend className="mb-2 text-sm font-semibold">Public details</legend>
                 <label className="grid gap-1 text-sm">
                   Title
                   <input
@@ -127,14 +140,14 @@ function PublicationDialog({ projectId, commitDigest }: Props) {
                     maxLength={2000}
                   />
                 </label>
-                <label className="grid gap-1 text-sm">
-                  Tags (comma-separated)
-                  <input
-                    className="rounded-md border p-2"
-                    value={tags}
-                    onChange={(e) => setTags(e.target.value)}
-                  />
-                </label>
+                <PublicCatalogTagsInput
+                  type="content"
+                  value={tags}
+                  onChange={setTags}
+                  maxCount={24}
+                  maxLength={64}
+                  disabled={busy}
+                />
               </fieldset>
             )}
             {error && <p role="alert">{error}</p>}
@@ -151,7 +164,10 @@ function PublicationDialog({ projectId, commitDigest }: Props) {
                   Edit and preview again
                 </Button>
               )}
-              <Button type="submit" disabled={busy || !title.trim()}>
+              <Button
+                type="submit"
+                disabled={busy || !title.trim() || normalizedTagDraft(tags).length > 24}
+              >
                 {busy ? 'Working…' : review ? 'Confirm publication' : 'Preview public snapshot'}
               </Button>
             </div>

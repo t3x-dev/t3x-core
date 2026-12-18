@@ -9,13 +9,14 @@ import {
 } from '../../llm/catalog';
 
 describe('Model Catalog', () => {
-  it('publishes the expected 3-model sets for each provider', () => {
+  it("publishes each provider's generation models in picker order", () => {
     expect(getModelsByProvider('anthropic').map((model) => model.id)).toEqual([
       'claude-sonnet-4-6',
       'claude-opus-4-6',
       'claude-haiku-4-5-20251001',
     ]);
     expect(getModelsByProvider('openai').map((model) => model.id)).toEqual([
+      'gpt-6.3-astra',
       'gpt-5.4',
       'gpt-5.4-mini',
       'gpt-5.4-nano',
@@ -53,7 +54,7 @@ describe('Model Catalog', () => {
 
   it('getAllModels returns flat list', () => {
     const all = getAllModels();
-    expect(all).toHaveLength(9);
+    expect(all).toHaveLength(10);
     expect(all.every((m) => m.id && m.provider)).toBe(true);
   });
 

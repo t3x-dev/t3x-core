@@ -6,7 +6,8 @@ import type { ChangeCheckRow } from '@/domain/workspaces/changeDecision';
 import styles from './WorkspaceReviewWorkbench.module.css';
 
 const statusLabel: Record<ChangeCheckRow['status'], string> = {
-  missing: 'Not run',
+  missing: 'Not recorded',
+  inconclusive: 'Inconclusive',
   not_applicable: 'Not applicable',
   passed: 'Passed',
   failed: 'Failed',
@@ -41,7 +42,9 @@ export function WorkspaceReviewValidation({
       : failed
         ? `${failed} failed`
         : completed < applicable
-          ? 'Checks pending'
+          ? checks.some((check) => check.status === 'inconclusive')
+            ? 'Inconclusive checks'
+            : 'Checks not recorded'
           : applicable
             ? 'Checks passed'
             : 'Not applicable';
@@ -100,7 +103,14 @@ export function WorkspaceReviewValidation({
                 <li key={check.id} aria-label={`${check.label}: ${statusLabel[check.status]}`}>
                   <div>
                     <strong>{check.label}</strong>
-                    <span data-status={check.status}>{statusLabel[check.status]}</span>
+                    <span data-status={check.status}>
+                      {check.status === 'passed' ? (
+                        <CheckCircle2 aria-hidden="true" size={14} className="inline" />
+                      ) : check.status === 'failed' ? (
+                        <XCircle aria-hidden="true" size={14} className="inline" />
+                      ) : null}{' '}
+                      {statusLabel[check.status]}
+                    </span>
                   </div>
                   <p>{check.summary}</p>
                   {check.findings.length ? (

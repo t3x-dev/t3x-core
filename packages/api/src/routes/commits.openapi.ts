@@ -6,7 +6,6 @@ import { stateOverviewRoutes } from './state-overview.openapi';
  * - POST   /v1/commits               - Create a new commit
  * - GET    /v1/commits/:hash         - Get commit by hash
  * - GET    /v1/projects/:projectId/commits - List commits by project
- * - GET    /v1/projects/:projectId/commit-history - List CommitV2 history projections
  */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
@@ -26,7 +25,6 @@ import {
   getTransitionViewForCommit,
   getVerifiedTransitionCommitGraph,
   getYOpsForTransitionCommit,
-  listCommitHistory,
   listRepositoryObjectAddresses,
   markConversationCommitted,
   TransitionHeadConflictError,
@@ -850,52 +848,6 @@ commitRoutes.openapi(listCommitsRoute, async (c) => {
 });
 
 // ============================================================
-// GET /v1/projects/:projectId/commit-history — CommitV2 read projection
-// ============================================================
-
-const listCommitHistoryRoute = createRoute({
-  method: 'get',
-  path: '/v1/projects/{projectId}/commit-history',
-  tags: ['Commits'],
-  summary: 'List CommitV2 history projections',
-  request: {
-    params: z.object({ projectId: z.string().min(1) }),
-    query: PaginationQuerySchema,
-  },
-  responses: {
-    200: {
-      description: 'CommitV2 history listed successfully',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(
-            z.object({ history: z.array(CommitHistoryProjectionSchema) })
-          ),
-        },
-      },
-    },
-    500: {
-      description: 'Internal server error',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-  },
-});
-
-commitRoutes.openapi(listCommitHistoryRoute, async (c) => {
-  const { projectId } = c.req.valid('param');
-  const { limit, offset } = c.req.valid('query');
-  const db = await getDB();
-  try {
-    const accessResult = await assertProjectAccess(c, db, projectId);
-    if (accessResult instanceof Response) return accessResult;
-    const history = await listCommitHistory(db, projectId, { limit, offset });
-    return c.json({ success: true as const, data: { history } }, 200);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to list commit history';
-    return errorResponse(c, 'LIST_FAILED', message);
-  }
-});
-
-// ============================================================
 // GET /v1/projects/:projectId/commits/:commitId/transition-view
 // ============================================================
 
@@ -972,69 +924,6 @@ commitRoutes.openapi(getTransitionViewRoute, async (c) => {
     const message = err instanceof Error ? err.message : 'Failed to resolve Transition view';
     return errorResponse(c, 'GET_FAILED', message);
   }
-});
-
-// ============================================================
-// GET /v1/commits/:hash/history — Get commit ancestor chain
-// ============================================================
-
-const getHistoryRoute = createRoute({
-  method: 'get',
-  path: '/v1/commits/{hash}/history',
-  request: {
-    params: HashParamSchema,
-    query: z.object({
-      project_id: z.string().min(1),
-      limit: z.coerce.number().int().min(1).max(500).default(50),
-    }),
-  },
-  responses: {
-    200: {
-      content: { 'application/json': { schema: SuccessResponseSchema(z.any()) } },
-      description: 'History chain',
-    },
-    404: {
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-      description: 'Commit not found',
-    },
-  },
-});
-
-commitRoutes.openapi(getHistoryRoute, async (c) => {
-  const { hash } = c.req.valid('param');
-  const { project_id: projectId, limit } = c.req.valid('query');
-  const db = await getDB();
-  const decodedHash = decodeURIComponent(hash);
-  const accessResult = await assertProjectAccess(c, db, projectId);
-  if (accessResult instanceof Response) return accessResult;
-
-  const visited = new Set<string>();
-  const queue = [decodedHash];
-  const queued = new Set(queue);
-  const commits = [];
-
-  while (queue.length > 0 && commits.length < limit) {
-    const currentHash = queue.shift()!;
-    if (visited.has(currentHash)) continue;
-    visited.add(currentHash);
-
-    const commit = await getCommitHistoryEntry(db, projectId, currentHash);
-    if (!commit) continue;
-    commits.push(commit);
-
-    for (const parentHash of commit.parents) {
-      if (!visited.has(parentHash) && !queued.has(parentHash)) {
-        queued.add(parentHash);
-        queue.push(parentHash);
-      }
-    }
-  }
-
-  if (commits.length === 0) {
-    return errorResponse(c, 'COMMIT_NOT_FOUND', `Commit ${decodedHash} not found`);
-  }
-
-  return c.json({ success: true as const, data: { commits, truncated: queue.length > 0 } }, 200);
 });
 
 // ============================================================

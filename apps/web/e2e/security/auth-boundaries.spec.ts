@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { API_BASE } from '../fixtures/api-helpers';
+import { API_BASE, cleanupProject, waitForRequestBudget } from '../fixtures/api-helpers';
+import { createRenewedWorkspaceFixture, prepareWorkspaceChange } from '../fixtures/renewed-workspace';
 
 interface Identity {
   username: string;
@@ -208,6 +209,111 @@ test.describe('authenticated browser boundaries', () => {
       false
     );
   });
+});
+
+test('shared Review: a repository viewer can only read the pinned Run evidence', async ({
+  page,
+  playwright,
+  request,
+}, testInfo) => {
+  test.skip(!authEnabled, 'Run through pnpm e2e:auth with authentication enabled.');
+  test.setTimeout(120000);
+  await waitForRequestBudget(request, 35);
+  const suffix = Math.random().toString(36).slice(2, 10);
+  async function register(role: string) {
+    const username = 'rv_' + role + '_' + suffix;
+    const password = 'local-fixture-password-123';
+    const identity = { username, password, name: 'Review ' + role };
+    const user = await registerThroughApi(request, identity);
+    const api = await playwright.request.newContext({
+      extraHTTPHeaders: { Authorization: 'Bearer ' + user.api_key },
+    });
+    const slug = 'rv-' + role + '-' + suffix;
+    const namespace = await api.post(API_BASE + '/namespaces', { data: { slug } });
+    expect(namespace.status()).toBe(201);
+    return { id: user.id, api, identity, slug };
+  }
+  const owner = await register('owner');
+  const viewer = await register('reader');
+  const fixture = await createRenewedWorkspaceFixture(owner.api, 'Shared', owner.slug);
+  const base = API_BASE + '/projects/' + fixture.projectId;
+  try {
+    const prepared = await prepareWorkspaceChange(owner.api, {
+      ...fixture,
+      expectedHead: fixture.commitHash,
+      path: 'prd/title',
+      value: 'Only the fixed evidence',
+    });
+    const endpoint =
+      base +
+      '/workspaces/' +
+      encodeURIComponent(fixture.workspaceId) +
+      '/transition/review-snapshots/';
+    const latest = await owner.api.get(endpoint + 'latest?transition_id=' + prepared.transition_id);
+    expect(latest.ok(), await latest.text()).toBe(true);
+    const fixed = (await latest.json()).data;
+    const check = base + '/checks/' + encodeURIComponent('review:' + fixed.snapshot_id);
+    const beforeGrant = (await viewer.api.get(check)).status();
+    expect([403, 404]).toContain(beforeGrant);
+    const grant = await owner.api.put(base + '/guests', {
+      data: {
+        principal: { kind: 'human', principal_id: viewer.id },
+        role: 'viewer',
+        expires_at: null,
+      },
+    });
+    expect(grant.ok(), await grant.text()).toBe(true);
+    const privateStatus = (await viewer.api.get(endpoint + fixed.snapshot_id)).status();
+    expect(privateStatus).toBe(404);
+    const projection = await viewer.api.get(check);
+    expect(projection.status()).toBe(200);
+    expect((await projection.json()).data.payload.snapshot_digest).toBe(fixed.snapshot_digest);
+    await loginThroughBrowser(page, viewer.identity, '/' + viewer.slug);
+    const privateReads: string[] = [];
+    const writes: string[] = [];
+    page.on('request', (r) => {
+      const path = new URL(r.url()).pathname;
+      if (!path.startsWith('/api/')) return;
+      if (!['GET', 'HEAD'].includes(r.method())) writes.push(path);
+      if (
+        /\/(workspaces|schema-studio|authoring|conversations|materials)(\/|$)/.test(path) &&
+        !path.endsWith('/transition/review-snapshots/' + fixed.snapshot_id)
+      )
+        privateReads.push(path);
+    });
+    await page.goto(fixture.repoPath + '/reviews/' + fixed.address_number);
+    await expect(page.getByRole('heading', { name: 'Read-only review' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Changes' })).toContainText(
+      'Only the fixed evidence'
+    );
+    await expect(
+      page.getByRole('button', { name: /Approve|Reject|More actions|Override|Edit draft/ })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: /Compose|Current draft|Workspace check history|Delivery/ })
+    ).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await expect(page.getByRole('heading', { name: 'Read-only review' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(privateReads).toEqual([]);
+    expect(writes).toEqual([]);
+    await testInfo.attach('review-visibility', {
+      contentType: 'application/json',
+      body: JSON.stringify({
+        snapshot: fixed.snapshot_id,
+        beforeGrant,
+        privateStatus,
+        projectStatus: projection.status(),
+        privateReads,
+        writes,
+      }),
+    });
+  } finally {
+    await cleanupProject(owner.api, fixture.projectId);
+    await owner.api.dispose();
+    await viewer.api.dispose();
+  }
 });
 
 async function registerThroughApi(

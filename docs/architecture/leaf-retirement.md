@@ -1,13 +1,15 @@
-# Legacy Leaf access
+# Product Leaf retirement
 
-Generated Leaf creation is retired. Use the State or Commit export action for
-versioned delivery. Full-State export preserves the stored representation; it
-is not necessarily a deployable configuration or a complete project backup.
+The Leaf output feature has been retired. The former Leaf read and write routes
+return `404 NOT_FOUND` after authentication. Dedicated CLI commands, Web
+views, and MCP tools and resources have been removed. Existing Leaf share links
+no longer resolve. Use the State or Commit export action for versioned delivery.
+Full-State export preserves the stored representation and has a distinct project
+archive contract.
 
-Historical Leaf records and their attribution remain readable/exportable through
-legacy interfaces. Retirement does not authorize deleting database history,
-source pins, validation statements or billing evidence. A tree leaf node and the
-public Transition leaf package are unrelated to the retired output feature.
+Historical database rows remain available to project archive and verification
+tools. A YAML tree leaf and the public Transition leaf package are separate
+concepts.
 
 `node tools/leaf-retirement-audit.mjs` inventories remaining route compatibility
 without contacting a database. Operators may request a scoped read-only scan:

@@ -6,7 +6,6 @@ import {
   estimateTokens,
   filterActivePins,
   flattenTrees,
-  type Leaf,
   type Material,
   type Pin,
   type SemanticContent,
@@ -20,7 +19,6 @@ import {
   findTurnByHash,
   findTurnsByConversation,
   getConversationContext,
-  getLeavesByIds,
 } from '@t3x-dev/storage';
 import {
   getRepositorySemanticCommit,
@@ -136,9 +134,8 @@ export async function buildConversationContextManifest(
   );
   const baseline = toBaseline(baselineContent);
   const sourcePins = filterSourcePins(projectPins);
-  const contextPins = normalizePinsForContext(sourcePins);
   const activePinIds = new Set(
-    filterActivePins(contextPins, effectiveContextConfig).map((p) => p.id)
+    filterActivePins(sourcePins, effectiveContextConfig).map((p) => p.id)
   );
 
   const { conversations, conversationTitles } = await loadPinnedConversations(
@@ -146,16 +143,14 @@ export async function buildConversationContextManifest(
     sourcePins,
     conversationId
   );
-  const leaves = await loadPinnedLeaves(db, sourcePins);
   const materials = await loadPinnedMaterials(db, sourcePins);
   const sourceTurns = await loadPinnedSourceTurns(db, sourcePins, conversation.projectId);
 
   const builtPinContext = buildConversationContext({
     knowledge: undefined,
-    projectPins: contextPins,
+    projectPins: sourcePins,
     contextConfig: effectiveContextConfig,
     conversations,
-    leaves,
     materials,
   });
 
@@ -163,30 +158,27 @@ export async function buildConversationContextManifest(
     ? `## Parent Baseline\n\n${serializeForPrompt(baselineContent.semanticContent)}`
     : '';
   const chat_context_text = [baselineText, builtPinContext.text].filter(Boolean).join('\n\n');
-  const feedback = buildFeedback(contextPins, leaves, activePinIds);
   const references = buildReferences(
     sourcePins,
-    leaves,
     materials,
     sourceTurns,
     conversationTitles,
     activePinIds
   );
   const extraction_context_text = buildExtractionContextText(
-    feedback,
-    contextPins,
+    sourcePins,
     materials,
     sourceTurns,
     activePinIds
   );
-  const source_items = buildSourceItems(baseline, references, feedback, materials, sourceTurns);
+  const source_items = buildSourceItems(baseline, references, materials, sourceTurns);
 
   return {
     conversation_id: conversationId,
     project_id: conversation.projectId,
     baseline,
     references,
-    feedback,
+    feedback: [],
     source_items,
     chat_context_text,
     extraction_context_text,
@@ -195,23 +187,8 @@ export async function buildConversationContextManifest(
   };
 }
 
-function normalizePinsForContext(projectPins: Pin[]): Pin[] {
-  return projectPins.map((pin) => {
-    if (pin.type !== 'leaf' || pin.selected_assertion_ids !== undefined) {
-      return pin;
-    }
-
-    return {
-      ...pin,
-      selected_assertion_ids: [],
-    };
-  });
-}
-
 function filterSourcePins(projectPins: Pin[]): Pin[] {
-  return projectPins.filter(
-    (pin) => pin.type === 'leaf' || pin.type === 'import' || pin.type === 'conversation_turn'
-  );
+  return projectPins.filter((pin) => pin.type === 'import' || pin.type === 'conversation_turn');
 }
 
 function getEffectiveContextConfig(
@@ -312,12 +289,6 @@ async function loadPinnedConversations(
   return { conversations, conversationTitles };
 }
 
-async function loadPinnedLeaves(db: AnyDB, projectPins: Pin[]): Promise<Map<string, Leaf>> {
-  const leafIds = projectPins.filter((pin) => pin.type === 'leaf').map((pin) => pin.ref_id);
-  const leafRecords = leafIds.length > 0 ? await getLeavesByIds(db, leafIds) : [];
-  return new Map(leafRecords.map((leaf) => [leaf.id, leaf]));
-}
-
 async function loadPinnedMaterials(db: AnyDB, projectPins: Pin[]): Promise<Map<string, Material>> {
   const materialIds = projectPins.filter((pin) => pin.type === 'import').map((pin) => pin.ref_id);
   const materialRecords = materialIds.length > 0 ? await findMaterialsByIds(db, materialIds) : [];
@@ -350,14 +321,12 @@ async function loadPinnedSourceTurns(
 
 function buildReferences(
   projectPins: Pin[],
-  leaves: Map<string, Leaf>,
   materials: Map<string, Material>,
   sourceTurns: Map<string, SourceTurnEvidence>,
   conversationTitles: Map<string, string>,
   activePinIds: Set<string>
 ): ContextManifestReference[] {
   return projectPins.map((pin) => {
-    const leaf = pin.type === 'leaf' ? leaves.get(pin.ref_id) : undefined;
     const material = pin.type === 'import' ? materials.get(pin.ref_id) : undefined;
     const sourceTurn = pin.type === 'conversation_turn' ? sourceTurns.get(pin.ref_id) : undefined;
     const conversationTitle =
@@ -368,51 +337,14 @@ function buildReferences(
       id: pin.ref_id,
       pin_id: pin.id,
       included: activePinIds.has(pin.id),
-      title:
-        leaf?.title ?? materialTitle(material) ?? sourceTurnTitle(sourceTurn) ?? conversationTitle,
+      title: materialTitle(material) ?? sourceTurnTitle(sourceTurn) ?? conversationTitle,
     };
   });
-}
-
-function buildFeedback(
-  projectPins: Pin[],
-  leaves: Map<string, Leaf>,
-  activePinIds: Set<string>
-): ContextManifestFeedback[] {
-  const feedback: ContextManifestFeedback[] = [];
-
-  for (const pin of projectPins) {
-    if (pin.type !== 'leaf') continue;
-
-    const leaf = leaves.get(pin.ref_id);
-    if (!leaf) continue;
-
-    const hasRunnerAssertions = leaf.runner_assertions !== undefined;
-    const assertions = leaf.runner_assertions ?? leaf.assertions ?? [];
-    const feedbackType = hasRunnerAssertions ? 'runner_assertion' : 'leaf_assertion';
-    for (const assertion of assertions) {
-      const selected = isAssertionExplicitlySelected(pin, assertion.id);
-      feedback.push({
-        type: feedbackType,
-        id: assertion.id,
-        parent_ref_id: leaf.id,
-        pin_id: pin.id,
-        lesson: assertion.lesson,
-        selected,
-        included: activePinIds.has(pin.id) && selected,
-        passed: assertion.passed,
-        details: assertion.details,
-      });
-    }
-  }
-
-  return feedback;
 }
 
 function buildSourceItems(
   baseline: ContextManifestBaseline,
   references: ContextManifestReference[],
-  feedback: ContextManifestFeedback[],
   materials: Map<string, Material>,
   sourceTurns: Map<string, SourceTurnEvidence>
 ): ContextManifestSourceItem[] {
@@ -472,33 +404,10 @@ function buildSourceItems(
     });
   }
 
-  for (const item of feedback) {
-    items.push({
-      id: item.id,
-      kind: 'lesson',
-      role: 'guidance',
-      title: item.lesson ?? item.details ?? item.id,
-      parent_source_id: item.parent_ref_id,
-      pin_id: item.pin_id,
-      pinned: false,
-      pinnable: false,
-      included: item.included,
-      metadata: {
-        selected: item.selected,
-        passed: item.passed ?? null,
-      },
-    });
-  }
-
   return items;
 }
 
-function isAssertionExplicitlySelected(pin: Pin, assertionId: string): boolean {
-  return pin.selected_assertion_ids?.includes(assertionId) ?? false;
-}
-
 function buildExtractionContextText(
-  feedback: ContextManifestFeedback[],
   projectPins: Pin[],
   materials: Map<string, Material>,
   sourceTurns: Map<string, SourceTurnEvidence>,
@@ -547,20 +456,6 @@ function buildExtractionContextText(
         ''
       );
     }
-  }
-
-  const selectedLessons = feedback.filter((item) => item.included && item.lesson);
-  if (selectedLessons.length === 0) return lines.join('\n').trim();
-
-  lines.push(
-    '## Selected Leaf Feedback',
-    '',
-    'These lessons are not source evidence. Use them only as feedback about prior outputs.',
-    ''
-  );
-
-  for (const item of selectedLessons) {
-    lines.push(`- ${item.lesson}`);
   }
 
   return lines.join('\n').trim();

@@ -8,12 +8,18 @@ import {
   useRef,
   useState,
 } from 'react';
-import { workspaceCommitBlocker } from '@/domain/workspaces/changeDecision';
+import { workspaceCommitBlocker, workspaceDecisionView } from '@/domain/workspaces/changeDecision';
+import { sharedReviewRecord } from '@/domain/workspaces/reviewRecord';
 import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import { useSessionUserId } from '@/hooks/shared/useSession';
+import { getExploreSession } from '@/infrastructure/auth';
+import { ApiError } from '@/infrastructure/core';
 import {
+  clearDecisionRecovery,
+  decisionRecoveryPrefix,
   getSessionReadEpoch,
   getSessionUserId,
+  invalidateSessionReads,
   subscribeSessionReadInvalidation,
 } from '@/infrastructure/session';
 import type {
@@ -22,6 +28,7 @@ import type {
   WorkspaceTransitionPrecondition,
   WorkspaceTransitionReviewSnapshotResponse,
 } from '@/infrastructure/workspaces';
+import { fetchProjectCheck } from '@/queries/checks';
 import {
   decideWorkspaceTransition,
   fetchLatestWorkspaceTransitionReviewSnapshot,
@@ -44,6 +51,11 @@ export interface WorkspaceReviewSnapshotState {
   loading: boolean;
   latestUnavailable?: boolean;
   recovery?: WorkspaceReviewDecisionRecovery;
+  retryAllowed?: boolean;
+  refused?: boolean;
+  sessionUnavailable?: boolean;
+  projectEvidenceOnly?: boolean;
+  recordedValidation?: 'not_applicable';
 }
 
 export interface WorkspaceReviewSnapshotCommitResult {
@@ -70,15 +82,16 @@ const initialState: WorkspaceReviewSnapshotState = {
   loading: true,
 };
 const recoveryMessage =
-  'The decision result is not confirmed. Refresh its result or retry the original decision.';
+  'The decision result is not confirmed. Check the original result before retrying.';
 
 export function useWorkspaceReviewSnapshot(
   projectId: string,
   workspaceId: string,
-  snapshotId: string
+  snapshotId: string,
+  source: 'link' | 'workspace' = 'workspace'
 ): WorkspaceReviewSnapshotController {
   const userId = useSessionUserId();
-  const scope = JSON.stringify([userId, projectId, workspaceId, snapshotId]);
+  const scope = JSON.stringify([userId, projectId, workspaceId, snapshotId, source]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
   const epoch = useRef(0);
@@ -86,6 +99,7 @@ export function useWorkspaceReviewSnapshot(
   const mounted = useRef(false);
   const reading = useRef(false);
   const deciding = useRef(false);
+  const recoveryScope = useRef<string | null>(null);
   const pendingDecision = useRef<{
     request: DecisionRequest;
     submittedFrom?: ReviewSnapshotV1;
@@ -123,31 +137,45 @@ export function useWorkspaceReviewSnapshot(
       }));
       let fixed: WorkspaceTransitionReviewSnapshotResponse | null = null;
       try {
-        const pinned = await fetchWorkspaceTransitionReviewSnapshot(
-          projectId,
-          workspaceId,
-          snapshotId,
-          signal
-        );
+        const [pinned, viewer] = await Promise.all([
+          fetchWorkspaceTransitionReviewSnapshot(projectId, workspaceId, snapshotId, signal),
+          getExploreSession(signal ?? new AbortController().signal).catch(() => null),
+        ]);
         if (!isCurrent()) return;
         assertSnapshotScope(pinned, projectId, workspaceId, pinned.transition_id);
         if (pinned.snapshot.snapshotId !== snapshotId)
           throw new Error('The response belongs to a different Review snapshot.');
         fixed = pinned;
-        if (!pendingDecision.current) {
-          const request = readDecisionRecovery(projectId, workspaceId, fixed.transition_id);
+        const session =
+          viewer?.viewer === 'member' && viewer.scope && (userId || viewer.scope === 'local')
+            ? JSON.stringify([viewer.scope, userId])
+            : null;
+        if (recoveryScope.current && session && recoveryScope.current !== session) {
+          invalidateSessionReads();
+          return;
+        }
+        if (session) {
+          recoveryScope.current = session;
+          clearDecisionRecovery(session);
+        }
+        if (!pendingDecision.current && session) {
+          const request = readDecisionRecovery(
+            session,
+            projectId,
+            workspaceId,
+            fixed.transition_id
+          );
           if (request) pendingDecision.current = { request };
         }
         const confirmRecovery = (result: WorkspaceTransitionReviewSnapshotResponse) => {
           const pending = pendingDecision.current;
-          if (pending && isFinalSnapshot(result)) {
-            // A storage-only recovery has no proof of which session submitted it.
+          if (pending && hasDecision(result)) {
             if (pending.submittedFrom) {
               assertSameReviewedSubject(pending.submittedFrom, result.snapshot);
               announceCommit(projectId, result, pending.request);
             }
             pendingDecision.current = null;
-            writeDecisionRecovery(projectId, workspaceId, pinned.transition_id, null);
+            writeDecisionRecovery(session, projectId, workspaceId, pinned.transition_id, null);
           }
         };
         confirmRecovery(pinned);
@@ -165,21 +193,124 @@ export function useWorkspaceReviewSnapshot(
         assertSnapshotScope(latest, projectId, workspaceId, fixed.transition_id);
         assertSameReviewedSubject(fixed.snapshot, latest.snapshot);
         confirmRecovery(latest);
-        setStored({
-          scope,
-          value: {
-            data: withLatestOutcome(pinned, latest),
-            laterResult: latest.snapshot.snapshotId === snapshotId ? undefined : latest,
-            deciding: false,
-            error: pendingDecision.current ? recoveryMessage : null,
-            loading: false,
-            ...(pendingDecision.current
-              ? { recovery: recoverySummary(pendingDecision.current.request) }
-              : {}),
-          },
+        const data = withLatestOutcome(pinned, latest);
+        const pending = pendingDecision.current;
+        const canRetry =
+          session &&
+          pending &&
+          pinned.snapshot_id === latest.snapshot_id &&
+          matchesPrecondition(pinned.snapshot, pending.request.precondition) &&
+          !decisionBlocker(data, pending.request.outcome, pending.request.decisionReason);
+        setStored((current) => {
+          const prior = current.scope === scope ? current.value : undefined;
+          if (
+            prior?.data &&
+            (isFinalSnapshot(prior.data) ||
+              (prior.laterResult && isFinalSnapshot(prior.laterResult))) &&
+            !isFinalSnapshot(pinned) &&
+            !isFinalSnapshot(latest)
+          ) {
+            return {
+              scope,
+              value: {
+                ...prior,
+                loading: false,
+                latestUnavailable: true,
+                error: 'The refreshed result is incomplete. The confirmed outcome is retained.',
+              },
+            };
+          }
+          return {
+            scope,
+            value: {
+              data,
+              laterResult: latest.snapshot.snapshotId === snapshotId ? undefined : latest,
+              deciding: false,
+              sessionUnavailable: !session,
+              retryAllowed: Boolean(canRetry),
+              error: !session
+                ? 'Session could not be verified. Refresh before making a decision.'
+                : pending
+                  ? recoveryMessage
+                  : null,
+              loading: false,
+              ...(pendingDecision.current
+                ? { recovery: recoverySummary(pendingDecision.current.request) }
+                : {}),
+            },
+          };
         });
+        return canRetry ? { data, request: pending.request } : undefined;
       } catch (error) {
         if (!isCurrent()) return;
+        // A different owner's Workspace is private. Project Run has its own authorization
+        // and can supply just this immutable record, without granting any Workspace rights.
+        if (
+          !fixed &&
+          source === 'link' &&
+          error instanceof ApiError &&
+          error.code === 'NOT_FOUND'
+        ) {
+          setOverrideReason('');
+          pendingDecision.current = null;
+          recoveryScope.current = null;
+          setStored({ scope, value: initialState });
+          try {
+            const record = await fetchProjectCheck(projectId, 'review:' + snapshotId, signal);
+            if (!isCurrent()) return;
+            const shared = sharedReviewRecord(record, projectId, workspaceId, snapshotId);
+            assertSnapshotScope(shared, projectId, workspaceId, shared.transition_id);
+            setStored({
+              scope,
+              value: {
+                ...initialState,
+                loading: false,
+                data: shared,
+                projectEvidenceOnly: true,
+                recordedValidation:
+                  record.payload.content_validation === 'not_applicable'
+                    ? 'not_applicable'
+                    : undefined,
+              },
+            });
+          } catch (cause) {
+            if (!isCurrent()) return;
+            setStored({
+              scope,
+              value: {
+                ...initialState,
+                loading: false,
+                latestUnavailable: true,
+                error: cause instanceof Error ? cause.message : 'Fixed Review is unavailable.',
+              },
+            });
+          }
+          return;
+        }
+        if (
+          error instanceof ApiError &&
+          [
+            'FORBIDDEN',
+            'UNAUTHORIZED',
+            'WORKSPACE_NOT_FOUND',
+            'PROJECT_NOT_FOUND',
+            'NOT_FOUND',
+          ].includes(error.code) &&
+          (!fixed || error.code !== 'NOT_FOUND')
+        ) {
+          // Losing read access invalidates a cached snapshot even if an earlier read succeeded.
+          setOverrideReason('');
+          setStored({
+            scope,
+            value: {
+              ...initialState,
+              loading: false,
+              latestUnavailable: true,
+              error: error.message,
+            },
+          });
+          return;
+        }
         setStored((current) => {
           const previous = current.scope === scope ? current.value : undefined;
           const cached = previous?.data;
@@ -196,6 +327,8 @@ export function useWorkspaceReviewSnapshot(
             scope,
             value: {
               data,
+              projectEvidenceOnly: !fixed && previous?.projectEvidenceOnly,
+              recordedValidation: fixed ? undefined : previous?.recordedValidation,
               laterResult: keepLater ? later : undefined,
               deciding: false,
               error: error instanceof Error ? error.message : 'Unable to load the change review.',
@@ -211,7 +344,7 @@ export function useWorkspaceReviewSnapshot(
         if (isCurrent()) reading.current = false;
       }
     },
-    [projectId, scope, snapshotId, userId, workspaceId]
+    [projectId, scope, snapshotId, source, userId, workspaceId]
   );
 
   useEffect(() => {
@@ -220,6 +353,7 @@ export function useWorkspaceReviewSnapshot(
     reading.current = false;
     deciding.current = false;
     pendingDecision.current = null;
+    recoveryScope.current = null;
     setOverrideReason('');
     const controller = new AbortController();
     const unsubscribe = subscribeSessionReadInvalidation(() => {
@@ -227,15 +361,8 @@ export function useWorkspaceReviewSnapshot(
       controller.abort();
       reading.current = false;
       deciding.current = false;
-      if (pendingDecision.current) {
-        writeDecisionRecovery(
-          projectId,
-          workspaceId,
-          pendingDecision.current.request.transitionId,
-          null
-        );
-        pendingDecision.current = null;
-      }
+      pendingDecision.current = null;
+      recoveryScope.current = null;
       setOverrideReason('');
       setStored({
         scope,
@@ -259,7 +386,8 @@ export function useWorkspaceReviewSnapshot(
   const decide = useCallback(
     async (
       outcome: WorkspaceTransitionOutcome,
-      decisionReasonInput?: string
+      decisionReasonInput?: string,
+      retry?: { data: WorkspaceTransitionReviewSnapshotResponse; request: DecisionRequest }
     ): Promise<WorkspaceReviewSnapshotCommitResult | null> => {
       if (
         !mounted.current ||
@@ -267,10 +395,11 @@ export function useWorkspaceReviewSnapshot(
         getSessionUserId() !== userId ||
         reading.current ||
         deciding.current ||
+        state.projectEvidenceOnly ||
         state.loading
       )
         return null;
-      const data = state.data;
+      const data = retry?.data ?? state.data;
       const snapshot = data?.snapshot;
       const fail = (error: string) =>
         setStored((current) => ({ scope, value: { ...current.value, error } }));
@@ -282,33 +411,31 @@ export function useWorkspaceReviewSnapshot(
         return null;
       const decisionReason = optionalText(decisionReasonInput);
       const previous = pendingDecision.current?.request;
+      const session = recoveryScope.current;
+      if (!session || state.sessionUnavailable) {
+        fail('Refresh to verify the session before making a decision.');
+        return null;
+      }
       if (
-        previous &&
-        (previous.outcome !== outcome || previous.decisionReason !== decisionReason)
+        (previous && !retry) ||
+        (retry && previous !== retry.request) ||
+        (previous &&
+          (previous.outcome !== outcome ||
+            previous.decisionReason !== decisionReason ||
+            previous.transitionId !== snapshot.transitionId ||
+            !matchesPrecondition(snapshot, previous.precondition)))
       ) {
         fail(recoveryMessage);
         return null;
       }
-      if (!previous) {
-        if (
-          data.recorded_outcome ||
-          state.laterResult?.recorded_outcome ||
-          snapshot.transition.decision.observation === 'supplied'
-        )
-          return null;
-        if (state.latestUnavailable || state.laterResult) {
-          fail('Refresh the latest result before making a decision.');
-          return null;
-        }
-        const blocker = workspaceCommitBlocker(data.schema_review, snapshot.transition);
-        if (outcome !== 'rejected' && blocker) {
-          fail(blocker);
-          return null;
-        }
-        if (outcome === 'overridden' && !decisionReason) {
-          fail('Explain why this change should continue despite the failed check.');
-          return null;
-        }
+      if (hasDecision(data) || state.laterResult || state.latestUnavailable) {
+        fail('Refresh the latest result before making a decision.');
+        return null;
+      }
+      const blocker = decisionBlocker(data, outcome, decisionReason);
+      if (blocker) {
+        fail(blocker);
+        return null;
       }
       // A transport failure must not turn a retry into a different Decision command.
       const request = previous ?? {
@@ -318,7 +445,7 @@ export function useWorkspaceReviewSnapshot(
         precondition: preconditionFromSnapshot(snapshot),
       };
       pendingDecision.current = { request, submittedFrom: snapshot };
-      writeDecisionRecovery(projectId, workspaceId, request.transitionId, request);
+      writeDecisionRecovery(session, projectId, workspaceId, request.transitionId, request);
       const sessionEpoch = getSessionReadEpoch();
       const sameSession = () =>
         getSessionUserId() === userId && getSessionReadEpoch() === sessionEpoch;
@@ -334,13 +461,13 @@ export function useWorkspaceReviewSnapshot(
       const finish = (latest: WorkspaceTransitionReviewSnapshotResponse) => {
         assertSnapshotScope(latest, projectId, workspaceId, request.transitionId);
         assertSameReviewedSubject(snapshot, latest.snapshot);
-        if (!isFinalSnapshot(latest)) throw new Error(recoveryMessage);
+        if (!hasDecision(latest)) throw new Error(recoveryMessage);
         // Navigation ends this view's ownership, but a verified write still changes its original branch.
         announceCommit(projectId, latest, request);
         if (!isCurrent()) return;
 
         pendingDecision.current = null;
-        writeDecisionRecovery(projectId, workspaceId, request.transitionId, null);
+        writeDecisionRecovery(session, projectId, workspaceId, request.transitionId, null);
         setStored({
           scope,
           value: {
@@ -363,6 +490,8 @@ export function useWorkspaceReviewSnapshot(
           : null;
       } catch (error) {
         if (!sameSession()) return null;
+        let checked = false;
+        let retryAllowed = false;
         try {
           const latest = await fetchLatestWorkspaceTransitionReviewSnapshot(
             projectId,
@@ -370,12 +499,49 @@ export function useWorkspaceReviewSnapshot(
             request.transitionId
           );
           if (!sameSession()) return null;
-          finish(latest);
-          return null;
+          assertSnapshotScope(latest, projectId, workspaceId, request.transitionId);
+          assertSameReviewedSubject(snapshot, latest.snapshot);
+          if (hasDecision(latest)) {
+            finish(latest);
+            return null;
+          }
+          checked = latest.snapshot_id === snapshotId;
+          retryAllowed = checked && !decisionBlocker(data, request.outcome, request.decisionReason);
         } catch {
           // The write may already have succeeded; retain its exact retry identity.
         }
-        if (sameSession() && isCurrent())
+        if (sameSession() && isCurrent()) {
+          if (
+            error instanceof ApiError &&
+            [
+              'DRAFT_CONFLICT',
+              'STALE_REVIEW',
+              'FORBIDDEN',
+              'VALIDATION_ERROR',
+              'DECISION_NOT_PERMITTED',
+              'SCHEMA_UNAVAILABLE',
+              'LEGACY_HEAD_READ_ONLY',
+              'VERIFY_FAILED',
+              'INVALID_REQUEST',
+              'WORKSPACE_NOT_FOUND',
+            ].includes(error.code)
+          ) {
+            pendingDecision.current = null;
+            writeDecisionRecovery(session, projectId, workspaceId, request.transitionId, null);
+            setStored({
+              scope,
+              value: {
+                ...state,
+                deciding: false,
+                latestUnavailable: true,
+                error: error.message,
+                recovery: undefined,
+                retryAllowed: false,
+                refused: true,
+              },
+            });
+            return null;
+          }
           setStored({
             scope,
             value: {
@@ -384,22 +550,80 @@ export function useWorkspaceReviewSnapshot(
               loading: false,
               error: `${error instanceof Error ? error.message : 'Unable to decide this change.'} ${recoveryMessage}`,
               recovery: recoverySummary(request),
+              latestUnavailable: !checked,
+              retryAllowed,
             },
           });
+        }
         return null;
       } finally {
         if (isCurrent()) deciding.current = false;
       }
     },
-    [projectId, scope, state, userId, workspaceId]
+    [projectId, scope, snapshotId, state, userId, workspaceId]
   );
 
   const retryDecision = useCallback(async () => {
-    const request = pendingDecision.current?.request;
-    return request ? decide(request.outcome, request.decisionReason) : null;
-  }, [decide]);
+    if (!pendingDecision.current || reading.current || deciding.current || state.latestUnavailable)
+      return null;
+    const retry = await load();
+    if (!retry) return null;
+    return decide(retry.request.outcome, retry.request.decisionReason, retry);
+  }, [decide, load, state.latestUnavailable]);
 
-  return { decide, load, overrideReason, setOverrideReason, state, retryDecision };
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      await load(signal);
+    },
+    [load]
+  );
+  return {
+    decide,
+    load: refresh,
+    overrideReason,
+    setOverrideReason,
+    state,
+    retryDecision:
+      state.recovery &&
+      state.retryAllowed &&
+      !state.loading &&
+      !state.deciding &&
+      !state.latestUnavailable
+        ? retryDecision
+        : undefined,
+  };
+}
+
+function hasDecision(data: WorkspaceTransitionReviewSnapshotResponse) {
+  return (
+    !!data.recorded_outcome ||
+    data.snapshot.transition.decision.observation === 'supplied' ||
+    isFinalSnapshot(data)
+  );
+}
+
+function decisionBlocker(
+  data: WorkspaceTransitionReviewSnapshotResponse,
+  outcome: WorkspaceTransitionOutcome,
+  reason?: string
+) {
+  const view = workspaceDecisionView(data);
+  if (!view) return 'This Review has no decision authority.';
+  if (outcome !== 'rejected') {
+    const blocker = workspaceCommitBlocker(data.schema_review, view);
+    if (blocker) return blocker;
+  }
+  const capability =
+    outcome === 'accepted'
+      ? view.capabilities.accept
+      : outcome === 'rejected'
+        ? view.capabilities.reject
+        : view.capabilities.override;
+  if (capability.disposition !== 'allowed')
+    return 'Your current session or branch policy does not authorize this decision.';
+  if (outcome === 'overridden' && !reason?.trim())
+    return 'Explain why this change should continue despite the failed check.';
+  return undefined;
 }
 
 function optionalText(value: string | undefined): string | undefined {
@@ -484,6 +708,9 @@ function assertSnapshotScope(
     throw new Error('The latest result belongs to a different Review. Refresh this Review.');
   const commit = committedTransitionId(data.snapshot.transition);
   const recorded = data.recorded_outcome;
+  const decision = data.snapshot.transition.decision;
+  if (recorded && decision.observation === 'supplied' && recorded.outcome !== decision.outcome)
+    throw new Error('The Review has inconsistent decision evidence.');
   if (
     data.snapshot.objects.commit?.digest !== (commit ?? undefined) ||
     (recorded?.commit_digest &&
@@ -569,18 +796,25 @@ function recoverySummary(request: DecisionRequest): WorkspaceReviewDecisionRecov
   };
 }
 
-function recoveryKey(projectId: string, workspaceId: string, transitionId: string) {
-  return `t3x:review-decision:${JSON.stringify([projectId, workspaceId, transitionId])}`;
+function recoveryKey(
+  session: string,
+  projectId: string,
+  workspaceId: string,
+  transitionId: string
+) {
+  return decisionRecoveryPrefix(session) + JSON.stringify([projectId, workspaceId, transitionId]);
 }
 
 function writeDecisionRecovery(
+  session: string | null,
   projectId: string,
   workspaceId: string,
   transitionId: string,
   request: DecisionRequest | null
 ) {
   try {
-    const key = recoveryKey(projectId, workspaceId, transitionId);
+    if (!session) return;
+    const key = recoveryKey(session, projectId, workspaceId, transitionId);
     if (request) window.sessionStorage.setItem(key, JSON.stringify(request));
     else window.sessionStorage.removeItem(key);
   } catch {
@@ -589,13 +823,15 @@ function writeDecisionRecovery(
 }
 
 function readDecisionRecovery(
+  session: string,
   projectId: string,
   workspaceId: string,
   transitionId: string
 ): DecisionRequest | null {
   try {
     const value = JSON.parse(
-      window.sessionStorage.getItem(recoveryKey(projectId, workspaceId, transitionId)) ?? 'null'
+      window.sessionStorage.getItem(recoveryKey(session, projectId, workspaceId, transitionId)) ??
+        'null'
     );
     if (
       !value ||

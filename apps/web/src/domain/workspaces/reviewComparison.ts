@@ -72,6 +72,17 @@ export function reviewComparisonRows(before: unknown, after: unknown): ReviewCom
   return ordered;
 }
 
+/** Show the affected fields without counting a changed container again for each child.
+ * Keep empty containers, type changes and reorder-only changes inspectable. */
+export function reviewChangedFields(before: unknown, after: unknown): ReviewComparisonRow[] {
+  const changed = reviewComparisonRows(before, after).filter((row) => row.kind !== 'unchanged');
+  const parents = new Set(changed.map((row) => row.node.parentPath));
+  return changed.filter(
+    (row) =>
+      !parents.has(row.node.path) || (row.before && row.after && row.before.kind !== row.after.kind)
+  );
+}
+
 /** Field evidence must address the exact read-model path in the fixed revision. */
 export function operationsAtReviewPath(
   operations: readonly TransitionProtocolValue[],

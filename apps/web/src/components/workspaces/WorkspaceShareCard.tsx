@@ -1,0 +1,173 @@
+import { usePathname } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import { StateArtifactContent } from '@/components/project/StateArtifactContent';
+import { Button } from '@/components/ui/button';
+import { shortHash } from '@/domain/format/formatters';
+import { commitStructureHref } from '@/domain/project/objectLocation';
+import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
+import { buildCanonicalStateYaml } from '@/domain/project/stateViewModel';
+import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
+import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
+import type { ApiCommit } from '@/types/api';
+import { WorkspaceToolFrame } from './WorkspaceToolFrame';
+
+interface ShareProps {
+  projectId: string;
+  branch: string;
+  historyDigest?: string;
+  baseDigest?: string | null;
+  loading: boolean;
+  error?: string | null;
+  hidden: boolean;
+  onHistory: () => void;
+  onRetry: () => void;
+}
+
+/** Pin the first loaded Draft base until the tab closes or History explicitly replaces it. */
+export function WorkspaceShareCard({
+  projectId,
+  branch,
+  historyDigest,
+  baseDigest,
+  loading,
+  error,
+  hidden,
+  onHistory,
+  onRetry,
+}: ShareProps) {
+  const [base, setBase] = useState<string | null>();
+  if (base === undefined && !historyDigest && !loading && !error && baseDigest !== undefined)
+    setBase(baseDigest);
+  const digest = historyDigest ?? base;
+  const [attempt, retry] = useState(0);
+  if (!digest)
+    return (
+      <WorkspaceToolFrame title="Share card" identity={branch} hidden={hidden}>
+        <div className="space-y-3 p-4">
+          {base === null ? (
+            <p>No base commit. Choose a version from History.</p>
+          ) : loading ? (
+            <output>Loading Draft base…</output>
+          ) : (
+            <>
+              <p role="alert">{error || 'Draft base unavailable.'}</p>
+              <Button size="sm" variant="outline" onClick={onRetry}>
+                Retry
+              </Button>
+            </>
+          )}
+          <Button size="sm" variant="outline" onClick={onHistory}>
+            Choose from History
+          </Button>
+        </div>
+      </WorkspaceToolFrame>
+    );
+  return (
+    <CommittedCard
+      key={JSON.stringify([projectId, digest, attempt])}
+      projectId={projectId}
+      branch={branch}
+      digest={digest}
+      source={historyDigest ? 'History' : 'Draft base'}
+      hidden={hidden}
+      onRetry={() => retry((n) => n + 1)}
+    />
+  );
+}
+
+function CommittedCard({
+  projectId,
+  branch,
+  digest,
+  source,
+  hidden,
+  onRetry,
+}: Pick<ShareProps, 'projectId' | 'branch' | 'hidden' | 'onRetry'> & {
+  digest: string;
+  source: string;
+}) {
+  const repositoryPath = getCanonicalRepositoryPath(usePathname());
+  const { loadCommit } = useCommitByHash();
+  const schema = useCommittedSchema(projectId, digest);
+  const [commit, setCommit] = useState<ApiCommit>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    void loadCommit(digest, projectId)
+      .then((next) => {
+        if (!active) return;
+        if (next.project_id !== projectId || next.hash !== digest || !next.content)
+          throw new Error('Commit does not match the selected version.');
+        setCommit(next);
+      })
+      .catch((cause: unknown) => {
+        if (active)
+          setError(cause instanceof Error ? cause.message : 'Committed data unavailable.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadCommit, digest, projectId]);
+  const yaml = useMemo(() => (commit ? buildCanonicalStateYaml(commit.content) : ''), [commit]);
+  const identity = (
+    <>
+      {branch} · <code title={digest}>{shortHash(digest)}</code> · {source}
+    </>
+  );
+  const unavailable = error || schema.error;
+  if (unavailable || !commit || schema.loading)
+    return (
+      <WorkspaceToolFrame
+        title="Share card"
+        hidden={hidden}
+        identity={identity}
+        secondary={
+          <Button disabled variant="outline" size="sm">
+            Export
+          </Button>
+        }
+        primary={
+          <Button disabled size="sm">
+            Copy version link
+          </Button>
+        }
+      >
+        <div className="space-y-3 p-4">
+          {unavailable ? (
+            <>
+              <p role="alert">{unavailable}</p>
+              <Button size="sm" variant="outline" onClick={onRetry}>
+                Retry
+              </Button>
+            </>
+          ) : (
+            <output>Loading committed version…</output>
+          )}
+        </div>
+      </WorkspaceToolFrame>
+    );
+  return (
+    <StateArtifactContent
+      primaryCopy
+      projectId={projectId}
+      projectName={repositoryPath?.split('/').at(-1) || projectId}
+      commitDigest={digest}
+      schemaBindings={schema.snapshot?.bindings}
+      structureYaml={yaml}
+      href={commitStructureHref(repositoryPath, commit, true)}
+    >
+      {({ copy, exportMenu, feedback, preview }) => (
+        <WorkspaceToolFrame
+          title="Share card"
+          identity={identity}
+          hidden={hidden}
+          secondary={exportMenu}
+          primary={copy}
+          feedback={feedback}
+        >
+          {preview}
+        </WorkspaceToolFrame>
+      )}
+    </StateArtifactContent>
+  );
+}

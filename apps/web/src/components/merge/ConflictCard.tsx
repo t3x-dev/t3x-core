@@ -32,6 +32,7 @@ export interface ConflictCardProps {
     sourceNode: TreeNode;
     targetNode: TreeNode;
     slotConflicts: SlotConflict[];
+    autoMergedSlots?: TreeNode['slots'];
   };
   resolution: TreeResolution | null;
   onResolve: (resolution: TreeResolution) => void;
@@ -270,7 +271,7 @@ export function ConflictCard({
   decisionLabels = buildMergeDecisionLabels({}),
 }: ConflictCardProps) {
   const [mode, setMode] = useState<'per-tree' | 'per-slot'>('per-tree');
-  const { treeId, sourceNode, targetNode, slotConflicts } = conflict;
+  const { treeId, sourceNode, targetNode, slotConflicts, autoMergedSlots } = conflict;
 
   const isResolved = isTreeResolutionComplete(resolution, slotConflicts);
   const conflictKeys = new Set(slotConflicts.map((sc) => sc.key));
@@ -282,17 +283,14 @@ export function ConflictCard({
   // Count resolved per-slot choices (for display in per-slot mode)
   const resolvedSlotCount = slotConflicts.filter((sc) => slotChoices[sc.key]).length;
 
-  // Non-conflicting slots (agreed upon): present in source, not in slotConflicts
-  const allSlotKeys = new Set([...Object.keys(sourceNode.slots), ...Object.keys(targetNode.slots)]);
-  const agreedSlots: Array<{ key: string; value: SlotValue }> = [];
-  for (const key of allSlotKeys) {
-    if (!conflictKeys.has(key)) {
-      const value = sourceNode.slots[key] ?? targetNode.slots[key];
-      if (value !== undefined) {
-        agreedSlots.push({ key, value });
-      }
-    }
-  }
+  const agreedSlots = Object.entries(
+    autoMergedSlots ??
+      Object.fromEntries(
+        Object.entries({ ...targetNode.slots, ...sourceNode.slots }).filter(
+          ([key]) => !conflictKeys.has(key)
+        )
+      )
+  );
 
   // Handlers for per-tree buttons
   function handleAcceptSource() {
@@ -449,7 +447,7 @@ export function ConflictCard({
                 <div className="px-2 pb-0.5 text-[9px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
                   Auto-resolved
                 </div>
-                {agreedSlots.map(({ key, value }) => (
+                {agreedSlots.map(([key, value]) => (
                   <AutoResolvedSlotRow key={key} slotKey={key} value={value} />
                 ))}
               </div>

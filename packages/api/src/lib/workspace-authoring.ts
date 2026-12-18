@@ -61,6 +61,10 @@ export interface WorkspaceAuthoringBasis {
   baseDigest: string;
   initialization: { requestId: string; facts: string };
 }
+export function workspaceContentEpoch(basis: WorkspaceAuthoringBasis) {
+  return createHash('sha256').update(basis.initialization.facts).digest('hex');
+}
+
 export function workspaceAuthoringState(workspace: Record<string, unknown>) {
   const ledger = parseDraftActionLedger(workspace.authoringLedger);
   const basis = workspace.authoringBasis as WorkspaceAuthoringBasis;
@@ -661,7 +665,7 @@ export async function readWorkspaceAuthoring(
       refName: basis.refName,
       refHead: basis.refHead,
       baseDigest: basis.baseDigest,
-      contentEpoch: createHash('sha256').update(basis.initialization.facts).digest('hex'),
+      contentEpoch: workspaceContentEpoch(basis),
     },
     synchronization: { currentRefHead: head.head, required: head.head !== basis.refHead },
     sources: (Array.isArray(draft.workspace_state?.sourceBundle)

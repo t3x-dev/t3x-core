@@ -27,7 +27,6 @@ import {
   findProjects,
   findProjectWithStats,
   findUnownedProjects,
-  getBusinessRules,
   getRepositoryAddress,
   insertProject,
   permanentDeleteProject,
@@ -1406,48 +1405,6 @@ const BusinessRuleSchema = z.object({
   prompt: z.string().optional(),
   message: z.string().optional(),
   severity: z.enum(['error', 'warning']),
-});
-
-const getBusinessRulesRoute = createRoute({
-  method: 'get',
-  path: '/v1/projects/{id}/business-rules',
-  tags: ['Projects'],
-  summary: 'Get project business rules',
-  request: {
-    params: IdParamSchema,
-  },
-  responses: {
-    200: {
-      description: 'Business rules',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(z.object({ rules: z.array(BusinessRuleSchema) })),
-        },
-      },
-    },
-    404: {
-      description: 'Project not found',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-  },
-});
-
-// @ts-expect-error - OpenAPI handler return type
-projectRoutes.openapi(getBusinessRulesRoute, async (c) => {
-  const { id } = c.req.valid('param');
-  try {
-    const db = await getDB();
-
-    // Access control check
-    const accessResult = await assertProjectAccess(c, db, id);
-    if (accessResult instanceof Response) return accessResult;
-
-    const rules = await getBusinessRules(db, id);
-    return c.json({ success: true as const, data: { rules } }, 200);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    return c.json({ success: false as const, error: { code: 'GET_RULES_FAILED', message } }, 500);
-  }
 });
 
 const putBusinessRulesRoute = createRoute({

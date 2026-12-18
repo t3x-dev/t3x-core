@@ -65,7 +65,10 @@ test('discover real releases, filter, inspect an exact introduction and open Stu
     await page.getByRole('button', { name: 'Explore Team release definition' }).last().click();
     await expect(page).toHaveURL(url => url.pathname === `/explore/schemas/${canonicalName}/1.2.3`);
     await expect(page.getByRole('heading', { name: 'Team release definition' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Definition' })).toContainText('11 declared paths');
+    const definition = page.getByRole('region', { name: 'Schema definition 1.2.3', exact: true });
+    await expect(definition).toContainText('3 nodes · exact version');
+    // The structured reader exposes one disclosure for each of the 3 nodes and 8 fields.
+    await expect(definition.locator('summary')).toHaveCount(11);
     await page.screenshot({ path: testInfo.outputPath('release-desktop.png'), animations: 'disabled' });
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);

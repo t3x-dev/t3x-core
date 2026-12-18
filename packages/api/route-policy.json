@@ -209,14 +209,6 @@
       "action": "project:read"
     },
     {
-      "source": "check.openapi.ts",
-      "method": "POST",
-      "path": "/v1/check",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
       "source": "collaboration-commands.openapi.ts",
       "method": "PUT",
       "path": "/v1/namespaces/{id}/members",
@@ -387,14 +379,6 @@
     {
       "source": "commits.openapi.ts",
       "method": "GET",
-      "path": "/v1/commits/{hash}/history",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "commits.openapi.ts",
-      "method": "GET",
       "path": "/v1/projects/{projectId}/commits/{hash}/changes",
       "policy": "project",
       "rationale": "Project-scoped read of verified immutable Commit evidence.",
@@ -412,14 +396,6 @@
       "source": "commits.openapi.ts",
       "method": "GET",
       "path": "/v1/commits/{hash}/operations",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "commits.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/commit-history",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:read"
@@ -626,14 +602,6 @@
     {
       "source": "diff.openapi.ts",
       "method": "POST",
-      "path": "/v1/diff/three-way",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource.",
-      "action": "project:read"
-    },
-    {
-      "source": "diff.openapi.ts",
-      "method": "POST",
       "path": "/v1/diff/two-way",
       "policy": "authenticated",
       "rationale": "Authenticated user surface without a cross-project resource.",
@@ -658,14 +626,6 @@
       "source": "export.openapi.ts",
       "method": "GET",
       "path": "/v1/export/ledger",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "extraction-feedback.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/extraction-feedback/stats",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:read"
@@ -776,182 +736,6 @@
       "source": "ingest.openapi.ts",
       "method": "POST",
       "path": "/v1/projects/{projectId}/ingest/webhook",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "DELETE",
-      "path": "/v1/projects/{projectId}/knowledge-graph",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "POST",
-      "path": "/v1/projects/{projectId}/knowledge-graph/build",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/knowledge-graph/nodes",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/knowledge-graph/nodes/{nodeId}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/knowledge-graph/nodes/{nodeId}/neighbors",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "knowledge-graph.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/knowledge-graph/search",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "leaves-crud.openapi.ts",
-      "method": "GET",
-      "path": "/v1/commits/{hash}/leaves",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "leaves-crud.openapi.ts",
-      "method": "POST",
-      "path": "/v1/leaves",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-crud.openapi.ts",
-      "method": "DELETE",
-      "path": "/v1/leaves/{id}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-crud.openapi.ts",
-      "method": "GET",
-      "path": "/v1/leaves/{id}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "leaves-crud.openapi.ts",
-      "method": "PATCH",
-      "path": "/v1/leaves/{id}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-crud.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/leaves",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "leaves-generation.openapi.ts",
-      "method": "POST",
-      "path": "/v1/commits/{hash}/leaves/batch",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-generation.openapi.ts",
-      "method": "POST",
-      "path": "/v1/leaves/{id}/generate",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-generation.openapi.ts",
-      "method": "POST",
-      "path": "/v1/leaves/{id}/validate",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-history.openapi.ts",
-      "method": "DELETE",
-      "path": "/v1/leaf-history/{id}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-history.openapi.ts",
-      "method": "GET",
-      "path": "/v1/leaves/{id}/history",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "leaves-history.openapi.ts",
-      "method": "POST",
-      "path": "/v1/leaves/{id}/restore",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-ml.openapi.ts",
-      "method": "POST",
-      "path": "/v1/leaves/{id}/compare",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-ml.openapi.ts",
-      "method": "POST",
-      "path": "/v1/leaves/{id}/learn-from-edits",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-ml.openapi.ts",
-      "method": "POST",
-      "path": "/v1/leaves/{id}/reverse-learn",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "leaves-ml.openapi.ts",
-      "method": "POST",
-      "path": "/v1/leaves/{id}/suggest-constraints",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:edit"
@@ -1203,30 +987,6 @@
       "rationale": "Authenticated user surface without a cross-project resource."
     },
     {
-      "source": "notifications.openapi.ts",
-      "method": "GET",
-      "path": "/v1/notifications",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource.",
-      "action": "project:read"
-    },
-    {
-      "source": "notifications.openapi.ts",
-      "method": "POST",
-      "path": "/v1/notifications/{id}/read",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource.",
-      "action": "project:edit"
-    },
-    {
-      "source": "notifications.openapi.ts",
-      "method": "POST",
-      "path": "/v1/notifications/read-all",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource.",
-      "action": "project:edit"
-    },
-    {
       "source": "pins.openapi.ts",
       "method": "DELETE",
       "path": "/v1/pins/{id}",
@@ -1337,14 +1097,6 @@
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:edit"
-    },
-    {
-      "source": "projects.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{id}/business-rules",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
     },
     {
       "source": "projects.openapi.ts",
@@ -1769,14 +1521,6 @@
       "path": "/v1/runs/ingest",
       "policy": "runner-service",
       "rationale": "Internal Runner service credential boundary."
-    },
-    {
-      "source": "search.openapi.ts",
-      "method": "POST",
-      "path": "/v1/search",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
     },
     {
       "source": "share.openapi.ts",
@@ -2370,6 +2114,22 @@
     },
     {
       "source": "yschema-composition.openapi.ts",
+      "method": "PATCH",
+      "path": "/v1/namespaces/{namespaceId}/yschemas/{artifactId}",
+      "policy": "authenticated",
+      "rationale": "Requires namespace:update authority and exact namespace ownership of the public Schema.",
+      "action": "namespace:update"
+    },
+    {
+      "source": "yschema-composition.openapi.ts",
+      "method": "POST",
+      "path": "/v1/namespaces/{namespaceId}/yschemas/{artifactId}/{action}",
+      "policy": "authenticated",
+      "rationale": "Requires namespace:update authority and exact namespace ownership of the public Schema.",
+      "action": "namespace:update"
+    },
+    {
+      "source": "yschema-composition.openapi.ts",
       "method": "GET",
       "path": "/v1/yschema/artifacts",
       "policy": "authenticated",
@@ -2379,27 +2139,6 @@
       "source": "yschema-composition.openapi.ts",
       "method": "POST",
       "path": "/v1/yschema/compositions/preview",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource."
-    },
-    {
-      "source": "yschema-prd-smoke.openapi.ts",
-      "method": "GET",
-      "path": "/v1/dev/yschema/prd-smoke",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource."
-    },
-    {
-      "source": "yschema-prd-smoke.openapi.ts",
-      "method": "POST",
-      "path": "/v1/dev/yschema/prd-smoke/diff",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource."
-    },
-    {
-      "source": "yschema-prd-smoke.openapi.ts",
-      "method": "POST",
-      "path": "/v1/dev/yschema/prd-smoke/validate",
       "policy": "authenticated",
       "rationale": "Authenticated user surface without a cross-project resource."
     },
@@ -2534,7 +2273,15 @@
       "method": "POST",
       "path": "/v1/projects/{projectId}/schema-studio/publish/{workspaceId}",
       "policy": "project",
-      "rationale": "Requires target edit and source redistribution authority; freezes the exact saved and reviewed candidate as a private immutable Schema without changing Workspace state.",
+      "rationale": "Requires target edit and namespace publishing authority; freezes the exact saved and reviewed candidate as a public immutable Schema without changing Workspace state.",
+      "action": "project:edit"
+    },
+    {
+      "source": "schema-publish.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/schema-studio/publish/{workspaceId}/preview",
+      "policy": "project",
+      "rationale": "Requires target edit and namespace publishing authority; previews the exact checked public release projection without writing.",
       "action": "project:edit"
     },
     {
@@ -2819,6 +2566,13 @@
       "rationale": "Exact, integrity-checked public registry reading; excludes project-owned artifacts and private source references."
     },
     {
+      "source": "explore.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/tags",
+      "policy": "public",
+      "rationale": "Returns only tag suggestions from currently eligible public works of the requested object type."
+    },
+    {
       "source": "yschema-composition.openapi.ts",
       "method": "GET",
       "path": "/v1/public/explore/catalog",
@@ -2854,6 +2608,14 @@
       "path": "/v1/namespaces/{id}/content-snapshots/{snapshotId}/withdraw",
       "policy": "authenticated",
       "rationale": "Only the current publishing namespace manager can withdraw this namespace-owned snapshot.",
+      "action": "content:manage"
+    },
+    {
+      "source": "content-snapshots.openapi.ts",
+      "method": "PATCH",
+      "path": "/v1/namespaces/{id}/content-snapshots/{snapshotId}",
+      "policy": "authenticated",
+      "rationale": "Only the current publishing namespace manager can edit public metadata of its active snapshot.",
       "action": "content:manage"
     },
     {

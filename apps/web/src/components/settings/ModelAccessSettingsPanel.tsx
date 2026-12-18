@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { formatUserFacingError } from '@/domain/format/errors';
+import { settingsModelLabel } from '@/domain/generationModels';
 import { useModelAccessSettings } from '@/hooks/providers/useModelAccessSettings';
 import { useProviderCommands } from '@/hooks/providers/useProviderCommands';
 import type { ModelAccessConfig, ProviderInfo, TestConnectionResult } from '@/types/providers';
@@ -22,6 +23,7 @@ interface ModelOption {
 
 const FEATURED_MODELS = [
   'claude-sonnet-4-6',
+  'gpt-6.3-astra',
   'gpt-5.4',
   'gemini-2.5-pro',
   'claude-haiku-4-5-20251001',
@@ -39,22 +41,12 @@ function providerLabel(provider: ModelOption['provider']): string {
   return 'OpenAI';
 }
 
-function modelLabel(id: string): string {
-  const labels: Record<string, string> = {
-    'claude-sonnet-4-6': 'Claude Sonnet',
-    'claude-haiku-4-5-20251001': 'Claude Haiku',
-    'gpt-5.4': 'GPT-5.4',
-    'gemini-2.5-pro': 'Gemini 2.5 Pro',
-  };
-  return labels[id] ?? id;
-}
-
 function modelOptions(providers: ProviderInfo[]): ModelOption[] {
   const all = providers.flatMap((provider) => {
     const kind = providerKind(provider);
     return (provider.available_models ?? []).map((id) => ({
       id,
-      label: modelLabel(id),
+      label: settingsModelLabel(id),
       provider: kind,
       providerId: provider.id,
       providerLabel: providerLabel(kind),

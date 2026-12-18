@@ -5,7 +5,7 @@ const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const metadata = z.strictObject({
   title: z.string().trim().min(1).max(160),
   summary: z.string().trim().max(2000),
-  tags: z.array(z.string().trim().min(1).max(64)).max(24),
+  tags: z.array(z.string().trim().max(64)).max(24),
 });
 
 export const ContentSnapshotPreviewInputSchema = metadata.extend({ commitDigest: digest });

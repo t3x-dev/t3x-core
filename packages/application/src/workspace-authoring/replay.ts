@@ -91,11 +91,16 @@ export function nodeIdForPath(path: string): string {
   return `node:${path}`;
 }
 
-export function replayToRevision(ledger: DraftActionLedger, revision: number): DraftDocument {
+function replay(
+  ledger: DraftActionLedger,
+  revision: number,
+  capture?: (revision: number, value: DraftDocument) => void
+): DraftDocument {
   if (!Number.isInteger(revision) || revision < 0 || revision > ledger.compositionRevision) {
     throw new RangeError(`Revision ${revision} is outside 0..${ledger.compositionRevision}`);
   }
   let doc = cloneYValue(ledger.base);
+  capture?.(0, doc);
   for (const action of ledger.actions) {
     if (action.afterRevision > revision) break;
     const applied = applyDraftYOps(doc, action.operations);
@@ -103,8 +108,28 @@ export function replayToRevision(ledger: DraftActionLedger, revision: number): D
       throw new Error(`Replay failed at action ${action.actionId}: ${applied.message}`);
     }
     doc = applied.doc;
+    capture?.(action.afterRevision, doc);
   }
   return doc;
+}
+
+export function replayToRevision(ledger: DraftActionLedger, revision: number): DraftDocument {
+  return replay(ledger, revision);
+}
+
+/** Project adjacent action boundaries in one canonical replay, retaining only the requested window. */
+export function replayRevisionWindow(
+  ledger: DraftActionLedger,
+  first: number,
+  last = ledger.compositionRevision
+): ReadonlyMap<number, DraftDocument> {
+  if (!Number.isInteger(first) || first < 0 || first > last)
+    throw new RangeError(`Invalid revision window ${first}..${last}`);
+  const snapshots = new Map<number, DraftDocument>();
+  replay(ledger, last, (revision, value) => {
+    if (revision >= first) snapshots.set(revision, value);
+  });
+  return snapshots;
 }
 
 export function currentComposition(ledger: DraftActionLedger): DraftDocument {
@@ -120,13 +145,6 @@ export function actionById(
 
 export function currentLineage(ledger: DraftActionLedger): readonly DraftNodeLineage[] {
   return ledger.lineage.filter((entry) => entry.toRevision === null);
-}
-
-export function lineageForPath(
-  ledger: DraftActionLedger,
-  path: string
-): DraftNodeLineage | undefined {
-  return currentLineage(ledger).find((entry) => entry.path === path);
 }
 
 export function lineageForNode(

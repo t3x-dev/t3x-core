@@ -10,6 +10,7 @@ import {
   type AnyDB,
   DraftAuthoringConflictError,
   findWorkspaceDraft,
+  getTransitionProposalPreparation,
   lockMaterialsForAuthoring,
   lockTurnsForAuthoring,
   resolveTransitionProposalGraph,
@@ -20,8 +21,36 @@ import {
   publishWorkspaceAuthoringAction,
   workspaceAuthoringState,
 } from './workspace-authoring';
-import { resolveWorkspaceGenerationBasis } from './workspace-authoring-generation';
+import {
+  resolveWorkspaceGenerationBasis,
+  WORKSPACE_GENERATION_PREPARATION_SCHEMA,
+} from './workspace-authoring-generation';
 import { resolveWorkspaceYSchema } from './workspace-yschema';
+
+/** Resolve a proposal's own publication, even outside the activity page or after Commit. */
+export async function readGenerationReceipt(
+  db: AnyDB,
+  workspace: Record<string, unknown>,
+  transitionId: string
+) {
+  const preparation = await getTransitionProposalPreparation(db, transitionId);
+  if (!preparation) return null;
+  const candidate = JSON.parse(preparation.canonicalJson);
+  if (candidate.schema !== WORKSPACE_GENERATION_PREPARATION_SCHEMA) return null;
+  const match = (ledger: ReturnType<typeof workspaceAuthoringState>['ledger']) => {
+    const action = ledger.actions.find(
+      (entry) =>
+        entry.generation?.transitionId === transitionId &&
+        entry.generation.preparationDigest === preparation.digest
+    );
+    // selectedActionView defaults to the latest action when no ID is supplied.
+    return action ? selectedActionView(ledger, action.actionId) : null;
+  };
+  const active = match(workspaceAuthoringState(workspace).ledger);
+  if (active) return active;
+  const archived = await findRetiredAuthoringLedger(db, workspace, candidate.basis);
+  return archived ? match(archived) : null;
+}
 
 export async function previewWorkspaceGeneration(input: {
   db: AnyDB;
@@ -51,6 +80,7 @@ export async function previewWorkspaceGeneration(input: {
   if (preview.kind !== 'published')
     throw new DraftAuthoringConflictError('Candidate can no longer be previewed');
   return {
+    workspaceRevision: candidate.workspaceRevision,
     compositionRevision: candidate.compositionRevision,
     cards: selectedActionView(preview.ledger, candidate.actionId)!.cards,
     warnings: candidate.generation.warnings,

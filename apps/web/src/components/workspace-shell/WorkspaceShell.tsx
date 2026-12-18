@@ -1,0 +1,360 @@
+'use client';
+
+import {
+  Box,
+  Grid2X2,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+} from 'lucide-react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useImperativeHandle,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+import { readTabSession, rememberTabs } from '@/hooks/workspaces/workspaceToolTabs';
+import { Conversation } from './Conversation';
+import { useShellCopy } from './copy';
+import { usePanelLayout } from './PaneDivider';
+import type { PaneSizing } from './paneSizing';
+import styles from './Shell.module.css';
+import {
+  type Appearance,
+  initialLayout,
+  layoutReducer,
+  resolveTool,
+  type Side,
+  type Thread,
+  type Tool,
+} from './shell';
+import { ToolPicker } from './ToolPicker';
+import { ToolTabs } from './ToolTabs';
+import { revealTab } from './tabStrip';
+
+const pickerId = 'shell:tool-picker';
+
+export interface WorkspaceShellHandle {
+  openTool: (id: string) => void;
+  showConversation: () => void;
+}
+
+export interface ConversationSurface {
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  open: (tool: Tool, source: HTMLButtonElement) => void;
+}
+
+interface ShellProps {
+  ref?: Ref<WorkspaceShellHandle>;
+  title: string;
+  status?: ReactNode;
+  appearance: Appearance;
+  sizing?: PaneSizing;
+  tabSession?: { key: string; restoreRead: (id: string) => Tool | undefined };
+  toolsPreference?: { open: boolean; setOpen: (open: boolean) => void };
+  threads: Thread[];
+  current: string;
+  tools: Tool[];
+  navigation?: {
+    open: boolean;
+    sidebar: ReactNode;
+    toggle: () => void;
+    trigger: Ref<HTMLButtonElement>;
+  };
+  onMessage?: (text: string) => void;
+  renderConversation?: (surface: ConversationSurface) => ReactNode;
+}
+
+export function WorkspaceShell({
+  ref,
+  title,
+  status,
+  appearance,
+  sizing,
+  tabSession,
+  toolsPreference,
+  threads,
+  current,
+  tools,
+  navigation,
+  onMessage,
+  renderConversation,
+}: ShellProps) {
+  const copy = useShellCopy();
+  // The live shell remounts on a change of user, branch or workspace.
+  const [restored] = useState(() => tabSession && readTabSession(tabSession.key));
+  const [layout, dispatch] = useReducer(
+    layoutReducer,
+    toolsPreference?.open,
+    (open): typeof initialLayout => {
+      if (restored)
+        return {
+          tabs: restored.tabs,
+          active: restored.active,
+          space: open ? 'split' : 'chat',
+          side: open ? 'tools' : 'chat',
+        };
+      return open ? layoutReducer(initialLayout, { type: 'open', id: pickerId }) : initialLayout;
+    }
+  );
+  const { active, tabs, side, space } = layout;
+  const panels = usePanelLayout(sizing, appearance, space, !!navigation?.open);
+  const toolsOpen = space !== 'chat';
+  useLayoutEffect(() => {
+    if (toolsPreference && toolsPreference.open !== toolsOpen) toolsPreference.setOpen(toolsOpen);
+  }, [toolsOpen, toolsPreference]);
+
+  const [reads, setReads] = useState<Tool[]>(() => {
+    if (!restored || !tabSession) return [];
+    return restored.tabs.flatMap((id) => {
+      const tool = tools.find((item) => item.id === id) ?? tabSession.restoreRead(id);
+      return tool?.pinnedRead ? [tool] : [];
+    });
+  });
+  // A restored address may resolve after its conversation has loaded. Pin only
+  // a matching tool supplied by the live catalog, never data from storage.
+  useLayoutEffect(() => {
+    if (!restored) return;
+    const resolved = tabs.flatMap((id) => {
+      if (!restored.tabs.includes(id) || reads.some((read) => read.id === id)) return [];
+      const tool = tools.find((item) => item.id === id);
+      return tool?.pinnedRead ? [tool] : [];
+    });
+    if (resolved.length) setReads([...reads, ...resolved]);
+  }, [restored, tabs, reads, tools]);
+  const retained = reads.filter((read) => !tools.some((tool) => tool.id === read.id));
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const threadName = threads.find((thread) => thread.id === current)?.name;
+  const openButton = useRef<HTMLButtonElement>(null);
+  const origin = useRef<HTMLButtonElement | null>(null);
+  const activeTab = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const previousTab = useRef<string | null>(restored?.previous ?? null);
+  const sessionKey = tabSession?.key;
+  useLayoutEffect(() => {
+    if (sessionKey)
+      rememberTabs(sessionKey, tabs, active, tabs.includes(pickerId) ? previousTab.current : null);
+  }, [sessionKey, tabs, active]);
+  const focus = useRef<Side | 'add' | 'search' | 'composer' | null>(null);
+
+  function returnToChat() {
+    const link = origin.current;
+    const history = link?.closest('[role="log"]');
+    if (link && history && !link.closest('[hidden]')) {
+      const bounds = history.getBoundingClientRect();
+      const item = link.getBoundingClientRect();
+      if (item.top >= bounds.top && item.bottom <= bounds.bottom) {
+        link.focus({ preventScroll: true });
+        return;
+      }
+    }
+    openButton.current?.focus({ preventScroll: true });
+  }
+
+  useLayoutEffect(() => {
+    if (focus.current === 'chat') returnToChat();
+    if (focus.current === 'tools') activeTab.current?.focus({ preventScroll: true });
+    if (focus.current === 'search') search.current?.focus();
+    if (focus.current === 'add') addButton.current?.focus();
+    if (focus.current === 'composer') composer.current?.focus({ preventScroll: true });
+    focus.current = null;
+  });
+
+  function open(reference: string | Tool, link?: HTMLButtonElement, replace?: string) {
+    const tool = typeof reference === 'string' ? resolveTool(tools, reference) : reference;
+    const id = typeof reference === 'string' && tabs.includes(reference) ? reference : tool?.id;
+    if (!id) return;
+    if (tool?.pinnedRead) {
+      setReads((current) =>
+        current.some((entry) => entry.id === id) ? current : [...current, tool]
+      );
+    }
+    if (id === pickerId && active !== pickerId) previousTab.current = active;
+    if (link || space === 'chat') origin.current = link ?? null;
+    focus.current = 'tools';
+    dispatch({ type: 'open', id, replace });
+  }
+
+  useImperativeHandle(ref, () => ({
+    openTool: open,
+    showConversation() {
+      origin.current = null;
+      focus.current = 'composer';
+      dispatch({ type: 'conversation' });
+    },
+  }));
+
+  function showPicker() {
+    if (active !== pickerId) previousTab.current = active;
+    else if (activeTab.current) revealTab(activeTab.current);
+    if (space === 'chat') origin.current = null;
+    focus.current = 'search';
+    dispatch({ type: 'open', id: pickerId });
+  }
+
+  function close(id: string, cancelled = false) {
+    setReads((current) => current.filter((entry) => entry.id !== id));
+    focus.current = tabs.length === 1 ? 'chat' : cancelled ? 'add' : 'tools';
+    dispatch({ type: 'close', id, returnTo: id === pickerId ? previousTab.current : null });
+  }
+
+  const picker: Tool = {
+    id: pickerId,
+    label: copy.chooseTool,
+    icon: Grid2X2,
+    tone: 'blue',
+    render: () => (
+      <ToolPicker
+        tools={tools}
+        tabs={tabs}
+        search={search}
+        select={(id) => open(id, undefined, pickerId)}
+        cancel={() => close(pickerId, true)}
+      />
+    ),
+  };
+
+  function markSide(value: Side) {
+    if (side !== value) dispatch({ type: 'side', side: value });
+  }
+
+  const focused = space === 'focus';
+  const collapse = focused ? copy.returnToChat : copy.collapseTools;
+  const expand = focused ? copy.restorePanels : copy.focusTools;
+
+  return (
+    <section
+      ref={panels.ref}
+      style={panels.style}
+      className={styles.shell}
+      data-appearance={appearance}
+      data-resizing={panels.divider ? true : undefined}
+      data-space={space}
+      data-side={side}
+      data-navigation={navigation?.open || undefined}
+      aria-label={copy.workspace}
+    >
+      <div className={styles.status}>
+        <Box size={17} />
+        <h1>{title}</h1>
+        {status}
+      </div>
+      {space === 'split' && (
+        <fieldset className={styles.switcher} aria-label={copy.area}>
+          <button type="button" aria-pressed={side === 'chat'} onClick={() => markSide('chat')}>
+            {copy.chat}
+          </button>
+          <button type="button" aria-pressed={side === 'tools'} onClick={() => markSide('tools')}>
+            {copy.tools}
+          </button>
+        </fieldset>
+      )}
+      {navigation?.sidebar}
+      {panels.sidebar}
+      <div className={styles.panes}>
+        <section
+          className={styles.chat}
+          aria-label={copy.chat}
+          hidden={focused}
+          onFocusCapture={() => markSide('chat')}
+          onPointerDownCapture={() => markSide('chat')}
+        >
+          <div className={styles.chatBar}>
+            {navigation && !navigation.open ? (
+              <button
+                type="button"
+                ref={navigation.trigger}
+                className={styles.threadPicker}
+                onClick={navigation.toggle}
+                aria-label={copy.openSidebar}
+                title={copy.openSidebar}
+              >
+                <PanelLeftOpen size={18} />
+                <span>{threadName}</span>
+              </button>
+            ) : (
+              <span className={styles.threadTitle} title={threadName}>
+                {threadName}
+              </span>
+            )}
+            {space === 'chat' && (
+              <button
+                type="button"
+                ref={openButton}
+                className={styles.open}
+                onClick={() => (active && active !== pickerId ? open(active) : showPicker())}
+              >
+                <PanelRightOpen size={16} />
+                {copy.openTools}
+              </button>
+            )}
+          </div>
+          {renderConversation
+            ? renderConversation({ inputRef: composer, open })
+            : onMessage &&
+              threads.map((thread) => (
+                <Conversation
+                  key={thread.id}
+                  thread={thread}
+                  visible={current === thread.id}
+                  inputRef={current === thread.id ? composer : undefined}
+                  tools={tools}
+                  onOpen={open}
+                  onMessage={onMessage}
+                />
+              ))}
+        </section>
+        {panels.divider}
+        <section
+          className={styles.tools}
+          aria-label={copy.toolsArea}
+          hidden={space === 'chat'}
+          onFocusCapture={() => markSide('tools')}
+          onPointerDownCapture={() => markSide('tools')}
+        >
+          <ToolTabs
+            visible={toolsOpen}
+            tools={[...tools, ...retained, picker]}
+            addButton={addButton}
+            onAdd={showPicker}
+            tabs={tabs}
+            active={active}
+            activeTab={activeTab}
+            onSelect={open}
+            onClose={close}
+          >
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-label={expand}
+              title={expand}
+              onClick={() => dispatch({ type: focused ? 'restore' : 'expand' })}
+            >
+              {focused ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            </button>
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-label={collapse}
+              title={collapse}
+              onClick={() => {
+                focus.current = 'chat';
+                dispatch({ type: 'collapse' });
+              }}
+            >
+              {focused ? <MessageSquare size={17} /> : <PanelRightClose size={17} />}
+            </button>
+          </ToolTabs>
+        </section>
+      </div>
+    </section>
+  );
+}

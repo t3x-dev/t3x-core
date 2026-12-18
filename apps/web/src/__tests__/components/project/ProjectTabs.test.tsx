@@ -88,6 +88,10 @@ describe('ProjectTabs', () => {
       'href',
       '/project/proj_123?tab=workspaces&branch=feature%2Frelease&workspace=workspace_42'
     );
+    expect(screen.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
+      'href',
+      '/project/proj_123?tab=workspace-shell&branch=feature%2Frelease'
+    );
     expect(screen.getByRole('link', { name: 'Pull requests' })).toHaveAttribute(
       'href',
       '/project/proj_123?tab=pull-requests'
@@ -103,6 +107,7 @@ describe('ProjectTabs', () => {
       'state',
       'schemas',
       'workspaces',
+      'workspace-shell',
       'checks',
       'reviews',
       'community',

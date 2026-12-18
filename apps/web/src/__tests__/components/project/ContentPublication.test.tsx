@@ -72,6 +72,29 @@ it('requires the repository namespace action before offering publication', () =>
   mount();
   expect(screen.queryByRole('button', { name: 'Publish Content' })).toBeNull();
 });
+it('shows public details, exact Commit and publishing space before a tagged preview', async () => {
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Publish Content' }));
+  expect(screen.getByText('Public details')).toBeInTheDocument();
+  expect(screen.getByText('studio', { selector: 'strong' })).toBeInTheDocument();
+  expect(screen.getByText(commitDigest)).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), {
+    target: { value: 'Field notes' },
+  });
+  fireEvent.change(screen.getByPlaceholderText('Choose or create a tag'), {
+    target: { value: 'field' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview public snapshot' }));
+  await screen.findByRole('heading', { name: 'Review public snapshot' });
+  expect(mocks.preview).toHaveBeenCalledWith('private-source', {
+    commitDigest,
+    title: 'Field notes',
+    summary: '',
+    tags: ['field'],
+  });
+  expect(screen.getByText('Rose', { exact: true })).toBeVisible();
+});
 it('reviews the body and relations and links only after the confirmed receipt', async () => {
   await openPreview();
   expect(screen.getByText('Rose', { exact: true })).toBeVisible();

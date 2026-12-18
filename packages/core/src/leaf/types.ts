@@ -12,7 +12,6 @@
  */
 
 import type { Lesson } from '../feedback/types';
-import type { LLMProvider } from '../llm/types';
 import type { EmbeddingProvider } from '../providers/embedding/base';
 import type { SemanticContent } from '../semantic/types';
 import type { AnyLeafType, Assertion, Constraint, Leaf, LeafType } from '../types';
@@ -54,57 +53,6 @@ export interface BuiltPrompt {
     requireCount: number;
     excludeCount: number;
   };
-}
-
-/**
- * Options for generating leaf output.
- */
-export interface GenerateOptions extends BuildPromptOptions {
-  /** LLM model to use (defaults to DEFAULT_MODEL) */
-  model?: string;
-
-  /** Temperature for generation (defaults to DEFAULT_TEMPERATURE) */
-  temperature?: number;
-
-  /** Max tokens for generation */
-  maxTokens?: number;
-
-  /** Optional LLM provider. If not provided, falls back to Anthropic direct API call. */
-  provider?: LLMProvider;
-}
-
-/**
- * Result of generating leaf output.
- */
-export interface GenerateResult {
-  /** The generated output text */
-  output: string;
-
-  /** Model used for generation */
-  model: string;
-
-  /** Token usage statistics */
-  usage: {
-    inputTokens: number;
-    outputTokens: number;
-  };
-
-  /** The prompts that were used */
-  prompt: {
-    system: string;
-    user: string;
-  };
-
-  /** Validation result from auto-verify (present when constraints exist) */
-  validation?: {
-    allPassed: boolean;
-    passedCount: number;
-    failedCount: number;
-    assertions: Assertion[];
-  };
-
-  /** Number of generation attempts (1 = first try passed, >1 = retries needed) */
-  attempts: number;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -189,12 +137,6 @@ export const SEMANTIC_REQUIRE_THRESHOLD = 0.85;
 
 /** Threshold for semantic exclude constraint matching */
 export const SEMANTIC_EXCLUDE_THRESHOLD = 0.7;
-
-/** Default LLM model for generation */
-export const DEFAULT_MODEL = 'claude-sonnet-4-6';
-
-/** Default temperature for generation */
-export const DEFAULT_TEMPERATURE = 0.7;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Template Types (Template System)

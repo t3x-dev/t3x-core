@@ -10,9 +10,9 @@ import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import {
   type DraftStructureNode,
+  draftStructureRows,
   formatDraftValue,
   isSemanticEnvelope,
-  walkDraftStructure,
 } from '@/domain/workspaces/draftStructure';
 import { useWorkspaceDraftSchema } from '@/hooks/schemas/useWorkspaceDraftSchema';
 import { useWorkspaceSchemaPending } from '@/hooks/schemas/useWorkspaceSchemaPending';
@@ -94,19 +94,7 @@ export function WorkspaceCurrentDraft({
     typeof binding?.canonicalName === 'string' ? binding.canonicalName : undefined;
   const bindingHash = typeof binding?.schemaHash === 'string' ? binding.schemaHash : undefined;
   const semantic = isSemanticEnvelope(current);
-  const nodes = useMemo(() => {
-    const content = walkDraftStructure(current).filter(
-      (node) => !semantic || node.path !== 'content/trees'
-    );
-    if (semantic && Array.isArray(current.content.relations) && current.content.relations.length)
-      return [
-        ...content,
-        ...walkDraftStructure({ content: { relations: current.content.relations } }).filter(
-          (node) => node.path.startsWith('content/relations')
-        ),
-      ];
-    return content;
-  }, [current, semantic]);
+  const nodes = useMemo(() => draftStructureRows(current), [current]);
   const selectedNode = nodes.find((item) => item.path === selectedContent);
   const inspectedPath = selectedNode?.path;
   useEffect(() => {

@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type { APIResponse } from '@playwright/test';
+import type { APIResponse, Response } from '@playwright/test';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
+
+async function data(response: APIResponse | Response) {
+  expect(response.ok(), await response.text()).toBe(true);
+  return (await response.json()).data;
+}
 
 test('saved snapshot → edit → Review → commit → edit again, including empty content and required fields', async ({ page, request }, testInfo) => {
   test.setTimeout(180000);
@@ -13,10 +18,6 @@ test('saved snapshot → edit → Review → commit → edit again, including em
   const studio = `${API_BASE}/projects/${projectId}/schema-studio`;
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const data = async (response: APIResponse) => {
-    expect(response.ok(), await response.text()).toBe(true);
-    return (await response.json()).data;
-  };
   try {
     // API setup reproduces a saved snapshot without studioSources. All subsequent
     // edits, content repair, reviews and commits use the actual browser controls.
@@ -74,7 +75,10 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     const typeChange = page.getByRole('table', { name: 'Schema field changes' }).getByRole('row').filter({
       has: page.getByRole('button', { name: 'Inspect nodes/item/slots/title/type', exact: true }),
     });
-    await expect(typeChange.getByRole('cell', { name: '+ Added', exact: true })).toBeVisible();
+    const marker = typeChange.getByRole('cell', { name: 'Added', exact: true });
+    await expect(marker).toBeVisible();
+    await expect(marker).toHaveText('+ Added');
+    await expect(marker.locator('[aria-hidden=true]')).toHaveText('+');
     await expect(typeChange.getByRole('cell', { name: 'Not present', exact: true })).toBeVisible();
     await expect(typeChange.getByRole('cell', { name: 'number', exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Schema review', exact: true })).toBeVisible();
@@ -141,10 +145,6 @@ test('new empty project adopts the unmodified Skill Schema, commits, and stays e
   const { projectId } = await createTestProject(request, `Initial Skill ${randomUUID().slice(0, 8)}`);
   const workspaceId = 'initial-skill';
   const endpoint = `${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`;
-  const data = async (response: APIResponse) => {
-    expect(response.ok(), await response.text()).toBe(true);
-    return (await response.json()).data;
-  };
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
@@ -171,7 +171,9 @@ test('new empty project adopts the unmodified Skill Schema, commits, and stays e
     await page.setViewportSize({ width: 1440, height: 1000 });
     await expectFixedSchemaReview(page);
     await page.locator('summary').getByText('Checks', { exact: true }).click();
-    await expect(page.getByText('Not applicable: no business content is being submitted. Required fields apply when content is added.')).toBeVisible();
+    const applicability = page.getByRole('listitem', { name: 'Content validation: Not applicable', exact: true });
+    await expect(applicability).toBeVisible();
+    await expect(applicability.getByText('Content validation does not apply because no business content is being submitted. Required fields apply when content is added.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve and commit', exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('initial-skill-review.png'), fullPage: true });
     const response = page.waitForResponse(response => response.url().endsWith(`/workspaces/${workspaceId}/transition/decide`) && response.request().method() === 'POST');

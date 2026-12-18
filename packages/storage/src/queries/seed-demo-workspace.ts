@@ -11,7 +11,6 @@ import {
   describeTransitionObject,
   emptyProposalReview,
   InMemoryTransitionObjectResolver,
-  type Leaf,
   type ProtocolObject,
   parseAcceptancePolicy,
   type SourcedYOp,
@@ -23,7 +22,6 @@ import type { Conversation, Project, Turn } from '../schema';
 import { ensureMainBranch } from './branches';
 import { insertConversation } from './conversations';
 import { getGlobalSetting, setGlobalSetting } from './global-settings';
-import { createLeaf, updateLeafAtomic } from './leaves';
 import { findProjectByIdIncludingDeleted, insertProject } from './projects';
 import { createAuthorizedTransitionCommit } from './transition-commits';
 import { insertTurn } from './turns';
@@ -113,7 +111,6 @@ export interface SeedDemoWorkspaceResult {
   conversation?: Conversation;
   turn?: Turn;
   commit?: { digest: string; object: CommitV2; recordedAt: string };
-  leaf?: Leaf;
 }
 
 export function getDemoWorkspaceSeedKey(ownerId: string | null | undefined): string {
@@ -199,7 +196,6 @@ async function createDemoWorkspaceRows(
   conversation: Conversation;
   turn: Turn;
   commit: { digest: string; object: CommitV2; recordedAt: string };
-  leaf: Leaf;
 }> {
   const seededAt = new Date().toISOString();
   const metadata = {
@@ -264,22 +260,7 @@ async function createDemoWorkspaceRows(
     recordedAt: seededAt,
   });
 
-  const createdLeaf = await createLeaf(db, {
-    commit_hash: commit.digest,
-    type: DEMO_WORKSPACE_FIXTURE.leaf.type,
-    title: DEMO_WORKSPACE_FIXTURE.leaf.title,
-    constraints: DEMO_WORKSPACE_FIXTURE.leaf.constraints,
-    config: DEMO_WORKSPACE_FIXTURE.leaf.config,
-    project_id: project.projectId,
-    created_by: 'fixture-replay',
-  });
-  const leaf =
-    (await updateLeafAtomic(db, createdLeaf.id, {
-      output: DEMO_WORKSPACE_FIXTURE.leaf.output,
-      assertions: DEMO_WORKSPACE_FIXTURE.leaf.assertions,
-    })) ?? createdLeaf;
-
-  return { project, conversation, turn, commit, leaf };
+  return { project, conversation, turn, commit };
 }
 
 async function commitDemoWorkspaceTransition(

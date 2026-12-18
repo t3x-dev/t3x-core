@@ -22,7 +22,7 @@ export const SchemaCatalogItemSchema = z.object({
     description: z.string().nullable(),
     tags: z.array(z.string()),
     family: z.string(),
-    publisher: z.string(),
+    publisher: z.string().nullable(),
     ownerProjectId: z.string().nullable(),
     visibility: z.enum(['official', 'community', 'team', 'private']),
     metadataRevision: z.number().int(),

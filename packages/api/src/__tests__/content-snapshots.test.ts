@@ -2,6 +2,7 @@ import {
   type AnyDB,
   contentSnapshots,
   insertProject,
+  listPublicCatalogTagSuggestions,
   namespaceMemberships,
   projectGrants,
   projects,
@@ -122,6 +123,69 @@ afterEach(async () => {
   await cleanup?.();
 });
 
+it('publishes the exact visitor preview as a fixed public detail', async () => {
+  const request = input('Fixed field guide');
+  const previewResponse = await author.request(`${endpoint()}/preview`, post(request));
+  expect(previewResponse.status).toBe(200);
+  const prepared = (await previewResponse.json()).data;
+  expect(prepared.publication).toMatchObject({
+    title: request.title,
+    summary: request.summary,
+    tags: request.tags,
+    publisher: { namespaceId: spaceId },
+    sourceProject: null,
+    body,
+  });
+  const confirmed = await author.request(
+    endpoint(),
+    post({ ...request, previewDigest: prepared.previewDigest })
+  );
+  expect(confirmed.status).toBe(200);
+  const snapshotId = (await confirmed.json()).data.snapshotId;
+  const detailResponse = await anon.request(`${reader}/${snapshotId}`);
+  expect(detailResponse.status).toBe(200);
+  const detail = (await detailResponse.json()).data;
+  expect(detail).toMatchObject(prepared.publication);
+  expect(detail.snapshotId).toBe(snapshotId);
+  expect(detail.bodyHash).toBe(prepared.publication.bodyHash);
+});
+
+it('normalizes Content tags and matches legacy case variants in hints, search and exact filters', async () => {
+  const request = {
+    ...input('Tag identity snapshot'),
+    tags: [' CaseLabel ', 'caselabel', ' ', 'Reseach'],
+  };
+  const previewResponse = await author.request(`${endpoint()}/preview`, post(request));
+  expect(previewResponse.status).toBe(200);
+  const previewBody = (await previewResponse.json()).data;
+  expect(previewBody.publication.tags).toEqual(['CaseLabel', 'Reseach']);
+  const confirmed = await author.request(
+    endpoint(),
+    post({ ...request, previewDigest: previewBody.previewDigest })
+  );
+  expect(confirmed.status).toBe(200);
+  const id = (await confirmed.json()).data.snapshotId;
+  await db
+    .update(contentSnapshots)
+    .set({ tags: [' CaseLabel ', 'CASELABEL', 'Reseach'] })
+    .where(eq(contentSnapshots.snapshotId, id));
+  const detail = (await (await anon.request(`${reader}/${id}`)).json()).data;
+  expect(detail.tags).toEqual(['CaseLabel', 'Reseach']);
+  const search = async (query: string) =>
+    (await (await anon.request(`${reader}?${query}`)).json()).data.items;
+  expect(
+    (await search('tag=caselabel&q=CaseLabel')).map(
+      (item: { snapshotId: string }) => item.snapshotId
+    )
+  ).toEqual([id]);
+  expect(
+    (await search(`q=${detail.publisher.slug}`)).map(
+      (item: { snapshotId: string }) => item.snapshotId
+    )
+  ).toEqual([id]);
+  expect(await listPublicCatalogTagSuggestions(db, 'content', 'caselabel')).toEqual(['CaseLabel']);
+});
+
 it('rechecks live roles and credential scopes for confirmation, management and withdrawal', async () => {
   const confirmation = await preview('Authority checks');
   for (const user of [
@@ -220,6 +284,48 @@ it('confirms concurrent retries once, preserves A after B, and never exposes a p
   expect((await (await anon.request(`${reader}?projectId=${sourceId}`)).json()).data.items).toEqual(
     []
   );
+});
+
+it('edits only active snapshot metadata and keeps its fixed body through source visibility changes', async () => {
+  await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, sourceId));
+  const snapshotId = await publish('Original notes');
+  const path = `${management()}/${snapshotId}`;
+  const original = (await (await anon.request(`${reader}/${snapshotId}`)).json()).data;
+  expect(original.sourceProject).toMatchObject({ projectId: sourceId });
+  const metadata = {
+    title: 'Updated notes',
+    summary: 'A revised introduction',
+    tags: ['Research', 'research'],
+  };
+  expect(
+    (await asUser('editor').request(path, { ...post(metadata), method: 'PATCH' })).status
+  ).toBe(403);
+  const updated = await manager.request(path, { ...post(metadata), method: 'PATCH' });
+  expect(updated.status).toBe(200);
+  expect((await updated.json()).data).toEqual({ snapshotId, status: 'published' });
+  const detail = (await (await anon.request(`${reader}/${snapshotId}`)).json()).data;
+  expect(detail).toMatchObject({
+    snapshotId,
+    title: metadata.title,
+    summary: metadata.summary,
+    tags: ['Research'],
+    body: original.body,
+    bodyHash: original.bodyHash,
+    schemaStatus: original.schemaStatus,
+    sourceProject: original.sourceProject,
+  });
+  expect(
+    (await (await anon.request(`${reader}?q=Updated&tag=research`)).json()).data.items
+  ).toEqual([expect.objectContaining({ snapshotId, title: metadata.title })]);
+  expect((await (await anon.request(`${reader}?q=Original`)).json()).data.items).toEqual([]);
+  await db.update(projects).set({ visibility: 'private' }).where(eq(projects.projectId, sourceId));
+  const hiddenSource = (await (await anon.request(`${reader}/${snapshotId}`)).json()).data;
+  expect(hiddenSource.sourceProject).toBeNull();
+  expect(hiddenSource.body).toEqual(original.body);
+  expect(hiddenSource.bodyHash).toBe(original.bodyHash);
+  expect((await manager.request(`${path}/withdraw`, post())).status).toBe(200);
+  expect((await manager.request(path, { ...post(metadata), method: 'PATCH' })).status).toBe(404);
+  expect((await anon.request(`${reader}/${snapshotId}`)).status).toBe(404);
 });
 
 it('paginates only live summaries and hides links after rename, visibility change, deletion and withdrawal', async () => {

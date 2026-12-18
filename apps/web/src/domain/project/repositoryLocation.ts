@@ -1,8 +1,13 @@
 import { numberedRepositoryObject, repositoryObjectHref } from './objectLocation';
-import { repositoryBranchHref, repositoryBranchRoute, workspaceLocation } from './repoPath';
+import {
+  repositoryBranchHref,
+  repositoryBranchRoute,
+  workspaceLocation,
+  workspaceShellLocation,
+} from './repoPath';
 
 const BRANCH_SUFFIX =
-  /^(?:\/?|\/(?:state|workspaces|schemas|discover|browse|history|diff)\/?|\/sources\/conversations\/[^/]+\/?)$/;
+  /^(?:\/?|\/(?:state|workspaces|workspace-shell|schemas|discover|browse|history|diff)\/?|\/sources\/conversations\/[^/]+\/?)$/;
 
 export function getSchemaProjectTab(schemaView: string | null): 'schemas' | 'discover' | 'browse' {
   if (schemaView === 'discover') return 'discover';
@@ -16,19 +21,19 @@ export function isSupportedRepositorySuffix(suffix: string): boolean {
   if (scoped) return BRANCH_SUFFIX.test(scoped.suffix);
   return (
     numberedRepositoryObject(suffix) !== null ||
-    /^(?:\/?|\/(?:state|workspaces|pull-requests|checks|community|schemas|discover|browse|settings|diff|history|knowledge-graph)\/?|\/checks\/[^/]+\/?|\/merge\/[^/]+\/?|\/changes\/[^/]+\/[^/]+\/?|\/sources\/conversations\/[^/]+\/?)$/.test(
+    /^(?:\/?|\/(?:state|workspaces|workspace-shell|pull-requests|checks|community|schemas|discover|browse|settings|diff|history)\/?|\/checks\/[^/]+\/?|\/merge\/[^/]+\/?|\/changes\/[^/]+\/[^/]+\/?|\/sources\/conversations\/[^/]+\/?)$/.test(
       suffix
     )
   );
 }
 
-/** Retired output pages must not fall back to State or canonicalize to an active view. */
+/** Retired pages must not fall back to State or canonicalize to an active view. */
 export function isRetiredRepositoryLocation(
   suffix: string,
   searchParams: { get: (key: string) => string | null }
 ): boolean {
   return (
-    /^\/(?:outputs|leaf)(?:\/|$)/.test(suffix) ||
+    /^\/(?:outputs|leaf|knowledge-graph)(?:\/|$)/.test(suffix) ||
     (/^(?:\/?|\/state\/?)$/.test(suffix) && searchParams.get('tab') === 'outputs')
   );
 }
@@ -51,6 +56,7 @@ export function repositoryLocation(
       [
         'state',
         'workspaces',
+        'workspace-shell',
         'pull-requests',
         'checks',
         'history',
@@ -69,6 +75,7 @@ export function repositoryLocation(
   if (numbered && !base.startsWith('/project/'))
     return `${repositoryObjectHref(base, numbered.section, numbered.number, params)}${hash}`;
   const branch = scoped?.branch ?? (params.get('branch')?.trim() || null);
+  if (tail === '/workspace-shell') return `${workspaceShellLocation(base, branch, params)}${hash}`;
   if (tail === '/workspaces') {
     return `${workspaceLocation(base, branch, params)}${hash}`;
   }

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { SchemaRegistry } from '@/components/schemas';
 import { getSchemaRegistryPreview } from '@/data/schemaReleases';
 
@@ -77,6 +77,44 @@ describe('SchemaRegistry', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers public metadata editing only to the owning namespace manager', async () => {
+    const base = getSchemaRegistryPreview('proj_test').families[0]!;
+    const family = {
+      ...base,
+      artifactId: 'ysa_public',
+      ownerProjectId: null,
+      publisherNamespaceId: 'ns_owner',
+      metadataRevision: 1,
+      source: 'team' as const,
+      tags: ['source:team', 'Existing'],
+    };
+    const update = vi.fn().mockResolvedValue(undefined);
+    const props = {
+      defaultFamilyId: family.id,
+      families: [family],
+      onUpdateIdentity: update,
+      onArchiveIdentity: vi.fn().mockResolvedValue(undefined),
+    };
+    const view = render(<SchemaRegistry {...props} canManageIdentity={() => false} />);
+    expect(screen.queryByRole('button', { name: 'Edit metadata' })).not.toBeInTheDocument();
+    view.rerender(<SchemaRegistry {...props} canManageIdentity={() => true} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit metadata' }));
+    fireEvent.change(screen.getByLabelText('Display name'), {
+      target: { value: 'New public title' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Choose or create a tag'), {
+      target: { value: 'Research' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save metadata' }));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(family, {
+        displayName: 'New public title',
+        description: family.description,
+        tags: ['Existing', 'Research'],
+      })
+    );
+  });
+
   it('shows archived Schema identities without a separate status filter', () => {
     const preview = getSchemaRegistryPreview('proj_test');
     const archivedFamily = {
@@ -130,8 +168,7 @@ describe('SchemaRegistry', () => {
     fireEvent.click(screen.getByRole('radio', { name: /v2 Published/i }));
 
     expect(screen.getByText('PRD Schema v2')).toBeInTheDocument();
-    expect(screen.getByText(/2 nodes · 8 paths/)).toBeInTheDocument();
-    expect(screen.getByText('Applied explicitly per Workspace')).toBeInTheDocument();
+    expect(screen.getByText(/2 nodes · exact version/)).toBeInTheDocument();
   });
 
   it('applies only the selected exact version to a Workspace', () => {

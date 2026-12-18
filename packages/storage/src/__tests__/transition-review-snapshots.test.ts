@@ -219,6 +219,69 @@ describe('Transition review snapshots', () => {
     expect(await listProjectCheckRecords(db, { ...input, projectId: 'other' })).toEqual([]);
   });
 
+  it('only identifies an unambiguous pre-decision review for the exact History commit', async () => {
+    const projectId = 'proj_review_snapshots';
+    const {
+      membership: { workspaceId, transitionId },
+    } = await transitionMembership(projectId, 'history');
+    const scope = { projectId, workspaceId, transitionId };
+    const commit = digest('a');
+    async function add(suffix: string, status: 'review' | 'mismatch' | 'receipt') {
+      const { reviewSnapshot: fixed, changeProjection } = snapshot({ ...scope, suffix });
+      const receipt = status === 'receipt';
+      if (status === 'mismatch') fixed.review.precondition.workspaceRevision += 1;
+      if (receipt) Object.assign(fixed.objects, { commit: { digest: commit } });
+      await saveTransitionReviewSnapshot(db, {
+        ...scope,
+        changeProjection,
+        snapshot: {
+          ...fixed,
+          transition: {
+            decision: receipt
+              ? { observation: 'supplied', outcome: 'accepted' }
+              : { observation: 'not_supplied' },
+          },
+        },
+      });
+      return fixed.snapshotId;
+    }
+    const lookup = async () =>
+      (
+        await listProjectCheckRecords(db, {
+          projectId,
+          kind: 'review',
+          commit,
+          summary: true,
+          limit: 2,
+        })
+      )[0].payload;
+    const resultId = await add('1', 'receipt');
+    await add('2', 'mismatch');
+    expect(await lookup()).toMatchObject({ snapshot_id: resultId, original_review: null });
+    const originalId = await add('3', 'review');
+    expect(await lookup()).toMatchObject({
+      snapshot_id: resultId,
+      original_review: { snapshot_id: originalId },
+    });
+    expect(
+      await listProjectCheckRecords(db, {
+        projectId,
+        kind: 'review',
+        commit: digest('b'),
+        summary: true,
+        limit: 2,
+      })
+    ).toEqual([]);
+    await add('4', 'review');
+    expect(await lookup()).toMatchObject({ snapshot_id: resultId, original_review: null });
+    const [detail] = await listProjectCheckRecords(db, {
+      projectId,
+      id: 'review:' + resultId,
+      limit: 1,
+    });
+    expect(detail.payload).not.toHaveProperty('original_review');
+  });
+
   it('stores immutable review snapshots idempotently', async () => {
     const created = await transitionMembership('proj_review_snapshots', 'a');
     const artifacts = snapshot({

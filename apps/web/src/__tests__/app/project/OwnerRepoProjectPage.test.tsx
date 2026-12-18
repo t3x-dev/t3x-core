@@ -93,6 +93,7 @@ vi.mock('@/app/project/[projectId]/page', async () => {
         {fixedReview && ` review=${fixedReview.snapshotId} workspace=${fixedReview.workspaceId}`}
         {(initialTabOverride === 'state' ||
           initialTabOverride === 'schemas' ||
+          initialTabOverride === 'workspace-shell' ||
           (initialTabOverride === 'workspaces' && !fixedReview)) && (
           <ViewData projectId={projectIdOverride} />
         )}
@@ -349,6 +350,44 @@ it('reuses the verified address, project details and in-flight view reads across
   expect(mocks.fetchProjectWorkspaces).toHaveBeenCalledOnce();
 });
 
+it('loads the selected Shell branch even after a project-wide read and discards a late main response', async () => {
+  mocks.query = '';
+  mocks.fetchProjectWorkspaces.mockResolvedValueOnce([{ id: 'older-workspace' }]);
+  const view = render(<OwnerRepoProjectPage />);
+  await screen.findByText(/older-workspace/);
+  let finish!: (rows: { id: string }[]) => void;
+  mocks.fetchProjectWorkspaces.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  mocks.params.repoPath = ['Repo', 'workspace-shell'];
+  view.rerender(<OwnerRepoProjectPage />);
+  await waitFor(() =>
+    expect(mocks.fetchProjectWorkspaces).toHaveBeenLastCalledWith(
+      'proj_outside_list',
+      'main',
+      expect.any(AbortSignal)
+    )
+  );
+  expect(screen.queryByText(/older-workspace/)).toBeNull();
+  mocks.fetchProjectWorkspaces.mockResolvedValueOnce([{ id: 'new-workspace' }]);
+  mocks.params.repoPath = ['Repo', 'branches', 'feature/release', 'workspace-shell'];
+  mocks.pathname = '/alice/Repo/branches/feature%2Frelease/workspace-shell';
+  view.rerender(<OwnerRepoProjectPage />);
+  await screen.findByText(/new-workspace/);
+  expect(mocks.fetchProjectWorkspaces).toHaveBeenLastCalledWith(
+    'proj_outside_list',
+    'feature/release',
+    expect.any(AbortSignal)
+  );
+  await act(async () => finish([{ id: 'late-main' }]));
+  expect(screen.getByTestId('view-data')).toHaveTextContent('new-workspace');
+  expect(screen.queryByText(/late-main/)).toBeNull();
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+
 it('starts the exact bound Schema while the repository page and branch list are still loading', async () => {
   mocks.query = '';
   mocks.listBranches.mockReturnValue(new Promise(() => {}));
@@ -474,6 +513,23 @@ it('passes the exact stored object behind a numbered Review address to the revie
     `workspaces review=${id} workspace=workspace_branch:main`
   );
   expect(mocks.resolveObject).toHaveBeenCalledWith('proj_outside_list', 'review', '17');
+});
+
+it('releases a live inventory when navigating to an external fixed Review in the same tab', async () => {
+  mocks.params.repoPath = ['Repo', 'branches', 'main', 'workspaces'];
+  mocks.query = '';
+  const view = render(<OwnerRepoProjectPage />);
+  await waitFor(() => expect(mocks.fetchProjectWorkspaces).toHaveBeenCalledOnce());
+  const id = 'rvs_' + 'a'.repeat(32);
+  mocks.resolveObject.mockResolvedValueOnce({ id, number: '18', workspaceId: 'ws:main' });
+  mocks.params.repoPath = ['Repo', 'reviews', '18'];
+  view.rerender(<OwnerRepoProjectPage />);
+  await waitFor(() => expect(screen.getByTestId('detail')).toHaveTextContent('review=' + id));
+  mocks.fetchProjectWorkspaces.mockClear();
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(mocks.fetchProjectWorkspaces).not.toHaveBeenCalled();
 });
 
 it('does not convert a legacy fixed Review to another Workspace', async () => {
@@ -806,6 +862,7 @@ it('leaves namespace directory and new-repository routes out of repository resol
 
 it.each([
   { segments: ['outputs'], query: '' },
+  { segments: ['knowledge-graph'], query: '' },
   { segments: ['leaf', 'old'], query: '' },
   { segments: [], query: 'tab=outputs&leaf=old' },
 ])('returns not found for retired repository view $segments $query', ({ segments, query }) => {

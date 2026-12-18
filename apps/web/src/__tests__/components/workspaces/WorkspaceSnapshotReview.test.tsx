@@ -33,16 +33,18 @@ vi.mock('@/components/workspaces/ChangeDecisionPanel', () => ({
   ChangeDecisionPanel: ({
     onDecide,
     commitBlocker,
+    renderLayout,
     busy,
     checksHref,
   }: {
     onDecide: (outcome: 'accepted' | 'overridden' | 'rejected', reason?: string) => void;
     commitBlocker?: string;
+    renderLayout?: (facts: React.ReactNode, primary: React.ReactNode) => React.ReactNode;
     busy?: boolean;
     checksHref?: string;
-  }) => (
-    <>
-      <a href={checksHref}>View run</a>
+  }) => {
+    const facts = <a href={checksHref}>View run</a>;
+    const button = (
       <button
         disabled={Boolean(commitBlocker) || busy}
         title={commitBlocker}
@@ -51,12 +53,23 @@ vi.mock('@/components/workspaces/ChangeDecisionPanel', () => ({
       >
         Approve and commit
       </button>
-    </>
-  ),
+    );
+    return renderLayout ? (
+      renderLayout(facts, button)
+    ) : (
+      <>
+        {facts}
+        {button}
+      </>
+    );
+  },
 }));
 
 function snapshotResponse() {
   return {
+    can_request_accept: true,
+    can_request_reject: true,
+    can_request_override: false,
     snapshot_id: 'rvs_88888888888888888888888888888888',
     snapshot_digest: `sha256:${'8'.repeat(64)}`,
     project_id: 'proj_1',
@@ -77,7 +90,16 @@ function snapshotResponse() {
       review: { precondition: { refName: 'feature/release', workspaceRevision: 3 } },
       transition: {
         mode: 'transition',
-        checks: { validation: { runs: [] } },
+        capabilities: {
+          accept: { disposition: 'allowed', reasons: [] },
+          override: { disposition: 'denied', reasons: [] },
+          reject: { disposition: 'allowed', reasons: [] },
+        },
+        checks: {
+          objectIntegrity: 'verified',
+          replay: { observation: 'observed', outcomes: ['verified'] },
+          validation: { runs: [] },
+        },
         change: {
           base: { digest: `sha256:${'a'.repeat(64)}` },
           result: { digest: `sha256:${'b'.repeat(64)}` },
@@ -144,6 +166,37 @@ describe('WorkspaceSnapshotReview', () => {
     expect(screen.queryByText('No Content or Schema changes available to review.')).toBeNull();
   });
 
+  it('keeps a fixed chat reference read-only even if the account can decide a Review', () => {
+    const onReturn = vi.fn();
+    const decide = vi.fn();
+    const data = snapshotResponse();
+    vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+      decide,
+      load: vi.fn(),
+      overrideReason: '',
+      setOverrideReason: vi.fn(),
+      state: { data: data as never, deciding: false, error: null, loading: false },
+    });
+    render(
+      <WorkspaceSnapshotReview
+        projectId={data.project_id}
+        workspaceId={data.workspace_id}
+        snapshotId={data.snapshot_id}
+        tool={{ hidden: false, onReturn }}
+      />
+    );
+    expect(useWorkspaceReviewSnapshot).toHaveBeenCalledWith(
+      data.project_id,
+      data.workspace_id,
+      data.snapshot_id,
+      'workspace'
+    );
+    expect(screen.queryByRole('button', { name: 'Approve and commit' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }));
+    expect(onReturn).toHaveBeenCalledOnce();
+    expect(decide).not.toHaveBeenCalled();
+  });
+
   it('loads a stored ReviewSnapshot into the Changes decision view', async () => {
     const decide = vi.fn();
     const load = vi.fn();
@@ -193,8 +246,72 @@ describe('WorkspaceSnapshotReview', () => {
     expect(useWorkspaceReviewSnapshot).toHaveBeenCalledWith(
       'proj_1',
       'workspace_prd_handoff',
-      'rvs_88888888888888888888888888888888'
+      'rvs_88888888888888888888888888888888',
+      'link'
     );
+  });
+
+  it('keeps all saved changes, removals and their original evidence readable after the branch moves', () => {
+    const data = snapshotResponse();
+    Object.assign(data.snapshot.review.precondition, { refHead: 'H1' });
+    const schema = { status: 'unbound', schemaHash: null, definition: null, bindings: [] };
+    Object.assign(data, {
+      schema_review: {
+        base: schema,
+        draft: schema,
+        baseContent: { timeout: 10, obsolete: 'Retire me' },
+        draftContent: { timeout: 30, offline: 'View offline' },
+        changes: [],
+        actionCount: 4,
+      },
+    });
+    const decide = vi.fn();
+    vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+      decide,
+      load: vi.fn(),
+      overrideReason: '',
+      setOverrideReason: vi.fn(),
+      state: { data: data as never, deciding: false, loading: false, error: null },
+    });
+    const onEdit = vi.fn();
+    const pane = (staleReason?: string) => (
+      <WorkspaceSnapshotReview
+        projectId="proj_1"
+        workspaceId={data.workspace_id}
+        snapshotId={data.snapshot_id}
+        reviewNumber="17"
+        tool={{
+          hidden: false,
+          onEdit,
+          staleReason,
+          target: {
+            snapshotId: data.snapshot_id,
+            refName: 'feature/release',
+            refHead: 'H1',
+            baseDigest: 'H1',
+            workspaceRevision: 3,
+            compositionRevision: 3,
+          },
+        }}
+      />
+    );
+    const rendered = render(pane());
+    const region = screen.getByRole('region', { name: 'Review · #17' });
+    expect(region).toHaveTextContent('3 changed fields · 1 removed');
+    for (const path of ['timeout', 'obsolete', 'offline'])
+      expect(screen.getByRole('button', { name: 'Inspect ' + path })).toBeVisible();
+    expect(screen.queryByRole('complementary', { name: 'Content field Details' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect timeout' }));
+    const field = screen.getByRole('complementary', { name: 'Content field Details' });
+    expect(field).toHaveTextContent('Before10After30');
+    expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
+    rendered.rerender(pane('The target branch has moved.'));
+    expect(screen.getByRole('alert')).toHaveTextContent('The target branch has moved.');
+    expect(field).toHaveTextContent('Before10After30');
+    expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit draft' }));
+    expect(onEdit).toHaveBeenCalledOnce();
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it('refreshes the same immutable snapshot explicitly', async () => {
@@ -221,7 +338,7 @@ describe('WorkspaceSnapshotReview', () => {
   });
 });
 
-it('keeps the original snapshot and Run while linking the exact later result and committed State', () => {
+it('keeps the original Review and links the committed result without offering State navigation', () => {
   route.pathname = '/owner/repo/workspaces';
   const data = snapshotResponse();
   data.snapshot.snapshotId = 'rvs_old';
@@ -248,10 +365,8 @@ it('keeps the original snapshot and Run while linking the exact later result and
       snapshotId="rvs_old"
     />
   );
-  expect(screen.getByRole('link', { name: 'View State & export' })).toHaveAttribute(
-    'href',
-    '/owner/repo?branch=feature%2Frelease&commit=sha256%3Acommitted&view=overview'
-  );
+  expect(screen.queryByRole('link', { name: /View State/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Approve and commit' })).not.toBeInTheDocument();
   const delivery = new URL(
     screen.getByRole('link', { name: 'Open Delivery' }).getAttribute('href')!,
     'http://localhost'
@@ -331,6 +446,51 @@ it('keeps the complete frozen Schema and content visible without loading a newer
     'advantage'
   );
   expect(screen.getByRole('button', { name: 'Inspect nodes/advantage' })).toBeInTheDocument();
+});
+
+it.each([
+  '//elsewhere.test',
+  'https://elsewhere.test',
+  '/owner/another/checks',
+  '/owner/repo/../another',
+  '/owner/repo/%2e%2e/another',
+])('keeps a shared snapshot read-only and rejects an unrelated return path %s', (returnTo) => {
+  route.pathname = '/owner/repo/reviews/23';
+  route.query = new URLSearchParams({ returnTo }).toString();
+  const data = snapshotResponse();
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: {
+      data: data as never,
+      deciding: false,
+      error: null,
+      loading: false,
+      projectEvidenceOnly: true,
+    },
+  });
+  render(
+    <WorkspaceSnapshotReview
+      projectId={data.project_id}
+      workspaceId={data.workspace_id}
+      snapshotId={data.snapshot_id}
+      reviewNumber="23"
+    />
+  );
+  expect(screen.getByRole('region', { name: 'Changes' })).toBeVisible();
+  expect(screen.getByText(/shared Run includes the recorded operations/)).toBeVisible();
+  expect(
+    screen.queryByRole('link', {
+      name: /Back to source|Compose|Current draft|Workspace check history/,
+    })
+  ).toBeNull();
+  expect(screen.queryByRole('button', { name: /Approve and commit|Edit draft/ })).toBeNull();
+  expect(screen.getByRole('link', { name: 'View run' })).toHaveAttribute(
+    'href',
+    expect.stringContaining('/owner/repo/checks/review-23')
+  );
 });
 
 it('shows loading instead of a confirmed empty Review before the snapshot arrives', () => {

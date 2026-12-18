@@ -78,6 +78,43 @@ describe('buildMergeDecision', () => {
     });
   });
 
+  it.each([
+    'source',
+    'target',
+  ] as const)('preserves both sides’ automatic changes when resolving a from %s', (side) => {
+    const prepared = {
+      ...mergeResult,
+      conflicts: [
+        {
+          path: 'product',
+          slotConflicts: [{ key: 'a', baseValue: 1, sourceValue: 2, targetValue: 3 }],
+          autoMergedSlots: { b: 9, c: 6 },
+        },
+      ],
+    };
+    const source: SemanticContent = {
+      trees: [{ key: 'product', slots: { a: 2, b: 0, c: 6, removed: true }, children: [] }],
+      relations: [],
+    };
+    const target: SemanticContent = {
+      trees: [{ key: 'product', slots: { a: 3, b: 9, c: 0 }, children: [] }],
+      relations: [],
+    };
+
+    const decision = buildMergeDecision(
+      prepared,
+      new Map([['product', { type: 'per-slot', slotChoices: { a: side } }]]),
+      new Set(),
+      new Set(),
+      source,
+      target
+    );
+
+    expect(decision.conflictResolutions.product).toEqual({
+      edit: { key: 'product', slots: { a: side === 'source' ? 2 : 3, b: 9, c: 6 }, children: [] },
+    });
+  });
+
   it('passes whole-tree selections through unchanged', () => {
     const decision = buildMergeDecision(
       mergeResult,

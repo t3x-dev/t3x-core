@@ -1,0 +1,12 @@
+/* Keep the scrollbar in the card gutter, outside the text and above any fixed actions. */
+.reading {
+  composes: chat-scrollbar from global;
+  /* Keep absolutely positioned screen-reader labels inside this scrollport. */
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  margin-inline-end: calc(-1 * var(--space));
+  padding-inline-end: var(--space);
+}

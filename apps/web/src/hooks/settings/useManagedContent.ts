@@ -2,7 +2,11 @@
 import { namespaceQueryKey } from '@/hooks/accounts/useNamespaceAccounts';
 import { useQuery } from '@/hooks/shared/useQuery';
 import { ApiError } from '@/infrastructure/core';
-import { fetchManagedContent, withdrawManagedContent } from '@/infrastructure/managedContent';
+import {
+  fetchManagedContent,
+  updateManagedContentMetadata,
+  withdrawManagedContent,
+} from '@/infrastructure/managedContent';
 
 export function useManagedContent(
   namespaceId: string,
@@ -25,5 +29,19 @@ export function useManagedContent(
     }
     page.refetch();
   }
-  return { ...page, withdraw };
+  async function updateMetadata(
+    snapshotId: string,
+    input: { title: string; summary: string; tags: string[] }
+  ) {
+    try {
+      await updateManagedContentMetadata(namespaceId, snapshotId, input);
+    } catch (error) {
+      if (error instanceof ApiError && ['FORBIDDEN', 'UNAUTHORIZED'].includes(error.code))
+        refreshAuthority();
+      else page.refetch();
+      throw error;
+    }
+    page.refetch();
+  }
+  return { ...page, withdraw, updateMetadata };
 }

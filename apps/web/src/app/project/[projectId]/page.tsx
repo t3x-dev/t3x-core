@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasWorkspace } from '@/components/canvas';
 import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
@@ -18,6 +18,7 @@ import {
   parseProjectTab,
   resolveProjectTab,
 } from '@/components/project/projectTabModel';
+import { WorkspaceReviewHistory } from '@/components/workspaces/WorkspaceReviewHistory';
 import { isRefHeadIntegrityInvalid } from '@/domain/format/errors';
 import { repositoryObjectHref } from '@/domain/project/objectLocation';
 import {
@@ -25,6 +26,7 @@ import {
   getProjectRepoPath,
   repositoryBranch,
   repositoryBranchHref,
+  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { toYSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { useCanvasDeletionWiring } from '@/hooks/canvas/useCanvasDeletionWiring';
@@ -42,10 +44,16 @@ import { type ProjectSummary, useProjectStore } from '@/store/projectStore';
 import { isIntroDemoQueryEnabled } from '@/utils/introDemo';
 import { recordRecentProjectOpen } from '@/utils/recentProjects';
 
+const RepositoryWorkspaceShell = lazy(
+  () => import('@/components/project/RepositoryWorkspaceShell')
+);
+
 export default function ProjectDetailPage() {
   return (
     <Suspense>
-      <ProjectDetailPageContent />
+      <WorkspaceReviewHistory>
+        <ProjectDetailPageContent />
+      </WorkspaceReviewHistory>
     </Suspense>
   );
 }
@@ -436,6 +444,7 @@ export function ProjectDetailPageContent({
     );
   };
 
+  const shellBranch = repositoryBranch(pathname, searchParams) ?? 'main';
   const activeContent = (() => {
     switch (activeTab) {
       case 'checks':
@@ -444,6 +453,23 @@ export function ProjectDetailPageContent({
       case 'discover':
       case 'browse':
         return <ProjectSchemasTab projectId={projectId} tab={activeTab} />;
+      case 'workspace-shell':
+        return (
+          <Suspense fallback={<LoadingSpinner message="Loading Workspace Shell…" />}>
+            <RepositoryWorkspaceShell
+              key={JSON.stringify([projectId, shellBranch])}
+              projectId={projectId}
+              name={project.name}
+              branch={shellBranch}
+              onBranchChange={(branch) =>
+                router.push(workspaceShellLocation(getProjectRepoPath(project), branch), {
+                  scroll: false,
+                })
+              }
+              canEdit={(projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true}
+            />
+          </Suspense>
+        );
       case 'workspaces':
         return (
           <ProjectWorkspacesEntry

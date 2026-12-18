@@ -3,7 +3,6 @@
 import {
   Check,
   Copy,
-  FileText,
   Fingerprint,
   GitBranch,
   GitCommitHorizontal,
@@ -66,7 +65,6 @@ function RepositoryStats({ project }: { project: ProjectDetail }) {
     },
     { icon: GitBranch, label: 'Branches', value: project.branches_count ?? 0 },
     { icon: Pencil, label: 'Drafts', value: project.drafts_count ?? 0 },
-    { icon: FileText, label: 'Outputs', value: project.outputs_count ?? 0 },
   ];
   return (
     <dl className={styles.stats}>

@@ -1,3 +1,4 @@
+import { workspaceShellLocation } from '@/domain/project/repoPath';
 import { getSchemaProjectTab, repositoryLocation } from '@/domain/project/repositoryLocation';
 
 export type ProjectTabId =
@@ -6,6 +7,7 @@ export type ProjectTabId =
   | 'discover'
   | 'browse'
   | 'workspaces'
+  | 'workspace-shell'
   | 'reviews'
   | 'checks'
   | 'history'
@@ -22,6 +24,7 @@ export const PROJECT_TABS: ProjectTabDefinition[] = [
   { id: 'state', label: 'State' },
   { id: 'schemas', label: 'Schema' },
   { id: 'workspaces', label: 'Workspace' },
+  { id: 'workspace-shell', label: 'Workspace Shell' },
   { id: 'checks', label: 'Run' },
   { id: 'reviews', label: 'Pull requests', segment: 'pull-requests' },
   { id: 'community', label: 'Community' },
@@ -97,6 +100,7 @@ export function projectTabHref(
   }
 ) {
   if (tab === 'settings') return settingsHref;
+  if (tab === 'workspace-shell') return workspaceShellLocation(repoPath, branch);
   const params = new URLSearchParams();
   if (projectIdNavigation && tab !== 'state') params.set('tab', getProjectTabSegment(tab));
   if (branch) params.set('branch', branch);

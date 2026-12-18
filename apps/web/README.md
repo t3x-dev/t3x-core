@@ -8,8 +8,13 @@ see the repository's [stability summary](../../docs/stability.md).
 | Document | Responsibility |
 | --- | --- |
 | [Agent guide](AGENTS.md) | Task scope, required reading and verification |
+| [Shared UI responsibilities](docs/shared-ui.md) | Find the owner of a rule, coordinate changes across views and extend shared behavior |
+| [Workspace Shell](docs/workspace-shell.md) | Open chat, switch or create a branch, inspect a proposal and try the optional sample |
+| [Workspace chat](docs/workspace-chat.md) | Choose a reply, resolve its target and verify a user action |
 | [Architecture](docs/architecture.md) | Module boundaries, state ownership, transport and frontend contracts |
 | [Business contracts](docs/business.md) | Core objects, workflow rules and frontend business contracts |
+| [Schema and Instance](docs/schema-instance.md) | Diagrams of the domain model, user actions and change states |
+| [Explore contracts](docs/explore.md) | Public reading, Project introduction and permission-based navigation |
 | [Design principles](docs/design.md) | Page priorities, layout, visual semantics, accessibility and design review |
 | [Repository guide](../../AGENTS.md) | Project-wide architecture and development constraints |
 

@@ -1,6 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { StateCreator } from 'zustand';
-import type { CanvasNodeData, CanvasPendingConversation, EmbeddedLeaf } from '../types/nodes';
+import type { CanvasNodeData, CanvasPendingConversation } from '../types/nodes';
 import type { CanvasState, NodeSlice } from './canvasStoreTypes';
 import {
   filterEdgesForNodes,
@@ -14,7 +14,7 @@ import {
  * Node slice — canvas node/edge state + pure setters.
  *
  * Per docs/frontend-architecture-v2-zh.md §2.5, async actions
- * (loadProjectData, refreshLeaves, addNode, addDraftNode) live in
+ * (loadProjectData, addNode, addDraftNode) live in
  * `hooks/useCanvasNodeActions`. This slice only holds state and
  * state-only setters.
  *
@@ -22,7 +22,6 @@ import {
  *  - setProjectData         — one-shot "full load" (non-merge mode)
  *  - mergeProjectData       — "polling/incremental" update that
  *                             preserves existing nodes + positions
- *  - setLeavesByCommit      — refreshLeaves result
  *  - addToNodes             — single-node append (addNode / addDraftNode)
  */
 
@@ -33,18 +32,6 @@ interface ProjectDataInput {
   latestMainCommitId: string | undefined;
   hasDbPositions: boolean;
   pendingConversations: CanvasPendingConversation[];
-}
-
-function leafFingerprint(leaf: EmbeddedLeaf): string {
-  return [
-    leaf.id,
-    leaf.type,
-    leaf.title,
-    leaf.status ?? '',
-    leaf.passedCount ?? '',
-    leaf.failedCount ?? '',
-    leaf.createdAt ?? '',
-  ].join('|');
 }
 
 export const createNodeSlice: StateCreator<CanvasState, [], [], NodeSlice> = (set) => ({
@@ -147,20 +134,6 @@ export const createNodeSlice: StateCreator<CanvasState, [], [], NodeSlice> = (se
         pendingConversations,
       };
     }),
-
-  setLeavesByCommit: (leavesByCommit) =>
-    set((state) => ({
-      nodes: state.nodes.map((node) => {
-        const commitHash = node.data.commitHash;
-        if (!commitHash) return node;
-        const newLeaves: EmbeddedLeaf[] = leavesByCommit.get(commitHash) || [];
-        const oldLeaves = node.data.leaves || [];
-        const oldSnapshot = oldLeaves.map(leafFingerprint).sort().join(',');
-        const newSnapshot = newLeaves.map(leafFingerprint).sort().join(',');
-        if (oldSnapshot === newSnapshot) return node;
-        return { ...node, data: { ...node.data, leaves: newLeaves } };
-      }),
-    })),
 
   addToNodes: (node) =>
     set((state) => {

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { notFound, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { notFound, useRouter } from 'next/navigation';
 import { Suspense, useContext, useEffect } from 'react';
 import { ProjectDetailPageContent } from '@/app/project/[projectId]/page';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
@@ -16,6 +16,7 @@ import {
   useRepositoryRouteParams,
 } from '@/components/project/RepositoryRouteContext';
 import { Button } from '@/components/ui/button';
+import { useWorkspaceLocation } from '@/components/workspaces/WorkspaceReviewHistory';
 import { numberedRepositoryObject, repositoryObjectHref } from '@/domain/project/objectLocation';
 import { getProjectIdRepoPath, repositoryBranchRoute } from '@/domain/project/repoPath';
 import {
@@ -29,7 +30,7 @@ import { carryRepositorySettingsReturn } from '@/utils/repositorySettingsReturn'
 
 function OwnerRepoProjectPageContent() {
   const { owner, segments, creating, organizationSettings } = useRepositoryRouteParams();
-  const pathname = usePathname();
+  const { pathname, params } = useWorkspaceLocation();
   const router = useRouter();
   // Preserve the URL's encoded suffix: encoding route params again can turn
   // %3A into %253A on every canonical redirect and prevent the route from settling.
@@ -51,7 +52,7 @@ function OwnerRepoProjectPageContent() {
       : numbered?.section === 'commits'
         ? 'state'
         : (pageSegments[0] ?? 'state');
-  const query = useSearchParams().toString();
+  const query = params.toString();
   const { current, directoryStateEntry, retry } = useContext(RepositoryAddressContext);
   const address = current?.address;
   const invalidBranch =
@@ -63,14 +64,17 @@ function OwnerRepoProjectPageContent() {
   const liveWorkspace =
     legacyView === 'workspaces' &&
     !numbered &&
-    !search.get('reviewSnapshot') &&
+    !search.has('reviewSnapshot') &&
     search.get('reviewPane') !== 'checks';
-  const branchForPage = liveWorkspace
-    ? null
-    : (routeBranch ??
-      (!numbered && legacyView === 'state' && !search.get('commit')
-        ? search.get('branch')?.trim() || 'main'
-        : null));
+  const branchForPage =
+    liveWorkspace ||
+    legacyView === 'workspace-shell' ||
+    (legacyView === 'workspaces' && search.has('reviewSnapshot'))
+      ? null
+      : (routeBranch ??
+        (!numbered && legacyView === 'state' && !search.get('commit')
+          ? search.get('branch')?.trim() || 'main'
+          : null));
   const branches = useRepositoryBranches(
     address?.project_id ?? null,
     Boolean(supported && branchForPage && address)
@@ -102,7 +106,13 @@ function OwnerRepoProjectPageContent() {
         )
       : null;
   if (target && address?.canonical_path && !numbered && object.data) {
-    if (exactSnapshot && object.data.workspaceId === search.get('workspace')) {
+    if (
+      exactSnapshot &&
+      search.getAll('reviewSnapshot').length === 1 &&
+      search.getAll('workspace').length === 1 &&
+      object.data.id === exactSnapshot &&
+      object.data.workspaceId === search.get('workspace')
+    ) {
       target = repositoryObjectHref(address.canonical_path, 'reviews', object.data.number, search);
     } else if (exactCommit) {
       if (legacyView === 'history' && routeBranch) search.set('branch', routeBranch);
@@ -199,18 +209,7 @@ function OwnerRepoProjectPageContent() {
         onRetry={object.refetch}
       />
     );
-  if (
-    [
-      'settings',
-      'diff',
-      'merge',
-      'changes',
-      'checks',
-      'history',
-      'knowledge-graph',
-      'sources',
-    ].includes(view)
-  )
+  if (['settings', 'diff', 'merge', 'changes', 'checks', 'history', 'sources'].includes(view))
     return (
       <RepositoryNestedPage
         key={address.project_id}

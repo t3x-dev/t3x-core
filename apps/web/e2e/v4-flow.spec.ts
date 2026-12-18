@@ -1,4 +1,4 @@
-import { API_BASE, createTestLeaf } from './fixtures/api-helpers';
+import { API_BASE } from './fixtures/api-helpers';
 import { expect, test } from './fixtures/test';
 
 /**
@@ -16,7 +16,6 @@ import { expect, test } from './fixtures/test';
 const TEST_PROJECT_NAME = `E2E Test Project ${Date.now()}`;
 let projectId: string;
 let commitHash: string;
-let leafId: string;
 
 test.describe('V4 WebUI Flow', () => {
   test.describe.configure({ mode: 'serial' });
@@ -102,88 +101,6 @@ test.describe('V4 WebUI Flow', () => {
     await expect(page.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0);
     await expect(page.getByText('V4 Architecture', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-  });
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Scenario 3: Create leaf from commit
-  // ─────────────────────────────────────────────────────────────────────────
-  test('3. Leaf creation is retired while archived leaves remain readable', async ({ request }) => {
-    // Create leaf via API
-    const response = await request.post(`${API_BASE}/leaves`, {
-      data: {
-        commit_hash: commitHash,
-        type: 'deploy_agent',
-        title: 'E2E Test Leaf',
-        project_id: projectId,
-        constraints: [
-          { type: 'require', match_mode: 'semantic', value: 'dark mode' },
-          {
-            type: 'exclude',
-            match_mode: 'exact',
-            value: 'light mode',
-            reason: 'User prefers dark',
-          },
-        ],
-      },
-    });
-
-    expect(response.status()).toBe(410);
-    leafId = await createTestLeaf(request, commitHash, projectId);
-    const archived = await request.get(`${API_BASE}/leaves/${leafId}`);
-    expect(archived.ok()).toBe(true);
-
-  });
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Scenario 4: Pin/unpin leaf
-  // ─────────────────────────────────────────────────────────────────────────
-  test('4. Pin/unpin leaf', async ({ request }) => {
-    // Pin the leaf via API
-    const pinResponse = await request.post(
-      `${API_BASE}/projects/${projectId}/pins`,
-      {
-        data: {
-          type: 'leaf',
-          ref_id: leafId,
-        },
-      }
-    );
-
-    const pinData = await pinResponse.json();
-    expect(pinData.success).toBe(true);
-    expect(pinData.data.type).toBe('leaf');
-    expect(pinData.data.ref_id).toBe(leafId);
-
-    const pinId = pinData.data.id;
-
-    // Verify duplicate pin is rejected
-    const duplicateResponse = await request.post(
-      `${API_BASE}/projects/${projectId}/pins`,
-      {
-        data: {
-          type: 'leaf',
-          ref_id: leafId,
-        },
-      }
-    );
-
-    const duplicateData = await duplicateResponse.json();
-    expect(duplicateData.success).toBe(false);
-    expect(duplicateData.error.code).toBe('DUPLICATE_PIN');
-
-    // Unpin (delete) the pin
-    const unpinResponse = await request.delete(`${API_BASE}/pins/${pinId}`);
-    const unpinData = await unpinResponse.json();
-    expect(unpinData.success).toBe(true);
-    expect(unpinData.data.deleted).toBe(true);
-
-    // Re-pin for next tests
-    await request.post(`${API_BASE}/projects/${projectId}/pins`, {
-      data: {
-        type: 'leaf',
-        ref_id: leafId,
-      },
-    });
   });
 
   // ─────────────────────────────────────────────────────────────────────────

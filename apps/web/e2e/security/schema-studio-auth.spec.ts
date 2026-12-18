@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures/test';
-import { API_BASE } from '../fixtures/api-helpers';
+import { API_BASE, waitForRequestBudget } from '../fixtures/api-helpers';
 
 test('signed-in Studio preserves community releases while enforcing destination authority', async ({
   page,
@@ -11,6 +11,8 @@ test('signed-in Studio preserves community releases while enforcing destination 
     'Requires the auth-enabled full-stack runner'
   );
   test.setTimeout(90000);
+  // Earlier auth scenarios can exhaust the shared registration window on loopback.
+  await waitForRequestBudget(request, 'fresh');
   const suffix = randomUUID().slice(0, 8);
   const identity = (kind: string) => ({
     username: `studio_${kind}_${suffix}`,

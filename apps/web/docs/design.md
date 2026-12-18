@@ -25,11 +25,18 @@ what the UI can do and what its states mean.
   for the same concept across views. Show the current location and make page
   destinations, filters, and view switches recognizable. Follow the
   [navigation rules](architecture.md#url-and-navigation-rules).
-- **Make state and consequences visible.** Name the effect and scope of an
-  action. Show pending work, confirmed outcomes, and actionable failures near
-  the affected content. Keep consequential feedback available in the workflow.
-  Follow the [failure and recovery contract](business.md#b-05-failure-and-recovery-feedback)
-  for covered writes.
+- **Make state and consequences visible.** Each task-facing read or write
+  identifies its object and version where applicable. Name an action's scope.
+  Design loading, confirmed empty, unavailable and stale read states where
+  they apply. For writes, distinguish not sent, in flight, refused, outcome
+  unknown and acknowledged. A failed refresh does not make retained data
+  current. A lost write response does not prove success or failure. Keep usable
+  input and confirmed outcomes visible near the affected content. Offer only
+  supported recovery actions; when none exists, say so. Follow the exact
+  [read and refresh](architecture.md#a-02-read-refresh-and-invalidation) and
+  [write outcome](architecture.md#a-03-write-acknowledgement-and-recovery)
+  contracts; use the [failure and recovery feedback](business.md#b-05-failure-and-recovery-feedback)
+  contract for its covered workflow.
 - **Keep controls stable and usable.** Hover, loading, and count changes should
   preserve the position of nearby controls. Let content reflow for long
   labels, text enlargement, and small screens. Keep key content and actions
@@ -95,6 +102,69 @@ view, loading, and error states. Put commit summaries and State notices in
 Content. At narrower widths, let the header reflow.
 [State scroll and footer](../src/components/project/StatePageFrame.tsx)
 
+### Workspace Shell layout
+
+Start with chat alone. Users can bring tools alongside it, focus on a tool
+and return to chat. An incoming reply keeps hidden tools hidden and preserves
+the reader's place. Keep the status area flexible. On a branch other than
+`main`, show its name as a shortcut to [Branches](workspace-shell.md#switch-or-create-a-branch).
+On `main`, keep branch selection in the tool picker.
+Put the [identity needed for a decision](business.md#b-02-object-and-version-labels)
+with the affected object.
+
+Each appearance supports the same three views. Keep the conversation sidebar
+with chat and the tool picker in a reusable tab.
+
+| Appearance | Placement |
+| --- | --- |
+| Continuous | The sidebar runs along the left edge. A divider separates chat and tools on one surface. |
+| Two cards | Chat and its sidebar share a card. Tools occupy the other card. |
+| Right panel | The sidebar opens as a left panel aligned with the tool tabs and panel edges. |
+
+Check that hiding and restoring tools brings back the active tab. When
+returning to chat, restore focus to the originating message link if it is
+still visible or to **Open tools** otherwise. Follow the
+[state lifetime rules](architecture.md#workspace-shell-targets-and-lifetime).
+
+### Workspace chat messages
+
+Choose the [lightest interaction that completes the task](workspace-chat.md#choose-a-response).
+Keep a short explanation next to the value, question or action it concerns.
+Show the object and version before its details. Put the main action at the
+lower right of an action card. A simple answer needs no tool suggestion.
+Receiving a card leaves the open tab, layout and keyboard focus alone.
+Only an explicit selection opens a tool or inserts an answer. Keep an
+unavailable reference and its explanation with the original message.
+
+### Interface language
+
+Use English for product text in shipped views. Apply the same terminology to
+navigation, titles, buttons, field labels, placeholders, tooltips, accessible
+names, confirmations and feedback. Preserve user content, proper names, exact
+identifiers and source evidence in their original language.
+
+- **Name the task once.** Use sentence case and short, familiar words. Prefer
+  one to three words for a routine label. Add the object, version or consequence
+  when omitting it would change the decision. Use the visible label in the
+  accessible name. Disambiguate repeated controls with their target.
+- **Keep one name per meaning.** Reuse the destination title in menus, search
+  results and tabs. Keep synonyms as search terms. Use a verb for an action
+  and a result for a confirmed outcome. Follow the
+  [object vocabulary](business.md#vocabulary-and-identity) and
+  [save meanings](business.md#b-01-local-edits-and-save-meaning).
+- **Write for scanning.** Lead with the result or missing requirement. Use
+  one short sentence if the label needs context. Turn repeated points into
+  aligned rows or a list. Keep independent tasks in their own modules. Move
+  optional background behind a disclosure while keeping risks, recovery and
+  required decision evidence visible.
+
+| Situation | Example |
+| --- | --- |
+| Navigation and tab for the same tool | **Version history** |
+| Two steps with different effects | **Apply to working copy** then **Save selected changes** |
+| A response was lost during a save | **Save unconfirmed** with the affected object and a supported way to check |
+| Several fields need attention | **3 fields need attention** with one linked row per field |
+
 ### Cards and modules
 
 Use cards for distinct objects or cohesive work areas. Give each module a
@@ -106,6 +176,26 @@ For example, State Overview groups README, repository information, structure
 preview, and current version into four modules. State Structure has one
 workbench with Details inside it. On narrow screens, secondary modules can
 stack while retaining their relationship to the main content.
+
+In Workspace Shell, group a tool around one user action. An information card
+supports reading or comparison. An action card makes a change or records a
+decision. Anchor the object or task at the upper left and the main action,
+when present, at the lower right. Keep other elements visually subordinate.
+The body layout and visible card edges can vary with the task and style.
+
+For a consequential two-step action, keep the evidence on the card. Replace
+the first button with a quiet way back and put the specific confirmation
+beside it. Use the accent for an ordinary decision and danger styling for
+discard. Repeating the original click or key must never confirm the action.
+
+#### Card recovery
+
+If one Workspace Shell card fails to render, name the affected tool and
+offer a retry in its tab. Warn when the card may lose temporary input.
+Reserve page-wide feedback for failures affecting the whole page. To check
+isolation, leave text in chat and another card, trigger a render failure
+and retry. Both inputs must remain usable. A display retry follows the
+[command recovery rules](business.md#b-05-failure-and-recovery-feedback).
 
 ### Layout and density
 
@@ -131,6 +221,13 @@ Wrap or expand long values and offer a keyboard- and touch-accessible way to
 read any truncated information.
 
 ### Color and tokens
+
+The default WebUI design, **Card desk**, and Workspace Shell share the
+[workbench colors](../src/styles/design-variants.css). Keep the page,
+repository header and cards neutral in both light and dark modes. Check
+that the default design preview in Settings matches the rendered page.
+Other selected designs may use their own surfaces. Warning and change
+indicators retain their semantic colors.
 
 Build workbench surfaces and typography on a grayscale hierarchy. Use white
 and near-white grays in light mode, with dark grays in dark mode. Establish
@@ -193,15 +290,16 @@ to adjust density before reducing type size.
 ## Design review
 
 1. Identify the task, primary action, object or version, and evidence the user
-   needs. Check that wording and available actions match the governing contracts.
-2. Review the affected states, including content extremes and failure or
-   recovery where relevant. In grayscale, check page and card boundaries and
-   object and status recognition. With optional disclosure closed, check that
-   the user can still complete the main task. Check that layout and alignment
-   survive longer content, narrower widths, and larger text.
-3. For visual changes, inspect rendered screenshots from the intended checkout
-   for the relevant content states, widths, and themes. Check interactions such
-   as focus, keyboard navigation, and recovery with the appropriate separate
-   checks. Record any visual coverage gap. Follow the
+   needs. Compare names across entry points and check the [interface language](#interface-language). Check that wording and available actions match the governing contracts.
+2. Review the affected states, including content extremes, loading, confirmed
+   empty, failed or stale reads, unconfirmed writes, and recovery where
+   relevant. Check that retained data keeps its original identity and that
+   recovery does not imply an unsupported server capability. In grayscale,
+   check page and card boundaries and object and status recognition. With
+   optional disclosure closed, check that the user can still complete the main
+   task. Check that layout and alignment survive longer content, narrower
+   widths, and larger text.
+3. Check affected interactions such as focus, keyboard navigation, and
+   recovery. Follow the
    [repository verification policy](../../../AGENTS.md#verification) for code
    checks and business-flow acceptance.

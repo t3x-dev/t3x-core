@@ -11,7 +11,6 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
   createShareToken,
-  findLeafById,
   findShareTokenById,
   findShareTokenByToken,
   findShareTokensByEntity,
@@ -44,7 +43,7 @@ const createShareRoute = createRoute({
   path: '/v1/share',
   tags: ['Share'],
   summary: 'Create a share link',
-  description: 'Creates a public share link for a leaf or commit.',
+  description: 'Creates a public share link for a commit, run or comparison.',
   request: {
     body: {
       content: {
@@ -79,13 +78,7 @@ shareRoutes.openapi(createShareRoute, async (c) => {
     // Verify entity exists and get project_id
     let projectId: string | undefined;
 
-    if (body.entity_type === 'leaf') {
-      const leaf = await findLeafById(db, body.entity_id);
-      if (!leaf) {
-        return errorResponse(c, 'SHARE_ENTITY_NOT_FOUND', `Leaf not found: ${body.entity_id}`);
-      }
-      projectId = leaf.project_id;
-    } else if (body.entity_type === 'run') {
+    if (body.entity_type === 'run') {
       const run = await getRun(db, body.entity_id);
       if (!run) {
         return errorResponse(c, 'SHARE_ENTITY_NOT_FOUND', `Run not found: ${body.entity_id}`);
@@ -194,9 +187,7 @@ shareRoutes.openapi(resolveShareRoute, async (c) => {
     let entity: unknown;
 
     const entityType = shareToken.entity_type as string;
-    if (entityType === 'leaf') {
-      entity = await findLeafById(db, shareToken.entity_id);
-    } else if (entityType === 'run') {
+    if (entityType === 'run') {
       entity = await getRun(db, shareToken.entity_id);
     } else if (entityType === 'comparison') {
       entity = await getComparison(db, shareToken.entity_id);
@@ -297,7 +288,7 @@ const listShareRoute = createRoute({
   request: {
     params: z.object({
       entityType: z
-        .enum(['leaf', 'run', 'comparison', 'commit'])
+        .enum(['run', 'comparison', 'commit'])
         .openapi({ description: 'Type of shared entity' }),
       entityId: z.string().min(1),
     }),

@@ -118,13 +118,11 @@ describe('server-side inference invocation inventory', () => {
 
   it.each([
     ['packages/api/src/routes/chat.openapi.ts', 3],
+    ['packages/api/src/lib/workspace-assistant/adapters/provider-tools.ts', 3],
     ['packages/api/src/lib/proposal-generation.ts', 1],
     ['packages/api/src/lib/inference-provider.ts', 3],
     ['packages/core/src/extractors/v2/compress.ts', 1],
     ['packages/core/src/extractors/v2/pipeline.ts', 3],
-    ['packages/core/src/leaf/constraintSuggester.ts', 1],
-    ['packages/core/src/leaf/generate.ts', 2],
-    ['packages/core/src/leaf/multi-round-generate.ts', 4],
     ['packages/core/src/semantic/businessGate.ts', 1],
     ['packages/core/src/semantic/gate.ts', 2],
   ])('records migrated call family %s', (file, coveredCount) => {

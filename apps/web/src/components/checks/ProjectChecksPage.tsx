@@ -65,6 +65,8 @@ export function ProjectChecksPage({
   listParams.delete('check');
   listParams.delete('returnTo');
   const listHref = `${base}/checks${listParams.size ? `?${listParams}` : ''}`;
+  const detailParams = new URLSearchParams(query);
+  detailParams.delete('returnTo');
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
   function filter(name: string, value: string) {
     const next = new URLSearchParams(query);
@@ -179,6 +181,7 @@ export function ProjectChecksPage({
           record={current.records[0]}
           projectId={projectId}
           repositoryPath={repositoryPath}
+          returnTo={pathname + (detailParams.size ? '?' + detailParams : '')}
           selectedCheck={params.get('check')}
           onSelect={(id) => {
             const next = new URLSearchParams(query);
@@ -372,6 +375,7 @@ function RunRecords({
 
 function CheckDetails({
   record,
+  returnTo,
   projectId,
   repositoryPath,
   selectedCheck,
@@ -380,6 +384,7 @@ function CheckDetails({
   record: CheckRecord;
   projectId: string;
   repositoryPath?: string;
+  returnTo: string;
   selectedCheck: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -397,6 +402,7 @@ function CheckDetails({
     repositoryPath,
     snapshotId: view.snapshot || undefined,
     snapshotNumber,
+    returnTo,
     branch: view.branch,
   });
   const metadata =

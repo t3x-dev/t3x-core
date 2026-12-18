@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { AssistantSchemaSettingsInputSchema } from '@t3x-dev/api-client';
 import { type DraftYOp, DraftYOpSchema } from '@t3x-dev/application';
@@ -9,7 +8,6 @@ import {
   findConversationById,
   findTransitionProposalByRequest,
   findWorkspaceDraft,
-  insertTurn,
 } from '@t3x-dev/storage';
 import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
@@ -18,7 +16,6 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import {
   createInferenceRuntime,
   getInferenceRuntime,
-  InferenceExecutionError,
   resolveInferenceActor,
   resolveInferenceIngressChannel,
   resolveInferenceProjectScope,
@@ -43,14 +40,15 @@ import {
   TransitionScopeDeniedError,
   transitionApiKey,
 } from '../lib/transition-authority';
-import { chatWithWorkspace } from '../lib/workspace-assistant';
+import { deliverWorkspaceReply } from '../lib/workspace-assistant';
 import { createWorkspaceProposalModel } from '../lib/workspace-assistant/adapters/generation-model';
-import type { AssistantModelBinding } from '../lib/workspace-assistant/adapters/provider-tools';
+import type { AssistantModelBinding } from '../lib/workspace-assistant/contracts';
 import {
   createAssistantSchemaSettingsService,
   schemaSettingsView,
 } from '../lib/workspace-assistant/schema-settings';
 import { workspaceAuthoringState } from '../lib/workspace-authoring';
+import { readGenerationReceipt } from '../lib/workspace-generation-publication';
 import { ErrorResponseSchema } from '../schemas/common';
 
 import { workspaceChatHistoryRoutes } from './workspace-chat-history.openapi';
@@ -64,6 +62,7 @@ const Request = z
     source_material_ids: z.array(z.string().min(1).max(200)).max(64).default([]),
     selected_action_id: z.string().max(200).optional(),
     selected_node_id: z.string().max(1000).optional(),
+    selected_path: z.string().max(1000).optional(),
     exact_edit: z
       .object({
         operations: z
@@ -80,6 +79,8 @@ const Request = z
       .strict()
       .optional(),
     allow_proposal: z.boolean().default(false),
+    message_format: z.literal('rich-v1').optional(),
+    display_paths: z.array(z.string().min(1).max(200)).max(40).optional(),
     posture: z.enum(['source_only', 'guided', 'recommend']).default('source_only'),
     provider: z.string().max(100).optional(),
     model: z.string().max(200).optional(),
@@ -113,6 +114,8 @@ workspaceAssistantRoutes.post(
   '/v1/projects/:projectId/workspaces/:workspaceId/source-chat/assistant/stream',
   async (c) => {
     const body = Request.parse(await c.req.json());
+    if (body.message_format && (body.exact_edit || body.confirmed_settings_id))
+      return errorResponse(c, 'INVALID_REQUEST', 'Rich replies support previews only.');
     const { projectId, workspaceId } = Params.parse(c.req.param());
     const db = await getDB();
     const project = await assertProjectAccess(c, db, projectId);
@@ -207,145 +210,76 @@ workspaceAssistantRoutes.post(
         scope: capability === 'read' ? 'transition:inspect' : 'transition:propose',
       });
     };
-    const operationNamespace = createHash('sha256')
-      .update(
-        JSON.stringify({
-          actor: principal.actor,
-          projectId,
-          workspaceId,
-          conversationId: body.conversation_id,
-          requestId: body.request_id,
-        })
-      )
-      .digest('hex');
     return streamSSE(c, async (stream) => {
       const controller = new AbortController();
       stream.onAbort(() => controller.abort());
-      let content = '';
-      let terminalReason = 'completed';
-      const operations: unknown[] = [];
-      let candidateSaved = false;
-      let contentProposalReady = false;
       try {
-        await chatWithWorkspace({
-          db,
-          context: {
-            projectId,
-            workspaceId,
-            conversationId: body.conversation_id,
-            userTurnHash: body.user_turn_hash,
-            expectedWorkspaceRevision: body.if_revision,
-            sourceMaterialIds: body.source_material_ids,
-            selectedActionId: body.selected_action_id,
-            selectedNodeId: body.selected_node_id,
-            maxContextChars:
-              body.context_mode === 'compact'
-                ? 16_000
-                : body.context_mode === 'expanded'
-                  ? 96_000
-                  : undefined,
-          },
-          actor: principal.actor,
-          ...binding,
-          model: selectedModel,
-          reasoningEffort: body.fast ? 'low' : body.reasoning_effort,
-          inference,
-          operationNamespace,
-          authorize,
-          schemaSettings: createAssistantSchemaSettingsService(
-            c,
+        await deliverWorkspaceReply(
+          {
             db,
-            projectId,
-            workspaceId,
-            principal.actor,
-            body.conversation_id
-          ),
-          confirmedSettingsId: body.confirmed_settings_id,
-          exactEdit: body.exact_edit
-            ? { ...body.exact_edit, operations: body.exact_edit.operations as DraftYOp[] }
-            : undefined,
-          proposal:
-            body.allow_proposal &&
-            (!binding.generationModel ||
-              binding.generationModel.capabilities.includes('structured_output'))
-              ? {
-                  posture: body.posture,
-                  requestedProvider: selectedProvider,
-                  requestedModel: selectedModel,
-                  ...(binding.generationModel
-                    ? {
-                        resolveModel: async () =>
-                          createWorkspaceProposalModel(binding.generationModel!, controller.signal),
-                      }
-                    : {}),
-                }
-              : undefined,
-          signal: controller.signal,
-          emit: async (event) => {
-            if (event.type === 'text') content += event.content;
-            if (event.type === 'proposal_ready') contentProposalReady = true;
-            if (event.type === 'operation' && event.status === 'completed') {
-              operations.push(event);
-              if (
-                event.name === 'requestProposal' &&
-                event.result &&
-                typeof event.result === 'object' &&
-                'transitionId' in event.result &&
-                typeof event.result.transitionId === 'string'
-              ) {
-                candidateSaved = true;
-              }
-            }
-            // Done is delivered only after the final assistant turn has been persisted.
-            if (event.type === 'done') {
-              terminalReason = event.reason;
-              return;
-            }
-            await stream.writeSSE({ event: 'assistant', data: JSON.stringify(event) });
-          },
-        }).catch((error: unknown) => {
-          const cause = error instanceof InferenceExecutionError ? error.cause : error;
-          const deadlineExceeded =
-            cause instanceof Error &&
-            'code' in cause &&
-            cause.code === 'managed_run_deadline_exceeded';
-          if (
-            controller.signal.aborted ||
-            !(contentProposalReady || (candidateSaved && deadlineExceeded))
-          ) {
-            throw error;
-          }
-          const notice = deadlineExceeded
-            ? 'The proposal was generated. The follow-up reply timed out.'
-            : 'The proposal was generated. The follow-up reply could not be completed.';
-          content = content.trim() ? `${content.trim()}\n\n${notice}` : notice;
-        });
-        await authorize('read');
-        const turn = content.trim()
-          ? await insertTurn(db, {
+            context: {
               projectId,
+              workspaceId,
               conversationId: body.conversation_id,
-              role: 'assistant',
-              content,
-              rings: {
-                workspace_assistant: {
-                  schema: 't3x.application/workspace-assistant-transcript/v1',
-                  requestId: body.request_id,
-                  operations,
-                  delivery: 'provider_response',
-                },
-              },
-            })
-          : null;
-        await stream.writeSSE({
-          event: 'assistant',
-          data: JSON.stringify({
-            type: 'done',
-            turnHash: turn?.turnHash,
-            content,
-            reason: terminalReason,
-          }),
-        });
+              userTurnHash: body.user_turn_hash,
+              expectedWorkspaceRevision: body.if_revision,
+              richMessages: body.message_format === 'rich-v1',
+              displayPaths: body.message_format ? body.display_paths : undefined,
+              sourceMaterialIds: body.source_material_ids,
+              selectedActionId: body.selected_action_id,
+              selectedNodeId: body.selected_node_id,
+              selectedPath: body.selected_path,
+              maxContextChars:
+                body.context_mode === 'compact'
+                  ? 16_000
+                  : body.context_mode === 'expanded'
+                    ? 96_000
+                    : undefined,
+            },
+            actor: principal.actor,
+            ...binding,
+            model: selectedModel,
+            reasoningEffort: body.fast ? 'low' : body.reasoning_effort,
+            inference,
+            requestId: body.request_id,
+            authorize,
+            schemaSettings: createAssistantSchemaSettingsService(
+              c,
+              db,
+              projectId,
+              workspaceId,
+              principal.actor,
+              body.conversation_id
+            ),
+            confirmedSettingsId: body.confirmed_settings_id,
+            exactEdit: body.exact_edit
+              ? { ...body.exact_edit, operations: body.exact_edit.operations as DraftYOp[] }
+              : undefined,
+            proposal:
+              body.allow_proposal &&
+              (!binding.generationModel ||
+                binding.generationModel.capabilities.includes('structured_output'))
+                ? {
+                    posture: body.posture,
+                    requestedProvider: selectedProvider,
+                    requestedModel: selectedModel,
+                    ...(binding.generationModel
+                      ? {
+                          resolveModel: async () =>
+                            createWorkspaceProposalModel(
+                              binding.generationModel!,
+                              controller.signal
+                            ),
+                        }
+                      : {}),
+                  }
+                : undefined,
+            signal: controller.signal,
+          },
+          async (event) => {
+            await stream.writeSSE({ event: 'assistant', data: JSON.stringify(event) });
+          }
+        );
       } catch (error) {
         if (!controller.signal.aborted)
           await stream.writeSSE({
@@ -525,11 +459,33 @@ workspaceAssistantRoutes.openapi(recovery, async (c) => {
     actor: PROPOSAL_GENERATOR_ACTOR,
     requestId: proposalGenerationMembershipRequestId(principal.actor, operationId),
   });
+  if (proposal?.workspaceId === workspaceId && workspace?.workspace_state?.authoringLedger) {
+    const changes = await readGenerationReceipt(
+      db,
+      workspace.workspace_state,
+      proposal.transitionId
+    );
+    if (changes)
+      return c.json(
+        {
+          success: true as const,
+          data: {
+            status: 'published',
+            operationId,
+            transitionId: proposal.transitionId,
+            actionId: changes.action.actionId,
+            compositionRevision: changes.action.afterRevision,
+            changes,
+          },
+        },
+        200
+      );
+  }
   return c.json(
     {
       success: true as const,
       data:
-        proposal?.workspaceId === workspaceId
+        workspace && proposal?.workspaceId === workspaceId
           ? {
               status: 'candidate',
               operationId,

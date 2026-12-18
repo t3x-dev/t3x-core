@@ -15,11 +15,12 @@ import {
   rebindWorkspaceCandidate,
   schemaReleaseToWorkspaceBinding,
 } from '@/domain/workspaces/schemaBindings';
+import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useYSchemaIdentityManagement } from '@/hooks/schemas/useYSchemaIdentityManagement';
 import { useProjectWorkspaces } from '@/hooks/workspaces/useProjectWorkspaces';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
-import type { SchemaReleasePreview } from '@/types/schemas';
+import type { SchemaFamilyPreview, SchemaReleasePreview } from '@/types/schemas';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
 interface ProjectSchemasTabProps {
@@ -43,6 +44,7 @@ function ProjectSchemaStudio({ projectId }: ProjectSchemasTabProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const publishedVersions = useProjectYSchemaVersions(projectId);
+  const { accounts } = useNamespaceAccounts();
   const identityManagement = useYSchemaIdentityManagement(projectId, publishedVersions.refresh);
   const registry = useMemo(
     () =>
@@ -127,6 +129,16 @@ function ProjectSchemaStudio({ projectId }: ProjectSchemasTabProps) {
       <SchemaRegistry
         key={projectId}
         {...registry}
+        canManageIdentity={(family: SchemaFamilyPreview) =>
+          family.ownerProjectId !== null ||
+          (Boolean(family.publisherNamespaceId) &&
+            (process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true' ||
+              accounts.some(
+                (account) =>
+                  account.namespace.namespace_id === family.publisherNamespaceId &&
+                  account.authorized_actions.includes('namespace:update')
+              )))
+        }
         onArchiveIdentity={(family) => identityManagement.setLifecycle(family, 'archive')}
         onRestoreIdentity={(family) => identityManagement.setLifecycle(family, 'restore')}
         onUpdateIdentity={identityManagement.updateIdentity}

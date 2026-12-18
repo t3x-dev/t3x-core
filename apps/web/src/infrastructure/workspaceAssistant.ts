@@ -2,44 +2,38 @@ import {
   type AssistantSchemaSettingsInput,
   type AssistantSchemaSettingsView,
   AssistantSchemaSettingsViewSchema,
+  type WorkspaceAssistantEvent,
+  WorkspaceAssistantEventSchema,
+  type WorkspaceAssistantReceipt,
 } from '@t3x-dev/api-client';
 import { frameData, splitSseFrames } from './chat';
 import { API_V1, handleResponse, injectAuthHeaders } from './core';
 import type { WorkspaceChatRevisionReceipt } from './workspaceChatMessages';
 export interface WorkspaceAssistantContext {
   workspaceId: string;
+  richMessages?: boolean;
+  displayPaths?: string[];
   workspaceRevision: number;
   sourceMaterialIds: string[];
   selectedActionId?: string;
   selectedNodeId?: string;
+  selectedPath?: string;
   allowProposal?: boolean;
   posture?: 'source_only' | 'guided' | 'recommend';
   onCandidate?: (transitionId: string, turnId?: string, previewOnly?: boolean) => void;
   onSchemaSettings?: (conversationId?: string) => void;
   onChatRevision?: (receipt: WorkspaceChatRevisionReceipt) => void;
 }
-export type WorkspaceAssistantEvent = {
-  type: 'context' | 'capabilities' | 'text' | 'operation' | 'proposal_ready' | 'done' | 'error';
-  transitionId?: string;
-  content?: string;
-  turnHash?: string;
-  message?: string;
-  operationId?: string;
-  name?: string;
-  status?: string;
-  result?: {
-    status?: string;
-    transitionId?: string;
-    kind?: 'content' | 'schema';
-    settings?: AssistantSchemaSettingsView;
-    candidateId?: string;
-    warnings?: string[];
-    message?: string;
-    previewOnly?: boolean;
-  };
-  disclosure?: { partial: boolean; omitted?: string[] };
-  reason?: string;
-};
+export type { WorkspaceAssistantEvent } from '@t3x-dev/api-client';
+
+function parseFrame(data: string): WorkspaceAssistantEvent {
+  try {
+    return WorkspaceAssistantEventSchema.parse(JSON.parse(data));
+  } catch {
+    throw new Error('Invalid Workspace assistant response.');
+  }
+}
+
 export async function* streamWorkspaceAssistant(
   projectId: string,
   context: WorkspaceAssistantContext,
@@ -69,7 +63,10 @@ export async function* streamWorkspaceAssistant(
         source_material_ids: context.sourceMaterialIds,
         selected_action_id: context.selectedActionId,
         selected_node_id: context.selectedNodeId,
+        selected_path: context.selectedPath,
         allow_proposal: context.allowProposal ?? false,
+        message_format: context.richMessages ? 'rich-v1' : undefined,
+        display_paths: context.richMessages ? context.displayPaths : undefined,
         posture: context.posture ?? 'source_only',
         provider: options.provider,
         model: options.model,
@@ -96,7 +93,10 @@ export async function* streamWorkspaceAssistant(
       buffer = parts.remaining;
       for (const frame of parts.frames) {
         const data = frameData(frame);
-        if (data) yield JSON.parse(data) as WorkspaceAssistantEvent;
+        if (!data) continue;
+        const event = parseFrame(data);
+        yield event;
+        if (event.type === 'done' || event.type === 'error') return;
       }
       if (done) break;
     }
@@ -147,11 +147,12 @@ export async function confirmAssistantSchemaSettings(
 export async function recoverWorkspaceAssistantOperation(
   projectId: string,
   workspaceId: string,
-  operationId: string
+  operationId: string,
+  signal?: AbortSignal
 ) {
   const res = await fetch(
     `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(workspaceId)}/source-chat/assistant/operations/${encodeURIComponent(operationId)}`,
-    { headers: await injectAuthHeaders(new Headers()) }
+    { headers: await injectAuthHeaders(new Headers()), signal }
   );
-  return handleResponse<{ status: 'candidate' | 'unknown'; transitionId?: string }>(res);
+  return handleResponse<WorkspaceAssistantReceipt>(res);
 }

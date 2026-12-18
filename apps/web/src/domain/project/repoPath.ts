@@ -81,6 +81,25 @@ export function repositoryBranchHref(
   return `${path}${params.size ? `?${params}` : ''}`;
 }
 
+/** A bare Shell opens main. A branch address selects no private Workspace by ID. */
+export function workspaceShellLocation(
+  base: string,
+  branch?: string | null,
+  query?: URLSearchParams
+) {
+  const params = new URLSearchParams(query);
+  for (const key of ['workspace', 'reviewSnapshot', 'reviewPane', 'candidate', 'branch', 'tab'])
+    params.delete(key);
+  const idRoute = base.startsWith('/project/');
+  if (idRoute) params.set('tab', 'workspace-shell');
+  return repositoryBranchHref(
+    base,
+    idRoute ? '' : '/workspace-shell',
+    branch && branch !== 'main' ? branch : null,
+    params
+  );
+}
+
 export function workspaceLocation(base: string, branch: string | null, query?: URLSearchParams) {
   const params = new URLSearchParams(query);
   const idRoute = base.startsWith('/project/');

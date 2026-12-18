@@ -232,6 +232,13 @@ function mockComparison(summary: Record<string, string>, title?: string) {
   });
 }
 
+function openPreview() {
+  const tab = screen.queryByRole('tab', { name: 'New tab' });
+  if (tab) fireEvent.mouseDown(tab, { button: 0 });
+  else fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Draft preview', exact: true }));
+}
+
 describe('WorkspaceWorkbench Compose/Review integration', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -248,6 +255,40 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
       workspace: { ...candidate, revision: (candidate.revision ?? 0) + 1 },
       yops_draft_id: candidate.yopsDraft.id,
     }));
+  });
+
+  it('keeps the source path and refuses to resubmit it against a concurrent revision', async () => {
+    const original = workspace('workspace_main', 'Main workspace');
+    original.sourceBundle = [
+      {
+        id: 'source',
+        materialId: 'material-1',
+        title: 'Device',
+        type: 'document',
+        fileName: 'device.yaml',
+      },
+    ];
+    mocks.saveDraft.mockRejectedValueOnce(
+      Object.assign(new Error('Workspace changed since it was loaded.'), { code: 'CONFLICT' })
+    );
+    mocks.refreshWorkspaces.mockResolvedValue([{ ...original, revision: 4 }]);
+    render(<WorkspaceWorkbench candidates={[original]} projectId="proj_1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Source configuration' }));
+    const path = screen.getByRole('textbox', { name: 'Portable path' });
+    fireEvent.change(path, { target: { value: 'config/device.yaml' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use as root configuration' }));
+    expect(screen.queryByText('Root configuration')).toBeNull();
+    expect(await screen.findByText(/review the current evidence and retry/i)).toBeVisible();
+    expect(mocks.saveDraft).toHaveBeenCalledOnce();
+    expect(mocks.saveDraft.mock.calls[0][0]).toMatchObject({
+      revision: 3,
+      sourceArtifact: { rootPath: 'config/device.yaml' },
+    });
+    expect(screen.getByRole('textbox', { name: 'Portable path' })).toHaveValue(
+      'config/device.yaml'
+    );
+    expect(screen.queryByText('Root configuration')).toBeNull();
   });
 
   it('hydrates the exact prepared Workspace revision instead of discarding the refresh result', async () => {
@@ -312,7 +353,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
     expect(binding()).toHaveValue('default');
   });
 
-  it('exposes only the current Compose and Review workflow surfaces', () => {
+  it('starts on the conversation with a single Draft toolbar', () => {
     render(
       <WorkspaceWorkbench
         candidates={[workspace('workspace_main', 'Main workspace')]}
@@ -320,8 +361,10 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
       />
     );
 
-    expect(screen.getByRole('tab', { name: 'Compose' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Draft preview' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
+    expect(screen.queryByRole('tablist', { name: 'Workspace stage' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Advanced tools' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open Draft' })).toBeVisible();
     expect(screen.queryByRole('tab', { name: 'Source' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Proposal' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Commit' })).not.toBeInTheDocument();
@@ -375,7 +418,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
     });
     expect(within(outcome).getByText('Auditable rollouts')).toBeVisible();
     expect(within(title).getByText('Canary rollout')).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview' }));
+    openPreview();
 
     expect(screen.getByRole('button', { name: 'Structure' })).toHaveAttribute(
       'aria-current',
@@ -480,7 +523,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
     expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
       baseline.title
     );
-    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview' }));
+    openPreview();
 
     expect(screen.queryByRole('combobox', { name: 'Compare scenario' })).not.toBeInTheDocument();
     expect(await screen.findByLabelText('Workspace review structure')).toBeInTheDocument();
@@ -505,7 +548,7 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview' }));
+    openPreview();
     fireEvent.click(screen.getByRole('button', { name: 'View in State' }));
 
     expect(mocks.onViewCommitInState).toHaveBeenCalledWith(
@@ -522,12 +565,12 @@ describe('WorkspaceWorkbench Compose/Review integration', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Draft preview' }));
+    openPreview();
     expect(
       screen.getByText('This draft has no Content or Schema changes to review.')
     ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Review changes' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Compose' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }));
     expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
     expect(mocks.saveDraft).not.toHaveBeenCalled();
   });

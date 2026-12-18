@@ -1,6 +1,39 @@
-import type { WorkspaceFullSchemaReview } from '@t3x-dev/api-client';
+import type {
+  WorkspaceFullSchemaReview,
+  WorkspaceTransitionReviewSnapshotEnvelope,
+} from '@t3x-dev/api-client';
 import type { ProjectionCapabilityReason, TransitionGraphViewV1 } from '@t3x-dev/core';
 import { composeValuesEqual } from './composeObjectChanges';
+
+/** Capabilities frozen at preparation are an upper bound. Session permissions can narrow them. */
+export function workspaceDecisionView(data: WorkspaceTransitionReviewSnapshotEnvelope | null) {
+  const view = data?.snapshot.transition;
+  if (!data || view?.mode !== 'transition') return null;
+  function restrict(
+    capability: TransitionGraphViewV1['capabilities']['accept'],
+    allowed?: boolean
+  ) {
+    if (allowed === true || capability.disposition !== 'allowed') return capability;
+    return {
+      disposition: 'denied' as const,
+      reasons: [
+        {
+          code: 'REPOSITORY_AUTHORIZATION_REQUIRED' as const,
+          message: 'Your current session does not authorize this decision.',
+        },
+      ],
+    };
+  }
+  return {
+    ...view,
+    capabilities: {
+      ...view.capabilities,
+      accept: restrict(view.capabilities.accept, data.can_request_accept),
+      reject: restrict(view.capabilities.reject, data.can_request_reject),
+      override: restrict(view.capabilities.override, data.can_request_override),
+    },
+  };
+}
 
 export const EMPTY_WORKSPACE_REVIEW =
   'No changes to commit. Content and Schema match the Base. Edit the Draft before preparing Review.';
@@ -18,7 +51,15 @@ export function workspaceCommitBlocker(
       review.base.schemaHash === review.draft.schemaHash &&
       composeValuesEqual(review.baseContent, review.draftContent)
     : view?.change?.base?.digest && view.change.base.digest === view.change.result?.digest;
-  return unchanged ? EMPTY_WORKSPACE_REVIEW : undefined;
+  if (unchanged) return EMPTY_WORKSPACE_REVIEW;
+  if (!view || view.checks.objectIntegrity !== 'verified')
+    return 'Object integrity is unconfirmed for this snapshot.';
+  if (
+    outcomeStatus(view.checks.replay.observation, view.checks.replay.outcomes, ['verified']) !==
+    'passed'
+  )
+    return 'Verified replay is required for this snapshot.';
+  return undefined;
 }
 
 /** Old immutable snapshots retain their original policy projection, not permission
@@ -33,15 +74,19 @@ export function workspaceSchemaCommitBlocker(
     review?.draft.status === 'bound' &&
     review.contentValidation !== 'not_applicable' &&
     view &&
-    !view.checks.validation.runs.some(
-      (run) => run.predicate.schemaResource?.digest === review.draft.schemaHash
-    )
+    (view.checks.validation.observation !== 'observed' ||
+      !view.checks.validation.outcomes.length ||
+      !view.checks.validation.runs.some(
+        (run) =>
+          run.predicate.schemaResource?.digest === review.draft.schemaHash &&
+          (run.predicate.outcome === 'passed' || run.predicate.outcome === 'failed')
+      ))
   )
     return 'The bound Schema has no conclusive validation result. Prepare a new complete Review before accepting or committing.';
   return undefined;
 }
 
-export type ChangeCheckStatus = 'passed' | 'failed' | 'missing' | 'not_applicable';
+export type ChangeCheckStatus = 'passed' | 'failed' | 'missing' | 'inconclusive' | 'not_applicable';
 
 export interface ChangeCheckFinding {
   code: string;
@@ -75,6 +120,15 @@ export function changeCheckRows(
   contentValidation?: 'not_applicable'
 ): ChangeCheckRow[] {
   const { checks } = view;
+  const required = new Set(view.capabilities.accept.reasons.map((reason) => reason.code));
+  const contentExempt =
+    contentValidation === 'not_applicable' &&
+    checks.validation.observation === 'no_statement_observed' &&
+    !checks.validation.outcomes.length &&
+    !checks.validation.runs.length;
+  const validation = outcomeStatus(checks.validation.observation, checks.validation.outcomes, [
+    'passed',
+  ]);
   const rows: ChangeCheckRow[] = [
     {
       id: 'integrity',
@@ -95,15 +149,13 @@ export function changeCheckRows(
     },
     {
       id: 'validation',
-      label: contentValidation ? 'Content validation' : 'Schema validation',
-      status:
-        contentValidation && checks.validation.runs.length === 0
-          ? 'not_applicable'
-          : outcomeStatus(checks.validation.observation, checks.validation.outcomes, ['passed']),
-      summary:
-        contentValidation && checks.validation.runs.length === 0
-          ? 'Not applicable: no business content is being submitted. Required fields apply when content is added.'
-          : validationSummary(view),
+      label: contentExempt ? 'Content validation' : 'Schema validation',
+      status: contentExempt ? 'not_applicable' : validation,
+      summary: contentExempt
+        ? 'Content validation does not apply because no business content is being submitted. Required fields apply when content is added.'
+        : validation === 'missing' && required.has('VALIDATION_REQUIRED')
+          ? 'Required Schema validation has no recorded evidence.'
+          : validationSummary(view, validation),
       findings: groupFindings(
         checks.validation.runs.flatMap((run) =>
           run.predicate.outcome === 'failed'
@@ -137,19 +189,44 @@ export function changeCheckRows(
         : 'Runner check',
       status,
       summary:
-        status === 'failed' && errors.length > 0
-          ? `${errors.length} ${generated && !deletionAuthorization ? 'source-support ' : ''}${errors.length === 1 ? 'issue' : 'issues'} found.`
-          : checks.runner.runs.map((run) => run.predicate.summary).join(' ') ||
-            'Runner check observed.',
+        status === 'inconclusive'
+          ? 'Runner observation recorded without a conclusive outcome.'
+          : status === 'failed' && errors.length > 0
+            ? `${errors.length} ${generated && !deletionAuthorization ? 'source-support ' : ''}${errors.length === 1 ? 'issue' : 'issues'} found.`
+            : checks.runner.runs.map((run) => run.predicate.summary).join(' ') ||
+              'Runner check observed.',
       findings: groupFindings(errors),
+    });
+  }
+  if (checks.runner.observation !== 'observed' && required.has('RUNNER_REQUIRED')) {
+    rows.push({
+      id: 'runner',
+      label: 'Runner check',
+      status: 'missing',
+      summary: 'A required Runner check has no recorded evidence.',
+      findings: [],
     });
   }
   if (checks.humanConfirmation.observation === 'observed') {
     rows.push({
       id: 'confirmation',
       label: 'Human confirmation',
-      status: 'passed',
-      summary: `${checks.humanConfirmation.runs.length} confirmation recorded.`,
+      status: checks.humanConfirmation.runs.length ? 'passed' : 'inconclusive',
+      summary: checks.humanConfirmation.runs.length
+        ? `${checks.humanConfirmation.runs.length} confirmation recorded.`
+        : 'No confirmation result was recorded.',
+      findings: [],
+    });
+  }
+  if (
+    checks.humanConfirmation.observation !== 'observed' &&
+    required.has('HUMAN_CONFIRMATION_REQUIRED')
+  ) {
+    rows.push({
+      id: 'confirmation',
+      label: 'Human confirmation',
+      status: 'missing',
+      summary: 'A required human confirmation has no recorded evidence.',
       findings: [],
     });
   }
@@ -288,13 +365,14 @@ function outcomeStatus(
   outcomes: readonly string[],
   passing: readonly string[]
 ): ChangeCheckStatus {
-  if (observation !== 'observed' || outcomes.length === 0) return 'missing';
+  if (observation !== 'observed') return 'missing';
+  if (outcomes.length === 0) return 'inconclusive';
   return outcomes.every((outcome) => passing.includes(outcome)) ? 'passed' : 'failed';
 }
 
 function replaySummary(replay: TransitionGraphViewV1['checks']['replay']): string {
-  if (replay.observation !== 'observed' || !replay.outcomes.length)
-    return 'No replay result was recorded.';
+  if (replay.observation !== 'observed') return 'No replay result was recorded.';
+  if (!replay.outcomes.length) return 'Replay was observed without a conclusive outcome.';
   const outcomes = [...new Set(replay.outcomes)];
   const singleResult = {
     verified: 'Replay reproduced the reviewed result.',
@@ -311,11 +389,14 @@ function replaySummary(replay: TransitionGraphViewV1['checks']['replay']): strin
   return [summary, ...new Set(reasons)].join(' ');
 }
 
-function validationSummary(view: TransitionGraphViewV1): string {
+function validationSummary(view: TransitionGraphViewV1, status: ChangeCheckStatus): string {
+  if (status === 'missing') return 'No Schema validation was recorded.';
+  if (status === 'inconclusive')
+    return 'Schema validation was observed without a conclusive outcome.';
   const runs = view.checks.validation.runs;
-  if (runs.length === 0) return 'Schema validation has not run.';
   const failed = runs.find((run) => run.predicate.outcome === 'failed');
-  if (!failed || failed.predicate.outcome !== 'failed') return 'The result matches its schema.';
+  if (!failed || failed.predicate.outcome !== 'failed')
+    return status === 'passed' ? 'The result matches its schema.' : 'Schema validation failed.';
   const count = failed.predicate.errors.length + failed.predicate.gaps.length;
   return `${count} ${count === 1 ? 'issue' : 'issues'} against the bound schema.`;
 }

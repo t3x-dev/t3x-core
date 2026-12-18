@@ -125,20 +125,6 @@ describe('CommitV2 read routes', () => {
     }
   });
 
-  it('returns only CommitV2 history projections', async () => {
-    const response = await app.request(`/v1/projects/${projectId}/commit-history`);
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as {
-      data: { history: Array<{ id: string; format: string; schema: string }> };
-    };
-    expect(body.data.history.map((entry) => entry.id)).toEqual([childDigest, rootDigest]);
-    expect(body.data.history).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ format: 'transition_v2', schema: 't3x/commit/v2' }),
-      ])
-    );
-  });
-
   it('resolves persistent Commit numbers in both directions within their repository', async () => {
     const base = `/v1/projects/${projectId}/object-addresses/commit/`;
     const exact = await app.request(base + encodeURIComponent(childDigest));
@@ -206,24 +192,6 @@ describe('CommitV2 read routes', () => {
           object: { schema: 't3x/commit/v2', parents: [{ digest: rootDigest }] },
         },
       },
-    });
-  });
-
-  it('walks only CommitV2 parents and reports truncation accurately', async () => {
-    const truncated = await app.request(
-      `/v1/commits/${encodeURIComponent(childDigest)}/history?project_id=${projectId}&limit=1`
-    );
-    expect(truncated.status).toBe(200);
-    expect(await truncated.json()).toMatchObject({
-      data: { commits: [{ id: childDigest }], truncated: true },
-    });
-
-    const complete = await app.request(
-      `/v1/commits/${encodeURIComponent(childDigest)}/history?project_id=${projectId}&limit=2`
-    );
-    expect(complete.status).toBe(200);
-    expect(await complete.json()).toMatchObject({
-      data: { commits: [{ id: childDigest }, { id: rootDigest }], truncated: false },
     });
   });
 

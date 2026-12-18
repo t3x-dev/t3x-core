@@ -6,6 +6,7 @@ import { CommitHistoryPage } from '@/components/history/CommitHistoryPage';
 import type { ApiCommit } from '@/types/api';
 
 const mocks = vi.hoisted(() => ({
+  checks: vi.fn(),
   loadCommit: vi.fn(),
   loadCommits: vi.fn(),
   loadBranches: vi.fn(),
@@ -40,6 +41,7 @@ function navigate(href: string) {
   mocks.search = url.search.slice(1);
   for (const listener of mocks.listeners) listener();
 }
+vi.mock('@/hooks/projects/useProjectChecks', () => ({ useProjectChecks: mocks.checks }));
 vi.mock('@/hooks/commits/useCommitByHash', () => ({
   useCommitByHash: () => ({ loadCommit: mocks.loadCommit }),
 }));
@@ -86,6 +88,7 @@ describe('History node navigation', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.resetAllMocks();
+    mocks.checks.mockReturnValue({ current: null });
     mocks.pathname = '/project/proj_test/history';
     mocks.search = 'branch=main&view=list';
     mocks.routerReplace.mockImplementation(navigate);
@@ -103,6 +106,43 @@ describe('History node navigation', () => {
     mocks.loadDiff.mockResolvedValue({
       stats: { addedCount: 0, modifiedCount: 1, removedCount: 0 },
     });
+  });
+  it('returns to the selected Commit, retaining filters without nesting the previous return link', async () => {
+    const id = 'rvs_' + 'a'.repeat(32);
+    mocks.pathname = '/company/project/branches/main/history';
+    mocks.search = 'q=Update&returnTo=%2Fcompany%2Fproject%2Freviews%2F9';
+    mocks.checks.mockReturnValue({
+      current: {
+        records: [
+          {
+            kind: 'review',
+            id: 'review:' + id,
+            address: 'review-21',
+            payload: {
+              workspace_id: 'ws:main',
+              snapshot_id: id,
+              transition_id: 't1',
+              snapshot: { objects: { commit: { digest: selected.hash } } },
+              original_review: { snapshot_id: 'rvs_' + 'b'.repeat(32), number: '17' },
+            },
+          },
+        ],
+      },
+    });
+    render(<CommitHistoryPage projectId="proj_test" />);
+    const review = await screen.findByRole('link', { name: 'View original review' });
+    const url = new URL(review.getAttribute('href')!, 'http://localhost');
+    expect(url.pathname).toBe('/company/project/reviews/17');
+    const target = new URL(url.searchParams.get('returnTo')!, url);
+    expect(target.pathname).toBe(mocks.pathname);
+    expect(target.searchParams.get('q')).toBe('Update');
+    expect(target.searchParams.get('commit')).toBe(selected.hash);
+    expect(target.searchParams.has('returnTo')).toBe(false);
+    expect(mocks.checks).toHaveBeenCalledWith(
+      'proj_test',
+      undefined,
+      'kind=review&commit=sha256%3Asecond'
+    );
   });
   it('keeps the commit list beside the comparison and switches revisions in place', async () => {
     mocks.loadCommits.mockResolvedValue([selected, root]);
