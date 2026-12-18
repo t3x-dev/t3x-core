@@ -41,6 +41,7 @@ export const previewCopy: ShellCopy = {
   unavailable: '内容不可用',
   missingObject: '无法找到原对象或版本。',
   openTabs: '已打开的工具',
+  allTabs: '全部标签',
   addTool: '添加工具',
   close: '关闭',
   cancelClose: '取消关闭',

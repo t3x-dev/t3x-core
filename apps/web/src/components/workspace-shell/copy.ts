@@ -43,6 +43,7 @@ export const english = {
   unavailable: 'Unavailable',
   missingObject: 'The original object or version is unavailable.',
   openTabs: 'Open tools',
+  allTabs: 'All tabs',
   addTool: 'Add tool',
   close: 'Close ',
   cancelClose: 'Cancel closing ',

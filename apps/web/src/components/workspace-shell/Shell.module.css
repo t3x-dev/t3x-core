@@ -196,6 +196,7 @@
 
 .history {
   composes: chat-scrollbar from global;
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -336,11 +337,32 @@
 
 .tabList {
   display: flex;
+  flex: 1;
   gap: 6px;
   align-self: stretch;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
+}
+
+.tabList[data-overflow-left] {
+  --fade-left: 14px;
+}
+
+.tabList[data-overflow-right] {
+  --fade-right: 14px;
+}
+
+.tabList:is([data-overflow-left], [data-overflow-right]) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-left, 0px),
+    black calc(100% - var(--fade-right, 0px)),
+    transparent
+  );
 }
 
 .tab {
@@ -396,8 +418,45 @@
 }
 
 .spaceActions {
-  margin-inline-start: auto;
+  flex: none;
   gap: 2px;
+}
+
+.iconButton[data-state="open"] {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.tabMenu {
+  composes: chat-scrollbar from global;
+}
+
+.tabMenu[role="menu"] {
+  width: min(18rem, calc(100vw - 24px));
+  max-height: min(24rem, var(--radix-dropdown-menu-content-available-height, 70vh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--stroke-default);
+  border-radius: 10px;
+  background: var(--surface-card);
+}
+
+.tabMenu [role="menuitemradio"] {
+  cursor: pointer;
+  min-height: 36px;
+  padding-block: 8px;
+  gap: 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.tabMenu [aria-checked="true"] {
+  font-weight: 600;
+  color: var(--accent-commit);
+}
+
+.tabMenu [data-highlighted] {
+  background: var(--surface-hover);
 }
 
 .sheet {
@@ -413,9 +472,9 @@
 }
 
 .failure {
+  composes: reading from "./ToolCard.module.css";
   flex: 1;
   padding-block: var(--space);
-  overflow: auto;
 }
 
 .failure h2 {

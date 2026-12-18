@@ -41,14 +41,8 @@
 }
 
 .reading {
-  min-height: 0;
+  composes: reading from "../../../components/workspace-shell/ToolCard.module.css";
   flex: 1;
-  margin-inline-end: calc(-1 * var(--space));
-  padding-inline-end: var(--space);
-  overflow-y: auto;
-  overflow-anchor: none;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .list {

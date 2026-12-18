@@ -37,6 +37,7 @@ import {
 } from './shell';
 import { ToolPicker } from './ToolPicker';
 import { ToolTabs } from './ToolTabs';
+import { revealTab } from './tabStrip';
 
 const pickerId = 'shell:tool-picker';
 
@@ -193,6 +194,7 @@ export function WorkspaceShell({
 
   function showPicker() {
     if (active !== pickerId) previousTab.current = active;
+    else if (activeTab.current) revealTab(activeTab.current);
     if (space === 'chat') origin.current = null;
     focus.current = 'search';
     dispatch({ type: 'open', id: pickerId });

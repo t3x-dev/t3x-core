@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { FileText } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import SampleWorkspace from '@/components/project/RepositoryWorkspaceSample';
@@ -89,6 +89,63 @@ describe('Repository Workspace Shell', () => {
     choose('View commit A');
     choose('YAML');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('timeoutSeconds: 30');
+  });
+
+  it('lists open versions in tab order and moves focus to the selected tab without replacing it', async () => {
+    mount();
+    const draft = 'Network settings · Draft changes';
+    const local = 'Network settings · Local changes';
+    click(draft);
+    click(local);
+    click('Add tool');
+    const openMenu = async () => {
+      fireEvent.keyDown(button('All tabs'), { key: 'Enter' });
+      return within(await screen.findByRole('menu', { name: 'All tabs' }));
+    };
+    const menu = await openMenu();
+    expect(menu.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
+      draft,
+      local,
+      'Choose a tool',
+    ]);
+    expect(menu.getByRole('menuitemradio', { checked: true })).toHaveTextContent('Choose a tool');
+    expect(menu.getByRole('menuitemradio', { checked: true })).toHaveFocus();
+    fireEvent.click(menu.getByRole('menuitemradio', { name: draft }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: draft })).toHaveFocus());
+    expect(screen.getByRole('tabpanel', { name: draft })).toBeVisible();
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    click('Close ' + local);
+    const remaining = await openMenu();
+    expect(remaining.getByRole('menuitemradio', { checked: true })).toHaveTextContent(draft);
+    expect(remaining.queryByRole('menuitemradio', { name: local })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(button('All tabs')).toHaveFocus());
+    expect(screen.getByRole('tab', { name: draft })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('converts vertical wheel input only when the tab strip can move in that direction', () => {
+    mount();
+    click('Open tools');
+    const list = screen.getByRole('tablist');
+    const wheel = (input: WheelEventInit) => fireEvent.wheel(list, { cancelable: true, ...input });
+    expect(wheel({ deltaY: 60 })).toBe(true);
+    Object.defineProperties(list, { clientWidth: { value: 300 }, scrollWidth: { value: 800 } });
+    expect(wheel({ deltaY: -40 })).toBe(true);
+    expect(wheel({ deltaY: 40, ctrlKey: true })).toBe(true);
+    expect(wheel({ deltaX: 50, deltaY: 2 })).toBe(true);
+    expect(list.scrollLeft).toBe(0);
+    expect(wheel({ deltaY: 60 })).toBe(false);
+    expect(list.scrollLeft).toBe(60);
+    fireEvent.scroll(list);
+    expect(list).toHaveAttribute('data-overflow-left');
+    expect(list).toHaveAttribute('data-overflow-right');
+    expect(wheel({ deltaMode: WheelEvent.DOM_DELTA_PAGE, deltaY: 2 })).toBe(false);
+    expect(list.scrollLeft).toBe(500);
+    fireEvent.scroll(list);
+    expect(list).not.toHaveAttribute('data-overflow-right');
+    expect(wheel({ deltaY: 1 })).toBe(true);
+    expect(wheel({ deltaY: -60 })).toBe(false);
+    expect(list.scrollLeft).toBe(440);
   });
 
   it('keeps edits, review receipts and messages local to a single mount', () => {

@@ -1,12 +1,10 @@
 .body {
-  min-height: 0;
+  composes: reading from "../ToolCard.module.css";
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding-block: 20px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   overflow-wrap: anywhere;
 }
 
@@ -37,9 +35,9 @@
 }
 
 .list {
+  composes: chat-scrollbar from global;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
 }
 
 .list li + li {

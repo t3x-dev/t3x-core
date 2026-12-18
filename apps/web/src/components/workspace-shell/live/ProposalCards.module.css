@@ -1,7 +1,6 @@
 .reader {
+  composes: reading from "../ToolCard.module.css";
   flex: 1;
-  min-height: 0;
-  overflow: auto;
   overflow-wrap: anywhere;
   padding-block: 22px;
 }
@@ -134,6 +133,7 @@
 }
 
 .feedback {
+  composes: chat-scrollbar from global;
   flex: 1 1 12rem;
   overflow: auto;
   max-height: 7rem;

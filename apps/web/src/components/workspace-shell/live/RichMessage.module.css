@@ -207,9 +207,8 @@ button.primary:hover:not(:disabled) {
 }
 
 .reader {
+  composes: reading from "../ToolCard.module.css";
   flex: 1;
-  min-height: 0;
-  overflow: auto;
   overflow-wrap: anywhere;
   padding-block-end: 26px;
 }
@@ -250,6 +249,10 @@ button.primary:hover:not(:disabled) {
 
 .values {
   margin-top: 4px;
+}
+
+.value {
+  composes: chat-scrollbar from global;
 }
 
 .value,

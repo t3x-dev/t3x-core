@@ -1,12 +1,21 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { FileQuestion, Plus, Undo2, X } from 'lucide-react';
+import { ChevronDown, FileQuestion, Plus, Undo2, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { CardDecision, preventRepeatedActivation } from './CardDecision';
 import { useShellCopy } from './copy';
+import palette from './palette.module.css';
 import styles from './Shell.module.css';
 import type { Tool } from './shell';
 import { CardCloseAction, ToolCard } from './ToolCard';
+import { revealTab, watchTabStrip } from './tabStrip';
 
 interface ToolPanelProps {
   tool: Tool;
@@ -66,6 +75,68 @@ interface ToolTabsProps {
   children: ReactNode;
 }
 
+function AllTabs({
+  tools,
+  active,
+  onSelect,
+}: Pick<ToolTabsProps, 'tools' | 'active' | 'onSelect'>) {
+  const copy = useShellCopy();
+  const selecting = useRef(false);
+  const currentItem = useRef<HTMLDivElement>(null);
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={styles.iconButton}
+          aria-label={copy.allTabs}
+          title={copy.allTabs}
+        >
+          <ChevronDown size={17} />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={12}
+        className={`${palette.scope} ${styles.tabMenu}`}
+        onFocus={(event) => {
+          if (
+            event.target !== event.currentTarget ||
+            event.currentTarget.contains(event.relatedTarget)
+          )
+            return;
+          event.preventDefault();
+          currentItem.current?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          // Keep focus on the selected tab. Escape returns to the menu trigger.
+          if (selecting.current) event.preventDefault();
+          selecting.current = false;
+        }}
+      >
+        <DropdownMenuRadioGroup
+          value={active ?? ''}
+          onValueChange={(id) => {
+            selecting.current = true;
+            onSelect(id);
+          }}
+        >
+          {tools.map((tool) => (
+            <DropdownMenuRadioItem
+              key={tool.id}
+              value={tool.id}
+              ref={tool.id === active ? currentItem : undefined}
+            >
+              <tool.icon size={16} data-tone={tool.tone} />
+              <bdi>{tool.tabLabel ?? tool.label}</bdi>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function ToolTabs({
   visible,
   tools,
@@ -98,18 +169,8 @@ export function ToolTabs({
   );
 
   useLayoutEffect(() => {
-    const item = activeTab.current?.parentElement;
-    const list = item?.parentElement;
-    if (!item || !list) return;
-    function reveal() {
-      item?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
-    reveal();
-    const observer = new ResizeObserver(reveal);
-    observer.observe(list);
-    for (const tab of list.children) observer.observe(tab);
-    return () => observer.disconnect();
-  }, [active, activeTab, tabs]);
+    if (visible && activeTab.current) return watchTabStrip(activeTab.current);
+  }, [active, activeTab, tabs, visible]);
 
   // Resolve against the current card so a stale input or disabled action can't be applied.
   const target =
@@ -189,6 +250,7 @@ export function ToolTabs({
                 value={tool.id}
                 title={tool.tabLabel ?? tool.label}
                 ref={tool.id === active ? activeTab : undefined}
+                onFocus={(event) => revealTab(event.currentTarget)}
                 onKeyDown={(event) => {
                   if (event.key === 'Delete' && !event.repeat && !event.nativeEvent.isComposing)
                     requestClose(tool, event.currentTarget);
@@ -211,17 +273,20 @@ export function ToolTabs({
             </div>
           ))}
         </Tabs.List>
-        <button
-          type="button"
-          className={styles.iconButton}
-          ref={addButton}
-          title={copy.addTool}
-          aria-label={copy.addTool}
-          onClick={onAdd}
-        >
-          <Plus size={18} />
-        </button>
-        <div className={styles.spaceActions}>{children}</div>
+        <div className={styles.spaceActions}>
+          <AllTabs tools={opened} active={active} onSelect={onSelect} />
+          <button
+            type="button"
+            className={styles.iconButton}
+            ref={addButton}
+            title={copy.addTool}
+            aria-label={copy.addTool}
+            onClick={onAdd}
+          >
+            <Plus size={18} />
+          </button>
+          {children}
+        </div>
       </div>
       {opened.map((tool) => (
         <Tabs.Content
