@@ -17,7 +17,7 @@ export function useWorkspaceChatSources(
   revision: number
 ) {
   const { projectId, id: workspaceId } = candidate;
-  const { fetch, add, remove } = usePinsCrud();
+  const { fetch: refreshPins, add, remove } = usePinsCrud();
   const { saveDraft } = useWorkspaceFlow();
   const { upload } = useMaterialUpload();
   const [opened, setOpened] = useState(false);
@@ -32,11 +32,11 @@ export function useWorkspaceChatSources(
   const inventory = useProjectMaterials(projectId, canEdit && (opened || !!pinned.length));
   useEffect(() => {
     scope.active = true;
-    if (canEdit) void fetch(projectId);
+    if (canEdit) void refreshPins(projectId);
     return () => {
       scope.active = false;
     };
-  }, [canEdit, scope, projectId, fetch]);
+  }, [canEdit, scope, projectId, refreshPins]);
 
   const documents = new Map<string, { title: string; tokens?: number }>();
   for (const material of inventory.materials)
@@ -125,7 +125,7 @@ export function useWorkspaceChatSources(
     open: () => setOpened(true),
     report: setError,
     retry: () => {
-      void fetch(projectId);
+      void refreshPins(projectId);
       void inventory.refresh();
     },
     uploadSource,
