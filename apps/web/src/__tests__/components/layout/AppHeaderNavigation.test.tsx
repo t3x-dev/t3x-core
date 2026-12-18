@@ -178,7 +178,7 @@ describe('Application header navigation', () => {
     expect(tabs.queryByRole('link', { name: 'Browse' })).not.toBeInTheDocument();
     expect(tabs.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
       'href',
-      '/orbit/release/workspace-shell'
+      '/orbit/release/branches/feature%2Frelease/workspace-shell'
     );
     for (const label of ['Schema', 'Workspace']) {
       const link = tabs.getByRole('link', { name: label });

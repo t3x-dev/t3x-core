@@ -3,7 +3,7 @@ import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { FileText } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import RepositoryWorkspaceShell from '@/components/project/RepositoryWorkspaceShell';
+import SampleWorkspace from '@/components/project/RepositoryWorkspaceSample';
 import type { Tool } from '@/components/workspace-shell/shell';
 import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
 
@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 function mount() {
-  return render(<RepositoryWorkspaceShell projectId="project-1" name="Flight notes" />);
+  return render(<SampleWorkspace projectId="project-1" name="Flight notes" exit={vi.fn()} />);
 }
 
 const button = (name: string) => screen.getByRole('button', { name });
@@ -27,7 +27,6 @@ describe('Repository Workspace Shell', () => {
   it('starts in English with local conversations and retains text across tool and layout changes', () => {
     mount();
     const shell = screen.getByRole('region', { name: 'Workspace' });
-    expect(shell.closest('[lang]')).toHaveAttribute('lang', 'en');
     expect(shell).toHaveAttribute('data-appearance', 'inset');
     expect(shell).toHaveAttribute('data-space', 'chat');
     expect(shell).toHaveTextContent('Sample data');

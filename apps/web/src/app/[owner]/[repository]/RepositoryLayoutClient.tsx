@@ -195,8 +195,12 @@ function RepositoryLayoutContent({
   // A retained live inventory subscribes to focus and realtime events. A direct Review
   // must release it even when it follows a visit to Workspace in the very same tab.
   const fixedAddress = legacyFixed || /^\/(reviews|changes)(?:\/|$)/.test(viewSuffix);
+  const shellBranch =
+    viewSuffix === '/workspace-shell' ? (repositoryBranch(pathname, query) ?? 'main') : undefined;
   const viewNeedsData =
-    (!legacyFixed && ['', '/state', '/schemas'].includes(viewSuffix)) || liveWorkspace;
+    (!legacyFixed && ['', '/state', '/schemas'].includes(viewSuffix)) ||
+    liveWorkspace ||
+    !!shellBranch;
   const earlySchemaRead =
     viewSuffix === '/schemas' &&
     !address?.redirect &&
@@ -245,10 +249,12 @@ function RepositoryLayoutContent({
             earlySchemaRead ? (repositoryBranch(pathname, query) ?? undefined) : undefined
           }
           schemaWorkspaceId={earlySchemaRead ? (query.get('workspace') ?? undefined) : undefined}
+          scopeToBranch={!!shellBranch}
           workspaceBranch={
-            liveWorkspace && !query.get('workspace')
+            shellBranch ??
+            (liveWorkspace && !query.get('workspace')
               ? (repositoryBranch(pathname, query) ?? undefined)
-              : undefined
+              : undefined)
           }
         >
           {navigationProject ? (

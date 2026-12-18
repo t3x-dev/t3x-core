@@ -1,3 +1,4 @@
+import { workspaceShellLocation } from '@/domain/project/repoPath';
 import { getSchemaProjectTab, repositoryLocation } from '@/domain/project/repositoryLocation';
 
 export type ProjectTabId =
@@ -99,13 +100,13 @@ export function projectTabHref(
   }
 ) {
   if (tab === 'settings') return settingsHref;
+  if (tab === 'workspace-shell') return workspaceShellLocation(repoPath, branch);
   const params = new URLSearchParams();
   if (projectIdNavigation && tab !== 'state') params.set('tab', getProjectTabSegment(tab));
   if (branch) params.set('branch', branch);
   if (workspaceId && projectTabKeepsWorkspace(tab)) params.set('workspace', workspaceId);
   if (projectIdNavigation) {
-    if (tab === 'checks' || tab === 'reviews' || tab === 'community' || tab === 'workspace-shell')
-      params.delete('branch');
+    if (tab === 'checks' || tab === 'reviews' || tab === 'community') params.delete('branch');
     return `${repoPath}${params.size ? `?${params}` : ''}`;
   }
   return repositoryLocation(

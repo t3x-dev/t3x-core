@@ -26,6 +26,7 @@ import {
   getProjectRepoPath,
   repositoryBranch,
   repositoryBranchHref,
+  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { toYSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { useCanvasDeletionWiring } from '@/hooks/canvas/useCanvasDeletionWiring';
@@ -443,6 +444,7 @@ export function ProjectDetailPageContent({
     );
   };
 
+  const shellBranch = repositoryBranch(pathname, searchParams) ?? 'main';
   const activeContent = (() => {
     switch (activeTab) {
       case 'checks':
@@ -455,9 +457,15 @@ export function ProjectDetailPageContent({
         return (
           <Suspense fallback={<LoadingSpinner message="Loading Workspace Shell…" />}>
             <RepositoryWorkspaceShell
-              key={projectId}
+              key={JSON.stringify([projectId, shellBranch])}
               projectId={projectId}
               name={project.name}
+              branch={shellBranch}
+              onBranchChange={(branch) =>
+                router.push(workspaceShellLocation(getProjectRepoPath(project), branch), {
+                  scroll: false,
+                })
+              }
               canEdit={(projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true}
             />
           </Suspense>

@@ -1,8 +1,13 @@
 import { numberedRepositoryObject, repositoryObjectHref } from './objectLocation';
-import { repositoryBranchHref, repositoryBranchRoute, workspaceLocation } from './repoPath';
+import {
+  repositoryBranchHref,
+  repositoryBranchRoute,
+  workspaceLocation,
+  workspaceShellLocation,
+} from './repoPath';
 
 const BRANCH_SUFFIX =
-  /^(?:\/?|\/(?:state|workspaces|schemas|discover|browse|history|diff)\/?|\/sources\/conversations\/[^/]+\/?)$/;
+  /^(?:\/?|\/(?:state|workspaces|workspace-shell|schemas|discover|browse|history|diff)\/?|\/sources\/conversations\/[^/]+\/?)$/;
 
 export function getSchemaProjectTab(schemaView: string | null): 'schemas' | 'discover' | 'browse' {
   if (schemaView === 'discover') return 'discover';
@@ -70,11 +75,7 @@ export function repositoryLocation(
   if (numbered && !base.startsWith('/project/'))
     return `${repositoryObjectHref(base, numbered.section, numbered.number, params)}${hash}`;
   const branch = scoped?.branch ?? (params.get('branch')?.trim() || null);
-  // The preview has no live branch, draft or review to restore.
-  if (tail === '/workspace-shell') {
-    for (const key of ['workspace', 'reviewSnapshot', 'reviewPane', 'candidate'])
-      params.delete(key);
-  }
+  if (tail === '/workspace-shell') return `${workspaceShellLocation(base, branch, params)}${hash}`;
   if (tail === '/workspaces') {
     return `${workspaceLocation(base, branch, params)}${hash}`;
   }

@@ -17,6 +17,7 @@ it.each([
     '',
     '/schemas',
     '/workspaces',
+    '/workspace-shell',
     '/history',
     '/diff',
     '/sources/conversations/source',
@@ -25,8 +26,8 @@ it.each([
     const href = repositoryLocation('/team/Repo', section, query.toString(), '#field');
     const url = new URL(href, 'http://local');
     expect(url.pathname).toBe(
-      branch === 'main' && !section
-        ? '/team/Repo'
+      branch === 'main' && (!section || section === '/workspace-shell')
+        ? '/team/Repo' + section
         : `/team/Repo/branches/${encodeURIComponent(branch)}${section}`
     );
     expect(url.searchParams.has('branch')).toBe(false);
@@ -42,15 +43,21 @@ it.each([
   }
 });
 
-it('keeps the local Workspace Shell out of live branch and review locations', () => {
+it('keeps only the selected branch when entering Workspace Shell from a review', () => {
   const stale = 'branch=topic&workspace=w&reviewSnapshot=r&reviewPane=checks&candidate=old';
   expect(repositoryLocation('/team/Repo', '/workspace-shell', stale)).toBe(
-    '/team/Repo/workspace-shell'
+    '/team/Repo/branches/topic/workspace-shell'
   );
   expect(repositoryLocation('/team/Repo', '', 'tab=workspace-shell&' + stale, '#tools')).toBe(
-    '/team/Repo/workspace-shell#tools'
+    '/team/Repo/branches/topic/workspace-shell#tools'
   );
-  expect(isSupportedRepositorySuffix('/branches/topic/workspace-shell')).toBe(false);
+  expect(repositoryLocation('/team/Repo', '/branches/dev/workspace-shell', stale)).toBe(
+    '/team/Repo/branches/dev/workspace-shell'
+  );
+  expect(repositoryLocation('/team/Repo', '/workspace-shell', 'workspace=other')).toBe(
+    '/team/Repo/workspace-shell'
+  );
+  expect(isSupportedRepositorySuffix('/branches/topic/workspace-shell')).toBe(true);
   expect(isSupportedRepositorySuffix('/workspace-shell/draft')).toBe(false);
 });
 

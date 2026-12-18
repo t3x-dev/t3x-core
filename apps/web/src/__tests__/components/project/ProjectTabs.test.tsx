@@ -90,7 +90,7 @@ describe('ProjectTabs', () => {
     );
     expect(screen.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
       'href',
-      '/project/proj_123?tab=workspace-shell'
+      '/project/proj_123?tab=workspace-shell&branch=feature%2Frelease'
     );
     expect(screen.getByRole('link', { name: 'Pull requests' })).toHaveAttribute(
       'href',

@@ -1,15 +1,22 @@
-.selection {
-  max-height: 100%;
-  overflow: auto;
-  width: min(100% - 48px, 620px);
+.start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 34rem;
+  gap: 12px;
   margin: auto;
-  padding: 30px;
-  border: 1px solid var(--stroke-default);
-  border-radius: 16px;
-  background: var(--surface-card);
+  padding: 20px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
-.selection h2,
+.start p {
+  width: 100%;
+}
+
 .reader h2,
 .block h3,
 .link,
@@ -25,7 +32,6 @@
   align-items: center;
 }
 
-.selection h2,
 .reader h2 {
   font-size: 1.125rem;
   font-weight: 600;
@@ -33,38 +39,10 @@
   margin: 20px 0 6px;
 }
 
-.selection > p,
-.selection small,
 .identity,
 .notice,
 .feedback {
   color: var(--text-secondary);
-}
-
-.selection ul {
-  margin-top: 18px;
-}
-
-.selection li button {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  padding: 14px 10px;
-  gap: 12px;
-  font-weight: 560;
-  text-align: start;
-  border-top: 1px solid var(--stroke-divider);
-}
-
-.selection li span {
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-
-.selection small {
-  font-size: 0.75rem;
-  display: block;
-  font-weight: 400;
 }
 
 button.connected,
@@ -80,7 +58,17 @@ button.connected {
   color: var(--teal);
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
-  overflow-wrap: anywhere;
+  max-width: min(42%, 24rem);
+}
+
+.connected span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.connected svg {
+  flex: none;
 }
 
 .appearance {
@@ -89,7 +77,6 @@ button.connected {
 
 .connected:hover,
 .appearance:hover,
-.selection li button:hover,
 .choices button:hover {
   background: var(--surface-hover);
 }
@@ -196,10 +183,6 @@ button.primary {
 
 button.primary:hover:not(:disabled) {
   filter: brightness(1.08);
-}
-
-.selection .primary {
-  margin-top: 15px;
 }
 
 .feedback {

@@ -1,0 +1,139 @@
+.body {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-block: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.body h2,
+.footer,
+.footer button,
+.list button,
+.list small {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.body h2 {
+  font-size: 1.25rem;
+  font-weight: 640;
+}
+
+.body p,
+.body output,
+.sample {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.body header p {
+  margin: 3px 0 0 30px;
+}
+
+.list {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.list li + li {
+  margin-top: 3px;
+}
+
+.list button {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-weight: 500;
+  text-align: start;
+}
+
+.list span {
+  flex: 1;
+}
+
+.list svg {
+  color: var(--text-tertiary);
+}
+
+.list button[aria-current] {
+  background: var(--accent-commit-soft);
+  color: var(--accent-commit);
+}
+
+.list button[aria-current] svg {
+  color: inherit;
+}
+
+.list small {
+  font-size: 0.75rem;
+  gap: 5px;
+}
+
+.list button:enabled:hover,
+.sample:enabled:hover {
+  background: var(--surface-hover);
+}
+
+.editor label {
+  display: grid;
+  gap: 7px;
+  font-weight: 550;
+}
+
+.editor input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--stroke-default);
+  background: var(--surface-soft);
+  border-radius: 8px;
+  font-weight: 400;
+  padding: 10px 12px;
+}
+
+.editor p {
+  margin-top: 8px;
+}
+
+.body [role="alert"] {
+  color: var(--danger);
+}
+
+.retry {
+  color: var(--accent-commit);
+  text-decoration: underline;
+}
+
+.footer {
+  width: 100%;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.footer button {
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-weight: 550;
+}
+
+.footer .primary {
+  margin-inline-start: auto;
+  background: var(--accent-commit);
+  color: var(--on-accent);
+}
+
+.primary:enabled:hover {
+  filter: brightness(0.95);
+}
+
+.footer button:disabled,
+.list button:disabled:not([aria-current]) {
+  opacity: 0.55;
+}

@@ -67,7 +67,9 @@ function OwnerRepoProjectPageContent() {
     !search.has('reviewSnapshot') &&
     search.get('reviewPane') !== 'checks';
   const branchForPage =
-    liveWorkspace || (legacyView === 'workspaces' && search.has('reviewSnapshot'))
+    liveWorkspace ||
+    legacyView === 'workspace-shell' ||
+    (legacyView === 'workspaces' && search.has('reviewSnapshot'))
       ? null
       : (routeBranch ??
         (!numbered && legacyView === 'state' && !search.get('commit')

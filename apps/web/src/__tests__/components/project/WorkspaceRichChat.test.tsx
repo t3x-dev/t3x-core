@@ -11,6 +11,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import RepositoryWorkspaceShell from '@/components/project/RepositoryWorkspaceShell';
 
@@ -21,6 +22,10 @@ configure({ asyncUtilTimeout: 5000 });
 // and tab reducer. Only external reads, writes and provider responses are fixtures.
 const api = vi.hoisted(() => ({
   workspaceId: '',
+  create: vi.fn(),
+  branches: ['main', 'dev'],
+  draft: vi.fn(),
+  initialize: vi.fn(),
   read: vi.fn(),
   save: vi.fn(),
   previewCandidate: vi.fn(),
@@ -29,9 +34,44 @@ const api = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
+vi.mock('@/hooks/shared/useBranches', () => ({
+  useBranches: () => ({
+    branches: api.branches,
+    branchHeads: Object.fromEntries(api.branches.map((name) => [name, 'head-' + name])),
+    loading: false,
+    create: api.create,
+  }),
+}));
+vi.mock('@/hooks/workspaces/useWorkspaceFlow', () => ({
+  useWorkspaceFlow: () => ({ saveDraft: api.draft }),
+}));
 vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
   useProjectWorkspaces: () => ({
     workspaces: [
+      {
+        id: 'other',
+        projectId: 'other',
+        targetBranch: 'main',
+        status: 'draft',
+        authoringLedger: {},
+      },
+      {
+        id: 'closed',
+        projectId: 'project',
+        targetBranch: 'main',
+        status: 'committed',
+        authoringLedger: {},
+      },
+      {
+        id: api.workspaceId + '-dev',
+        projectId: 'project',
+        authoringLedger: {},
+        title: 'Other notes',
+        status: 'draft',
+        targetBranch: 'dev',
+        revision: 4,
+        sourceBundle: [],
+      },
       {
         id: api.workspaceId,
         projectId: 'project',
@@ -160,11 +200,20 @@ function receipt(id = 'candidate') {
   });
 }
 async function open(canEdit = true) {
-  render(<RepositoryWorkspaceShell projectId="project" name="Flight notes" canEdit={canEdit} />);
-  expect(api.read).not.toHaveBeenCalled();
-  click('Connect workspace');
-  fireEvent.click(await screen.findByRole('button', { name: /Live notes/ }, { timeout: 6000 }));
-  await screen.findByRole('button', { name: 'Send message' });
+  function Route() {
+    const [branch, setBranch] = useState<string>();
+    return (
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        canEdit={canEdit}
+        branch={branch}
+        onBranchChange={setBranch}
+      />
+    );
+  }
+  render(<Route />);
+  await screen.findByRole('button', { name: 'Send message' }, { timeout: 6000 });
 }
 function send(value = 'Check timeout') {
   type(value);
@@ -175,7 +224,10 @@ beforeEach(() => {
   api.workspaceId = crypto.randomUUID();
   vi.resetAllMocks();
   sessionStorage.clear();
-  api.read.mockResolvedValue(view);
+  api.branches = ['main', 'dev'];
+  api.read.mockImplementation(async (_project, id) =>
+    id === api.workspaceId + '-dev' ? { ...view, basis: { ...basis, refName: 'dev' } } : view
+  );
   api.previewCandidate.mockResolvedValue(preview);
   api.listTurns.mockResolvedValue({ turns: [] });
   api.save.mockImplementation(async (_project, _ws, input) => ({
@@ -188,6 +240,166 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('Workspace Shell project branches', () => {
+  function branches() {
+    click('Open tools');
+    click('Branches');
+  }
+
+  it('opens only the project main chat and switches through one Branches card without mixing input', async () => {
+    await open();
+    const main = screen.getByRole('region', { name: 'Workspace' });
+    expect(main).not.toHaveTextContent(/Sample data|Choose a workspace|Connect workspace/);
+    expect(screen.queryByRole('button', { name: /Switch branch/ })).toBeNull();
+    expect(api.read.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+      ['project', api.workspaceId],
+    ]);
+    type('Main only');
+    branches();
+    expect(get('main')).toHaveAttribute('aria-current', 'true');
+    expect(get('main')).toBeDisabled();
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a branch' }), {
+      target: { value: 'DE' },
+    });
+    expect(screen.queryByRole('button', { name: 'main' })).toBeNull();
+    click('dev');
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(api.read.mock.calls.at(-1)?.slice(0, 2)).toEqual(['project', api.workspaceId + '-dev']);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    type('Dev only');
+    click('Switch branch, current branch dev');
+    click('Switch branch, current branch dev');
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(get('dev')).toHaveAttribute('aria-current', 'true');
+    expect(get('dev')).toBeDisabled();
+    click('main');
+    expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('Main only');
+    expect(screen.queryByRole('button', { name: /Switch branch/ })).toBeNull();
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.draft).not.toHaveBeenCalled();
+  });
+
+  it('retains the live conversation while the optional sample runs locally', async () => {
+    await open(false);
+    branches();
+    expect(screen.queryByRole('button', { name: 'New branch' })).toBeNull();
+    expect(get('dev')).toBeEnabled();
+    click('Sample data');
+    await screen.findByRole('button', { name: 'Back to chat' });
+    const sample = within(screen.getByRole('region', { name: 'Workspace' }));
+    expect(sample.getByText('Sample data')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Workspace' })).toHaveTextContent('Local preview');
+    type('Sample only');
+    click('Back to chat');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    expect(screen.getByRole('tab', { name: 'Branches' })).toBeVisible();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.read).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates a branch name and starts the selected branch from the current one only on confirmation', async () => {
+    await open();
+    branches();
+    click('dev');
+    await screen.findByRole('button', { name: 'Send message' });
+    click('Switch branch, current branch dev');
+    click('New branch');
+    const input = screen.getByRole('textbox', { name: 'Branch name' });
+    expect(input).toHaveFocus();
+    for (const value of ['..', '/bad', 'main', 'dev']) {
+      fireEvent.change(input, { target: { value } });
+      expect(get('Create and switch')).toBeDisabled();
+    }
+    fireEvent.change(input, { target: { value: 'feature/my idea' } });
+    expect(screen.getByText('feature/my-idea')).toBeVisible();
+    expect(screen.getByText('From dev')).toBeVisible();
+    click('Close Branches');
+    expect(input).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    click('Keep editing');
+    expect(input).toHaveValue('feature/my idea');
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+    expect(api.create).not.toHaveBeenCalled();
+    api.create.mockRejectedValueOnce(new Error('Name unavailable.'));
+    click('Create and switch');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Name unavailable.');
+    expect(input).toHaveValue('feature/my idea');
+    api.create.mockImplementationOnce(async (name) => {
+      api.branches.push(name);
+      return { name, project_id: 'project' };
+    });
+    click('Create and switch');
+    expect(get('Creating…')).toBeDisabled();
+    await screen.findByRole('button', { name: 'Switch branch, current branch feature/my-idea' });
+    expect(api.create.mock.calls).toEqual([
+      ['feature/my-idea', 'dev'],
+      ['feature/my-idea', 'dev'],
+    ]);
+    expect(api.draft).not.toHaveBeenCalled();
+    expect(api.initialize).not.toHaveBeenCalled();
+    api.draft.mockImplementationOnce(async (candidate) => ({
+      workspace: { ...candidate, revision: 1 },
+    }));
+    api.read.mockResolvedValueOnce({ ...view, basis: { ...basis, refName: 'feature/my-idea' } });
+    click('Start chat');
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(api.draft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: 'project',
+        targetBranch: 'feature/my-idea',
+        baseCommitHash: 'head-feature/my-idea',
+      })
+    );
+    expect(api.initialize).toHaveBeenCalledWith(
+      'project',
+      api.draft.mock.calls[0][0].id,
+      expect.objectContaining({
+        expected_workspace_revision: 1,
+        expected_ref_head: 'head-feature/my-idea',
+      })
+    );
+  });
+
+  it('rejects a mismatched draft even when the branch inventory looks correct', async () => {
+    api.read.mockResolvedValueOnce({ ...view, basis: { ...basis, refName: 'dev' } });
+    render(
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        canEdit
+        onBranchChange={vi.fn()}
+      />
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This draft belongs to another branch.'
+    );
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+    click('Retry');
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unavailable branch recoverable without choosing another project or branch', async () => {
+    const change = vi.fn();
+    render(
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        branch="missing"
+        onBranchChange={change}
+      />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose branch' }));
+    click('main');
+    expect(change).toHaveBeenCalledWith('main');
+    expect(api.read).not.toHaveBeenCalled();
+    expect(api.draft).not.toHaveBeenCalled();
+  });
 });
 
 describe('live Workspace Shell replies', () => {
