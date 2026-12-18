@@ -11,7 +11,7 @@ export function useShellNavigation({
   projects: SidebarProps['projects'];
   active: SidebarProps['active'];
   select: SidebarProps['onSelect'];
-  update: SidebarProps['onChange'];
+  update?: SidebarProps['onChange'];
 }) {
   const workspace = useRef<WorkspaceShellHandle>(null);
   const toggle = useRef<HTMLButtonElement>(null);

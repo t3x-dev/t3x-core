@@ -178,7 +178,7 @@ export function ToolTabs({
             <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
               <Tabs.Trigger
                 value={tool.id}
-                title={tool.label}
+                title={tool.tabLabel ?? tool.label}
                 ref={tool.id === active ? activeTab : undefined}
                 onKeyDown={(event) => {
                   if (event.key === 'Delete' && !event.repeat && !event.nativeEvent.isComposing)
@@ -187,13 +187,13 @@ export function ToolTabs({
               >
                 <tool.icon size={16} data-tone={tool.tone} />
                 <span className={styles.tabLabel}>
-                  <bdi>{tool.label}</bdi>
+                  <bdi>{tool.tabLabel ?? tool.label}</bdi>
                 </span>
               </Tabs.Trigger>
               <button
                 type="button"
                 className={styles.closeTab}
-                aria-label={`${tool.id === target?.id ? copy.cancelClose : copy.close}${tool.label}`}
+                aria-label={`${tool.id === target?.id ? copy.cancelClose : copy.close}${tool.tabLabel ?? tool.label}`}
                 onKeyDown={preventRepeatedActivation}
                 onClick={(event) => requestClose(tool, event.currentTarget)}
               >

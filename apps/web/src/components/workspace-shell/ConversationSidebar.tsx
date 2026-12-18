@@ -34,7 +34,7 @@ export interface SidebarProps {
   onClose: () => void;
   restoreFocus: () => void;
   onSelect: (project: string, thread?: string) => void;
-  onChange: (
+  onChange?: (
     project: string,
     thread: string,
     patch: Partial<Pick<Thread, 'pinned' | 'name'>>
@@ -52,7 +52,7 @@ function ThreadRow({
   active: boolean;
   match?: string;
   select: () => void;
-  update: (patch: Partial<Pick<Thread, 'pinned' | 'name'>>) => void;
+  update?: (patch: Partial<Pick<Thread, 'pinned' | 'name'>>) => void;
 }) {
   const copy = useShellCopy();
   const [name, setName] = useState<string | null>(null);
@@ -63,7 +63,7 @@ function ThreadRow({
   }, [editing]);
 
   function save() {
-    if (name?.trim() && name.trim() !== thread.name) update({ name: name.trim() });
+    if (name?.trim() && name.trim() !== thread.name) update?.({ name: name.trim() });
     setName(null);
   }
 
@@ -121,28 +121,30 @@ function ThreadRow({
           {match && <small>{match}</small>}
         </span>
       </button>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className={styles.icon}
-            title={copy.actions}
-            aria-label={copy.actionsFor(thread.name)}
-          >
-            <Ellipsis size={16} />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className={`${palette.scope} ${styles.menu}`} align="end">
-          <DropdownMenuItem onSelect={() => update({ pinned: !thread.pinned })}>
-            {thread.pinned ? <PinOff size={15} /> : <Pin size={15} />}
-            {thread.pinned ? copy.unpin : copy.pin}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setName(thread.name)}>
-            <Pencil size={15} />
-            {copy.rename}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {update && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className={styles.icon}
+              title={copy.actions}
+              aria-label={copy.actionsFor(thread.name)}
+            >
+              <Ellipsis size={16} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className={`${palette.scope} ${styles.menu}`} align="end">
+            <DropdownMenuItem onSelect={() => update({ pinned: !thread.pinned })}>
+              {thread.pinned ? <PinOff size={15} /> : <Pin size={15} />}
+              {thread.pinned ? copy.unpin : copy.pin}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setName(thread.name)}>
+              <Pencil size={15} />
+              {copy.rename}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </li>
   );
 }
@@ -292,7 +294,7 @@ export function useConversationSidebar({
                         match={match}
                         active={active.project === project.id && active.thread === thread.id}
                         select={() => go(project.id, thread.id)}
-                        update={(patch) => onChange(project.id, thread.id, patch)}
+                        update={onChange && ((patch) => onChange(project.id, thread.id, patch))}
                       />
                     ))}
                   </ul>

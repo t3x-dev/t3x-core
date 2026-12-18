@@ -13,10 +13,12 @@ import {
 import {
   type ReactNode,
   type Ref,
+  type RefObject,
   useImperativeHandle,
   useLayoutEffect,
   useReducer,
   useRef,
+  useState,
 } from 'react';
 import { Conversation } from './Conversation';
 import { useShellCopy } from './copy';
@@ -40,6 +42,11 @@ export interface WorkspaceShellHandle {
   showConversation: () => void;
 }
 
+export interface ConversationSurface {
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  open: (tool: Tool, source: HTMLButtonElement) => void;
+}
+
 interface ShellProps {
   ref?: Ref<WorkspaceShellHandle>;
   title: string;
@@ -54,7 +61,8 @@ interface ShellProps {
     toggle: () => void;
     trigger: Ref<HTMLButtonElement>;
   };
-  onMessage: (text: string) => void;
+  onMessage?: (text: string) => void;
+  renderConversation?: (surface: ConversationSurface) => ReactNode;
 }
 
 export function WorkspaceShell({
@@ -67,10 +75,13 @@ export function WorkspaceShell({
   tools,
   navigation,
   onMessage,
+  renderConversation,
 }: ShellProps) {
   const copy = useShellCopy();
   const [layout, dispatch] = useReducer(layoutReducer, initialLayout);
   const { active, tabs, side, space } = layout;
+  const [reads, setReads] = useState<Tool[]>([]);
+  const retained = reads.filter((read) => !tools.some((tool) => tool.id === read.id));
   const composer = useRef<HTMLTextAreaElement>(null);
   const threadName = threads.find((thread) => thread.id === current)?.name;
   const openButton = useRef<HTMLButtonElement>(null);
@@ -104,9 +115,15 @@ export function WorkspaceShell({
     focus.current = null;
   });
 
-  function open(reference: string, link?: HTMLButtonElement, replace?: string) {
-    const id = tabs.includes(reference) ? reference : resolveTool(tools, reference)?.id;
+  function open(reference: string | Tool, link?: HTMLButtonElement, replace?: string) {
+    const tool = typeof reference === 'string' ? resolveTool(tools, reference) : reference;
+    const id = typeof reference === 'string' && tabs.includes(reference) ? reference : tool?.id;
     if (!id) return;
+    if (tool?.pinnedRead) {
+      setReads((current) =>
+        current.some((entry) => entry.id === id) ? current : [...current, tool]
+      );
+    }
     if (id === pickerId && active !== pickerId) previousTab.current = active;
     if (link || space === 'chat') origin.current = link ?? null;
     focus.current = 'tools';
@@ -130,6 +147,7 @@ export function WorkspaceShell({
   }
 
   function close(id: string, cancelled = false) {
+    setReads((current) => current.filter((entry) => entry.id !== id));
     focus.current = tabs.length === 1 ? 'chat' : cancelled ? 'add' : 'tools';
     dispatch({ type: 'close', id, returnTo: id === pickerId ? previousTab.current : null });
   }
@@ -221,17 +239,20 @@ export function WorkspaceShell({
               </button>
             )}
           </div>
-          {threads.map((thread) => (
-            <Conversation
-              key={thread.id}
-              thread={thread}
-              visible={current === thread.id}
-              inputRef={current === thread.id ? composer : undefined}
-              tools={tools}
-              onOpen={open}
-              onMessage={onMessage}
-            />
-          ))}
+          {renderConversation
+            ? renderConversation({ inputRef: composer, open })
+            : onMessage &&
+              threads.map((thread) => (
+                <Conversation
+                  key={thread.id}
+                  thread={thread}
+                  visible={current === thread.id}
+                  inputRef={current === thread.id ? composer : undefined}
+                  tools={tools}
+                  onOpen={open}
+                  onMessage={onMessage}
+                />
+              ))}
         </section>
         <section
           className={styles.tools}
@@ -241,7 +262,7 @@ export function WorkspaceShell({
           onPointerDownCapture={() => markSide('tools')}
         >
           <ToolTabs
-            tools={[...tools, picker]}
+            tools={[...tools, ...retained, picker]}
             addButton={addButton}
             onAdd={showPicker}
             tabs={tabs}

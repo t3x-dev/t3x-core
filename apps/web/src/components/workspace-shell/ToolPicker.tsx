@@ -50,7 +50,13 @@ export function ToolPicker({
   const list = useRef<HTMLDivElement>(null);
   const terms = value.trim().split(/\s+/).map(normalize).filter(Boolean);
   const items = menuItems(tools);
-  const results = terms.length ? items.filter((item) => matches(item.text, terms)) : [];
+  const results = terms.length
+    ? Array.from(
+        new Map(
+          items.filter((item) => matches(item.text, terms)).map((item) => [item.tool.id, item])
+        ).values()
+      )
+    : [];
   const extras = items.filter((item) => item.section === 'more');
 
   function choice({ tool, label }: Item) {
