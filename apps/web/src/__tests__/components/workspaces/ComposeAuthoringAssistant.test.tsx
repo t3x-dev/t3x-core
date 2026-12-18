@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   ready: true,
   modelLoading: false,
+  selectedModel: 'gpt-5.4',
+  changeModel: vi.fn(),
   chatLoading: false,
   streaming: false,
   result: {} as Record<string, unknown>,
@@ -19,6 +21,8 @@ const mocks = vi.hoisted(() => ({
 beforeEach(() => {
   mocks.ready = true;
   mocks.modelLoading = false;
+  mocks.selectedModel = 'gpt-5.4';
+  mocks.changeModel.mockClear();
   mocks.chatLoading = false;
   mocks.streaming = false;
   mocks.result = {};
@@ -43,7 +47,9 @@ vi.mock('@/hooks/shared/useChatModelSelection', () => ({
     isSelectionReady: mocks.ready,
     refresh: mocks.refresh,
     selectedProvider: 'openai',
-    selectedModel: 'gpt-5.4',
+    selectedModel: mocks.selectedModel,
+    handleModelChange: mocks.changeModel,
+    providers: [{ name: 'openai', models: [{ id: 'gpt-5.4' }, { id: mocks.selectedModel }] }],
   }),
 }));
 vi.mock('@/hooks/sourceThreads/useSourceThreadGeneration', () => ({
@@ -603,6 +609,23 @@ describe('Compose input feedback', () => {
 
     onPublishCandidate: vi.fn(),
   };
+  it.each([
+    'gpt-6.3-astra',
+    'gpt-5.4-mini',
+  ])('keeps the shared selection %s when revisiting Compose', (model) => {
+    mocks.selectedModel = model;
+    mocks.modelLoading = true;
+    const first = render(<ComposeAuthoringAssistant {...props} />);
+    mocks.modelLoading = false;
+    first.rerender(<ComposeAuthoringAssistant {...props} />);
+    first.unmount();
+    render(<ComposeAuthoringAssistant {...props} />);
+    expect(mocks.changeModel).not.toHaveBeenCalled();
+    expect(mocks.generation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ provider: 'openai', model })
+    );
+  });
+
   it('keeps input available without a model, blocks send, and offers the existing retry', () => {
     mocks.ready = false;
     render(
