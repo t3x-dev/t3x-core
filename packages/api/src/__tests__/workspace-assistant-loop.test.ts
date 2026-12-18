@@ -157,6 +157,11 @@ describe('metered Assistant loop', () => {
       },
     });
     expect(execute).not.toHaveBeenCalled();
+    expect(provider.generateWithTools).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ signal: controller.signal })
+    );
     expect(events.at(-1)).toEqual({ type: 'done', reason: 'cancelled' });
   });
   it('does not complete a direct provider stream on an unexpected EOF', async () => {

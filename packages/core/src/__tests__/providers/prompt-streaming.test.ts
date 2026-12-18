@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { promptImageBlock, promptTextLength } from '../../llm/content';
 import { ClaudeProvider } from '../../providers/llm/claude';
 import { GeminiProvider } from '../../providers/llm/gemini';
@@ -23,7 +24,9 @@ afterAll(() => {
   }
 });
 
-beforeEach(() => mockFetch.mockReset());
+beforeEach(() => {
+  mockFetch.mockReset();
+});
 
 function response(chunks: string[]) {
   const encoder = new TextEncoder();
@@ -47,6 +50,69 @@ async function collect(stream: AsyncIterable<unknown>) {
 const prompt = { messages: [{ role: 'user' as const, content: 'Hello' }] };
 
 describe('provider prompt streaming', () => {
+  it('allows slow OpenAI calls and live streams past the old request deadlines', async () => {
+    vi.useFakeTimers();
+    try {
+      const provider = new OpenAIProvider({ apiKey: 'test' });
+      const controller = new AbortController();
+      const options = { signal: controller.signal };
+      mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+        await new Promise((resolve) => setTimeout(resolve, 125_000));
+        init.signal?.throwIfAborted();
+        if (url.endsWith('/responses'))
+          return Response.json({
+            status: 'completed',
+            output: [{ type: 'message', content: [{ type: 'output_text', text: 'ok' }] }],
+          });
+        if (JSON.parse(String(init.body)).stream) return response(['data: [DONE]\n\n']);
+        return Response.json({ choices: [{ message: { content: '{"ok":true}' } }] });
+      });
+      const pending = Promise.all([
+        provider.generate('test', options),
+        provider.generateFromPrompt(prompt, options),
+        provider.generateStructured(prompt, z.object({ ok: z.boolean() }), options),
+        provider.generateWithTools(prompt, [], options),
+        collect(provider.streamFromPrompt(prompt, options)),
+      ]);
+      await vi.advanceTimersByTimeAsync(125_000);
+      const results = await pending;
+      expect(results[2].data.ok).toBe(true);
+      expect(mockFetch).toHaveBeenCalledTimes(5);
+      for (const [, init] of mockFetch.mock.calls) expect(init.signal).toBe(controller.signal);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['data: {"choices":[{"delta":{"content":"partial"}}]}\n\n', /before completion/],
+    ['data: {"error":{"message":"failed"}}\n\ndata: [DONE]\n\n', /stream failed/],
+    ['data: malformed\n\ndata: [DONE]\n\n', /Invalid stream data/],
+  ] as const)('rejects unfinished or failed OpenAI streams (%s)', async (chunk, message) => {
+    mockFetch.mockResolvedValue(response([chunk]));
+    await expect(
+      collect(new OpenAIProvider({ apiKey: 'test' }).streamFromPrompt(prompt, {}))
+    ).rejects.toThrow(message);
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it('cancels a pending request without retrying or reporting a timeout', async () => {
+    const controller = new AbortController();
+    mockFetch.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+        })
+    );
+    const provider = new OpenAIProvider({ apiKey: 'test' });
+    const pending = provider.generateStructured(prompt, z.object({ ok: z.boolean() }), {
+      signal: controller.signal,
+    });
+    controller.abort(new Error('stop'));
+    await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
   it('streams OpenAI chat completion deltas and usage', async () => {
     mockFetch.mockResolvedValue(
       response([

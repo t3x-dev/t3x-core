@@ -27,7 +27,8 @@ describe('Repository Workspace Shell', () => {
   it('starts in English with local conversations and retains text across tool and layout changes', () => {
     mount();
     const shell = screen.getByRole('region', { name: 'Workspace' });
-    expect(shell).toHaveAttribute('data-appearance', 'inset');
+    expect(shell).toHaveAttribute('data-appearance', 'cards');
+    expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
     expect(shell).toHaveAttribute('data-space', 'chat');
     expect(shell).toHaveTextContent('Sample data');
     expect(shell).toHaveTextContent('Local preview');
@@ -60,12 +61,13 @@ describe('Repository Workspace Shell', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     choose('Edit content');
     enter('Timeout', '120');
-    click('Appearance');
-    fireEvent.click(screen.getByRole('radio', { name: 'Two cards' }));
-    expect(shell).toHaveAttribute('data-appearance', 'cards');
+    click('Add tool');
+    choose('Appearance');
+    fireEvent.click(screen.getByRole('radio', { name: 'Right panel' }));
+    expect(shell).toHaveAttribute('data-appearance', 'inset');
     click('Close Appearance');
     choose('Discard preview and close');
-    expect(shell).toHaveAttribute('data-appearance', 'inset');
+    expect(shell).toHaveAttribute('data-appearance', 'cards');
     expect(field('Timeout')).toHaveValue('120');
     click('Close Edit content');
     choose('Keep editing');

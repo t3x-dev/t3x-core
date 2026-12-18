@@ -21,7 +21,6 @@
 .block h3,
 .link,
 .connected,
-.appearance,
 .actions,
 .choices,
 .reply,
@@ -45,23 +44,14 @@
   color: var(--text-secondary);
 }
 
-button.connected,
-button.appearance {
-  padding: 5px 8px;
-  border-radius: 7px;
-  min-width: 0;
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-
-button.connected {
+.connected {
   color: var(--teal);
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
+  font: 500 0.8125rem var(--font-mono);
+  min-width: 0;
   max-width: min(42%, 24rem);
 }
 
-.connected span {
+.connected > span {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
@@ -71,12 +61,6 @@ button.connected {
   flex: none;
 }
 
-.appearance {
-  margin-inline-start: auto;
-}
-
-.connected:hover,
-.appearance:hover,
 .choices button:hover {
   background: var(--surface-hover);
 }

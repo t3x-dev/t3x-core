@@ -21,35 +21,12 @@
   background: var(--surface-hover);
 }
 
-.sample,
-.layout span {
+.sample {
   font-size: 0.75rem;
   font-weight: 500;
   color: var(--text-secondary);
-}
-
-.sample {
   padding: 2px 8px;
   border: 1px solid var(--stroke-default);
   border-radius: 99px;
   white-space: nowrap;
-}
-
-.layout {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin-inline-start: auto;
-  min-height: 34px;
-  border-radius: 7px;
-  padding: 5px 9px;
-  font-weight: 500;
-}
-
-.layout:hover {
-  background: var(--surface-hover);
-}
-
-.layout span {
-  color: var(--accent-commit);
 }

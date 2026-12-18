@@ -57,6 +57,54 @@ describe('shared useBranches', () => {
     unmount();
   });
 
+  it('publishes one complete inventory including branches beyond the first page', async () => {
+    const second = deferred<Awaited<ReturnType<typeof listBranches>>>();
+    vi.mocked(listBranches)
+      .mockResolvedValueOnce({ branches: [branch('main'), branch('release')], limit: 2, offset: 0 })
+      .mockReturnValueOnce(second.promise);
+    const { result } = renderHook(() => useBranches('project-a', true));
+    await waitForHook();
+    expect(listBranches).toHaveBeenLastCalledWith('project-a', 2);
+    expect(result.current).toMatchObject({ hasFullList: false, loading: true, branches: [] });
+    await act(async () =>
+      second.resolve({
+        branches: [{ ...branch('dev'), parent_branch: 'main', updated_at: '2026-12-18T01:00:00Z' }],
+        limit: 2,
+        offset: 2,
+      })
+    );
+    expect(result.current.hasFullList).toBe(true);
+    expect(result.current.branches).toEqual(['main', 'dev', 'release']);
+    expect(result.current.branchInfo.dev).toMatchObject({
+      parent: 'main',
+      updatedAt: '2026-12-18T01:00:00Z',
+    });
+  });
+
+  it('does not treat a failed later page as a complete list', async () => {
+    vi.mocked(listBranches)
+      .mockResolvedValueOnce({ branches: [branch('main')], limit: 1, offset: 0 })
+      .mockRejectedValueOnce(new Error('Offline'));
+    const { result } = renderHook(() => useBranches('project-a', true));
+    await waitForHook();
+    expect(result.current).toMatchObject({
+      hasFullList: false,
+      loading: false,
+      branches: [],
+      error: 'Offline',
+    });
+  });
+
+  it('does not add a mismatched creation acknowledgement to the inventory', async () => {
+    vi.mocked(listBranches).mockResolvedValue(inventory('main'));
+    vi.mocked(createBranch).mockResolvedValueOnce({ ...branch('dev'), project_id: 'project-b' });
+    const { result } = renderHook(() => useBranches('project-a', true));
+    await waitForHook();
+    await expect(result.current.create('dev', 'main')).rejects.toThrow('Could not verify');
+    expect(result.current.branches).toEqual(['main']);
+    expect(result.current.branchInfo.dev).toBeUndefined();
+  });
+
   it('invalidates the retained target HEAD after merging a PR while preserving other branches', async () => {
     const reread = deferred<Awaited<ReturnType<typeof listBranches>>>();
     vi.mocked(listBranches)

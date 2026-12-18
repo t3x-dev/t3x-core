@@ -50,16 +50,39 @@ function getProxyUrl(): string | undefined {
  * Fetch with proxy support
  */
 async function fetchWithProxy(url: string, options: RequestInit): Promise<Response> {
+  // The caller owns cancellation. Leave connection, headers and body inactivity
+  // limits to the transport so a healthy stream has no total duration cap.
+  options.signal?.throwIfAborted();
   const proxyUrl = getProxyUrl();
   if (proxyUrl) {
     const { ProxyAgent, fetch: undiciFetch } = await import('undici');
-    const response = await undiciFetch(url, {
-      ...options,
-      dispatcher: new ProxyAgent(proxyUrl),
-    } as Parameters<typeof undiciFetch>[1]);
-    return response as unknown as Response;
+    const dispatcher = new ProxyAgent(proxyUrl);
+    try {
+      return (await undiciFetch(url, {
+        ...options,
+        dispatcher,
+      } as Parameters<typeof undiciFetch>[1])) as unknown as Response;
+    } finally {
+      // Graceful close drains the in-flight response, including streamed bodies.
+      void dispatcher.close().catch(() => {});
+    }
   }
   return fetch(url, options);
+}
+
+function requestError(error: unknown, signal?: AbortSignal): LLMProviderError {
+  if (error instanceof LLMProviderError) return error;
+  if (signal?.aborted)
+    return new LLMProviderError('openai', undefined, 'Request cancelled', 'CANCELLED');
+  const cause = error instanceof Error && 'cause' in error ? error.cause : undefined;
+  const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined;
+  const detail =
+    typeof code === 'string' && /^UND_ERR_[A-Z_]+$/.test(code) ? ' (' + code + ')' : '';
+  return new LLMProviderError(
+    'openai',
+    undefined,
+    `Request failed: ${error instanceof Error ? error.message : String(error)}${detail}`
+  );
 }
 
 /**
@@ -216,9 +239,6 @@ export class OpenAIProvider implements LLMProvider {
     const maxTokens = options?.maxTokens ?? 2048;
     const url = `${this.baseUrl}/chat/completions`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000);
-
     try {
       const response = await fetchWithProxy(url, {
         method: 'POST',
@@ -235,10 +255,9 @@ export class OpenAIProvider implements LLMProvider {
             stop: options?.stopSequences,
           })
         ),
-        signal: controller.signal,
+        signal: options?.signal,
       });
 
-      clearTimeout(timeoutId);
       const responseText = await response.text();
 
       if (!response.ok) {
@@ -266,16 +285,7 @@ export class OpenAIProvider implements LLMProvider {
         },
       };
     } catch (error) {
-      clearTimeout(timeoutId);
-      if (error instanceof LLMProviderError) throw error;
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new LLMProviderError(this.id, undefined, 'Request timeout after 60000ms');
-      }
-      throw new LLMProviderError(
-        this.id,
-        undefined,
-        `Request failed: ${error instanceof Error ? error.message : String(error)}`
-      );
+      throw requestError(error, options?.signal);
     }
   }
 
@@ -285,9 +295,6 @@ export class OpenAIProvider implements LLMProvider {
     const url = `${this.baseUrl}/chat/completions`;
 
     const messages = toOpenAIChatMessages(prompt);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000);
 
     try {
       const response = await fetchWithProxy(url, {
@@ -306,10 +313,9 @@ export class OpenAIProvider implements LLMProvider {
             stop: options.stopSequences,
           })
         ),
-        signal: controller.signal,
+        signal: options?.signal,
       });
 
-      clearTimeout(timeoutId);
       const responseText = await response.text();
 
       if (!response.ok) {
@@ -337,34 +343,20 @@ export class OpenAIProvider implements LLMProvider {
         },
       };
     } catch (error) {
-      clearTimeout(timeoutId);
-      if (error instanceof LLMProviderError) throw error;
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new LLMProviderError(this.id, undefined, 'Request timeout after 60000ms');
-      }
-      throw new LLMProviderError(
-        this.id,
-        undefined,
-        `Request failed: ${error instanceof Error ? error.message : String(error)}`
-      );
+      throw requestError(error, options?.signal);
     }
   }
 
   async *streamFromPrompt(
     prompt: LLMPrompt,
     options: LLMGenerateOptions,
-    signal?: AbortSignal
+    signal = options.signal
   ): AsyncGenerator<LLMTextStreamEvent> {
     const temperature = options.temperature ?? 0.3;
     const maxTokens = options.maxTokens ?? 2048;
     const url = `${this.baseUrl}/chat/completions`;
     const messages = toOpenAIChatMessages(prompt);
 
-    const controller = new AbortController();
-    const abort = () => controller.abort(signal?.reason);
-    if (signal?.aborted) abort();
-    else signal?.addEventListener('abort', abort, { once: true });
-    const timeoutId = setTimeout(() => controller.abort(), 120_000);
     let usage = { inputTokens: 0, outputTokens: 0 };
     try {
       const response = await fetchWithProxy(url, {
@@ -385,7 +377,7 @@ export class OpenAIProvider implements LLMProvider {
           stream: true,
           stream_options: { include_usage: true },
         }),
-        signal: controller.signal,
+        signal,
       });
       if (!response.ok) {
         throw new LLMProviderError(
@@ -394,17 +386,24 @@ export class OpenAIProvider implements LLMProvider {
           `API request failed: ${response.status} ${await response.text()}`
         );
       }
+      let completed = false;
       for await (const frame of readProviderSse(response)) {
-        if (frame.data === '[DONE]') break;
+        if (frame.data === '[DONE]') {
+          completed = true;
+          break;
+        }
         let data: {
+          error?: unknown;
           choices?: Array<{ delta?: { content?: string } }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
         try {
           data = JSON.parse(frame.data) as typeof data;
         } catch {
-          continue;
+          throw new LLMProviderError(this.id, undefined, 'Invalid stream data');
         }
+        if (data.error || frame.event === 'error')
+          throw new LLMProviderError(this.id, undefined, 'Provider stream failed');
         if (data.usage) {
           usage = {
             inputTokens: data.usage.prompt_tokens ?? usage.inputTokens,
@@ -416,24 +415,11 @@ export class OpenAIProvider implements LLMProvider {
           if (text) yield { type: 'text', text };
         }
       }
+      if (!completed)
+        throw new LLMProviderError(this.id, undefined, 'Stream ended before completion');
       yield { type: 'done', usage };
     } catch (error) {
-      if (error instanceof LLMProviderError) throw error;
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new LLMProviderError(
-          this.id,
-          undefined,
-          signal?.aborted ? 'Request cancelled' : 'Request timeout after 120000ms'
-        );
-      }
-      throw new LLMProviderError(
-        this.id,
-        undefined,
-        `Request failed: ${error instanceof Error ? error.message : String(error)}`
-      );
-    } finally {
-      clearTimeout(timeoutId);
-      signal?.removeEventListener('abort', abort);
+      throw requestError(error, signal);
     }
   }
 
@@ -477,9 +463,6 @@ export class OpenAIProvider implements LLMProvider {
 
     const messages = toOpenAIChatMessages(prompt);
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000);
-
     try {
       const response = await fetchWithProxy(url, {
         method: 'POST',
@@ -505,10 +488,9 @@ export class OpenAIProvider implements LLMProvider {
             },
           })
         ),
-        signal: controller.signal,
+        signal: options?.signal,
       });
 
-      clearTimeout(timeoutId);
       const responseText = await response.text();
 
       if (!response.ok) {
@@ -577,16 +559,7 @@ export class OpenAIProvider implements LLMProvider {
         { jsonText: content, rawText: content, issues: parsed.error.issues }
       );
     } catch (error) {
-      clearTimeout(timeoutId);
-      if (error instanceof LLMProviderError) throw error;
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new LLMProviderError(this.id, undefined, 'Request timeout after 60000ms');
-      }
-      throw new LLMProviderError(
-        this.id,
-        undefined,
-        `Request failed: ${error instanceof Error ? error.message : String(error)}`
-      );
+      throw requestError(error, options?.signal);
     }
   }
 
@@ -651,8 +624,6 @@ export class OpenAIProvider implements LLMProvider {
     const temperature = options.temperature ?? 0.3;
     const maxTokens = options.maxTokens ?? 8192;
     const url = `${this.baseUrl}/responses`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 120_000);
     const reasoning = openAIReasoningEffort(options.model, options.reasoningEffort);
 
     try {
@@ -680,10 +651,9 @@ export class OpenAIProvider implements LLMProvider {
             ? { reasoning: { effort: reasoning }, include: ['reasoning.encrypted_content'] }
             : { temperature }),
         }),
-        signal: controller.signal,
+        signal: options?.signal,
       });
 
-      clearTimeout(timeoutId);
       const responseText = await response.text();
       if (!response.ok) {
         throw new LLMProviderError(
@@ -699,6 +669,9 @@ export class OpenAIProvider implements LLMProvider {
         output?: OpenAIResponsesOutputItem[];
         usage?: { input_tokens?: number; output_tokens?: number };
       };
+      if (data.status && !['completed', 'incomplete'].includes(data.status)) {
+        throw new LLMProviderError(this.id, undefined, 'Provider did not complete the response');
+      }
       const toolCalls: ToolCall[] = [];
       const blocks: ContentBlock[] = [];
       let text = '';
@@ -731,6 +704,9 @@ export class OpenAIProvider implements LLMProvider {
       }
       const incompleteReason =
         data.status === 'incomplete' ? data.incomplete_details?.reason : undefined;
+      if (data.status === 'incomplete' && toolCalls.length) {
+        throw new LLMProviderError(this.id, undefined, 'Incomplete tool response');
+      }
       if (!text && toolCalls.length === 0) {
         throw new LLMProviderError(
           this.id,
@@ -758,16 +734,7 @@ export class OpenAIProvider implements LLMProvider {
         _rawAssistantContent: blocks,
       };
     } catch (error) {
-      clearTimeout(timeoutId);
-      if (error instanceof LLMProviderError) throw error;
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new LLMProviderError(this.id, undefined, 'Request timeout after 120000ms');
-      }
-      throw new LLMProviderError(
-        this.id,
-        undefined,
-        `Request failed: ${error instanceof Error ? error.message : String(error)}`
-      );
+      throw requestError(error, options?.signal);
     }
   }
 

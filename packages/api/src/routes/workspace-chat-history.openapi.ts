@@ -1,6 +1,6 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { conversations, drafts, workspaceChatThreads } from '@t3x-dev/storage';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
@@ -103,7 +103,10 @@ workspaceChatHistoryRoutes.openapi(read, async (c) => {
     .select({ id: workspaceChatThreads.conversationId, archived: workspaceChatThreads.archived })
     .from(drafts)
     .leftJoin(workspaceChatThreads, eq(workspaceChatThreads.draftId, drafts.id))
-    .where(scope.where);
+    .leftJoin(conversations, eq(conversations.conversationId, workspaceChatThreads.conversationId))
+    .where(scope.where)
+    // This workspace's newest chat can be outside the first page of project chats.
+    .orderBy(desc(conversations.createdAt), desc(conversations.conversationId));
   if (!rows.length) return errorResponse(c, 'NOT_FOUND', 'Workspace not found');
   return c.json(
     {

@@ -5,8 +5,8 @@
 import { API_V1, buildQueryString, fetchWithTimeout, handleResponse } from './core';
 import type { Branch, BranchListData, BranchRulesUpdate } from './types';
 
-export async function listBranches(projectId: string): Promise<BranchListData> {
-  const query = buildQueryString({ project_id: projectId });
+export async function listBranches(projectId: string, offset?: number): Promise<BranchListData> {
+  const query = buildQueryString({ project_id: projectId, offset });
   const res = await fetchWithTimeout(`${API_V1}/branches?${query}`);
   return handleResponse<BranchListData>(res);
 }
