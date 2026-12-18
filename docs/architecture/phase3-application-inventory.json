@@ -217,7 +217,6 @@
     "apps/web/src/components/workspaces/YOpsDraftTab.tsx",
     "apps/web/src/domain/project/objectLocation.ts",
     "apps/web/src/domain/project/repoPath.ts",
-    "apps/web/src/domain/project/repositoryLocation.ts",
     "apps/web/src/domain/workspaces/reviewNavigation.ts",
     "apps/web/src/hooks/workspaces/useWorkspaceComposeReviewController.ts",
     "apps/web/src/hooks/workspaces/useWorkspaceReviewSnapshot.ts",
