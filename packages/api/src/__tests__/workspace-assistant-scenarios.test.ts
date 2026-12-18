@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { WorkspaceAssistantEventSchema } from '@t3x-dev/api-client';
 import { type LLMPrompt, type NativeYValue, resolveNativeYOpsPath } from '@t3x-dev/core';
 import {
   findTurnsByConversation,
@@ -262,6 +263,7 @@ describe('Workspace conversation', () => {
         .split('\n')
         .filter((line) => line.startsWith('data: '))
         .map((line) => JSON.parse(line.slice(6)));
+      for (const event of events) WorkspaceAssistantEventSchema.parse(event);
       const ops = events.filter((e) => e.type === 'operation' && e.status === 'completed');
       const candidate = ops.find((e) => e.name === 'requestProposal')?.result;
       const reply = events.at(-1);

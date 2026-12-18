@@ -13,7 +13,7 @@ export type WorkspaceClarification = z.infer<typeof WorkspaceClarificationSchema
 
 // Text stays in the assistant turn. A single optional block names its subject.
 // Values, permissions and receipts always come from the bound Workspace projection.
-const identifier = z.string().min(1).max(200);
+const identifier = z.string().min(1).max(200).regex(/\S/);
 export const WorkspaceDisplayTargetSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('field'), path: z.string().min(1).max(1000) }),
   z.strictObject({ kind: z.literal('action'), actionId: identifier }),
@@ -51,6 +51,33 @@ export const WorkspaceRichMessageSchema = z.strictObject({
 export type WorkspaceDisplayTarget = z.infer<typeof WorkspaceDisplayTargetSchema>;
 export type WorkspaceChatBlock = z.infer<typeof WorkspaceChatBlockSchema>;
 export type WorkspaceRichMessage = z.infer<typeof WorkspaceRichMessageSchema>;
+
+// Validate the transport separately from the optional interaction. A client
+// that cannot interpret a future block must still be able to read the reply.
+export const WorkspaceAssistantEventSchema = z.discriminatedUnion('type', [
+  z.looseObject({ type: z.literal('context') }),
+  z.looseObject({ type: z.literal('capabilities') }),
+  z.looseObject({ type: z.literal('text'), content: z.string() }),
+  z.looseObject({
+    type: z.literal('operation'),
+    operationId: identifier,
+    name: identifier,
+    status: z.enum(['started', 'completed']),
+    // Each capability owns its result. Reading the frame grants no authority.
+    result: z.unknown().optional(),
+  }),
+  z.looseObject({ type: z.literal('proposal_ready'), transitionId: identifier }),
+  z.looseObject({
+    type: z.literal('done'),
+    turnHash: identifier.optional(),
+    content: z.string().optional(),
+    reason: z.string().optional(),
+    richMessage: z.unknown().optional(),
+  }),
+  z.looseObject({ type: z.literal('error'), message: z.string().optional() }),
+]);
+
+export type WorkspaceAssistantEvent = z.infer<typeof WorkspaceAssistantEventSchema>;
 
 export interface WorkspaceAssistantReceipt {
   operationId: string;
