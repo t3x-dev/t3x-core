@@ -1,0 +1,136 @@
+.list .heading,
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.list .heading h3 {
+  margin-bottom: 0;
+}
+.list .folder + .folder {
+  margin-top: 2px;
+}
+.list .row,
+.list .edit {
+  margin-inline-start: 0;
+}
+.list .folder .rows {
+  padding-inline-start: 12px;
+}
+.list .row svg,
+.group svg {
+  flex-shrink: 0;
+}
+.row:not([data-active="true"]) svg,
+.archived {
+  color: var(--text-tertiary);
+}
+.row [aria-haspopup="menu"],
+.group [aria-haspopup="menu"] {
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .row:not(:hover, :focus-within, [data-active="true"])
+    [aria-haspopup="menu"]:not([data-state="open"]),
+  .group:not(:hover, :focus-within) [aria-haspopup="menu"]:not([data-state="open"]) {
+    opacity: 0;
+  }
+}
+.list .edit {
+  gap: 2px;
+}
+.list .edit button {
+  padding-inline: 4px;
+}
+.list .edit button:last-child {
+  color: var(--text-tertiary);
+}
+.list .edit button:disabled {
+  opacity: 0.5;
+}
+.results .rows:not(:empty) + output {
+  display: none;
+}
+.archived {
+  min-width: 0;
+  padding-inline-start: 12px;
+  flex: 1;
+}
+.archived span,
+.confirm strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list .confirm {
+  padding: 8px 10px;
+  border: 1px solid var(--stroke-default);
+  background: var(--surface-soft);
+  border-radius: 10px;
+  font-size: 0.8125rem;
+}
+.confirm p {
+  color: var(--text-secondary);
+  margin-block: 4px 8px;
+}
+.confirm div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.list .confirm button {
+  padding-inline: 9px;
+  min-height: 30px;
+  color: var(--text-secondary);
+}
+.list .confirm button:hover {
+  background: var(--surface-hover);
+}
+.list .confirm .danger,
+.list .confirm .danger:hover {
+  color: var(--on-accent);
+  background: var(--danger);
+}
+.list .confirm .danger:hover {
+  filter: brightness(0.9);
+}
+.error {
+  font-size: 0.8125rem;
+  color: var(--danger);
+  padding: 6px 8px;
+  margin-block-end: 6px;
+  overflow-wrap: anywhere;
+}
+[role="menu"] .destructive[role="menuitem"],
+[role="menu"] .destructive[data-highlighted] {
+  color: var(--danger);
+}
+[role="menu"] .move {
+  gap: 8px;
+}
+.list .more {
+  color: var(--accent-commit);
+  font-size: 0.8125rem;
+  margin: 8px auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.95s linear infinite;
+  }
+  .confirm,
+  .edit {
+    animation: reveal var(--duration-fast) var(--ease-out);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}

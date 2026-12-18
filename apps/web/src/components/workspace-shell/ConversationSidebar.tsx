@@ -13,7 +13,7 @@ import {
   Search,
   SquarePen,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,6 +29,8 @@ import type { Thread, ThreadProject } from './shell';
 
 export interface SidebarProps {
   projects: ThreadProject[];
+  allowCreate?: boolean;
+  renderList?: (query: string, visit: (action: () => void) => void) => ReactNode;
   active: { project: string; thread: string };
   open: boolean;
   onClose: () => void;
@@ -174,6 +176,8 @@ export function useConversationSidebar({
   restoreFocus,
   onSelect,
   onChange,
+  allowCreate = true,
+  renderList,
 }: SidebarProps) {
   const drawer = useCompactViewport('(max-width: 999px)');
   const copy = useShellCopy();
@@ -189,17 +193,22 @@ export function useConversationSidebar({
     wasOpen.current = open;
   }, [open, drawer]);
 
-  function go(project: string, thread?: string) {
+  function visit(action: () => void) {
     setSearch('');
-    setCollapsed((ids) => ids.filter((id) => id !== project));
     if (drawer) {
       // Move focus to the chosen conversation after the drawer releases it.
-      pending.current = () => onSelect(project, thread);
+      pending.current = action;
       onClose();
-    } else onSelect(project, thread);
+    } else action();
+  }
+  function go(project: string, thread?: string) {
+    setCollapsed((ids) => ids.filter((id) => id !== project));
+    visit(() => onSelect(project, thread));
   }
 
-  const groups = projects.map((project) => ({ project, rows: findThreads(project, query) }));
+  const groups = renderList
+    ? []
+    : projects.map((project) => ({ project, rows: findThreads(project, query) }));
   const content = (
     <nav className={styles.sidebar} aria-label={copy.sidebar}>
       <div className={styles.title}>
@@ -227,10 +236,12 @@ export function useConversationSidebar({
         )}
       </div>
       <div className={styles.body}>
-        <button type="button" className={styles.create} onClick={() => go(active.project)}>
-          <SquarePen size={17} />
-          {copy.newChat}
-        </button>
+        {allowCreate && (
+          <button type="button" className={styles.create} onClick={() => go(active.project)}>
+            <SquarePen size={17} />
+            {copy.newChat}
+          </button>
+        )}
         <div className={styles.search}>
           <Search size={16} />
           <input
@@ -250,62 +261,68 @@ export function useConversationSidebar({
           />
         </div>
         <div className={styles.scroll}>
-          <h3>{query ? copy.results : copy.projects}</h3>
-          {groups.map(({ project, rows }) => {
-            if (query && rows.length === 0) return null;
-            const expanded = !!query || !collapsed.includes(project.id);
-            const FolderIcon = expanded ? FolderOpen : Folder;
-            return (
-              <section key={project.id} aria-label={project.name}>
-                <div className={styles.project}>
-                  <button
-                    type="button"
-                    title={project.name}
-                    disabled={!!query}
-                    aria-expanded={expanded}
-                    onClick={() =>
-                      setCollapsed((ids) =>
-                        expanded ? [...ids, project.id] : ids.filter((id) => id !== project.id)
-                      )
-                    }
-                  >
-                    {!query && <ChevronRight size={14} />}
-                    <FolderIcon
-                      size={16}
-                      data-tone={active.project === project.id ? 'blue' : undefined}
-                    />
-                    <span>{project.name}</span>
-                  </button>
-                  {!query && (
-                    <button
-                      type="button"
-                      className={styles.icon}
-                      title={copy.newIn(project.name)}
-                      aria-label={copy.newIn(project.name)}
-                      onClick={() => go(project.id)}
-                    >
-                      <Plus size={16} />
-                    </button>
-                  )}
-                </div>
-                {expanded && (
-                  <ul>
-                    {rows.map(({ thread, match }) => (
-                      <ThreadRow
-                        key={thread.id}
-                        thread={thread}
-                        match={match}
-                        active={active.project === project.id && active.thread === thread.id}
-                        select={() => go(project.id, thread.id)}
-                        update={onChange && ((patch) => onChange(project.id, thread.id, patch))}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
-          {query && groups.every(({ rows }) => !rows.length) && <output>{copy.noChats}</output>}
+          {renderList ? (
+            open && renderList(query, visit)
+          ) : (
+            <>
+              <h3>{query ? copy.results : copy.projects}</h3>
+              {groups.map(({ project, rows }) => {
+                if (query && rows.length === 0) return null;
+                const expanded = !!query || !collapsed.includes(project.id);
+                const FolderIcon = expanded ? FolderOpen : Folder;
+                return (
+                  <section key={project.id} aria-label={project.name}>
+                    <div className={styles.project}>
+                      <button
+                        type="button"
+                        title={project.name}
+                        disabled={!!query}
+                        aria-expanded={expanded}
+                        onClick={() =>
+                          setCollapsed((ids) =>
+                            expanded ? [...ids, project.id] : ids.filter((id) => id !== project.id)
+                          )
+                        }
+                      >
+                        {!query && <ChevronRight size={14} />}
+                        <FolderIcon
+                          size={16}
+                          data-tone={active.project === project.id ? 'blue' : undefined}
+                        />
+                        <span>{project.name}</span>
+                      </button>
+                      {!query && (
+                        <button
+                          type="button"
+                          className={styles.icon}
+                          title={copy.newIn(project.name)}
+                          aria-label={copy.newIn(project.name)}
+                          onClick={() => go(project.id)}
+                        >
+                          <Plus size={16} />
+                        </button>
+                      )}
+                    </div>
+                    {expanded && (
+                      <ul>
+                        {rows.map(({ thread, match }) => (
+                          <ThreadRow
+                            key={thread.id}
+                            thread={thread}
+                            match={match}
+                            active={active.project === project.id && active.thread === thread.id}
+                            select={() => go(project.id, thread.id)}
+                            update={onChange && ((patch) => onChange(project.id, thread.id, patch))}
+                          />
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                );
+              })}
+              {query && groups.every(({ rows }) => !rows.length) && <output>{copy.noChats}</output>}
+            </>
+          )}
         </div>
       </div>
     </nav>

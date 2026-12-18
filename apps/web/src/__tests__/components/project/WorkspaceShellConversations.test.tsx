@@ -1,0 +1,295 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConversationSidebar } from '@/components/workspace-shell/ConversationSidebar';
+import { ConversationList } from '@/components/workspace-shell/live/ConversationList';
+import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
+import {
+  useSourceThreadSessionState,
+  useWorkspaceAssistantSession,
+} from '@/hooks/sourceThreads/sourceThreadSession';
+import { useShellConversations } from '@/hooks/workspaces/useShellConversations';
+import { useWorkspaceChatNavigation } from '@/hooks/workspaces/useWorkspaceChatNavigation';
+import { useWorkspaceChatRevision } from '@/hooks/workspaces/useWorkspaceChatRevision';
+import { useWorkspaceConversations } from '@/hooks/workspaces/useWorkspaceConversations';
+import type { Conversation } from '@/types/api';
+
+const api = vi.hoisted(() => ({
+  page: vi.fn(),
+  one: vi.fn(),
+  archive: vi.fn(),
+  membership: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+}));
+vi.mock('@/infrastructure/workspaceChatMessages', () => ({
+  fetchWorkspaceChatArchive: api.membership,
+  setWorkspaceChatArchived: api.archive,
+}));
+vi.mock('@/queries/conversations', () => ({
+  fetchConversation: api.one,
+  fetchConversations: api.page,
+}));
+vi.mock('@/commands/conversations', () => ({
+  updateConversation: api.update,
+  deleteConversation: api.remove,
+}));
+
+const projectId = 'flight';
+const candidate = getProjectWorkspaceStarterCandidate(projectId);
+const workspaceId = candidate.id;
+const key = `t3x-workspace-chat-folders:${projectId}:${workspaceId}`;
+let chats: Conversation[];
+let memberIds: string[];
+let archivedIds: string[];
+
+function Sidebar({ canEdit = true }: { canEdit?: boolean }) {
+  const navigation = useWorkspaceChatNavigation(projectId, workspaceId);
+  const list = useWorkspaceConversations(projectId, true, workspaceId);
+  const { acknowledge, revision } = useWorkspaceChatRevision(navigation.scope, 7);
+  const history = useShellConversations({
+    navigation,
+    list,
+    candidate,
+    canEdit,
+    acknowledge,
+    view: {
+      sources: [{ id: 'chat:a', type: 'chat', conversationId: 'a', title: 'Old title' }],
+    },
+  });
+  const id = navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
+  const current = id ?? 'draft:' + navigation.draftKey;
+  const thread = useWorkspaceAssistantSession(projectId, workspaceId, id, navigation.draftKey);
+  const [input, setInput] = useSourceThreadSessionState(thread, 'history.input', '');
+  const [, setSending] = useSourceThreadSessionState(thread, 'stream.running', false);
+  const sidebar = useConversationSidebar({
+    active: { project: projectId, thread: current },
+    projects: [],
+    open: true,
+    allowCreate: canEdit,
+    onSelect: () => navigation.openDraft(),
+    onClose: () => {},
+    restoreFocus: () => {},
+    renderList: (query, visit) => (
+      <ConversationList
+        history={history}
+        query={query}
+        current={current}
+        onSelect={(target) =>
+          visit(() =>
+            navigation.select(
+              target.startsWith('draft:')
+                ? { kind: 'draft', id: target.slice(6) }
+                : { kind: 'conversation', id: target }
+            )
+          )
+        }
+        onStart={(folder) => visit(() => navigation.openDraft(folder))}
+      />
+    ),
+  });
+  return (
+    <>
+      {sidebar}
+      <output aria-label="Revision">{revision}</output>
+      <output aria-label="Folder">{navigation.folder?.name}</output>
+      <input aria-label="Message" value={input} onChange={(e) => setInput(e.target.value)} />
+      <button type="button" onClick={() => setSending(true)}>
+        Begin stream
+      </button>
+    </>
+  );
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+  memberIds = ['a', 'b', 'c'];
+  archivedIds = ['c'];
+  const record = (id: string, title: string) => ({
+    project_id: projectId,
+    conversation_id: id,
+    title,
+    created_at: '2026-10-10',
+    metadata: { workspace_id: workspaceId, untouched: 'preserved' },
+  });
+  chats = [
+    record('a', 'Trip'),
+    record('b', 'Tickets'),
+    record('c', 'Luggage'),
+    record('else', 'Another workspace'),
+  ];
+  api.page.mockImplementation(async () => ({ conversations: chats, limit: 20, offset: 0 }));
+  api.one.mockImplementation(async (id) => chats.find((row) => row.conversation_id === id));
+  api.membership.mockImplementation(async () => ({
+    conversation_ids: memberIds,
+    archived_ids: archivedIds,
+  }));
+  api.archive.mockImplementation(async (_project, _ws, id, value) => {
+    archivedIds = value ? [...archivedIds, id] : archivedIds.filter((current) => current !== id);
+  });
+  api.update.mockImplementation(async (id, patch) => {
+    chats = chats.map((row) => (row.conversation_id === id ? { ...row, ...patch } : row));
+    return chats.find((row) => row.conversation_id === id);
+  });
+  api.remove.mockImplementation(async (id) => {
+    memberIds = memberIds.filter((current) => current !== id);
+    chats = chats.filter((row) => row.conversation_id !== id);
+    return { previous_workspace_revision: 7, workspace_revision: 8 };
+  });
+});
+afterEach(cleanup);
+function btn(name: string | RegExp) {
+  return screen.getByRole('button', { name });
+}
+function click(name: string | RegExp) {
+  fireEvent.click(btn(name));
+}
+async function action(label: string, name: string) {
+  fireEvent.keyDown(btn('Actions for ' + label), { key: 'ArrowDown' });
+  const item = await screen.findByRole('menuitem', { name });
+  fireEvent.click(item);
+}
+async function rename(label: string, value: string) {
+  fireEvent.change(await screen.findByRole('textbox', { name: label }), { target: { value } });
+  click('Save name');
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: label })).toBeNull());
+}
+async function start(canEdit = true) {
+  render(<Sidebar canEdit={canEdit} />);
+  await screen.findByRole('button', { name: 'Trip' });
+  await waitFor(() => expect(api.membership).toHaveBeenCalled());
+}
+
+describe('live conversation organization', () => {
+  it('filters by workspace membership and searches chat titles within it', async () => {
+    await start();
+    expect(screen.queryByText('Another workspace')).toBeNull();
+    expect(screen.queryByText('Luggage')).toBeNull();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'tiCKET' } });
+    expect(screen.queryByText('Trip')).toBeNull();
+    click('Tickets');
+    expect(search).toHaveValue('');
+    expect(btn('Tickets')).toHaveAttribute('aria-current', 'page');
+    await action('Tickets', 'Rename');
+    await rename('Conversation name', 'Reservation');
+    expect(api.update).toHaveBeenCalledWith('b', { title: 'Reservation' });
+    expect(btn('Reservation')).toHaveAttribute('aria-current', 'page');
+  });
+  it('archives and restores the selected chat without losing its local input', async () => {
+    await start();
+    click('Trip');
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Keep me' } });
+    await action('Trip', 'Archive');
+    await waitFor(() => expect(btn('Tickets')).toHaveAttribute('aria-current', 'page'));
+    expect(api.archive).toHaveBeenCalledWith(projectId, workspaceId, 'a', true);
+    expect(screen.getByLabelText('Message')).toHaveValue('');
+    click(/Archived/);
+    await action('Trip', 'Restore');
+    await screen.findByRole('button', { name: 'Trip' });
+    click('Trip');
+    expect(screen.getByLabelText('Message')).toHaveValue('Keep me');
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+  it('confirms only the targeted chat, retains it after failure and advances the acknowledged revision on success', async () => {
+    await start();
+    click('Trip');
+    await action('Trip', 'Delete');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(btn('Cancel')).toHaveFocus();
+    fireEvent.keyDown(btn('Cancel'), { key: 'Enter', repeat: true });
+    click('Cancel');
+    expect(api.remove).not.toHaveBeenCalled();
+    api.remove.mockRejectedValueOnce(new Error('Cannot delete now'));
+    await action('Trip', 'Delete');
+    click('Delete');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot delete now');
+    expect(screen.getByLabelText('Revision')).toHaveTextContent('7');
+    click('Delete');
+    await waitFor(() => expect(screen.getByLabelText('Revision')).toHaveTextContent('8'));
+    expect(api.remove).toHaveBeenLastCalledWith('a', workspaceId);
+    expect(btn('Tickets')).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByText('Old title')).toBeNull();
+    expect(screen.queryByText('Trip')).toBeNull();
+  });
+  it('supports legacy folders, off-page archived members, local drafts and metadata-safe folder removal', async () => {
+    const folder = { id: 'folder:one', name: 'Plans', pinned: true };
+    localStorage.setItem(key, JSON.stringify([folder]));
+    for (const row of [chats[0], chats[2]])
+      row.metadata = {
+        ...row.metadata,
+        workspace_folder_id: folder.id,
+        workspace_folder_name: folder.name,
+      };
+    api.page.mockImplementation(async () => ({
+      conversations: chats.filter((row) => row.conversation_id !== 'c'),
+    }));
+    await start();
+    expect(within(screen.getByRole('region', { name: 'Plans' })).getByText('Trip')).toBeVisible();
+    click('New chat in Plans');
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Unsent text' } });
+    await action('folder Plans', 'Rename');
+    await rename('Folder name', 'Sunday');
+    expect(screen.getByLabelText('Folder')).toHaveTextContent('Sunday');
+    expect(api.one).toHaveBeenCalledWith('c');
+    await action('folder Sunday', 'Remove folder');
+    click('Remove');
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Sunday' })).toBeNull());
+    expect(screen.getByLabelText('Folder')).toBeEmptyDOMElement();
+    expect(btn('Unsent text')).toHaveAttribute('aria-current', 'page');
+    for (const chat of [chats[0], chats[2]])
+      expect(chat.metadata).toEqual({ workspace_id: workspaceId, untouched: 'preserved' });
+    expect(api.remove).not.toHaveBeenCalled();
+    await action('Unsent text', 'Discard draft');
+    click('Discard');
+    await waitFor(() => expect(screen.queryByText('Unsent text')).toBeNull());
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+  it('creates and pins a folder and moves a chat in and out', async () => {
+    await start();
+    click('New folder');
+    await rename('Folder name', 'Flight');
+    await action('folder Flight', 'Pin');
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key) ?? '[]')[0].pinned).toBe(true));
+    async function move(name: string) {
+      fireEvent.keyDown(btn('Actions for Tickets'), { key: 'ArrowDown' });
+      fireEvent.keyDown(await screen.findByRole('menuitem', { name: 'Move to' }), {
+        key: 'ArrowRight',
+      });
+      fireEvent.click(await screen.findByRole('menuitem', { name }));
+    }
+    await move('Flight');
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('region', { name: 'Flight' })).getByText('Tickets')
+      ).toBeVisible()
+    );
+    await move('No folder');
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('region', { name: 'Recent conversations' })).getByText('Tickets')
+      ).toBeVisible()
+    );
+    expect(chats[1].metadata).toEqual({ workspace_id: workspaceId, untouched: 'preserved' });
+  });
+  it('keeps reader actions read-only', async () => {
+    await start(false);
+    click(/Archived/);
+    expect(screen.getByText('Luggage')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /New chat|New folder|Actions for/ })).toBeNull();
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+  it('does not delete a chat still receiving a reply in the background', async () => {
+    await start();
+    click('Trip');
+    click('Begin stream');
+    click('Tickets');
+    await action('Trip', 'Delete');
+    click('Delete');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Finish the pending message');
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+});

@@ -18,6 +18,7 @@ import type { Thread } from '../shell';
 import { useShellNavigation } from '../useShellNavigation';
 import { WorkspaceShell, type WorkspaceShellHandle } from '../WorkspaceShell';
 import { type BranchControls, branchTool } from './BranchCard';
+import { ConversationList } from './ConversationList';
 import { LiveConversation } from './LiveConversation';
 import { liveTools, withSuggestion } from './liveTools';
 import styles from './RichMessage.module.css';
@@ -284,11 +285,12 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
   const settings = useAppearanceTool(appearance);
   const branches = branchTool({
     ...controls,
-    blocked: proposal.busy
-      ? 'Wait for the current save to finish.'
-      : session.chat.isStreaming
-        ? 'Wait for the reply to finish or stop it first.'
-        : undefined,
+    blocked:
+      proposal.busy || session.history.busy || session.sources.busy
+        ? 'Wait for the current save to finish.'
+        : session.chat.isStreaming
+          ? 'Wait for the reply to finish or stop it first.'
+          : undefined,
   });
   const threads: Thread[] = conversations.map((thread) => ({ ...thread, messages: [] }));
   const active = useMemo(() => ({ project: scope.projectId, thread: current }), [scope, current]);
@@ -296,6 +298,16 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
     active,
     projects: [{ id: scope.projectId, name: controls.projectName, threads }],
     select: session.select,
+    allowCreate: context.canEdit,
+    renderList: (query, visit) => (
+      <ConversationList
+        history={session.history}
+        query={query}
+        current={current}
+        onSelect={(id) => visit(() => session.select(scope.projectId, id))}
+        onStart={(folder) => visit(() => session.history.start(folder))}
+      />
+    ),
     sidebarPreference,
   });
   const catalog = useMemo(

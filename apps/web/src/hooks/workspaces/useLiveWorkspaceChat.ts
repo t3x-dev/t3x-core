@@ -15,6 +15,7 @@ import type { WorkspaceCandidate } from '@/types/workspaces';
 import { useChatProposal } from './useChatProposal';
 import type { useComposeActivity } from './useComposeActivity';
 import { useComposeProposalPosture } from './useComposeProposalPosture';
+import { useShellConversations } from './useShellConversations';
 import { useWorkspaceChatNavigation } from './useWorkspaceChatNavigation';
 import { useWorkspaceChatRevision } from './useWorkspaceChatRevision';
 import { useWorkspaceChatSources } from './useWorkspaceChatSources';
@@ -105,37 +106,18 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
     latest?.warnings
   );
 
-  const conversations = useMemo(() => {
-    const threads = new Map<string, string>();
-    const archived = new Set(list.archivedIds);
-    for (const id of list.workspaceChatIds ?? [])
-      if (!archived.has(id)) threads.set(id, 'Chat ' + id.slice(0, 8));
-    for (const source of view.sources ?? candidate.sourceBundle ?? [])
-      if (source.type === 'chat' && source.conversationId && !archived.has(source.conversationId))
-        threads.set(source.conversationId, source.title || 'Workspace chat');
-    for (const item of list.data?.conversations ?? [])
-      if (item.project_id === projectId && threads.has(item.conversation_id) && item.title)
-        threads.set(item.conversation_id, item.title);
-    if (conversationId && !threads.has(conversationId))
-      threads.set(conversationId, 'Workspace chat');
-    const drafts = navigation.drafts.map((draft) => ({
-      id: 'draft:' + draft.key,
-      name: 'New chat',
-    }));
-    if (draftKey && !drafts.some(({ id }) => id === 'draft:' + draftKey))
-      drafts.unshift({ id: 'draft:' + draftKey, name: 'New chat' });
-    return [...drafts, ...Array.from(threads, ([id, name]) => ({ id, name }))];
-  }, [
-    projectId,
-    conversationId,
-    draftKey,
-    navigation.drafts,
-    list.data,
-    list.archivedIds,
-    list.workspaceChatIds,
-    candidate.sourceBundle,
-    view.sources,
-  ]);
+  const history = useShellConversations({
+    candidate,
+    view,
+    list,
+    navigation,
+    acknowledge,
+    canEdit: canEdit && !proposal.busy && !sources.busy,
+  });
+  const conversations = history.threads.filter((item) => !item.archived);
+  if (!selected) conversations.unshift({ id: 'draft:' + draftKey, name: 'New chat' });
+  if (conversationId && !conversations.some((item) => item.id === conversationId))
+    conversations.unshift({ id: conversationId, name: 'Workspace chat' });
 
   function ensureSelection() {
     if (!selected) navigation.initialize();
@@ -166,6 +148,7 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
     newer,
     blocked,
     conversations,
+    history,
     current,
     select,
     setInput,
@@ -175,6 +158,7 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
     ready:
       canEdit &&
       !blocked &&
+      !history.busy &&
       !sources.busy &&
       !sources.initializing &&
       model.isSelectionReady &&

@@ -8,8 +8,12 @@ export function useShellNavigation({
   select,
   update,
   sidebarPreference,
+  renderList,
+  allowCreate,
 }: {
   projects: SidebarProps['projects'];
+  renderList?: SidebarProps['renderList'];
+  allowCreate?: boolean;
   active: SidebarProps['active'];
   select: SidebarProps['onSelect'];
   update?: SidebarProps['onChange'];
@@ -28,6 +32,8 @@ export function useShellNavigation({
     active,
     onSelect: select,
     onChange: update,
+    renderList,
+    allowCreate,
     onClose: () => setOpen(false),
     restoreFocus: () => toggle.current?.focus(),
   });
