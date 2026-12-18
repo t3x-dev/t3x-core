@@ -1,3 +1,4 @@
+import { DEFAULT_OPENAI_MODEL, getModelsByProvider } from '../llm/catalog';
 import {
   createGoogleAIEmbeddingProvider,
   createOllamaEmbeddingProvider,
@@ -81,8 +82,8 @@ export function registerDefaultProviders(
     const config = applyOverride(
       'openai',
       {
-        defaultModel: 'gpt-5.4',
-        availableModels: ['gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano'],
+        defaultModel: DEFAULT_OPENAI_MODEL,
+        availableModels: getModelsByProvider('openai').map((model) => model.id),
       },
       providerOverrides
     );
@@ -96,6 +97,7 @@ export function registerDefaultProviders(
       availableModels: config.availableModels,
       factory: (resolvedConfig) =>
         createOpenAIProvider({
+          model: config.defaultModel,
           apiKey: resolvedConfig.OPENAI_API_KEY!,
           baseUrl: process.env.OPENAI_BASE_URL,
         }),

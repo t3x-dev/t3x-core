@@ -1,5 +1,6 @@
 import { ArrowUp, Square } from 'lucide-react';
 import { GenerationModelSelector } from '@/components/generation/GenerationModelSelector';
+import { providerSupports } from '@/domain/providerCapabilities';
 import { savedAction } from '@/domain/workspaces/richMessages';
 import {
   useSourceThreadSessionRef,
@@ -238,6 +239,7 @@ export function LiveConversation({
             selectedProvider={model.selectedProvider ?? ''}
             selectedModel={model.selectedModel ?? ''}
             onModelChange={model.handleModelChange}
+            supportsThinking={providerSupports(model.selectedProvider ?? '', 'thinking')}
             showReasoningInTrigger={false}
           />
           {chat.isStreaming ? (

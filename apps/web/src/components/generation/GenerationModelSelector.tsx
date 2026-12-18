@@ -4,6 +4,7 @@ import { Check, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDeploymentCapabilities } from '@/components/deployment/DeploymentCapabilitiesProvider';
+import { providerModelId } from '@/domain/generationModels';
 import {
   type UseAvailableModelsResult,
   useAvailableModels,
@@ -84,7 +85,9 @@ export function GenerationModelSelector({
     'Select provider';
   const reasoningSupported =
     supportsThinking &&
-    Boolean(currentModel?.id.match(/^(gpt-5|o[134]|claude-|gemini-(?:2\.|3\.[01]))/));
+    Boolean(
+      currentModel?.id.match(/^(gpt-5|gpt-6\.3-astra|o[134]|claude-|gemini-(?:2\.|3\.[01]))/)
+    );
   const effort = preferences.fastEnabled ? 'low' : preferences.reasoningEffort;
   const effortValueLabel = reasoningSupported ? effort[0].toUpperCase() + effort.slice(1) : 'Auto';
   const triggerLabel =
@@ -279,10 +282,12 @@ export function GenerationModelSelector({
                       aria-checked={provider.name === selectedVendor}
                       type="button"
                       onClick={() => {
-                        const nextModel =
-                          provider.models.find((entry) => entry.id === selectedModel) ??
-                          provider.models[0];
-                        if (nextModel) onModelChange(provider.name, nextModel.id);
+                        const nextModel = providerModelId(
+                          provider,
+                          selectedModel,
+                          provider.name === defaultProvider ? defaultModel : null
+                        );
+                        if (nextModel) onModelChange(provider.name, nextModel);
                         setQuery('');
                         setActivePane('model');
                       }}

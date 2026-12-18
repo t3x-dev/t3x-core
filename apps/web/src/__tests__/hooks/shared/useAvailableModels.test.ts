@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useAvailableModels } from '@/hooks/shared/useAvailableModels';
+import {
+  resolveAvailableModelSelection,
+  useAvailableModels,
+} from '@/hooks/shared/useAvailableModels';
 import { fetchAvailableModels } from '@/queries/llm';
 import { fetchLocalProviderStatus } from '@/queries/providerStatus';
 
@@ -29,6 +32,24 @@ it.each([
   expect(result.current.defaultModel).toBe('balanced');
   expect(fetchLocalProviderStatus).not.toHaveBeenCalled();
 });
+it('uses the OpenAI default across providers and preserves explicit 5.4 selections', () => {
+  const providers = [
+    {
+      name: 'openai',
+      label: 'OpenAI',
+      available: true,
+      default_model: 'gpt-6.3-astra',
+      models: [model('gpt-5.4'), model('gpt-6.3-astra')],
+    },
+  ];
+  expect(resolveAvailableModelSelection(providers, 'openai', null, 'google', 'pro').model).toBe(
+    'gpt-6.3-astra'
+  );
+  expect(
+    resolveAvailableModelSelection(providers, 'openai', 'gpt-5.4', 'openai', 'gpt-6.3-astra').model
+  ).toBe('gpt-5.4');
+});
+
 it('preserves backend ordering and the selected provider default', async () => {
   vi.mocked(fetchAvailableModels).mockResolvedValue({
     generation_provider_order: ['google', 'openai'],

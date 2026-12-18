@@ -351,7 +351,9 @@ describe('Chat Routes', () => {
           model: string;
           messages: Array<{ role: string; content: string }>;
         };
-        expect(payload.model).toBe('gpt-5.4');
+        expect(payload.model).toBe('gpt-6.3-astra');
+        expect(payload).toHaveProperty('max_completion_tokens');
+        expect(payload).not.toHaveProperty('temperature');
         expect(payload.messages).toEqual([{ role: 'user', content: 'Hello from OpenAI' }]);
 
         return new Response(
@@ -377,7 +379,7 @@ describe('Chat Routes', () => {
       const data = await res.json();
       expect(data.success).toBe(true);
       expect(data.data.content).toBe('OpenAI says hi');
-      expect(data.data.model).toBe('gpt-5.4');
+      expect(data.data.model).toBe('gpt-6.3-astra');
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 

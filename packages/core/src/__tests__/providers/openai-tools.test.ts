@@ -124,7 +124,11 @@ describe('OpenAIProvider.generateWithTools', () => {
     ]);
   });
 
-  it('keeps reasoning effort with tools on gpt-5 models', async () => {
+  it.each([
+    ['gpt-5.4-mini', 'medium', 'medium'],
+    ['gpt-6.3-astra', 'high', 'high'],
+    ['gpt-6.3-astra', undefined, 'low'],
+  ] as const)('sends tool reasoning for %s with effort %s', async (model, reasoningEffort, expected) => {
     mockResponsesResponse({
       status: 'completed',
       output: [
@@ -138,11 +142,12 @@ describe('OpenAIProvider.generateWithTools', () => {
     const result = await provider.generateWithTools(
       { messages: [{ role: 'user', content: '读取 schema' }] },
       [readSchema],
-      { model: 'gpt-5.4-mini', reasoningEffort: 'medium', maxTokens: 100 }
+      { model, reasoningEffort, maxTokens: 100 }
     );
 
     const body = sentBody();
-    expect(body.reasoning).toEqual({ effort: 'medium' });
+    expect(body.model).toBe(model);
+    expect(body.reasoning).toEqual({ effort: expected });
     expect(body.include).toEqual(['reasoning.encrypted_content']);
     expect(body).not.toHaveProperty('temperature');
     expect(body).not.toHaveProperty('reasoning_effort');

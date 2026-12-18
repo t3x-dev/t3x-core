@@ -103,6 +103,55 @@ describe('ChatModelSelector', () => {
     expect(onModelChange).toHaveBeenCalledWith('openai', 'gpt-5.4-mini');
   });
 
+  it('switches to the provider default even when Astra is not the first model', () => {
+    const onModelChange = vi.fn();
+    useAvailableModelsMock.mockReturnValue({
+      defaultProvider: 'google',
+      defaultModel: 'gemini-2.5-pro',
+      providers: [
+        {
+          name: 'google',
+          label: 'Google',
+          available: true,
+          models: [{ id: 'gemini-2.5-pro', label: 'Gemini' }],
+        },
+        {
+          name: 'openai',
+          label: 'OpenAI',
+          available: true,
+          default_model: 'gpt-6.3-astra',
+          models: [
+            { id: 'gpt-5.4', label: 'GPT-5.4' },
+            { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
+          ],
+        },
+      ],
+    });
+    const { rerender } = render(
+      <GenerationModelSelector
+        selectedProvider="google"
+        selectedModel="gemini-2.5-pro"
+        onModelChange={onModelChange}
+        supportsThinking
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Select model: Gemini/i }));
+    fireEvent.click(screen.getByRole('button', { name: /ProviderGoogle/i }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'OpenAI' }));
+    expect(onModelChange).toHaveBeenCalledWith('openai', 'gpt-6.3-astra');
+    rerender(
+      <GenerationModelSelector
+        selectedProvider="openai"
+        selectedModel="gpt-6.3-astra"
+        onModelChange={onModelChange}
+        supportsThinking
+      />
+    );
+    expect(screen.getByRole('button', { name: /EffortMedium/i }).hasAttribute('disabled')).toBe(
+      false
+    );
+  });
+
   it('shows only the effort levels supported by the runtime', async () => {
     const onThinkingChange = vi.fn();
     useAvailableModelsMock.mockReturnValue({

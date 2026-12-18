@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { useDeploymentCapabilities } from '@/components/deployment/DeploymentCapabilitiesProvider';
 import { safeAuthCallbackUrl } from '@/domain/authCallback';
 import { formatUserFacingError } from '@/domain/format/errors';
+import { settingsModelLabel } from '@/domain/generationModels';
 import { namespaceSettingsHref } from '@/domain/settingsLocation';
 import {
   getPersonalModelRecovery,
@@ -16,19 +17,6 @@ import {
 } from '@/hooks/settings/usePersonalModelPreferences';
 import { buildReturnTo, safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import styles from './PersonalModelSettingsPanel.module.css';
-
-function labelFor(model: string): string {
-  const labels: Record<string, string> = {
-    'claude-sonnet-4-6': 'Claude Sonnet',
-    'claude-opus-4-6': 'Claude Opus',
-    'claude-haiku-4-5-20251001': 'Claude Haiku',
-    'gpt-5.4': 'GPT-5.4',
-    'gpt-5.4-mini': 'GPT-5.4 Mini',
-    'gemini-2.5-pro': 'Gemini 2.5 Pro',
-    'gemini-3.6-flash': 'Gemini 3.6 Flash',
-  };
-  return labels[model] ?? model;
-}
 
 function providerFor(model: string): 'Anthropic' | 'OpenAI' | 'Google' {
   if (model.startsWith('claude')) return 'Anthropic';
@@ -60,7 +48,7 @@ function ModelSelect({
       <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
         {models.map((model) => (
           <option key={model} value={model}>
-            {labelFor(model)}
+            {settingsModelLabel(model)}
           </option>
         ))}
       </select>
@@ -238,7 +226,7 @@ export function PersonalModelSettingsPanel() {
                   </div>
                   <div className={styles.modelIdentity}>
                     <ModelMark model={item.model} />
-                    <strong>{labelFor(item.model)}</strong>
+                    <strong>{settingsModelLabel(item.model)}</strong>
                   </div>
                   <div className={styles.providerCell}>
                     <span>{providerFor(item.model)}</span>
@@ -248,7 +236,7 @@ export function PersonalModelSettingsPanel() {
                     type="button"
                     className={styles.switch}
                     role="switch"
-                    aria-label={`Show ${labelFor(item.model)} in quick switcher`}
+                    aria-label={`Show ${settingsModelLabel(item.model)} in quick switcher`}
                     aria-checked={item.visible && item.available}
                     disabled={!item.available}
                     onClick={() =>

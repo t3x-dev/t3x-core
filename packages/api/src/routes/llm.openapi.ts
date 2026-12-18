@@ -57,7 +57,10 @@ llmRoutes.get('/v1/llm/models', async (c) => {
       name,
       label: PUBLIC_PROVIDER_LABELS[name],
       available: registry.isConfigured(runtimeProviderId),
-      default_model: bundle.safe[name].defaultModel,
+      default_model:
+        name === 'openai'
+          ? (registry.getEntry(runtimeProviderId)?.defaultModel ?? null)
+          : bundle.safe[name].defaultModel,
       models: getModelsByProvider(name).map((m) => ({
         id: m.id,
         label: m.label,

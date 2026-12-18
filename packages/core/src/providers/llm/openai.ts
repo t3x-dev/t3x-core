@@ -10,8 +10,9 @@ import type { ZodType } from 'zod';
 import {
   buildOpenAIChatCompletionBody,
   type OpenAIChatMessage,
-  supportsOpenAIReasoningEffort,
+  openAIReasoningEffort,
 } from '../../extractors/v2/providerAdapters';
+import { DEFAULT_OPENAI_MODEL } from '../../llm/catalog';
 import { imageDataUrl, textAndImageParts } from '../../llm/content';
 import {
   type ContentBlock,
@@ -206,7 +207,7 @@ export class OpenAIProvider implements LLMProvider {
 
   constructor(config: OpenAIProviderConfig) {
     this.apiKey = config.apiKey;
-    this.model = config.model ?? 'gpt-5.4';
+    this.model = config.model ?? DEFAULT_OPENAI_MODEL;
     this.baseUrl = config.baseUrl ?? 'https://api.openai.com/v1';
   }
 
@@ -489,6 +490,7 @@ export class OpenAIProvider implements LLMProvider {
         body: JSON.stringify(
           buildOpenAIChatCompletionBody({
             model: options.model,
+            reasoningEffort: options.reasoningEffort,
             maxTokens,
             temperature,
             messages,
@@ -651,10 +653,7 @@ export class OpenAIProvider implements LLMProvider {
     const url = `${this.baseUrl}/responses`;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 120_000);
-    const reasoning =
-      options.reasoningEffort && supportsOpenAIReasoningEffort(options.model)
-        ? options.reasoningEffort
-        : undefined;
+    const reasoning = openAIReasoningEffort(options.model, options.reasoningEffort);
 
     try {
       const response = await fetchWithProxy(url, {
