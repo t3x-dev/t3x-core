@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import { AssistantSchemaSettingsInputSchema } from '@t3x-dev/api-client';
+import {
+  AssistantSchemaSettingsInputSchema,
+  type WorkspaceRichMessage,
+  WorkspaceRichMessageSchema,
+} from '@t3x-dev/api-client';
 import { type DraftYOp, DraftYOpSchema } from '@t3x-dev/application';
 import { isCredentialKind, type LLMProvider, WorkspaceSchemaYOpsError } from '@t3x-dev/core';
 import {
@@ -82,6 +86,8 @@ const Request = z
       .strict()
       .optional(),
     allow_proposal: z.boolean().default(false),
+    message_format: z.literal('rich-v1').optional(),
+    display_paths: z.array(z.string().min(1).max(200)).max(40).optional(),
     posture: z.enum(['source_only', 'guided', 'recommend']).default('source_only'),
     provider: z.string().max(100).optional(),
     model: z.string().max(200).optional(),
@@ -115,6 +121,8 @@ workspaceAssistantRoutes.post(
   '/v1/projects/:projectId/workspaces/:workspaceId/source-chat/assistant/stream',
   async (c) => {
     const body = Request.parse(await c.req.json());
+    if (body.message_format && (body.exact_edit || body.confirmed_settings_id))
+      return errorResponse(c, 'INVALID_REQUEST', 'Rich replies support previews only.');
     const { projectId, workspaceId } = Params.parse(c.req.param());
     const db = await getDB();
     const project = await assertProjectAccess(c, db, projectId);
@@ -228,6 +236,7 @@ workspaceAssistantRoutes.post(
       const operations: unknown[] = [];
       let candidateSaved = false;
       let contentProposalReady = false;
+      let richMessage: WorkspaceRichMessage | undefined;
       try {
         await chatWithWorkspace({
           db,
@@ -237,6 +246,8 @@ workspaceAssistantRoutes.post(
             conversationId: body.conversation_id,
             userTurnHash: body.user_turn_hash,
             expectedWorkspaceRevision: body.if_revision,
+            richMessages: body.message_format === 'rich-v1',
+            displayPaths: body.message_format ? body.display_paths : undefined,
             sourceMaterialIds: body.source_material_ids,
             selectedActionId: body.selected_action_id,
             selectedNodeId: body.selected_node_id,
@@ -285,9 +296,19 @@ workspaceAssistantRoutes.post(
               : undefined,
           signal: controller.signal,
           emit: async (event) => {
+            if (event.type === 'context' && event.subject)
+              richMessage = WorkspaceRichMessageSchema.parse(event.subject);
             if (event.type === 'text') content += event.content;
             if (event.type === 'proposal_ready') contentProposalReady = true;
             if (event.type === 'operation' && event.status === 'completed') {
+              if (richMessage && event.block) {
+                if (richMessage.block)
+                  throw new TypeError('Only one interaction is allowed per reply.');
+                richMessage = WorkspaceRichMessageSchema.parse({
+                  ...richMessage,
+                  block: event.block,
+                });
+              }
               operations.push(event);
               if (
                 event.name === 'requestProposal' &&
@@ -339,6 +360,7 @@ workspaceAssistantRoutes.post(
                   requestId: body.request_id,
                   operations,
                   delivery: 'provider_response',
+                  ...(richMessage ? { richMessage } : {}),
                 },
               },
             })
@@ -348,6 +370,7 @@ workspaceAssistantRoutes.post(
           data: JSON.stringify({
             type: 'done',
             turnHash: turn?.turnHash,
+            ...(richMessage ? { richMessage } : {}),
             content,
             reason: terminalReason,
           }),

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type LLMPrompt, type NativeYValue, resolveNativeYOpsPath } from '@t3x-dev/core';
 import {
+  findTurnsByConversation,
   insertBranch,
   insertConversation,
   insertProject,
@@ -303,6 +304,129 @@ describe('Workspace conversation', () => {
       };
     };
   }
+  const rich = { message_format: 'rich-v1' };
+  const show = (input: Record<string, unknown>): Step => ({
+    name: 'presentWorkspace',
+    input: {
+      message: 'Inspect this value.',
+      format: 'preview',
+      target: 'field',
+      path: timeout,
+      ...input,
+    },
+  });
+
+  it('persists the same version-bound display as the completed stream and never saves a display', async () => {
+    const ask = await fixture();
+    const { reply, scope, before, after, conversationId, context } = await ask(
+      'What is the timeout?',
+      [show({})],
+      [],
+      { ...rich, display_paths: [timeout, timeout, 'not/a/field'] }
+    );
+    expect(context.displayPaths).toEqual([timeout]);
+    expect(reply.richMessage).toEqual({
+      version: 1,
+      ...scope,
+      workspaceRevision: before.workspaceRevision,
+      compositionRevision: before.compositionRevision,
+      baseDigest: before.basis.baseDigest,
+      refHead: before.basis.refHead,
+      contentEpoch: before.basis.contentEpoch,
+      block: { kind: 'display', format: 'preview', target: { kind: 'field', path: timeout } },
+    });
+    expect(reply.content).toBe('Inspect this value.');
+    const saved = await findTurnsByConversation(setup.db, { conversationId, order: 'asc' });
+    const transcript = JSON.parse(saved.at(-1)?.ringsJson ?? '{}').workspace_assistant;
+    expect(transcript.richMessage).toEqual(reply.richMessage);
+    expect(after.current).toEqual(before.current);
+    expect(after.pendingCandidates).toEqual([]);
+    expect(runtime.generateWithTools).toHaveBeenCalledOnce();
+    const next = await ask(
+      'Compare the changes.',
+      [
+        {
+          name: 'presentWorkspace',
+          input: {
+            message: 'Compare with the base.',
+            format: 'tool',
+            target: 'changes',
+          },
+        },
+      ],
+      [],
+      rich
+    );
+    expect(next.reply.richMessage.block).toEqual({
+      kind: 'display',
+      format: 'tool',
+      target: { kind: 'changes' },
+    });
+  });
+
+  it('rejects forged controls, foreign actions and unknown fields without replacing the target', async () => {
+    const ask = await fixture();
+    for (const input of [
+      { path: 'missing/value' },
+      { target: 'action', actionId: 'foreign', path: undefined },
+    ]) {
+      const result = await ask('Inspect', [show(input)], [], rich);
+      expect(result.reply.richMessage.block).toBeUndefined();
+      expect(result.reply.content).toMatch(/unavailable/);
+    }
+    for (const input of [{ target: 'commit' }, { receipt: 'saved' }, { onClick: 'run()' }]) {
+      const result = await ask('Inspect', [show(input)], [], rich, 'error');
+      expect(result.after.current).toEqual(result.before.current);
+      expect(result.ops).toEqual([]);
+    }
+    await ask('Open', [show({})], [], undefined, 'error');
+    expect(runtime.generateStructured).not.toHaveBeenCalled();
+  });
+
+  it('asks once, forces a preview even if the model asks to apply, and reuses the explicit publication', async () => {
+    const ask = await fixture();
+    const question = { question: 'How many seconds?', options: ['60', '90'] };
+    const first = await ask(
+      'Change the timeout',
+      [{ name: 'askClarification', input: question }],
+      [],
+      rich
+    );
+    expect(first.reply.richMessage.block).toEqual({ kind: 'input', question });
+    const result = await ask(
+      '90',
+      [proposal('Set timeout to 90', [timeout], false)],
+      [set(timeout, 90)],
+      rich
+    );
+    expect(result.candidate.previewOnly).toBe(true);
+    expect(runtime.generate).not.toHaveBeenCalled();
+    expect(result.reply).toMatchObject({
+      reason: 'awaiting_confirmation',
+      content: 'Proposed draft changes.',
+    });
+    expect(result.reply.richMessage.block).toEqual({
+      kind: 'proposal',
+      transitionId: result.candidate.transitionId,
+      operationId: result.ops[0].operationId,
+    });
+    expect(result.preview?.cards.length).toBeGreaterThan(0);
+    expect(result.after.current).toEqual(result.before.current);
+    const request = {
+      ...result.scope,
+      db: setup.db,
+      actor,
+      requestId: 'compose:' + result.candidate.transitionId,
+      transitionId: result.candidate.transitionId,
+    };
+    const saved = await publishWorkspaceGeneration(request);
+    expect(saved.value.kind).toBe('published');
+    expect((await publishWorkspaceGeneration(request)).value.kind).toBe('reused');
+    expect((await readWorkspaceAuthoring(setup.db, result.scope)).compositionRevision).toBe(
+      result.before.compositionRevision + 1
+    );
+  });
+
   it('stops at a verified no-op without asking the model for a different edit', async () => {
     const ask = await fixture();
     const result = await ask(

@@ -28,6 +28,7 @@ import {
 } from './activity';
 import { assertAssistantContextCurrent } from './context';
 import type { AssistantInference, PreparedAssistantContext } from './contracts';
+import { presentation, presentationIntent } from './presentation';
 import type { createAssistantSchemaSettingsService } from './schema-settings';
 
 export interface AssistantCapability {
@@ -261,9 +262,21 @@ export function createAssistantCapabilities(input: {
       }
     ),
   };
+  const rich = prepared.input.richMessages;
+  if (rich) {
+    capabilities.presentWorkspace = capability(
+      'presentWorkspace',
+      'Offer one grounded summary or side tool. Use preview for a short value or comparison, tool for deeper work. Never use to edit or confirm. Call alone after any reads.',
+      presentationIntent,
+      async (intent) => {
+        await guard();
+        return presentation(prepared, intent);
+      }
+    );
+  }
   if (input.proposal) {
     const proposal = input.proposal;
-    if (input.schemaSettings) {
+    if (input.schemaSettings && !rich) {
       capabilities.showSchemaChangeCard = capability(
         'showSchemaChangeCard',
         'Show Schema confirmation cards in the Workspace timeline for an addition, edit, removal, rename or move. Call alone, after a separate readSchema step. Supply an entire requested Node subtree in one call; the server splits additions into independently confirmed Node and Slot cards. nodePath is the semantic parent path; name identifies the target. For a Node, definition uses {required, repeated, slots: {field: {type}}, requiredSlots: [field], children: {child: {slots: {field: {type}}}}}. Nested Nodes use children, never nodes; requiredSlots belongs to the Node, not a Slot. For a Slot use definition: {type, description, ...constraints} and top-level required. For edit supply only changed attributes in definition; omitted attributes remain unchanged. Set unsetAttributes to explicitly remove optional constraints. Rename uses newName; moving a Node/Slot uses targetNodePath and optionally newName. Removals use an empty definition. Also supports adding/editing/removing relation types and rules. Only stage cards and stop; no generation, Schema binding, content edit or Commit before human confirmation.',
@@ -296,7 +309,9 @@ export function createAssistantCapabilities(input: {
     const paths = z.array(z.string().min(1).max(1000)).min(1).max(32);
     capabilities.requestProposal = capability(
       'requestProposal',
-      'Request one edit to the current Draft. Call alone. Use exact onlyPaths for fields. Place new items in the fitting existing collection. Compose normally applies a valid content candidate to Draft separately. Set previewOnly only when the user wants to see it first. Schema requires confirmedSettingsId. This tool does not confirm publication or Commit.',
+      rich
+        ? 'Prepare one content candidate for a user to inspect and explicitly apply. Use exact onlyPaths for fields. Call alone. This cannot save or commit.'
+        : 'Request one edit to the current Draft. Call alone. Use exact onlyPaths for fields. Place new items in the fitting existing collection. Compose normally applies a valid content candidate to Draft separately. Set previewOnly only when the user wants to see it first. Schema requires confirmedSettingsId. This tool does not confirm publication or Commit.',
       z
         .object({
           instruction: z
@@ -307,13 +322,15 @@ export function createAssistantCapabilities(input: {
             .describe(
               'Restate the edit in the user’s language. Include only settled values. Identify deferred decisions and unsupported details as exclusions, never field values.'
             ),
-          target: z.enum(['content', 'schema']).default('content'),
+          target: (rich ? z.literal('content') : z.enum(['content', 'schema'])).default('content'),
           confirmedSettingsId: z.string().max(200).optional(),
           previewOnly: z
             .boolean()
             .default(false)
             .describe(
-              'Default false for an edit request. True only when the user wants to see the changes before applying them. Re-evaluate on every turn.'
+              rich
+                ? 'This surface always previews the candidate before applying.'
+                : 'Default false for an edit request. True only when the user wants to see the changes before applying them. Re-evaluate on every turn.'
             ),
           onlyPaths: (selectedPath ? paths.default([selectedPath]) : paths.optional()).describe(
             'Exact YOps operation paths for a focused edit. Append targets the collection children path, never a future item. Defaults to the selected scalar. Change targets only on request. Omit preserved fields.'
@@ -375,6 +392,7 @@ export function createAssistantCapabilities(input: {
           (turn) => turn.role === 'user' && turn.hash === prepared.input.userTurnHash
         );
         const needsConfirmation =
+          rich ||
           previewOnly === true ||
           /先(?:给我)?(?:看看|看一下|预览|确认)|(?:先别|暂不|不要)(?:直接)?(?:写入|应用|修改|改动)|\b(?:preview\s+only|show me first|don't apply)\b/iu.test(
             userTurn?.content ?? ''

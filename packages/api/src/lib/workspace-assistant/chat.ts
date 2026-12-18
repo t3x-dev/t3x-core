@@ -1,3 +1,4 @@
+import type { WorkspaceRichMessage } from '@t3x-dev/api-client';
 import type { DraftActionActor, DraftYOp } from '@t3x-dev/application';
 import type { AnyDB } from '@t3x-dev/storage';
 import type { ContentProposalGenerationModel } from '../proposal-generation';
@@ -9,6 +10,7 @@ import {
 import { createAssistantCapabilities } from './capabilities';
 import { assertAssistantContextCurrent, prepareAssistantContext } from './context';
 import type { AssistantContextInput, AssistantInference } from './contracts';
+import { blockFromResult, messageScope } from './presentation';
 import { type createAssistantSchemaSettingsService, schemaSettingsView } from './schema-settings';
 
 export async function chatWithWorkspace(
@@ -39,6 +41,7 @@ export async function chatWithWorkspace(
             workspaceRevision: number;
             compositionRevision: number;
             disclosure: unknown;
+            subject?: WorkspaceRichMessage;
           }
     ) => Promise<void>;
   }
@@ -51,7 +54,10 @@ export async function chatWithWorkspace(
     workspaceRevision: prepared.workspaceRevision,
     compositionRevision: prepared.compositionRevision,
     disclosure: prepared.disclosure,
+    ...(input.context.richMessages ? { subject: messageScope(prepared) } : {}),
   });
+  if (input.context.richMessages && (input.exactEdit || input.confirmedSettingsId))
+    throw new TypeError('Rich replies support previews only.');
   const capabilities = createAssistantCapabilities({ ...input, prepared });
   const prompt = structuredClone(prepared.prompt);
   if (input.confirmedSettingsId) {
@@ -77,6 +83,18 @@ export async function chatWithWorkspace(
     ...input,
     prompt,
     capabilities,
+    proposalCard: input.context.richMessages,
+    emit: (event) => {
+      if (
+        input.context.richMessages &&
+        event.type === 'operation' &&
+        event.status === 'completed'
+      ) {
+        const block = blockFromResult(event.name, event.operationId, event.result);
+        if (block) return input.emit({ ...event, block });
+      }
+      return input.emit(event);
+    },
     authorizeContinuation: () => input.authorize('read'),
     assertCurrent: () =>
       assertAssistantContextCurrent(input.db, prepared, () => input.authorize('read')),

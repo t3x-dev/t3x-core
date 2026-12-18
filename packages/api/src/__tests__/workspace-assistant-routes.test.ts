@@ -121,6 +121,20 @@ describe('Workspace Assistant streaming boundary', () => {
       body: JSON.stringify(body),
     });
 
+  it('rejects direct edits and Schema confirmations on the rich surface before inference', async () => {
+    const { url, body } = await fixture('rich-preview-only');
+    const previousCalls = vi.mocked(resolveProviderAndModel).mock.calls.length;
+    for (const extra of [
+      { exact_edit: { operations: [{ set: { path: 'title', value: 'Bypass' } }] } },
+      { confirmed_settings_id: 'schema-change' },
+    ]) {
+      const response = await send(url, { ...body, message_format: 'rich-v1', ...extra });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain('Rich replies support previews only.');
+    }
+    expect(resolveProviderAndModel).toHaveBeenCalledTimes(previousCalls);
+  });
+
   function managedApp(model: GenerationModel, denied = false, canPropose = false) {
     const resolve = vi.fn<GenerationProviderRuntime['resolve']>(async () => ({ ok: true, model }));
     const providerRuntime: GenerationProviderRuntime = {

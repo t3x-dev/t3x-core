@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { WorkspaceClarificationSchema } from '@t3x-dev/api-client';
+import { type WorkspaceChatBlock, WorkspaceClarificationSchema } from '@t3x-dev/api-client';
 import { type LLMPrompt, type LLMProvider, promptTextLength } from '@t3x-dev/core';
 import { executeMeteredInference } from '../../inference';
 import type { GenerationModel } from '../../model-runtime-contract';
@@ -34,6 +34,7 @@ export type AssistantEvent =
       operationId: string;
       status: 'started' | 'completed';
       result?: unknown;
+      block?: WorkspaceChatBlock;
     }
   | { type: 'proposal_ready'; transitionId: string }
   | {
@@ -60,6 +61,7 @@ export async function runAssistantProvider(
     emit: (event: AssistantEvent) => Promise<void>;
     signal?: AbortSignal;
     maxSteps?: number;
+    proposalCard?: boolean;
   }
 ) {
   let hasTools =
@@ -203,6 +205,11 @@ export async function runAssistantProvider(
       response.tool_calls.length !== 1
     )
       throw new TypeError('Ask a question separately before requesting any changes.');
+    if (
+      response.tool_calls.length > 1 &&
+      response.tool_calls.some((call) => call.name === 'presentWorkspace')
+    )
+      throw new TypeError('Offer one Workspace tool separately. No changes were requested.');
     const writes = response.tool_calls.filter(
       (call) => call.name === 'requestProposal' || call.name === 'applyUserEdit'
     );
@@ -303,6 +310,18 @@ export async function runAssistantProvider(
         status: 'completed',
         result: receipt,
       });
+      if (call.name === 'presentWorkspace') {
+        if (
+          !result ||
+          typeof result !== 'object' ||
+          !('message' in result) ||
+          typeof result.message !== 'string'
+        )
+          throw new TypeError('Invalid display result');
+        await input.emit({ type: 'text', content: result.message });
+        await input.emit({ type: 'done', reason: 'completed' });
+        return;
+      }
       if (call.name === 'askClarification') {
         const question = WorkspaceClarificationSchema.parse(call.input);
         await input.emit({ type: 'text', content: question.question });
@@ -357,6 +376,13 @@ export async function runAssistantProvider(
     prompt.messages.push({ role: 'user', content: results });
     if (contentCandidate) {
       await input.emit({ type: 'proposal_ready', transitionId: contentCandidate });
+      if (input.proposalCard) {
+        // The card reads the verified diff. Finish here so an extra inference cannot
+        // delay the preview, fail after generation, or claim a successful save.
+        await input.emit({ type: 'text', content: 'Proposed draft changes.' });
+        await input.emit({ type: 'done', reason: 'awaiting_confirmation' });
+        return;
+      }
       hasTools = false;
       explainingResult = true;
       replyingToContentProposal = true;

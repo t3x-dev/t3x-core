@@ -15,6 +15,8 @@ export interface AssistantAttention {
   selectedPath?: string;
 }
 export interface AssistantContextInput extends AssistantAttention {
+  richMessages?: boolean;
+  displayPaths?: string[];
   projectId: string;
   workspaceId: string;
   conversationId?: string;

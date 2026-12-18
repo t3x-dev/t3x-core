@@ -11,6 +11,47 @@ export const WorkspaceClarificationSchema = z
   .strict();
 export type WorkspaceClarification = z.infer<typeof WorkspaceClarificationSchema>;
 
+// Text stays in the assistant turn. A single optional block names its subject.
+// Values, permissions and receipts always come from the bound Workspace projection.
+const identifier = z.string().min(1).max(200);
+export const WorkspaceDisplayTargetSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('field'), path: z.string().min(1).max(1000) }),
+  z.strictObject({ kind: z.literal('action'), actionId: identifier }),
+  z.strictObject({ kind: z.literal('content') }),
+  z.strictObject({ kind: z.literal('changes') }),
+  z.strictObject({ kind: z.literal('activity') }),
+  z.strictObject({ kind: z.literal('review') }),
+]);
+
+export const WorkspaceChatBlockSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('display'),
+    format: z.enum(['preview', 'tool']),
+    target: WorkspaceDisplayTargetSchema,
+  }),
+  z.strictObject({ kind: z.literal('input'), question: WorkspaceClarificationSchema }),
+  z.strictObject({
+    kind: z.literal('proposal'),
+    transitionId: identifier,
+    operationId: identifier,
+  }),
+]);
+
+export const WorkspaceRichMessageSchema = z.strictObject({
+  version: z.literal(1),
+  projectId: identifier,
+  workspaceId: identifier,
+  workspaceRevision: z.number().int().nonnegative(),
+  compositionRevision: z.number().int().nonnegative(),
+  contentEpoch: identifier,
+  baseDigest: identifier,
+  refHead: identifier.nullable(),
+  block: WorkspaceChatBlockSchema.optional(),
+});
+export type WorkspaceDisplayTarget = z.infer<typeof WorkspaceDisplayTargetSchema>;
+export type WorkspaceChatBlock = z.infer<typeof WorkspaceChatBlockSchema>;
+export type WorkspaceRichMessage = z.infer<typeof WorkspaceRichMessageSchema>;
+
 export interface WorkspaceAssistantReceipt {
   operationId: string;
   status: 'candidate' | 'published' | 'no_change' | 'unknown';

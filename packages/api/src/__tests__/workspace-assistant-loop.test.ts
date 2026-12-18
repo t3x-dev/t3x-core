@@ -50,6 +50,32 @@ function fixture() {
   };
 }
 describe('metered Assistant loop', () => {
+  it('rejects display plus write in a single step before either operation starts', async () => {
+    const { input, events } = fixture();
+    const calls = ['presentWorkspace', 'requestProposal'].map((name) => ({
+      id: name,
+      name,
+      input: {},
+    }));
+    const generateWithTools = vi.fn().mockResolvedValue({ tool_calls: calls, usage });
+    await expect(
+      runAssistantProvider({
+        ...input,
+        provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+        capabilities: Object.fromEntries(
+          calls.map(({ name }) => [
+            name,
+            {
+              definition: { name, description: name, input_schema: {} },
+              execute: vi.fn(),
+            },
+          ])
+        ),
+      })
+    ).rejects.toThrow('separately');
+    expect(events.some((event) => event.type === 'operation')).toBe(false);
+  });
+
   it('does not write before the assistant has seen the results of a history read', async () => {
     const { input, events } = fixture();
     const execute = vi.fn();
