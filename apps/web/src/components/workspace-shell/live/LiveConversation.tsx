@@ -11,6 +11,7 @@ import shell from '../Shell.module.css';
 import { useReadingPosition } from '../useReadingPosition';
 import type { ConversationSurface } from '../WorkspaceShell';
 import type { LiveTools } from './liveTools';
+import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
 import styles from './RichMessage.module.css';
 
@@ -98,6 +99,7 @@ export function LiveConversation({
               <RichMessage
                 key={message.id}
                 text={message.content}
+                progress={!reply.unavailable && <ReplyProgress rings={message.rings} />}
                 reply={reply}
                 tools={catalog}
                 active={active && last === message && (block?.kind !== 'input' || context.canEdit)}
@@ -112,9 +114,22 @@ export function LiveConversation({
               />
             );
           })}
-          {chat.streamingContent ? (
+          {(chat.isStreaming ||
+            (last?.role === 'user' &&
+              !chat.pendingMessage &&
+              chat.workspaceActivity?.turnId === last.id &&
+              chat.workspaceActivity.phase === 'error')) && (
             <RichMessage
               text={chat.streamingContent}
+              progress={
+                <ReplyProgress
+                  activity={chat.workspaceActivity}
+                  uploading={
+                    chat.workspaceActivity?.phase === 'saving' &&
+                    !!chat.pendingMessage?.attachments.length
+                  }
+                />
+              }
               reply={{}}
               tools={catalog}
               active={false}
@@ -122,8 +137,6 @@ export function LiveConversation({
               open={open}
               streaming
             />
-          ) : (
-            chat.isStreaming && <output>Working…</output>
           )}
         </div>
       </div>

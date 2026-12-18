@@ -1,6 +1,6 @@
 import type { WorkspaceAuthoringAction, WorkspaceClarification } from '@t3x-dev/api-client';
 import { Check, MessageCircleQuestion, Sparkles } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
 import type { Reply } from '@/domain/workspaces/richMessages';
 import type { useChatProposal } from '@/hooks/workspaces/useChatProposal';
 import shell from '../Shell.module.css';
@@ -193,6 +193,7 @@ interface AnswerProps {
   proposal: Proposal;
   saved?: WorkspaceAuthoringAction;
   streaming?: boolean;
+  progress?: ReactNode;
 }
 
 export function RichMessage({
@@ -205,6 +206,7 @@ export function RichMessage({
   proposal,
   saved,
   streaming,
+  progress,
 }: AnswerProps) {
   const [missing, setMissing] = useState(false);
   const block = reply.block;
@@ -225,7 +227,8 @@ export function RichMessage({
         <Sparkles size={17} data-tone="purple" />
         T3X
       </strong>
-      {text.trim() !== question?.question && (
+      {progress}
+      {text && text.trim() !== question?.question && (
         <div
           className={styles.markdown}
           onClickCapture={(event) => {

@@ -403,6 +403,82 @@ describe('Workspace Shell project branches', () => {
 });
 
 describe('live Workspace Shell replies', () => {
+  it('tracks the current operation through a streamed response, then keeps a compact history', async () => {
+    await open();
+    let channel!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        channel = controller;
+      },
+    });
+    const emit = async (event: unknown) =>
+      act(async () => {
+        channel.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(event) + '\n\n'));
+      });
+    api.fetch.mockResolvedValueOnce(
+      new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+    );
+    send();
+    await screen.findByText('Working…');
+    const op = { type: 'operation', operationId: 'one', name: 'requestProposal' };
+    await emit({ ...op, status: 'started' });
+    const summary = await screen.findByText('Generating changes…');
+    fireEvent.click(summary);
+    expect(screen.getByText('Proposed changes')).toBeVisible();
+    expect(screen.getByLabelText('In progress')).toBeInTheDocument();
+    await emit({ ...op, status: 'completed', result: { status: 'no_change' } });
+    await emit({ type: 'text', content: 'No change needed.' });
+    await screen.findByText('Writing…');
+    await emit({
+      type: 'done',
+      turnHash: 'reply',
+      content: 'No change needed.',
+      richMessage: envelope(),
+    });
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(screen.queryByText('Writing…')).toBeNull();
+    const history = screen.getByText('1 step');
+    expect(history.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(history);
+    expect(screen.getAllByText('Proposed changes')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Draft receipt' })).toBeNull();
+  });
+
+  it('stops indicating progress on an interrupted operation without reporting success', async () => {
+    await open();
+    api.fetch.mockImplementationOnce(
+      async (_url, { signal }) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'data: ' +
+                    JSON.stringify({
+                      type: 'operation',
+                      operationId: 'read',
+                      name: 'readStructure',
+                      status: 'started',
+                    }) +
+                    '\n\n'
+                )
+              );
+              signal.addEventListener('abort', () =>
+                controller.error(new DOMException('Stopped', 'AbortError'))
+              );
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } }
+        )
+    );
+    send();
+    await screen.findByText('Reading…');
+    click('Stop reply');
+    fireEvent.click(await screen.findByText('Stopped'));
+    expect(screen.getByLabelText('Unconfirmed')).toBeInTheDocument();
+    expect(screen.queryByText('Reading…')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('readonly');
