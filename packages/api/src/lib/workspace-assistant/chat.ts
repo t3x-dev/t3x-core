@@ -1,47 +1,19 @@
-import type { DraftActionActor, DraftYOp } from '@t3x-dev/application';
-import type { AnyDB } from '@t3x-dev/storage';
-import type { ContentProposalGenerationModel } from '../proposal-generation';
-import {
-  type AssistantEvent,
-  type AssistantModelBinding,
-  runAssistantProvider,
-} from './adapters/provider-tools';
-import { createAssistantCapabilities } from './capabilities';
+import { createHash } from 'node:crypto';
+import { type AssistantCapabilityInput, createAssistantCapabilities } from './capabilities';
 import { assertAssistantContextCurrent, prepareAssistantContext } from './context';
-import type { AssistantContextInput, AssistantInference } from './contracts';
-import { type createAssistantSchemaSettingsService, schemaSettingsView } from './schema-settings';
+import type { AssistantContextInput, AssistantModelInput, WorkspaceChatEvent } from './contracts';
+import { runAssistantTurn } from './execution';
+import { blockFromResult, messageScope } from './presentation';
+import { schemaSettingsView } from './schema-settings';
+
+export type WorkspaceChatInput = AssistantModelInput &
+  Omit<AssistantCapabilityInput, 'prepared'> & {
+    context: AssistantContextInput & { conversationId: string };
+    requestId: string;
+  };
 
 export async function chatWithWorkspace(
-  input: AssistantModelBinding & {
-    db: AnyDB;
-    context: AssistantContextInput;
-    actor: DraftActionActor;
-    model: string;
-    reasoningEffort?: 'low' | 'medium' | 'high';
-    inference: AssistantInference;
-    operationNamespace: string;
-    authorize: (capability: 'read' | 'propose') => Promise<void>;
-    exactEdit?: { operations: DraftYOp[]; reason?: string };
-    schemaSettings?: ReturnType<typeof createAssistantSchemaSettingsService>;
-    confirmedSettingsId?: string;
-    proposal?: {
-      posture: 'source_only' | 'guided' | 'recommend';
-      requestedProvider?: string;
-      requestedModel?: string;
-      resolveModel?: () => Promise<ContentProposalGenerationModel>;
-    };
-    signal?: AbortSignal;
-    emit: (
-      event:
-        | AssistantEvent
-        | {
-            type: 'context';
-            workspaceRevision: number;
-            compositionRevision: number;
-            disclosure: unknown;
-          }
-    ) => Promise<void>;
-  }
+  input: WorkspaceChatInput & { emit: (event: WorkspaceChatEvent) => Promise<void> }
 ) {
   const prepared = await prepareAssistantContext(input.db, input.context, () =>
     input.authorize('read')
@@ -51,7 +23,10 @@ export async function chatWithWorkspace(
     workspaceRevision: prepared.workspaceRevision,
     compositionRevision: prepared.compositionRevision,
     disclosure: prepared.disclosure,
+    ...(input.context.richMessages ? { subject: messageScope(prepared) } : {}),
   });
+  if (input.context.richMessages && (input.exactEdit || input.confirmedSettingsId))
+    throw new TypeError('Rich replies support previews only.');
   const capabilities = createAssistantCapabilities({ ...input, prepared });
   const prompt = structuredClone(prepared.prompt);
   if (input.confirmedSettingsId) {
@@ -73,10 +48,36 @@ export async function chatWithWorkspace(
       'No Workspace write or proposal capability is enabled for this message. Do not claim that anything was changed, saved, added, updated, or proposed. If the user asks for a change, state clearly that no change was made and ask them to enable proposal generation.';
     prompt.system = prompt.system ? `${prompt.system}\n\n${noWriteNotice}` : noWriteNotice;
   }
-  await runAssistantProvider({
+  const { projectId, workspaceId, conversationId } = input.context;
+  // Retries of this request use the same namespace even on a new connection.
+  const operationNamespace = createHash('sha256')
+    .update(
+      JSON.stringify({
+        actor: input.actor,
+        projectId,
+        workspaceId,
+        conversationId,
+        requestId: input.requestId,
+      })
+    )
+    .digest('hex');
+  await runAssistantTurn({
     ...input,
     prompt,
     capabilities,
+    operationNamespace,
+    richMessages: input.context.richMessages,
+    emit: (event) => {
+      if (
+        input.context.richMessages &&
+        event.type === 'operation' &&
+        event.status === 'completed'
+      ) {
+        const block = blockFromResult(event.name, event.operationId, event.result);
+        if (block) return input.emit({ ...event, block });
+      }
+      return input.emit(event);
+    },
     authorizeContinuation: () => input.authorize('read'),
     assertCurrent: () =>
       assertAssistantContextCurrent(input.db, prepared, () => input.authorize('read')),

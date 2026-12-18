@@ -79,14 +79,9 @@
 }
 
 .options {
+  composes: reading from "../../../components/workspace-shell/ToolCard.module.css";
   container: preview-controls / inline-size;
   flex: 1;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  min-height: 0;
-  scrollbar-width: thin;
-  margin-inline-end: calc(-1 * var(--space));
-  padding-inline-end: var(--space);
   padding-block: 20px;
 }
 

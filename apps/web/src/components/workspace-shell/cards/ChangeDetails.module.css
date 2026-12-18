@@ -1,13 +1,6 @@
 .reading {
-  position: relative;
+  composes: reading from "../ToolCard.module.css";
   container: comparison / inline-size;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-anchor: none;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  margin-inline-end: calc(-1 * var(--space));
-  padding-inline-end: var(--space);
   overflow-wrap: anywhere;
 }
 

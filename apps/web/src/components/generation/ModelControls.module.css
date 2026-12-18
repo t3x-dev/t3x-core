@@ -1,0 +1,121 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding-inline: 8px;
+  border-radius: 9px;
+  gap: 6px;
+  min-width: 0;
+  max-width: 188px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.trigger span,
+.caption span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.trigger svg {
+  flex: none;
+}
+.trigger:hover,
+.trigger[data-state="open"],
+.toolbar button:enabled:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+.picker[role="dialog"] {
+  width: min(272px, calc(100vw - 20px));
+  background: var(--surface-elevated);
+  border: 1px solid var(--stroke-default);
+  box-shadow: var(--fx-shadow-lg);
+  color: var(--text-primary);
+  border-radius: 16px;
+  overflow: auto;
+  max-height: var(--radix-popover-content-available-height);
+  padding: 6px;
+  font-size: 0.8125rem;
+}
+.toolbar,
+.caption {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.toolbar {
+  border-bottom: 1px solid var(--stroke-divider);
+  padding: 2px 2px 8px;
+}
+.toolbar button {
+  height: 32px;
+  width: 36px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+}
+.toolbar button[role="switch"] {
+  margin-inline-start: auto;
+}
+.toolbar button:disabled {
+  opacity: 0.38;
+}
+.toolbar button[aria-pressed="true"],
+.toolbar button[aria-checked="true"] {
+  color: var(--accent-commit);
+  background: color-mix(in srgb, var(--accent-commit) 10%, transparent);
+}
+.toolbar button[aria-checked="true"] svg {
+  fill: currentColor;
+}
+.caption {
+  padding: 9px 9px 6px;
+  justify-content: space-between;
+}
+.caption span {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+.options > section {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  height: auto;
+  padding: 0;
+  width: 100%;
+  max-height: 256px;
+  overflow: auto;
+}
+.options button[role] {
+  height: 33px;
+  padding-inline: 9px;
+}
+.options button[aria-checked="true"],
+.options button[aria-checked="true"] svg {
+  color: var(--accent-commit);
+}
+.options label {
+  border: 1px solid transparent;
+  background: var(--surface-soft);
+  border-radius: 9px;
+  margin: 3px 2px 5px;
+}
+.options label:focus-within {
+  border-color: var(--accent-commit);
+}
+.options label + div {
+  padding: 0;
+}
+.picker button:focus-visible,
+.trigger:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toolbar button {
+    transition:
+      background-color 0.14s ease-out,
+      color 0.14s ease-out;
+  }
+}

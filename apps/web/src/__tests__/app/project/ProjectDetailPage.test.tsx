@@ -615,7 +615,9 @@ describe('ProjectDetailPage — project-first shell states', () => {
     await act(() => vi.dynamicImportSettled());
     const shell = await screen.findByRole('region', { name: 'Workspace' });
     expect(shell.closest('main')).toHaveClass('overflow-hidden');
-    expect(shell).toHaveTextContent('Sample data');
+    expect(shell.closest('[lang]')).toHaveAttribute('lang', 'en');
+    expect(shell).not.toHaveTextContent('Sample data');
+    expect(shell).not.toHaveTextContent('Connect workspace');
     expect(screen.getByRole('button', { name: 'Open tools' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Open Draft' })).not.toBeInTheDocument();
     expect(stateHookMocks.refreshWorkspaces).not.toHaveBeenCalled();

@@ -1,10 +1,99 @@
 # Workspace Shell
 
 Open **Workspace Shell** beside **Workspace** in repository navigation.
-The repository name is real. [Sample data](business.md#workspace-shell-sample-data)
-resets when you leave or reload. Use **Workspace** for live branch work.
-See [navigation and isolation](architecture.md#workspace-shell-navigation)
-for the address and access rules.
+Chat opens on the current project's `main` branch unless you selected another
+branch. On other branches, the status bar shows the branch name. Select it
+to open **Branches**.
+
+## Switch or create a branch
+
+Choose **Open tools → Branches**. If a tool is already open, use **+ → Branches**.
+
+- Search and select a branch to switch chats. Each branch keeps its own Draft.
+- With edit access, choose **New branch**, check the source and enter a name.
+  **Create and switch** starts at the source branch's latest Commit.
+  Uncommitted edits stay on the original branch.
+
+For a walkthrough, choose **Sample data** in **Branches**. **Back to chat**
+returns to the live conversation and discards the local example. See
+[navigation and isolation](architecture.md#workspace-shell-navigation).
+
+## Live chat
+
+If a branch has no prepared Draft, choose **Start chat** to prepare it.
+Check any existing edits before confirming an import.
+
+- Sending a message saves it in the selected workspace. Choose an available
+  model in the composer. A model without tool support can still reply in text.
+- Ask to inspect a field or compare the saved Draft with its base. A link,
+  preview or **Current work** suggestion opens the same read-only target as
+  the tool picker. Open tools stay on the versions you inspected.
+- For a missing decision, select an option or type an answer. You can edit
+  the composer or choose **Undo answer** before sending.
+- Request a content change. Chat summarizes the first two changes. Choose
+  **View diff** to inspect the full proposal alongside the conversation.
+  Use **Workspace** for manual editing, Schema changes, Decisions and Commits.
+
+### Preview and apply a proposal
+
+**Draft preview** groups changes by object. Small proposals open with the
+fields visible. Larger proposals start with group totals. Open a group to
+compare values, then select a field to see its complete value and exact path.
+Use **Show more** to read the next batch in a long group.
+
+Choose **Apply to draft** in chat or in the preview. Both save the **whole
+proposal**, including collapsed groups. Switching chats keeps the original
+preview open for reading. Only the current verified proposal can be applied.
+
+For example, saving a timeout change from 60 to 90 seconds updates the
+Draft. An earlier comparison keeps its original range. The Commit stays
+unchanged.
+
+### Check a proposal receipt
+
+Choose **View this change** after a save, or **Check receipt** on an earlier
+proposal. **Proposal receipt** shows the [confirmed outcome](business.md#workspace-chat-proposals)
+and the original Content revisions. Expand **Recorded action** for identifiers.
+
+- **No save recorded** means the lookup found the proposal without a saved
+  action. **Check again** only reads its status.
+- **Receipt unavailable** means the lookup could not verify the outcome.
+  Retry the lookup. If a save is unconfirmed, **Retry same save** keeps the
+  original request identity.
+- If a save succeeded but the Draft failed to refresh, use **Load latest**.
+
+### Add files
+
+Open **Files and sources** with the paperclip.
+
+- **Attach to message** adds files or images to the current message. You can
+  also paste or drop them into the composer. Remove an attachment before
+  sending to leave it out.
+- **Add to workspace** uploads one document for reuse. Select or clear
+  existing **Workspace sources** in the same menu. These selections use the
+  project's import pins. The number beside the paperclip counts selected sources.
+
+### Follow a reply
+
+Expand the activity indicator to inspect the steps reported by the assistant.
+**Stop reply** stops generation. If a save receipt is lost, **Retry message**
+reuses the request and uploaded files. **Return to input** is available only
+when the message is known to be unsent or rejected.
+
+Select the model name to search models or change the provider, reasoning
+effort, context or speed. **Workspace** and **Workspace Shell** share the
+model selection. The proposal mode icon selects **Source only**, **Guided**
+or **Recommend** for this workspace.
+
+### Organize conversations
+
+Open **Conversations** to search the current branch. Use the menu beside
+a chat to rename, move or archive it. Open **Archived** to restore it.
+**Delete** permanently removes the named conversation after confirmation.
+**Discard draft** clears an unsent chat on this tab.
+
+Create a folder with **New folder** and use its **+** to start a chat there.
+A folder can be pinned, renamed or removed. Removing it keeps its chats.
 
 ## Find a tool
 

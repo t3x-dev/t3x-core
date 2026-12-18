@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { commitHashLabel } from '@/domain/format/formatters';
+import { getBranchNameError, normalizeBranchName } from '@/domain/project/branchName';
 import { cn } from '@/utils/cn';
 import navigationStyles from './StateNavigationControls.module.css';
 
@@ -394,17 +395,4 @@ export function StateBranchControls({
   );
 
   return control;
-}
-
-function normalizeBranchName(value: string): string {
-  return value.trim().replace(/\s+/g, '-');
-}
-
-function getBranchNameError(name: string, existingBranches: string[]): string | null {
-  if (!name) return null;
-  if (!/^[\w./-]+$/.test(name) || name.startsWith('/') || name.endsWith('/')) {
-    return 'Enter a valid branch name without leading or trailing slashes.';
-  }
-  if (existingBranches.includes(name)) return `Branch “${name}” already exists.`;
-  return null;
 }

@@ -8,8 +8,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { LLMModelsResponse, LLMProviderInfo } from '@/infrastructure/types';
+import { providerModelId } from '@/domain/generationModels';
 import { fetchAvailableModels } from '@/queries/llm';
+import type { LLMModelsResponse, LLMProviderInfo } from '@/types/providers';
 
 export type GenerationProviderAvailabilityError = 'api_unavailable' | 'timeout' | 'upstream_error';
 
@@ -85,31 +86,10 @@ export function resolveAvailableModelSelection(
     return { provider: null, model: null };
   }
 
-  const modelExists = currentModel
-    ? providerEntry.models.some((model) => model.id === currentModel)
-    : false;
-
-  const model =
-    (modelExists ? currentModel : null) ??
-    (defaultModel && providerEntry.models.some((model) => model.id === defaultModel)
-      ? defaultModel
-      : null) ??
-    providerEntry.models[0]?.id ??
-    null;
-
-  return { provider, model };
+  return { provider, model: providerModelId(providerEntry, currentModel, defaultModel) };
 }
 
-export function useAvailableModels(enabled = true): {
-  providers: LLMProviderInfo[];
-  loading: boolean;
-  loadModels: () => Promise<{ providers: LLMProviderInfo[] }>;
-  hasConfiguredGenerationProvider: boolean;
-  defaultProvider: string | null;
-  defaultModel: string | null;
-  availabilityError: GenerationProviderAvailabilityError | null;
-  refresh: () => void;
-} {
+export function useAvailableModels(enabled = true): UseAvailableModelsResult {
   const [providers, setProviders] = useState<LLMProviderInfo[]>([]);
   const [backendDefaultProvider, setBackendDefaultProvider] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -176,15 +156,7 @@ export function useAvailableModels(enabled = true): {
     }
 
     const provider = providers.find((entry) => entry.name === defaultUsableProvider);
-    if (!provider) {
-      return null;
-    }
-
-    const preferredModel = provider.default_model ?? null;
-
-    return provider.models.some((model) => model.id === preferredModel)
-      ? preferredModel
-      : (provider.models[0]?.id ?? null);
+    return provider ? providerModelId(provider) : null;
   }, [defaultUsableProvider, providers]);
 
   return {

@@ -176,7 +176,7 @@ new and changed WebUI links. This section records the current entry points.
 | History for one branch | `/team/repo/branches/main/history?q=fix` |
 | History across branches | `/team/repo/history` |
 | Workspace for an explicit branch | `/team/repo/branches/main/workspaces?workspaceMode=review&reviewPane=yaml` |
-| [Workspace Shell with sample data](#workspace-shell-navigation) | `/team/repo/workspace-shell` |
+| [Workspace Shell](#workspace-shell-navigation) | `/team/repo/workspace-shell` or `/team/repo/branches/{branch}/workspace-shell` |
 | State at an exact Commit | `/team/repo/commits/42` |
 | History for the same Commit | `/team/repo/history/42` |
 | Fixed Review | `/team/repo/reviews/17?reviewPane=yaml` |
@@ -302,7 +302,14 @@ keeps the input.
 All appearance controls on one preview page share the displayed layout and
 the last applied layout. Only **Apply layout** changes the restore point.
 Cancelling a trial restores that choice, including after several previews.
-The [sample page lifetime](#workspace-shell-navigation) limits both values.
+The [current shell surface](#workspace-shell-navigation) limits both values.
+
+For live references, include the workspace, content epoch, baseline and
+Content revision in a Draft target. A reset can restart revision numbering.
+A fixed Review uses the exact snapshot ID. Keep an open read-only card on
+its inspected data when the picker advances. The [live tool catalog](../src/components/workspace-shell/live/liveTools.tsx)
+resolves links, card actions, search and **Current work**. The shell owns
+navigation and retains open reads. It has no authority to save.
 
 **Verify** Open a comparison from chat and search after reordering the tools.
 Change one version and check that both ranges remain inspectable. Switch
@@ -510,23 +517,32 @@ address leaves persisted data unchanged.
 
 #### Workspace Shell navigation
 
-While **Workspace Shell** uses [sample data](business.md#workspace-shell-sample-data),
-open it as a separate repository view at `/{owner}/{repo}/workspace-shell`.
-Use `/project/{projectId}?tab=workspace-shell` when the canonical address is
-unavailable. Apply the usual repository access checks. Leave branch,
-Workspace, Schema candidate and Review selections out of preview links.
-**Workspace** keeps its branch address and the existing
-[protections for leaving an editor](business.md#b-01-local-edits-and-save-meaning).
+Open chat on `main` at `/{owner}/{repo}/workspace-shell`. For another branch
+use `/{owner}/{repo}/branches/{branch}/workspace-shell`. Encode the branch as
+one path segment. The ID fallback uses `/project/{projectId}?tab=workspace-shell`
+and an optional `branch` parameter. Carry an explicit branch across repository
+tabs. Drop private Workspace IDs, Schema candidates and fixed Review selections.
 
-The repository supplies the page identity. Sample conversations, layout
-choices and edits belong to that preview alone. Reset them on page exit,
-reload or repository change. Sample actions must never send live messages,
-load private Drafts, change account preferences or write to the repository.
+[Live Workspace](../src/components/workspace-shell/live/LiveWorkspace.tsx)
+reads the selected branch's workspaces under the current project and session.
+Prefer the user's active branch workspace. A missing branch or mismatched
+Draft leaves branch navigation available. Opening the page never saves a Draft
+or sends a message. Require explicit preparation for an uninitialized Draft.
 
-**Verify** With a branch and Workspace selected, check that only the live
-Workspace link carries that selection. Open the preview by project ID and
-by repository address. Send a sample message, simulate a save and reopen the
-page. Check for fresh examples, no private Draft reads and no live writes.
+The [Branches card](../src/components/workspace-shell/live/BranchCard.tsx)
+uses the repository's branch inventory and creation command. Switch after
+the server acknowledges the requested name and project. Load the target
+branch's inherited workspace even if an older project list is cached.
+Isolate open tools, conversations and pending input by their owning scope.
+Keep the existing [Workspace editor protections](business.md#b-01-local-edits-and-save-meaning).
+
+Load the [sample](../src/components/project/RepositoryWorkspaceSample.tsx)
+only on request. Its actions stay local. Returning to chat, leaving the page
+or reloading clears the [examples](business.md#workspace-shell-sample-data).
+
+**Verify** Switch branches with unsent text, return and check the original
+composer. Reject late data for a different branch. Check that a sample edit
+leaves the live [conversation and Draft](workspace-chat.md) unchanged.
 
 ## Current implementation gaps
 

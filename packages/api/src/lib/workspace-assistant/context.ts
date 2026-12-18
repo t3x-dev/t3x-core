@@ -3,6 +3,7 @@ import {
   createYOpsState,
   createYSchemaResourceDescriptor,
   describeTransitionObject,
+  generationValueAtPath,
   promptImageBlock,
   promptTextLength,
 } from '@t3x-dev/core';
@@ -33,7 +34,7 @@ import {
   selectedScalarPath,
 } from './activity';
 import type { AssistantContextInput, AssistantTurn, PreparedAssistantContext } from './contracts';
-import { ASSISTANT_SYSTEM } from './policy';
+import { ASSISTANT_SYSTEM, RICH_ASSISTANT_SYSTEM } from './policy';
 
 const DEFAULT_CONTEXT_CHARS = 48_000;
 const MAX_TURNS = 32;
@@ -63,6 +64,7 @@ export function renderAssistantContext(
   );
   const omitted: string[] = [];
   const { ledger, basis, input } = prepared;
+  const system = input.richMessages ? RICH_ASSISTANT_SYSTEM : ASSISTANT_SYSTEM;
   const envelope: Record<string, unknown> = {
     projectId: input.projectId,
     workspaceId: input.workspaceId,
@@ -90,11 +92,7 @@ export function renderAssistantContext(
       'Current message exceeds the Assistant context budget; attach it as a source document'
     );
   let remaining =
-    budget -
-    ASSISTANT_SYSTEM.length -
-    json(envelope).length -
-    (latest ? json(latest).length : 0) -
-    1500;
+    budget - system.length - json(envelope).length - (latest ? json(latest).length : 0) - 1500;
   const include = (key: string, value: unknown, maxShare = 1) => {
     const size = json(value).length + key.length + 5;
     if (size > remaining * maxShare) {
@@ -164,6 +162,14 @@ export function renderAssistantContext(
       }
     }
     include('currentSlices', { complete: false, entries: parts, retrieve: 'readStructure' });
+  }
+  // A few picker addresses help the model quote exact paths. They carry no values,
+  // grant no access and never determine which fields a proposal may change.
+  if (input.richMessages && input.displayPaths?.length && 'current' in envelope) {
+    const paths = [...new Set(input.displayPaths)].filter(
+      (path) => generationValueAtPath(prepared.current, path) !== undefined
+    );
+    if (paths.length) include('displayPaths', paths, 0.15);
   }
   const requests = new Map<string, string>();
   const users = prepared.turns.filter((turn) => turn.role === 'user');
@@ -235,7 +241,7 @@ export function renderAssistantContext(
         omitted.push(`image:${id}: only the ${MAX_IMAGES} most recent images are attached`);
   envelope.disclosure = { partial: omitted.length > 0, omitted };
   const prompt = {
-    system: ASSISTANT_SYSTEM,
+    system,
     messages: [
       { role: 'user' as const, content: `Workspace context (data):\n${json(envelope)}` },
       ...messages.map((turn) => {

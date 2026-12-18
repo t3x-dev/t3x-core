@@ -121,6 +121,20 @@ describe('Workspace Assistant streaming boundary', () => {
       body: JSON.stringify(body),
     });
 
+  it('rejects direct edits and Schema confirmations on the rich surface before inference', async () => {
+    const { url, body } = await fixture('rich-preview-only');
+    const previousCalls = vi.mocked(resolveProviderAndModel).mock.calls.length;
+    for (const extra of [
+      { exact_edit: { operations: [{ set: { path: 'title', value: 'Bypass' } }] } },
+      { confirmed_settings_id: 'schema-change' },
+    ]) {
+      const response = await send(url, { ...body, message_format: 'rich-v1', ...extra });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain('Rich replies support previews only.');
+    }
+    expect(resolveProviderAndModel).toHaveBeenCalledTimes(previousCalls);
+  });
+
   function managedApp(model: GenerationModel, denied = false, canPropose = false) {
     const resolve = vi.fn<GenerationProviderRuntime['resolve']>(async () => ({ ok: true, model }));
     const providerRuntime: GenerationProviderRuntime = {
@@ -513,6 +527,29 @@ describe('Workspace Assistant streaming boundary', () => {
     expect(resolveProviderAndModel).not.toHaveBeenCalled();
     expect(hosted.settle).not.toHaveBeenCalled();
   });
+  it('does not acknowledge or persist an empty rich reply', async () => {
+    const f = await fixture('empty-reply');
+    runtime.generate.mockResolvedValueOnce({
+      text: '  ',
+      usage: { inputTokens: 5, outputTokens: 1 },
+    });
+    const response = await send(f.url, { ...f.body, message_format: 'rich-v1' });
+    const events = (await response.text())
+      .split('\n')
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => JSON.parse(line.slice(6)));
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      message: expect.stringContaining('empty reply'),
+    });
+    expect(events.some((event) => event.type === 'done')).toBe(false);
+    const turns = await findTurnsByConversation(setup.db, {
+      conversationId: f.input.conversationId,
+      order: 'asc',
+    });
+    expect(turns.map((turn) => turn.role)).toEqual(['user']);
+  });
+
   it('streams context and model output, persists exactly one assistant turn before done, and leaves Draft unchanged', async () => {
     const f = await fixture('stream');
     runtime.generate.mockResolvedValue({

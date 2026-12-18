@@ -12,7 +12,7 @@ import {
 } from './model-runtime-contract';
 import { getProviderRegistry, refreshProviderRegistryConfig } from './provider-registry';
 
-const OSS_MODEL_CATALOG_REVISION = 1;
+const OSS_MODEL_CATALOG_REVISION = 2;
 
 export function getGenerationProviderOrder(registry: ProviderRegistry): ProviderName[] {
   const orderedProviders = registry
@@ -53,7 +53,7 @@ export async function getOssGenerationModelCatalogSnapshot(): Promise<Generation
   return createGenerationModelCatalogSnapshot({
     revision: `oss-direct-${OSS_MODEL_CATALOG_REVISION}:${providerAvailability
       .map(([provider, available]) => `${provider}-${available ? 1 : 0}`)
-      .join('.')}`,
+      .join('.')}:${defaultModelId ?? 'none'}`,
     defaultModelId,
     models: providerOrder.flatMap((provider) =>
       getModelsByProvider(provider).map((model) => ({

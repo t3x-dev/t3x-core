@@ -4,6 +4,7 @@ import { Check, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDeploymentCapabilities } from '@/components/deployment/DeploymentCapabilitiesProvider';
+import { providerModelId } from '@/domain/generationModels';
 import {
   type UseAvailableModelsResult,
   useAvailableModels,
@@ -12,7 +13,10 @@ import { useChatSessionStore } from '@/store/chatSessionStore';
 import { useSettingsModalStore } from '@/store/settingsModalStore';
 import styles from './GenerationModelSelector.module.css';
 
+import { ModelControls, type SelectorPane } from './ModelControls';
+
 interface GenerationModelSelectorProps {
+  compact?: boolean;
   availability?: Pick<
     UseAvailableModelsResult,
     'defaultModel' | 'defaultProvider' | 'providers' | 'loading' | 'availabilityError'
@@ -26,9 +30,8 @@ interface GenerationModelSelectorProps {
   onModelChange: (provider: string, model: string) => void;
 }
 
-type SelectorPane = 'effort' | 'model' | 'provider' | 'context';
-
 export function GenerationModelSelector({
+  compact = false,
   availability,
   onThinkingChange,
   selectedProvider,
@@ -84,7 +87,9 @@ export function GenerationModelSelector({
     'Select provider';
   const reasoningSupported =
     supportsThinking &&
-    Boolean(currentModel?.id.match(/^(gpt-5|o[134]|claude-|gemini-(?:2\.|3\.[01]))/));
+    Boolean(
+      currentModel?.id.match(/^(gpt-5|gpt-6\.3-astra|o[134]|claude-|gemini-(?:2\.|3\.[01]))/)
+    );
   const effort = preferences.fastEnabled ? 'low' : preferences.reasoningEffort;
   const effortValueLabel = reasoningSupported ? effort[0].toUpperCase() + effort.slice(1) : 'Auto';
   const triggerLabel =
@@ -104,7 +109,7 @@ export function GenerationModelSelector({
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || compact) return;
     const handler = (event: MouseEvent) => {
       const target = event.target as Node;
       if (buttonRef.current?.contains(target) || dropdownRef.current?.contains(target)) return;
@@ -112,21 +117,181 @@ export function GenerationModelSelector({
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [open]);
+  }, [open, compact]);
 
   useEffect(() => {
     if (!open) setQuery('');
   }, [open]);
 
   useLayoutEffect(() => {
-    if (!open || !dropdownRef.current) return;
+    if (compact || !open || !dropdownRef.current) return;
     const measure = () =>
       setPopoverHeight(dropdownRef.current?.getBoundingClientRect().height || 320);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(dropdownRef.current);
     return () => observer.disconnect();
-  }, [open]);
+  }, [open, compact]);
+
+  const contextLabel = preferences.contextMode[0].toUpperCase() + preferences.contextMode.slice(1);
+  const options = !open ? null : activePane === 'model' ? (
+    <section className={styles.detailPanel} aria-label="Models">
+      <label className={styles.searchBox}>
+        <Search aria-hidden="true" />
+        <input
+          aria-label="Search models"
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search models"
+          value={query}
+        />
+      </label>
+      <div className={styles.modelList}>
+        {defaultProvider === selectedVendor && defaultModel ? (
+          <button
+            className={styles.option}
+            onClick={() => {
+              onModelChange(defaultProvider, defaultModel);
+              setOpen(false);
+            }}
+            role="menuitem"
+            type="button"
+          >
+            <span>Auto</span>
+          </button>
+        ) : null}
+        {filteredModels.map((model) => {
+          const selected =
+            model.id === selectedModel &&
+            (!selectedProvider || model.provider === selectedProvider);
+          return (
+            <button
+              aria-checked={selected}
+              className={styles.option}
+              key={`${model.provider}:${model.id}`}
+              onClick={() => {
+                onModelChange(model.provider, model.id);
+                setOpen(false);
+              }}
+              role="menuitemradio"
+              title={model.label}
+              type="button"
+            >
+              <span>{compactModelLabel(model.label)}</span>
+              {selected ? <Check aria-hidden="true" /> : null}
+            </button>
+          );
+        })}
+        {filteredModels.length === 0 ? <p className={styles.empty}>No matching models</p> : null}
+      </div>
+      {canAdministerProviderCredentials ? (
+        <button
+          aria-label="Open provider settings"
+          className={styles.addModels}
+          onClick={() => {
+            setOpen(false);
+            openSettingsModal('providers');
+          }}
+          type="button"
+        >
+          Add Models
+        </button>
+      ) : null}
+    </section>
+  ) : activePane === 'provider' ? (
+    <section className={styles.effortPanel} aria-label="Providers">
+      {providers.map((provider) => (
+        <button
+          key={provider.name}
+          className={styles.option}
+          role="menuitemradio"
+          aria-checked={provider.name === selectedVendor}
+          type="button"
+          onClick={() => {
+            const nextModel = providerModelId(
+              provider,
+              selectedModel,
+              provider.name === defaultProvider ? defaultModel : null
+            );
+            if (nextModel) onModelChange(provider.name, nextModel);
+            setQuery('');
+            setActivePane('model');
+          }}
+        >
+          <span>{provider.label || provider.name}</span>
+          {provider.name === selectedVendor ? <Check aria-hidden="true" /> : null}
+        </button>
+      ))}
+    </section>
+  ) : activePane === 'context' ? (
+    <section className={styles.effortPanel} aria-label="Context">
+      {(['auto', 'compact', 'expanded'] as const).map((mode) => (
+        <button
+          key={mode}
+          className={styles.option}
+          type="button"
+          role="menuitemradio"
+          aria-checked={preferences.contextMode === mode}
+          title={
+            mode === 'auto'
+              ? 'Automatic context budget'
+              : mode === 'compact'
+                ? 'Smaller context; exact details remain retrievable'
+                : 'Include more draft, source and conversation context'
+          }
+          onClick={() => {
+            preferences.setContextMode(mode);
+            setOpen(false);
+          }}
+        >
+          <span>{mode[0].toUpperCase() + mode.slice(1)}</span>
+          {preferences.contextMode === mode ? <Check aria-hidden="true" /> : null}
+        </button>
+      ))}
+    </section>
+  ) : (
+    <section className={styles.effortPanel} aria-label="Effort">
+      {[
+        { effort: 'low' as const, label: 'Low' },
+        { effort: 'medium' as const, label: 'Medium' },
+        { effort: 'high' as const, label: 'High' },
+      ].map((option) => (
+        <button
+          aria-checked={option.effort === effort}
+          className={styles.option}
+          key={option.label}
+          onClick={() => {
+            preferences.setReasoningEffort(option.effort);
+            onThinkingChange?.(option.effort !== 'low');
+            setOpen(false);
+          }}
+          role="menuitemradio"
+          type="button"
+        >
+          <span>{option.label}</span>
+          {option.effort === effort ? <Check aria-hidden="true" /> : null}
+        </button>
+      ))}
+    </section>
+  );
+  if (compact)
+    return (
+      <ModelControls
+        open={open}
+        setOpen={setOpen}
+        active={activePane}
+        select={setActivePane}
+        modelLabel={currentLabel}
+        reasoning={reasoningSupported}
+        values={{
+          model: compactModelLabel(currentLabel, 'control'),
+          context: contextLabel,
+          effort: effortValueLabel,
+          provider: vendorLabel,
+        }}
+      >
+        {options}
+      </ModelControls>
+    );
 
   const popoverLayout = getPopoverLayout(buttonRef.current, popoverHeight);
 
@@ -179,9 +344,7 @@ export function GenerationModelSelector({
                   active={activePane === 'context'}
                   label="Context"
                   onClick={() => setActivePane('context')}
-                  value={
-                    preferences.contextMode[0].toUpperCase() + preferences.contextMode.slice(1)
-                  }
+                  value={contextLabel}
                 />
                 <SelectorRow
                   active={activePane === 'provider'}
@@ -204,145 +367,7 @@ export function GenerationModelSelector({
                 />
               </section>
 
-              {activePane === 'model' ? (
-                <section className={styles.detailPanel} aria-label="Models">
-                  <label className={styles.searchBox}>
-                    <Search aria-hidden="true" />
-                    <input
-                      aria-label="Search models"
-                      onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Search models"
-                      value={query}
-                    />
-                  </label>
-                  <div className={styles.modelList}>
-                    {defaultProvider === selectedVendor && defaultModel ? (
-                      <button
-                        className={styles.option}
-                        onClick={() => {
-                          onModelChange(defaultProvider, defaultModel);
-                          setOpen(false);
-                        }}
-                        role="menuitem"
-                        type="button"
-                      >
-                        <span>Auto</span>
-                      </button>
-                    ) : null}
-                    {filteredModels.map((model) => {
-                      const selected =
-                        model.id === selectedModel &&
-                        (!selectedProvider || model.provider === selectedProvider);
-                      return (
-                        <button
-                          aria-checked={selected}
-                          className={styles.option}
-                          key={`${model.provider}:${model.id}`}
-                          onClick={() => {
-                            onModelChange(model.provider, model.id);
-                            setOpen(false);
-                          }}
-                          role="menuitemradio"
-                          title={model.label}
-                          type="button"
-                        >
-                          <span>{compactModelLabel(model.label)}</span>
-                          {selected ? <Check aria-hidden="true" /> : null}
-                        </button>
-                      );
-                    })}
-                    {filteredModels.length === 0 ? (
-                      <p className={styles.empty}>No matching models</p>
-                    ) : null}
-                  </div>
-                  {canAdministerProviderCredentials ? (
-                    <button
-                      aria-label="Open provider settings"
-                      className={styles.addModels}
-                      onClick={() => {
-                        setOpen(false);
-                        openSettingsModal('providers');
-                      }}
-                      type="button"
-                    >
-                      Add Models
-                    </button>
-                  ) : null}
-                </section>
-              ) : activePane === 'provider' ? (
-                <section className={styles.effortPanel} aria-label="Providers">
-                  {providers.map((provider) => (
-                    <button
-                      key={provider.name}
-                      className={styles.option}
-                      role="menuitemradio"
-                      aria-checked={provider.name === selectedVendor}
-                      type="button"
-                      onClick={() => {
-                        const nextModel =
-                          provider.models.find((entry) => entry.id === selectedModel) ??
-                          provider.models[0];
-                        if (nextModel) onModelChange(provider.name, nextModel.id);
-                        setQuery('');
-                        setActivePane('model');
-                      }}
-                    >
-                      <span>{provider.label || provider.name}</span>
-                      {provider.name === selectedVendor ? <Check aria-hidden="true" /> : null}
-                    </button>
-                  ))}
-                </section>
-              ) : activePane === 'context' ? (
-                <section className={styles.effortPanel} aria-label="Context">
-                  {(['auto', 'compact', 'expanded'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      className={styles.option}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={preferences.contextMode === mode}
-                      title={
-                        mode === 'auto'
-                          ? 'Automatic context budget'
-                          : mode === 'compact'
-                            ? 'Smaller context; exact details remain retrievable'
-                            : 'Include more draft, source and conversation context'
-                      }
-                      onClick={() => {
-                        preferences.setContextMode(mode);
-                        setOpen(false);
-                      }}
-                    >
-                      <span>{mode[0].toUpperCase() + mode.slice(1)}</span>
-                      {preferences.contextMode === mode ? <Check aria-hidden="true" /> : null}
-                    </button>
-                  ))}
-                </section>
-              ) : (
-                <section className={styles.effortPanel} aria-label="Effort">
-                  {[
-                    { effort: 'low' as const, label: 'Low' },
-                    { effort: 'medium' as const, label: 'Medium' },
-                    { effort: 'high' as const, label: 'High' },
-                  ].map((option) => (
-                    <button
-                      aria-checked={option.effort === effort}
-                      className={styles.option}
-                      key={option.label}
-                      onClick={() => {
-                        preferences.setReasoningEffort(option.effort);
-                        onThinkingChange?.(option.effort !== 'low');
-                        setOpen(false);
-                      }}
-                      role="menuitemradio"
-                      type="button"
-                    >
-                      <span>{option.label}</span>
-                      {option.effort === effort ? <Check aria-hidden="true" /> : null}
-                    </button>
-                  ))}
-                </section>
-              )}
+              {options}
             </div>,
             document.body
           )

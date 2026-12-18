@@ -1,0 +1,1611 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom';
+import { T3xApiError } from '@t3x-dev/api-client';
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import RepositoryWorkspaceShell from '@/components/project/RepositoryWorkspaceShell';
+import { invalidateSessionReads } from '@/infrastructure/session';
+import { usePinsStore } from '@/store/pinsStore';
+
+// A streamed reply intentionally finishes its reveal before actions become interactive.
+configure({ asyncUtilTimeout: 5000 });
+
+// Exercise the actual source thread, SSE reader, renderers, proposal controller
+// and tab reducer. Only external reads, writes and provider responses are fixtures.
+const api = vi.hoisted(() => ({
+  workspaceId: '',
+  create: vi.fn(),
+  branches: ['main', 'dev'],
+  draft: vi.fn(),
+  initialize: vi.fn(),
+  read: vi.fn(),
+  save: vi.fn(),
+  upload: vi.fn(),
+  materials: vi.fn(),
+  pins: vi.fn(),
+  pin: vi.fn(),
+  unpin: vi.fn(),
+  workspace: vi.fn(),
+  previewCandidate: vi.fn(),
+  publishCandidate: vi.fn(),
+  listTurns: vi.fn(),
+  fetch: vi.fn(),
+}));
+
+vi.mock('@/hooks/shared/useBranches', () => ({
+  useBranches: () => ({
+    branches: api.branches,
+    branchHeads: Object.fromEntries(api.branches.map((name) => [name, 'head-' + name])),
+    loading: false,
+    create: api.create,
+  }),
+}));
+vi.mock('@/hooks/workspaces/useWorkspaceFlow', () => ({
+  useWorkspaceFlow: () => ({ saveDraft: api.draft }),
+}));
+vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
+  useProjectWorkspaces: () => ({
+    workspaces: [
+      {
+        id: 'other',
+        projectId: 'other',
+        targetBranch: 'main',
+        status: 'draft',
+        authoringLedger: {},
+      },
+      {
+        id: 'closed',
+        projectId: 'project',
+        targetBranch: 'main',
+        status: 'committed',
+        authoringLedger: {},
+      },
+      {
+        id: api.workspaceId + '-dev',
+        projectId: 'project',
+        authoringLedger: {},
+        title: 'Other notes',
+        status: 'draft',
+        targetBranch: 'dev',
+        revision: 4,
+        sourceBundle: [],
+      },
+      {
+        id: api.workspaceId,
+        projectId: 'project',
+        authoringLedger: {},
+        title: 'Live notes',
+        status: 'draft',
+        targetBranch: 'main',
+        revision: 7,
+        sourceBundle: [],
+      },
+    ],
+  }),
+}));
+vi.mock('@/hooks/workspaces/useWorkspaceConversations', () => ({
+  useWorkspaceConversations: () => ({ refetch: vi.fn(), workspaceChatIds: ['first'] }),
+}));
+vi.mock('@/hooks/shared/useChatModelSelection', () => ({
+  useChatModelSelection: () => ({
+    isSelectionReady: true,
+    selectedProvider: 'test',
+    selectedModel: 'fixture',
+  }),
+}));
+vi.mock('@/components/generation/GenerationModelSelector', () => ({
+  GenerationModelSelector: () => <span>Model</span>,
+}));
+vi.mock('@/infrastructure/sourceThreads', () => ({
+  sourceThreadApi: { listTurns: api.listTurns, update: vi.fn() },
+  isSourceThreadRequestAborted: () => false,
+}));
+vi.mock('@/infrastructure/generation', () => ({
+  generationApi: { complete: async () => ({ content: 'Live notes' }) },
+}));
+vi.mock('@/queries/pins', () => ({ fetchPins: api.pins }));
+vi.mock('@/queries/materials', () => ({ fetchMaterialsByProject: api.materials }));
+vi.mock('@/commands/pins', () => ({ createPin: api.pin, deletePin: api.unpin }));
+vi.mock('@/infrastructure/materials', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/materials')>()),
+  uploadDocumentMaterial: api.upload,
+}));
+vi.mock('@/infrastructure/workspaceChatMessages', () => ({ saveWorkspaceChatMessage: api.save }));
+vi.mock('@/infrastructure/sharedApiClient', () => ({
+  getSharedApiClient: () => ({ workspaces: { authoring: api, get: api.workspace } }),
+}));
+
+const changes = [{ nodeId: 'n', path: 'network/timeout', before: 30, after: 60 }];
+const basis = { refName: 'main', refHead: null, contentEpoch: 'epoch', baseDigest: 'base' };
+const view = {
+  workspaceRevision: 7,
+  compositionRevision: 2,
+  basis,
+  actions: [],
+  selected: null,
+  nextBeforeSequence: null,
+  netDiff: changes,
+  current: { network: { timeout: 60 } },
+  base: { network: { timeout: 30 } },
+};
+const preview = {
+  workspaceRevision: 8,
+  compositionRevision: 2,
+  cards: [{ ...changes[0], before: 60, after: 90 }],
+  canApply: true,
+  warnings: [],
+};
+const proposal = { kind: 'proposal', operationId: 'operation', transitionId: 'candidate' };
+const question = {
+  question: 'Pick a delay',
+  options: ['60 seconds', '90 seconds'],
+  deferLabel: 'Later',
+};
+const saved = {
+  actionId: 'compose:candidate',
+  beforeRevision: 2,
+  afterRevision: 3,
+  generation: { transitionId: 'candidate' },
+  channel: 'assistant',
+  operations: [],
+};
+const get = (name: string) => screen.getByRole('button', { name });
+const click = (name: string) => fireEvent.click(get(name));
+function type(value: string) {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value } });
+}
+function envelope(block?: unknown, extra = {}) {
+  return {
+    version: 1,
+    projectId: 'project',
+    workspaceId: api.workspaceId,
+    workspaceRevision: 8,
+    compositionRevision: 2,
+    contentEpoch: 'epoch',
+    baseDigest: 'base',
+    refHead: null,
+    block,
+    ...extra,
+  };
+}
+function turn(
+  content: string,
+  block?: unknown,
+  operations: unknown[] = [],
+  extra = {},
+  turnHash = crypto.randomUUID()
+) {
+  const richMessage = envelope(block, extra);
+  const events = [...operations, { type: 'done', content, turnHash, richMessage }];
+  return new Response(events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
+    headers: { 'content-type': 'text/event-stream' },
+  });
+}
+function proposalOperation(warnings: unknown[] = []) {
+  return {
+    type: 'operation',
+    name: 'requestProposal',
+    operationId: 'operation',
+    status: 'completed',
+    result: {
+      status: 'candidate',
+      kind: 'content',
+      transitionId: 'candidate',
+      previewOnly: false,
+      warnings,
+    },
+  };
+}
+function proposalResponse(warnings: unknown[] = []) {
+  return turn('Here is the [preview](#workspace-reply).', proposal, [proposalOperation(warnings)]);
+}
+function receipt(id = 'candidate') {
+  return Response.json({
+    success: true,
+    data: { operationId: 'operation', transitionId: id, status: 'candidate', workspaceRevision: 8 },
+  });
+}
+async function open(canEdit = true) {
+  function Route() {
+    const [branch, setBranch] = useState<string>();
+    return (
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        canEdit={canEdit}
+        branch={branch}
+        onBranchChange={setBranch}
+      />
+    );
+  }
+  render(<Route />);
+  await screen.findByRole('button', { name: 'Send message' }, { timeout: 6000 });
+}
+function send(value = 'Check timeout') {
+  type(value);
+  click('Send message');
+}
+
+beforeEach(() => {
+  api.workspaceId = crypto.randomUUID();
+  vi.resetAllMocks();
+  sessionStorage.clear();
+  localStorage.clear();
+  api.branches = ['main', 'dev'];
+  api.read.mockImplementation(async (_project, id) =>
+    id === api.workspaceId + '-dev' ? { ...view, basis: { ...basis, refName: 'dev' } } : view
+  );
+  usePinsStore.getState().setCurrentProjectId(null);
+  api.pins.mockResolvedValue([]);
+  api.materials.mockResolvedValue([]);
+  api.previewCandidate.mockResolvedValue(preview);
+  api.listTurns.mockResolvedValue({ turns: [] });
+  api.save.mockImplementation(async (_project, _ws, input) => ({
+    conversation_id: input.conversation_id ?? 'first',
+    turn_hash: crypto.randomUUID(),
+    workspace_revision: 8,
+  }));
+  vi.stubGlobal('fetch', api.fetch);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('Workspace Shell proposal mode', () => {
+  it('keeps the shared mode scoped to this workspace and sends it on the real stream request', async () => {
+    await open();
+    fireEvent.keyDown(get('Proposal mode · Guided'), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Source only' }));
+    expect(localStorage.getItem('t3x-compose-posture:' + api.workspaceId)).toBe('source_only');
+    expect(get('Proposal mode · Source only')).toBeInTheDocument();
+    api.fetch.mockResolvedValueOnce(turn('Source response'));
+    send();
+    await screen.findByText('Source response');
+    expect(JSON.parse(api.fetch.mock.calls[0][1].body).posture).toBe('source_only');
+  });
+});
+
+describe('Workspace Shell sources', () => {
+  const file = new File(['notes'], 'notes.md', { type: 'text/markdown' });
+  const source = {
+    id: 'm1',
+    project_id: 'project',
+    title: 'Notes',
+    source_type: 'document',
+    filename: file.name,
+    token_estimate: 3,
+  };
+  function chooseSource(material: File) {
+    fireEvent.change(screen.getByLabelText('Upload source material'), {
+      target: { files: [material] },
+    });
+  }
+  async function picker() {
+    const btn = await screen.findByRole('button', { name: /Files and sources/ });
+    fireEvent.keyDown(btn, { key: 'ArrowDown' });
+    return screen.findByRole('menuitem', { name: 'Add to workspace' });
+  }
+  it('offers one file menu with separate message and workspace destinations', async () => {
+    await open();
+    expect(
+      screen.getAllByRole('button', { name: /Files and sources|Attach files|Workspace sources/ })
+    ).toHaveLength(1);
+    const attachment = vi.spyOn(screen.getByLabelText('Select files'), 'click');
+    const source = vi.spyOn(screen.getByLabelText('Upload source material'), 'click');
+    await picker();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Attach to message' }));
+    expect(attachment).toHaveBeenCalledOnce();
+    expect(source).not.toHaveBeenCalled();
+    fireEvent.click(await picker());
+    expect(source).toHaveBeenCalledOnce();
+    expect(attachment).toHaveBeenCalledOnce();
+    expect(api.upload).not.toHaveBeenCalled();
+  });
+  it('keeps attachments available when sources cannot load', async () => {
+    api.pins.mockRejectedValueOnce(new Error('Unavailable'));
+    await open();
+    await screen.findByRole('button', { name: 'Retry sources' });
+    expect(await picker()).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Attach to message' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
+  it('includes only selected project materials, without attaching them to the user turn', async () => {
+    api.materials.mockResolvedValue([source, { ...source, id: 'm2', title: 'Deferred' }]);
+    api.pins.mockResolvedValue([{ id: 'pin2', type: 'import', ref_id: 'm2' }]);
+    api.pin.mockResolvedValue({ id: 'pin1', type: 'import', ref_id: 'm1' });
+    await open();
+    await picker();
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Deferred/ }));
+    await waitFor(() => expect(api.unpin).toHaveBeenCalledWith('pin2'));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Notes/ }));
+    await waitFor(() => expect(api.pin).toHaveBeenCalledWith('project', 'import', 'm1'));
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await screen.findByRole('button', { name: 'Files and sources · 1 workspace source' });
+    api.fetch.mockResolvedValueOnce(turn('Read source'));
+    send();
+    await screen.findByText('Read source');
+    expect(JSON.parse(api.fetch.mock.calls[0][1].body).source_material_ids).toEqual(['m1']);
+    expect(api.save.mock.calls[0][2].content_blocks).toBeUndefined();
+    expect(api.draft).not.toHaveBeenCalled();
+    expect(api.upload).not.toHaveBeenCalled();
+  });
+  it('adds a reusable document with the latest workspace revision and keeps existing sources', async () => {
+    await open();
+    const existing = { id: 'chat:old', type: 'chat', conversationId: 'old' };
+    api.workspace.mockResolvedValue({
+      workspace: {
+        projectId: 'project',
+        id: api.workspaceId,
+        targetBranch: 'main',
+        revision: 7,
+        sourceBundle: [existing],
+      },
+    });
+    api.pin.mockResolvedValue({ id: 'pin1', type: 'import', ref_id: 'm1' });
+    api.materials.mockResolvedValue([source]);
+    api.upload.mockResolvedValue(source);
+    api.draft.mockResolvedValue({});
+    fireEvent.click(await picker());
+    chooseSource(file);
+    await waitFor(() =>
+      expect(api.draft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: api.workspaceId,
+          revision: 7,
+          sourceBundle: [existing, expect.objectContaining({ materialId: 'm1', title: 'Notes' })],
+        })
+      )
+    );
+    await screen.findByRole('button', { name: 'Files and sources · 1 workspace source' });
+    expect(api.pin).toHaveBeenCalledWith('project', 'import', 'm1');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+  it('rejects unsupported documents and refuses to bind to a changed draft', async () => {
+    api.upload.mockResolvedValue(source);
+    await open();
+    chooseSource(new File(['bad'], 'old.xls'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Legacy .xls');
+    expect(api.upload).not.toHaveBeenCalled();
+    api.workspace.mockResolvedValue({
+      workspace: {
+        projectId: 'project',
+        id: api.workspaceId,
+        targetBranch: 'main',
+        revision: 8,
+        sourceBundle: [],
+      },
+    });
+    chooseSource(file);
+    await screen.findByText(/Refresh the draft before adding/);
+    expect(api.pin).not.toHaveBeenCalled();
+    expect(api.draft).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workspace Shell attachments', () => {
+  const note = new File(['Flights'], 'notes.md', { type: 'text/markdown' });
+  function pick(...files: File[]) {
+    fireEvent.change(screen.getByLabelText('Select files'), { target: { files } });
+  }
+
+  it('keeps valid files in the composer, flags unsupported items and sends only on request', async () => {
+    await open();
+    pick(
+      note,
+      new File(['text'], 'old.doc'),
+      new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.pdf')
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/old.doc.*large.pdf/);
+    expect(api.upload).not.toHaveBeenCalled();
+    click('Dismiss attachment error');
+    click('Remove notes.md');
+    expect(get('Send message')).toBeDisabled();
+    fireEvent.drop(screen.getByRole('textbox', { name: 'Message' }), {
+      dataTransfer: { files: [note] },
+    });
+    let resolveUpload!: (value: unknown) => void;
+    api.upload.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        })
+    );
+    api.fetch.mockResolvedValueOnce(turn('Notes received'));
+    click('Send message');
+    await screen.findByText('Uploading…');
+    await waitFor(() => expect(api.upload).toHaveBeenCalledWith('project', note));
+    expect(api.save).not.toHaveBeenCalled();
+    resolveUpload({ id: 'notes' });
+    await screen.findByText('Notes received');
+    expect(api.save.mock.calls[0][2].content_blocks).toEqual([
+      { type: 'text', text: 'Attached file' },
+      {
+        type: 'file',
+        filename: 'notes.md',
+        mime_type: 'text/markdown',
+        url: 't3x://projects/project/materials/notes',
+      },
+    ]);
+    expect(screen.getByRole('list', { name: 'Message attachments' })).toHaveTextContent('notes.md');
+    expect(screen.queryByLabelText('Attachments')).toBeNull();
+  });
+
+  it('pastes images and documents, then restores input and previews if upload fails', async () => {
+    await open();
+    const field = screen.getByRole('textbox', { name: 'Message' });
+    expect(fireEvent.paste(field, { clipboardData: { items: [], files: [] } })).toBe(true);
+    type('Look here');
+    fireEvent.paste(field, {
+      clipboardData: {
+        items: [],
+        files: [note, new File(['picture'], 'image.png', { type: 'image/png' })],
+      },
+    });
+    await screen.findByRole('button', { name: 'Remove image 1' });
+    api.upload.mockRejectedValueOnce(new Error('Upload failed'));
+    click('Send message');
+    await screen.findByRole('button', { name: 'Return to input' });
+    expect(api.save).not.toHaveBeenCalled();
+    click('Return to input');
+    expect(field).toHaveValue('Look here');
+    expect(get('Remove notes.md')).toBeEnabled();
+    expect(screen.getByAltText('Attached image')).toHaveAttribute(
+      'src',
+      expect.stringContaining('data:image/png;base64,')
+    );
+    click('Remove notes.md');
+    api.upload.mockResolvedValueOnce({ id: 'photo' });
+    api.fetch.mockResolvedValueOnce(turn('Image received'));
+    click('Send message');
+    await screen.findByText('Image received');
+    expect(api.save.mock.calls[0][2].content_blocks).toMatchObject([
+      { type: 'text', text: 'Look here' },
+      { type: 'image', mime_type: 'image/png', url: 't3x://projects/project/materials/photo' },
+    ]);
+  });
+
+  it('replays the same command and material after a lost receipt', async () => {
+    await open();
+    api.upload.mockResolvedValue({ id: 'one' });
+    api.save.mockRejectedValueOnce(new Error('Response lost'));
+    pick(note);
+    send('Save this message');
+    await screen.findByRole('button', { name: 'Retry message' });
+    expect(screen.queryByRole('button', { name: 'Return to input' })).toBeNull();
+    api.fetch.mockResolvedValueOnce(turn('Retried'));
+    click('Retry message');
+    await screen.findByText('Retried');
+    expect(api.upload).toHaveBeenCalledTimes(1);
+    expect(api.save.mock.calls[1][2]).toEqual(api.save.mock.calls[0][2]);
+  });
+
+  it('keeps unsent files in the originating draft and branch', async () => {
+    await open();
+    pick(note);
+    click('Open tools');
+    click('Branches');
+    click('dev');
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(screen.queryByLabelText('Attachments')).toBeNull();
+    click('Open tools');
+    click('Branches');
+    click('main');
+    await screen.findByRole('button', { name: 'Remove notes.md' });
+    expect(api.upload).not.toHaveBeenCalled();
+  });
+
+  it('provides no upload action to a reader', async () => {
+    await open(false);
+    expect(screen.queryByRole('button', { name: /Files and sources/ })).toBeNull();
+    expect(screen.queryByLabelText('Upload source material')).toBeNull();
+    fireEvent.drop(screen.getByRole('textbox', { name: 'Message' }), {
+      dataTransfer: { files: [note] },
+    });
+    expect(screen.queryByLabelText('Attachments')).toBeNull();
+    expect(api.upload).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workspace Shell view preferences', () => {
+  const shell = () => screen.getByRole('region', { name: 'Workspace' });
+  const choose = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+
+  it('restores the ordered tabs and rechecks the exact original receipt without another write', async () => {
+    const published = () =>
+      Response.json({
+        success: true,
+        data: {
+          ...proposal,
+          actionId: saved.actionId,
+          status: 'published',
+          changes: { action: saved, cards: preview.cards },
+        },
+      });
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'Apply to draft' });
+    api.fetch.mockResolvedValueOnce(turn('Next answer.'));
+    send('Another question');
+    await screen.findByText('Next answer.');
+    click('Open tools');
+    api.fetch.mockResolvedValueOnce(published());
+    click('Check receipt');
+    await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    click('Add tool');
+    click('Branches');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proposal receipt' }), { button: 0 });
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
+    // Keep the picker alongside the exact read as in a chat link opened over it.
+    click('Add tool');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proposal receipt' }), { button: 0 });
+    cleanup();
+
+    api.fetch.mockResolvedValueOnce(published());
+    await open();
+    await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Branches',
+      'Proposal receipt',
+      'Choose a tool',
+    ]);
+    expect(screen.getByRole('tab', { name: 'Proposal receipt' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
+    expect(api.fetch.mock.calls.at(-1)?.[0]).toContain('/operations/operation');
+    expect(api.save).toHaveBeenCalledTimes(2);
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+    click('Hide tools');
+    cleanup();
+
+    const requests = api.fetch.mock.calls.length;
+    api.fetch.mockResolvedValueOnce(receipt('unrelated'));
+    await open();
+    expect(api.fetch).toHaveBeenCalledTimes(requests);
+    click('Open tools');
+    expect(await screen.findByText(/original receipt could not be verified/)).toBeVisible();
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content r2 → r3');
+    click('Close Proposal receipt');
+    cleanup();
+    await open();
+    expect(screen.queryByRole('tab', { name: 'Proposal receipt' })).toBeNull();
+  });
+
+  it('never substitutes a newer Draft for a restored version or opens tabs in another workspace', async () => {
+    await open();
+    click('Open tools');
+    click('View changes');
+    cleanup();
+    api.read.mockResolvedValue({ ...view, compositionRevision: 3 });
+    await open();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(
+      'The original object or version is unavailable.'
+    );
+    click('Add tool');
+    click('View changes');
+    expect(screen.getByRole('tab', { name: 'View changes · r3' })).toBeVisible();
+    cleanup();
+    api.workspaceId = crypto.randomUUID();
+    await open();
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: 'Choose a tool' })).toBeVisible();
+  });
+
+  it('clears private tool targets on session invalidation and keeps layout preferences', async () => {
+    await open();
+    click('Appearance');
+    choose('Two cards');
+    click('Apply layout');
+    cleanup();
+
+    invalidateSessionReads();
+    await open();
+    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    expect(screen.getByRole('tab', { name: 'Choose a tool' })).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Appearance' })).toBeNull();
+  });
+
+  it('keeps tab navigation and resizing usable when browser storage is blocked', async () => {
+    const denied = () => {
+      throw new Error('blocked');
+    };
+    const spies = [
+      vi.spyOn(sessionStorage, 'getItem').mockImplementation(denied),
+      vi.spyOn(sessionStorage, 'setItem').mockImplementation(denied),
+      vi.spyOn(localStorage, 'getItem').mockImplementation(denied),
+      vi.spyOn(localStorage, 'setItem').mockImplementation(denied),
+    ];
+    try {
+      await open();
+      click('Appearance');
+      const toggle = screen.getByRole('switch', { name: 'Resize panels' });
+      fireEvent.click(toggle);
+      click('Apply layout');
+      click('Add tool');
+      click('Branches');
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Appearance' }), { button: 0 });
+      expect(toggle).toBeChecked();
+      expect(get('Apply layout')).toBeDisabled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('previews, cancels, applies and restores both panel widths without saving a partial drag', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    vi.stubGlobal('PointerEvent', MouseEvent);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class extends ResizeObserver {
+        constructor(private notify: ResizeObserverCallback) {
+          super(notify);
+        }
+        observe(target: Element) {
+          if (target.getAttribute('aria-label') === 'Workspace')
+            this.notify([{ target, contentRect: { width: 1224 } } as ResizeObserverEntry], this);
+        }
+      }
+    );
+    const toggle = () => fireEvent.click(screen.getByRole('switch', { name: 'Resize panels' }));
+    const sidebar = () => screen.getByRole('separator', { name: 'Resize conversations' });
+    const split = () => screen.getByRole('separator', { name: 'Resize chat and tools' });
+    await open();
+    click('Appearance');
+    click('Open conversations');
+    toggle();
+    fireEvent.keyDown(sidebar(), { key: 'ArrowRight' });
+    expect(sidebar()).toHaveAttribute('aria-valuenow', '253');
+    click('Cancel preview');
+    expect(screen.queryByRole('separator')).toBeNull();
+    toggle();
+    expect(sidebar()).toHaveAttribute('aria-valuenow', '243');
+    fireEvent.keyDown(sidebar(), { key: 'Home' });
+    click('Apply layout');
+    const bar = Object.assign(split(), { setPointerCapture: vi.fn() });
+    fireEvent.pointerDown(bar, { clientX: 400 });
+    fireEvent.pointerMove(bar, { clientX: 500 });
+    fireEvent.lostPointerCapture(bar);
+    expect(bar).toHaveAttribute('aria-valuenow', '417');
+    fireEvent.pointerDown(bar, { clientX: 400 });
+    fireEvent.pointerMove(bar, { clientX: 470 });
+    fireEvent.pointerUp(bar, { clientX: 470 });
+    expect(bar).toHaveAttribute('aria-valuenow', '487');
+    choose('Continuous');
+    fireEvent.keyDown(split(), { key: 'End' });
+    click('Cancel preview');
+    cleanup();
+
+    await open();
+    expect(sidebar()).toHaveAttribute('aria-valuenow', '200');
+    expect(split()).toHaveAttribute('aria-valuenow', '487');
+    toggle();
+    click('Apply layout');
+    expect(screen.queryByRole('separator')).toBeNull();
+    toggle();
+    expect(split()).toHaveAttribute('aria-valuenow', '487');
+    click('Apply layout');
+    fireEvent.doubleClick(split());
+    expect(split()).toHaveAttribute('aria-valuenow', '417');
+    click('Reset widths');
+    expect(sidebar()).toHaveAttribute('aria-valuenow', '243');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('restores the applied layout, never an unfinished preview, after leaving the page', async () => {
+    await open();
+    click('Appearance');
+    expect(shell()).not.toHaveTextContent('Resets on reload');
+    choose('Two cards');
+    click('Apply layout');
+    choose('Continuous');
+    expect(shell()).toHaveAttribute('data-appearance', 'continuous');
+    cleanup();
+
+    await open();
+    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('radio', { name: 'Two cards' })).toBeChecked();
+    expect(get('Apply layout')).toBeDisabled();
+    choose('Right panel');
+    click('Cancel preview');
+    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('restores open tools in split view even after focus and remembers each panel independently', async () => {
+    await open();
+    click('Open conversations');
+    click('Open tools');
+    click('Branches');
+    click('Focus tools');
+    cleanup();
+
+    await open();
+    expect(shell()).toHaveAttribute('data-space', 'split');
+    expect(get('Close conversations')).toBeVisible();
+    expect(screen.getByRole('searchbox', { name: 'Search conversations' })).not.toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Branches' })).toBeVisible();
+    click('Hide tools');
+    cleanup();
+
+    await open();
+    expect(get('Open tools')).toBeVisible();
+    click('Close conversations');
+    click('Open tools');
+    expect(screen.getByRole('tab', { name: 'Branches' })).toBeVisible();
+    click('Close Branches');
+    cleanup();
+
+    await open();
+    expect(get('Open conversations')).toBeVisible();
+    expect(get('Open tools')).toBeVisible();
+  });
+});
+
+describe('Workspace Shell project branches', () => {
+  function branches() {
+    click('Open tools');
+    click('Branches');
+  }
+
+  it('opens only the project main chat and switches through one Branches card without mixing input', async () => {
+    await open();
+    const main = screen.getByRole('region', { name: 'Workspace' });
+    expect(main).not.toHaveTextContent(/Sample data|Choose a workspace|Connect workspace/);
+    expect(screen.queryByRole('button', { name: /Switch branch/ })).toBeNull();
+    expect(api.read.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+      ['project', api.workspaceId],
+    ]);
+    type('Main only');
+    branches();
+    expect(get('main')).toHaveAttribute('aria-current', 'true');
+    expect(get('main')).toBeDisabled();
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a branch' }), {
+      target: { value: 'DE' },
+    });
+    expect(screen.queryByRole('button', { name: 'main' })).toBeNull();
+    click('dev');
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(api.read.mock.calls.at(-1)?.slice(0, 2)).toEqual(['project', api.workspaceId + '-dev']);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    type('Dev only');
+    click('Switch branch, current branch dev');
+    click('Switch branch, current branch dev');
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(get('dev')).toHaveAttribute('aria-current', 'true');
+    expect(get('dev')).toBeDisabled();
+    click('main');
+    expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('Main only');
+    expect(screen.queryByRole('button', { name: /Switch branch/ })).toBeNull();
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.draft).not.toHaveBeenCalled();
+  });
+
+  it('retains the live conversation while the optional sample runs locally', async () => {
+    await open(false);
+    branches();
+    expect(screen.queryByRole('button', { name: 'New branch' })).toBeNull();
+    expect(get('dev')).toBeEnabled();
+    click('Sample data');
+    await screen.findByRole('button', { name: 'Back to chat' });
+    const sample = within(screen.getByRole('region', { name: 'Workspace' }));
+    expect(sample.getByText('Sample data')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Workspace' })).toHaveTextContent('Local preview');
+    type('Sample only');
+    click('Back to chat');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    expect(screen.getByRole('tab', { name: 'Branches' })).toBeVisible();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.read).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates a branch name and starts the selected branch from the current one only on confirmation', async () => {
+    await open();
+    branches();
+    click('dev');
+    await screen.findByRole('button', { name: 'Send message' });
+    click('Switch branch, current branch dev');
+    click('New branch');
+    const input = screen.getByRole('textbox', { name: 'Branch name' });
+    expect(input).toHaveFocus();
+    for (const value of ['..', '/bad', 'main', 'dev']) {
+      fireEvent.change(input, { target: { value } });
+      expect(get('Create and switch')).toBeDisabled();
+    }
+    fireEvent.change(input, { target: { value: 'feature/my idea' } });
+    expect(screen.getByText('feature/my-idea')).toBeVisible();
+    expect(screen.getByText('From dev')).toBeVisible();
+    click('Close Branches');
+    expect(input).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    click('Keep editing');
+    expect(input).toHaveValue('feature/my idea');
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+    expect(api.create).not.toHaveBeenCalled();
+    api.create.mockRejectedValueOnce(new Error('Name unavailable.'));
+    click('Create and switch');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Name unavailable.');
+    expect(input).toHaveValue('feature/my idea');
+    api.create.mockImplementationOnce(async (name) => {
+      api.branches.push(name);
+      return { name, project_id: 'project' };
+    });
+    click('Create and switch');
+    expect(get('Creating…')).toBeDisabled();
+    await screen.findByRole('button', { name: 'Switch branch, current branch feature/my-idea' });
+    expect(api.create.mock.calls).toEqual([
+      ['feature/my-idea', 'dev'],
+      ['feature/my-idea', 'dev'],
+    ]);
+    expect(api.draft).not.toHaveBeenCalled();
+    expect(api.initialize).not.toHaveBeenCalled();
+    api.draft.mockImplementationOnce(async (candidate) => ({
+      workspace: { ...candidate, revision: 1 },
+    }));
+    api.read.mockResolvedValueOnce({ ...view, basis: { ...basis, refName: 'feature/my-idea' } });
+    click('Start chat');
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(api.draft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: 'project',
+        targetBranch: 'feature/my-idea',
+        baseCommitHash: 'head-feature/my-idea',
+      })
+    );
+    expect(api.initialize).toHaveBeenCalledWith(
+      'project',
+      api.draft.mock.calls[0][0].id,
+      expect.objectContaining({
+        expected_workspace_revision: 1,
+        expected_ref_head: 'head-feature/my-idea',
+      })
+    );
+  });
+
+  it('rejects a mismatched draft even when the branch inventory looks correct', async () => {
+    api.read.mockResolvedValueOnce({ ...view, basis: { ...basis, refName: 'dev' } });
+    render(
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        canEdit
+        onBranchChange={vi.fn()}
+      />
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This draft belongs to another branch.'
+    );
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+    click('Retry');
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unavailable branch recoverable without choosing another project or branch', async () => {
+    const change = vi.fn();
+    render(
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        branch="missing"
+        onBranchChange={change}
+      />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose branch' }));
+    click('main');
+    expect(change).toHaveBeenCalledWith('main');
+    expect(api.read).not.toHaveBeenCalled();
+    expect(api.draft).not.toHaveBeenCalled();
+  });
+});
+
+describe('live Workspace Shell replies', () => {
+  it('tracks the current operation through a streamed response, then keeps a compact history', async () => {
+    await open();
+    let channel!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        channel = controller;
+      },
+    });
+    const emit = async (event: unknown) =>
+      act(async () => {
+        channel.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(event) + '\n\n'));
+      });
+    api.fetch.mockResolvedValueOnce(
+      new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+    );
+    send();
+    await screen.findByText('Working…');
+    const op = { type: 'operation', operationId: 'one', name: 'requestProposal' };
+    await emit({ ...op, status: 'started' });
+    const summary = await screen.findByText('Generating changes…');
+    fireEvent.click(summary);
+    expect(screen.getByText('Proposed changes')).toBeVisible();
+    expect(screen.getByLabelText('In progress')).toBeInTheDocument();
+    await emit({ ...op, status: 'completed', result: { status: 'no_change' } });
+    await emit({ type: 'text', content: 'No change needed.' });
+    await screen.findByText('Writing…');
+    await emit({
+      type: 'done',
+      turnHash: 'reply',
+      content: 'No change needed.',
+      richMessage: envelope(),
+    });
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(screen.queryByText('Writing…')).toBeNull();
+    const history = screen.getByText('1 step');
+    expect(history.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(history);
+    expect(screen.getAllByText('Proposed changes')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Draft receipt' })).toBeNull();
+  });
+
+  it('stops indicating progress on an interrupted operation without reporting success', async () => {
+    await open();
+    api.fetch.mockImplementationOnce(
+      async (_url, { signal }) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'data: ' +
+                    JSON.stringify({
+                      type: 'operation',
+                      operationId: 'read',
+                      name: 'readStructure',
+                      status: 'started',
+                    }) +
+                    '\n\n'
+                )
+              );
+              signal.addEventListener('abort', () =>
+                controller.error(new DOMException('Stopped', 'AbortError'))
+              );
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } }
+        )
+    );
+    send();
+    await screen.findByText('Reading…');
+    click('Stop reply');
+    fireEvent.click(await screen.findByText('Stopped'));
+    expect(screen.getByLabelText('Unconfirmed')).toBeInTheDocument();
+    expect(screen.queryByText('Reading…')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('allows reading without dispatching chat writes for a read-only workspace', async () => {
+    await open(false);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('readonly');
+    expect(get('Send message')).toBeDisabled();
+    click('Open tools');
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('Browse content'));
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('60');
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.fetch).not.toHaveBeenCalled();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('uses the original Markdown target, keeps tools hidden until requested and shares a tab with search', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn('**Timeout** is [60 seconds](#workspace-field=network%2Ftimeout).')
+    );
+    send();
+    const link = await screen.findByRole('button', { name: '60 seconds' }, { timeout: 5000 });
+    expect(JSON.parse(api.fetch.mock.calls[0][1].body)).toMatchObject({
+      message_format: 'rich-v1',
+      display_paths: ['network', 'network/timeout'],
+      if_revision: 8,
+      allow_proposal: true,
+    });
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(screen.getByText('Timeout')).toHaveAttribute('data-streamdown', 'strong');
+    type('Current input');
+    fireEvent.click(link);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('60');
+    click('Add tool');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'network/timeout' } });
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Current input');
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('presents a structured summary and one current suggestion with the same field and version', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn('Here is the current value.', {
+        kind: 'display',
+        format: 'preview',
+        target: { kind: 'field', path: 'network/timeout' },
+      })
+    );
+    send();
+    expect(await screen.findByRole('region', { name: 'network/timeout' })).toHaveTextContent('60');
+    click('Open tools');
+    const picker = within(screen.getByRole('tabpanel'));
+    expect(picker.getByText('Current work')).toBeVisible();
+    fireEvent.click(picker.getByText('network/timeout'));
+    click('View details');
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2');
+    api.fetch.mockResolvedValueOnce(
+      turn('Use the comparison.', { kind: 'display', format: 'tool', target: { kind: 'changes' } })
+    );
+    send('Compare');
+    fireEvent.click(await screen.findByRole('button', { name: 'View changes' }));
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('30');
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('shows only the first three list items until the user requests details', async () => {
+    api.read.mockResolvedValue({
+      ...view,
+      current: {
+        features: [{ title: 'Offline reading' }, { name: 'Sync' }, 'Search', 'Print'],
+      },
+    });
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn('Current features', {
+        kind: 'display',
+        format: 'preview',
+        target: { kind: 'field', path: 'features' },
+      })
+    );
+    send('Preview the features');
+    const list = await screen.findByRole('region', { name: 'features' });
+    for (const text of ['Offline reading', 'Sync', 'Search', '+ 1 more'])
+      expect(list).toHaveTextContent(text);
+    expect(list).not.toHaveTextContent('Print');
+    click('View details');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Print');
+  });
+
+  it('stages an editable answer, restores earlier text and only sends on explicit request', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn(question.question, { kind: 'input', question }, [
+        {
+          type: 'operation',
+          operationId: 'op',
+          status: 'completed',
+          name: 'askClarification',
+          result: { question, status: 'awaiting_answer' },
+        },
+      ])
+    );
+    send();
+    await screen.findByRole('region', { name: 'Clarification' });
+    type('Keep this');
+    click('90 seconds');
+    const input = screen.getByRole('textbox', { name: 'Message' });
+    expect(input).toHaveValue('Keep this\n90 seconds');
+    expect(input).toHaveFocus();
+    click('Undo answer');
+    expect(input).toHaveValue('Keep this');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), {
+      target: { value: '120 seconds' },
+    });
+    click('Use answer');
+    expect(input).toHaveValue('Keep this\n120 seconds');
+    expect(api.save).toHaveBeenCalledTimes(1);
+    api.fetch.mockResolvedValueOnce(turn('Understood.'));
+    click('Send message');
+    await screen.findByText('Understood.');
+    expect(api.save).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('region', { name: 'Clarification' })).toBeNull();
+  });
+
+  it('keeps an unfinished clarification, undo and reading position in their own conversation', async () => {
+    await open();
+    const operation = {
+      type: 'operation',
+      operationId: 'op',
+      status: 'completed',
+      name: 'askClarification',
+      result: { question, status: 'awaiting_answer' },
+    };
+    const block = { kind: 'input', question };
+    const turnHash = crypto.randomUUID();
+    api.fetch.mockResolvedValueOnce(turn(question.question, block, [operation], {}, turnHash));
+    api.listTurns.mockResolvedValue({
+      turns: [
+        {
+          role: 'assistant',
+          turn_hash: turnHash,
+          content: question.question,
+          rings: { workspace_assistant: { richMessage: envelope(block), operations: [operation] } },
+        },
+      ],
+    });
+    send();
+    const custom = await screen.findByRole('textbox', { name: 'Your answer' });
+    fireEvent.change(custom, { target: { value: 'Custom delay' } });
+    type('Original');
+    click('90 seconds');
+    const first = screen.getByRole('log');
+    Object.defineProperties(first, { clientHeight: { value: 200 }, scrollHeight: { value: 800 } });
+    first.scrollTop = 110;
+    fireEvent.scroll(first);
+    click('Open conversations');
+    click('New chat');
+    expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    type('Another thread');
+    click('Chat first');
+    expect(await screen.findByRole('textbox', { name: 'Your answer' })).toHaveValue('Custom delay');
+    expect(screen.getByRole('log').scrollTop).toBe(110);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Original\n90 seconds');
+    click('Undo answer');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Original');
+    expect(api.save).toHaveBeenCalledOnce();
+  });
+
+  it('shares one save and its verified result between the full preview and chat', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    let finish!: (value: unknown) => void;
+    api.publishCandidate.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    send();
+    const chatButton = await screen.findByRole('button', { name: 'Apply to draft' });
+    click('View diff');
+    const previewPanel = within(screen.getByRole('tabpanel'));
+    const apply = previewPanel.getByRole('button', { name: 'Apply to draft' });
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+    fireEvent.click(apply);
+    fireEvent.click(chatButton);
+    expect(previewPanel.getByText('Applying to draft…')).toBeVisible();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+    expect(api.publishCandidate).toHaveBeenCalledWith('project', api.workspaceId, 'candidate', {
+      request_id: 'compose:candidate',
+    });
+    api.read.mockResolvedValueOnce({
+      ...view,
+      actions: [saved],
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      selected: { action: saved, cards: preview.cards },
+    });
+    await act(async () =>
+      finish({
+        kind: 'published',
+        workspaceRevision: 9,
+        compositionRevision: 3,
+        action: saved,
+      })
+    );
+    expect(await previewPanel.findByText('Saved to draft')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Draft receipt' })).toHaveTextContent(
+      'Content r2 → r3'
+    );
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it('revalidates a restored preview before allowing a save, then keeps the exact result visible', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'View diff' });
+    click('View diff');
+    cleanup();
+
+    api.read.mockResolvedValue({ ...view, workspaceRevision: 8 });
+    api.listTurns.mockResolvedValue({
+      turns: [
+        {
+          role: 'assistant',
+          turn_hash: crypto.randomUUID(),
+          content: 'Recorded answer',
+          rings: {
+            workspace_assistant: {
+              richMessage: envelope(proposal),
+              operations: [proposalOperation()],
+            },
+          },
+        },
+      ],
+    });
+    api.fetch.mockImplementation(async () => receipt());
+    api.previewCandidate.mockClear();
+    await open();
+    const panel = within(await screen.findByRole('tabpanel', { name: /Draft preview/ }));
+    const apply = await panel.findByRole('button', { name: 'Apply to draft' });
+    expect(api.previewCandidate).toHaveBeenCalledWith(
+      'project',
+      api.workspaceId,
+      'candidate',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+    api.publishCandidate.mockResolvedValueOnce({
+      kind: 'published',
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      action: saved,
+    });
+    api.read.mockResolvedValueOnce({
+      ...view,
+      actions: [saved],
+      workspaceRevision: 9,
+      compositionRevision: 3,
+    });
+    fireEvent.click(apply);
+    await screen.findByRole('region', { name: 'Draft receipt' });
+    expect(panel.getByText('Saved to draft')).toBeVisible();
+    expect(panel.getByText('90')).toBeVisible();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a pinned preview readable but disarms it when the conversation changes', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'View diff' });
+    click('View diff');
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByRole('button', { name: 'Apply to draft' })).toBeEnabled();
+    click('Open conversations');
+    click('New chat');
+    expect(panel.getByText('90')).toBeVisible();
+    expect(panel.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a proposal without a save from an unavailable lookup and rechecks read-only', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'Apply to draft' });
+    api.fetch.mockResolvedValueOnce(turn('Next answer.'));
+    send('Another question');
+    await screen.findByText('Next answer.');
+    api.fetch.mockResolvedValueOnce(receipt());
+    click('Check receipt');
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(await panel.findByText('No save recorded')).toBeVisible();
+    expect(panel.queryByRole('alert')).toBeNull();
+    expect(panel.getByText('Workspace r8')).toBeVisible();
+    api.fetch.mockResolvedValueOnce(
+      Response.json({
+        success: true,
+        data: {
+          ...proposal,
+          actionId: saved.actionId,
+          status: 'published',
+          changes: { action: saved, cards: preview.cards },
+        },
+      })
+    );
+    fireEvent.click(panel.getByRole('button', { name: 'Check again' }));
+    expect(await panel.findByText('Saved to draft')).toBeVisible();
+    expect(panel.getByText('Content r2 → r3')).toBeVisible();
+    expect(panel.getByText('90')).toBeVisible();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('verifies the preview and applies once only on click with an exact receipt and no commit', async () => {
+    await open();
+    const warning = 'This would overwrite a later edit.';
+    api.fetch
+      .mockResolvedValueOnce(proposalResponse([warning, warning, { html: 'Ignore' }]))
+      .mockResolvedValueOnce(receipt());
+    let confirm!: (value: unknown) => void;
+    api.publishCandidate.mockReturnValueOnce(
+      new Promise((resolve) => {
+        confirm = resolve;
+      })
+    );
+    send();
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+    expect(screen.getAllByText(warning)).toHaveLength(1);
+    click('View diff');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(warning);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('90');
+    fireEvent.click(apply);
+    fireEvent.click(apply);
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+    expect(api.publishCandidate).toHaveBeenCalledWith('project', api.workspaceId, 'candidate', {
+      request_id: 'compose:candidate',
+    });
+    api.read.mockRejectedValueOnce(new Error('Read offline'));
+    await act(async () =>
+      confirm({ kind: 'published', workspaceRevision: 9, compositionRevision: 3, action: saved })
+    );
+    expect(await screen.findByRole('region', { name: 'Draft receipt' })).toHaveTextContent(
+      'Content r2 → r3'
+    );
+    expect(screen.getByText(/Draft saved. Refresh/)).toBeVisible();
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByText('Saved to draft')).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Load latest' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['mismatched', 'The original proposal could not be verified.'],
+    ['expired', 'This proposal belongs to a different Draft revision.'],
+    ['denied', 'Read only.'],
+  ])('disables a %s proposal', async (kind, text) => {
+    await open();
+    api.fetch
+      .mockResolvedValueOnce(proposalResponse())
+      .mockResolvedValueOnce(receipt(kind === 'mismatched' ? 'other' : undefined));
+    if (kind === 'expired')
+      api.previewCandidate.mockResolvedValue({ ...preview, workspaceRevision: 9 });
+    if (kind === 'denied') api.previewCandidate.mockResolvedValue({ ...preview, canApply: false });
+    send();
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Draft preview' })).toHaveTextContent(text)
+    );
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('recovers a lost acknowledgement without repeating the save or inventing a receipt', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    api.publishCandidate.mockRejectedValueOnce(new Error('Connection lost'));
+    api.read.mockResolvedValueOnce({
+      ...view,
+      selected: { action: { ...saved, actionId: 'other' } },
+    });
+    api.fetch.mockResolvedValueOnce(
+      Response.json({
+        success: true,
+        data: {
+          operationId: 'operation',
+          transitionId: 'candidate',
+          actionId: saved.actionId,
+          status: 'published',
+          changes: { action: saved, cards: preview.cards },
+        },
+      })
+    );
+    fireEvent.click(apply);
+    expect(await screen.findByRole('region', { name: 'Draft receipt' })).toHaveTextContent(
+      'Content r2 → r3'
+    );
+    expect(api.publishCandidate).toHaveBeenCalledTimes(1);
+    expect(api.read).toHaveBeenCalledWith('project', api.workspaceId, {
+      action_id: 'compose:candidate',
+      limit: 1,
+    });
+    expect(screen.queryByText(/Save unconfirmed/)).toBeNull();
+  });
+
+  it('rechecks an uncertain save and retries only after a second click with the original key', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    api.publishCandidate.mockRejectedValueOnce(new Error('Connection lost'));
+    api.read.mockRejectedValueOnce(new Error('Offline'));
+    api.fetch.mockResolvedValueOnce(receipt());
+    fireEvent.click(apply);
+    const retry = await screen.findByRole('button', { name: 'Retry same save' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Save unconfirmed');
+    expect(screen.queryByRole('region', { name: 'Draft receipt' })).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+    api.publishCandidate.mockResolvedValueOnce({
+      kind: 'reused',
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      action: saved,
+    });
+    fireEvent.click(retry);
+    await screen.findByRole('region', { name: 'Draft receipt' });
+    expect(api.publishCandidate).toHaveBeenCalledTimes(2);
+    expect(api.publishCandidate.mock.calls[0]).toEqual(api.publishCandidate.mock.calls[1]);
+  });
+
+  it('shows a definitive permission refusal without offering a duplicate save', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    api.publishCandidate.mockRejectedValueOnce(
+      new T3xApiError('FORBIDDEN', 'Edit access removed', 403)
+    );
+    fireEvent.click(apply);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Edit access removed');
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(screen.queryByText('Saved to draft')).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it('offers a read-only diff with no save button in either location', async () => {
+    await open();
+    api.previewCandidate.mockResolvedValue({ ...preview, canApply: false });
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: 'View diff' }));
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByText(/Read only/)).toBeVisible();
+    expect(panel.getByText('90')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('shows no change in the panel and chat without inventing a saved action', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    api.publishCandidate.mockResolvedValue({
+      kind: 'no_change',
+      workspaceRevision: 8,
+      compositionRevision: 2,
+    });
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: 'View diff' }));
+    const panel = within(screen.getByRole('tabpanel'));
+    fireEvent.click(panel.getByRole('button', { name: 'Apply to draft' }));
+    expect(await panel.findByText('No change to the saved Draft.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(screen.queryByText('Saved to draft')).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it('ignores an old proposal read after switching to a new conversation', async () => {
+    await open();
+    let respond!: (value: unknown) => void;
+    api.previewCandidate.mockReturnValueOnce(
+      new Promise((resolve) => {
+        respond = resolve;
+      })
+    );
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await waitFor(() => expect(api.previewCandidate).toHaveBeenCalledOnce());
+    click('Open conversations');
+    click('New chat');
+    type('In the second chat');
+    await act(async () => respond(preview));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('In the second chat');
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { version: 9 },
+    { workspaceId: 'other' },
+    { contentEpoch: 'old' },
+    { baseDigest: 'older' },
+    { refHead: 'another' },
+  ])('keeps text and fails closed for an incompatible subject %o', async (extra) => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn(
+        'Recorded text.',
+        { kind: 'display', format: 'preview', target: { kind: 'field', path: 'network/timeout' } },
+        [],
+        extra
+      )
+    );
+    send();
+    expect(await screen.findByText('Recorded text.')).toBeVisible();
+    expect(await screen.findByText(/unavailable for the selected version/)).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'network/timeout' })).toBeNull();
+    expect(api.previewCandidate).not.toHaveBeenCalled();
+  });
+
+  it('never treats model prose, unknown controls or missing operations as proof of a save', async () => {
+    await open();
+    for (const block of [proposal, { kind: 'run', html: '<button>Submit</button>' }]) {
+      api.fetch.mockResolvedValueOnce(turn('Saved to draft.', block));
+      send();
+      await waitFor(() =>
+        expect(screen.getAllByText(/unavailable for the selected version/)).toHaveLength(
+          api.save.mock.calls.length
+        )
+      );
+    }
+    expect(screen.queryByRole('region', { name: 'Draft receipt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
+    expect(api.previewCandidate).not.toHaveBeenCalled();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('pins the inspected comparison when the saved Draft advances and marks the earlier message stale', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn('Compare these versions.', {
+        kind: 'display',
+        format: 'tool',
+        target: { kind: 'changes' },
+      })
+    );
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: 'View changes' }));
+    expect(screen.getByRole('tab', { name: 'View changes · r2' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send('Set it to 90');
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    api.publishCandidate.mockResolvedValueOnce({
+      kind: 'published',
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      action: saved,
+    });
+    api.read.mockResolvedValueOnce({
+      ...view,
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      current: { network: { timeout: 90 } },
+      netDiff: [{ ...changes[0], after: 90 }],
+    });
+    fireEvent.click(apply);
+    await screen.findByText(/unavailable for the selected version/);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('60');
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('90');
+    click('Add tool');
+    click('View changes');
+    expect(screen.getByRole('tabpanel', { name: 'View changes · r3' })).toHaveTextContent('90');
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'View changes · r2' }), { button: 0 });
+    expect(screen.getByRole('tabpanel', { name: 'View changes · r2' })).toHaveTextContent('60');
+  });
+
+  it('gives each fixed review its own tab even when the current Draft has another review', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn(
+        '[Earlier](#workspace-review=S1) [Later](#workspace-review=S2) [Again](#workspace-review=S1)'
+      )
+    );
+    send();
+    await screen.findByRole('button', { name: 'Earlier' });
+    // Snapshot reads are deliberately offline. No failed read may substitute the live review.
+    api.fetch.mockImplementation(() => Promise.reject(new Error('Review offline')));
+    click('Earlier');
+    click('Later');
+    click('Again');
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByRole('tab', { name: 'Fixed review · S1' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tab', { name: 'Fixed review · S2' })).toHaveAttribute(
+      'aria-selected',
+      'false'
+    );
+    expect(await screen.findByRole('button', { name: 'Retry lookup' })).toBeEnabled();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+});

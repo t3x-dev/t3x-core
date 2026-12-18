@@ -4,24 +4,33 @@ import type { AttachedImage } from '@/types/generation';
 const ACCEPTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const ACCEPTED_DOCUMENT_TYPES = new Set(DOCUMENT_SOURCE_ACCEPTED_TYPES.split(','));
 
-function clipboardFiles(data: DataTransfer | null): File[] {
+export const CHAT_ATTACHMENT_ACCEPT = [
+  DOCUMENT_SOURCE_ACCEPTED_TYPES,
+  ...ACCEPTED_IMAGE_TYPES,
+].join(',');
+
+export function chatAttachmentKind(file: File) {
+  if (ACCEPTED_IMAGE_TYPES.has(file.type)) return 'image';
+  const extension = `.${file.name.toLowerCase().split('.').pop() ?? ''}`;
+  if (ACCEPTED_DOCUMENT_TYPES.has(file.type) || ACCEPTED_DOCUMENT_TYPES.has(extension))
+    return 'file';
+}
+
+export function clipboardFiles(data: DataTransfer | null): File[] {
   if (!data) return [];
-  const fromItems = Array.from(data.items)
+  const fromItems = Array.from(data.items ?? [])
     .filter((item) => item.kind === 'file')
     .map((item) => item.getAsFile())
     .filter((file): file is File => file !== null);
-  return fromItems.length > 0 ? fromItems : Array.from(data.files);
+  return fromItems.length > 0 ? fromItems : Array.from(data.files ?? []);
 }
 
 export function clipboardImageFiles(data: DataTransfer | null): File[] {
-  return clipboardFiles(data).filter((file) => ACCEPTED_IMAGE_TYPES.has(file.type));
+  return clipboardFiles(data).filter((file) => chatAttachmentKind(file) === 'image');
 }
 
 export function clipboardDocumentFiles(data: DataTransfer | null): File[] {
-  return clipboardFiles(data).filter((file) => {
-    const extension = `.${file.name.toLowerCase().split('.').pop() ?? ''}`;
-    return ACCEPTED_DOCUMENT_TYPES.has(file.type) || ACCEPTED_DOCUMENT_TYPES.has(extension);
-  });
+  return clipboardFiles(data).filter((file) => chatAttachmentKind(file) === 'file');
 }
 
 export async function fileToAttachedImage(file: File): Promise<AttachedImage> {
@@ -35,7 +44,7 @@ export async function fileToAttachedImage(file: File): Promise<AttachedImage> {
     id: crypto.randomUUID(),
     preview: `data:${blob.type};base64,${base64}`,
     base64,
-    mediaType: file.type,
+    mediaType: blob.type,
   };
 }
 
@@ -52,7 +61,9 @@ function readBlob(blob: Blob): Promise<ArrayBuffer> {
 function resizeImage(file: File, maxDim: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const url = URL.createObjectURL(file);
     img.onload = () => {
+      URL.revokeObjectURL(url);
       const canvas = document.createElement('canvas');
       let { width, height } = img;
       if (width > maxDim || height > maxDim) {
@@ -74,7 +85,10 @@ function resizeImage(file: File, maxDim: number): Promise<Blob> {
         0.85
       );
     };
-    img.onerror = () => reject(new Error('Image load failed'));
-    img.src = URL.createObjectURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Image load failed'));
+    };
+    img.src = url;
   });
 }

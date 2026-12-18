@@ -3,6 +3,7 @@
  */
 
 export {
+  DEFAULT_OPENAI_MODEL,
   getAllModels,
   getCanonicalModelId,
   getModelInfo,

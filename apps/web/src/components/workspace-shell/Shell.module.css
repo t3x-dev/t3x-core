@@ -1,4 +1,5 @@
 .shell {
+  position: relative;
   --gutter: 28px;
   --edge: 24px;
   --space: clamp(18px, 2.6vw, 42px);
@@ -55,6 +56,7 @@
 }
 
 .panes {
+  position: relative;
   grid-row: 3;
   grid-column: var(--pane-column, 2);
   min-width: 0;
@@ -67,6 +69,12 @@
 
 .shell[data-space="split"] .panes {
   grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+}
+
+.shell[data-space="split"][data-resizing] .panes {
+  --available: calc(100% - var(--gap));
+  --chat-size: clamp(300px, var(--available) * var(--chat-share), var(--available) - 340px);
+  grid-template-columns: var(--drag-chat, var(--chat-size)) minmax(0, 1fr);
 }
 
 .shell[data-space="chat"] .chat {
@@ -187,12 +195,13 @@
 }
 
 .history {
+  composes: chat-scrollbar from global;
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .messages {
@@ -219,7 +228,7 @@
   max-width: 100%;
 }
 
-.answer strong {
+.answer > strong {
   display: flex;
   gap: 7px;
   align-items: center;
@@ -301,7 +310,7 @@
   margin-top: 4px;
 }
 
-.composer button {
+.composer > div > button:last-child {
   display: grid;
   place-items: center;
   flex: none;
@@ -312,12 +321,12 @@
   border-radius: 50%;
 }
 
-.composer button:disabled {
+.composer > div > button:last-child:disabled {
   color: var(--text-tertiary);
   background: var(--surface-hover);
 }
 
-.composer button:focus-visible {
+.composer > div > button:last-child:focus-visible {
   outline-offset: 2px;
 }
 
@@ -328,11 +337,32 @@
 
 .tabList {
   display: flex;
+  flex: 1;
   gap: 6px;
   align-self: stretch;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
+}
+
+.tabList[data-overflow-left] {
+  --fade-left: 14px;
+}
+
+.tabList[data-overflow-right] {
+  --fade-right: 14px;
+}
+
+.tabList:is([data-overflow-left], [data-overflow-right]) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-left, 0px),
+    black calc(100% - var(--fade-right, 0px)),
+    transparent
+  );
 }
 
 .tab {
@@ -388,8 +418,45 @@
 }
 
 .spaceActions {
-  margin-inline-start: auto;
+  flex: none;
   gap: 2px;
+}
+
+.iconButton[data-state="open"] {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.tabMenu {
+  composes: chat-scrollbar from global;
+}
+
+.tabMenu[role="menu"] {
+  width: min(18rem, calc(100vw - 24px));
+  max-height: min(24rem, var(--radix-dropdown-menu-content-available-height, 70vh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--stroke-default);
+  border-radius: 10px;
+  background: var(--surface-card);
+}
+
+.tabMenu [role="menuitemradio"] {
+  cursor: pointer;
+  min-height: 36px;
+  padding-block: 8px;
+  gap: 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.tabMenu [aria-checked="true"] {
+  font-weight: 600;
+  color: var(--accent-commit);
+}
+
+.tabMenu [data-highlighted] {
+  background: var(--surface-hover);
 }
 
 .sheet {
@@ -405,9 +472,9 @@
 }
 
 .failure {
+  composes: reading from "./ToolCard.module.css";
   flex: 1;
   padding-block: var(--space);
-  overflow: auto;
 }
 
 .failure h2 {
@@ -569,9 +636,11 @@
 }
 
 @container workspace (max-width: 720px) {
-  .shell[data-space="split"] .panes {
+  .shell[data-space="split"] .panes,
+  .shell[data-space="split"][data-resizing] .panes {
     grid-template-columns: minmax(0, 1fr);
   }
+  .shell .chatDivider,
   .shell[data-space="split"][data-side="chat"] .tools,
   .shell[data-space="split"][data-side="tools"] .chat {
     display: none;
@@ -675,4 +744,59 @@
     opacity: 0.55;
     transform: translateY(3px);
   }
+}
+
+.shell:has(.sidebarDivider:active) {
+  --dock-transition: 0s;
+}
+
+.shell .divider {
+  position: absolute;
+  z-index: 3;
+  inset-block: 0;
+  width: 14px;
+  transform: translateX(50%);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  display: grid;
+  place-items: center;
+}
+
+.sidebarDivider {
+  grid-row: var(--dock-row, 3 / 4);
+  grid-column: var(--dock-column, 1) / span 1;
+  right: calc(var(--dock-gap) / 2);
+}
+
+.chatDivider {
+  grid-row: 1 / 2;
+  grid-column: 1 / 2;
+  right: calc(var(--gap) / -2);
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  grid-area: 1 / 1;
+  border-radius: 4px;
+}
+
+.divider::before {
+  height: 36px;
+  width: 4px;
+  background: var(--text-tertiary);
+  opacity: 0.5;
+}
+
+.divider:is(:hover, :active, :focus-visible)::before {
+  background: var(--accent-commit);
+  opacity: 1;
+}
+
+.divider:is(:hover, :active, :focus-visible)::after {
+  height: 100%;
+  width: 2px;
+  background: var(--accent-commit);
+  opacity: 0.45;
 }

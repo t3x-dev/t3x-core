@@ -192,22 +192,11 @@ export function ComposeAuthoringAssistant({
   } | null>(session, 'compose.publication', null);
   const inFlight = useSourceThreadSessionRef(session, 'compose.applying', false);
   const handled = useSourceThreadSessionRef(session, 'compose.handled', new Set<string>());
-  const composeDefaultApplied = useRef(false);
   const model = useChatModelSelection({});
   const thinkingEnabled = useChatSessionStore((state) => state.thinkingEnabled);
   const setThinking = useChatSessionStore((state) => state.setThinking);
   const supportsThinking = providerSupports(model.selectedProvider ?? '', 'thinking');
   const { posture, setPosture } = useComposeProposalPosture(context.workspaceId);
-
-  useEffect(() => {
-    if (composeDefaultApplied.current || model.loading || !model.isSelectionReady) return;
-    composeDefaultApplied.current = true;
-    if (model.selectedProvider === 'openai' && model.selectedModel === 'gpt-5.4') return;
-    const openai = model.providers.find((provider) => provider.name === 'openai');
-    if (openai?.models.some((entry) => entry.id === 'gpt-5.4')) {
-      model.handleModelChange('openai', 'gpt-5.4');
-    }
-  }, [model]);
 
   const publishTransition = useCallback(
     async (transitionId: string, turnId?: string) => {

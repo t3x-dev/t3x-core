@@ -158,6 +158,28 @@ export function workspaceChatDraftHasWork(
   return Object.keys(session.draft).length > 0 || Boolean(sessionValue(session, 'stream.running'));
 }
 
+// The composer can continue in the background after switching conversations.
+// Do not delete an in-flight turn or an outbox record waiting for a receipt.
+export function workspaceChatHasPendingSend(
+  projectId: string,
+  workspaceId: string,
+  target: { kind: 'conversation' | 'draft'; id: string }
+) {
+  const key =
+    target.kind === 'conversation'
+      ? sessionKey(getSessionUserId(), projectId, workspaceId, target.id)
+      : sessionKey(getSessionUserId(), projectId, workspaceId, undefined, target.id);
+  const session = workspaceSessions.get(key);
+  return (
+    !!session &&
+    (!session.ready.getState().value ||
+      !!session.draft['generation.pending'] ||
+      !!sessionValue(session, 'stream.running') ||
+      !!sessionValue(session, 'compose.preparingMessage') ||
+      !!sessionValue(session, 'shell.readingImages'))
+  );
+}
+
 export function useWorkspaceChatDraftSummary(
   projectId: string,
   workspaceId: string,

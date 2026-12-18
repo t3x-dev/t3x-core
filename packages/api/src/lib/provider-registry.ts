@@ -7,14 +7,21 @@
 
 import {
   createDefaultProviderRegistry,
+  DEFAULT_OPENAI_MODEL,
   type EmbeddingProvider,
+  getModelInfo,
   type LLMProvider,
   type ProviderRegistry,
   type RegistryConfig,
+  registerDefaultProviders,
 } from '@t3x-dev/core';
-import { findProjectById, getGlobalSetting, setGlobalSetting } from '@t3x-dev/storage';
+import {
+  findProjectById,
+  getGlobalSetting,
+  getProviderCredentialBundle,
+  setGlobalSetting,
+} from '@t3x-dev/storage';
 import { getDB } from './db';
-import { loadResolvedProviderConfig } from './provider-config';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Singleton
@@ -52,10 +59,17 @@ export async function getProviderRegistry(): Promise<ProviderRegistry> {
   return registryInit;
 }
 
+// Read credentials and the model preference together. Never route a stored
+// default through a different provider or advertise an unavailable model.
+async function registryOptions() {
+  const { secrets, safe } = await getProviderCredentialBundle(await getDB());
+  const selected = safe.openai.defaultModel ? getModelInfo(safe.openai.defaultModel) : undefined;
+  const defaultModel = selected?.provider === 'openai' ? selected.id : DEFAULT_OPENAI_MODEL;
+  return { configOverrides: secrets, providerOverrides: { openai: { defaultModel } } };
+}
+
 async function initRegistry(): Promise<ProviderRegistry> {
-  const reg = createDefaultProviderRegistry({
-    configOverrides: await loadResolvedProviderConfig(),
-  });
+  const reg = createDefaultProviderRegistry(await registryOptions());
 
   // Load saved config from DB (overrides auto-config)
   try {
@@ -113,7 +127,13 @@ export async function saveRegistryConfig(): Promise<void> {
  */
 export async function refreshProviderRegistryConfig(): Promise<void> {
   const reg = await getProviderRegistry();
-  reg.setConfigOverrides(await loadResolvedProviderConfig());
+  const options = await registryOptions();
+  // Updating credentials clears cached instances. Refresh factory defaults as
+  // well when switching or removing a saved preference, preserving role order.
+  if (reg.getEntry('openai')?.defaultModel !== options.providerOverrides.openai.defaultModel) {
+    registerDefaultProviders(reg, options);
+  }
+  reg.setConfigOverrides(options.configOverrides);
 }
 
 /**

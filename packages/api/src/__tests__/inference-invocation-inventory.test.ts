@@ -118,6 +118,7 @@ describe('server-side inference invocation inventory', () => {
 
   it.each([
     ['packages/api/src/routes/chat.openapi.ts', 3],
+    ['packages/api/src/lib/workspace-assistant/adapters/provider-tools.ts', 3],
     ['packages/api/src/lib/proposal-generation.ts', 1],
     ['packages/api/src/lib/inference-provider.ts', 3],
     ['packages/core/src/extractors/v2/compress.ts', 1],

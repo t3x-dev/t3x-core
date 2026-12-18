@@ -80,6 +80,7 @@ export function RepositoryViewData({
   schemaBranch,
   schemaWorkspaceId,
   workspaceBranch,
+  scopeToBranch,
   initialSchema,
 }: {
   active: boolean;
@@ -89,6 +90,7 @@ export function RepositoryViewData({
   schemaBranch?: string;
   schemaWorkspaceId?: string;
   workspaceBranch?: string;
+  scopeToBranch?: boolean;
   initialSchema?: RepositorySchemaStartup;
 }) {
   const userId = useSessionUserId();
@@ -99,8 +101,11 @@ export function RepositoryViewData({
   }>();
   const retainedProject = retained && retained.projectId === projectId ? retained : undefined;
   const enabled = Boolean(projectId && (active || retainedProject));
+  // A retained project list can predate the workspace inherited by a newly created branch.
   const listBranch =
-    active && !retainedProject?.fullInventory ? workspaceBranch : retainedProject?.branch;
+    active && (scopeToBranch || !retainedProject?.fullInventory)
+      ? workspaceBranch
+      : retainedProject?.branch;
   const fullInventory = listBranch === undefined && !initialSchema?.workspace;
   useEffect(() => {
     setRetained((previous) => {

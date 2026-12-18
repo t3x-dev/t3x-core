@@ -1,0 +1,105 @@
+.progress,
+.status {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  margin-bottom: 5px;
+  max-width: 100%;
+}
+
+.status,
+.progress summary,
+.progress li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+}
+
+.progress summary {
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 5px;
+}
+
+.progress summary::-webkit-details-marker {
+  display: none;
+}
+
+.progress summary:hover {
+  color: var(--text-primary);
+}
+
+.progress summary > svg:last-child {
+  transition: transform 140ms ease;
+}
+
+.progress[open] summary > svg:last-child {
+  transform: rotate(90deg);
+}
+
+.progress ol {
+  display: grid;
+  gap: 3px;
+  margin: 5px 0 10px 7px;
+  border-left: 1px solid var(--stroke-default);
+  padding-left: 13px;
+  font-size: 0.75rem;
+  width: fit-content;
+}
+
+.progress li > svg:last-child {
+  margin-left: auto;
+}
+
+.progress li[data-active="true"] {
+  color: var(--accent-commit);
+}
+
+.pulse {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+  color: var(--accent-commit);
+}
+
+.pulse i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse i {
+    animation: pulse 1.15s ease-in-out infinite both;
+  }
+  .pulse i:nth-child(2) {
+    animation-delay: 140ms;
+  }
+  .pulse i:nth-child(3) {
+    animation-delay: 280ms;
+  }
+  .progress li[data-active="true"] > svg:last-child {
+    animation: rotate 1.2s linear infinite;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  65%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}

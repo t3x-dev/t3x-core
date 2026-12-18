@@ -53,12 +53,8 @@
 }
 
 .list {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  min-height: 0;
-  overflow-anchor: none;
+  composes: reading from "./ToolCard.module.css";
   padding-block-end: 8px;
-  scrollbar-width: thin;
 }
 
 .list h3 {
