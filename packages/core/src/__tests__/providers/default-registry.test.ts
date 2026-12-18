@@ -19,16 +19,26 @@ describe('createDefaultProviderRegistry', () => {
     ]);
   });
 
+  it('offers Astra first and retains explicit OpenAI model choices', () => {
+    const reg = createDefaultProviderRegistry({ autoConfigureFromEnv: false });
+    expect(reg.getEntry('openai')).toMatchObject({
+      defaultModel: 'gpt-6.3-astra',
+      availableModels: ['gpt-6.3-astra', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano'],
+    });
+  });
+
   it('supports overriding built-in default models', () => {
     const reg = createDefaultProviderRegistry({
       autoConfigureFromEnv: false,
       providerOverrides: {
+        openai: { defaultModel: 'gpt-5.4' },
         anthropic: {
           defaultModel: 'claude-sonnet-4-20250514',
         },
       },
     });
 
+    expect(reg.getEntry('openai')?.defaultModel).toBe('gpt-5.4');
     expect(reg.getEntry('anthropic')?.defaultModel).toBe('claude-sonnet-4-20250514');
   });
 });

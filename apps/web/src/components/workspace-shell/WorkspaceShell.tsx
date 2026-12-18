@@ -13,13 +13,18 @@ import {
 import {
   type ReactNode,
   type Ref,
+  type RefObject,
   useImperativeHandle,
   useLayoutEffect,
   useReducer,
   useRef,
+  useState,
 } from 'react';
+import { readTabSession, rememberTabs } from '@/hooks/workspaces/workspaceToolTabs';
 import { Conversation } from './Conversation';
 import { useShellCopy } from './copy';
+import { usePanelLayout } from './PaneDivider';
+import type { PaneSizing } from './paneSizing';
 import styles from './Shell.module.css';
 import {
   type Appearance,
@@ -32,6 +37,7 @@ import {
 } from './shell';
 import { ToolPicker } from './ToolPicker';
 import { ToolTabs } from './ToolTabs';
+import { revealTab } from './tabStrip';
 
 const pickerId = 'shell:tool-picker';
 
@@ -40,11 +46,19 @@ export interface WorkspaceShellHandle {
   showConversation: () => void;
 }
 
+export interface ConversationSurface {
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  open: (tool: Tool, source: HTMLButtonElement) => void;
+}
+
 interface ShellProps {
   ref?: Ref<WorkspaceShellHandle>;
   title: string;
   status?: ReactNode;
   appearance: Appearance;
+  sizing?: PaneSizing;
+  tabSession?: { key: string; restoreRead: (id: string) => Tool | undefined };
+  toolsPreference?: { open: boolean; setOpen: (open: boolean) => void };
   threads: Thread[];
   current: string;
   tools: Tool[];
@@ -54,7 +68,8 @@ interface ShellProps {
     toggle: () => void;
     trigger: Ref<HTMLButtonElement>;
   };
-  onMessage: (text: string) => void;
+  onMessage?: (text: string) => void;
+  renderConversation?: (surface: ConversationSurface) => ReactNode;
 }
 
 export function WorkspaceShell({
@@ -62,15 +77,59 @@ export function WorkspaceShell({
   title,
   status,
   appearance,
+  sizing,
+  tabSession,
+  toolsPreference,
   threads,
   current,
   tools,
   navigation,
   onMessage,
+  renderConversation,
 }: ShellProps) {
   const copy = useShellCopy();
-  const [layout, dispatch] = useReducer(layoutReducer, initialLayout);
+  // The live shell remounts on a change of user, branch or workspace.
+  const [restored] = useState(() => tabSession && readTabSession(tabSession.key));
+  const [layout, dispatch] = useReducer(
+    layoutReducer,
+    toolsPreference?.open,
+    (open): typeof initialLayout => {
+      if (restored)
+        return {
+          tabs: restored.tabs,
+          active: restored.active,
+          space: open ? 'split' : 'chat',
+          side: open ? 'tools' : 'chat',
+        };
+      return open ? layoutReducer(initialLayout, { type: 'open', id: pickerId }) : initialLayout;
+    }
+  );
   const { active, tabs, side, space } = layout;
+  const panels = usePanelLayout(sizing, appearance, space, !!navigation?.open);
+  const toolsOpen = space !== 'chat';
+  useLayoutEffect(() => {
+    if (toolsPreference && toolsPreference.open !== toolsOpen) toolsPreference.setOpen(toolsOpen);
+  }, [toolsOpen, toolsPreference]);
+
+  const [reads, setReads] = useState<Tool[]>(() => {
+    if (!restored || !tabSession) return [];
+    return restored.tabs.flatMap((id) => {
+      const tool = tools.find((item) => item.id === id) ?? tabSession.restoreRead(id);
+      return tool?.pinnedRead ? [tool] : [];
+    });
+  });
+  // A restored address may resolve after its conversation has loaded. Pin only
+  // a matching tool supplied by the live catalog, never data from storage.
+  useLayoutEffect(() => {
+    if (!restored) return;
+    const resolved = tabs.flatMap((id) => {
+      if (!restored.tabs.includes(id) || reads.some((read) => read.id === id)) return [];
+      const tool = tools.find((item) => item.id === id);
+      return tool?.pinnedRead ? [tool] : [];
+    });
+    if (resolved.length) setReads([...reads, ...resolved]);
+  }, [restored, tabs, reads, tools]);
+  const retained = reads.filter((read) => !tools.some((tool) => tool.id === read.id));
   const composer = useRef<HTMLTextAreaElement>(null);
   const threadName = threads.find((thread) => thread.id === current)?.name;
   const openButton = useRef<HTMLButtonElement>(null);
@@ -78,7 +137,12 @@ export function WorkspaceShell({
   const activeTab = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const previousTab = useRef<string | null>(null);
+  const previousTab = useRef<string | null>(restored?.previous ?? null);
+  const sessionKey = tabSession?.key;
+  useLayoutEffect(() => {
+    if (sessionKey)
+      rememberTabs(sessionKey, tabs, active, tabs.includes(pickerId) ? previousTab.current : null);
+  }, [sessionKey, tabs, active]);
   const focus = useRef<Side | 'add' | 'search' | 'composer' | null>(null);
 
   function returnToChat() {
@@ -104,9 +168,15 @@ export function WorkspaceShell({
     focus.current = null;
   });
 
-  function open(reference: string, link?: HTMLButtonElement, replace?: string) {
-    const id = tabs.includes(reference) ? reference : resolveTool(tools, reference)?.id;
+  function open(reference: string | Tool, link?: HTMLButtonElement, replace?: string) {
+    const tool = typeof reference === 'string' ? resolveTool(tools, reference) : reference;
+    const id = typeof reference === 'string' && tabs.includes(reference) ? reference : tool?.id;
     if (!id) return;
+    if (tool?.pinnedRead) {
+      setReads((current) =>
+        current.some((entry) => entry.id === id) ? current : [...current, tool]
+      );
+    }
     if (id === pickerId && active !== pickerId) previousTab.current = active;
     if (link || space === 'chat') origin.current = link ?? null;
     focus.current = 'tools';
@@ -124,12 +194,14 @@ export function WorkspaceShell({
 
   function showPicker() {
     if (active !== pickerId) previousTab.current = active;
+    else if (activeTab.current) revealTab(activeTab.current);
     if (space === 'chat') origin.current = null;
     focus.current = 'search';
     dispatch({ type: 'open', id: pickerId });
   }
 
   function close(id: string, cancelled = false) {
+    setReads((current) => current.filter((entry) => entry.id !== id));
     focus.current = tabs.length === 1 ? 'chat' : cancelled ? 'add' : 'tools';
     dispatch({ type: 'close', id, returnTo: id === pickerId ? previousTab.current : null });
   }
@@ -160,8 +232,11 @@ export function WorkspaceShell({
 
   return (
     <section
+      ref={panels.ref}
+      style={panels.style}
       className={styles.shell}
       data-appearance={appearance}
+      data-resizing={panels.divider ? true : undefined}
       data-space={space}
       data-side={side}
       data-navigation={navigation?.open || undefined}
@@ -183,6 +258,7 @@ export function WorkspaceShell({
         </fieldset>
       )}
       {navigation?.sidebar}
+      {panels.sidebar}
       <div className={styles.panes}>
         <section
           className={styles.chat}
@@ -221,18 +297,22 @@ export function WorkspaceShell({
               </button>
             )}
           </div>
-          {threads.map((thread) => (
-            <Conversation
-              key={thread.id}
-              thread={thread}
-              visible={current === thread.id}
-              inputRef={current === thread.id ? composer : undefined}
-              tools={tools}
-              onOpen={open}
-              onMessage={onMessage}
-            />
-          ))}
+          {renderConversation
+            ? renderConversation({ inputRef: composer, open })
+            : onMessage &&
+              threads.map((thread) => (
+                <Conversation
+                  key={thread.id}
+                  thread={thread}
+                  visible={current === thread.id}
+                  inputRef={current === thread.id ? composer : undefined}
+                  tools={tools}
+                  onOpen={open}
+                  onMessage={onMessage}
+                />
+              ))}
         </section>
+        {panels.divider}
         <section
           className={styles.tools}
           aria-label={copy.toolsArea}
@@ -241,7 +321,8 @@ export function WorkspaceShell({
           onPointerDownCapture={() => markSide('tools')}
         >
           <ToolTabs
-            tools={[...tools, picker]}
+            visible={toolsOpen}
+            tools={[...tools, ...retained, picker]}
             addButton={addButton}
             onAdd={showPicker}
             tabs={tabs}

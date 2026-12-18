@@ -1,0 +1,199 @@
+import { AssistantSchemaSettingsProposalInputSchema } from '@t3x-dev/api-client';
+import { z } from 'zod';
+import {
+  generateTransitionProposal,
+  ProposalGenerationDraftError,
+  ProposalGenerationNoChangeError,
+} from '../proposal-generation';
+import { defaultProposalGenerationModel } from '../proposal-generation-model';
+import { restoresSupersededValue, selectedScalarPath } from './activity';
+import type { AssistantCapabilities } from './contracts';
+import type { AssistantCapabilityInput, ToolContext } from './tool-context';
+
+export function createProposalTools(
+  input: AssistantCapabilityInput,
+  { capability, prepared, history, focus, version }: ToolContext
+): AssistantCapabilities {
+  const { proposal, schemaSettings } = input;
+  if (!proposal) return {};
+  const rich = prepared.input.richMessages;
+  const capabilities: AssistantCapabilities = {};
+  if (schemaSettings && !rich) {
+    capabilities.showSchemaChangeCard = capability(
+      'showSchemaChangeCard',
+      'Show Schema confirmation cards in the Workspace timeline for an addition, edit, removal, rename or move. Call alone, after a separate readSchema step. Supply an entire requested Node subtree in one call; the server splits additions into independently confirmed Node and Slot cards. nodePath is the semantic parent path; name identifies the target. For a Node, definition uses {required, repeated, slots: {field: {type}}, requiredSlots: [field], children: {child: {slots: {field: {type}}}}}. Nested Nodes use children, never nodes; requiredSlots belongs to the Node, not a Slot. For a Slot use definition: {type, description, ...constraints} and top-level required. For edit supply only changed attributes in definition; omitted attributes remain unchanged. Set unsetAttributes to explicitly remove optional constraints. Rename uses newName; moving a Node/Slot uses targetNodePath and optionally newName. Removals use an empty definition. Also supports adding/editing/removing relation types and rules. Only stage cards and stop; no generation, Schema binding, content edit or Commit before human confirmation.',
+      AssistantSchemaSettingsProposalInputSchema,
+      async (settings, operationId) => {
+        if (input.confirmedSettingsId)
+          throw new TypeError('Use the confirmed settings instead of opening another card.');
+        return {
+          status: 'awaiting_confirmation',
+          settings: await schemaSettings.show(
+            settings,
+            operationId,
+            prepared.turns?.find(
+              (turn) => turn.hash === prepared.input.userTurnHash && turn.role === 'user'
+            )?.content ??
+              prepared.turns
+                ?.slice()
+                .reverse()
+                .find((turn) => turn.role === 'user')?.content
+          ),
+        };
+      }
+    );
+  }
+  // A focused field is the default for underspecified calls. A new instruction
+  // can still name different targets. Never infer a whole subtree as a field.
+  const selectedPath = selectedScalarPath(focus);
+  const paths = z.array(z.string().min(1).max(1000)).min(1).max(32);
+  capabilities.requestProposal = capability(
+    'requestProposal',
+    rich
+      ? 'Prepare one content candidate for a user to inspect and explicitly apply. Use exact onlyPaths for fields. Call alone. This cannot save or commit.'
+      : 'Request one edit to the current Draft. Call alone. Use exact onlyPaths for fields. Place new items in the fitting existing collection. Compose normally applies a valid content candidate to Draft separately. Set previewOnly only when the user wants to see it first. Schema requires confirmedSettingsId. This tool does not confirm publication or Commit.',
+    z
+      .object({
+        instruction: z
+          .string()
+          .trim()
+          .min(1)
+          .max(5000)
+          .describe(
+            'Restate the edit in the user’s language. Include only settled values. Identify deferred decisions and unsupported details as exclusions, never field values.'
+          ),
+        target: (rich ? z.literal('content') : z.enum(['content', 'schema'])).default('content'),
+        confirmedSettingsId: z.string().max(200).optional(),
+        previewOnly: z
+          .boolean()
+          .default(false)
+          .describe(
+            rich
+              ? 'This surface always previews the candidate before applying.'
+              : 'Default false for an edit request. True only when the user wants to see the changes before applying them. Re-evaluate on every turn.'
+          ),
+        onlyPaths: (selectedPath ? paths.default([selectedPath]) : paths.optional()).describe(
+          'Exact YOps operation paths for a focused edit. Append targets the collection children path, never a future item. Defaults to the selected scalar. Change targets only on request. Omit preserved fields.'
+        ),
+      })
+      .strict(),
+    async ({ instruction, target, confirmedSettingsId, previewOnly, onlyPaths }, operationId) => {
+      if (target === 'schema') {
+        if (
+          !schemaSettings ||
+          !confirmedSettingsId ||
+          confirmedSettingsId !== input.confirmedSettingsId
+        )
+          throw new TypeError('Schema edits require the settings confirmed for this request.');
+        return schemaSettings.propose(confirmedSettingsId);
+      }
+      if (input.confirmedSettingsId)
+        throw new TypeError('This confirmation authorizes a Schema candidate, not a content edit.');
+      const blocked = (message: string) => ({
+        kind: 'content',
+        status: 'blocked',
+        operationId,
+        message,
+        ...version,
+      });
+      if (focus?.state === 'unavailable' && (!onlyPaths || onlyPaths.includes(focus.path)))
+        return blocked(
+          'The selected field is unavailable. Select the current field or specify another target.'
+        );
+      const request = {
+        workspaceId: prepared.input.workspaceId,
+        expectedRevision: prepared.workspaceRevision,
+        posture: proposal.posture,
+        // Generation also sees the original user turn. Keep its limits in
+        // force even if the assistant paraphrased a pending decision as a value.
+        instruction: [
+          'Respect the original user turn over the proposed wording below. Leave deferred facts absent, even when required at Review. Do not write a placeholder, deadline or guess for a pending decision. Omit unsupported details unless the user approved a different destination.',
+          ...(onlyPaths
+            ? ['Only modify these exact operation paths: ' + JSON.stringify(onlyPaths)]
+            : []),
+          instruction,
+        ].join('\n'),
+        onlyPaths,
+        requestedProvider: proposal.requestedProvider,
+        requestedModel: proposal.requestedModel,
+        // "Generate a proposal from this message" authorizes the current user turn.
+        // Earlier chat remains readable context, but must not silently become mutation evidence.
+        sourceTurnHashes: prepared.input.userTurnHash ? [prepared.input.userTurnHash] : [],
+        sourceMaterialIds: prepared.sources.flatMap((source) =>
+          source.materialId ? [source.materialId] : []
+        ),
+        imageMaterialIds: prepared.images.map((image) => image.materialId),
+      };
+      const userTurn = prepared.turns.find(
+        (turn) => turn.role === 'user' && turn.hash === prepared.input.userTurnHash
+      );
+      const needsConfirmation =
+        rich ||
+        previewOnly === true ||
+        /先(?:给我)?(?:看看|看一下|预览|确认)|(?:先别|暂不|不要)(?:直接)?(?:写入|应用|修改|改动)|\b(?:preview\s+only|show me first|don't apply)\b/iu.test(
+          userTurn?.content ?? ''
+        );
+      const generated = await generateTransitionProposal({
+        db: input.db,
+        projectId: prepared.input.projectId,
+        requestId: operationId,
+        requester: input.actor,
+        request,
+        resolveModel:
+          proposal.resolveModel ??
+          (() =>
+            defaultProposalGenerationModel({
+              db: input.db,
+              projectId: prepared.input.projectId,
+              request,
+            })),
+        inference: {
+          ...input.inference,
+          runId: `${input.inference.runId}:proposal:${operationId}`,
+        },
+      }).catch((error) => {
+        if (
+          error instanceof ProposalGenerationDraftError &&
+          error.issues.some((issue) => issue.code === 'OUT_OF_SCOPE')
+        )
+          return error;
+        if (!(error instanceof ProposalGenerationNoChangeError)) throw error;
+        return error;
+      });
+      if (generated instanceof ProposalGenerationDraftError) return blocked(generated.message);
+      if (generated instanceof ProposalGenerationNoChangeError)
+        return {
+          kind: 'content',
+          status: 'no_change',
+          message: generated.message,
+          warnings: generated.warnings,
+          operationId,
+          ...version,
+        };
+      const { groups = [] } = generated.view.generation ?? {};
+      const warnings = [...(generated.view.generation?.warnings ?? [])];
+      const rollback = restoresSupersededValue(history.values(), groups);
+      if (rollback)
+        warnings.push(
+          'This would overwrite a later edit. Review the candidate before applying it to the Draft.'
+        );
+      // An append path identifies only the collection. The continuation needs
+      // the actual proposed item to distinguish written and omitted details.
+      const edits = groups.flatMap((group) => group.operations);
+      return {
+        kind: 'content',
+        status: 'candidate',
+        operationId,
+        transitionId: generated.view.transitionId,
+        paths: groups.flatMap((group) => group.paths).slice(0, 16),
+        ...(JSON.stringify(edits).length <= 4_000 ? { generatedEdits: edits } : { partial: true }),
+        ...(needsConfirmation || rollback ? { previewOnly: true } : {}),
+        reused: generated.reused,
+        ...(warnings?.length ? { warnings } : {}),
+        ...version,
+      };
+    }
+  );
+
+  return capabilities;
+}

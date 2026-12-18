@@ -211,6 +211,27 @@ a real working copy still follows [B-01](#b-01-local-edits-and-save-meaning).
 **Verify** After a simulated confirmation, the user can tell which example
 was confirmed and that repository history remains unchanged.
 
+#### Workspace chat proposals
+
+In [live chat](workspace-shell.md#live-chat), sending a message saves the
+user turn. Choosing a clarification only fills the composer. A content
+proposal is a candidate against a specific saved Draft. The chat preview
+never applies changes to a local editor or chooses a Decision.
+
+**Apply to draft** is an explicit save of the whole previewed candidate.
+Show the diff, scope and warnings first. Bind the action to the original
+operation and Transition. Verify current membership, access, revisions and
+base before writing. A stale preview requires a fresh proposal.
+Use the same request identity when checking or retrying the same save.
+Only a matching authoritative result establishes a Draft receipt. Distinguish
+no change, refusal, unconfirmed save and confirmed save with a failed refresh.
+The last case requires a new read. Preserve the acknowledged outcome.
+
+**Verify** A model requesting immediate application still produces a preview.
+Switching conversations, opening a reference or replaying history never saves
+a candidate. A second click or lost response cannot apply the same change
+twice. Check the saved Draft separately from the fixed Review and Commit.
+
 ### B-03: The version being reviewed
 
 Current-Draft Review uses the explicitly inspected saved Draft revision. Its

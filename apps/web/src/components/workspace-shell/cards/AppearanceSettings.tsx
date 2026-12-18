@@ -1,5 +1,6 @@
-import { SlidersHorizontal } from 'lucide-react';
+import { MoveHorizontal, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { type RefObject, useId, useRef } from 'react';
+import { Switch } from '@/components/ui/switch';
 import type { AppearanceState } from '../appearance';
 import { useShellCopy } from '../copy';
 import type { Appearance, Tool } from '../shell';
@@ -65,15 +66,21 @@ export function AppearanceActions({
   }
 
   function apply() {
-    trial.current?.focus();
+    (trial.current ?? applied.current)?.focus();
     appearance.apply();
   }
 
   return (
     <div className={styles.actions}>
       <span>
-        <span className={styles.optional}>{copy.thisPage}</span>
-        {copy.resets}
+        {appearance.persistent ? (
+          'Applies to this browser.'
+        ) : (
+          <>
+            <span className={styles.optional}>{copy.thisPage}</span>
+            {copy.resets}
+          </>
+        )}
       </span>
       <div>
         {appearance.previewing && (
@@ -98,13 +105,22 @@ export function AppearanceActions({
 export function AppearanceSettings({ appearance }: { appearance: AppearanceState }) {
   const copy = useShellCopy();
   const group = useId();
+  const { sizing } = appearance;
   const reading = useReadingPosition();
   const applied = useRef<HTMLInputElement>(null);
   const trial = useRef<HTMLInputElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const sizingOnly = sizing.previewing && appearance.shown === appearance.applied;
 
   return (
     <ToolCard
-      action={<AppearanceActions appearance={appearance} applied={applied} trial={trial} />}
+      action={
+        <AppearanceActions
+          appearance={appearance}
+          applied={sizingOnly ? toggle : applied}
+          trial={sizingOnly ? toggle : trial}
+        />
+      }
     >
       <div className={styles.reading} ref={reading}>
         <div>
@@ -140,6 +156,33 @@ export function AppearanceSettings({ appearance }: { appearance: AppearanceState
               />
             </label>
           ))}
+          <div className={styles.resizing}>
+            <label htmlFor={group + '-resize'}>
+              <MoveHorizontal size={18} data-tone="purple" />
+              {copy.resizePanes}
+            </label>
+            <Switch
+              ref={toggle}
+              id={group + '-resize'}
+              aria-label={copy.resizePanes}
+              aria-describedby={group + '-resize-help'}
+              checked={sizing.enabled}
+              onCheckedChange={sizing.toggle}
+            />
+            <p id={group + '-resize-help'}>{copy.resizeHint}</p>
+            {sizing.enabled && (sizing.chat !== undefined || sizing.sidebar !== undefined) && (
+              <button
+                type="button"
+                onClick={() => {
+                  toggle.current?.focus();
+                  sizing.resize({ sidebar: undefined, chat: undefined });
+                }}
+              >
+                <RotateCcw size={14} />
+                {copy.resetWidths}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </ToolCard>

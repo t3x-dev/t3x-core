@@ -2,7 +2,10 @@ import { useLayoutEffect, useRef } from 'react';
 
 // Keep a visible item in place when a column reflows. Hidden panes have no
 // geometry, so a temporary zero-size observation must not erase the bookmark.
-export function useReadingPosition(followReplies = false) {
+export function useReadingPosition(
+  followReplies = false,
+  bookmark?: { current: number | undefined }
+) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const viewport = ref.current;
@@ -11,12 +14,14 @@ export function useReadingPosition(followReplies = false) {
 
     let anchor: Element | undefined;
     let offset = 0;
-    let atEnd = followReplies;
+    let atEnd = followReplies && bookmark?.current === undefined;
+    if (bookmark?.current !== undefined) viewport.scrollTop = bookmark.current;
 
     function remember() {
       if (!viewport?.clientHeight || !content) return;
       atEnd =
         followReplies && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 4;
+      if (bookmark) bookmark.current = atEnd ? undefined : viewport.scrollTop;
       const top = viewport.getBoundingClientRect().top;
       anchor = Array.from(content.children).find(
         (item) => item.getBoundingClientRect().bottom > top
@@ -43,6 +48,6 @@ export function useReadingPosition(followReplies = false) {
       observer.disconnect();
       viewport.removeEventListener('scroll', remember);
     };
-  }, [followReplies]);
+  }, [followReplies, bookmark]);
   return ref;
 }

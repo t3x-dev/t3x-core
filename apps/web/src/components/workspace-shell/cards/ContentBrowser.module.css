@@ -1,11 +1,5 @@
 .reading {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  overflow-anchor: none;
-  scrollbar-width: thin;
-  margin-inline-end: calc(-1 * var(--space));
-  padding-inline-end: var(--space);
+  composes: reading from "../ToolCard.module.css";
   overflow-wrap: anywhere;
   container: content-card / inline-size;
 }
@@ -74,6 +68,7 @@
 }
 
 .options {
+  composes: chat-scrollbar from global;
   padding: 6px;
   border-radius: 11px;
   width: min(21rem, calc(100vw - 24px));

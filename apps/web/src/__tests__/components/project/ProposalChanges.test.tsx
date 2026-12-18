@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom';
+import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ProposalList, ProposalSummary } from '@/components/workspace-shell/live/ProposalChanges';
+import { proposalChanges } from '@/domain/workspaces/proposalChanges';
+
+afterEach(cleanup);
+
+const group = 'content/trees/[key=candidate]/children/[key=evals]/children/[key=no_actions]/slots';
+const examples: WorkspaceAuthoringCard[] = [
+  { nodeId: 'a', path: group + '/expected_output', before: 'Old wording', after: 'New wording' },
+  { nodeId: 'b', path: group + '/assertions', after: ['First', 'Second', 'Third', 'Fourth'] },
+  { nodeId: 'c', path: 'network/retries', before: 0 },
+];
+
+describe('Shell proposal lists', () => {
+  it('groups by subject, separates edit kinds, and reveals exact paths and values on demand', () => {
+    render(<ProposalList changes={proposalChanges(examples)} />);
+    for (const label of ['3 changes', '1 added', '1 edited', '1 removed'])
+      expect(screen.getByText(label)).toBeVisible();
+    expect(screen.getByText('Expected output')).toBeVisible();
+    expect(screen.getByText('Old wording')).toBeVisible();
+    expect(screen.getByText('New wording')).toBeVisible();
+    expect(screen.getByText('0')).toBeVisible();
+    expect(screen.getByText('+ 1 more')).toBeVisible();
+    expect(screen.queryByText('Fourth')).toBeNull();
+    expect(screen.queryByText(group + '/assertions')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
+    expect(screen.getByText(group + '/assertions')).toBeVisible();
+    expect(screen.getByText(/Fourth/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(screen.queryByText('New wording')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /candidate\/evals\/no_actions/ }));
+    expect(screen.getByText('New wording')).toBeVisible();
+    expect(screen.queryByText('Retries')).toBeNull();
+  });
+
+  it('summarizes a large receipt before listing fields, and preserves counts through folding', () => {
+    const cards = Array.from({ length: 69 }, (_, i) => ({
+      path: 'area' + Math.floor(i / 6) + '/field' + i,
+      nodeId: String(i),
+      after: 'Value ' + i,
+    }));
+    render(<ProposalList changes={proposalChanges(cards)} />);
+    expect(screen.getByText('69 changes')).toBeVisible();
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(12);
+    expect(screen.queryByText('Value 0')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /area11 / }));
+    expect(screen.getByText('Value 68')).toBeVisible();
+    expect(screen.queryByText('Value 0')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.getByText('Value 0')).toBeVisible();
+    expect(screen.getByText('69 changes')).toBeVisible();
+  });
+
+  it('lets one long group grow in batches without excluding the last change', () => {
+    const cards = Array.from({ length: 17 }, (_, i) => ({
+      path: 'network/field_' + i,
+      nodeId: String(i),
+      after: 'Value ' + i,
+    }));
+    render(<ProposalList changes={proposalChanges(cards)} />);
+    expect(screen.getByText('Value 7')).toBeVisible();
+    expect(screen.queryByText('Value 8')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Show 8 more/ }));
+    expect(screen.getByText('Value 15')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Show 1 more/ }));
+    expect(screen.getByText('Value 16')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Show/ })).toBeNull();
+  });
+
+  it('keeps typed values distinct, including empty strings and null', () => {
+    render(
+      <ProposalList
+        changes={proposalChanges([
+          { nodeId: 'typed', path: 'network/timeout', before: '60', after: 60 },
+          { nodeId: 'null', path: 'network/owner', before: '', after: null },
+        ])}
+      />
+    );
+    expect(screen.getByText('"60"')).toBeVisible();
+    expect(screen.getByText('60')).toBeVisible();
+    expect(screen.getByText('""')).toBeVisible();
+    expect(screen.getByText('null')).toBeVisible();
+  });
+
+  it('keeps the chat summary short and shows an explicit empty state', () => {
+    const { rerender, container } = render(<ProposalSummary cards={examples} />);
+    expect(screen.getByText('3 changes')).toBeVisible();
+    expect(within(container).queryByText('network/retries')).toBeNull();
+    expect(screen.getByText('candidate/evals/no_actions/assertions')).toBeVisible();
+    rerender(<ProposalList changes={proposalChanges([])} />);
+    expect(screen.getByText('No content changes.')).toBeVisible();
+  });
+});

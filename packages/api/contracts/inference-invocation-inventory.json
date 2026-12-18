@@ -14,7 +14,7 @@
     "packages/core/src/providers/embedding",
     "packages/core/src/providers/llm"
   ],
-  "totalObservedCalls": 22,
+  "totalObservedCalls": 23,
   "sources": [
     {
       "file": "packages/api/src/lib/proposal-generation.ts",
@@ -104,9 +104,9 @@
       "file": "packages/api/src/lib/workspace-assistant/adapters/provider-tools.ts",
       "feature": "workspace-assistant",
       "status": "migrated",
-      "coveredCount": 2,
-      "observedCount": 2,
-      "note": "Every bounded tool-loop continuation and plain-chat fallback executes inside executeMeteredInference; proposal tools reuse governed generation."
+      "coveredCount": 3,
+      "observedCount": 3,
+      "note": "Each local tool call, prompt generation and text fallback runs inside executeMeteredInference. Proposal tools reuse governed generation."
     },
     {
       "file": "packages/api/src/lib/workspace-assistant/adapters/generation-model.ts",

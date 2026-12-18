@@ -6,6 +6,21 @@
   background: var(--surface-app);
 }
 
+.live:not([hidden]) {
+  display: contents;
+}
+
+.back {
+  color: var(--accent-commit);
+  min-height: 34px;
+  padding-inline: 6px;
+  border-radius: 7px;
+}
+
+.back:hover {
+  background: var(--surface-hover);
+}
+
 .sample,
 .layout span {
   font-size: 0.75rem;

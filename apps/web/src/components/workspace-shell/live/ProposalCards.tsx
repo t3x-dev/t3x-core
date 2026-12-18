@@ -1,0 +1,277 @@
+import type { WorkspaceAuthoringAction, WorkspaceGenerationPreview } from '@t3x-dev/api-client';
+import {
+  Check,
+  ChevronRight,
+  CircleAlert,
+  Clock3,
+  ListChecks,
+  ReceiptText,
+  RotateCw,
+} from 'lucide-react';
+import { createContext, type ReactNode, useContext, useMemo } from 'react';
+import { formatDate } from '@/domain/format/formatters';
+import { proposalChanges } from '@/domain/workspaces/proposalChanges';
+import { type ChatScope, type ProposalBlock, savedAction } from '@/domain/workspaces/richMessages';
+import { useReplyResult } from '@/hooks/workspaces/useWorkspaceReply';
+import { ToolCard } from '../ToolCard';
+import { useReadingPosition } from '../useReadingPosition';
+import styles from './ProposalCards.module.css';
+import { ProposalList } from './ProposalChanges';
+import {
+  applyButton,
+  type Proposal,
+  ProposalFeedback,
+  ProposalWarnings,
+  proposalWrite,
+} from './ProposalControls';
+import { actionRange } from './ReadCards';
+import ui from './RichMessage.module.css';
+
+export const LiveProposals = createContext<{
+  proposal: Proposal;
+  actions: WorkspaceAuthoringAction[];
+  refreshPending: boolean;
+  loadLatest: () => void;
+  loading: boolean;
+} | null>(null);
+
+function Frame({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  const position = useReadingPosition();
+  return (
+    <ToolCard action={action}>
+      <div ref={position} className={styles.reader}>
+        <div>{children}</div>
+      </div>
+    </ToolCard>
+  );
+}
+
+function Heading({
+  title,
+  identity,
+  saved,
+  time,
+}: {
+  title: 'Draft preview' | 'Proposal receipt';
+  identity: string;
+  saved?: boolean;
+  time?: string;
+}) {
+  const preview = title === 'Draft preview';
+  const Icon = preview ? ListChecks : ReceiptText;
+  return (
+    <header className={styles.heading}>
+      <span className={styles.icon} data-tone={preview ? 'purple' : 'teal'}>
+        <Icon size={21} aria-hidden="true" />
+      </span>
+      <div>
+        <h2>{title}</h2>
+        <div className={styles.byline}>
+          <p>{identity}</p>
+          {time && (
+            <time className={styles.timestamp} dateTime={time}>
+              <Clock3 size={13} aria-hidden="true" />
+              {formatDate(time)}
+            </time>
+          )}
+        </div>
+      </div>
+      {saved && (
+        <span className={styles.success}>
+          <Check size={15} aria-hidden="true" />
+          Saved to draft
+        </span>
+      )}
+    </header>
+  );
+}
+
+function Evidence({
+  block,
+  action,
+  label,
+}: {
+  block: ProposalBlock;
+  action?: WorkspaceAuthoringAction;
+  label: string;
+}) {
+  return (
+    <details className={styles.evidence}>
+      <summary>
+        <ChevronRight size={15} aria-hidden="true" />
+        {label}
+      </summary>
+      <dl>
+        {action && (
+          <>
+            <dt>Action</dt>
+            <dd>
+              <code>{action.actionId}</code>
+            </dd>
+          </>
+        )}
+        <dt>Candidate</dt>
+        <dd>
+          <code>{block.transitionId}</code>
+        </dd>
+        <dt>Request</dt>
+        <dd>
+          <code>{block.operationId}</code>
+        </dd>
+      </dl>
+    </details>
+  );
+}
+
+// A tab retains only the inspected values. Resolve authority on every render,
+// including when a different chat is open or the picker has dropped this tool.
+export function DraftPreview({
+  block,
+  preview,
+}: {
+  block: ProposalBlock;
+  preview: WorkspaceGenerationPreview;
+}) {
+  const live = useContext(LiveProposals);
+  const controller = live?.proposal;
+  const write = controller && proposalWrite(controller, block);
+  const saved = write?.action ?? (live ? savedAction(block, live.actions) : undefined);
+  const current =
+    controller?.transitionId === block.transitionId &&
+    controller.operationId === block.operationId &&
+    (!controller.preview ||
+      (controller.preview.compositionRevision === preview.compositionRevision &&
+        controller.preview.workspaceRevision === preview.workspaceRevision))
+      ? controller
+      : undefined;
+  const changes = useMemo(() => proposalChanges(preview.cards), [preview.cards]);
+  const button = !saved && current && applyButton(current);
+  const footer = saved ? (
+    <output className={styles.footer}>
+      <span>{actionRange(saved)}</span>
+      {live?.refreshPending && (
+        <button type="button" className={ui.link} onClick={live.loadLatest} disabled={live.loading}>
+          Load latest
+        </button>
+      )}
+      <span className={styles.success}>
+        <Check size={15} aria-hidden="true" />
+        Saved to draft
+      </span>
+    </output>
+  ) : write?.phase === 'complete' ? (
+    <output>{write.message}</output>
+  ) : current && (button || current.error || write?.message || current.busy) ? (
+    <div className={styles.footer}>
+      {current.busy || current.error || write?.message ? (
+        <div className={styles.feedback}>
+          <ProposalFeedback proposal={current} />
+        </div>
+      ) : (
+        <span>{changes.total > 1 ? 'All ' + changes.total + ' changes' : 'Draft only'}</span>
+      )}
+      {button}
+    </div>
+  ) : null;
+  return (
+    <Frame action={footer}>
+      <Heading
+        title="Draft preview"
+        identity={'Content r' + preview.compositionRevision + ' → Candidate'}
+      />
+      {!saved && write?.phase !== 'complete' && (
+        <>
+          <ProposalWarnings warnings={current?.preview?.warnings ?? preview.warnings} />
+          {!current ? (
+            <output className={styles.notice}>
+              {write?.phase === 'unconfirmed'
+                ? 'Save unconfirmed. Check the original receipt.'
+                : 'Earlier preview. Only the current proposal can be applied.'}
+            </output>
+          ) : (
+            !footer && <ProposalFeedback proposal={current} />
+          )}
+        </>
+      )}
+      <ProposalList changes={changes} />
+      <Evidence
+        block={block}
+        action={saved}
+        label={saved ? 'Recorded action' : 'Candidate details'}
+      />
+    </Frame>
+  );
+}
+
+export function ProposalReceipt({ scope, block }: { scope: ChatScope; block: ProposalBlock }) {
+  const live = useContext(LiveProposals);
+  // A prior acknowledgement of this exact request survives a failed detail read.
+  const known = live ? proposalWrite(live.proposal, block)?.action : undefined;
+  const { transitionId, operationId } = block;
+  const actionId = known?.actionId;
+  const target = useMemo(
+    () => ({ kind: 'turn' as const, operationId, transitionId, actionId }),
+    [operationId, transitionId, actionId]
+  );
+  const result = useReplyResult(scope.projectId, scope.workspaceId, target);
+  const { changes, error, retry, status, workspaceRevision } = result;
+  const action = changes?.action ?? known;
+  const rows = useMemo(() => changes && proposalChanges(changes.cards), [changes]);
+  const summary = action
+    ? actionRange(action)
+    : workspaceRevision === undefined
+      ? 'Original request'
+      : 'Workspace r' + workspaceRevision;
+  return (
+    <Frame>
+      <Heading
+        title="Proposal receipt"
+        identity={summary}
+        saved={!!action}
+        time={action?.publishedAt}
+      />
+      {action?.deletionConfirmation?.status === 'required' && (
+        <ProposalWarnings warnings={['Confirm the deletions in Workspace before review.']} />
+      )}
+      {rows ? (
+        <ProposalList changes={rows} />
+      ) : error || status ? (
+        <div className={styles.outcome} role={error ? 'alert' : 'status'}>
+          {error ? (
+            <CircleAlert size={18} className={styles.error} aria-hidden="true" />
+          ) : (
+            <Clock3 size={18} aria-hidden="true" />
+          )}
+          <div>
+            <strong>
+              {error
+                ? action
+                  ? 'Save details unavailable'
+                  : 'Receipt unavailable'
+                : status === 'no_change'
+                  ? 'No changes needed'
+                  : 'No save recorded'}
+            </strong>
+            <p>
+              {error ??
+                (status === 'no_change'
+                  ? 'The draft already had these values.'
+                  : 'This proposal has no saved action. Ask in chat for a new preview to continue.')}
+            </p>
+            <button type="button" className={ui.link} onClick={retry}>
+              <RotateCw size={14} aria-hidden="true" />
+              {error ? 'Retry lookup' : 'Check again'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <output className={styles.progress}>Checking receipt…</output>
+      )}
+      <Evidence
+        block={block}
+        action={action}
+        label={action ? 'Recorded action' : 'Request details'}
+      />
+    </Frame>
+  );
+}

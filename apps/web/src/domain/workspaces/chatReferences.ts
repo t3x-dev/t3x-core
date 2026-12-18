@@ -51,7 +51,8 @@ export function chatReference(href: string, turn?: ReplyTarget): ChatTarget | un
   return { kind: 'unavailable', message: 'This message has no matching Workspace reference.' };
 }
 
-export function replyRows(cards: WorkspaceAuthoringCard[]) {
+// Preserve value types for structured change lists. Text-only readers format them below.
+export function replyFields(cards: WorkspaceAuthoringCard[]) {
   return expandComposeActivityCards(cards).flatMap((card) => {
     const value = card.after ?? card.before;
     const title =
@@ -63,16 +64,32 @@ export function replyRows(cards: WorkspaceAuthoringCard[]) {
       ? fields
       : [{ key: '', before: card.before, after: card.after, scope: 'structure' }];
     return changes.map((change) => {
-      const path = change.key
-        ? [card.path, change.scope === 'slot' ? 'slots' : '', change.key].filter(Boolean).join('/')
-        : card.path;
+      const fieldPath = (root: string) =>
+        change.key
+          ? [root, change.scope === 'slot' ? 'slots' : '', change.key].filter(Boolean).join('/')
+          : root;
+      const path = fieldPath(card.path);
       return {
         path,
+        beforePath:
+          card.beforePath !== undefined && card.beforePath !== card.path
+            ? fieldPath(card.beforePath)
+            : undefined,
         label: authoringSemanticPath(path) ?? path,
         title,
-        before: change.before === undefined ? undefined : activityValue(change.before),
-        after: change.after === undefined ? undefined : activityValue(change.after),
+        before: change.before,
+        after: change.after,
       };
     });
   });
+}
+
+export function replyRows(cards: WorkspaceAuthoringCard[]) {
+  return replyFields(cards).map(({ path, label, title, before, after }) => ({
+    path,
+    label,
+    title,
+    before: before === undefined ? undefined : activityValue(before),
+    after: after === undefined ? undefined : activityValue(after),
+  }));
 }

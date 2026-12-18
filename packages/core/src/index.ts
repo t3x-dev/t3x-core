@@ -64,6 +64,7 @@ export {
   type BuildExtractionTargetCatalogInput,
   type BuildExtractionTargetCatalogResult,
   buildExtractionTargetCatalog,
+  buildOpenAIChatCompletionBody,
   type CompiledMutationPlan,
   type CompileInput,
   type CompressionV2Metadata,
@@ -190,6 +191,7 @@ export {
 export {
   type Capability,
   createProviderForModel,
+  DEFAULT_OPENAI_MODEL,
   GENERATION_RUNTIME_PROVIDER_ID_BY_PUBLIC_PROVIDER,
   GENERATION_RUNTIME_PROVIDER_IDS,
   type GenerationProviderAlias,

@@ -93,6 +93,7 @@ vi.mock('@/app/project/[projectId]/page', async () => {
         {fixedReview && ` review=${fixedReview.snapshotId} workspace=${fixedReview.workspaceId}`}
         {(initialTabOverride === 'state' ||
           initialTabOverride === 'schemas' ||
+          initialTabOverride === 'workspace-shell' ||
           (initialTabOverride === 'workspaces' && !fixedReview)) && (
           <ViewData projectId={projectIdOverride} />
         )}
@@ -347,6 +348,44 @@ it('reuses the verified address, project details and in-flight view reads across
   expect(screen.getByTestId('view-data')).toHaveTextContent('main main-draft');
   expect(mocks.listBranches).toHaveBeenCalledOnce();
   expect(mocks.fetchProjectWorkspaces).toHaveBeenCalledOnce();
+});
+
+it('loads the selected Shell branch even after a project-wide read and discards a late main response', async () => {
+  mocks.query = '';
+  mocks.fetchProjectWorkspaces.mockResolvedValueOnce([{ id: 'older-workspace' }]);
+  const view = render(<OwnerRepoProjectPage />);
+  await screen.findByText(/older-workspace/);
+  let finish!: (rows: { id: string }[]) => void;
+  mocks.fetchProjectWorkspaces.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  mocks.params.repoPath = ['Repo', 'workspace-shell'];
+  view.rerender(<OwnerRepoProjectPage />);
+  await waitFor(() =>
+    expect(mocks.fetchProjectWorkspaces).toHaveBeenLastCalledWith(
+      'proj_outside_list',
+      'main',
+      expect.any(AbortSignal)
+    )
+  );
+  expect(screen.queryByText(/older-workspace/)).toBeNull();
+  mocks.fetchProjectWorkspaces.mockResolvedValueOnce([{ id: 'new-workspace' }]);
+  mocks.params.repoPath = ['Repo', 'branches', 'feature/release', 'workspace-shell'];
+  mocks.pathname = '/alice/Repo/branches/feature%2Frelease/workspace-shell';
+  view.rerender(<OwnerRepoProjectPage />);
+  await screen.findByText(/new-workspace/);
+  expect(mocks.fetchProjectWorkspaces).toHaveBeenLastCalledWith(
+    'proj_outside_list',
+    'feature/release',
+    expect.any(AbortSignal)
+  );
+  await act(async () => finish([{ id: 'late-main' }]));
+  expect(screen.getByTestId('view-data')).toHaveTextContent('new-workspace');
+  expect(screen.queryByText(/late-main/)).toBeNull();
+  expect(mocks.replace).not.toHaveBeenCalled();
 });
 
 it('starts the exact bound Schema while the repository page and branch list are still loading', async () => {

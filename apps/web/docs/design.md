@@ -106,8 +106,9 @@ Content. At narrower widths, let the header reflow.
 
 Start with chat alone. Users can bring tools alongside it, focus on a tool
 and return to chat. An incoming reply keeps hidden tools hidden and preserves
-the reader's place. Keep the status area flexible. A sample label or a mockup
-does not establish a permanent place for branch, Draft or version details.
+the reader's place. Keep the status area flexible. On a branch other than
+`main`, show its name as a shortcut to [Branches](workspace-shell.md#switch-or-create-a-branch).
+On `main`, keep branch selection in the tool picker.
 Put the [identity needed for a decision](business.md#b-02-object-and-version-labels)
 with the affected object.
 
@@ -124,6 +125,16 @@ Check that hiding and restoring tools brings back the active tab. When
 returning to chat, restore focus to the originating message link if it is
 still visible or to **Open tools** otherwise. Follow the
 [state lifetime rules](architecture.md#workspace-shell-targets-and-lifetime).
+
+### Workspace chat messages
+
+Choose the [lightest interaction that completes the task](workspace-chat.md#choose-a-response).
+Keep a short explanation next to the value, question or action it concerns.
+Show the object and version before its details. Put the main action at the
+lower right of an action card. A simple answer needs no tool suggestion.
+Receiving a card leaves the open tab, layout and keyboard focus alone.
+Only an explicit selection opens a tool or inserts an answer. Keep an
+unavailable reference and its explanation with the original message.
 
 ### Interface language
 

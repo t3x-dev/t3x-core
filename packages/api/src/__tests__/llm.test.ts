@@ -13,6 +13,7 @@ vi.mock('../lib/db', () => ({
 }));
 
 import { getProviderRegistry, resetProviderRegistry } from '../lib/provider-registry';
+import { resolveProviderAndModel } from '../lib/provider-resolver';
 import {
   createGenerationModelCatalogSnapshot,
   createGenerationProviderRuntimeMiddleware,
@@ -85,10 +86,50 @@ describe('GET /v1/llm/models', () => {
 
     const openai = providers.find((p: { name: string }) => p.name === 'openai');
     expect(openai.available).toBe(true);
-    expect(openai.models.length).toBeGreaterThan(0);
+    expect(openai.default_model).toBe('gpt-6.3-astra');
+    expect(openai.models[0]).toMatchObject({
+      id: 'gpt-6.3-astra',
+      label: 'GPT-6.3 Astra',
+      max_output_tokens: 128000,
+    });
 
     const google = providers.find((p: { name: string }) => p.name === 'google');
     expect(google.available).toBe(false);
+  });
+
+  it('keeps a stored OpenAI preference when the built-in default changes', async () => {
+    await storage.upsertProviderCredential(mockDB, {
+      providerId: 'openai',
+      apiKey: 'sk-local-openai',
+      defaultModel: 'gpt-5.4-mini',
+    });
+    const body = await app.request('/v1/llm/models').then((res) => res.json());
+    const provider = body.data.providers.find((item: { name: string }) => item.name === 'openai');
+    expect(provider.default_model).toBe('gpt-5.4-mini');
+    expect(body.data.catalog.defaultModelId).toBe('gpt-5.4-mini');
+    expect(await resolveProviderAndModel({ requestedProvider: 'openai' })).toMatchObject({
+      ok: true,
+      model: 'gpt-5.4-mini',
+    });
+    expect(
+      await resolveProviderAndModel({
+        requestedProvider: 'openai',
+        requestedModel: 'gpt-6.3-astra',
+      })
+    ).toMatchObject({ ok: true, model: 'gpt-6.3-astra' });
+
+    await storage.upsertProviderCredential(mockDB, {
+      providerId: 'openai',
+      apiKey: 'sk-local-openai',
+      defaultModel: null,
+    });
+    const reset = await app.request('/v1/llm/models').then((res) => res.json());
+    expect(reset.data.catalog.defaultModelId).toBe('gpt-6.3-astra');
+    expect(reset.data.catalog.revision).not.toBe(body.data.catalog.revision);
+    expect(await resolveProviderAndModel({ requestedProvider: 'openai' })).toMatchObject({
+      ok: true,
+      model: 'gpt-6.3-astra',
+    });
   });
 
   it('falls back to env-backed provider availability when no local credential exists', async () => {
@@ -153,7 +194,14 @@ describe('GET /v1/llm/models', () => {
 
     expect(catalog.schema).toBe('t3x.language-model-catalog/v1');
     expect(catalog.revision).toContain('openai-1');
-    expect(catalog.defaultModelId).toBe('gpt-5.4');
+    expect(catalog.defaultModelId).toBe('gpt-6.3-astra');
+    expect(
+      catalog.models.find((model: { id: string }) => model.id === 'gpt-6.3-astra')
+    ).toMatchObject({
+      label: 'GPT-6.3 Astra',
+      availability: 'available',
+      limits: { maxOutputTokens: 128000 },
+    });
     expect(catalog.models.find((model: { id: string }) => model.id === 'gpt-5.4')).toEqual({
       id: 'gpt-5.4',
       label: 'GPT-5.4',
@@ -224,7 +272,7 @@ describe('GET /v1/llm/models', () => {
     expect(response.data.generation_provider_order).toEqual(['managed']);
   });
 
-  it('returns the latest public 3-model sets for OpenAI and Google', async () => {
+  it('lists the primary OpenAI model before compatible 5.4 models and keeps Google unchanged', async () => {
     const res = await app.request('/v1/llm/models');
     expect(res.status).toBe(200);
 
@@ -236,7 +284,7 @@ describe('GET /v1/llm/models', () => {
 
     expect(
       providers.find((provider) => provider.name === 'openai')?.models.map((m) => m.id)
-    ).toEqual(['gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano']);
+    ).toEqual(['gpt-6.3-astra', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano']);
     expect(
       providers.find((provider) => provider.name === 'google')?.models.map((m) => m.id)
     ).toEqual(['gemini-2.5-pro', 'gemini-3.6-flash', 'gemini-3.1-flash-lite']);

@@ -21,7 +21,11 @@ export interface ToolEntry {
 export interface Tool {
   id: string;
   label: string;
+  /** An optional version label for distinguishing open tabs with the same menu title. */
+  tabLabel?: string;
   aliases?: string[];
+  /** Read-only, versioned views can outlive their picker entry while open. */
+  pinnedRead?: boolean;
   entries?: ToolEntry[];
   icon: LucideIcon;
   tone: 'blue' | 'purple' | 'teal' | 'orange';

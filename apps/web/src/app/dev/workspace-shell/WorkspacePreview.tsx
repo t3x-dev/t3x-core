@@ -166,6 +166,7 @@ function DesignPreview() {
                 {...forProject(project.id)}
                 title={project.name}
                 appearance={appearance.shown}
+                sizing={appearance.sizing}
                 threads={project.threads}
                 tools={[...tools, settings, controls]}
                 onMessage={send}

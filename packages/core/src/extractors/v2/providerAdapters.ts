@@ -21,12 +21,26 @@ export interface OpenAIChatCompletionBodyInput {
   reasoningEffort?: 'low' | 'medium' | 'high';
 }
 
+function isAstra(model: string): boolean {
+  return /^gpt-6\.3-astra(?:-|$)/.test(model);
+}
+
 function usesOpenAICompletionTokenField(model: string): boolean {
-  return /^gpt-5(\.|-|$)/.test(model);
+  return isAstra(model) || /^gpt-5(\.|-|$)/.test(model);
 }
 
 export function supportsOpenAIReasoningEffort(model: string): boolean {
-  return /^(gpt-5|o[134])/.test(model);
+  return isAstra(model) || /^(gpt-5|o[134])/.test(model);
+}
+
+// Use a supported fixed effort for interactive Astra requests, including
+// structured generation without an explicit chat preference.
+export function openAIReasoningEffort(
+  model: string,
+  effort?: OpenAIChatCompletionBodyInput['reasoningEffort']
+) {
+  if (isAstra(model)) return effort ?? 'low';
+  return supportsOpenAIReasoningEffort(model) ? effort : undefined;
 }
 
 export function buildOpenAIChatCompletionBody(
@@ -44,8 +58,9 @@ export function buildOpenAIChatCompletionBody(
     body.max_tokens = input.maxTokens;
   }
 
-  if (input.reasoningEffort && supportsOpenAIReasoningEffort(input.model)) {
-    body.reasoning_effort = input.reasoningEffort;
+  const reasoning = openAIReasoningEffort(input.model, input.reasoningEffort);
+  if (reasoning) {
+    body.reasoning_effort = reasoning;
     delete body.temperature;
   }
 

@@ -34,6 +34,24 @@ beforeEach(() => {
 });
 
 describe('OpenAIProvider.generateFromPrompt', () => {
+  it('uses Astra for unqualified requests and honors a configured 5.4 model', async () => {
+    mockFetchFn.mockImplementation(async () =>
+      Response.json({ choices: [{ message: { content: 'Ready' } }] })
+    );
+    await new OpenAIProvider({ apiKey: 'test-key' }).generate('Hi');
+    await new OpenAIProvider({ apiKey: 'test-key', model: 'gpt-5.4' }).generate('Hi');
+    const [astra, previous] = mockFetchFn.mock.calls.map(([, options]) => JSON.parse(options.body));
+    expect(astra).toMatchObject({
+      model: 'gpt-6.3-astra',
+      reasoning_effort: 'low',
+      max_completion_tokens: 2048,
+    });
+    expect(astra).not.toHaveProperty('max_tokens');
+    expect(astra).not.toHaveProperty('temperature');
+    expect(previous).toMatchObject({ model: 'gpt-5.4', temperature: 0.3 });
+    expect(previous).not.toHaveProperty('reasoning_effort');
+  });
+
   it('sends system message and user messages in OpenAI chat format', async () => {
     mockFetchFn.mockImplementation(() =>
       Promise.resolve({
@@ -98,6 +116,30 @@ describe('OpenAIProvider.generateFromPrompt', () => {
 });
 
 describe('OpenAIProvider.generateStructured', () => {
+  it('keeps structured output and the requested reasoning effort together on Astra', async () => {
+    mockFetchFn.mockResolvedValueOnce(
+      Response.json({
+        choices: [{ message: { content: JSON.stringify({ title: 'Offline reading' }) } }],
+      })
+    );
+    const provider = new OpenAIProvider({ apiKey: 'test-key' });
+    const result = await provider.generateStructured(
+      { messages: [{ role: 'user', content: 'Suggest a title' }] },
+      z.object({ title: z.string() }),
+      { model: 'gpt-6.3-astra', reasoningEffort: 'medium', temperature: 0.2, maxTokens: 800 }
+    );
+    const request = JSON.parse(mockFetchFn.mock.calls[0][1].body);
+    expect(request).toMatchObject({
+      model: 'gpt-6.3-astra',
+      max_completion_tokens: 800,
+      reasoning_effort: 'medium',
+      response_format: { type: 'json_schema', json_schema: { strict: true } },
+    });
+    expect(request).not.toHaveProperty('temperature');
+    expect(result.data).toEqual({ title: 'Offline reading' });
+    expect(mockFetchFn).toHaveBeenCalledOnce();
+  });
+
   it('sends json_schema response_format and parses response', async () => {
     mockFetchFn.mockImplementation(() =>
       Promise.resolve({

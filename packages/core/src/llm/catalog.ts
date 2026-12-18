@@ -1,5 +1,7 @@
 import type { ModelInfo, ProviderName } from './types';
 
+export const DEFAULT_OPENAI_MODEL = 'gpt-6.3-astra';
+
 const MODEL_ALIASES: Record<string, string> = {
   'claude-sonnet-4-20250514': 'claude-sonnet-4-6',
   'claude-sonnet-4-5-20250929': 'claude-sonnet-4-6',
@@ -43,6 +45,13 @@ export const MODEL_CATALOG: Record<ProviderName, Record<string, ModelInfo>> = {
     },
   },
   openai: {
+    [DEFAULT_OPENAI_MODEL]: {
+      id: DEFAULT_OPENAI_MODEL,
+      label: 'GPT-6.3 Astra',
+      provider: 'openai',
+      capabilities: ['function_calling', 'structured_output'],
+      maxOutputTokens: 128000,
+    },
     'gpt-5.4': {
       id: 'gpt-5.4',
       label: 'GPT-5.4',
