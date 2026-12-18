@@ -8,6 +8,7 @@
  * LLM generation options (basic, without model selection)
  */
 export interface LLMBasicGenerateOptions {
+  signal?: AbortSignal;
   /** Temperature (0-1, default: 0.3) */
   temperature?: number;
   /** Maximum tokens to generate */
@@ -122,6 +123,7 @@ export interface LLMPrompt {
 }
 
 export interface LLMGenerateOptions {
+  signal?: AbortSignal;
   model: string;
   reasoningEffort?: 'low' | 'medium' | 'high';
   temperature?: number;
