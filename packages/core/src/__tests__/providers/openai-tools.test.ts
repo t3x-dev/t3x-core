@@ -201,6 +201,25 @@ describe('OpenAIProvider.generateWithTools', () => {
     expect(result._rawAssistantContent).toEqual([{ type: 'text', text: 'r1' }]);
   });
 
+  it.each([
+    'failed',
+    'cancelled',
+    'incomplete',
+  ])('never dispatches calls from a %s response', async (status) => {
+    mockResponsesResponse({
+      status,
+      output: [{ type: 'function_call', call_id: 'call_1', name: 'readSchema', arguments: '{}' }],
+    });
+    await expect(
+      new OpenAIProvider({ apiKey: 'test' }).generateWithTools(
+        { messages: [{ role: 'user', content: 'test' }] },
+        [readSchema],
+        {}
+      )
+    ).rejects.toThrow(LLMProviderError);
+    expect(mockFetchFn).toHaveBeenCalledOnce();
+  });
+
   it('maps max_output_tokens incompletion to max_tokens', async () => {
     mockResponsesResponse({
       status: 'incomplete',
