@@ -1,106 +1,121 @@
 .body {
-  composes: reading from "../ToolCard.module.css";
+  --current: color-mix(in srgb, var(--teal) 10%, var(--surface-card));
+  container: branches / inline-size;
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-block: 20px;
+  gap: 14px;
+  padding-block: 20px 12px;
   overflow-wrap: anywhere;
 }
 
+.body header,
 .body h2,
+.sample,
+.modes,
+.modes button,
+.body small,
+.name,
+.meta,
+.meta > span,
+.source > span,
 .footer,
-.footer button,
-.list button,
-.list small {
+.primary {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+}
+
+.body header,
+.footer {
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
 
 .body h2 {
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 640;
+  gap: 10px;
 }
 
-.body p,
+.body h2 > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: var(--teal);
+  background: var(--current);
+}
+
+.sample,
+.modes button,
 .body output,
-.sample {
-  font-size: 0.8125rem;
+.hint {
   color: var(--text-secondary);
+  font-size: 0.8125rem;
 }
 
-.body header p {
-  margin: 3px 0 0 30px;
-}
-
-.list {
-  composes: chat-scrollbar from global;
-  min-height: 0;
-  overflow: auto;
-}
-
-.list li + li {
-  margin-top: 3px;
-}
-
-.list button {
-  width: 100%;
-  min-height: 46px;
-  padding: 10px 12px;
-  border-radius: 8px;
+.sample,
+.modes button {
+  padding: 6px 10px;
+  border-radius: 7px;
   font-weight: 500;
-  text-align: start;
 }
 
-.list span {
-  flex: 1;
-}
-
-.list svg {
-  color: var(--text-tertiary);
-}
-
-.list button[aria-current] {
-  background: var(--accent-commit-soft);
-  color: var(--accent-commit);
-}
-
-.list button[aria-current] svg {
-  color: inherit;
-}
-
-.list small {
-  font-size: 0.75rem;
+.modes,
+.body small,
+.meta,
+.meta > span,
+.source > span {
   gap: 5px;
 }
 
-.list button:enabled:hover,
-.sample:enabled:hover {
-  background: var(--surface-hover);
+.modes {
+  flex-wrap: wrap;
 }
 
-.editor label {
-  display: grid;
-  gap: 7px;
-  font-weight: 550;
-}
-
-.editor input {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--stroke-default);
+.modes button[aria-pressed="true"] {
+  color: var(--text-primary);
   background: var(--surface-soft);
-  border-radius: 8px;
-  font-weight: 400;
-  padding: 10px 12px;
+  font-weight: 600;
 }
 
-.editor p {
-  margin-top: 8px;
+.modes button span {
+  padding-inline: 5px;
+  background: var(--stroke-divider);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  border-radius: 10px;
 }
 
-.body [role="alert"] {
+.body small {
+  font-size: 0.75rem;
+  font-weight: 500;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+}
+
+.body kbd {
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font: 0.75rem / 1.4 var(--font-mono);
+  padding-inline: 5px;
+  border: 1px solid var(--stroke-default);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
+
+.keys kbd:last-child {
+  margin-inline-start: 6px;
+}
+
+.hint:not(:has(p, output)) {
+  position: absolute;
+}
+
+.hint p {
   color: var(--danger);
 }
 
@@ -109,20 +124,163 @@
   text-decoration: underline;
 }
 
+.list {
+  composes: reading from "../ToolCard.module.css";
+  flex: 1;
+}
+
+.list li + li {
+  margin-top: 4px;
+}
+
+.row,
+.create,
+.tag {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  text-align: start;
+}
+
+.list:has(li:nth-child(3)) .row {
+  padding-block: 9px;
+}
+
+.row > svg,
+.create > svg,
+.tag > svg {
+  margin-top: 3px;
+}
+
+.row > svg,
+.name > svg {
+  color: var(--text-tertiary);
+}
+
+.details {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.name > svg {
+  margin-inline-start: auto;
+}
+
+.name bdi,
+.source bdi {
+  font-family: var(--font-mono);
+}
+
+.summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 0.8125rem;
+}
+
+.meta,
+.tag .summary,
+.create .summary,
+.source {
+  color: var(--text-secondary);
+}
+
+.meta {
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+}
+
+.meta:empty {
+  display: none;
+}
+
+.meta > span + time::before {
+  content: "·";
+  margin-inline-end: 5px;
+}
+
+.tag + .tag {
+  border-top: 1px solid var(--stroke-divider);
+  border-radius: 0;
+}
+
+.tag code {
+  margin-inline-end: 6px;
+}
+
+.row[aria-current] {
+  background: var(--current);
+}
+
+.row[aria-current] :is(svg, .name, small) {
+  color: var(--teal);
+}
+
+.row[aria-current] .meta svg {
+  color: inherit;
+}
+
+.row[aria-current] small {
+  flex: none;
+}
+
+.create {
+  color: var(--accent-commit);
+}
+
+.create:enabled:hover,
+.create[data-selected] {
+  background: var(--accent-commit-soft);
+}
+
+.row[data-selected],
+.list:has(.row) .create[data-selected] {
+  box-shadow: inset 0 0 0 1.5px var(--accent-commit);
+}
+
+.modes button:enabled:hover,
+.row:enabled:hover,
+.sample:enabled:hover {
+  background: var(--surface-hover);
+}
+
 .footer {
   width: 100%;
-  justify-content: space-between;
+  gap: 12px;
+}
+
+.source {
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.source > span {
+  margin-bottom: 2px;
   flex-wrap: wrap;
 }
 
-.footer button {
-  padding: 9px 12px;
-  border-radius: 8px;
+.source > span bdi {
   font-weight: 550;
+  color: var(--text-primary);
 }
 
-.footer .primary {
+.primary {
   margin-inline-start: auto;
+  padding: 9px 13px;
+  border-radius: 8px;
+  font-weight: 550;
   background: var(--accent-commit);
   color: var(--on-accent);
 }
@@ -131,7 +289,33 @@
   filter: brightness(0.95);
 }
 
-.footer button:disabled,
-.list button:disabled:not([aria-current]) {
+.primary:disabled,
+.body button:disabled:not([aria-current]) {
   opacity: 0.55;
+}
+
+@container branches (width < 380px) {
+  .body .keys {
+    display: none;
+  }
+  .row,
+  .tag,
+  .create {
+    padding-inline: 9px;
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row,
+  .create,
+  .modes button {
+    transition: background 120ms ease;
+  }
+  .name > svg {
+    transition: transform 120ms ease;
+  }
+  .row:enabled:hover .name > svg {
+    transform: translateX(2px);
+  }
 }

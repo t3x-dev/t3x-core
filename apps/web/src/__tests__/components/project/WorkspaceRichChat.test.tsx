@@ -26,6 +26,9 @@ const api = vi.hoisted(() => ({
   workspaceId: '',
   create: vi.fn(),
   branches: ['main', 'dev'],
+  heads: {} as Record<string, string | null>,
+  commit: vi.fn(),
+  refreshBranches: vi.fn(),
   draft: vi.fn(),
   initialize: vi.fn(),
   read: vi.fn(),
@@ -45,11 +48,18 @@ const api = vi.hoisted(() => ({
 vi.mock('@/hooks/shared/useBranches', () => ({
   useBranches: () => ({
     branches: api.branches,
-    branchHeads: Object.fromEntries(api.branches.map((name) => [name, 'head-' + name])),
+    branchHeads: {
+      ...Object.fromEntries(api.branches.map((name) => [name, 'head-' + name])),
+      ...api.heads,
+    },
+    branchInfo: { dev: { parent: 'main', updatedAt: '2026-12-18T01:00:00Z' } },
+    refresh: api.refreshBranches,
+    hasFullList: true,
     loading: false,
     create: api.create,
   }),
 }));
+vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: api.commit }));
 vi.mock('@/hooks/workspaces/useWorkspaceFlow', () => ({
   useWorkspaceFlow: () => ({ saveDraft: api.draft }),
 }));
@@ -242,6 +252,13 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   api.branches = ['main', 'dev'];
+  api.heads = {};
+  api.commit.mockImplementation(async (hash, project_id) => ({
+    hash,
+    project_id,
+    message: 'Title for ' + hash,
+    committed_at: '2026-12-18T01:00:00Z',
+  }));
   api.read.mockImplementation(async (_project, id) =>
     id === api.workspaceId + '-dev' ? { ...view, basis: { ...basis, refName: 'dev' } } : view
   );
@@ -766,6 +783,12 @@ describe('Workspace Shell project branches', () => {
     click('Branches');
   }
 
+  function searchFor(value: string) {
+    const input = screen.getByRole('searchbox', { name: 'Find or create a branch' });
+    fireEvent.change(input, { target: { value } });
+    return input;
+  }
+
   it('opens only the project main chat and switches through one Branches card without mixing input', async () => {
     await open();
     const main = screen.getByRole('region', { name: 'Workspace' });
@@ -780,17 +803,18 @@ describe('Workspace Shell project branches', () => {
     expect(get('main')).toBeDisabled();
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a branch' }), {
-      target: { value: 'DE' },
-    });
+    searchFor('DE');
     expect(screen.queryByRole('button', { name: 'main' })).toBeNull();
     click('dev');
     await screen.findByRole('button', { name: 'Send message' });
     expect(api.read.mock.calls.at(-1)?.slice(0, 2)).toEqual(['project', api.workspaceId + '-dev']);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
     type('Dev only');
-    click('Switch branch, current branch dev');
-    click('Switch branch, current branch dev');
+    expect(screen.getByRole('region', { name: 'Workspace' })).toHaveTextContent(
+      'Current branch dev'
+    );
+    expect(screen.queryByRole('button', { name: /Switch branch/ })).toBeNull();
+    branches();
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(get('dev')).toHaveAttribute('aria-current', 'true');
     expect(get('dev')).toBeDisabled();
@@ -805,6 +829,11 @@ describe('Workspace Shell project branches', () => {
     await open(false);
     branches();
     expect(screen.queryByRole('button', { name: 'New branch' })).toBeNull();
+    const readOnly = screen.getByRole('searchbox', { name: 'Find a branch' });
+    fireEvent.change(readOnly, { target: { value: 'new-feature' } });
+    fireEvent.keyDown(readOnly, { key: 'Enter' });
+    expect(screen.getByText('No matching branches.')).toBeVisible();
+    fireEvent.keyDown(readOnly, { key: 'Escape' });
     expect(get('dev')).toBeEnabled();
     click('Sample data');
     await screen.findByRole('button', { name: 'Back to chat' });
@@ -820,22 +849,26 @@ describe('Workspace Shell project branches', () => {
     expect(api.read).toHaveBeenCalledTimes(1);
   });
 
-  it('validates a branch name and starts the selected branch from the current one only on confirmation', async () => {
+  it('keeps the search input through validation, tab close and failure, then starts from the current branch', async () => {
     await open();
     branches();
     click('dev');
     await screen.findByRole('button', { name: 'Send message' });
-    click('Switch branch, current branch dev');
+    branches();
     click('New branch');
-    const input = screen.getByRole('textbox', { name: 'Branch name' });
+    const input = screen.getByRole('searchbox', { name: 'Find or create a branch' });
     expect(input).toHaveFocus();
-    for (const value of ['..', '/bad', 'main', 'dev']) {
+    for (const value of ['..', '/bad']) {
       fireEvent.change(input, { target: { value } });
-      expect(get('Create and switch')).toBeDisabled();
+      expect(get('Create & switch')).toBeDisabled();
+      fireEvent.keyDown(input, { key: 'Enter' });
     }
+    searchFor('dev');
+    expect(get('Switch branch')).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.change(input, { target: { value: 'feature/my idea' } });
     expect(screen.getByText('feature/my-idea')).toBeVisible();
-    expect(screen.getByText('From dev')).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Branches' })).toHaveTextContent('Start at dev');
     click('Close Branches');
     expect(input).toBeDisabled();
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -844,16 +877,19 @@ describe('Workspace Shell project branches', () => {
     fireEvent.keyDown(input, { key: 'Enter', repeat: true });
     expect(api.create).not.toHaveBeenCalled();
     api.create.mockRejectedValueOnce(new Error('Name unavailable.'));
-    click('Create and switch');
+    click('Create & switch');
     expect(await screen.findByRole('alert')).toHaveTextContent('Name unavailable.');
     expect(input).toHaveValue('feature/my idea');
     api.create.mockImplementationOnce(async (name) => {
       api.branches.push(name);
       return { name, project_id: 'project' };
     });
-    click('Create and switch');
+    click('Create & switch');
     expect(get('Creating…')).toBeDisabled();
-    await screen.findByRole('button', { name: 'Switch branch, current branch feature/my-idea' });
+    await screen.findByRole('button', { name: 'Start chat' });
+    expect(screen.getByRole('region', { name: 'Workspace' })).toHaveTextContent(
+      'Current branch feature/my-idea'
+    );
     expect(api.create.mock.calls).toEqual([
       ['feature/my-idea', 'dev'],
       ['feature/my-idea', 'dev'],
@@ -881,6 +917,143 @@ describe('Workspace Shell project branches', () => {
         expected_ref_head: 'head-feature/my-idea',
       })
     );
+  });
+
+  it('uses a single Enter to create a new name even with partial matches, and waits for acknowledgement', async () => {
+    api.branches = ['main', 'development'];
+    let finish!: () => void;
+    api.create.mockImplementationOnce(
+      (name) =>
+        new Promise((resolve) => {
+          finish = () => {
+            api.branches.push(name);
+            resolve({ name, project_id: 'project' });
+          };
+        })
+    );
+    await open();
+    branches();
+    const input = searchFor('dev');
+    expect(get('development')).toBeEnabled();
+    expect(get('Create & switch')).toBeEnabled();
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+    expect(api.create).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(api.create.mock.calls).toEqual([['dev', 'main']]);
+    expect(input).toBeDisabled();
+    expect(get('development')).toBeDisabled();
+    expect(screen.getByRole('region', { name: 'Workspace' })).not.toHaveTextContent(
+      'Current branch dev'
+    );
+    await act(async () => finish());
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(screen.getByRole('region', { name: 'Workspace' })).toHaveTextContent(
+      'Current branch dev'
+    );
+    expect(api.draft).not.toHaveBeenCalled();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('switches on an exact name or an arrow-selected result without creating a branch', async () => {
+    await open();
+    branches();
+    const input = searchFor('dev');
+    expect(get('Switch branch')).toBeEnabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(api.read.mock.calls.at(-1)?.[1]).toBe(api.workspaceId + '-dev');
+    branches();
+    const prefix = searchFor('ma');
+    fireEvent.keyDown(prefix, { key: 'ArrowDown' });
+    expect(get('main')).toHaveAttribute('data-selected', 'true');
+    expect(get('Switch branch')).toBeEnabled();
+    fireEvent.keyDown(prefix, { key: 'Enter' });
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(api.read.mock.calls.at(-1)?.[1]).toBe(api.workspaceId);
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps example tags read-only and their search separate from the branch name', async () => {
+    await open();
+    branches();
+    const input = searchFor('unsubmitted');
+    click('Tags');
+    expect(screen.getByText('Read-only examples')).toBeVisible();
+    const tags = screen.getByRole('list', { name: 'Sample tags' });
+    expect(within(tags).getAllByRole('listitem')).toHaveLength(3);
+    const findTag = screen.getByRole('searchbox', { name: 'Find a sample tag' });
+    fireEvent.change(findTag, { target: { value: 'a41d935' } });
+    expect(within(tags).getAllByRole('listitem')).toHaveLength(1);
+    expect(tags).toHaveTextContent('v1.1.0');
+    fireEvent.keyDown(findTag, { key: 'Enter' });
+    expect(screen.queryByRole('button', { name: 'Create & switch' })).toBeNull();
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Browse references' })).getByRole('button', {
+        name: /Branches/,
+      })
+    );
+    expect(input).toHaveValue('unsubmitted');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveValue('');
+    expect(get('main')).toBeDisabled();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('loads one exact commit for shared heads and never reads an empty head', async () => {
+    api.branches = ['main', 'dev', 'copy'];
+    api.heads = { main: 'sha256:123456789', copy: 'sha256:123456789', dev: null };
+    await open();
+    expect(api.commit).not.toHaveBeenCalled();
+    branches();
+    expect(await screen.findAllByText('Title for sha256:123456789')).toHaveLength(2);
+    expect(api.commit.mock.calls).toEqual([['sha256:123456789', 'project']]);
+    expect(get('main')).toHaveTextContent('1234567');
+    expect(get('dev')).toHaveTextContent('No commits yet');
+    expect(get('dev')).toHaveTextContent('From main');
+  });
+
+  it('ignores a late commit summary after the branch head advances', async () => {
+    let finish!: () => void;
+    api.heads = { main: 'old-head', dev: null };
+    api.commit.mockImplementationOnce(
+      (hash, project_id) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ hash, project_id, message: 'Outdated title' });
+        })
+    );
+    const props = {
+      projectId: 'project',
+      name: 'Flight notes',
+      canEdit: true,
+      onBranchChange: vi.fn(),
+    };
+    const page = render(<RepositoryWorkspaceShell {...props} />);
+    await screen.findByRole('button', { name: 'Send message' });
+    branches();
+    expect(api.commit).toHaveBeenCalledWith('old-head', 'project');
+    api.heads.main = 'new-head';
+    page.rerender(<RepositoryWorkspaceShell {...props} />);
+    await screen.findByText('Title for new-head');
+    await act(async () => finish());
+    expect(get('main')).toHaveTextContent('Title for new-head');
+    expect(screen.queryByText('Outdated title')).toBeNull();
+  });
+
+  it('keeps navigation available when the head does not match the project or fails to load', async () => {
+    api.commit
+      .mockResolvedValueOnce({
+        project_id: 'other',
+        hash: 'head-main',
+        message: 'Not this project',
+      })
+      .mockRejectedValueOnce(new Error('Not available'));
+    await open();
+    branches();
+    expect(await screen.findAllByText('Commit details unavailable')).toHaveLength(2);
+    expect(screen.queryByText('Not this project')).toBeNull();
+    expect(get('dev')).toBeEnabled();
   });
 
   it('rejects a mismatched draft even when the branch inventory looks correct', async () => {

@@ -141,19 +141,16 @@ function BranchWorkspace(props: LiveProps) {
   );
 }
 
-function BranchStatus({ branch, open }: { branch: string; open: () => void }) {
+function BranchStatus({ branch }: { branch: string }) {
   if (branch === 'main') return null;
   return (
-    <button
-      type="button"
-      className={styles.connected}
-      onClick={open}
-      title={branch}
-      aria-label={`Switch branch, current branch ${branch}`}
-    >
-      <GitBranch size={14} />
-      <span>{branch}</span>
-    </button>
+    <span className={styles.connected} title={branch}>
+      <GitBranch size={14} aria-hidden="true" />
+      <span>
+        <span className="sr-only">Current branch </span>
+        {branch}
+      </span>
+    </span>
   );
 }
 
@@ -176,7 +173,7 @@ function ChatStart({
     <WorkspaceShell
       ref={workspace}
       title="Workspace Shell"
-      status={<BranchStatus branch={controls.branch} open={open} />}
+      status={<BranchStatus branch={controls.branch} />}
       appearance={layout}
       sizing={sizing}
       toolsPreference={toolsPreference}
@@ -343,10 +340,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       title="Workspace Shell"
       status={
         <>
-          <BranchStatus
-            branch={controls.branch}
-            open={() => workspace.current?.openTool(branches.id)}
-          />
+          <BranchStatus branch={controls.branch} />
           <button
             type="button"
             className={styles.appearance}
