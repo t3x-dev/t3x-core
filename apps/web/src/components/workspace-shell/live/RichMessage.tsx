@@ -1,11 +1,17 @@
 import type { WorkspaceAuthoringAction, WorkspaceClarification } from '@t3x-dev/api-client';
 import { Check, MessageCircleQuestion, Sparkles } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useState } from 'react';
-import type { Reply } from '@/domain/workspaces/richMessages';
-import type { useChatProposal } from '@/hooks/workspaces/useChatProposal';
+import type { ProposalBlock, Reply } from '@/domain/workspaces/richMessages';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
 import type { LiveTools, ReadTool } from './liveTools';
+import {
+  applyButton,
+  type Proposal,
+  ProposalFeedback,
+  ProposalWarnings,
+  proposalWrite,
+} from './ProposalControls';
 import { actionRange, ToolLink } from './ReadCards';
 import styles from './RichMessage.module.css';
 
@@ -16,7 +22,6 @@ const Markdown = lazy(() =>
 );
 
 type Open = ConversationSurface['open'];
-export type Proposal = ReturnType<typeof useChatProposal>;
 
 interface Answer {
   value: string;
@@ -89,19 +94,19 @@ function Summary({ tool, open }: { tool: ReadTool; open: Open }) {
 function ProposalCard({
   tool,
   proposal,
-  id,
+  block,
   action,
   open,
   active,
 }: {
   tool: ReadTool;
   proposal: Proposal;
-  id: string;
+  block: ProposalBlock;
   action?: WorkspaceAuthoringAction;
   open: Open;
   active: boolean;
 }) {
-  const write = proposal.write?.id === id ? proposal.write : undefined;
+  const write = proposalWrite(proposal, block);
   if (action)
     return (
       <section aria-label="Draft receipt" className={styles.block}>
@@ -117,7 +122,11 @@ function ProposalCard({
       </section>
     );
   if (write?.phase === 'complete' && write.message) return <output>{write.message}</output>;
-  if (!active || proposal.transitionId !== id)
+  if (
+    !active ||
+    proposal.transitionId !== block.transitionId ||
+    proposal.operationId !== block.operationId
+  )
     return (
       <div className={styles.notice}>
         <span>{write?.phase === 'unconfirmed' ? 'Save unconfirmed.' : 'Earlier proposal'}</span>{' '}
@@ -126,7 +135,7 @@ function ProposalCard({
         </ToolLink>
       </div>
     );
-  const { preview, error } = proposal;
+  const { preview } = proposal;
   return (
     <section aria-label="Draft preview" className={styles.block}>
       <h3>
@@ -137,46 +146,16 @@ function ProposalCard({
         <>
           <p className={styles.identity}>{tool.identity}</p>
           {tool.summary}
-          {preview.warnings.map((warning) => (
-            <p key={warning}>{warning}</p>
-          ))}
-          {preview.canApply !== true && <p>Read only. Applying this proposal is unavailable.</p>}
+          <ProposalWarnings warnings={preview.warnings} />
         </>
       )}
-      {error && (
-        <div role="alert">
-          {error}{' '}
-          <button className={styles.link} onClick={proposal.retry} type="button">
-            Retry preview
-          </button>
-        </div>
-      )}
-      {write?.message && (
-        <div role="alert">
-          {write.phase === 'unconfirmed' && 'Save unconfirmed. '}
-          {write.message}
-        </div>
-      )}
-      {proposal.busy ? (
-        <output>{write?.phase === 'checking' ? 'Checking save…' : 'Applying to draft…'}</output>
-      ) : (
-        !preview && !error && !write?.message && <output>Checking proposal…</output>
-      )}
+      <ProposalFeedback proposal={proposal} />
       {preview && (
         <div className={styles.actions}>
           <ToolLink tool={tool} open={open}>
             View diff
           </ToolLink>
-          {preview.canApply === true && write?.phase !== 'refused' && (
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={!proposal.canApply}
-              onClick={() => void proposal.apply()}
-            >
-              {write?.phase === 'unconfirmed' ? 'Retry same save' : 'Apply to draft'}
-            </button>
-          )}
+          {applyButton(proposal)}
         </div>
       )}
     </section>
@@ -215,7 +194,11 @@ export function RichMessage({
     block?.kind === 'proposal'
       ? tools.proposal(
           block,
-          active && block.transitionId === proposal.transitionId ? proposal.preview : undefined,
+          active &&
+            block.transitionId === proposal.transitionId &&
+            block.operationId === proposal.operationId
+            ? proposal.preview
+            : undefined,
           saved
         )
       : undefined;
@@ -273,7 +256,7 @@ export function RichMessage({
           active={active}
           tool={turn}
           proposal={proposal}
-          id={block.transitionId}
+          block={block}
           action={saved}
           open={open}
         />

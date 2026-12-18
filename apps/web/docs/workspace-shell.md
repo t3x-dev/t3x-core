@@ -30,15 +30,37 @@ Check any existing edits before confirming an import.
   the tool picker. Open tools stay on the versions you inspected.
 - For a missing decision, select an option or type an answer. You can edit
   the composer or choose **Undo answer** before sending.
-- Request a content change. **View diff** shows the entire proposed change.
-  **Apply to draft** saves that candidate to the real Draft. Wait for the
-  [server receipt](business.md#workspace-chat-proposals) to confirm the result.
+- Request a content change. Chat summarizes the first two changes. Choose
+  **View diff** to inspect the full proposal alongside the conversation.
   Use **Workspace** for manual editing, Schema changes, Decisions and Commits.
 
-For example, ask to change only a timeout from 60 to 90 seconds. Inspect
-the old and new values, then decide whether to save. An open comparison
-against the earlier Draft keeps its original range. A new comparison can
-show the 90-second value after the save. The Commit stays unchanged.
+### Preview and apply a proposal
+
+**Draft preview** groups changes by object. Small proposals open with the
+fields visible. Larger proposals start with group totals. Open a group to
+compare values, then select a field to see its complete value and exact path.
+Use **Show more** to read the next batch in a long group.
+
+Choose **Apply to draft** in chat or in the preview. Both save the **whole
+proposal**, including collapsed groups. Switching chats keeps the original
+preview open for reading. Only the current verified proposal can be applied.
+
+For example, saving a timeout change from 60 to 90 seconds updates the
+Draft. An earlier comparison keeps its original range. The Commit stays
+unchanged.
+
+### Check a proposal receipt
+
+Choose **View this change** after a save, or **Check receipt** on an earlier
+proposal. **Proposal receipt** shows the [confirmed outcome](business.md#workspace-chat-proposals)
+and the original Content revisions. Expand **Recorded action** for identifiers.
+
+- **No save recorded** means the lookup found the proposal without a saved
+  action. **Check again** only reads its status.
+- **Receipt unavailable** means the lookup could not verify the outcome.
+  Retry the lookup. If a save is unconfirmed, **Retry same save** keeps the
+  original request identity.
+- If a save succeeded but the Draft failed to refresh, use **Load latest**.
 
 ### Add files
 

@@ -27,6 +27,8 @@ import {
   sameDraft,
 } from '@/domain/workspaces/richMessages';
 import type { Tool, ToolEntry } from '../shell';
+import { DraftPreview, ProposalReceipt } from './ProposalCards';
+import { ProposalSummary } from './ProposalChanges';
 import {
   ActionDetails,
   actionRange,
@@ -288,42 +290,47 @@ export function liveTools({ scope, view, rows, actions, cards, revision }: Catal
     preview?: WorkspaceGenerationPreview,
     saved?: WorkspaceAuthoringAction
   ) {
-    if (saved) return activity.get(saved.actionId) ?? actionTool(saved);
-    if (preview)
-      return reading(
-        id('proposal', block.transitionId, preview.compositionRevision),
-        'Draft preview',
-        ListChecks,
-        'purple',
-        'Content r' + preview.compositionRevision + ' → Candidate',
-        <ChangeRows compact cards={preview.cards} />,
-        <>
-          {preview.warnings.map((message) => (
-            <p key={message}>{message}</p>
-          ))}
-          <ChangeRows cards={preview.cards} />
-          <details>
-            <summary>Candidate</summary>
-            <code>{block.transitionId}</code>
-          </details>
-        </>,
-        undefined,
-        block.transitionId.replace(/^trn_/, '').slice(0, 7)
-      );
-    return receipt(block.operationId, block.transitionId);
+    if (!preview || saved) return receipt(block.operationId, block.transitionId, saved);
+    return {
+      id: id(
+        'proposal',
+        block.transitionId,
+        preview.compositionRevision,
+        block.operationId,
+        preview.workspaceRevision,
+        contentEpoch,
+        baseDigest,
+        refHead
+      ),
+      label: 'Draft preview',
+      tabLabel: 'Draft preview · ' + block.transitionId.replace(/^trn_/, '').slice(0, 7),
+      icon: ListChecks,
+      tone: 'purple',
+      pinnedRead: true,
+      entries: [],
+      identity: 'Content r' + preview.compositionRevision + ' → Candidate',
+      summary: <ProposalSummary cards={preview.cards} />,
+      render: () => <DraftPreview block={block} preview={preview} />,
+    } satisfies ReadTool;
   }
 
-  function receipt(operationId: string, transitionId: string) {
-    const target = { kind: 'turn' as const, operationId, transitionId };
-    return reading(
-      id('receipt', operationId, transitionId),
-      'Proposal receipt',
-      ReceiptText,
-      'teal',
-      'Original request',
-      null,
-      <ActionDetails scope={scope} target={target} />
-    );
+  function receipt(
+    operationId: string,
+    transitionId: string,
+    saved?: WorkspaceAuthoringAction
+  ): ReadTool {
+    const block = { kind: 'proposal' as const, operationId, transitionId };
+    const details = saved && cards[saved.actionId];
+    return {
+      id: id('receipt', operationId, transitionId),
+      label: 'Proposal receipt',
+      icon: ReceiptText,
+      tone: 'teal',
+      pinnedRead: true,
+      entries: [],
+      summary: details && <ProposalSummary cards={details} />,
+      render: () => <ProposalReceipt scope={scope} block={block} />,
+    };
   }
 
   function reference(href: string, reply: Reply, turn?: ReadTool) {

@@ -1,0 +1,202 @@
+.reader {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-block: 22px;
+}
+
+.heading,
+.footer,
+.icon,
+.success,
+.timestamp,
+.progress,
+.evidence summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.heading {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  justify-content: center;
+  border-radius: 11px;
+  background: color-mix(in srgb, currentColor 10%, var(--surface-card));
+}
+
+.heading h2 {
+  font-weight: 600;
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+.heading p,
+.timestamp,
+.notice,
+.note,
+.error,
+.progress,
+.footer > span,
+.outcome p {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.heading p {
+  margin-top: 2px;
+}
+
+.success {
+  margin-inline-start: auto;
+  font-size: 0.8125rem;
+  color: var(--teal);
+  border-radius: 6px;
+  padding: 4px 9px;
+  background: color-mix(in srgb, var(--teal) 9%, var(--surface-card));
+  font-weight: 550;
+}
+
+.byline {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.notice,
+.note,
+.error,
+.progress {
+  margin-top: 10px;
+}
+
+.notice {
+  display: block;
+}
+
+.outcome {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  background: var(--surface-soft);
+  border-radius: 9px;
+  margin-block: 20px;
+}
+
+.outcome > svg {
+  margin-top: 2px;
+}
+
+.outcome p {
+  margin: 4px 0 6px;
+}
+
+.outcome strong {
+  font-weight: 600;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.warnings {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  font-size: 0.8125rem;
+}
+
+.warnings li {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  padding-block: 4px;
+}
+
+.warnings svg {
+  margin-top: 2px;
+  color: var(--orange);
+}
+
+.footer {
+  width: 100%;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.feedback {
+  flex: 1 1 12rem;
+  overflow: auto;
+  max-height: 7rem;
+  overflow-wrap: anywhere;
+}
+.feedback > :first-child {
+  margin-top: 0;
+}
+
+.footer > button {
+  margin-inline-start: auto;
+  min-height: 38px;
+  padding-inline: 18px;
+}
+
+.evidence {
+  border-top: 1px solid var(--stroke-divider);
+  padding-top: 8px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.evidence summary {
+  cursor: pointer;
+  width: fit-content;
+  list-style: none;
+  padding-block: 8px;
+  font-weight: 500;
+}
+
+.evidence summary::-webkit-details-marker {
+  display: none;
+}
+
+.evidence summary:hover {
+  color: var(--accent-commit);
+}
+
+.evidence[open] summary svg {
+  transform: rotate(90deg);
+}
+
+.evidence dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-block: 8px;
+  gap: 10px 16px;
+}
+
+.evidence code {
+  color: var(--text-primary);
+  font-size: 0.75rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .progress svg {
+    animation: turn 1s linear infinite;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}

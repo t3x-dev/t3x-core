@@ -12,6 +12,7 @@ import { useReadingPosition } from '../useReadingPosition';
 import type { ConversationSurface } from '../WorkspaceShell';
 import { AttachmentTray, SentAttachments, useChatAttachments } from './ChatAttachments';
 import type { LiveTools } from './liveTools';
+import { proposalWrite } from './ProposalControls';
 import { ProposalMode } from './ProposalMode';
 import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
@@ -99,8 +100,7 @@ export function LiveConversation({
             const block = reply.block;
             const recorded =
               block?.kind === 'proposal'
-                ? (savedAction(block, activity.actions) ??
-                  (proposal.write?.id === block.transitionId ? proposal.write.action : undefined))
+                ? (savedAction(block, activity.actions) ?? proposalWrite(proposal, block)?.action)
                 : undefined;
             return (
               <RichMessage

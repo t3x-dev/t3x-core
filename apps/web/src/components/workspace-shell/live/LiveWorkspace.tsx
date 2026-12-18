@@ -22,6 +22,7 @@ import { type BranchControls, branchTool } from './BranchCard';
 import { ConversationList } from './ConversationList';
 import { LiveConversation } from './LiveConversation';
 import { liveTools, withSuggestion } from './liveTools';
+import { LiveProposals } from './ProposalCards';
 import styles from './RichMessage.module.css';
 
 type LiveProps = Omit<BranchControls, 'inventory' | 'blocked'>;
@@ -336,7 +337,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         ? catalog.proposal(latest.block, proposal.preview)
         : undefined;
   const name = threads.find((thread) => thread.id === current)?.name ?? 'Workspace chat';
-  return (
+  const shell = (
     <WorkspaceShell
       {...forProject(scope.projectId)}
       title="Workspace Shell"
@@ -376,5 +377,18 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         />
       )}
     />
+  );
+  return (
+    <LiveProposals.Provider
+      value={{
+        proposal,
+        actions: activity.actions,
+        refreshPending: activity.awaitingPublishRefresh,
+        loadLatest: () => activity.refresh(),
+        loading: activity.loading,
+      }}
+    >
+      {shell}
+    </LiveProposals.Provider>
   );
 }

@@ -1166,6 +1166,98 @@ describe('live Workspace Shell replies', () => {
     expect(api.save).toHaveBeenCalledOnce();
   });
 
+  it('shares one save and its verified result between the full preview and chat', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    let finish!: (value: unknown) => void;
+    api.publishCandidate.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    send();
+    const chatButton = await screen.findByRole('button', { name: 'Apply to draft' });
+    click('View diff');
+    const previewPanel = within(screen.getByRole('tabpanel'));
+    const apply = previewPanel.getByRole('button', { name: 'Apply to draft' });
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+    fireEvent.click(apply);
+    fireEvent.click(chatButton);
+    expect(previewPanel.getByText('Applying to draft…')).toBeVisible();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+    expect(api.publishCandidate).toHaveBeenCalledWith('project', api.workspaceId, 'candidate', {
+      request_id: 'compose:candidate',
+    });
+    api.read.mockResolvedValueOnce({
+      ...view,
+      actions: [saved],
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      selected: { action: saved, cards: preview.cards },
+    });
+    await act(async () =>
+      finish({
+        kind: 'published',
+        workspaceRevision: 9,
+        compositionRevision: 3,
+        action: saved,
+      })
+    );
+    expect(await previewPanel.findByText('Saved to draft')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Draft receipt' })).toHaveTextContent(
+      'Content r2 → r3'
+    );
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a pinned preview readable but disarms it when the conversation changes', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'View diff' });
+    click('View diff');
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByRole('button', { name: 'Apply to draft' })).toBeEnabled();
+    click('Open conversations');
+    click('New chat');
+    expect(panel.getByText('90')).toBeVisible();
+    expect(panel.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a proposal without a save from an unavailable lookup and rechecks read-only', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'Apply to draft' });
+    api.fetch.mockResolvedValueOnce(turn('Next answer.'));
+    send('Another question');
+    await screen.findByText('Next answer.');
+    api.fetch.mockResolvedValueOnce(receipt());
+    click('Check receipt');
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(await panel.findByText('No save recorded')).toBeVisible();
+    expect(panel.queryByRole('alert')).toBeNull();
+    expect(panel.getByText('Workspace r8')).toBeVisible();
+    api.fetch.mockResolvedValueOnce(
+      Response.json({
+        success: true,
+        data: {
+          ...proposal,
+          actionId: saved.actionId,
+          status: 'published',
+          changes: { action: saved, cards: preview.cards },
+        },
+      })
+    );
+    fireEvent.click(panel.getByRole('button', { name: 'Check again' }));
+    expect(await panel.findByText('Saved to draft')).toBeVisible();
+    expect(panel.getByText('Content r2 → r3')).toBeVisible();
+    expect(panel.getByText('90')).toBeVisible();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
   it('verifies the preview and applies once only on click with an exact receipt and no commit', async () => {
     await open();
     const warning = 'This would overwrite a later edit.';
@@ -1199,6 +1291,9 @@ describe('live Workspace Shell replies', () => {
       'Content r2 → r3'
     );
     expect(screen.getByText(/Draft saved. Refresh/)).toBeVisible();
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByText('Saved to draft')).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Load latest' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
   });
@@ -1292,6 +1387,37 @@ describe('live Workspace Shell replies', () => {
     );
     fireEvent.click(apply);
     expect(await screen.findByRole('alert')).toHaveTextContent('Edit access removed');
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(screen.queryByText('Saved to draft')).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it('offers a read-only diff with no save button in either location', async () => {
+    await open();
+    api.previewCandidate.mockResolvedValue({ ...preview, canApply: false });
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: 'View diff' }));
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByText(/Read only/)).toBeVisible();
+    expect(panel.getByText('90')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('shows no change in the panel and chat without inventing a saved action', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    api.publishCandidate.mockResolvedValue({
+      kind: 'no_change',
+      workspaceRevision: 8,
+      compositionRevision: 2,
+    });
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: 'View diff' }));
+    const panel = within(screen.getByRole('tabpanel'));
+    fireEvent.click(panel.getByRole('button', { name: 'Apply to draft' }));
+    expect(await panel.findByText('No change to the saved Draft.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
     expect(screen.queryByText('Saved to draft')).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();

@@ -1,7 +1,7 @@
 import type { WorkspaceAuthoringAction, WorkspaceGenerationPreview } from '@t3x-dev/api-client';
 import { useEffect, useRef, useState } from 'react';
 import type { ChatScope, ProposalBlock } from '@/domain/workspaces/richMessages';
-import { recoverWorkspaceAssistantOperation } from '@/infrastructure/workspaceAssistant';
+import { readProposalReceipt } from '@/queries/proposalReceipt';
 import type { useComposeActivity } from './useComposeActivity';
 
 type Activity = ReturnType<typeof useComposeActivity>;
@@ -9,10 +9,12 @@ type Read = {
   key: string;
   preview?: WorkspaceGenerationPreview;
   saved?: WorkspaceAuthoringAction;
+  unchanged?: boolean;
   error?: string;
 };
 type Write = {
   id: string;
+  operationId: string;
   phase: 'saving' | 'checking' | 'unconfirmed' | 'refused' | 'complete';
   action?: WorkspaceAuthoringAction;
   message?: string;
@@ -45,7 +47,8 @@ export function useChatProposal(
     blocked,
   ]);
   const current = read?.key === key ? read : undefined;
-  const result = write?.id === transitionId ? write : undefined;
+  const result =
+    write?.id === transitionId && write?.operationId === operationId ? write : undefined;
   const busy = write?.phase === 'saving' || write?.phase === 'checking';
 
   useEffect(() => {
@@ -62,21 +65,11 @@ export function useChatProposal(
     const controller = new AbortController();
     const { signal } = controller;
     async function inspect(id: string, op: string): Promise<Read> {
-      const receipt = await recoverWorkspaceAssistantOperation(projectId, workspaceId, op, signal);
-      if (receipt.operationId !== op || receipt.transitionId !== id)
-        throw new Error('The original proposal could not be verified.');
-      const action = receipt.changes?.action;
-      if (
-        receipt.status === 'published' &&
-        action &&
-        action.actionId === receipt.actionId &&
-        action.generation?.transitionId === id
-      )
-        return { key, saved: action };
-      if (
-        receipt.status !== 'candidate' ||
-        (receipt.workspaceRevision !== undefined && receipt.workspaceRevision !== revision)
-      )
+      const receipt = await readProposalReceipt(projectId, workspaceId, op, id, signal);
+      if (!receipt) throw new Error('The original proposal could not be verified.');
+      if (receipt.status === 'published') return { key, saved: receipt.changes.action };
+      if (receipt.status === 'no_change') return { key, unchanged: true };
+      if (receipt.workspaceRevision !== undefined && receipt.workspaceRevision !== revision)
         throw new Error('This proposal is out of date. Request a new preview.');
       const preview = await previewCandidate(id, signal);
       if (
@@ -90,8 +83,15 @@ export function useChatProposal(
       (next) => {
         if (signal.aborted) return;
         setRead(next);
-        if (next.saved) {
-          setWrite({ id: transitionId, phase: 'complete', action: next.saved });
+        if (next.unchanged) {
+          setWrite({
+            id: transitionId,
+            operationId,
+            phase: 'complete',
+            message: 'No change to the saved Draft.',
+          });
+        } else if (next.saved) {
+          setWrite({ id: transitionId, operationId, phase: 'complete', action: next.saved });
           // A lost acknowledgement may be recovered independently of the visible Draft.
           void loadLatest(true).catch(() => {});
         }
@@ -125,16 +125,17 @@ export function useChatProposal(
     !busy &&
     (!result || result.phase === 'unconfirmed');
   async function apply() {
-    if (!transitionId || !canApply || saving.current) return;
+    if (!transitionId || !operationId || !canApply || saving.current) return;
     const id = transitionId;
     saving.current = true;
-    setWrite({ id, phase: 'saving' });
+    setWrite({ id, operationId, phase: 'saving' });
     try {
       const outcome = await publishCandidate(id, 'compose:' + id, () =>
-        setWrite({ id, phase: 'checking' })
+        setWrite({ id, operationId, phase: 'checking' })
       );
       setWrite({
         id,
+        operationId,
         phase: 'complete',
         action: outcome.action,
         message: outcome.kind === 'no_change' ? 'No change to the saved Draft.' : undefined,
@@ -144,6 +145,7 @@ export function useChatProposal(
       const refused = status >= 400 && status < 500 && status !== 408;
       setWrite({
         id,
+        operationId,
         phase: refused ? 'refused' : 'unconfirmed',
         message: cause instanceof Error ? cause.message : 'Draft save unconfirmed.',
       });
@@ -154,6 +156,7 @@ export function useChatProposal(
   }
   return {
     transitionId,
+    operationId,
     preview: current?.preview && {
       ...current.preview,
       canApply: !readOnly && current.preview.canApply === true,
@@ -163,6 +166,7 @@ export function useChatProposal(
     retry: () => setAttempt((value) => value + 1),
     busy,
     write,
+    currentWrite: result,
     canApply,
     apply,
   };
