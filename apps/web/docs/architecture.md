@@ -176,7 +176,7 @@ new and changed WebUI links. This section records the current entry points.
 | History for one branch | `/team/repo/branches/main/history?q=fix` |
 | History across branches | `/team/repo/history` |
 | Workspace for an explicit branch | `/team/repo/branches/main/workspaces?workspaceMode=review&reviewPane=yaml` |
-| [Workspace Shell](#workspace-shell-navigation) | `/team/repo/workspace-shell` |
+| [Workspace Shell](#workspace-shell-navigation) | `/team/repo/workspace-shell` or `/team/repo/branches/{branch}/workspace-shell` |
 | State at an exact Commit | `/team/repo/commits/42` |
 | History for the same Commit | `/team/repo/history/42` |
 | Fixed Review | `/team/repo/reviews/17?reviewPane=yaml` |
@@ -517,30 +517,32 @@ address leaves persisted data unchanged.
 
 #### Workspace Shell navigation
 
-Open **Workspace Shell** at `/{owner}/{repo}/workspace-shell` with
-[sample data](business.md#workspace-shell-sample-data) selected.
-Use `/project/{projectId}?tab=workspace-shell` when the canonical address is
-unavailable. Apply the usual repository access checks. Leave branch,
-Workspace, Schema candidate and Review selections out of preview links.
-**Workspace** keeps its branch address and the existing
-[protections for leaving an editor](business.md#b-01-local-edits-and-save-meaning).
+Open chat on `main` at `/{owner}/{repo}/workspace-shell`. For another branch
+use `/{owner}/{repo}/branches/{branch}/workspace-shell`. Encode the branch as
+one path segment. The ID fallback uses `/project/{projectId}?tab=workspace-shell`
+and an optional `branch` parameter. Carry an explicit branch across repository
+tabs. Drop private Workspace IDs, Schema candidates and fixed Review selections.
 
-The repository supplies the page identity. Sample conversations, layout
-choices and edits belong to that preview alone. Reset them on page exit,
-reload or repository change. Sample actions must never send live messages,
-load private Drafts, change account preferences or write to the repository.
-
-**Connect workspace** mounts the live selector. After explicit selection,
 [Live Workspace](../src/components/workspace-shell/live/LiveWorkspace.tsx)
-uses the existing workspace conversation, authoring and model hooks. Scope
-private reads and tabs to the authenticated session, project and workspace.
-Changing any of them invalidates the previous live surface. Reloading opens
-the sample again. Reconnecting can recover saved turns from the server.
+reads the selected branch's workspaces under the current project and session.
+Prefer the user's active branch workspace. A missing branch or mismatched
+Draft leaves branch navigation available. Opening the page never saves a Draft
+or sends a message. Require explicit preparation for an uninitialized Draft.
 
-**Verify** Open either address with a separate branch selection in Workspace.
-Check that the example resets on reload and makes no private Draft reads or
-live writes. Connect a workspace and verify the [chat interaction contract](workspace-chat.md)
-against the selected project, workspace and versions.
+The [Branches card](../src/components/workspace-shell/live/BranchCard.tsx)
+uses the repository's branch inventory and creation command. Switch after
+the server acknowledges the requested name and project. Load the target
+branch's inherited workspace even if an older project list is cached.
+Isolate open tools, conversations and pending input by their owning scope.
+Keep the existing [Workspace editor protections](business.md#b-01-local-edits-and-save-meaning).
+
+Load the [sample](../src/components/project/RepositoryWorkspaceSample.tsx)
+only on request. Its actions stay local. Returning to chat, leaving the page
+or reloading clears the [examples](business.md#workspace-shell-sample-data).
+
+**Verify** Switch branches with unsent text, return and check the original
+composer. Reject late data for a different branch. Check that a sample edit
+leaves the live [conversation and Draft](workspace-chat.md) unchanged.
 
 ## Current implementation gaps
 

@@ -1,16 +1,27 @@
 # Workspace Shell
 
 Open **Workspace Shell** beside **Workspace** in repository navigation.
-The repository name is real. The page opens with [sample data](business.md#workspace-shell-sample-data)
-that resets on navigation or reload. **Connect workspace** opens a private
-workspace selector. See [navigation and isolation](architecture.md#workspace-shell-navigation).
+Chat opens on the current project's `main` branch unless you selected another
+branch. On other branches, the status bar shows the branch name. Select it
+to open **Branches**.
+
+## Switch or create a branch
+
+Choose **Open tools → Branches**. If a tool is already open, use **+ → Branches**.
+
+- Search and select a branch to switch chats. Each branch keeps its own Draft.
+- With edit access, choose **New branch**, check the source and enter a name.
+  **Create and switch** starts at the source branch's latest Commit.
+  Uncommitted edits stay on the original branch.
+
+For a walkthrough, choose **Sample data** in **Branches**. **Back to chat**
+returns to the live conversation and discards the local example. See
+[navigation and isolation](architecture.md#workspace-shell-navigation).
 
 ## Live chat
 
-Select an active workspace by name and branch. If a Draft needs preparation,
-check the import prompt before proceeding. The **Live chat** control shows
-the branch and returns to the workspace list. **Sample data** takes you back
-to the examples. The two modes keep separate tools and conversations.
+If a branch has no prepared Draft, choose **Start chat** to prepare it.
+Check any existing edits before confirming an import.
 
 - Sending a message saves it in the selected workspace. Choose an available
   model in the composer. A model without tool support can still reply in text.

@@ -35,9 +35,9 @@ Use the [tool guide](workspace-shell.md#find-a-tool) to identify the action
 and the [layout guide](design.md#workspace-shell-layout) to place it.
 The [repository tab](../src/components/project/projectTabModel.ts) follows
 [Workspace Shell navigation](architecture.md#workspace-shell-navigation).
-The [page](../src/components/project/RepositoryWorkspaceShell.tsx) opens with
-[example tools](../src/components/workspace-shell/examples/tools.ts) and can
-connect a [live conversation](workspace-shell.md#live-chat). Follow B-02 for
+The [page](../src/components/project/RepositoryWorkspaceShell.tsx) opens a
+[live conversation](workspace-shell.md#live-chat). The [Branches card](../src/components/workspace-shell/live/BranchCard.tsx)
+offers branch selection, creation and an optional local sample. Follow B-02 for
 [sample results](business.md#workspace-shell-sample-data) and [live saves](business.md#workspace-chat-proposals).
 The [development preview](../src/app/dev/workspace-shell/WorkspacePreview.tsx)
 can supply its own language and controls. Keep those overrides local so the
