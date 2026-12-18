@@ -1,5 +1,37 @@
+import { WorkspaceClarificationSchema } from '@t3x-dev/api-client';
 import type { AssistantCapabilities, AssistantCapability } from './capabilities';
-import type { AssistantToolCall } from './contracts';
+import type { AssistantEvent, AssistantToolCall } from './contracts';
+
+type StopReason = Extract<AssistantEvent, { type: 'done' }>['reason'];
+
+// Every registered tool needs an explicit execution role. Only reads can be
+// grouped. The provider cannot grant itself a different role via tool input.
+const toolRoles = {
+  readConversationHistory: 'read',
+  readSchema: 'read',
+  readBaseStructure: 'read',
+  readStructure: 'read',
+  readAction: 'read',
+  readNodeHistory: 'read',
+  searchSources: 'read',
+  askClarification: 'question',
+  presentWorkspace: 'display',
+  showSchemaChangeCard: 'settings',
+  requestProposal: 'proposal',
+  applyUserEdit: 'apply',
+} as const;
+
+export type AssistantToolName = keyof typeof toolRoles;
+type PlannedTool = {
+  call: AssistantToolCall;
+  capability: AssistantCapability;
+  role: (typeof toolRoles)[AssistantToolName];
+};
+
+function roleOf(name: string) {
+  if (typeof name === 'string' && Object.hasOwn(toolRoles, name))
+    return toolRoles[name as AssistantToolName];
+}
 
 // Schema parents are semantic names. A keyed content path belongs to a
 // Draft value, even if the provider also supplied a plausible definition.
@@ -22,23 +54,34 @@ export function planToolBatch(
   seen: ReadonlySet<string>,
   corrected: boolean
 ):
-  | { kind: 'execute'; batch: Array<{ call: AssistantToolCall; capability: AssistantCapability }> }
+  | { kind: 'execute'; batch: PlannedTool[] }
   | {
       kind: 'correct';
       feedback: { status: 'invalid_tool_batch' | 'invalid_schema_target'; error: string };
     } {
   if (calls.length > 8) throw new TypeError('Invalid Assistant tool response');
-  if (calls.some((call) => call.name === 'askClarification') && calls.length !== 1)
+  const ids = new Set<string>();
+  const batch = calls.map((call) => {
+    if (typeof call.id !== 'string' || !call.id.trim() || ids.has(call.id) || seen.has(call.id))
+      throw new TypeError('Repeated or invalid provider tool call identity');
+    ids.add(call.id);
+    const role = roleOf(call.name);
+    const capability =
+      role && Object.hasOwn(capabilities, call.name) ? capabilities[call.name] : undefined;
+    if (!role || !capability || capability.definition.name !== call.name)
+      throw new TypeError(`Capability ${call.name} is not available`);
+    return { call, capability, role };
+  });
+
+  if (batch.some(({ role }) => role === 'question') && batch.length !== 1)
     throw new TypeError('Ask a question separately before requesting any changes.');
-  if (calls.length > 1 && calls.some((call) => call.name === 'presentWorkspace'))
+  if (batch.length > 1 && batch.some(({ role }) => role === 'display'))
     throw new TypeError('Offer one Workspace tool separately. No changes were requested.');
-  const writes = calls.filter(
-    (call) => call.name === 'requestProposal' || call.name === 'applyUserEdit'
-  );
+  const writes = batch.filter(({ role }) => role === 'proposal' || role === 'apply');
   if (writes.length > 1)
     throw new TypeError('Prepare one proposal at a time. No changes were requested.');
-  const settings = calls.some((call) => call.name === 'showSchemaChangeCard');
-  const mixed = calls.length > 1 && (settings || writes.length > 0);
+  const settings = batch.some(({ role }) => role === 'settings');
+  const mixed = batch.length > 1 && batch.some(({ role }) => role !== 'read');
   const wrongTarget = capabilities.showSchemaChangeCard && calls.some(schemaCardUsesDraftPath);
   // The provider must see read results before choosing the target of a write.
   if (mixed && (corrected || (settings && writes.length)))
@@ -46,18 +89,6 @@ export function planToolBatch(
   if (wrongTarget && corrected)
     throw new TypeError('A Draft path cannot identify a Schema parent. No card was created.');
 
-  const ids = new Set<string>();
-  const batch = calls.map((call) => {
-    if (typeof call.id !== 'string' || !call.id.trim() || ids.has(call.id) || seen.has(call.id))
-      throw new TypeError('Repeated or invalid provider tool call identity');
-    ids.add(call.id);
-    const capability =
-      typeof call.name === 'string' && Object.hasOwn(capabilities, call.name)
-        ? capabilities[call.name]
-        : undefined;
-    if (!capability) throw new TypeError(`Capability ${call.name} is not available`);
-    return { call, capability };
-  });
   if (mixed || wrongTarget) {
     const error = wrongTarget
       ? 'No tools were run. A Draft path was passed to a Schema card. Recheck the user request. For changes to values, compare recentActivity with the current Draft, askClarification if unresolved or use requestProposal for the intended values only. Only for definition changes, readSchema separately and use semantic parent names.'
@@ -74,6 +105,61 @@ export function planToolBatch(
     };
   }
   return { kind: 'execute', batch };
+}
+
+export function afterTool(
+  { call, role }: PlannedTool,
+  result: unknown
+):
+  | { kind: 'read' }
+  | { kind: 'finish'; reason: StopReason; text?: string }
+  | { kind: 'explain'; what: Explanation }
+  | { kind: 'candidate'; transitionId: string } {
+  switch (role) {
+    case 'read':
+      return { kind: 'read' };
+    case 'display':
+      if (
+        !result ||
+        typeof result !== 'object' ||
+        !('message' in result) ||
+        typeof result.message !== 'string'
+      )
+        throw new TypeError('Invalid display result');
+      return { kind: 'finish', reason: 'completed', text: result.message };
+    case 'question':
+      return {
+        kind: 'finish',
+        reason: 'awaiting_answer',
+        text: WorkspaceClarificationSchema.parse(call.input).question,
+      };
+    case 'apply':
+      return { kind: 'finish', reason: 'completed' };
+    case 'settings':
+      return { kind: 'explain', what: 'settings' };
+    case 'proposal':
+      if (!result || typeof result !== 'object' || !('kind' in result)) break;
+      if ('status' in result) {
+        if (
+          (result.status === 'blocked' ||
+            (result.kind === 'content' && result.status === 'no_change')) &&
+          'message' in result &&
+          typeof result.message === 'string'
+        )
+          return { kind: 'finish', reason: 'completed', text: result.message };
+        if (
+          result.kind === 'content' &&
+          result.status === 'candidate' &&
+          'transitionId' in result &&
+          typeof result.transitionId === 'string' &&
+          result.transitionId
+        )
+          return { kind: 'candidate', transitionId: result.transitionId };
+      }
+      if (result.kind === 'schema') return { kind: 'explain', what: 'schema' };
+  }
+  // A missing outcome cannot be treated as a read and sent around the loop again.
+  throw new TypeError('Invalid proposal result');
 }
 
 export const explanationInstructions = {

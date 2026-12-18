@@ -30,6 +30,7 @@ import { assertAssistantContextCurrent } from './context';
 import type { AssistantInference, PreparedAssistantContext } from './contracts';
 import { presentation, presentationIntent } from './presentation';
 import type { createAssistantSchemaSettingsService } from './schema-settings';
+import type { AssistantToolName } from './tool-policy';
 
 export interface AssistantCapability {
   definition: Parameters<NonNullable<LLMProvider['generateWithTools']>>[1][number];
@@ -37,7 +38,7 @@ export interface AssistantCapability {
 }
 export type AssistantCapabilities = Record<string, AssistantCapability>;
 function capability<T extends z.ZodType>(
-  name: string,
+  name: AssistantToolName,
   description: string,
   schema: T,
   execute: (input: z.infer<T>, operationId: string) => Promise<unknown>

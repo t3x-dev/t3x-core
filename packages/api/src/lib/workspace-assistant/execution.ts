@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import { WorkspaceClarificationSchema } from '@t3x-dev/api-client';
 import { type LLMPrompt, promptTextLength } from '@t3x-dev/core';
 import { canCallTools, invokeAssistantModel } from './adapters/provider-tools';
 import type { AssistantCapabilities } from './capabilities';
 import type { AssistantEvent, AssistantModelInput, AssistantToolCall } from './contracts';
 import {
+  afterTool,
   type Explanation,
   explanationInstructions,
   invalidDefinitionFeedback,
@@ -19,7 +19,7 @@ type TurnInput = AssistantModelInput & {
   authorizeContinuation?: () => Promise<void>;
   emit: (event: AssistantEvent) => Promise<void>;
   maxSteps?: number;
-  proposalCard?: boolean;
+  richMessages?: boolean;
 };
 
 type StopReason = Extract<AssistantEvent, { type: 'done' }>['reason'];
@@ -37,58 +37,6 @@ function operationReceipt(name: string, result: unknown) {
     return summary;
   }
   return result;
-}
-
-function afterTool(
-  call: AssistantToolCall,
-  result: unknown
-):
-  | { kind: 'read' }
-  | { kind: 'finish'; reason: StopReason; text?: string }
-  | { kind: 'explain'; what: Explanation }
-  | { kind: 'candidate'; transitionId: string } {
-  switch (call.name) {
-    case 'presentWorkspace':
-      if (
-        !result ||
-        typeof result !== 'object' ||
-        !('message' in result) ||
-        typeof result.message !== 'string'
-      )
-        throw new TypeError('Invalid display result');
-      return { kind: 'finish', reason: 'completed', text: result.message };
-    case 'askClarification':
-      return {
-        kind: 'finish',
-        reason: 'awaiting_answer',
-        text: WorkspaceClarificationSchema.parse(call.input).question,
-      };
-    case 'applyUserEdit':
-      return { kind: 'finish', reason: 'completed' };
-    case 'showSchemaChangeCard':
-      return { kind: 'explain', what: 'settings' };
-    case 'requestProposal':
-      if (!result || typeof result !== 'object' || !('kind' in result)) break;
-      if ('status' in result) {
-        if (
-          (result.status === 'blocked' ||
-            (result.kind === 'content' && result.status === 'no_change')) &&
-          'message' in result &&
-          typeof result.message === 'string'
-        )
-          return { kind: 'finish', reason: 'completed', text: result.message };
-        if (
-          result.kind === 'content' &&
-          result.status === 'candidate' &&
-          'transitionId' in result &&
-          typeof result.transitionId === 'string' &&
-          result.transitionId
-        )
-          return { kind: 'candidate', transitionId: result.transitionId };
-      }
-      if (result.kind === 'schema') return { kind: 'explain', what: 'schema' };
-  }
-  return { kind: 'read' };
 }
 
 function toolResult(call: AssistantToolCall, value: unknown) {
@@ -170,7 +118,8 @@ export async function runAssistantTurn(input: TurnInput) {
       continue;
     }
     const results = [];
-    for (const { call, capability } of plan.batch) {
+    for (const planned of plan.batch) {
+      const { call, capability, role } = planned;
       if (signal?.aborted) return finish('cancelled');
       // Provider call IDs never become application operation identities.
       const operationId =
@@ -196,18 +145,22 @@ export async function runAssistantTurn(input: TurnInput) {
         results.push(toolResult(call, feedback));
         continue;
       }
+      const next = afterTool(planned, result);
       await emit({
         type: 'operation',
         name: call.name,
         operationId,
         status: 'completed',
-        result: operationReceipt(call.name, result),
+        // Reads supply model context. Rich transcripts retain progress without
+        // copying source excerpts, conversation pages or Draft values.
+        ...(input.richMessages && role === 'read'
+          ? {}
+          : { result: operationReceipt(call.name, result) }),
       });
-      const next = afterTool(call, result);
       if (next.kind === 'finish') return finish(next.reason, next.text);
       if (next.kind === 'candidate') {
         await emit({ type: 'proposal_ready', transitionId: next.transitionId });
-        if (input.proposalCard) return finish('awaiting_confirmation', 'Proposed draft changes.');
+        if (input.richMessages) return finish('awaiting_confirmation', 'Proposed draft changes.');
         explanation = 'proposal';
       } else if (next.kind === 'explain') explanation = next.what;
       results.push(toolResult(call, result));

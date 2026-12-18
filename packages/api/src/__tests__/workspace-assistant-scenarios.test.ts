@@ -302,6 +302,7 @@ describe('Workspace conversation', () => {
         preview,
         actionId,
         context,
+        calls,
         turnHash,
       };
     };
@@ -316,6 +317,31 @@ describe('Workspace conversation', () => {
       path: timeout,
       ...input,
     },
+  });
+
+  it('keeps read values in the model continuation and out of rich events and history', async () => {
+    const ask = await fixture();
+    const { calls, ops, reply, conversationId } = await ask(
+      'Read the timeout and show its field.',
+      [{ name: 'readStructure', input: { path: timeout } }, show({})],
+      [],
+      rich
+    );
+    const continuation = calls[1]?.messages.at(-1)?.content;
+    const read = Array.isArray(continuation) && continuation[0];
+    if (!read || read.type !== 'tool_result' || typeof read.content !== 'string')
+      throw new Error('Missing model context for the second step');
+    expect(JSON.parse(read.content)).toMatchObject({
+      path: timeout,
+      value: 30,
+    });
+    expect(ops[0]).toMatchObject({ name: 'readStructure', status: 'completed' });
+    expect(ops[0]).not.toHaveProperty('result');
+    expect(reply.richMessage.block.target).toEqual({ kind: 'field', path: timeout });
+    const saved = await findTurnsByConversation(setup.db, { conversationId, order: 'asc' });
+    const transcript = JSON.parse(saved.at(-1)?.ringsJson ?? '{}').workspace_assistant;
+    expect(transcript.operations).toEqual(ops);
+    expect(transcript.operations[0]).not.toHaveProperty('result');
   });
 
   it('persists the same version-bound display as the completed stream and never saves a display', async () => {

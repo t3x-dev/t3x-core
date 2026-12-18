@@ -66,7 +66,7 @@ export async function chatWithWorkspace(
     prompt,
     capabilities,
     operationNamespace,
-    proposalCard: input.context.richMessages,
+    richMessages: input.context.richMessages,
     emit: (event) => {
       if (
         input.context.richMessages &&

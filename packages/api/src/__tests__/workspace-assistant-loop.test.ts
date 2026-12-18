@@ -80,18 +80,66 @@ describe('metered Assistant loop', () => {
     expect(execute).not.toHaveBeenCalled();
     expect(events.map((e) => e.type)).toEqual(['capabilities']);
   });
+  it.each([
+    ['newOperation', 'newOperation'],
+    ['readAction', 'requestProposal'],
+  ])('refuses unclassified or mismatched capabilities (%s)', async (name, definitionName) => {
+    const { input, events } = fixture();
+    const execute = vi.fn();
+    const generateWithTools = vi.fn().mockResolvedValue({
+      tool_calls: [{ id: 'call', name, input: {} }],
+      usage,
+    });
+    await expect(
+      runAssistantTurn({
+        ...input,
+        provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+        capabilities: {
+          [name]: {
+            definition: { name: definitionName, description: '', input_schema: {} },
+            execute,
+          },
+        },
+      })
+    ).rejects.toThrow('not available');
+    expect(execute).not.toHaveBeenCalled();
+    expect(events.some((event) => event.type === 'operation')).toBe(false);
+  });
+
+  it('cannot repeat a proposal after receiving an incomplete business outcome', async () => {
+    const { input, events } = fixture();
+    const execute = vi.fn().mockResolvedValue({ kind: 'content', status: 'candidate' });
+    const generateWithTools = vi.fn().mockResolvedValue({
+      tool_calls: [{ id: 'p', name: 'requestProposal', input: {} }],
+      usage,
+    });
+    await expect(
+      runAssistantTurn({
+        ...input,
+        provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+        capabilities: {
+          requestProposal: {
+            definition: { name: 'requestProposal', description: 'Propose', input_schema: {} },
+            execute,
+          },
+        },
+      })
+    ).rejects.toThrow('Invalid proposal result');
+    expect(execute).toHaveBeenCalledOnce();
+    expect(generateWithTools).toHaveBeenCalledOnce();
+    expect(events.at(-1)).toMatchObject({ type: 'operation', status: 'started' });
+  });
+
   it('does not dispatch a pending operation after cancellation', async () => {
     const { input, events } = fixture();
     const controller = new AbortController();
     const execute = vi.fn();
     const provider = {
       id: 'test',
-      generateWithTools: vi
-        .fn()
-        .mockResolvedValue({
-          tool_calls: [{ id: 'p', name: 'requestProposal', input: {} }],
-          usage,
-        }),
+      generateWithTools: vi.fn().mockResolvedValue({
+        tool_calls: [{ id: 'p', name: 'requestProposal', input: {} }],
+        usage,
+      }),
     } as unknown as LLMProvider;
     await runAssistantTurn({
       ...input,
