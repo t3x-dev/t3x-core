@@ -297,3 +297,28 @@ button.primary:hover:not(:disabled) {
     transform: translateY(3px);
   }
 }
+
+.mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 9px;
+  min-width: 32px;
+  height: 32px;
+  padding-inline: 6px;
+  gap: 5px;
+  color: var(--text-secondary);
+}
+.mode:disabled {
+  opacity: 0.55;
+}
+.mode[data-state="open"],
+.mode:enabled:hover {
+  color: var(--accent-commit);
+  background: var(--surface-hover);
+}
+.mode span {
+  color: var(--accent-commit);
+  font-size: 0.75rem;
+}

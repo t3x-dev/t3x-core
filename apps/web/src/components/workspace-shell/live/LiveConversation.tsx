@@ -17,6 +17,7 @@ import {
   useChatAttachments,
 } from './ChatAttachments';
 import type { LiveTools } from './liveTools';
+import { ProposalMode } from './ProposalMode';
 import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
 import styles from './RichMessage.module.css';
@@ -301,13 +302,20 @@ export function LiveConversation({
                 ? 'Sync required'
                 : null}
           </span>
+          {context.canEdit && (
+            <ProposalMode
+              value={session.posture}
+              change={session.setPosture}
+              disabled={chat.isLoading || chat.isStreaming || !!chat.pendingMessage}
+            />
+          )}
           <GenerationModelSelector
+            compact
             availability={model}
             selectedProvider={model.selectedProvider ?? ''}
             selectedModel={model.selectedModel ?? ''}
             onModelChange={model.handleModelChange}
             supportsThinking={providerSupports(model.selectedProvider ?? '', 'thinking')}
-            showReasoningInTrigger={false}
           />
           {chat.isStreaming ? (
             <button type="button" aria-label="Stop reply" onClick={chat.stopGenerating}>

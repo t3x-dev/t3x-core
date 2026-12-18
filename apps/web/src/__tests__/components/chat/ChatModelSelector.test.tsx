@@ -202,4 +202,77 @@ describe('ChatModelSelector', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Compact' }));
     expect(useChatSessionStore.getState().contextMode).toBe('compact');
   });
+
+  it('uses a compact icon toolbar with the shared model, effort, context and speed preferences', async () => {
+    const onModelChange = vi.fn();
+    useAvailableModelsMock.mockReturnValue({
+      defaultModel: 'gpt-6.3-astra',
+      defaultProvider: 'openai',
+      providers: [
+        {
+          name: 'openai',
+          label: 'OpenAI',
+          available: true,
+          models: [
+            { id: 'gpt-6.3-astra', label: 'GPT 6.3 Astra', capabilities: ['thinking'] },
+            { id: 'gpt-5.4-mini', label: 'GPT 5.4 Mini', capabilities: [] },
+          ],
+        },
+        {
+          name: 'google',
+          label: 'Google',
+          available: true,
+          models: [{ id: 'gemini-2.5-pro', label: 'Gemini Pro', capabilities: [] }],
+        },
+      ],
+    });
+    render(
+      <GenerationModelSelector
+        compact
+        supportsThinking
+        selectedProvider="openai"
+        selectedModel="gpt-6.3-astra"
+        onModelChange={onModelChange}
+      />
+    );
+    const open = () =>
+      fireEvent.click(screen.getByRole('button', { name: /Select model · GPT 6.3 Astra/ }));
+    open();
+    const search = await screen.findByRole('textbox', { name: 'Search models' });
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: 'mini' } });
+    expect(screen.queryByRole('menuitemradio', { name: 'GPT 6.3 Astra' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'GPT 5.4 Mini' }));
+    expect(onModelChange).toHaveBeenCalledWith('openai', 'gpt-5.4-mini');
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Effort · Medium' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'High' }));
+    expect(useChatSessionStore.getState().reasoningEffort).toBe('high');
+    open();
+    fireEvent.click(screen.getByRole('switch', { name: 'Fast responses' }));
+    expect(useChatSessionStore.getState().fastEnabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Context · Auto' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Expanded' }));
+    expect(useChatSessionStore.getState().contextMode).toBe('expanded');
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Provider · OpenAI' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Google' }));
+    expect(onModelChange).toHaveBeenLastCalledWith('google', 'gemini-2.5-pro');
+    expect(screen.queryByRole('button', { name: 'Open provider settings' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Model preferences' })).toBeNull();
+  });
+  it('keeps unsupported thinking settings disabled in the compact selector', () => {
+    useAvailableModelsMock.mockReturnValue({
+      providers: [{ name: 'test', models: [{ id: 'plain', label: 'Plain' }] }],
+    });
+    render(<GenerationModelSelector compact selectedModel="plain" onModelChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Select model · Plain/ }));
+    expect(screen.getByRole('switch', { name: 'Fast responses' }).hasAttribute('disabled')).toBe(
+      true
+    );
+    expect(screen.getByRole('button', { name: 'Effort · Auto' }).hasAttribute('disabled')).toBe(
+      true
+    );
+  });
 });

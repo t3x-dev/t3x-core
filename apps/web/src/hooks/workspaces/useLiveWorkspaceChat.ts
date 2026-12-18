@@ -39,7 +39,7 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
   );
   const sources = useWorkspaceChatSources({ candidate, activity, view, canEdit }, revision);
   const list = useWorkspaceConversations(projectId, true, workspaceId);
-  const { posture } = useComposeProposalPosture(workspaceId);
+  const { posture, setPosture } = useComposeProposalPosture(workspaceId);
   const model = useChatModelSelection({});
   const selected = navigation.selected;
   const conversationId = selected?.kind === 'conversation' ? selected.id : undefined;
@@ -140,6 +140,8 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
     thread,
     chat,
     model,
+    posture,
+    setPosture,
     revision,
     replies,
     latest,

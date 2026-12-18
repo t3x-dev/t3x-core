@@ -260,6 +260,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('Workspace Shell proposal mode', () => {
+  it('keeps the shared mode scoped to this workspace and sends it on the real stream request', async () => {
+    await open();
+    fireEvent.keyDown(get('Proposal mode · Guided'), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Source only' }));
+    expect(localStorage.getItem('t3x-compose-posture:' + api.workspaceId)).toBe('source_only');
+    expect(get('Proposal mode · Source only')).toBeInTheDocument();
+    api.fetch.mockResolvedValueOnce(turn('Source response'));
+    send();
+    await screen.findByText('Source response');
+    expect(JSON.parse(api.fetch.mock.calls[0][1].body).posture).toBe('source_only');
+  });
+});
+
 describe('Workspace Shell sources', () => {
   const file = new File(['notes'], 'notes.md', { type: 'text/markdown' });
   const source = {
