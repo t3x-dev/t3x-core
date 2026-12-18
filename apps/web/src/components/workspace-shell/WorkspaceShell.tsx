@@ -117,6 +117,17 @@ export function WorkspaceShell({
       return tool?.pinnedRead ? [tool] : [];
     });
   });
+  // A restored address may resolve after its conversation has loaded. Pin only
+  // a matching tool supplied by the live catalog, never data from storage.
+  useLayoutEffect(() => {
+    if (!restored) return;
+    const resolved = tabs.flatMap((id) => {
+      if (!restored.tabs.includes(id) || reads.some((read) => read.id === id)) return [];
+      const tool = tools.find((item) => item.id === id);
+      return tool?.pinnedRead ? [tool] : [];
+    });
+    if (resolved.length) setReads([...reads, ...resolved]);
+  }, [restored, tabs, reads, tools]);
   const retained = reads.filter((read) => !tools.some((tool) => tool.id === read.id));
   const composer = useRef<HTMLTextAreaElement>(null);
   const threadName = threads.find((thread) => thread.id === current)?.name;

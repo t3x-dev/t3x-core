@@ -191,22 +191,23 @@ function turn(
     headers: { 'content-type': 'text/event-stream' },
   });
 }
-function proposalResponse(warnings: unknown[] = []) {
-  return turn('Here is the [preview](#workspace-reply).', proposal, [
-    {
-      type: 'operation',
-      name: 'requestProposal',
-      operationId: 'operation',
-      status: 'completed',
-      result: {
-        status: 'candidate',
-        kind: 'content',
-        transitionId: 'candidate',
-        previewOnly: false,
-        warnings,
-      },
+function proposalOperation(warnings: unknown[] = []) {
+  return {
+    type: 'operation',
+    name: 'requestProposal',
+    operationId: 'operation',
+    status: 'completed',
+    result: {
+      status: 'candidate',
+      kind: 'content',
+      transitionId: 'candidate',
+      previewOnly: false,
+      warnings,
     },
-  ]);
+  };
+}
+function proposalResponse(warnings: unknown[] = []) {
+  return turn('Here is the [preview](#workspace-reply).', proposal, [proposalOperation(warnings)]);
 }
 function receipt(id = 'candidate') {
   return Response.json({
@@ -1208,6 +1209,61 @@ describe('live Workspace Shell replies', () => {
       'Content r2 → r3'
     );
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it('revalidates a restored preview before allowing a save, then keeps the exact result visible', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'View diff' });
+    click('View diff');
+    cleanup();
+
+    api.read.mockResolvedValue({ ...view, workspaceRevision: 8 });
+    api.listTurns.mockResolvedValue({
+      turns: [
+        {
+          role: 'assistant',
+          turn_hash: crypto.randomUUID(),
+          content: 'Recorded answer',
+          rings: {
+            workspace_assistant: {
+              richMessage: envelope(proposal),
+              operations: [proposalOperation()],
+            },
+          },
+        },
+      ],
+    });
+    api.fetch.mockImplementation(async () => receipt());
+    api.previewCandidate.mockClear();
+    await open();
+    const panel = within(await screen.findByRole('tabpanel', { name: /Draft preview/ }));
+    const apply = await panel.findByRole('button', { name: 'Apply to draft' });
+    expect(api.previewCandidate).toHaveBeenCalledWith(
+      'project',
+      api.workspaceId,
+      'candidate',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+    api.publishCandidate.mockResolvedValueOnce({
+      kind: 'published',
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      action: saved,
+    });
+    api.read.mockResolvedValueOnce({
+      ...view,
+      actions: [saved],
+      workspaceRevision: 9,
+      compositionRevision: 3,
+    });
+    fireEvent.click(apply);
+    await screen.findByRole('region', { name: 'Draft receipt' });
+    expect(panel.getByText('Saved to draft')).toBeVisible();
+    expect(panel.getByText('90')).toBeVisible();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
   });
 
