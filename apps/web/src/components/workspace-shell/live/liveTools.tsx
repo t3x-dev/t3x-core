@@ -1,0 +1,361 @@
+import type {
+  WorkspaceAuthoringAction,
+  WorkspaceAuthoringCard,
+  WorkspaceAuthoringView,
+  WorkspaceDisplayTarget,
+  WorkspaceGenerationPreview,
+} from '@t3x-dev/api-client';
+import {
+  ClipboardCheck,
+  Clock3,
+  FileDiff,
+  FileSearch,
+  Layers,
+  ListChecks,
+  ReceiptText,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import { shortHash } from '@/domain/format/formatters';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { chatReference } from '@/domain/workspaces/chatReferences';
+import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
+import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
+import {
+  type ChatScope,
+  type ProposalBlock,
+  type Reply,
+  sameDraft,
+} from '@/domain/workspaces/richMessages';
+import type { Tool, ToolEntry } from '../shell';
+import {
+  ActionDetails,
+  actionRange,
+  ChangeRows,
+  DocumentValue,
+  FixedReview,
+  ReadCard,
+  ValueSummary,
+} from './ReadCards';
+import styles from './RichMessage.module.css';
+
+export type ReadTool = Tool & { summary?: ReactNode; identity?: string };
+
+interface CatalogInput {
+  scope: ChatScope;
+  view: WorkspaceAuthoringView;
+  rows: DraftStructureNode[];
+  actions: WorkspaceAuthoringAction[];
+  cards: Record<string, WorkspaceAuthoringCard[]>;
+  revision: number;
+}
+
+function reading(
+  id: string,
+  label: string,
+  icon: Tool['icon'],
+  tone: Tool['tone'],
+  identity: string,
+  summary: ReactNode,
+  body: ReactNode,
+  entry?: ToolEntry,
+  versionLabel?: string
+): ReadTool {
+  const tool: ReadTool = {
+    id,
+    label,
+    tabLabel: versionLabel ? label + ' · ' + versionLabel : undefined,
+    icon,
+    tone,
+    pinnedRead: true,
+    identity,
+    summary,
+    entries: entry ? [entry] : [],
+    render: () => (
+      <ReadCard tool={tool} identity={identity}>
+        {body}
+      </ReadCard>
+    ),
+  };
+  return tool;
+}
+
+// Search, an assistant suggestion and a Markdown fragment all use these exact
+// targets. Only the picker follows a newer Draft. An open comparison stays pinned.
+export function liveTools({ scope, view, rows, actions, cards, revision }: CatalogInput) {
+  const { projectId, workspaceId } = scope;
+  const { baseDigest, refHead, refName, contentEpoch } = view.basis;
+  const id = (...parts: unknown[]) =>
+    encodeURIComponent(JSON.stringify([projectId, workspaceId, ...parts]));
+  const range = (kind: string, path?: string) =>
+    id(kind, contentEpoch, baseDigest, refHead, view.compositionRevision, path);
+  const content = refName + ' · Content r' + view.compositionRevision;
+  const base = refHead
+    ? 'Base ' + shortHash(refHead)
+    : refHead === null
+      ? 'Empty base'
+      : 'Base unavailable';
+  const version = 'r' + view.compositionRevision;
+  const versionDetails = (
+    <details>
+      <summary>Version details</summary>
+      {refHead && (
+        <p>
+          Base commit <code>{refHead}</code>
+        </p>
+      )}
+      <p>
+        Base state <code>{baseDigest}</code>
+      </p>
+    </details>
+  );
+  const diff = composeDraftChangeCards(view.netDiff, view.base, view.current);
+  const tools: ReadTool[] = [];
+  const fields = new Map<string, ReadTool>();
+  const activity = new Map<string, ReadTool>();
+  const common = { section: 'common' as const };
+  const changes = reading(
+    range('changes'),
+    'View changes',
+    FileDiff,
+    'teal',
+    base + ' → ' + content,
+    <ChangeRows compact cards={diff} />,
+    <>
+      <ChangeRows cards={diff} />
+      {versionDetails}
+    </>,
+    common,
+    (refHead ? shortHash(refHead) + ' → ' : '') + version
+  );
+  const browse =
+    view.current === undefined
+      ? undefined
+      : reading(
+          range('content'),
+          'Browse content',
+          Layers,
+          'blue',
+          content,
+          <ValueSummary value={view.current} />,
+          <>
+            <DocumentValue value={view.current} />
+            {versionDetails}
+          </>,
+          common,
+          version
+        );
+  if (browse) tools.push(browse);
+  tools.push(changes);
+
+  const snapshot = (snapshotId: string) =>
+    reading(
+      id('snapshot', snapshotId),
+      'Fixed review · ' + snapshotId.slice(0, 12),
+      ClipboardCheck,
+      'purple',
+      '',
+      null,
+      <FixedReview scope={scope} id={snapshotId} />,
+      { section: 'search', keywords: snapshotId }
+    );
+
+  const review = reading(
+    id('review', revision, contentEpoch, baseDigest, refHead, view.compositionRevision),
+    'Review scope',
+    ClipboardCheck,
+    'purple',
+    refName + ' · Workspace r' + revision + ' · Content r' + view.compositionRevision,
+    <p>
+      {view.hasChanges === undefined
+        ? 'Change status unavailable.'
+        : view.hasChanges
+          ? 'Draft changes to review.'
+          : 'No draft changes.'}
+    </p>,
+    <>
+      <p>{base} → Saved draft</p>
+      {view.schemaHasChanges && <p>Includes Schema changes.</p>}
+      <ChangeRows cards={diff} />
+      {versionDetails}
+    </>,
+    common,
+    'Workspace r' + revision
+  );
+  const history = reading(
+    range('activity'),
+    'Activity',
+    Clock3,
+    'orange',
+    content,
+    <p>{actions.length} recent actions</p>,
+    <ul className={styles.rows}>
+      {actions.map((action) => (
+        <li key={action.actionId}>
+          <strong>{actionRange(action)}</strong>
+          <p>{action.reason || action.channel}</p>
+          <details>
+            <summary>View change</summary>
+            {cards[action.actionId] ? (
+              <ChangeRows cards={cards[action.actionId]} />
+            ) : (
+              <ActionDetails scope={scope} target={{ kind: 'turn', actionId: action.actionId }} />
+            )}
+          </details>
+        </li>
+      ))}
+      {!actions.length && <li>No recorded actions.</li>}
+    </ul>,
+    common,
+    version
+  );
+  tools.push(history, review);
+  if (view.fixedReview) tools.push(snapshot(view.fixedReview.snapshotId));
+  for (const row of rows) {
+    if (!row.path) continue;
+    const label = authoringSemanticPath(row.path) ?? row.path;
+    const tool = reading(
+      range('field', row.path),
+      label,
+      FileSearch,
+      'blue',
+      content,
+      <ValueSummary value={row.value} />,
+      <>
+        <code>{row.path}</code>
+        <DocumentValue value={row.value} />
+        {versionDetails}
+      </>,
+      { section: 'search', keywords: row.path + ' ' + row.key + ' ' + row.preview.slice(0, 180) },
+      version
+    );
+    fields.set(row.path, tool);
+    tools.push(tool);
+  }
+
+  function actionTool(action: WorkspaceAuthoringAction) {
+    const details = cards[action.actionId];
+    const target = { kind: 'turn' as const, actionId: action.actionId };
+    return reading(
+      id('action', contentEpoch, action.actionId),
+      'Draft action · r' + action.afterRevision,
+      ReceiptText,
+      'teal',
+      actionRange(action),
+      details ? <ChangeRows cards={details} compact /> : <p>{action.reason ?? action.channel}</p>,
+      details ? (
+        <>
+          <ChangeRows cards={details} />
+          <code>{action.actionId}</code>
+        </>
+      ) : (
+        <ActionDetails scope={scope} target={target} />
+      ),
+      {
+        section: 'search',
+        keywords: [action.actionId, action.reason, actionRange(action)].join(' '),
+      }
+    );
+  }
+
+  for (const action of actions) {
+    const tool = actionTool(action);
+    activity.set(action.actionId, tool);
+    tools.push(tool);
+  }
+  function display(target: WorkspaceDisplayTarget, reply: Reply) {
+    if (reply.unavailable) return;
+    if (target.kind === 'action')
+      return !reply.subject || reply.subject.contentEpoch === contentEpoch
+        ? activity.get(target.actionId)
+        : undefined;
+    if (!sameDraft(reply.subject, view)) return;
+    switch (target.kind) {
+      case 'field':
+        return fields.get(target.path);
+      case 'changes':
+        return changes;
+      case 'content':
+        return browse;
+      case 'activity':
+        return history;
+      case 'review':
+        return !reply.subject || reply.subject.workspaceRevision === revision ? review : undefined;
+    }
+  }
+
+  function proposal(
+    block: ProposalBlock,
+    preview?: WorkspaceGenerationPreview,
+    saved?: WorkspaceAuthoringAction
+  ) {
+    if (saved) return activity.get(saved.actionId) ?? actionTool(saved);
+    if (preview)
+      return reading(
+        id('proposal', block.transitionId, preview.compositionRevision),
+        'Draft preview',
+        ListChecks,
+        'purple',
+        'Content r' + preview.compositionRevision + ' → Candidate',
+        <ChangeRows compact cards={preview.cards} />,
+        <>
+          {preview.warnings.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+          <ChangeRows cards={preview.cards} />
+          <details>
+            <summary>Candidate</summary>
+            <code>{block.transitionId}</code>
+          </details>
+        </>,
+        undefined,
+        block.transitionId.replace(/^trn_/, '').slice(0, 7)
+      );
+    const target = {
+      kind: 'turn' as const,
+      operationId: block.operationId,
+      transitionId: block.transitionId,
+    };
+    return reading(
+      id('receipt', block.operationId, block.transitionId),
+      'Proposal receipt',
+      ReceiptText,
+      'teal',
+      'Original request',
+      null,
+      <ActionDetails scope={scope} target={target} />
+    );
+  }
+
+  function reference(href: string, reply: Reply, turn?: ReadTool) {
+    if (reply.unavailable) return;
+    if (href === '#workspace-reply') return turn;
+    const target = chatReference(href);
+    if (!target) return;
+    if (target.kind === 'review' && target.snapshotId) return snapshot(target.snapshotId);
+    if (target.kind === 'review' || target.kind === 'field' || target.kind === 'changes')
+      return display(target, reply);
+  }
+
+  return { tools, display, proposal, reference };
+}
+
+export type LiveTools = ReturnType<typeof liveTools>;
+
+// Keep the common order stable. A search hit appears once, even if also suggested.
+export function withSuggestion(tools: Tool[], suggestion?: ReadTool) {
+  if (!suggestion) return tools;
+  const tool = suggestion;
+  const recommended: ToolEntry = { section: 'current' };
+  if (!tools.some((item) => item.id === tool.id))
+    return [...tools, { ...tool, entries: [recommended] }];
+  return tools.map((item) => {
+    if (item.id !== tool.id) return item;
+    const entries = item.entries ?? [];
+    return {
+      ...item,
+      entries: entries.some((entry) => entry.section === 'common')
+        ? [...entries, recommended]
+        : entries.map((entry) => ({ ...entry, section: 'current' as const })),
+    };
+  });
+}

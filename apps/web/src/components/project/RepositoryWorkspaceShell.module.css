@@ -6,6 +6,21 @@
   background: var(--surface-app);
 }
 
+.examples:not([hidden]) {
+  display: contents;
+}
+
+.connect {
+  color: var(--accent-commit);
+  min-height: 34px;
+  padding-inline: 6px;
+  border-radius: 7px;
+}
+
+.connect:hover {
+  background: var(--surface-hover);
+}
+
 .sample,
 .layout span {
   font-size: 0.75rem;

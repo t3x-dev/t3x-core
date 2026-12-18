@@ -454,7 +454,12 @@ export function ProjectDetailPageContent({
       case 'workspace-shell':
         return (
           <Suspense fallback={<LoadingSpinner message="Loading Workspace Shell…" />}>
-            <RepositoryWorkspaceShell key={projectId} projectId={projectId} name={project.name} />
+            <RepositoryWorkspaceShell
+              key={projectId}
+              projectId={projectId}
+              name={project.name}
+              canEdit={(projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true}
+            />
           </Suspense>
         );
       case 'workspaces':

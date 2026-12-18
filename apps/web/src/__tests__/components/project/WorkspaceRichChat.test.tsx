@@ -1,0 +1,624 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom';
+import { T3xApiError } from '@t3x-dev/api-client';
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import RepositoryWorkspaceShell from '@/components/project/RepositoryWorkspaceShell';
+
+// A streamed reply intentionally finishes its reveal before actions become interactive.
+configure({ asyncUtilTimeout: 5000 });
+
+// Exercise the actual source thread, SSE reader, renderers, proposal controller
+// and tab reducer. Only external reads, writes and provider responses are fixtures.
+const api = vi.hoisted(() => ({
+  workspaceId: '',
+  read: vi.fn(),
+  save: vi.fn(),
+  previewCandidate: vi.fn(),
+  publishCandidate: vi.fn(),
+  listTurns: vi.fn(),
+  fetch: vi.fn(),
+}));
+
+vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
+  useProjectWorkspaces: () => ({
+    workspaces: [
+      {
+        id: api.workspaceId,
+        projectId: 'project',
+        authoringLedger: {},
+        title: 'Live notes',
+        status: 'draft',
+        targetBranch: 'main',
+        revision: 7,
+        sourceBundle: [],
+      },
+    ],
+  }),
+}));
+vi.mock('@/hooks/workspaces/useWorkspaceConversations', () => ({
+  useWorkspaceConversations: () => ({ refetch: vi.fn(), workspaceChatIds: ['first'] }),
+}));
+vi.mock('@/hooks/shared/useChatModelSelection', () => ({
+  useChatModelSelection: () => ({
+    isSelectionReady: true,
+    selectedProvider: 'test',
+    selectedModel: 'fixture',
+  }),
+}));
+vi.mock('@/components/generation/GenerationModelSelector', () => ({
+  GenerationModelSelector: () => <span>Model</span>,
+}));
+vi.mock('@/infrastructure/sourceThreads', () => ({
+  sourceThreadApi: { listTurns: api.listTurns, update: vi.fn() },
+  isSourceThreadRequestAborted: () => false,
+}));
+vi.mock('@/infrastructure/generation', () => ({
+  generationApi: { complete: async () => ({ content: 'Live notes' }) },
+}));
+vi.mock('@/infrastructure/workspaceChatMessages', () => ({ saveWorkspaceChatMessage: api.save }));
+vi.mock('@/infrastructure/sharedApiClient', () => ({
+  getSharedApiClient: () => ({ workspaces: { authoring: api } }),
+}));
+
+const changes = [{ nodeId: 'n', path: 'network/timeout', before: 30, after: 60 }];
+const basis = { refName: 'main', refHead: null, contentEpoch: 'epoch', baseDigest: 'base' };
+const view = {
+  workspaceRevision: 7,
+  compositionRevision: 2,
+  basis,
+  actions: [],
+  selected: null,
+  nextBeforeSequence: null,
+  netDiff: changes,
+  current: { network: { timeout: 60 } },
+  base: { network: { timeout: 30 } },
+};
+const preview = {
+  workspaceRevision: 8,
+  compositionRevision: 2,
+  cards: [{ ...changes[0], before: 60, after: 90 }],
+  canApply: true,
+  warnings: [],
+};
+const proposal = { kind: 'proposal', operationId: 'operation', transitionId: 'candidate' };
+const question = {
+  question: 'Pick a delay',
+  options: ['60 seconds', '90 seconds'],
+  deferLabel: 'Later',
+};
+const saved = {
+  actionId: 'compose:candidate',
+  beforeRevision: 2,
+  afterRevision: 3,
+  generation: { transitionId: 'candidate' },
+  channel: 'assistant',
+  operations: [],
+};
+const get = (name: string) => screen.getByRole('button', { name });
+const click = (name: string) => fireEvent.click(get(name));
+function type(value: string) {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value } });
+}
+function envelope(block?: unknown, extra = {}) {
+  return {
+    version: 1,
+    projectId: 'project',
+    workspaceId: api.workspaceId,
+    workspaceRevision: 8,
+    compositionRevision: 2,
+    contentEpoch: 'epoch',
+    baseDigest: 'base',
+    refHead: null,
+    block,
+    ...extra,
+  };
+}
+function turn(
+  content: string,
+  block?: unknown,
+  operations: unknown[] = [],
+  extra = {},
+  turnHash = crypto.randomUUID()
+) {
+  const richMessage = envelope(block, extra);
+  const events = [...operations, { type: 'done', content, turnHash, richMessage }];
+  return new Response(events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
+    headers: { 'content-type': 'text/event-stream' },
+  });
+}
+function proposalResponse(warnings: unknown[] = []) {
+  return turn('Here is the [preview](#workspace-reply).', proposal, [
+    {
+      type: 'operation',
+      name: 'requestProposal',
+      operationId: 'operation',
+      status: 'completed',
+      result: {
+        status: 'candidate',
+        kind: 'content',
+        transitionId: 'candidate',
+        previewOnly: false,
+        warnings,
+      },
+    },
+  ]);
+}
+function receipt(id = 'candidate') {
+  return Response.json({
+    success: true,
+    data: { operationId: 'operation', transitionId: id, status: 'candidate', workspaceRevision: 8 },
+  });
+}
+async function open(canEdit = true) {
+  render(<RepositoryWorkspaceShell projectId="project" name="Flight notes" canEdit={canEdit} />);
+  expect(api.read).not.toHaveBeenCalled();
+  click('Connect workspace');
+  fireEvent.click(await screen.findByRole('button', { name: /Live notes/ }, { timeout: 6000 }));
+  await screen.findByRole('button', { name: 'Send message' });
+}
+function send(value = 'Check timeout') {
+  type(value);
+  click('Send message');
+}
+
+beforeEach(() => {
+  api.workspaceId = crypto.randomUUID();
+  vi.resetAllMocks();
+  sessionStorage.clear();
+  api.read.mockResolvedValue(view);
+  api.previewCandidate.mockResolvedValue(preview);
+  api.listTurns.mockResolvedValue({ turns: [] });
+  api.save.mockImplementation(async (_project, _ws, input) => ({
+    conversation_id: input.conversation_id ?? 'first',
+    turn_hash: crypto.randomUUID(),
+    workspace_revision: 8,
+  }));
+  vi.stubGlobal('fetch', api.fetch);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('live Workspace Shell replies', () => {
+  it('allows reading without dispatching chat writes for a read-only workspace', async () => {
+    await open(false);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('readonly');
+    expect(get('Send message')).toBeDisabled();
+    click('Open tools');
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('Browse content'));
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('60');
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.fetch).not.toHaveBeenCalled();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('uses the original Markdown target, keeps tools hidden until requested and shares a tab with search', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn('**Timeout** is [60 seconds](#workspace-field=network%2Ftimeout).')
+    );
+    send();
+    const link = await screen.findByRole('button', { name: '60 seconds' }, { timeout: 5000 });
+    expect(JSON.parse(api.fetch.mock.calls[0][1].body)).toMatchObject({
+      message_format: 'rich-v1',
+      display_paths: ['network', 'network/timeout'],
+      if_revision: 8,
+      allow_proposal: true,
+    });
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(screen.getByText('Timeout')).toHaveAttribute('data-streamdown', 'strong');
+    type('Current input');
+    fireEvent.click(link);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('60');
+    click('Add tool');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'network/timeout' } });
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Current input');
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('presents a structured summary and one current suggestion with the same field and version', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn('Here is the current value.', {
+        kind: 'display',
+        format: 'preview',
+        target: { kind: 'field', path: 'network/timeout' },
+      })
+    );
+    send();
+    expect(await screen.findByRole('region', { name: 'network/timeout' })).toHaveTextContent('60');
+    click('Open tools');
+    const picker = within(screen.getByRole('tabpanel'));
+    expect(picker.getByText('Current work')).toBeVisible();
+    fireEvent.click(picker.getByText('network/timeout'));
+    click('View details');
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2');
+    api.fetch.mockResolvedValueOnce(
+      turn('Use the comparison.', { kind: 'display', format: 'tool', target: { kind: 'changes' } })
+    );
+    send('Compare');
+    fireEvent.click(await screen.findByRole('button', { name: 'View changes' }));
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('30');
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('shows only the first three list items until the user requests details', async () => {
+    api.read.mockResolvedValue({
+      ...view,
+      current: {
+        features: [{ title: 'Offline reading' }, { name: 'Sync' }, 'Search', 'Print'],
+      },
+    });
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn('Current features', {
+        kind: 'display',
+        format: 'preview',
+        target: { kind: 'field', path: 'features' },
+      })
+    );
+    send('Preview the features');
+    const list = await screen.findByRole('region', { name: 'features' });
+    for (const text of ['Offline reading', 'Sync', 'Search', '+ 1 more'])
+      expect(list).toHaveTextContent(text);
+    expect(list).not.toHaveTextContent('Print');
+    click('View details');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Print');
+  });
+
+  it('stages an editable answer, restores earlier text and only sends on explicit request', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn(question.question, { kind: 'input', question }, [
+        {
+          type: 'operation',
+          operationId: 'op',
+          status: 'completed',
+          name: 'askClarification',
+          result: { question, status: 'awaiting_answer' },
+        },
+      ])
+    );
+    send();
+    await screen.findByRole('region', { name: 'Clarification' });
+    type('Keep this');
+    click('90 seconds');
+    const input = screen.getByRole('textbox', { name: 'Message' });
+    expect(input).toHaveValue('Keep this\n90 seconds');
+    expect(input).toHaveFocus();
+    click('Undo answer');
+    expect(input).toHaveValue('Keep this');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), {
+      target: { value: '120 seconds' },
+    });
+    click('Use answer');
+    expect(input).toHaveValue('Keep this\n120 seconds');
+    expect(api.save).toHaveBeenCalledTimes(1);
+    api.fetch.mockResolvedValueOnce(turn('Understood.'));
+    click('Send message');
+    await screen.findByText('Understood.');
+    expect(api.save).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('region', { name: 'Clarification' })).toBeNull();
+  });
+
+  it('keeps an unfinished clarification, undo and reading position in their own conversation', async () => {
+    await open();
+    const operation = {
+      type: 'operation',
+      operationId: 'op',
+      status: 'completed',
+      name: 'askClarification',
+      result: { question, status: 'awaiting_answer' },
+    };
+    const block = { kind: 'input', question };
+    const turnHash = crypto.randomUUID();
+    api.fetch.mockResolvedValueOnce(turn(question.question, block, [operation], {}, turnHash));
+    api.listTurns.mockResolvedValue({
+      turns: [
+        {
+          role: 'assistant',
+          turn_hash: turnHash,
+          content: question.question,
+          rings: { workspace_assistant: { richMessage: envelope(block), operations: [operation] } },
+        },
+      ],
+    });
+    send();
+    const custom = await screen.findByRole('textbox', { name: 'Your answer' });
+    fireEvent.change(custom, { target: { value: 'Custom delay' } });
+    type('Original');
+    click('90 seconds');
+    const first = screen.getByRole('log');
+    Object.defineProperties(first, { clientHeight: { value: 200 }, scrollHeight: { value: 800 } });
+    first.scrollTop = 110;
+    fireEvent.scroll(first);
+    click('Open conversations');
+    click('New chat');
+    expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    type('Another thread');
+    click('Chat first');
+    expect(await screen.findByRole('textbox', { name: 'Your answer' })).toHaveValue('Custom delay');
+    expect(screen.getByRole('log').scrollTop).toBe(110);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Original\n90 seconds');
+    click('Undo answer');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Original');
+    expect(api.save).toHaveBeenCalledOnce();
+  });
+
+  it('verifies the preview and applies once only on click with an exact receipt and no commit', async () => {
+    await open();
+    const warning = 'This would overwrite a later edit.';
+    api.fetch
+      .mockResolvedValueOnce(proposalResponse([warning, warning, { html: 'Ignore' }]))
+      .mockResolvedValueOnce(receipt());
+    let confirm!: (value: unknown) => void;
+    api.publishCandidate.mockReturnValueOnce(
+      new Promise((resolve) => {
+        confirm = resolve;
+      })
+    );
+    send();
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+    expect(screen.getAllByText(warning)).toHaveLength(1);
+    click('View diff');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(warning);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('90');
+    fireEvent.click(apply);
+    fireEvent.click(apply);
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+    expect(api.publishCandidate).toHaveBeenCalledWith('project', api.workspaceId, 'candidate', {
+      request_id: 'compose:candidate',
+    });
+    api.read.mockRejectedValueOnce(new Error('Read offline'));
+    await act(async () =>
+      confirm({ kind: 'published', workspaceRevision: 9, compositionRevision: 3, action: saved })
+    );
+    expect(await screen.findByRole('region', { name: 'Draft receipt' })).toHaveTextContent(
+      'Content r2 → r3'
+    );
+    expect(screen.getByText(/Draft saved. Refresh/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['mismatched', 'The original proposal could not be verified.'],
+    ['expired', 'This proposal belongs to a different Draft revision.'],
+    ['denied', 'Read only.'],
+  ])('disables a %s proposal', async (kind, text) => {
+    await open();
+    api.fetch
+      .mockResolvedValueOnce(proposalResponse())
+      .mockResolvedValueOnce(receipt(kind === 'mismatched' ? 'other' : undefined));
+    if (kind === 'expired')
+      api.previewCandidate.mockResolvedValue({ ...preview, workspaceRevision: 9 });
+    if (kind === 'denied') api.previewCandidate.mockResolvedValue({ ...preview, canApply: false });
+    send();
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Draft preview' })).toHaveTextContent(text)
+    );
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('recovers a lost acknowledgement without repeating the save or inventing a receipt', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    api.publishCandidate.mockRejectedValueOnce(new Error('Connection lost'));
+    api.read.mockResolvedValueOnce({
+      ...view,
+      selected: { action: { ...saved, actionId: 'other' } },
+    });
+    api.fetch.mockResolvedValueOnce(
+      Response.json({
+        success: true,
+        data: {
+          operationId: 'operation',
+          transitionId: 'candidate',
+          actionId: saved.actionId,
+          status: 'published',
+          changes: { action: saved, cards: preview.cards },
+        },
+      })
+    );
+    fireEvent.click(apply);
+    expect(await screen.findByRole('region', { name: 'Draft receipt' })).toHaveTextContent(
+      'Content r2 → r3'
+    );
+    expect(api.publishCandidate).toHaveBeenCalledTimes(1);
+    expect(api.read).toHaveBeenCalledWith('project', api.workspaceId, {
+      action_id: 'compose:candidate',
+      limit: 1,
+    });
+    expect(screen.queryByText(/Save unconfirmed/)).toBeNull();
+  });
+
+  it('rechecks an uncertain save and retries only after a second click with the original key', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    api.publishCandidate.mockRejectedValueOnce(new Error('Connection lost'));
+    api.read.mockRejectedValueOnce(new Error('Offline'));
+    api.fetch.mockResolvedValueOnce(receipt());
+    fireEvent.click(apply);
+    const retry = await screen.findByRole('button', { name: 'Retry same save' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Save unconfirmed');
+    expect(screen.queryByRole('region', { name: 'Draft receipt' })).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+    api.publishCandidate.mockResolvedValueOnce({
+      kind: 'reused',
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      action: saved,
+    });
+    fireEvent.click(retry);
+    await screen.findByRole('region', { name: 'Draft receipt' });
+    expect(api.publishCandidate).toHaveBeenCalledTimes(2);
+    expect(api.publishCandidate.mock.calls[0]).toEqual(api.publishCandidate.mock.calls[1]);
+  });
+
+  it('shows a definitive permission refusal without offering a duplicate save', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    api.publishCandidate.mockRejectedValueOnce(
+      new T3xApiError('FORBIDDEN', 'Edit access removed', 403)
+    );
+    fireEvent.click(apply);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Edit access removed');
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(screen.queryByText('Saved to draft')).toBeNull();
+    expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it('ignores an old proposal read after switching to a new conversation', async () => {
+    await open();
+    let respond!: (value: unknown) => void;
+    api.previewCandidate.mockReturnValueOnce(
+      new Promise((resolve) => {
+        respond = resolve;
+      })
+    );
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await waitFor(() => expect(api.previewCandidate).toHaveBeenCalledOnce());
+    click('Open conversations');
+    click('New chat');
+    type('In the second chat');
+    await act(async () => respond(preview));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('In the second chat');
+    expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { version: 9 },
+    { workspaceId: 'other' },
+    { contentEpoch: 'old' },
+    { baseDigest: 'older' },
+    { refHead: 'another' },
+  ])('keeps text and fails closed for an incompatible subject %o', async (extra) => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn(
+        'Recorded text.',
+        { kind: 'display', format: 'preview', target: { kind: 'field', path: 'network/timeout' } },
+        [],
+        extra
+      )
+    );
+    send();
+    expect(await screen.findByText('Recorded text.')).toBeVisible();
+    expect(await screen.findByText(/unavailable for the selected version/)).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'network/timeout' })).toBeNull();
+    expect(api.previewCandidate).not.toHaveBeenCalled();
+  });
+
+  it('never treats model prose, unknown controls or missing operations as proof of a save', async () => {
+    await open();
+    for (const block of [proposal, { kind: 'run', html: '<button>Submit</button>' }]) {
+      api.fetch.mockResolvedValueOnce(turn('Saved to draft.', block));
+      send();
+      await waitFor(() =>
+        expect(screen.getAllByText(/unavailable for the selected version/)).toHaveLength(
+          api.save.mock.calls.length
+        )
+      );
+    }
+    expect(screen.queryByRole('region', { name: 'Draft receipt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
+    expect(api.previewCandidate).not.toHaveBeenCalled();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('pins the inspected comparison when the saved Draft advances and marks the earlier message stale', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn('Compare these versions.', {
+        kind: 'display',
+        format: 'tool',
+        target: { kind: 'changes' },
+      })
+    );
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: 'View changes' }));
+    expect(screen.getByRole('tab', { name: 'View changes · r2' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send('Set it to 90');
+    const apply = await screen.findByRole('button', { name: 'Apply to draft' });
+    api.publishCandidate.mockResolvedValueOnce({
+      kind: 'published',
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      action: saved,
+    });
+    api.read.mockResolvedValueOnce({
+      ...view,
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      current: { network: { timeout: 90 } },
+      netDiff: [{ ...changes[0], after: 90 }],
+    });
+    fireEvent.click(apply);
+    await screen.findByText(/unavailable for the selected version/);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('60');
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('90');
+    click('Add tool');
+    click('View changes');
+    expect(screen.getByRole('tabpanel', { name: 'View changes · r3' })).toHaveTextContent('90');
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'View changes · r2' }), { button: 0 });
+    expect(screen.getByRole('tabpanel', { name: 'View changes · r2' })).toHaveTextContent('60');
+  });
+
+  it('gives each fixed review its own tab even when the current Draft has another review', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn(
+        '[Earlier](#workspace-review=S1) [Later](#workspace-review=S2) [Again](#workspace-review=S1)'
+      )
+    );
+    send();
+    await screen.findByRole('button', { name: 'Earlier' });
+    // Snapshot reads are deliberately offline. No failed read may substitute the live review.
+    api.fetch.mockImplementation(() => Promise.reject(new Error('Review offline')));
+    click('Earlier');
+    click('Later');
+    click('Again');
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByRole('tab', { name: 'Fixed review · S1' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tab', { name: 'Fixed review · S2' })).toHaveAttribute(
+      'aria-selected',
+      'false'
+    );
+    expect(await screen.findByRole('button', { name: 'Retry lookup' })).toBeEnabled();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+});
