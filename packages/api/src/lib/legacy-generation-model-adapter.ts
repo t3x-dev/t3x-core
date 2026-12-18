@@ -55,6 +55,7 @@ export function createLegacyGenerationModel(
       }
 
       const options = {
+        signal,
         model: modelId,
         temperature: request.temperature,
         maxTokens: request.maxOutputTokens,

@@ -35,6 +35,7 @@ export async function invokeAssistantModel(
     model: input.model,
     maxTokens: maxOutputTokens,
     reasoningEffort: input.reasoningEffort,
+    signal: input.signal,
   };
   const execution = await executeMeteredInference<AssistantModelResponse>({
     runtime: input.inference.runtime,
@@ -58,6 +59,7 @@ export async function invokeAssistantModel(
           signal: input.signal,
           emitText,
         });
+      input.signal?.throwIfAborted();
       const { provider } = input;
       if (tools) {
         if (!provider.generateWithTools) throw new TypeError('Tool calling is unavailable');
@@ -67,21 +69,23 @@ export async function invokeAssistantModel(
       if (step.streamPlainText && provider.streamFromPrompt) {
         let usage: AssistantModelResponse['usage'] | undefined;
         for await (const event of provider.streamFromPrompt(prompt, options, input.signal)) {
-          if (input.signal?.aborted) break;
+          input.signal?.throwIfAborted();
           if (event.type === 'text' && event.text) await emitText(event.text);
           if (event.type === 'done') {
             usage = event.usage;
             break;
           }
         }
-        if (!usage && !input.signal?.aborted)
-          throw new Error('Assistant stream ended before completion.');
-        usage ??= { inputTokens: 0, outputTokens: 0 };
+        input.signal?.throwIfAborted();
+        if (!usage) throw new Error('Assistant stream ended before completion.');
         return { value: { tool_calls: [], stop_reason: 'end_turn', usage }, usage };
       }
       const result = provider.generateFromPrompt
         ? await provider.generateFromPrompt(prompt, options)
-        : await provider.generate(JSON.stringify(prompt), { maxTokens: maxOutputTokens });
+        : await provider.generate(JSON.stringify(prompt), {
+            maxTokens: maxOutputTokens,
+            signal: input.signal,
+          });
       return {
         value: {
           tool_calls: [],
