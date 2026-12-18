@@ -26,6 +26,31 @@ A current, resolved display or actionable proposal may also appear under
 An open tab keeps its own target. Follow the [layout rules](design.md#workspace-chat-messages)
 and [target lifetime](architecture.md#workspace-shell-targets-and-lifetime).
 
+## How a turn runs
+
+A turn can use several model calls. A model call can ask for several reads.
+The server controls when work starts, which results reach the next call and
+when the user can act. For example, a request to inspect a timeout can read
+the Draft and then present one field. Changing it requires a new proposal
+and a separate user decision.
+
+| Responsibility | Owner | Boundary |
+| --- | --- | --- |
+| Send the user message | [Outbox](../src/hooks/sourceThreads/workspaceOutbox.ts) | Retry the same pending command with its request and attachment IDs. Start the assistant only after verifying the saved turn and revision. |
+| Bind the conversation | [Chat](../../../packages/api/src/lib/workspace-assistant/chat.ts) and [context](../../../packages/api/src/lib/workspace-assistant/context.ts) | Pin the authorized Workspace, user turn, Draft and available capabilities for this request. |
+| Run the turn | [Execution](../../../packages/api/src/lib/workspace-assistant/execution.ts) and [tool policy](../../../packages/api/src/lib/workspace-assistant/tool-policy.ts) | Check the whole batch before dispatch. Only reads may share a step. Bound continuations and corrections. Allocate operation IDs independently of provider call IDs. |
+| Call a model | [Provider adapter](../../../packages/api/src/lib/workspace-assistant/adapters/provider-tools.ts) | Execute one metered inference. Return proposed calls or text. The provider receives tool definitions. The server runs the tools. |
+| Execute a tool | [Tool context](../../../packages/api/src/lib/workspace-assistant/tool-context.ts), [reads](../../../packages/api/src/lib/workspace-assistant/read-tools.ts) and [proposals](../../../packages/api/src/lib/workspace-assistant/proposal-tools.ts) | Validate input, check access, check the pinned context and honor cancellation before dispatch. Retain read values for the next inference. Rich activity records only the progress of those reads. |
+| Acknowledge a reply | [Reply delivery](../../../packages/api/src/lib/workspace-assistant/reply.ts) | Save the text, completed operations and optional interaction together. A nonempty rich reply requires a stored turn ID. |
+| Render or recover | [Stream reader](../src/infrastructure/workspaceAssistant.ts), [reply handling](../src/hooks/sourceThreads/workspaceReply.ts) and [activity](../src/domain/workspaces/assistantRun.ts) | Stop at the first terminal event. Match progress and receipts by operation ID. On interruption, look up a started proposal without replaying it. |
+
+The [Workspace endpoint](../../../packages/api/src/routes/workspace-assistant.openapi.ts)
+owns the HTTP stream. Ordinary text generation and title generation remain
+independent. Use the [model catalog](../../../packages/core/src/llm/catalog.ts)
+and [provider defaults](../../../packages/core/src/providers/default-registry.ts)
+for model selection. A usable explicit selection takes precedence over a
+provider default. The Shell and Compose share the current session selection.
+
 ## Assistant and wire format
 
 The [Shell session](../src/hooks/workspaces/useLiveWorkspaceChat.ts) uses
@@ -58,9 +83,9 @@ defines the versioned envelope. Its subject identifies the project, workspace,
 Workspace revision, Content revision, Content epoch, baseline digest and
 branch head. A validated `display`, `input` or `proposal` block is optional.
 A proposal carries only its operation and Transition IDs. Read actual values
-and permission from the authorized projection. The [server](../../../packages/api/src/routes/workspace-assistant.openapi.ts)
-persists the envelope in `rings.workspace_assistant.richMessage` and emits
-the same object in the final `done` event. Streaming text alone has no controls.
+and permission from the authorized projection. The server persists the
+envelope in `rings.workspace_assistant.richMessage` and emits the same
+object in the final `done` event. Streaming text alone has no controls.
 
 ## References and recovery
 
@@ -81,8 +106,10 @@ in both the chat preview and the full diff.
 The [history reader](../src/domain/workspaces/richMessages.ts) keeps old
 Markdown readable. A recognized historical operation can supply a reference.
 An explicit unknown version, malformed block, inconsistent operation or wrong
-scope disables the interaction. Retain the text. Only the latest eligible
-turn can offer an answer or save. A verified historical receipt stays readable.
+scope disables the interaction. Retain the text. A malformed transport event
+stops processing before it can trigger an operation. Only the latest
+eligible turn can offer an answer or save. A verified historical receipt
+stays readable.
 
 The [proposal controller](../src/hooks/workspaces/useChatProposal.ts)
 checks the original operation and fetches the server preview. Follow
@@ -93,13 +120,19 @@ never attach the previous response or input to the new target.
 ## Extend and verify
 
 Prefer another target in the existing catalog when navigation is enough.
-A new operation needs its own authorized application command, validation
-and outcome. Extend the schema, policy, projection and renderer together.
-Keep business decisions outside the shell and tab controls.
+For a new tool, declare its role in the tool policy and register it through
+the shared tool context. A new write needs its own authorized application
+command, validation and outcome. For a new interaction, extend the wire
+schema, [server projection](../../../packages/api/src/lib/workspace-assistant/presentation.ts),
+history reader and [message renderer](../src/components/workspace-shell/live/RichMessage.tsx)
+together. Keep business decisions outside the shell and tab controls.
 
 - [Provider boundaries](../../../packages/api/src/__tests__/workspace-assistant-loop.test.ts)
   cover mixed calls. [Assistant scenarios](../../../packages/api/src/__tests__/workspace-assistant-scenarios.test.ts)
   exercise persisted output, invalid targets and explicit publication.
+- [Stream tests](../src/__tests__/hooks/sourceThreads/workspaceReply.test.ts)
+  cover duplicate events, disconnected replies and switching between
+  Compose and Shell. A rich request cannot trigger a Compose save callback.
 - [History tests](../src/__tests__/domain/workspaces/richMessages.test.ts)
   cover legacy and invalid data. [UI tests](../src/__tests__/components/project/WorkspaceRichChat.test.tsx)
   cover interaction, target identity, loss of acknowledgement and stale results.
