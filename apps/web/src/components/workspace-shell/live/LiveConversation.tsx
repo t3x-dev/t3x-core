@@ -85,7 +85,9 @@ export function LiveConversation({
         )}
         {!chat.messages.length && (
           <p className={shell.welcome}>
-            {chat.isLoading ? 'Loading chat…' : 'What would you like to change?'}
+            {session.history.restoring || chat.isLoading
+              ? 'Loading chat…'
+              : 'What would you like to change?'}
           </p>
         )}
         {chat.messages.map((message) => {

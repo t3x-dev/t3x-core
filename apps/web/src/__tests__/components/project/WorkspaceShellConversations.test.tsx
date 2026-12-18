@@ -164,6 +164,50 @@ async function start(canEdit = true) {
 }
 
 describe('live conversation organization', () => {
+  it('opens the newest active workspace chat once and remembers an older selection on return', async () => {
+    chats[1].created_at = '2026-10-11';
+    chats[2].created_at = '2026-10-12'; // Archived
+    chats[3].created_at = '2026-10-13'; // Another workspace
+    await start();
+    await waitFor(() => expect(btn('Tickets')).toHaveAttribute('aria-current', 'page'));
+    click('Trip');
+    cleanup();
+    await start();
+    expect(btn('Trip')).toHaveAttribute('aria-current', 'page');
+    expect(api.update).not.toHaveBeenCalled();
+  });
+
+  it('restores the newest active member outside the first page without scanning project history', async () => {
+    memberIds = ['c', 'b', 'a'];
+    api.page.mockResolvedValue({
+      conversations: Array.from({ length: 20 }, (_, i) => ({
+        ...chats[3],
+        conversation_id: 'else-' + i,
+      })),
+    });
+    render(<Sidebar />);
+    const current = await screen.findByRole('button', { name: 'Tickets' });
+    expect(current).toHaveAttribute('aria-current', 'page');
+    expect(api.one).toHaveBeenCalledExactlyOnceWith('b');
+    expect(api.page).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a new chat chosen while workspace membership is loading', async () => {
+    let finishLoading!: () => void;
+    api.membership.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishLoading = () => resolve({ conversation_ids: memberIds, archived_ids: archivedIds });
+      })
+    );
+    render(<Sidebar />);
+    click('New chat');
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Unsent' } });
+    finishLoading();
+    await screen.findByRole('button', { name: 'Tickets' });
+    expect(btn('Unsent')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByLabelText('Message')).toHaveValue('Unsent');
+  });
+
   it('filters by workspace membership and searches chat titles within it', async () => {
     await start();
     expect(screen.queryByText('Another workspace')).toBeNull();

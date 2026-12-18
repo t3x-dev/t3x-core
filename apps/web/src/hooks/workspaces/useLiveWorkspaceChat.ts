@@ -115,7 +115,11 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
     canEdit: canEdit && !proposal.busy && !sources.busy,
   });
   const conversations = history.threads.filter((item) => !item.archived);
-  if (!selected) conversations.unshift({ id: 'draft:' + draftKey, name: 'New chat' });
+  if (!selected)
+    conversations.unshift({
+      id: 'draft:' + draftKey,
+      name: history.restoring ? 'Workspace chat' : 'New chat',
+    });
   if (conversationId && !conversations.some((item) => item.id === conversationId))
     conversations.unshift({ id: conversationId, name: 'Workspace chat' });
 

@@ -91,6 +91,10 @@ or **Recommend** for this workspace.
 
 ### Organize conversations
 
+Each branch remembers your last selection in this browser tab. Without a
+selection, the Shell opens the most recent unarchived conversation on that
+branch. Choose **New chat** to start fresh.
+
 Open **Conversations** to search the current branch. Use the menu beside
 a chat to rename, move or archive it. Open **Archived** to restore it.
 **Delete** permanently removes the named conversation after confirmation.

@@ -177,7 +177,7 @@ function ChatStart({
       appearance={layout}
       sizing={sizing}
       toolsPreference={toolsPreference}
-      threads={[{ id: 'new', name: 'New chat', messages: [] }]}
+      threads={[{ id: 'new', name: 'Workspace chat', messages: [] }]}
       current="new"
       tools={[branches]}
       renderConversation={() => (

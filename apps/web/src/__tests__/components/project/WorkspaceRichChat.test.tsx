@@ -41,6 +41,7 @@ const api = vi.hoisted(() => ({
   workspace: vi.fn(),
   previewCandidate: vi.fn(),
   publishCandidate: vi.fn(),
+  history: vi.fn(),
   listTurns: vi.fn(),
   fetch: vi.fn(),
 }));
@@ -104,7 +105,11 @@ vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
   }),
 }));
 vi.mock('@/hooks/workspaces/useWorkspaceConversations', () => ({
-  useWorkspaceConversations: () => ({ refetch: vi.fn(), workspaceChatIds: ['first'] }),
+  useWorkspaceConversations: () => ({
+    refetch: vi.fn(),
+    workspaceChatIds: ['first'],
+    ...api.history(),
+  }),
 }));
 vi.mock('@/hooks/shared/useChatModelSelection', () => ({
   useChatModelSelection: () => ({
@@ -277,6 +282,40 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('Workspace Shell opening conversation', () => {
+  it('loads the previous conversation and its messages without sending a turn', async () => {
+    api.history.mockReturnValue({
+      data: {
+        conversations: [
+          {
+            project_id: 'project',
+            conversation_id: 'first',
+            title: 'Trip',
+            created_at: '2026-10-10',
+          },
+        ],
+      },
+    });
+    api.listTurns.mockResolvedValue({
+      turns: [{ role: 'user', turn_hash: 'question', content: 'When do we leave?' }],
+    });
+    await open();
+    const log = await screen.findByRole('log', { name: 'Trip' });
+    expect(await within(log).findByText('When do we leave?')).toBeVisible();
+    expect(api.listTurns.mock.calls[0].slice(0, 2)).toEqual(['project', 'first']);
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.fetch).not.toHaveBeenCalled();
+  });
+
+  it('offers a new chat when the branch has no active conversation', async () => {
+    api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: [] });
+    await open();
+    const log = screen.getByRole('log', { name: 'New chat' });
+    expect(log).toHaveTextContent('What would you like to change?');
+    expect(api.listTurns).not.toHaveBeenCalled();
+  });
 });
 
 describe('Workspace Shell proposal mode', () => {
