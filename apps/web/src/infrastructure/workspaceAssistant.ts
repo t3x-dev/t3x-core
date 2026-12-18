@@ -2,8 +2,9 @@ import {
   type AssistantSchemaSettingsInput,
   type AssistantSchemaSettingsView,
   AssistantSchemaSettingsViewSchema,
+  type WorkspaceAssistantEvent,
+  WorkspaceAssistantEventSchema,
   type WorkspaceAssistantReceipt,
-  type WorkspaceClarification,
 } from '@t3x-dev/api-client';
 import { frameData, splitSseFrames } from './chat';
 import { API_V1, handleResponse, injectAuthHeaders } from './core';
@@ -23,31 +24,16 @@ export interface WorkspaceAssistantContext {
   onSchemaSettings?: (conversationId?: string) => void;
   onChatRevision?: (receipt: WorkspaceChatRevisionReceipt) => void;
 }
-export type WorkspaceAssistantEvent = {
-  type: 'context' | 'capabilities' | 'text' | 'operation' | 'proposal_ready' | 'done' | 'error';
-  transitionId?: string;
-  content?: string;
-  turnHash?: string;
-  richMessage?: unknown;
-  message?: string;
-  operationId?: string;
-  name?: string;
-  status?: string;
-  result?: {
-    question?: WorkspaceClarification;
-    workspaceRevision?: number;
-    status?: string;
-    transitionId?: string;
-    kind?: 'content' | 'schema';
-    settings?: AssistantSchemaSettingsView;
-    candidateId?: string;
-    warnings?: string[];
-    message?: string;
-    previewOnly?: boolean;
-  };
-  disclosure?: { partial: boolean; omitted?: string[] };
-  reason?: string;
-};
+export type { WorkspaceAssistantEvent } from '@t3x-dev/api-client';
+
+function parseFrame(data: string): WorkspaceAssistantEvent {
+  try {
+    return WorkspaceAssistantEventSchema.parse(JSON.parse(data));
+  } catch {
+    throw new Error('Invalid Workspace assistant response.');
+  }
+}
+
 export async function* streamWorkspaceAssistant(
   projectId: string,
   context: WorkspaceAssistantContext,
@@ -107,7 +93,10 @@ export async function* streamWorkspaceAssistant(
       buffer = parts.remaining;
       for (const frame of parts.frames) {
         const data = frameData(frame);
-        if (data) yield JSON.parse(data) as WorkspaceAssistantEvent;
+        if (!data) continue;
+        const event = parseFrame(data);
+        yield event;
+        if (event.type === 'done' || event.type === 'error') return;
       }
       if (done) break;
     }

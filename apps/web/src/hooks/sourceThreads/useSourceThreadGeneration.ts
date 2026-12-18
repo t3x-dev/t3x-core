@@ -1,4 +1,3 @@
-import { type WorkspaceClarification, WorkspaceClarificationSchema } from '@t3x-dev/api-client';
 import { useCallback, useEffect } from 'react';
 import {
   deriveConversationTitleFromMessage,
@@ -7,18 +6,18 @@ import {
   normalizeGeneratedConversationTitle,
 } from '@/domain/conversationTitle';
 import { formatUserFacingError } from '@/domain/format/errors';
+import type { WorkspaceAssistantActivity } from '@/domain/workspaces/assistantRun';
 import { syncSavedTurnIntoWorkspace } from '@/hooks/conversations/syncSavedTurnIntoWorkspace';
 import { type ChatMessage, useChatHistory } from '@/hooks/conversations/useChatHistory';
-import { useChatStreamState } from '@/hooks/conversations/useChatStreamState';
+import {
+  type UseChatStreamStateReturn,
+  useChatStreamState,
+} from '@/hooks/conversations/useChatStreamState';
 import { useChatWarnings } from '@/hooks/conversations/useChatWarnings';
 import { type GenerationCitation, generationApi } from '@/infrastructure/generation';
 import { getSessionUserId } from '@/infrastructure/session';
 import { sourceThreadApi } from '@/infrastructure/sourceThreads';
-import {
-  recoverWorkspaceAssistantOperation,
-  streamWorkspaceAssistant,
-  type WorkspaceAssistantContext,
-} from '@/infrastructure/workspaceAssistant';
+import type { WorkspaceAssistantContext } from '@/infrastructure/workspaceAssistant';
 import { useChatSessionStore } from '@/store/chatSessionStore';
 import { useChatStore } from '@/store/chatStore';
 import { useCommitStore } from '@/store/commitStore';
@@ -38,6 +37,9 @@ import {
   prepareMessage,
   type SendMessageOptions,
 } from './workspaceOutbox';
+import { receiveWorkspaceReply } from './workspaceReply';
+
+export type { WorkspaceAssistantActivity } from '@/domain/workspaces/assistantRun';
 
 export type SourceThreadMessage = ChatMessage;
 
@@ -78,19 +80,18 @@ export interface UseSourceThreadGenerationReturn {
   workspaceActivity: WorkspaceAssistantActivity | null;
 }
 
-export interface WorkspaceAssistantActivity {
-  turnId: string;
-  phase: 'saving' | 'reading' | 'generating' | 'responding' | 'complete' | 'error';
-  operations: Array<{
-    id: string;
-    name: string;
-    status: 'started' | 'completed';
-    transitionId?: string;
-    resultStatus?: string;
-    resultMessage?: string;
-    question?: WorkspaceClarification;
-    warnings?: string[];
-  }>;
+function revealStream(stream: UseChatStreamStateReturn, text: string, final: boolean) {
+  stream.tokenBufferRef.current = text;
+  if (final) {
+    if (stream.rafIdRef.current !== null) cancelAnimationFrame(stream.rafIdRef.current);
+    stream.rafIdRef.current = null;
+    stream.setStreamingContent(text);
+  } else if (stream.rafIdRef.current === null) {
+    stream.rafIdRef.current = requestAnimationFrame(() => {
+      stream.rafIdRef.current = null;
+      stream.setStreamingContent(stream.tokenBufferRef.current);
+    });
+  }
 }
 
 function syncConversationTitle(title: string) {
@@ -355,239 +356,35 @@ export function useSourceThreadGeneration({
             { provider, model },
             ownsSession
           );
-        let fullResponse = '';
-        const assistantContext = {
-          ...workspaceAssistant,
-          workspaceRevision: savedWorkspaceRevision,
-        };
-        const controller = requestController;
-        controller.signal.throwIfAborted();
-        const unfinished = new Set<string>();
-        const completedCandidates = new Map<string, boolean>();
-        const operations: unknown[] = [];
-        const deliveredCandidates = new Set<string>();
-        let streamFailure: { error: unknown } | undefined;
-        let receivedText = false;
-        let completed = false;
-        let completedTurnHash: string | undefined;
-        let richMessage: unknown;
-        let lastTextDeltaLength = 0;
-        const flushWorkspaceStream = () => {
-          stream.setStreamingContent(stream.tokenBufferRef.current);
-          stream.rafIdRef.current = null;
-        };
-        try {
-          for await (const event of streamWorkspaceAssistant(
-            projectId,
-            assistantContext,
-            { conversationId: currentConversationId, userTurnHash: savedUserTurnHash },
-            {
-              signal: controller.signal,
-              provider,
-              model,
-              reasoningEffort,
-              contextMode,
-              fast: fastEnabled,
-              confirmedSettingsId: options?.confirmedSettingsId,
-            }
-          )) {
-            assertOwner();
-            if (event.type === 'context') {
-              setWorkspaceActivity((current) =>
-                current ? { ...current, phase: 'reading' } : current
-              );
-            }
-            if (event.type === 'text') {
-              const delta = event.content ?? '';
-              if (!receivedText) {
-                receivedText = true;
-                setWorkspaceActivity((current) =>
-                  current ? { ...current, phase: 'responding' } : current
-                );
-              }
-              lastTextDeltaLength = delta.length;
-              fullResponse += delta;
-              stream.tokenBufferRef.current = fullResponse;
-              if (stream.rafIdRef.current === null) {
-                stream.rafIdRef.current = requestAnimationFrame(flushWorkspaceStream);
-              }
-            }
-            if (event.type === 'operation' && event.operationId) {
-              if (event.status === 'started') {
-                unfinished.add(event.operationId);
-                setWorkspaceActivity((current) =>
-                  current
-                    ? {
-                        ...current,
-                        phase: event.name === 'requestProposal' ? 'generating' : 'reading',
-                        operations: [
-                          ...current.operations,
-                          {
-                            id: event.operationId!,
-                            name: event.name ?? 'operation',
-                            status: 'started',
-                          },
-                        ],
-                      }
-                    : current
-                );
-              }
-              if (event.status === 'completed') {
-                operations.push(event);
-                // Rich proposals show the operation warnings beside the verified diff,
-                // including when the user returns to the saved conversation.
-                const inPreview =
-                  assistantContext.richMessages &&
-                  event.name === 'requestProposal' &&
-                  event.result?.status === 'candidate';
-                if (!inPreview && event.result?.warnings?.length)
-                  warnings.setWarning(event.result.warnings.slice(0, 3).join(' '));
-                if (event.name === 'showSchemaChangeCard' || event.result?.kind === 'schema')
-                  assistantRef.current?.onSchemaSettings?.(event.result?.settings?.conversationId);
-                unfinished.delete(event.operationId);
-                if (
-                  event.name === 'requestProposal' &&
-                  event.result?.kind !== 'schema' &&
-                  event.result?.transitionId
-                )
-                  completedCandidates.set(
-                    event.result.transitionId,
-                    completedCandidates.get(event.result.transitionId) === true ||
-                      event.result.previewOnly === true
-                  );
-                setWorkspaceActivity((current) =>
-                  current
-                    ? {
-                        ...current,
-                        phase: receivedText ? 'responding' : 'generating',
-                        operations: current.operations.map((operation) =>
-                          operation.id === event.operationId
-                            ? {
-                                ...operation,
-                                status: 'completed',
-                                transitionId:
-                                  event.name === 'requestProposal' &&
-                                  event.result?.kind !== 'schema'
-                                    ? event.result?.transitionId
-                                    : undefined,
-                                resultStatus: event.result?.status,
-                                resultMessage: event.result?.message,
-                                question:
-                                  event.name === 'askClarification'
-                                    ? WorkspaceClarificationSchema.safeParse(event.result?.question)
-                                        .data
-                                    : undefined,
-                                warnings: event.result?.warnings,
-                              }
-                            : operation
-                        ),
-                      }
-                    : current
-                );
-              }
-            }
-            if (
-              event.type === 'proposal_ready' &&
-              event.transitionId &&
-              completedCandidates.has(event.transitionId) &&
-              !deliveredCandidates.has(event.transitionId)
-            ) {
-              deliveredCandidates.add(event.transitionId);
-              setWorkspaceActivity((current) =>
-                current ? { ...current, turnId: savedUserTurnHash, phase: 'responding' } : current
-              );
-              // The originating request owns delivery even if the shared session is
-              // later opened in a different Workspace surface.
-              if (assistantContext.richMessages) continue;
-              if (completedCandidates.get(event.transitionId))
-                assistantRef.current?.onCandidate?.(event.transitionId, savedUserTurnHash, true);
-              else assistantRef.current?.onCandidate?.(event.transitionId, savedUserTurnHash);
-            }
-            if (event.type === 'error') throw new Error(event.message ?? 'Assistant failed');
-            if (event.type === 'done') {
-              completed = true;
-              completedTurnHash = event.turnHash;
-              richMessage = event.richMessage;
-              if (event.content && event.content !== fullResponse) {
-                lastTextDeltaLength = Math.max(0, event.content.length - fullResponse.length);
-              }
-              fullResponse = event.content ?? fullResponse;
-              stream.tokenBufferRef.current = fullResponse;
-              if (stream.rafIdRef.current !== null) {
-                cancelAnimationFrame(stream.rafIdRef.current);
-                stream.rafIdRef.current = null;
-              }
-              if (fullResponse.trim()) stream.setStreamingContent(fullResponse);
-              if (event.reason === 'step_limit')
-                warnings.setWarning(
-                  'Assistant reached its step limit. Saved proposals remain available.'
-                );
-            }
-          }
-        } catch (error) {
-          streamFailure = { error };
-        } finally {
-          // Reconcile persisted business results; never replay tool calls after EOF or disconnect.
-          for (const operationId of unfinished) {
-            if (!ownsSession()) break;
-            try {
-              const result = await recoverWorkspaceAssistantOperation(
-                projectId,
-                workspaceAssistant.workspaceId,
-                operationId
-              );
-              if (result.status === 'candidate' && result.transitionId)
-                completedCandidates.set(result.transitionId, true);
-            } catch {
-              warnings.setWarning('Connection ended. Recheck saved proposals before retrying.');
-            }
-          }
-        }
-        assertOwner();
-        if (!completed && !streamFailure)
-          warnings.setWarning(
-            'Assistant stream ended before completion. Saved business results were checked.'
+        const reply = await receiveWorkspaceReply({
+          projectId,
+          context: { ...workspaceAssistant, workspaceRevision: savedWorkspaceRevision },
+          turn: { conversationId: currentConversationId, userTurnHash: savedUserTurnHash },
+          options: {
+            signal: requestController.signal,
+            provider,
+            model,
+            reasoningEffort,
+            contextMode,
+            fast: fastEnabled,
+            confirmedSettingsId: options?.confirmedSettingsId,
+          },
+          assertOwner,
+          currentContext: () => assistantRef.current,
+          onActivity: setWorkspaceActivity,
+          onText: (text, final) => revealStream(stream, text, final),
+          onWarning: warnings.setWarning,
+        });
+        if (reply) {
+          // Allow the last delta to finish its visual reveal before replacing
+          // the stream with the authoritative saved turn.
+          const { message, lastDeltaLength } = reply;
+          await delay(Math.min(450, Math.max(120, lastDeltaLength + 90)));
+          assertOwner();
+          history.setMessages((messages) =>
+            messages.some((item) => item.id === message.id) ? messages : [...messages, message]
           );
-        const assistantTurnId =
-          completedTurnHash ?? (completed ? `reply-${savedUserTurnHash}` : savedUserTurnHash);
-        if (completed && fullResponse.trim()) {
-          // Keep the streaming surface mounted just long enough for the last
-          // provider delta to finish its visual reveal. This does not delay or
-          // reshape the network stream; it only prevents the final static
-          // message from replacing the animated text in the same frame.
-          await delay(Math.min(450, Math.max(120, lastTextDeltaLength + 90)));
-          history.setMessages((prev) => [
-            ...prev,
-            {
-              id: assistantTurnId,
-              role: 'assistant',
-              content: fullResponse,
-              rings: {
-                workspace_assistant: {
-                  operations,
-                  ...(richMessage !== undefined ? { richMessage } : {}),
-                },
-              },
-            },
-          ]);
         }
-        stream.setStreamingContent('');
-        for (const [transitionId, previewOnly] of completedCandidates) {
-          if (assistantContext.richMessages || deliveredCandidates.has(transitionId)) continue;
-          if (previewOnly) assistantRef.current?.onCandidate?.(transitionId, assistantTurnId, true);
-          else assistantRef.current?.onCandidate?.(transitionId, assistantTurnId);
-        }
-        setWorkspaceActivity((current) =>
-          current
-            ? {
-                ...current,
-                turnId: deliveredCandidates.size > 0 ? savedUserTurnHash : assistantTurnId,
-                phase: completed ? 'complete' : 'error',
-              }
-            : current
-        );
-
-        if (streamFailure) throw streamFailure.error;
       } catch (err) {
         if (!ownsSession()) return;
         setWorkspaceActivity((current) => (current ? { ...current, phase: 'error' } : current));

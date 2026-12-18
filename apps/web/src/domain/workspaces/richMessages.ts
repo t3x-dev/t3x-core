@@ -7,6 +7,7 @@ import {
   WorkspaceRichMessageSchema,
 } from '@t3x-dev/api-client';
 
+import { operationResult, operationWarnings } from './assistantRun';
 import { draftStructureRows } from './draftStructure';
 
 // A duplicate key is ambiguous. Don't bind either row, including in search.
@@ -61,9 +62,8 @@ function operationBlocks(operations: unknown, legacy: boolean) {
       (op.status !== 'completed' && !(legacy && op.status === undefined))
     )
       continue;
-    const result = record(op.result);
-    if (!result || (result.operationId !== undefined && result.operationId !== op.operationId))
-      continue;
+    const result = operationResult(op);
+    if (!result) continue;
     let candidate: unknown;
     if (
       op.name === 'askClarification' &&
@@ -86,11 +86,8 @@ function operationBlocks(operations: unknown, legacy: boolean) {
     // The operation may warn about restoring a superseded value. That context is
     // absent from the generation preview. Keep it as plain text on this turn only.
     const warnings =
-      parsed.data.kind === 'proposal' && op.status === 'completed' && Array.isArray(result.warnings)
-        ? result.warnings
-            .filter((warning): warning is string => typeof warning === 'string' && !!warning.trim())
-            .slice(-8)
-            .map((warning) => warning.slice(0, 600))
+      parsed.data.kind === 'proposal' && op.status === 'completed'
+        ? operationWarnings(result.warnings)
         : [];
     blocks.push({ block: parsed.data, ...(warnings.length ? { warnings } : {}) });
   }
