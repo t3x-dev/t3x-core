@@ -20,8 +20,11 @@ import {
   useRef,
   useState,
 } from 'react';
+import { readTabSession, rememberTabs } from '@/hooks/workspaces/workspaceToolTabs';
 import { Conversation } from './Conversation';
 import { useShellCopy } from './copy';
+import { usePanelLayout } from './PaneDivider';
+import type { PaneSizing } from './paneSizing';
 import styles from './Shell.module.css';
 import {
   type Appearance,
@@ -52,6 +55,8 @@ interface ShellProps {
   title: string;
   status?: ReactNode;
   appearance: Appearance;
+  sizing?: PaneSizing;
+  tabSession?: { key: string; restoreRead: (id: string) => Tool | undefined };
   toolsPreference?: { open: boolean; setOpen: (open: boolean) => void };
   threads: Thread[];
   current: string;
@@ -71,6 +76,8 @@ export function WorkspaceShell({
   title,
   status,
   appearance,
+  sizing,
+  tabSession,
   toolsPreference,
   threads,
   current,
@@ -80,17 +87,36 @@ export function WorkspaceShell({
   renderConversation,
 }: ShellProps) {
   const copy = useShellCopy();
-  // Restore visibility only. Tool targets and inputs belong to the current workspace.
-  const [layout, dispatch] = useReducer(layoutReducer, toolsPreference?.open, (open) =>
-    open ? layoutReducer(initialLayout, { type: 'open', id: pickerId }) : initialLayout
+  // The live shell remounts on a change of user, branch or workspace.
+  const [restored] = useState(() => tabSession && readTabSession(tabSession.key));
+  const [layout, dispatch] = useReducer(
+    layoutReducer,
+    toolsPreference?.open,
+    (open): typeof initialLayout => {
+      if (restored)
+        return {
+          tabs: restored.tabs,
+          active: restored.active,
+          space: open ? 'split' : 'chat',
+          side: open ? 'tools' : 'chat',
+        };
+      return open ? layoutReducer(initialLayout, { type: 'open', id: pickerId }) : initialLayout;
+    }
   );
   const { active, tabs, side, space } = layout;
+  const panels = usePanelLayout(sizing, appearance, space, !!navigation?.open);
   const toolsOpen = space !== 'chat';
   useLayoutEffect(() => {
     if (toolsPreference && toolsPreference.open !== toolsOpen) toolsPreference.setOpen(toolsOpen);
   }, [toolsOpen, toolsPreference]);
 
-  const [reads, setReads] = useState<Tool[]>([]);
+  const [reads, setReads] = useState<Tool[]>(() => {
+    if (!restored || !tabSession) return [];
+    return restored.tabs.flatMap((id) => {
+      const tool = tools.find((item) => item.id === id) ?? tabSession.restoreRead(id);
+      return tool?.pinnedRead ? [tool] : [];
+    });
+  });
   const retained = reads.filter((read) => !tools.some((tool) => tool.id === read.id));
   const composer = useRef<HTMLTextAreaElement>(null);
   const threadName = threads.find((thread) => thread.id === current)?.name;
@@ -99,7 +125,12 @@ export function WorkspaceShell({
   const activeTab = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const previousTab = useRef<string | null>(null);
+  const previousTab = useRef<string | null>(restored?.previous ?? null);
+  const sessionKey = tabSession?.key;
+  useLayoutEffect(() => {
+    if (sessionKey)
+      rememberTabs(sessionKey, tabs, active, tabs.includes(pickerId) ? previousTab.current : null);
+  }, [sessionKey, tabs, active]);
   const focus = useRef<Side | 'add' | 'search' | 'composer' | null>(null);
 
   function returnToChat() {
@@ -188,8 +219,11 @@ export function WorkspaceShell({
 
   return (
     <section
+      ref={panels.ref}
+      style={panels.style}
       className={styles.shell}
       data-appearance={appearance}
+      data-resizing={panels.divider ? true : undefined}
       data-space={space}
       data-side={side}
       data-navigation={navigation?.open || undefined}
@@ -211,6 +245,7 @@ export function WorkspaceShell({
         </fieldset>
       )}
       {navigation?.sidebar}
+      {panels.sidebar}
       <div className={styles.panes}>
         <section
           className={styles.chat}
@@ -264,6 +299,7 @@ export function WorkspaceShell({
                 />
               ))}
         </section>
+        {panels.divider}
         <section
           className={styles.tools}
           aria-label={copy.toolsArea}
@@ -272,6 +308,7 @@ export function WorkspaceShell({
           onPointerDownCapture={() => markSide('tools')}
         >
           <ToolTabs
+            visible={toolsOpen}
             tools={[...tools, ...retained, picker]}
             addButton={addButton}
             onAdd={showPicker}

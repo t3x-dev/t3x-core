@@ -18,9 +18,16 @@ function ToolContent({ tool, actions }: ToolPanelProps) {
   return tool.render(actions);
 }
 
-function ToolPanel(props: ToolPanelProps) {
+function ToolPanel({ visible, ...props }: ToolPanelProps & { visible: boolean }) {
   const copy = useShellCopy();
   const [attempt, setAttempt] = useState(0);
+  // Restoring a tab strip shouldn't fetch every old receipt or snapshot.
+  // After the first visit, keep the card mounted with its input and scroll position.
+  const [visited, setVisited] = useState(visible);
+  useLayoutEffect(() => {
+    if (visible) setVisited(true);
+  }, [visible]);
+  if (!visible && !visited) return null;
   return (
     <ErrorBoundary
       key={attempt}
@@ -47,6 +54,7 @@ function ToolPanel(props: ToolPanelProps) {
 }
 
 interface ToolTabsProps {
+  visible: boolean;
   tools: Tool[];
   tabs: string[];
   active: string | null;
@@ -59,6 +67,7 @@ interface ToolTabsProps {
 }
 
 export function ToolTabs({
+  visible,
   tools,
   tabs,
   active,
@@ -228,6 +237,7 @@ export function ToolTabs({
         >
           <CardCloseAction.Provider value={tool.id === target?.id ? decision : null}>
             <ToolPanel
+              visible={visible && tool.id === active}
               tool={tool}
               actions={{
                 openTool: onSelect,

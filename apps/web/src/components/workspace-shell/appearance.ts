@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useShellCopy } from './copy';
+import { usePaneSizing } from './paneSizing';
 import type { Appearance } from './shell';
 
 // Keep the trial local even when the applied choice survives navigation.
@@ -9,15 +10,21 @@ export function useAppearance(initial: Appearance, remember?: (value: Appearance
   const applied = remember ? initial : local;
   const [trial, show] = useState<Appearance | null>(null);
   const shown = trial ?? applied;
+  const sizing = usePaneSizing(!!remember, shown !== applied);
   return {
     shown,
+    sizing,
     persistent: !!remember,
     applied,
-    previewing: shown !== applied,
+    previewing: shown !== applied || sizing.previewing,
     show,
-    cancel: () => show(null),
+    cancel: () => {
+      sizing.cancel();
+      show(null);
+    },
     apply: () => {
-      (remember ?? setLocal)(shown);
+      if (shown !== applied) (remember ?? setLocal)(shown);
+      sizing.apply();
       show(null);
     },
     status: (option: Appearance) =>

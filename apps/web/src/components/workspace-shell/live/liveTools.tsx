@@ -310,13 +310,13 @@ export function liveTools({ scope, view, rows, actions, cards, revision }: Catal
         undefined,
         block.transitionId.replace(/^trn_/, '').slice(0, 7)
       );
-    const target = {
-      kind: 'turn' as const,
-      operationId: block.operationId,
-      transitionId: block.transitionId,
-    };
+    return receipt(block.operationId, block.transitionId);
+  }
+
+  function receipt(operationId: string, transitionId: string) {
+    const target = { kind: 'turn' as const, operationId, transitionId };
     return reading(
-      id('receipt', block.operationId, block.transitionId),
+      id('receipt', operationId, transitionId),
       'Proposal receipt',
       ReceiptText,
       'teal',
@@ -336,7 +336,36 @@ export function liveTools({ scope, view, rows, actions, cards, revision }: Catal
       return display(target, reply);
   }
 
-  return { tools, display, proposal, reference };
+  // Direct links can open reads that are absent from the current picker.
+  // Never map an old comparison or preview to the latest Draft.
+  function restoreRead(address: string) {
+    let parts: unknown;
+    try {
+      parts = JSON.parse(decodeURIComponent(address));
+    } catch {
+      return;
+    }
+    if (!Array.isArray(parts)) return;
+    const [project, workspace, kind, first, second] = parts;
+    if (project !== projectId || workspace !== workspaceId || typeof first !== 'string' || !first)
+      return;
+    if (kind === 'snapshot' && address === id(kind, first)) return snapshot(first);
+    if (typeof second !== 'string' || !second || address !== id(kind, first, second)) return;
+    if (kind === 'receipt') return receipt(first, second);
+    if (kind === 'action' && first === contentEpoch) {
+      return reading(
+        address,
+        'Draft action',
+        ReceiptText,
+        'teal',
+        'Original action',
+        null,
+        <ActionDetails scope={scope} target={{ kind: 'turn', actionId: second }} />
+      );
+    }
+  }
+
+  return { tools, display, proposal, reference, restoreRead };
 }
 
 export type LiveTools = ReturnType<typeof liveTools>;

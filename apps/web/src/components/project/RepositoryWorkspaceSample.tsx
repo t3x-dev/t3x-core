@@ -49,6 +49,7 @@ export default function RepositoryWorkspaceSample({
         </>
       }
       appearance={appearance.shown}
+      sizing={appearance.sizing}
       threads={conversations.projects[0].threads}
       tools={[...tools, settings]}
       onMessage={conversations.send}

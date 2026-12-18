@@ -1,5 +1,5 @@
 .dock {
-  --sidebar-width: clamp(230px, 19vw, 284px);
+  --sidebar-width: var(--drag-sidebar, var(--custom-sidebar, clamp(230px, 19vw, 284px)));
   grid-row: var(--dock-row, 3);
   grid-column: var(--dock-column, 1);
   overflow: clip;
@@ -339,7 +339,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .dock {
     transition:
-      width var(--transition-normal),
+      width var(--dock-transition, var(--transition-normal)),
       margin-inline-end var(--transition-normal);
   }
   .dock .sidebar {

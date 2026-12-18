@@ -1,4 +1,5 @@
 .shell {
+  position: relative;
   --gutter: 28px;
   --edge: 24px;
   --space: clamp(18px, 2.6vw, 42px);
@@ -55,6 +56,7 @@
 }
 
 .panes {
+  position: relative;
   grid-row: 3;
   grid-column: var(--pane-column, 2);
   min-width: 0;
@@ -67,6 +69,12 @@
 
 .shell[data-space="split"] .panes {
   grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+}
+
+.shell[data-space="split"][data-resizing] .panes {
+  --available: calc(100% - var(--gap));
+  --chat-size: clamp(300px, var(--available) * var(--chat-share), var(--available) - 340px);
+  grid-template-columns: var(--drag-chat, var(--chat-size)) minmax(0, 1fr);
 }
 
 .shell[data-space="chat"] .chat {
@@ -569,9 +577,11 @@
 }
 
 @container workspace (max-width: 720px) {
-  .shell[data-space="split"] .panes {
+  .shell[data-space="split"] .panes,
+  .shell[data-space="split"][data-resizing] .panes {
     grid-template-columns: minmax(0, 1fr);
   }
+  .shell .chatDivider,
   .shell[data-space="split"][data-side="chat"] .tools,
   .shell[data-space="split"][data-side="tools"] .chat {
     display: none;
@@ -675,4 +685,59 @@
     opacity: 0.55;
     transform: translateY(3px);
   }
+}
+
+.shell:has(.sidebarDivider:active) {
+  --dock-transition: 0s;
+}
+
+.shell .divider {
+  position: absolute;
+  z-index: 3;
+  inset-block: 0;
+  width: 14px;
+  transform: translateX(50%);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  display: grid;
+  place-items: center;
+}
+
+.sidebarDivider {
+  grid-row: var(--dock-row, 3 / 4);
+  grid-column: var(--dock-column, 1) / span 1;
+  right: calc(var(--dock-gap) / 2);
+}
+
+.chatDivider {
+  grid-row: 1 / 2;
+  grid-column: 1 / 2;
+  right: calc(var(--gap) / -2);
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  grid-area: 1 / 1;
+  border-radius: 4px;
+}
+
+.divider::before {
+  height: 36px;
+  width: 4px;
+  background: var(--text-tertiary);
+  opacity: 0.5;
+}
+
+.divider:is(:hover, :active, :focus-visible)::before {
+  background: var(--accent-commit);
+  opacity: 1;
+}
+
+.divider:is(:hover, :active, :focus-visible)::after {
+  height: 100%;
+  width: 2px;
+  background: var(--accent-commit);
+  opacity: 0.45;
 }

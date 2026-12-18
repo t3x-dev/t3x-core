@@ -14,6 +14,7 @@ import {
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import RepositoryWorkspaceShell from '@/components/project/RepositoryWorkspaceShell';
+import { invalidateSessionReads } from '@/infrastructure/session';
 import { usePinsStore } from '@/store/pinsStore';
 
 // A streamed reply intentionally finishes its reveal before actions become interactive.
@@ -521,6 +522,189 @@ describe('Workspace Shell view preferences', () => {
   const shell = () => screen.getByRole('region', { name: 'Workspace' });
   const choose = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
 
+  it('restores the ordered tabs and rechecks the exact original receipt without another write', async () => {
+    const published = () =>
+      Response.json({
+        success: true,
+        data: {
+          ...proposal,
+          actionId: saved.actionId,
+          status: 'published',
+          changes: { action: saved, cards: preview.cards },
+        },
+      });
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'Apply to draft' });
+    api.fetch.mockResolvedValueOnce(turn('Next answer.'));
+    send('Another question');
+    await screen.findByText('Next answer.');
+    click('Open tools');
+    api.fetch.mockResolvedValueOnce(published());
+    click('Check receipt');
+    await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    click('Add tool');
+    click('Branches');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proposal receipt' }), { button: 0 });
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
+    // Keep the picker alongside the exact read as in a chat link opened over it.
+    click('Add tool');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proposal receipt' }), { button: 0 });
+    cleanup();
+
+    api.fetch.mockResolvedValueOnce(published());
+    await open();
+    await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Branches',
+      'Proposal receipt',
+      'Choose a tool',
+    ]);
+    expect(screen.getByRole('tab', { name: 'Proposal receipt' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
+    expect(api.fetch.mock.calls.at(-1)?.[0]).toContain('/operations/operation');
+    expect(api.save).toHaveBeenCalledTimes(2);
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+    click('Hide tools');
+    cleanup();
+
+    const requests = api.fetch.mock.calls.length;
+    api.fetch.mockResolvedValueOnce(receipt('unrelated'));
+    await open();
+    expect(api.fetch).toHaveBeenCalledTimes(requests);
+    click('Open tools');
+    expect(await screen.findByText(/original receipt could not be verified/)).toBeVisible();
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content r2 → r3');
+    click('Close Proposal receipt');
+    cleanup();
+    await open();
+    expect(screen.queryByRole('tab', { name: 'Proposal receipt' })).toBeNull();
+  });
+
+  it('never substitutes a newer Draft for a restored version or opens tabs in another workspace', async () => {
+    await open();
+    click('Open tools');
+    click('View changes');
+    cleanup();
+    api.read.mockResolvedValue({ ...view, compositionRevision: 3 });
+    await open();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(
+      'The original object or version is unavailable.'
+    );
+    click('Add tool');
+    click('View changes');
+    expect(screen.getByRole('tab', { name: 'View changes · r3' })).toBeVisible();
+    cleanup();
+    api.workspaceId = crypto.randomUUID();
+    await open();
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: 'Choose a tool' })).toBeVisible();
+  });
+
+  it('clears private tool targets on session invalidation and keeps layout preferences', async () => {
+    await open();
+    click('Appearance');
+    choose('Two cards');
+    click('Apply layout');
+    cleanup();
+
+    invalidateSessionReads();
+    await open();
+    expect(shell()).toHaveAttribute('data-appearance', 'cards');
+    expect(screen.getByRole('tab', { name: 'Choose a tool' })).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Appearance' })).toBeNull();
+  });
+
+  it('keeps tab navigation and resizing usable when browser storage is blocked', async () => {
+    const denied = () => {
+      throw new Error('blocked');
+    };
+    const spies = [
+      vi.spyOn(sessionStorage, 'getItem').mockImplementation(denied),
+      vi.spyOn(sessionStorage, 'setItem').mockImplementation(denied),
+      vi.spyOn(localStorage, 'getItem').mockImplementation(denied),
+      vi.spyOn(localStorage, 'setItem').mockImplementation(denied),
+    ];
+    try {
+      await open();
+      click('Appearance');
+      const toggle = screen.getByRole('switch', { name: 'Resize panels' });
+      fireEvent.click(toggle);
+      click('Apply layout');
+      click('Add tool');
+      click('Branches');
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Appearance' }), { button: 0 });
+      expect(toggle).toBeChecked();
+      expect(get('Apply layout')).toBeDisabled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('previews, cancels, applies and restores both panel widths without saving a partial drag', async () => {
+    vi.stubGlobal('innerWidth', 1280);
+    vi.stubGlobal('PointerEvent', MouseEvent);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class extends ResizeObserver {
+        constructor(private notify: ResizeObserverCallback) {
+          super(notify);
+        }
+        observe(target: Element) {
+          if (target.getAttribute('aria-label') === 'Workspace')
+            this.notify([{ target, contentRect: { width: 1224 } } as ResizeObserverEntry], this);
+        }
+      }
+    );
+    const toggle = () => fireEvent.click(screen.getByRole('switch', { name: 'Resize panels' }));
+    const sidebar = () => screen.getByRole('separator', { name: 'Resize conversations' });
+    const split = () => screen.getByRole('separator', { name: 'Resize chat and tools' });
+    await open();
+    click('Appearance');
+    click('Open conversations');
+    toggle();
+    fireEvent.keyDown(sidebar(), { key: 'ArrowRight' });
+    expect(sidebar()).toHaveAttribute('aria-valuenow', '253');
+    click('Cancel preview');
+    expect(screen.queryByRole('separator')).toBeNull();
+    toggle();
+    expect(sidebar()).toHaveAttribute('aria-valuenow', '243');
+    fireEvent.keyDown(sidebar(), { key: 'Home' });
+    click('Apply layout');
+    const bar = Object.assign(split(), { setPointerCapture: vi.fn() });
+    fireEvent.pointerDown(bar, { clientX: 400 });
+    fireEvent.pointerMove(bar, { clientX: 500 });
+    fireEvent.lostPointerCapture(bar);
+    expect(bar).toHaveAttribute('aria-valuenow', '417');
+    fireEvent.pointerDown(bar, { clientX: 400 });
+    fireEvent.pointerMove(bar, { clientX: 470 });
+    fireEvent.pointerUp(bar, { clientX: 470 });
+    expect(bar).toHaveAttribute('aria-valuenow', '487');
+    choose('Continuous');
+    fireEvent.keyDown(split(), { key: 'End' });
+    click('Cancel preview');
+    cleanup();
+
+    await open();
+    expect(sidebar()).toHaveAttribute('aria-valuenow', '200');
+    expect(split()).toHaveAttribute('aria-valuenow', '487');
+    toggle();
+    click('Apply layout');
+    expect(screen.queryByRole('separator')).toBeNull();
+    toggle();
+    expect(split()).toHaveAttribute('aria-valuenow', '487');
+    click('Apply layout');
+    fireEvent.doubleClick(split());
+    expect(split()).toHaveAttribute('aria-valuenow', '417');
+    click('Reset widths');
+    expect(sidebar()).toHaveAttribute('aria-valuenow', '243');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it('restores the applied layout, never an unfinished preview, after leaving the page', async () => {
     await open();
     click('Appearance');
@@ -533,7 +717,10 @@ describe('Workspace Shell view preferences', () => {
 
     await open();
     expect(shell()).toHaveAttribute('data-appearance', 'cards');
-    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('Appearance'));
+    expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
     expect(screen.getByRole('radio', { name: 'Two cards' })).toBeChecked();
     expect(get('Apply layout')).toBeDisabled();
     choose('Right panel');
@@ -542,7 +729,7 @@ describe('Workspace Shell view preferences', () => {
     expect(api.save).not.toHaveBeenCalled();
   });
 
-  it('remembers both panels independently and restores only the picker, even after focus', async () => {
+  it('restores open tools in split view even after focus and remembers each panel independently', async () => {
     await open();
     click('Open conversations');
     click('Open tools');
@@ -554,8 +741,7 @@ describe('Workspace Shell view preferences', () => {
     expect(shell()).toHaveAttribute('data-space', 'split');
     expect(get('Close conversations')).toBeVisible();
     expect(screen.getByRole('searchbox', { name: 'Search conversations' })).not.toHaveFocus();
-    expect(screen.getByRole('tab', { name: 'Choose a tool' })).toBeVisible();
-    expect(screen.queryByRole('tab', { name: 'Branches' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Branches' })).toBeVisible();
     click('Hide tools');
     cleanup();
 
@@ -563,7 +749,8 @@ describe('Workspace Shell view preferences', () => {
     expect(get('Open tools')).toBeVisible();
     click('Close conversations');
     click('Open tools');
-    click('Close Choose a tool');
+    expect(screen.getByRole('tab', { name: 'Branches' })).toBeVisible();
+    click('Close Branches');
     cleanup();
 
     await open();

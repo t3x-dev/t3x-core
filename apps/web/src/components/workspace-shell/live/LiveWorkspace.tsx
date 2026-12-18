@@ -14,6 +14,7 @@ import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { useAppearance } from '../appearance';
 import { useAppearanceTool } from '../cards/AppearanceSettings';
+import { usePaneSizing } from '../paneSizing';
 import type { Thread } from '../shell';
 import { useShellNavigation } from '../useShellNavigation';
 import { WorkspaceShell, type WorkspaceShellHandle } from '../WorkspaceShell';
@@ -166,6 +167,7 @@ function ChatStart({
   children: ReactNode;
 }) {
   const { layout, toolsPreference } = useContext(LiveLayout)!;
+  const sizing = usePaneSizing(true);
   const workspace = useRef<WorkspaceShellHandle>(null);
   const branches = branchTool(controls);
   const open = () => workspace.current?.openTool(branches.id);
@@ -175,6 +177,7 @@ function ChatStart({
       title="Workspace Shell"
       status={<BranchStatus branch={controls.branch} open={open} />}
       appearance={layout}
+      sizing={sizing}
       toolsPreference={toolsPreference}
       threads={[{ id: 'new', name: 'New chat', messages: [] }]}
       current="new"
@@ -279,6 +282,7 @@ function Connected({
 function LiveShell({ context, controls }: { context: LiveContext; controls: BranchControls }) {
   const { activity, view } = context;
   const session = useLiveWorkspaceChat(context);
+  const user = useSessionUserId();
   const { current, conversations, scope, revision, proposal, latest } = session;
   const { layout, rememberLayout, toolsPreference, sidebarPreference } = useContext(LiveLayout)!;
   const appearance = useAppearance(layout, rememberLayout);
@@ -353,6 +357,11 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         </>
       }
       appearance={appearance.shown}
+      sizing={appearance.sizing}
+      tabSession={{
+        key: JSON.stringify([user, scope.projectId, controls.branch, scope.workspaceId]),
+        restoreRead: catalog.restoreRead,
+      }}
       toolsPreference={toolsPreference}
       threads={threads}
       tools={[...withSuggestion(catalog.tools, suggestion), branches, settings]}
