@@ -10,6 +10,8 @@ import { API_V1, handleResponse, injectAuthHeaders } from './core';
 import type { WorkspaceChatRevisionReceipt } from './workspaceChatMessages';
 export interface WorkspaceAssistantContext {
   workspaceId: string;
+  richMessages?: boolean;
+  displayPaths?: string[];
   workspaceRevision: number;
   sourceMaterialIds: string[];
   selectedActionId?: string;
@@ -26,6 +28,7 @@ export type WorkspaceAssistantEvent = {
   transitionId?: string;
   content?: string;
   turnHash?: string;
+  richMessage?: unknown;
   message?: string;
   operationId?: string;
   name?: string;
@@ -76,6 +79,8 @@ export async function* streamWorkspaceAssistant(
         selected_node_id: context.selectedNodeId,
         selected_path: context.selectedPath,
         allow_proposal: context.allowProposal ?? false,
+        message_format: context.richMessages ? 'rich-v1' : undefined,
+        display_paths: context.richMessages ? context.displayPaths : undefined,
         posture: context.posture ?? 'source_only',
         provider: options.provider,
         model: options.model,

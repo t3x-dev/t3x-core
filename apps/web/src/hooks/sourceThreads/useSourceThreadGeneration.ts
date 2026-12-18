@@ -727,6 +727,7 @@ export function useSourceThreadGeneration({
           let receivedText = false;
           let completed = false;
           let completedTurnHash: string | undefined;
+          let richMessage: unknown;
           let lastTextDeltaLength = 0;
           const flushWorkspaceStream = () => {
             stream.setStreamingContent(stream.tokenBufferRef.current);
@@ -790,7 +791,13 @@ export function useSourceThreadGeneration({
                 }
                 if (event.status === 'completed') {
                   operations.push(event);
-                  if (event.result?.warnings?.length)
+                  // Rich proposals show the operation warnings beside the verified diff,
+                  // including when the user returns to the saved conversation.
+                  const inPreview =
+                    assistantContext.richMessages &&
+                    event.name === 'requestProposal' &&
+                    event.result?.status === 'candidate';
+                  if (!inPreview && event.result?.warnings?.length)
                     warnings.setWarning(event.result.warnings.slice(0, 3).join(' '));
                   if (event.name === 'showSchemaChangeCard' || event.result?.kind === 'schema')
                     assistantRef.current?.onSchemaSettings?.(
@@ -849,6 +856,9 @@ export function useSourceThreadGeneration({
                 setWorkspaceActivity((current) =>
                   current ? { ...current, turnId: savedUserTurnHash, phase: 'responding' } : current
                 );
+                // The originating request owns delivery even if the shared session is
+                // later opened in a different Workspace surface.
+                if (assistantContext.richMessages) continue;
                 if (completedCandidates.get(event.transitionId))
                   assistantRef.current?.onCandidate?.(event.transitionId, savedUserTurnHash, true);
                 else assistantRef.current?.onCandidate?.(event.transitionId, savedUserTurnHash);
@@ -857,6 +867,7 @@ export function useSourceThreadGeneration({
               if (event.type === 'done') {
                 completed = true;
                 completedTurnHash = event.turnHash;
+                richMessage = event.richMessage;
                 if (event.content && event.content !== fullResponse) {
                   lastTextDeltaLength = Math.max(0, event.content.length - fullResponse.length);
                 }
@@ -911,13 +922,18 @@ export function useSourceThreadGeneration({
                 id: assistantTurnId,
                 role: 'assistant',
                 content: fullResponse,
-                rings: { workspace_assistant: { operations } },
+                rings: {
+                  workspace_assistant: {
+                    operations,
+                    ...(richMessage !== undefined ? { richMessage } : {}),
+                  },
+                },
               },
             ]);
           }
           stream.setStreamingContent('');
           for (const [transitionId, previewOnly] of completedCandidates) {
-            if (deliveredCandidates.has(transitionId)) continue;
+            if (assistantContext.richMessages || deliveredCandidates.has(transitionId)) continue;
             if (previewOnly)
               assistantRef.current?.onCandidate?.(transitionId, assistantTurnId, true);
             else assistantRef.current?.onCandidate?.(transitionId, assistantTurnId);
