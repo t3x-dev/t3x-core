@@ -3,8 +3,13 @@ import { useShellCopy } from './copy';
 import { usePaneSizing } from './paneSizing';
 import type { Appearance } from './shell';
 
+export const defaultAppearance: Appearance = 'cards';
+
 // Keep the trial local even when the applied choice survives navigation.
-export function useAppearance(initial: Appearance, remember?: (value: Appearance) => void) {
+export function useAppearance(
+  initial: Appearance = defaultAppearance,
+  remember?: (value: Appearance) => void
+) {
   const copy = useShellCopy();
   const [local, setLocal] = useState(initial);
   const applied = remember ? initial : local;
