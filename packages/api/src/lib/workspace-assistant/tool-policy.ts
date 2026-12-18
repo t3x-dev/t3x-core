@@ -1,6 +1,10 @@
 import { WorkspaceClarificationSchema } from '@t3x-dev/api-client';
-import type { AssistantCapabilities, AssistantCapability } from './capabilities';
-import type { AssistantEvent, AssistantToolCall } from './contracts';
+import type {
+  AssistantCapabilities,
+  AssistantCapability,
+  AssistantEvent,
+  AssistantToolCall,
+} from './contracts';
 
 type StopReason = Extract<AssistantEvent, { type: 'done' }>['reason'];
 
@@ -31,6 +35,13 @@ type PlannedTool = {
 function roleOf(name: string) {
   if (typeof name === 'string' && Object.hasOwn(toolRoles, name))
     return toolRoles[name as AssistantToolName];
+}
+
+// Listing a tool in a prompt does not grant permission to run it. Only these
+// three roles can operate with read access alone.
+export function requiresProposalAccess(name: AssistantToolName) {
+  const role = toolRoles[name];
+  return role !== 'read' && role !== 'display' && role !== 'question';
 }
 
 // Schema parents are semantic names. A keyed content path belongs to a

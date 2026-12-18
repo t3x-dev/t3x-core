@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto';
 import { type LLMPrompt, promptTextLength } from '@t3x-dev/core';
 import { canCallTools, invokeAssistantModel } from './adapters/provider-tools';
-import type { AssistantCapabilities } from './capabilities';
-import type { AssistantEvent, AssistantModelInput, AssistantToolCall } from './contracts';
+import type {
+  AssistantCapabilities,
+  AssistantEvent,
+  AssistantModelInput,
+  AssistantToolCall,
+} from './contracts';
 import {
   afterTool,
   type Explanation,
@@ -133,6 +137,7 @@ export async function runAssistantTurn(input: TurnInput) {
       try {
         result = await capability.execute(call.input, operationId);
       } catch (failure) {
+        if (signal?.aborted) return finish('cancelled');
         const feedback = invalidDefinitionFeedback(call.name, failure, corrected);
         corrected = true;
         await emit({

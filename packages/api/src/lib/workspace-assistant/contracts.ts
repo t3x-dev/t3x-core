@@ -84,6 +84,12 @@ export type AssistantModelBinding =
   | { provider: LLMProvider; generationModel?: never }
   | { provider?: never; generationModel: GenerationModel };
 
+export interface AssistantCapability {
+  definition: Parameters<NonNullable<LLMProvider['generateWithTools']>>[1][number];
+  execute(input: unknown, operationId: string): Promise<unknown>;
+}
+export type AssistantCapabilities = Record<string, AssistantCapability>;
+
 export type AssistantEvent =
   | { type: 'capabilities'; tools: boolean; proposal: boolean }
   | { type: 'text'; content: string }
