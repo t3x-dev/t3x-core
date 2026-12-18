@@ -40,6 +40,39 @@ the old and new values, then decide whether to save. An open comparison
 against the earlier Draft keeps its original range. A new comparison can
 show the 90-second value after the save. The Commit stays unchanged.
 
+### Add files
+
+Open **Files and sources** with the paperclip.
+
+- **Attach to message** adds files or images to the current message. You can
+  also paste or drop them into the composer. Remove an attachment before
+  sending to leave it out.
+- **Add to workspace** uploads one document for reuse. Select or clear
+  existing **Workspace sources** in the same menu. These selections use the
+  project's import pins. The number beside the paperclip counts selected sources.
+
+### Follow a reply
+
+Expand the activity indicator to inspect the steps reported by the assistant.
+**Stop reply** stops generation. If a save receipt is lost, **Retry message**
+reuses the request and uploaded files. **Return to input** is available only
+when the message is known to be unsent or rejected.
+
+Select the model name to search models or change the provider, reasoning
+effort, context or speed. **Workspace** and **Workspace Shell** share the
+model selection. The proposal mode icon selects **Source only**, **Guided**
+or **Recommend** for this workspace.
+
+### Organize conversations
+
+Open **Conversations** to search the current branch. Use the menu beside
+a chat to rename, move or archive it. Open **Archived** to restore it.
+**Delete** permanently removes the named conversation after confirmation.
+**Discard draft** clears an unsent chat on this tab.
+
+Create a folder with **New folder** and use its **+** to start a chat there.
+A folder can be pinned, renamed or removed. Removing it keeps its chats.
+
 ## Find a tool
 
 Start in chat. A message reference opens the object it names. **Open tools**
