@@ -253,13 +253,18 @@
         },
         {
           "kind": "application",
-          "file": "apps/web/src/hooks/workspaces/useChatProposal.ts",
+          "file": "apps/web/src/queries/proposalReceipt.ts",
           "token": "recoverWorkspaceAssistantOperation("
         },
         {
           "kind": "application",
+          "file": "apps/web/src/hooks/workspaces/useChatProposal.ts",
+          "token": "readProposalReceipt("
+        },
+        {
+          "kind": "application",
           "file": "apps/web/src/hooks/workspaces/useWorkspaceReply.ts",
-          "token": "recoverWorkspaceAssistantOperation("
+          "token": "readProposalReceipt("
         },
         {
           "kind": "application",
