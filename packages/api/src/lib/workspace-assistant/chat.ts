@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { type AssistantCapabilityInput, createAssistantCapabilities } from './capabilities';
 import { assertAssistantContextCurrent, prepareAssistantContext } from './context';
 import type { AssistantContextInput, AssistantModelInput, WorkspaceChatEvent } from './contracts';
@@ -7,8 +8,8 @@ import { schemaSettingsView } from './schema-settings';
 
 export type WorkspaceChatInput = AssistantModelInput &
   Omit<AssistantCapabilityInput, 'prepared'> & {
-    context: AssistantContextInput;
-    operationNamespace: string;
+    context: AssistantContextInput & { conversationId: string };
+    requestId: string;
   };
 
 export async function chatWithWorkspace(
@@ -47,10 +48,24 @@ export async function chatWithWorkspace(
       'No Workspace write or proposal capability is enabled for this message. Do not claim that anything was changed, saved, added, updated, or proposed. If the user asks for a change, state clearly that no change was made and ask them to enable proposal generation.';
     prompt.system = prompt.system ? `${prompt.system}\n\n${noWriteNotice}` : noWriteNotice;
   }
+  const { projectId, workspaceId, conversationId } = input.context;
+  // Retries of this request use the same namespace even on a new connection.
+  const operationNamespace = createHash('sha256')
+    .update(
+      JSON.stringify({
+        actor: input.actor,
+        projectId,
+        workspaceId,
+        conversationId,
+        requestId: input.requestId,
+      })
+    )
+    .digest('hex');
   await runAssistantTurn({
     ...input,
     prompt,
     capabilities,
+    operationNamespace,
     proposalCard: input.context.richMessages,
     emit: (event) => {
       if (

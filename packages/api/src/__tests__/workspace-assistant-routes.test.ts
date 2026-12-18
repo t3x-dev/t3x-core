@@ -527,6 +527,29 @@ describe('Workspace Assistant streaming boundary', () => {
     expect(resolveProviderAndModel).not.toHaveBeenCalled();
     expect(hosted.settle).not.toHaveBeenCalled();
   });
+  it('does not acknowledge or persist an empty rich reply', async () => {
+    const f = await fixture('empty-reply');
+    runtime.generate.mockResolvedValueOnce({
+      text: '  ',
+      usage: { inputTokens: 5, outputTokens: 1 },
+    });
+    const response = await send(f.url, { ...f.body, message_format: 'rich-v1' });
+    const events = (await response.text())
+      .split('\n')
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => JSON.parse(line.slice(6)));
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      message: expect.stringContaining('empty reply'),
+    });
+    expect(events.some((event) => event.type === 'done')).toBe(false);
+    const turns = await findTurnsByConversation(setup.db, {
+      conversationId: f.input.conversationId,
+      order: 'asc',
+    });
+    expect(turns.map((turn) => turn.role)).toEqual(['user']);
+  });
+
   it('streams context and model output, persists exactly one assistant turn before done, and leaves Draft unchanged', async () => {
     const f = await fixture('stream');
     runtime.generate.mockResolvedValue({
