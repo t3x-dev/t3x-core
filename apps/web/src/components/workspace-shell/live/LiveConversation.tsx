@@ -10,6 +10,12 @@ import type { LiveContext, LiveSession } from '@/hooks/workspaces/useLiveWorkspa
 import shell from '../Shell.module.css';
 import { useReadingPosition } from '../useReadingPosition';
 import type { ConversationSurface } from '../WorkspaceShell';
+import {
+  AttachFiles,
+  AttachmentTray,
+  SentAttachments,
+  useChatAttachments,
+} from './ChatAttachments';
 import type { LiveTools } from './liveTools';
 import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
@@ -30,6 +36,8 @@ export function LiveConversation({
 }) {
   const { chat, proposal, replies, model, setInput, active } = session;
   const { activity, view } = context;
+  const uploads = useChatAttachments(session, context.canEdit);
+  const sendable = session.ready && !uploads.reading && (!!chat.input.trim() || uploads.hasFiles);
   const last = chat.messages.at(-1);
   const [answer, setAnswer] = useSourceThreadSessionState<
     | {
@@ -57,9 +65,10 @@ export function LiveConversation({
     inputRef.current?.focus();
   }
   function send() {
-    if (!session.ready || !chat.input.trim()) return;
+    if (!sendable) return;
     setAnswer(undefined);
-    chat.sendMessage();
+    chat.sendMessage(undefined, uploads.hasFiles ? uploads.options : undefined);
+    uploads.clear();
     if (history.current) history.current.scrollTop = history.current.scrollHeight;
   }
   return (
@@ -84,9 +93,10 @@ export function LiveConversation({
           {chat.messages.map((message) => {
             if (message.role === 'user')
               return (
-                <p key={message.id} className={shell.question}>
+                <div key={message.id} className={shell.question}>
+                  <SentAttachments message={message} />
                   {message.content}
-                </p>
+                </div>
               );
             const reply = replies.get(message.id) ?? {};
             const block = reply.block;
@@ -172,7 +182,12 @@ export function LiveConversation({
       {chat.warning && <output className={styles.feedback}>{chat.warning}</output>}
       {chat.pendingMessage && !chat.isStreaming && (
         <div className={styles.feedback}>
-          <span>Message pending</span>
+          <span>
+            Message pending
+            {chat.pendingMessage.attachments.length
+              ? ' · ' + chat.pendingMessage.attachments.join(', ')
+              : ''}
+          </span>
           <button type="button" onClick={chat.retryPendingMessage} disabled={!context.canEdit}>
             Retry message
           </button>
@@ -181,7 +196,11 @@ export function LiveConversation({
               type="button"
               onClick={() => {
                 const pending = chat.withdrawPendingMessage();
-                if (pending) setInput([pending.text, chat.input].filter(Boolean).join('\n'));
+                if (pending) {
+                  uploads.restore(pending.options);
+                  setInput([pending.text, chat.input].filter(Boolean).join('\n'));
+                  inputRef.current?.focus();
+                }
               }}
             >
               Return to input
@@ -214,11 +233,14 @@ export function LiveConversation({
       )}
       <form
         className={shell.composer + ' ' + styles.liveComposer}
+        {...uploads.dropZone}
+        data-drag={uploads.drag || undefined}
         onSubmit={(event) => {
           event.preventDefault();
           send();
         }}
       >
+        <AttachmentTray uploads={uploads} />
         <textarea
           ref={inputRef}
           rows={2}
@@ -240,12 +262,13 @@ export function LiveConversation({
           }}
         />
         <div>
+          {context.canEdit && <AttachFiles uploads={uploads} />}
           <span>
             {!context.canEdit
               ? 'Read only'
               : view.synchronization?.required
                 ? 'Sync required'
-                : 'Preview before applying'}
+                : null}
           </span>
           <GenerationModelSelector
             availability={model}
@@ -260,11 +283,7 @@ export function LiveConversation({
               <Square size={14} />
             </button>
           ) : (
-            <button
-              type="submit"
-              disabled={!session.ready || !chat.input.trim()}
-              aria-label="Send message"
-            >
+            <button type="submit" disabled={!sendable} aria-label="Send message">
               <ArrowUp size={18} />
             </button>
           )}

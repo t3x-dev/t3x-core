@@ -275,6 +275,12 @@ button.primary:hover:not(:disabled) {
   text-decoration: none;
 }
 
+.liveComposer[data-drag] {
+  border-color: var(--accent-commit);
+  outline: 2px dashed var(--accent-commit);
+  outline-offset: 3px;
+}
+
 .liveComposer > div > span {
   margin-inline-end: auto;
 }

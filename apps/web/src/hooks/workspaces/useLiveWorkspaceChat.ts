@@ -136,8 +136,11 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
     view.sources,
   ]);
 
-  const setInput = (value: string) => {
+  function ensureSelection() {
     if (!selected) navigation.initialize();
+  }
+  const setInput = (value: string) => {
+    ensureSelection();
     chat.setInput(value);
   };
   const current = conversationId ?? 'draft:' + draftKey;
@@ -164,6 +167,7 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
     current,
     select,
     setInput,
+    ensureSelection,
     historyError: list.error,
     refreshHistory: list.refetch,
     ready:

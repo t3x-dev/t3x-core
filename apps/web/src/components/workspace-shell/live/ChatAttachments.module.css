@@ -1,0 +1,94 @@
+.attach,
+.file button,
+.tray p button {
+  display: inline-grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  color: var(--text-secondary);
+  border-radius: 6px;
+}
+.attach {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.attach:enabled:hover,
+.file button:enabled:hover,
+.tray p button:hover {
+  color: var(--accent-commit);
+  background: var(--surface-hover);
+}
+.attach:disabled,
+.file button:disabled {
+  opacity: 0.5;
+}
+.tray,
+.sent {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  list-style: none;
+}
+.tray {
+  max-height: 128px;
+  overflow: auto;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(100%, 228px);
+  min-height: 36px;
+  font-size: 0.8125rem;
+  background: var(--surface-soft);
+  border: 1px solid var(--stroke-default);
+  border-radius: 10px;
+  padding: 4px 8px;
+}
+.file svg {
+  flex: none;
+}
+.file span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.file button {
+  margin-right: -4px;
+}
+.tray p {
+  display: flex;
+  width: 100%;
+  color: var(--danger);
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.image,
+.thumbnail {
+  object-fit: cover;
+  border-radius: 6px;
+}
+.image {
+  object-fit: contain;
+  max-width: 100%;
+  height: auto;
+  max-height: 144px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loading {
+    animation: spin 950ms linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

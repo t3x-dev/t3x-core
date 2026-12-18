@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
   initialize: vi.fn(),
   read: vi.fn(),
   save: vi.fn(),
+  upload: vi.fn(),
   previewCandidate: vi.fn(),
   publishCandidate: vi.fn(),
   listTurns: vi.fn(),
@@ -104,6 +105,10 @@ vi.mock('@/infrastructure/sourceThreads', () => ({
 }));
 vi.mock('@/infrastructure/generation', () => ({
   generationApi: { complete: async () => ({ content: 'Live notes' }) },
+}));
+vi.mock('@/infrastructure/materials', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/materials')>()),
+  uploadDocumentMaterial: api.upload,
 }));
 vi.mock('@/infrastructure/workspaceChatMessages', () => ({ saveWorkspaceChatMessage: api.save }));
 vi.mock('@/infrastructure/sharedApiClient', () => ({
@@ -240,6 +245,129 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('Workspace Shell attachments', () => {
+  const note = new File(['Flights'], 'notes.md', { type: 'text/markdown' });
+  function pick(...files: File[]) {
+    fireEvent.change(screen.getByLabelText('Select files'), { target: { files } });
+  }
+
+  it('keeps valid files in the composer, flags unsupported items and sends only on request', async () => {
+    await open();
+    pick(
+      note,
+      new File(['text'], 'old.doc'),
+      new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.pdf')
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/old.doc.*large.pdf/);
+    expect(api.upload).not.toHaveBeenCalled();
+    click('Dismiss attachment error');
+    click('Remove notes.md');
+    expect(get('Send message')).toBeDisabled();
+    fireEvent.drop(screen.getByRole('textbox', { name: 'Message' }), {
+      dataTransfer: { files: [note] },
+    });
+    let resolveUpload!: (value: unknown) => void;
+    api.upload.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        })
+    );
+    api.fetch.mockResolvedValueOnce(turn('Notes received'));
+    click('Send message');
+    await screen.findByText('Uploading…');
+    await waitFor(() => expect(api.upload).toHaveBeenCalledWith('project', note));
+    expect(api.save).not.toHaveBeenCalled();
+    resolveUpload({ id: 'notes' });
+    await screen.findByText('Notes received');
+    expect(api.save.mock.calls[0][2].content_blocks).toEqual([
+      { type: 'text', text: 'Attached file' },
+      {
+        type: 'file',
+        filename: 'notes.md',
+        mime_type: 'text/markdown',
+        url: 't3x://projects/project/materials/notes',
+      },
+    ]);
+    expect(screen.getByRole('list', { name: 'Message attachments' })).toHaveTextContent('notes.md');
+    expect(screen.queryByLabelText('Attachments')).toBeNull();
+  });
+
+  it('pastes images and documents, then restores input and previews if upload fails', async () => {
+    await open();
+    const field = screen.getByRole('textbox', { name: 'Message' });
+    expect(fireEvent.paste(field, { clipboardData: { items: [], files: [] } })).toBe(true);
+    type('Look here');
+    fireEvent.paste(field, {
+      clipboardData: {
+        items: [],
+        files: [note, new File(['picture'], 'image.png', { type: 'image/png' })],
+      },
+    });
+    await screen.findByRole('button', { name: 'Remove image 1' });
+    api.upload.mockRejectedValueOnce(new Error('Upload failed'));
+    click('Send message');
+    await screen.findByRole('button', { name: 'Return to input' });
+    expect(api.save).not.toHaveBeenCalled();
+    click('Return to input');
+    expect(field).toHaveValue('Look here');
+    expect(get('Remove notes.md')).toBeEnabled();
+    expect(screen.getByAltText('Attached image')).toHaveAttribute(
+      'src',
+      expect.stringContaining('data:image/png;base64,')
+    );
+    click('Remove notes.md');
+    api.upload.mockResolvedValueOnce({ id: 'photo' });
+    api.fetch.mockResolvedValueOnce(turn('Image received'));
+    click('Send message');
+    await screen.findByText('Image received');
+    expect(api.save.mock.calls[0][2].content_blocks).toMatchObject([
+      { type: 'text', text: 'Look here' },
+      { type: 'image', mime_type: 'image/png', url: 't3x://projects/project/materials/photo' },
+    ]);
+  });
+
+  it('replays the same command and material after a lost receipt', async () => {
+    await open();
+    api.upload.mockResolvedValue({ id: 'one' });
+    api.save.mockRejectedValueOnce(new Error('Response lost'));
+    pick(note);
+    send('Save this message');
+    await screen.findByRole('button', { name: 'Retry message' });
+    expect(screen.queryByRole('button', { name: 'Return to input' })).toBeNull();
+    api.fetch.mockResolvedValueOnce(turn('Retried'));
+    click('Retry message');
+    await screen.findByText('Retried');
+    expect(api.upload).toHaveBeenCalledTimes(1);
+    expect(api.save.mock.calls[1][2]).toEqual(api.save.mock.calls[0][2]);
+  });
+
+  it('keeps unsent files in the originating draft and branch', async () => {
+    await open();
+    pick(note);
+    click('Open tools');
+    click('Branches');
+    click('dev');
+    await screen.findByRole('button', { name: 'Send message' });
+    expect(screen.queryByLabelText('Attachments')).toBeNull();
+    click('Open tools');
+    click('Branches');
+    click('main');
+    await screen.findByRole('button', { name: 'Remove notes.md' });
+    expect(api.upload).not.toHaveBeenCalled();
+  });
+
+  it('provides no upload action to a reader', async () => {
+    await open(false);
+    expect(screen.queryByLabelText('Attach files')).toBeNull();
+    fireEvent.drop(screen.getByRole('textbox', { name: 'Message' }), {
+      dataTransfer: { files: [note] },
+    });
+    expect(screen.queryByLabelText('Attachments')).toBeNull();
+    expect(api.upload).not.toHaveBeenCalled();
+  });
 });
 
 describe('Workspace Shell project branches', () => {
