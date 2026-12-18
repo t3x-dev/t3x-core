@@ -1,6 +1,8 @@
+import type { WorkspaceChatBlock, WorkspaceRichMessage } from '@t3x-dev/api-client';
 import type { DraftActionLedger, DraftDocument } from '@t3x-dev/application';
-import type { LLMPrompt } from '@t3x-dev/core';
+import type { LLMPrompt, LLMProvider } from '@t3x-dev/core';
 import type { InferenceScope } from '../inference';
+import type { GenerationModel } from '../model-runtime-contract';
 import type {
   ProposalGenerationImageInput,
   ProposalGenerationSourceInput,
@@ -77,3 +79,51 @@ export interface AssistantInference {
   runId: string;
   scope: InferenceScope;
 }
+
+export type AssistantModelBinding =
+  | { provider: LLMProvider; generationModel?: never }
+  | { provider?: never; generationModel: GenerationModel };
+
+export type AssistantEvent =
+  | { type: 'capabilities'; tools: boolean; proposal: boolean }
+  | { type: 'text'; content: string }
+  | {
+      type: 'operation';
+      name: string;
+      operationId: string;
+      status: 'started' | 'completed';
+      result?: unknown;
+      block?: WorkspaceChatBlock;
+    }
+  | { type: 'proposal_ready'; transitionId: string }
+  | {
+      type: 'done';
+      reason:
+        | 'completed'
+        | 'step_limit'
+        | 'cancelled'
+        | 'awaiting_confirmation'
+        | 'awaiting_answer';
+    };
+
+export type WorkspaceChatEvent =
+  | AssistantEvent
+  | {
+      type: 'context';
+      workspaceRevision: number;
+      compositionRevision: number;
+      disclosure: PreparedAssistantContext['disclosure'];
+      subject?: WorkspaceRichMessage;
+    };
+
+export type AssistantModelInput = AssistantModelBinding & {
+  model: string;
+  reasoningEffort?: 'low' | 'medium' | 'high';
+  inference: AssistantInference;
+  signal?: AbortSignal;
+};
+
+export type AssistantModelResponse = Awaited<
+  ReturnType<NonNullable<LLMProvider['generateWithTools']>>
+>;
+export type AssistantToolCall = AssistantModelResponse['tool_calls'][number];

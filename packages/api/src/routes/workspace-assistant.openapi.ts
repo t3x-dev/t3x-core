@@ -49,7 +49,7 @@ import {
 } from '../lib/transition-authority';
 import { chatWithWorkspace } from '../lib/workspace-assistant';
 import { createWorkspaceProposalModel } from '../lib/workspace-assistant/adapters/generation-model';
-import type { AssistantModelBinding } from '../lib/workspace-assistant/adapters/provider-tools';
+import type { AssistantModelBinding } from '../lib/workspace-assistant/contracts';
 import {
   createAssistantSchemaSettingsService,
   schemaSettingsView,

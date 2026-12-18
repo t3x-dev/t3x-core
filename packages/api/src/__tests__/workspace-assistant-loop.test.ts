@@ -7,10 +7,8 @@ import {
   type GenerationModel,
   GenerationModelError,
 } from '../lib/model-runtime-contract';
-import {
-  type AssistantEvent,
-  runAssistantProvider,
-} from '../lib/workspace-assistant/adapters/provider-tools';
+import type { AssistantEvent } from '../lib/workspace-assistant/contracts';
+import { runAssistantTurn } from '../lib/workspace-assistant/execution';
 
 const usage = { inputTokens: 4, outputTokens: 2 };
 function invalidSchemaDefinition(): Error {
@@ -50,6 +48,83 @@ function fixture() {
   };
 }
 describe('metered Assistant loop', () => {
+  it.each([
+    ['repeated identity', 'readStructure', 'r1', /identity/],
+    ['unavailable tool', 'missing', 'r2', /not available/],
+    ['inherited key', 'constructor', 'r2', /not available/],
+  ] as const)('checks the whole read batch before dispatch for %s', async (_case, name, id, error) => {
+    const { input, events } = fixture();
+    const execute = vi.fn();
+    const provider = {
+      id: 'test',
+      generateWithTools: vi.fn().mockResolvedValue({
+        tool_calls: [
+          { id: 'r1', name: 'readStructure', input: {} },
+          { id, name, input: {} },
+        ],
+        usage,
+      }),
+    } as unknown as LLMProvider;
+    await expect(
+      runAssistantTurn({
+        ...input,
+        provider,
+        capabilities: {
+          readStructure: {
+            definition: { name: 'readStructure', description: 'Read', input_schema: {} },
+            execute,
+          },
+        },
+      })
+    ).rejects.toThrow(error);
+    expect(execute).not.toHaveBeenCalled();
+    expect(events.map((e) => e.type)).toEqual(['capabilities']);
+  });
+  it('does not dispatch a pending operation after cancellation', async () => {
+    const { input, events } = fixture();
+    const controller = new AbortController();
+    const execute = vi.fn();
+    const provider = {
+      id: 'test',
+      generateWithTools: vi
+        .fn()
+        .mockResolvedValue({
+          tool_calls: [{ id: 'p', name: 'requestProposal', input: {} }],
+          usage,
+        }),
+    } as unknown as LLMProvider;
+    await runAssistantTurn({
+      ...input,
+      provider,
+      signal: controller.signal,
+      capabilities: {
+        requestProposal: {
+          definition: { name: 'requestProposal', description: 'Propose', input_schema: {} },
+          execute,
+        },
+      },
+      emit: async (event) => {
+        await input.emit(event);
+        if (event.type === 'operation' && event.status === 'started') controller.abort();
+      },
+    });
+    expect(execute).not.toHaveBeenCalled();
+    expect(events.at(-1)).toEqual({ type: 'done', reason: 'cancelled' });
+  });
+  it('does not complete a direct provider stream on an unexpected EOF', async () => {
+    const { input, events, metered } = fixture();
+    const provider = {
+      id: 'test',
+      async *streamFromPrompt() {
+        yield { type: 'text', text: 'partial' };
+      },
+    } as unknown as LLMProvider;
+    await expect(runAssistantTurn({ ...input, provider, capabilities: {} })).rejects.toThrow(
+      /stream ended before completion/
+    );
+    expect(events.map((e) => e.type)).toEqual(['capabilities', 'text']);
+    expect(metered).toHaveBeenCalledOnce();
+  });
   it('rejects display plus write in a single step before either operation starts', async () => {
     const { input, events } = fixture();
     const calls = ['presentWorkspace', 'requestProposal'].map((name) => ({
@@ -59,7 +134,7 @@ describe('metered Assistant loop', () => {
     }));
     const generateWithTools = vi.fn().mockResolvedValue({ tool_calls: calls, usage });
     await expect(
-      runAssistantProvider({
+      runAssistantTurn({
         ...input,
         provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
         capabilities: Object.fromEntries(
@@ -93,7 +168,7 @@ describe('metered Assistant loop', () => {
         _rawAssistantContent: [{ type: 'text', text: 'No changes.' }],
         usage,
       });
-    await runAssistantProvider({
+    await runAssistantTurn({
       ...input,
       provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
       capabilities: {
@@ -126,7 +201,7 @@ describe('metered Assistant loop', () => {
       usage,
     });
     await expect(
-      runAssistantProvider({
+      runAssistantTurn({
         ...input,
         provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
         capabilities: {
@@ -168,7 +243,7 @@ describe('metered Assistant loop', () => {
         ],
         usage,
       });
-    const run = runAssistantProvider({
+    const run = runAssistantTurn({
       ...input,
       provider: {
         id: 'test',
@@ -216,7 +291,7 @@ describe('metered Assistant loop', () => {
         tool_calls: [{ id: 'single-card', name: 'showSchemaChangeCard', input: {} }],
         usage,
       });
-    await runAssistantProvider({
+    await runAssistantTurn({
       ...input,
       provider: {
         id: 'test',
@@ -253,7 +328,7 @@ describe('metered Assistant loop', () => {
       usage,
     }));
     await expect(
-      runAssistantProvider({
+      runAssistantTurn({
         ...input,
         provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
         capabilities: {
@@ -287,7 +362,7 @@ describe('metered Assistant loop', () => {
         usage,
       });
     const generateFromPrompt = vi.fn(async () => ({ text: '请确认修正后的结构。', usage }));
-    await runAssistantProvider({
+    await runAssistantTurn({
       ...input,
       provider: { id: 'test', generateWithTools, generateFromPrompt } as unknown as LLMProvider,
       capabilities: {
@@ -316,7 +391,7 @@ describe('metered Assistant loop', () => {
       text: '请确认上方的字段设置。',
       usage,
     }));
-    await runAssistantProvider({
+    await runAssistantTurn({
       ...input,
       provider: { id: 'test', generateWithTools, generateFromPrompt } as unknown as LLMProvider,
       capabilities: {
@@ -352,7 +427,7 @@ describe('metered Assistant loop', () => {
       usage,
     }));
     await expect(
-      runAssistantProvider({
+      runAssistantTurn({
         ...input,
         provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
         capabilities: {
@@ -378,7 +453,7 @@ describe('metered Assistant loop', () => {
       output: [{ type: 'text', text: 'Image understood.' }],
       evidence: { provider: 'gateway', model: 'image-model', usage, finishReason: 'stop' },
     }));
-    const run = runAssistantProvider({
+    const run = runAssistantTurn({
       ...input,
       generationModel: {
         specificationVersion: GENERATION_MODEL_SPECIFICATION_VERSION,
@@ -417,7 +492,7 @@ describe('metered Assistant loop', () => {
   it('does not mark an interrupted managed stream as a completed response', async () => {
     const { input, events } = fixture();
     await expect(
-      runAssistantProvider({
+      runAssistantTurn({
         ...input,
         generationModel: {
           specificationVersion: GENERATION_MODEL_SPECIFICATION_VERSION,
@@ -459,7 +534,7 @@ describe('metered Assistant loop', () => {
         usage,
         _rawAssistantContent: [{ type: 'text', text: 'Current value is 25' }],
       });
-    await runAssistantProvider({
+    await runAssistantTurn({
       ...input,
       provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
       capabilities: {
@@ -483,7 +558,7 @@ describe('metered Assistant loop', () => {
     const { input, metered, events } = fixture();
     const tool = vi.fn();
     const generate = vi.fn(async () => ({ text: 'Use Generate to request a proposal.', usage }));
-    await runAssistantProvider({
+    await runAssistantTurn({
       ...input,
       provider: { id: 'test', generate } as unknown as LLMProvider,
       capabilities: {
@@ -504,7 +579,7 @@ describe('metered Assistant loop', () => {
       yield { type: 'text' as const, text: 'value is 25' };
       yield { type: 'done' as const, usage };
     });
-    await runAssistantProvider({
+    await runAssistantTurn({
       ...input,
       provider: { id: 'test', streamFromPrompt } as unknown as LLMProvider,
       capabilities: {},
@@ -535,7 +610,7 @@ describe('metered Assistant loop', () => {
       expect(events.at(-1)).toEqual({ type: 'proposal_ready', transitionId: 'transition:1' });
       return { text: 'I proposed changing the number of replicas to 10.', usage };
     });
-    await runAssistantProvider({
+    await runAssistantTurn({
       ...input,
       maxSteps: 1,
       authorizeContinuation,
@@ -592,7 +667,7 @@ describe('metered Assistant loop', () => {
       usage,
       _rawAssistantContent: [{ type: 'text' as const, text: 'Which card should change?' }],
     }));
-    await runAssistantProvider({
+    await runAssistantTurn({
       ...input,
       prompt: { system: 'test', messages: [{ role: 'user', content: '生成一张新卡片' }] },
       provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
@@ -622,12 +697,12 @@ describe('metered Assistant loop', () => {
         execute: vi.fn(),
       },
     };
-    await expect(runAssistantProvider({ ...input, provider, capabilities })).rejects.toThrow(
+    await expect(runAssistantTurn({ ...input, provider, capabilities })).rejects.toThrow(
       'not available'
     );
     input.assertCurrent.mockRejectedValueOnce(new Error('Revision changed'));
     const called = vi.mocked(provider.generateWithTools!).mock.calls.length;
-    await expect(runAssistantProvider({ ...input, provider, capabilities })).rejects.toThrow(
+    await expect(runAssistantTurn({ ...input, provider, capabilities })).rejects.toThrow(
       'Revision changed'
     );
     expect(vi.mocked(provider.generateWithTools!).mock.calls).toHaveLength(called);
@@ -665,12 +740,12 @@ it('stops for one editable clarification and rejects a mixed question and write 
       },
     },
   };
-  await runAssistantProvider(args);
+  await runAssistantTurn(args);
   expect(events.filter((event) => event.type === 'text' || event.type === 'done')).toEqual([
     { type: 'text', content: question.question },
     { type: 'done', reason: 'awaiting_answer' },
   ]);
-  await expect(runAssistantProvider(args)).rejects.toThrow(/separately/);
+  await expect(runAssistantTurn(args)).rejects.toThrow(/separately/);
   expect(execute).toHaveBeenCalledOnce();
   expect(write).not.toHaveBeenCalled();
 });

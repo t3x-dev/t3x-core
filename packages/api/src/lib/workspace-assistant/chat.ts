@@ -1,50 +1,18 @@
-import type { WorkspaceRichMessage } from '@t3x-dev/api-client';
-import type { DraftActionActor, DraftYOp } from '@t3x-dev/application';
-import type { AnyDB } from '@t3x-dev/storage';
-import type { ContentProposalGenerationModel } from '../proposal-generation';
-import {
-  type AssistantEvent,
-  type AssistantModelBinding,
-  runAssistantProvider,
-} from './adapters/provider-tools';
-import { createAssistantCapabilities } from './capabilities';
+import { type AssistantCapabilityInput, createAssistantCapabilities } from './capabilities';
 import { assertAssistantContextCurrent, prepareAssistantContext } from './context';
-import type { AssistantContextInput, AssistantInference } from './contracts';
+import type { AssistantContextInput, AssistantModelInput, WorkspaceChatEvent } from './contracts';
+import { runAssistantTurn } from './execution';
 import { blockFromResult, messageScope } from './presentation';
-import { type createAssistantSchemaSettingsService, schemaSettingsView } from './schema-settings';
+import { schemaSettingsView } from './schema-settings';
+
+export type WorkspaceChatInput = AssistantModelInput &
+  Omit<AssistantCapabilityInput, 'prepared'> & {
+    context: AssistantContextInput;
+    operationNamespace: string;
+  };
 
 export async function chatWithWorkspace(
-  input: AssistantModelBinding & {
-    db: AnyDB;
-    context: AssistantContextInput;
-    actor: DraftActionActor;
-    model: string;
-    reasoningEffort?: 'low' | 'medium' | 'high';
-    inference: AssistantInference;
-    operationNamespace: string;
-    authorize: (capability: 'read' | 'propose') => Promise<void>;
-    exactEdit?: { operations: DraftYOp[]; reason?: string };
-    schemaSettings?: ReturnType<typeof createAssistantSchemaSettingsService>;
-    confirmedSettingsId?: string;
-    proposal?: {
-      posture: 'source_only' | 'guided' | 'recommend';
-      requestedProvider?: string;
-      requestedModel?: string;
-      resolveModel?: () => Promise<ContentProposalGenerationModel>;
-    };
-    signal?: AbortSignal;
-    emit: (
-      event:
-        | AssistantEvent
-        | {
-            type: 'context';
-            workspaceRevision: number;
-            compositionRevision: number;
-            disclosure: unknown;
-            subject?: WorkspaceRichMessage;
-          }
-    ) => Promise<void>;
-  }
+  input: WorkspaceChatInput & { emit: (event: WorkspaceChatEvent) => Promise<void> }
 ) {
   const prepared = await prepareAssistantContext(input.db, input.context, () =>
     input.authorize('read')
@@ -79,7 +47,7 @@ export async function chatWithWorkspace(
       'No Workspace write or proposal capability is enabled for this message. Do not claim that anything was changed, saved, added, updated, or proposed. If the user asks for a change, state clearly that no change was made and ask them to enable proposal generation.';
     prompt.system = prompt.system ? `${prompt.system}\n\n${noWriteNotice}` : noWriteNotice;
   }
-  await runAssistantProvider({
+  await runAssistantTurn({
     ...input,
     prompt,
     capabilities,

@@ -56,7 +56,7 @@ function bounded(value: unknown, ...fallbacks: unknown[]) {
   };
 }
 /** Capabilities contain business calls; provider tool definitions are only their adapter. */
-export function createAssistantCapabilities(input: {
+export interface AssistantCapabilityInput {
   db: AnyDB;
   prepared: PreparedAssistantContext;
   actor: DraftActionActor;
@@ -71,7 +71,10 @@ export function createAssistantCapabilities(input: {
     requestedModel?: string;
     resolveModel?: () => Promise<ContentProposalGenerationModel>;
   };
-}): AssistantCapabilities {
+}
+export function createAssistantCapabilities(
+  input: AssistantCapabilityInput
+): AssistantCapabilities {
   const { prepared } = input;
   const history = new Map(prepared.recentFields);
   const focus = selectedField(prepared);
