@@ -91,6 +91,7 @@
 .tools,
 .tabRoot,
 .conversation,
+.historyArea,
 .sheet,
 .card {
   display: flex;
@@ -194,14 +195,61 @@
   font-weight: 550;
 }
 
+.historyArea {
+  position: relative;
+}
+
 .history {
-  composes: chat-scrollbar from global;
   position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--history-thumb, transparent) transparent;
+}
+
+.history[data-show-scrollbar] {
+  --history-thumb: var(--scrollbar-thumb);
+}
+
+.history::-webkit-scrollbar {
+  width: var(--scrollbar-width);
+  height: var(--scrollbar-width);
+}
+
+.history::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.historyArea .history::-webkit-scrollbar-thumb {
+  background: var(--history-thumb, transparent);
+  border-radius: 9999px;
+}
+
+.history::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+.latest {
+  position: absolute;
+  bottom: 12px;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--stroke-default);
+  border-radius: 50%;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  box-shadow: var(--fx-shadow-sm);
+}
+
+.latest:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 .messages {
@@ -722,6 +770,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .history {
+    transition: scrollbar-color var(--duration-fast) var(--ease-out);
+  }
+
   .iconButton,
   .open,
   .threadPicker,

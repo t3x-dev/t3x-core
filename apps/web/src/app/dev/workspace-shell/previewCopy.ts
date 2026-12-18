@@ -4,6 +4,7 @@ export const previewCopy: ShellCopy = {
   workspace: '工作区',
   area: '显示区域',
   chat: '对话',
+  jumpToLatest: '回到最新消息',
   tools: '工具',
   toolsArea: '工具区',
   openSidebar: '打开会话侧栏',
