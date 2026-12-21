@@ -47,8 +47,13 @@ repository view retains its [English interface](design.md#interface-language).
 | --- | --- | --- |
 | Add a rich reply | [Interaction contract](workspace-chat.md) and [renderer](../src/components/workspace-shell/live/RichMessage.tsx) | Check the allowed target, historical fallback and who can act. |
 | Rename or add a tool | [Tool definition and reference resolution](../src/components/workspace-shell/shell.ts) and [English text](../src/components/workspace-shell/copy.ts) | Check [tab identity and comparison ranges](architecture.md#workspace-shell-targets-and-lifetime) across search, chat and card links. |
+| Add a tool card with scrollable content | Use [`ToolCard`](../src/components/workspace-shell/ToolCard.tsx) for the frame. Compose [`reading`](../src/components/workspace-shell/ToolCard.module.css) on the body and pass fixed actions through `action`. | Check [Workspace Shell scrollbars](design.md#workspace-shell-scrollbars). [Chat history](../src/components/workspace-shell/ChatHistory.tsx) has its own visibility rules. |
 | Change how a tool opens or closes | [Shell](../src/components/workspace-shell/WorkspaceShell.tsx) and [tab handling](../src/components/workspace-shell/ToolTabs.tsx) | Check pending input in the tab being closed and [card recovery](design.md#card-recovery). |
 | Change card content or confirmation | [Card frame](../src/components/workspace-shell/ToolCard.tsx), [decision controls](../src/components/workspace-shell/CardDecision.tsx) and the affected [card](../src/components/workspace-shell/cards/) | Verify the [visual priorities](design.md#cards-and-modules) and that cancelling preserves input. |
+
+The card body owns scrolling. For example, the [proposal receipt](../src/components/workspace-shell/live/ProposalCards.tsx)
+applies [`composes: reading from "../ToolCard.module.css"`](../src/components/workspace-shell/live/ProposalCards.module.css)
+to the element that fills the available height.
 
 Keep tool-specific decisions out of chat, the shell and the card frame.
 When splitting, merging or retiring tools, identify which actions still

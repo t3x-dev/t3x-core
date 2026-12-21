@@ -1,13 +1,33 @@
-import { ArrowUpRight, BookOpen, Check, GitBranch, GitBranchPlus, Search } from 'lucide-react';
-import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  GitBranch,
+  GitBranchPlus,
+  GitCommitHorizontal,
+  LockKeyhole,
+  Search,
+  X,
+} from 'lucide-react';
+import {
+  type KeyboardEvent,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { getBranchNameError, normalizeBranchName } from '@/domain/project/branchName';
+import { shortHash } from '@/domain/format/formatters';
+import { type BranchChoice, branchChoices } from '@/domain/project/branchPicker';
+import { useBranchHeadReader } from '@/hooks/commits/useBranchHeadSummary';
 import type { UseBranchesResult } from '@/hooks/shared/useBranches';
-import { CardDecision, preventRepeatedActivation } from '../CardDecision';
+import { preventRepeatedActivation } from '../CardDecision';
 import type { Tool } from '../shell';
 import { CardCloseAction, ToolCard } from '../ToolCard';
 import picker from '../ToolPicker.module.css';
 import styles from './BranchCard.module.css';
+import { BranchRow, CreateBranchRow, SampleTagRows } from './BranchRows';
 
 export interface BranchControls {
   projectId: string;
@@ -26,11 +46,11 @@ export function branchTool(controls: BranchControls): Tool {
     label: 'Branches',
     icon: GitBranch,
     tone: 'teal',
-    entries: [{ section: 'settings', keywords: 'branch switch new create sample example' }],
+    entries: [{ section: 'settings', keywords: 'branch switch new create tags sample example' }],
     closePrompt: (dirty) =>
       dirty
         ? {
-            description: 'The new branch name has not been used.',
+            description: 'Closing clears the branch name you entered.',
             keepLabel: 'Keep editing',
             discardLabel: 'Discard name and close',
           }
@@ -46,29 +66,49 @@ function BranchCard({
   controls: BranchControls;
   onDirtyChange: (dirty: boolean) => void;
 }) {
-  const { projectId, projectName, branch, inventory, canEdit, blocked, change, showSample } =
-    controls;
-  const { branches, loading, error } = inventory;
+  const { projectId, branch, inventory, canEdit, blocked, change, showSample } = controls;
+  const { branches, branchHeads, loading, error, hasFullList, refresh } = inventory;
   const closing = !!useContext(CardCloseAction);
   const [query, setQuery] = useState('');
-  const [input, setInput] = useState<string>();
+  const [tagQuery, setTagQuery] = useState('');
+  const [tags, setTags] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [cursor, setCursor] = useState<BranchChoice>();
   const [failure, setFailure] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const nameInput = useRef<HTMLInputElement>(null);
-  const start = useRef<HTMLButtonElement>(null);
-  const errorId = useId();
-  const creating = input !== undefined;
-  const name = normalizeBranchName(input ?? '');
-  const invalid = getBranchNameError(name, branches);
-  const available = branches.includes(branch);
-  const matching = branches.filter((item) =>
-    item.toLowerCase().includes(query.trim().toLowerCase())
-  );
-  const disabled = !!blocked || saving || !!error || loading;
-  const canCreate = canEdit && available;
-  const locked = closing || disabled || !canCreate || !name || !!invalid;
+  const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const hintId = useId();
+  const resultsId = useId();
   const pending = useRef(false);
   const latest = useRef<BranchControls | null>(controls);
+  const readHead = useBranchHeadReader(projectId);
+  const canCreate = canEdit && branches.includes(branch);
+  const incomplete = hasFullList === false;
+  const locked = closing || saving;
+  const disabled = locked || !!blocked || !!error || loading || incomplete;
+  const { options, initial, invalid } = branchChoices(
+    branches,
+    branch,
+    query,
+    canCreate && !incomplete
+  );
+  const selected = cursor
+    ? options.find((item) => item.kind === cursor.kind && item.name === cursor.name)
+    : initial;
+  const switching = selected?.kind === 'switch';
+  const current = switching && selected.name === branch;
+  const head = branchHeads[branch];
+  const label = tags
+    ? 'Find a sample tag'
+    : canCreate
+      ? 'Find or create a branch'
+      : 'Find a branch';
+  const value = tags ? tagQuery : query;
+
+  useEffect(() => {
+    if (incomplete && !loading && !error) void refresh();
+  }, [incomplete, loading, error, refresh]);
   useLayoutEffect(() => {
     latest.current = controls;
     return () => {
@@ -76,82 +116,118 @@ function BranchCard({
     };
   }, [controls]);
   useLayoutEffect(() => {
-    if (creating) nameInput.current?.focus();
-  }, [creating]);
+    onDirtyChange(canCreate && (initial?.kind === 'create' || !!failure || (naming && !!invalid)));
+  }, [canCreate, naming, failure, invalid, initial?.kind, onDirtyChange]);
+  useLayoutEffect(() => {
+    if (cursor && !tags)
+      list.current?.querySelector('[data-selected]')?.scrollIntoView?.({ block: 'nearest' });
+    else if (list.current) list.current.scrollTop = 0;
+  }, [cursor, query, tags, tagQuery]);
 
-  function edit(value?: string) {
-    if (pending.current) return;
-    setInput(value);
+  function edit(text: string) {
+    if (tags) return setTagQuery(text);
+    setQuery(text);
     setFailure(undefined);
-    onDirtyChange(!!value?.trim());
+    setCursor(undefined);
+    if (!text) setNaming(false);
   }
 
-  function back() {
-    if (pending.current) return;
-    edit();
-    requestAnimationFrame(() => start.current?.focus());
+  function clear() {
+    edit('');
+    search.current?.focus();
   }
 
-  async function create() {
-    if (locked || pending.current) return;
+  async function choose(choice: BranchChoice) {
+    if (disabled || tags || pending.current) return;
+    const { name } = choice;
+    if (choice.kind === 'switch') {
+      if (name !== branch) change(name);
+      return;
+    }
+    if (!canCreate || initial?.kind !== 'create' || name !== initial.name) return;
     pending.current = true;
     setSaving(true);
     setFailure(undefined);
     try {
-      const created = await inventory.create(name, branch);
-      if (created.name !== name || (created.project_id && created.project_id !== projectId))
-        throw new Error('Could not verify the new branch. Refresh the branch list.');
-      const current = latest.current;
-      if (!current || current.projectId !== projectId || current.branch !== branch) return;
-      onDirtyChange(false);
-      setInput(undefined);
-      setQuery('');
-      if (current.canEdit && !current.blocked) current.change(name);
+      await inventory.create(name, branch);
+      const active = latest.current;
+      if (!active || active.projectId !== projectId || active.branch !== branch) return;
+      edit('');
+      if (active.canEdit && !active.blocked) active.change(name);
     } catch (cause) {
-      setFailure(formatUserFacingError(cause, 'Could not create this branch.'));
+      setFailure(formatUserFacingError(cause, 'Branch creation could not be confirmed.'));
     } finally {
       pending.current = false;
       setSaving(false);
     }
   }
 
+  function handleKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (locked || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      clear();
+      return;
+    }
+    if (tags || disabled) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat && selected) void choose(selected);
+    } else if (options.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const from = selected ? options.indexOf(selected) : step === 1 ? -1 : 0;
+      setCursor(options[(from + step + options.length) % options.length]);
+    }
+  }
+
+  const action = saving
+    ? 'Creating…'
+    : switching
+      ? 'Switch branch'
+      : query.trim()
+        ? 'Create & switch'
+        : 'New branch';
+  const problem = error || failure || invalid;
   return (
     <ToolCard
       action={
-        creating ? (
-          <CardDecision
-            title={`From ${branch}`}
-            description="Draft changes stay on the current branch."
-            back={{ label: 'Cancel', run: back, disabled: saving }}
-            confirm={{
-              label: saving ? 'Creating…' : 'Create and switch',
-              disabled: locked,
-              run: () => void create(),
-            }}
-            focusBack={false}
-          />
-        ) : (
+        !tags &&
+        canCreate && (
           <div className={styles.footer}>
+            <div className={styles.source}>
+              {!selected && (
+                <span>
+                  <GitCommitHorizontal size={15} /> From <bdi>{branch}</bdi>
+                  {head && <code title={head}>· {shortHash(head)}</code>}
+                </span>
+              )}
+              {current ? (
+                'You’re already on this branch.'
+              ) : naming && !query ? (
+                'Enter a new branch name above.'
+              ) : (
+                <>
+                  Your draft stays on <bdi>{branch}</bdi>.
+                </>
+              )}
+            </div>
             <button
-              className={styles.sample}
+              className={styles.primary}
               type="button"
-              onClick={showSample}
-              disabled={!!blocked}
+              disabled={disabled || current || (!selected && (!!query.trim() || naming))}
+              onKeyDown={preventRepeatedActivation}
+              onClick={() => {
+                if (selected) void choose(selected);
+                else {
+                  setNaming(true);
+                  search.current?.focus();
+                }
+              }}
             >
-              <BookOpen size={16} /> Sample data
+              {switching ? <ArrowRight size={16} /> : <GitBranchPlus size={16} />}
+              {action}
             </button>
-            {canCreate && (
-              <button
-                className={styles.primary}
-                type="button"
-                ref={start}
-                disabled={disabled}
-                onKeyDown={preventRepeatedActivation}
-                onClick={() => edit(normalizeBranchName(query))}
-              >
-                <GitBranchPlus size={16} /> New branch
-              </button>
-            )}
           </div>
         )
       }
@@ -159,105 +235,139 @@ function BranchCard({
       <section className={styles.body} aria-label="Project branches">
         <header>
           <h2>
-            <GitBranch size={21} data-tone="teal" />
-            {creating ? 'New branch' : 'Branches'}
+            <span>
+              <GitBranch size={19} />
+            </span>
+            Switch branch
           </h2>
-          <p>{projectName}</p>
+          <button
+            type="button"
+            className={styles.sample}
+            onClick={showSample}
+            disabled={locked || !!blocked}
+          >
+            <BookOpen size={15} /> Sample data
+          </button>
         </header>
-        {blocked && <output>{blocked}</output>}
-        {error && (
-          <p role="alert">
-            {error}{' '}
+        <div className={picker.search}>
+          <Search size={16} aria-hidden="true" />
+          <input
+            ref={search}
+            type="search"
+            aria-label={label}
+            placeholder={!tags && naming ? 'Type a new branch name' : label}
+            value={value}
+            disabled={locked}
+            aria-invalid={!tags && !!invalid}
+            aria-describedby={hintId}
+            aria-controls={resultsId}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            onChange={(event) => edit(event.target.value)}
+            onKeyDown={handleKey}
+          />
+          {(value || (!tags && naming)) && (
             <button
-              className={styles.retry}
               type="button"
-              disabled={loading}
-              onClick={() => void inventory.refresh()}
+              disabled={locked}
+              aria-label={value ? 'Clear search' : 'Cancel new branch'}
+              onClick={clear}
             >
-              Retry
+              <X size={15} />
             </button>
-          </p>
-        )}
-        {creating ? (
-          <div className={styles.editor}>
-            <label>
-              Branch name
-              <input
-                ref={nameInput}
-                value={input}
-                placeholder="feature/offline-reading"
-                disabled={closing || saving || !canCreate}
-                aria-invalid={!!invalid}
-                aria-describedby={errorId}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => edit(event.target.value)}
-                onKeyDown={(event) => {
-                  if (closing || event.nativeEvent.isComposing || event.repeat) return;
-                  if (event.key === 'Escape') back();
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    void create();
-                  }
-                }}
-              />
-            </label>
-            <div id={errorId}>
-              {invalid || failure ? (
-                <p role="alert">{invalid ?? failure}</p>
-              ) : (
-                name &&
-                input !== name && (
-                  <p>
-                    Branch name will be <strong>{name}</strong>.
-                  </p>
-                )
+          )}
+        </div>
+        <fieldset className={styles.modes} aria-label="Browse references">
+          <button
+            type="button"
+            aria-pressed={!tags}
+            onClick={() => setTags(false)}
+            disabled={locked}
+          >
+            Branches{!loading && !error && !incomplete && <span>{branches.length}</span>}
+          </button>
+          <button type="button" aria-pressed={tags} onClick={() => setTags(true)} disabled={locked}>
+            Tags
+          </button>
+          {tags ? (
+            <small>
+              <LockKeyhole size={13} />
+              Read-only examples
+            </small>
+          ) : (
+            <small className={styles.keys} aria-hidden="true">
+              <kbd>↑</kbd>
+              <kbd>↓</kbd> Browse <kbd>↵</kbd>
+              {switching && !current ? 'Switch' : selected?.kind === 'create' ? 'Create' : 'Select'}
+            </small>
+          )}
+        </fieldset>
+        <div id={hintId} className={styles.hint}>
+          {!tags && blocked && <output>{blocked}</output>}
+          {!tags && (loading || (incomplete && !error)) && <output>Loading branches…</output>}
+          {!tags && problem && (
+            <p role="alert">
+              {problem}{' '}
+              {(error || failure) && (
+                <button
+                  type="button"
+                  className={styles.retry}
+                  disabled={loading || locked}
+                  onClick={() => {
+                    setFailure(undefined);
+                    void refresh();
+                  }}
+                >
+                  {error ? 'Retry' : 'Refresh branches'}
+                </button>
               )}
-            </div>
-          </div>
-        ) : (
-          <>
-            <label className={picker.search}>
-              <Search size={16} />
-              <input
-                type="search"
-                aria-label="Find a branch"
-                value={query}
-                placeholder="Find a branch"
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
-            {loading && <output>Loading branches…</output>}
-            {!loading && !error && !matching.length && <p>No matching branches.</p>}
-            <ul className={styles.list}>
-              {matching.map((item) => {
-                const current = item === branch;
-                return (
-                  <li key={item}>
-                    <button
-                      type="button"
-                      aria-label={item}
-                      aria-current={current || undefined}
-                      disabled={disabled || current}
-                      onClick={() => change(item)}
-                    >
-                      <GitBranch size={16} />
-                      <span>{item}</span>
-                      {current ? (
-                        <small>
-                          <Check size={15} />
-                          Current
-                        </small>
-                      ) : (
-                        <ArrowUpRight size={15} />
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
+            </p>
+          )}
+          {!tags && !disabled && selected && (
+            <span className="sr-only" aria-live="polite">
+              {current
+                ? 'Current branch'
+                : selected.kind === 'create'
+                  ? 'Create and switch to'
+                  : 'Switch to'}{' '}
+              {selected.name}
+            </span>
+          )}
+          {!tags && !problem && !loading && !incomplete && !options.length && (
+            <output>No matching branches.</output>
+          )}
+        </div>
+        <ul
+          ref={list}
+          className={styles.list}
+          id={resultsId}
+          aria-label={tags ? 'Sample tags' : 'Branches'}
+        >
+          {tags ? (
+            <SampleTagRows query={tagQuery} />
+          ) : (
+            options.map((item) => {
+              const choice = {
+                name: item.name,
+                selected: item === selected,
+                disabled,
+                onSelect: () => void choose(item),
+              };
+              return item.kind === 'create' ? (
+                <CreateBranchRow key="create" {...choice} branch={branch} head={head} />
+              ) : (
+                <BranchRow
+                  key={`branch:${item.name}`}
+                  {...choice}
+                  current={item.name === branch}
+                  inventory={inventory}
+                  readHead={readHead}
+                />
+              );
+            })
+          )}
+        </ul>
       </section>
     </ToolCard>
   );

@@ -1,4 +1,5 @@
 import { ArrowUp, Square } from 'lucide-react';
+import { useRef } from 'react';
 import { GenerationModelSelector } from '@/components/generation/GenerationModelSelector';
 import { providerSupports } from '@/domain/providerCapabilities';
 import { savedAction } from '@/domain/workspaces/richMessages';
@@ -7,8 +8,8 @@ import {
   useSourceThreadSessionState,
 } from '@/hooks/sourceThreads/sourceThreadSession';
 import type { LiveContext, LiveSession } from '@/hooks/workspaces/useLiveWorkspaceChat';
+import { ChatHistory } from '../ChatHistory';
 import shell from '../Shell.module.css';
-import { useReadingPosition } from '../useReadingPosition';
 import type { ConversationSurface } from '../WorkspaceShell';
 import { AttachmentTray, SentAttachments, useChatAttachments } from './ChatAttachments';
 import type { LiveTools } from './liveTools';
@@ -54,7 +55,7 @@ export function LiveConversation({
     'shell.scroll',
     undefined
   );
-  const history = useReadingPosition(true, bookmark);
+  const jumpToLatest = useRef<(() => void) | null>(null);
   function choose(option: string) {
     const before = original ?? chat.input;
     const after = before ? before + '\n' + option : option;
@@ -67,86 +68,86 @@ export function LiveConversation({
     setAnswer(undefined);
     chat.sendMessage(undefined, uploads.hasFiles ? uploads.options : undefined);
     uploads.clear();
-    if (history.current) history.current.scrollTop = history.current.scrollHeight;
+    jumpToLatest.current?.();
   }
   return (
     <div className={shell.conversation}>
-      <div ref={history} className={shell.history} role="log" aria-label={name}>
-        <div className={shell.messages}>
-          {chat.hasMore && (
-            <button
-              type="button"
-              className={styles.link}
-              disabled={chat.isLoadingMore}
-              onClick={chat.loadMore}
-            >
-              Earlier messages
-            </button>
-          )}
-          {!chat.messages.length && (
-            <p className={shell.welcome}>
-              {chat.isLoading ? 'Loading chat…' : 'What would you like to change?'}
-            </p>
-          )}
-          {chat.messages.map((message) => {
-            if (message.role === 'user')
-              return (
-                <div key={message.id} className={shell.question}>
-                  <SentAttachments message={message} />
-                  {message.content}
-                </div>
-              );
-            const reply = replies.get(message.id) ?? {};
-            const block = reply.block;
-            const recorded =
-              block?.kind === 'proposal'
-                ? (savedAction(block, activity.actions) ?? proposalWrite(proposal, block)?.action)
-                : undefined;
+      <ChatHistory name={name} bookmark={bookmark} jumpToLatest={jumpToLatest}>
+        {chat.hasMore && (
+          <button
+            type="button"
+            className={styles.link}
+            disabled={chat.isLoadingMore}
+            onClick={chat.loadMore}
+          >
+            Earlier messages
+          </button>
+        )}
+        {!chat.messages.length && (
+          <p className={shell.welcome}>
+            {session.history.restoring || chat.isLoading
+              ? 'Loading chat…'
+              : 'What would you like to change?'}
+          </p>
+        )}
+        {chat.messages.map((message) => {
+          if (message.role === 'user')
             return (
-              <RichMessage
-                key={message.id}
-                text={message.content}
-                progress={!reply.unavailable && <ReplyProgress rings={message.rings} />}
-                reply={reply}
-                tools={catalog}
-                active={active && last === message && (block?.kind !== 'input' || context.canEdit)}
-                proposal={proposal}
-                saved={recorded}
-                open={open}
-                answer={{
-                  value,
-                  setValue: (text) => setAnswer({ ...pending, turn, value: text }),
-                  choose,
-                }}
-              />
+              <div key={message.id} className={shell.question}>
+                <SentAttachments message={message} />
+                {message.content}
+              </div>
             );
-          })}
-          {(chat.isStreaming ||
-            (last?.role === 'user' &&
-              !chat.pendingMessage &&
-              chat.workspaceActivity?.turnId === last.id &&
-              chat.workspaceActivity.phase === 'error')) && (
+          const reply = replies.get(message.id) ?? {};
+          const block = reply.block;
+          const recorded =
+            block?.kind === 'proposal'
+              ? (savedAction(block, activity.actions) ?? proposalWrite(proposal, block)?.action)
+              : undefined;
+          return (
             <RichMessage
-              text={chat.streamingContent}
-              progress={
-                <ReplyProgress
-                  activity={chat.workspaceActivity}
-                  uploading={
-                    chat.workspaceActivity?.phase === 'saving' &&
-                    !!chat.pendingMessage?.attachments.length
-                  }
-                />
-              }
-              reply={{}}
+              key={message.id}
+              text={message.content}
+              progress={!reply.unavailable && <ReplyProgress rings={message.rings} />}
+              reply={reply}
               tools={catalog}
-              active={false}
+              active={active && last === message && (block?.kind !== 'input' || context.canEdit)}
               proposal={proposal}
+              saved={recorded}
               open={open}
-              streaming
+              answer={{
+                value,
+                setValue: (text) => setAnswer({ ...pending, turn, value: text }),
+                choose,
+              }}
             />
-          )}
-        </div>
-      </div>
+          );
+        })}
+        {(chat.isStreaming ||
+          (last?.role === 'user' &&
+            !chat.pendingMessage &&
+            chat.workspaceActivity?.turnId === last.id &&
+            chat.workspaceActivity.phase === 'error')) && (
+          <RichMessage
+            text={chat.streamingContent}
+            progress={
+              <ReplyProgress
+                activity={chat.workspaceActivity}
+                uploading={
+                  chat.workspaceActivity?.phase === 'saving' &&
+                  !!chat.pendingMessage?.attachments.length
+                }
+              />
+            }
+            reply={{}}
+            tools={catalog}
+            active={false}
+            proposal={proposal}
+            open={open}
+            streaming
+          />
+        )}
+      </ChatHistory>
       {session.sources.error && (
         <div className={styles.feedback} role="alert">
           {session.sources.error}

@@ -23,8 +23,13 @@ function dedupSortedBranches(names: Iterable<string>): string[] {
   });
 }
 
+function branchInfo({ updated_at, parent_branch, description }: Branch) {
+  return { updatedAt: updated_at, parent: parent_branch, description };
+}
+
 export interface UseBranchesResult {
   branchHeads: Readonly<Record<string, string | null>>;
+  branchInfo: Readonly<Record<string, ReturnType<typeof branchInfo>>>;
   branches: string[];
   loading: boolean;
   hasFullList?: boolean;
@@ -73,6 +78,7 @@ export function useBranches(
     scope: typeof scope;
     branches: string[];
     branchHeads: Record<string, string | null>;
+    branchInfo: UseBranchesResult['branchInfo'];
     verifiedRead: number;
     loading: boolean;
     error: string | null;
@@ -98,21 +104,37 @@ export function useBranches(
           scope,
           branches: previous?.branches ?? (initialBranch ? [initialBranch.name] : []),
           branchHeads,
+          branchInfo: previous?.branchInfo ?? {},
           verifiedRead: previous?.verifiedRead ?? 0,
           loading: true,
           error: previous?.error ?? null,
         };
       });
       try {
-        const branchData = await listBranches(projectId);
+        let page = await listBranches(projectId);
         if (!isCurrent()) return false;
-        const registeredBranches = (branchData.branches ?? []) as Branch[];
+        // A name outside the first page must still resolve to a switch, never a creation.
+        const registeredBranches = [...page.branches];
+        while (page.limit > 0 && page.branches.length === page.limit) {
+          const offset = registeredBranches.length;
+          page = await listBranches(projectId, offset);
+          if (!isCurrent()) return false;
+          if (page.offset !== offset) throw new Error('Could not verify the branch list.');
+          registeredBranches.push(...page.branches);
+        }
+        if (
+          registeredBranches.some((branch) => branch.project_id && branch.project_id !== projectId)
+        )
+          throw new Error('Could not verify the branch list for this project.');
         scope.completedRead = request;
         setSnapshot({
           scope,
           branches: dedupSortedBranches(registeredBranches.map((branch) => branch.name)),
           branchHeads: Object.fromEntries(
             registeredBranches.map((branch) => [branch.name, branch.head_commit_hash ?? null])
+          ),
+          branchInfo: Object.fromEntries(
+            registeredBranches.map((branch) => [branch.name, branchInfo(branch)])
           ),
           verifiedRead: request,
           loading: false,
@@ -125,6 +147,7 @@ export function useBranches(
             scope,
             branches: current?.scope === scope ? current.branches : [],
             branchHeads: current?.scope === scope ? current.branchHeads : {},
+            branchInfo: current?.scope === scope ? current.branchInfo : {},
             verifiedRead: current?.scope === scope ? current.verifiedRead : 0,
             loading: false,
             error: formatUserFacingError(cause, 'Could not load branches.'),
@@ -182,30 +205,33 @@ export function useBranches(
           false,
           headCommitHash
         );
+        if (branch.name !== name || (branch.project_id && branch.project_id !== projectId))
+          throw new Error('Could not verify the new branch. Refresh the branch list.');
         if (!scope.active || activeScope.current !== scope || scope.creates.get(name) !== request)
           return branch;
         // A list started before this acknowledgement may omit the new branch.
         ++scope.read;
         scope.pendingRead = 0;
-        setSnapshot((current) => ({
-          scope,
-          branches: dedupSortedBranches([
-            ...(current?.scope === scope ? current.branches : []),
-            branch.name,
-          ]),
-          branchHeads: {
-            ...(current?.scope === scope ? current.branchHeads : {}),
-            [branch.name]:
-              scope.completedRead > readAtStart &&
-              current?.scope === scope &&
-              Object.hasOwn(current.branchHeads, branch.name)
-                ? current.branchHeads[branch.name]
-                : (branch.head_commit_hash ?? null),
-          },
-          verifiedRead: current?.scope === scope ? current.verifiedRead : 0,
-          loading: false,
-          error: current?.scope === scope ? current.error : null,
-        }));
+        setSnapshot((current) => {
+          const previous = current?.scope === scope ? current : undefined;
+          const keepNewer =
+            scope.completedRead > readAtStart &&
+            previous &&
+            Object.hasOwn(previous.branchHeads, name);
+          return {
+            scope,
+            branches: dedupSortedBranches([...(previous?.branches ?? []), name]),
+            branchHeads: keepNewer
+              ? previous.branchHeads
+              : { ...previous?.branchHeads, [name]: branch.head_commit_hash ?? null },
+            branchInfo: keepNewer
+              ? previous.branchInfo
+              : { ...previous?.branchInfo, [name]: branchInfo(branch) },
+            verifiedRead: previous?.verifiedRead ?? 0,
+            loading: false,
+            error: previous?.error ?? null,
+          };
+        });
         return branch;
       } finally {
         if (scope.creates.get(name) === request) scope.creates.delete(name);
@@ -218,6 +244,7 @@ export function useBranches(
     branchHeads:
       current?.branchHeads ??
       (initialBranch ? { [initialBranch.name]: initialBranch.headCommitHash } : {}),
+    branchInfo: current?.branchInfo ?? {},
     branches: current?.branches ?? (initialBranch ? [initialBranch.name] : []),
     loading: Boolean(enabled && projectId && (current?.loading ?? !initialBranch)),
     hasFullList: verifiedRead > 0,

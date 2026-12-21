@@ -6,6 +6,7 @@ export const english = {
   workspace: 'Workspace',
   area: 'Visible pane',
   chat: 'Chat',
+  jumpToLatest: 'Scroll to latest message',
   tools: 'Tools',
   toolsArea: 'Tool panel',
   openSidebar: 'Open conversations',

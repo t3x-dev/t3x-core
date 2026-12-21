@@ -318,10 +318,13 @@ describe('managed Workspace Proposal binding', () => {
   });
 });
 
-async function model() {
-  return defaultProposalGenerationModel({ db: {}, projectId: 'test', request: {} } as Parameters<
-    typeof defaultProposalGenerationModel
-  >[0]);
+async function model(signal?: AbortSignal) {
+  return defaultProposalGenerationModel({
+    db: {},
+    projectId: 'test',
+    request: {},
+    signal,
+  } as Parameters<typeof defaultProposalGenerationModel>[0]);
 }
 
 describe('Proposal generation targeted repair', () => {
@@ -333,6 +336,18 @@ describe('Proposal generation targeted repair', () => {
       model: 'test-model',
       provider: { generateStructured },
     });
+  });
+
+  it('passes cancellation to structured generation and does not reask after stop', async () => {
+    const controller = new AbortController();
+    generateStructured.mockImplementationOnce(async (_prompt, _schema, options) => {
+      expect(options.signal).toBe(controller.signal);
+      controller.abort();
+      throw new LLMProviderError('openai', undefined, 'Invalid draft', 'SCHEMA_MISMATCH');
+    });
+    await expect((await model(controller.signal)).generate(input)).rejects.toThrow();
+    expect(generateStructured).toHaveBeenCalledOnce();
+    expect(controller.signal.aborted).toBe(true);
   });
 
   it('reasks when new-card operations address a missing parent in an empty Draft', async () => {

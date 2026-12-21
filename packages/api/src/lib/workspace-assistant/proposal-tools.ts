@@ -146,6 +146,7 @@ export function createProposalTools(
               db: input.db,
               projectId: prepared.input.projectId,
               request,
+              signal: input.signal,
             })),
         inference: {
           ...input.inference,

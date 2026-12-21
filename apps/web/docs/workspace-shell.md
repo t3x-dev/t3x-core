@@ -2,17 +2,21 @@
 
 Open **Workspace Shell** beside **Workspace** in repository navigation.
 Chat opens on the current project's `main` branch unless you selected another
-branch. On other branches, the status bar shows the branch name. Select it
-to open **Branches**.
+branch. On other branches, the status bar shows the branch name.
 
 ## Switch or create a branch
 
 Choose **Open tools → Branches**. If a tool is already open, use **+ → Branches**.
 
-- Search and select a branch to switch chats. Each branch keeps its own Draft.
-- With edit access, choose **New branch**, check the source and enter a name.
-  **Create and switch** starts at the source branch's latest Commit.
-  Uncommitted edits stay on the original branch.
+- Select a branch to switch immediately, or type its exact name and press
+  **Enter**. Each branch keeps its own Draft.
+- With edit access, type a new name in the same field and press **Enter** to
+  create the branch and switch to it. **New branch** focuses the field.
+  The new branch starts at the current branch's latest Commit. Uncommitted
+  edits stay on the original branch.
+- With a partial match, the create option appears first if you can edit.
+  Use **↑** and **↓** to select an existing branch. **Esc** clears the field.
+- **Tags** shows searchable, read-only examples only.
 
 For a walkthrough, choose **Sample data** in **Branches**. **Back to chat**
 returns to the live conversation and discards the local example. See
@@ -87,6 +91,10 @@ or **Recommend** for this workspace.
 
 ### Organize conversations
 
+Each branch remembers your last selection in this browser tab. Without a
+selection, the Shell opens the most recent unarchived conversation on that
+branch. Choose **New chat** to start fresh.
+
 Open **Conversations** to search the current branch. Use the menu beside
 a chat to rename, move or archive it. Open **Archived** to restore it.
 **Delete** permanently removes the named conversation after confirmation.
@@ -103,6 +111,9 @@ Use **+** to return to the picker. Search by object, field or version.
 Selecting a result opens it in place or returns to its existing tab.
 Escape cancels the picker.
 
+The default layout is **Two cards**. Choose **Appearance** in the tool picker
+to try another layout. Live chat remembers the layout you apply.
+
 | Tool | What to look for in the sample |
 | --- | --- |
 | Browse content | Read, Structure and YAML show the same selected version. |
@@ -112,7 +123,7 @@ Escape cancels the picker.
 | Activity | Inspect an operation, its receipt and the versions it involved. |
 | Version history | Inspect committed versions and their differences. |
 | Review and submit | Check the full Draft against its base, then confirm a fixed snapshot in the same card. |
-| Appearance | Start with Right panel. Try another layout, apply it to this page or cancel to restore the last applied layout. |
+| Appearance | Preview a layout, apply it to the sample or cancel to restore the last applied layout. |
 
 **Current work** depends on the task. For example, after saving the last
 local change, **Save changes** leaves the picker. Its open tab still shows

@@ -114,12 +114,16 @@ export function useShellConversations({
   const threads = [...drafts, ...chats];
   const folders = conversationFolders(local, threads);
   const first = chats.find((item) => !item.archived)?.id;
+  // Draft sources can be stale. Wait for this workspace's history before
+  // defaulting, and let a saved selection or a new draft take precedence.
+  const initialChat = !selected && list.data ? first : undefined;
   const activeArchived = conversationId && archived.has(conversationId);
-  const { forget } = navigation;
+  const { forget, initialize } = navigation;
   useEffect(() => {
-    if (activeArchived && conversationId)
+    if (initialChat) initialize(initialChat);
+    else if (activeArchived && conversationId)
       forget({ kind: 'conversation', id: conversationId }, first);
-  }, [conversationId, activeArchived, first, forget]);
+  }, [initialChat, initialize, conversationId, activeArchived, first, forget]);
 
   // Recover metadata for older archived chats without walking every project
   // page. An older response can never reattach a deleted or unrelated chat.
@@ -308,6 +312,7 @@ export function useShellConversations({
     error,
     showArchived,
     setShowArchived,
+    restoring: !selected && (list.loading || !!initialChat),
     loading: list.loading,
     hasMore: list.hasMore,
     loadMore: list.loadMore,

@@ -188,6 +188,27 @@ the first button with a quiet way back and put the specific confirmation
 beside it. Use the accent for an ordinary decision and danger styling for
 discard. Repeating the original click or key must never confirm the action.
 
+#### Workspace Shell scrollbars
+
+When content overflows, reveal a thin scrollbar thumb on demand. Keep the
+track transparent and the text in place as the thumb appears and disappears.
+Wheel, touch and keyboard scrolling must work even when the thumb is hidden.
+
+| Region | When to show the thumb |
+| --- | --- |
+| Tool card | Show it on hover anywhere in the scrollable body to help readers discover more content. Hide it on pointer exit. Keep it in the right gutter, clear of text and above any fixed actions. |
+| Chat history | Show it while the reader scrolls or the pointer is near the right edge for dragging. Fade it once scrolling stops and the pointer is away from the edge. |
+
+Hovering over messages, restoring a conversation and following a streaming
+reply should not reveal the chat scrollbar. When readers scroll up, preserve
+their place as replies arrive and show **Scroll to latest message** above
+the composer until they return to the bottom.
+
+Check short and long content in a narrow split view. Hovering in the middle
+of each pane should reveal a thumb only in the overflowing tool card. Verify
+that the last row stays clear of fixed actions and that returning to the
+latest message resumes automatic following.
+
 #### Card recovery
 
 If one Workspace Shell card fails to render, name the affected tool and

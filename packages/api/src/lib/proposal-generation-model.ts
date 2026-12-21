@@ -185,6 +185,7 @@ export async function defaultProposalGenerationModel(input: {
   db: AnyDB;
   projectId: string;
   request: ProposalGenerationRequest;
+  signal?: AbortSignal;
 }): Promise<ProposalGenerationModel> {
   const resolved = await resolveProviderAndModel({
     db: input.db,
@@ -194,12 +195,13 @@ export async function defaultProposalGenerationModel(input: {
     unavailableMessage: 'No configured Proposal generation provider is available',
   });
   if (!resolved.ok) throw new ProposalGenerationProviderError(resolved.message);
-  return createProposalGenerationModel(resolved);
+  return createProposalGenerationModel({ ...resolved, signal: input.signal });
 }
 
 /** Proposal generation over an already resolved provider: structured draft, trial apply, bounded re-ask. */
 export function createProposalGenerationModel(resolved: {
   provider: Partial<LLMProvider>;
+  signal?: AbortSignal;
   providerId: string;
   model: string;
 }): ProposalGenerationModel {
@@ -264,10 +266,12 @@ export function createProposalGenerationModel(resolved: {
       let prompt = basePrompt;
       for (let attempt = 1; ; attempt += 1) {
         try {
+          resolved.signal?.throwIfAborted();
           const result = await provider.generateStructured!<unknown>(prompt, outputSchema, {
             model: resolved.model,
             temperature: 0,
             maxTokens: 16_000,
+            signal: resolved.signal,
           });
           const rejected = new Map<string, string>();
           const raw = usesOpenAIOutput ? decodeStructuredDraft(result.data, rejected) : result.data;

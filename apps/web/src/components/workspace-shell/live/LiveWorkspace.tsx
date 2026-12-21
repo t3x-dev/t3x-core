@@ -12,7 +12,7 @@ import { type LiveContext, useLiveWorkspaceChat } from '@/hooks/workspaces/useLi
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
-import { useAppearance } from '../appearance';
+import { defaultAppearance, useAppearance } from '../appearance';
 import { useAppearanceTool } from '../cards/AppearanceSettings';
 import { usePaneSizing } from '../paneSizing';
 import type { Thread } from '../shell';
@@ -34,7 +34,7 @@ function useLiveLayout({ projectId, branch }: LiveProps) {
   const [layout, rememberLayout] = useViewPreference(
     't3x.workspace-shell:layout',
     layouts,
-    'inset'
+    defaultAppearance
   );
   const [sidebar, rememberSidebar] = useViewPreference(
     't3x.workspace-shell:sidebar',
@@ -141,19 +141,16 @@ function BranchWorkspace(props: LiveProps) {
   );
 }
 
-function BranchStatus({ branch, open }: { branch: string; open: () => void }) {
+function BranchStatus({ branch }: { branch: string }) {
   if (branch === 'main') return null;
   return (
-    <button
-      type="button"
-      className={styles.connected}
-      onClick={open}
-      title={branch}
-      aria-label={`Switch branch, current branch ${branch}`}
-    >
-      <GitBranch size={14} />
-      <span>{branch}</span>
-    </button>
+    <span className={styles.connected} title={branch}>
+      <GitBranch size={14} aria-hidden="true" />
+      <span>
+        <span className="sr-only">Current branch </span>
+        {branch}
+      </span>
+    </span>
   );
 }
 
@@ -176,11 +173,11 @@ function ChatStart({
     <WorkspaceShell
       ref={workspace}
       title="Workspace Shell"
-      status={<BranchStatus branch={controls.branch} open={open} />}
+      status={<BranchStatus branch={controls.branch} />}
       appearance={layout}
       sizing={sizing}
       toolsPreference={toolsPreference}
-      threads={[{ id: 'new', name: 'New chat', messages: [] }]}
+      threads={[{ id: 'new', name: 'Workspace chat', messages: [] }]}
       current="new"
       tools={[branches]}
       renderConversation={() => (
@@ -299,7 +296,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
   });
   const threads: Thread[] = conversations.map((thread) => ({ ...thread, messages: [] }));
   const active = useMemo(() => ({ project: scope.projectId, thread: current }), [scope, current]);
-  const { workspace, forProject } = useShellNavigation({
+  const { forProject } = useShellNavigation({
     active,
     projects: [{ id: scope.projectId, name: controls.projectName, threads }],
     select: session.select,
@@ -341,22 +338,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
     <WorkspaceShell
       {...forProject(scope.projectId)}
       title="Workspace Shell"
-      status={
-        <>
-          <BranchStatus
-            branch={controls.branch}
-            open={() => workspace.current?.openTool(branches.id)}
-          />
-          <button
-            type="button"
-            className={styles.appearance}
-            onClick={() => workspace.current?.openTool(settings.id)}
-          >
-            <settings.icon size={15} />
-            {settings.label}
-          </button>
-        </>
-      }
+      status={<BranchStatus branch={controls.branch} />}
       appearance={appearance.shown}
       sizing={appearance.sizing}
       tabSession={{
