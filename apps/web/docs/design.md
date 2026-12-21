@@ -241,6 +241,30 @@ For many items, choose grouping, pagination, or scrolling based on the task.
 Wrap or expand long values and offer a keyboard- and touch-accessible way to
 read any truncated information.
 
+### Corner radius
+
+Choose a scale by component size and density across the WebUI. Use **Compact**
+for everyday workbench surfaces, including wide data tables. Use **Roomy**
+for larger, more generously padded components such as a standalone reading
+card or dialog. A compact toolbar inside a large card keeps its own scale.
+
+| Component | Compact | Roomy |
+| --- | --- | --- |
+| Panel, card, or table perimeter | 8px | 12px |
+| Button | 7px | 8px |
+| Input, selector, or control group | 6px | 8px |
+| Small inset element | 4px | 6px |
+| Shared edge or continuous data row | 0px | 0px |
+
+Round the exposed corners of a joined surface. Use dividers between rows
+and adjoining panes. For example, a tree and its inspector share one rounded
+perimeter with square corners along their seam. Check that adjacent surfaces
+meet cleanly and that clipping preserves focus indicators.
+
+Special components can define their own geometry when the shape serves a
+purpose, such as a pill badge or circular avatar. Discuss other exceptions
+in the context of the component and keep the same treatment across its uses.
+
 ### Color and tokens
 
 The default WebUI design, **Card desk**, and Workspace Shell share the
@@ -273,14 +297,34 @@ Use distinct action and result labels even when they share a hue. For
 example, **Push** names an action, **Pushed** reports its confirmed result,
 and **Verification passed** reports the outcome of a check.
 
-For shared light-theme mappings, the selected blue baseline is `#0969DA`
-for text and solid fill and `#DDF4FF` for soft fill. The green baseline is
-`#1A7F37` for text, `#1F883D` for solid fill, and `#DAFBE1` for soft fill.
-Use white on the specified solid fills. Choose dark-theme values for their
-actual foreground and background pairings. Select hover, pressed, selected,
-focus, and disabled treatments by control role. Check the existing mapping
-before applying these design baselines.
-[Primer color primitives](https://primer.style/product/primitives/color/)
+Use these light-theme values as a reference for shared WebUI surfaces.
+Neutral shades establish hierarchy. Blue guides interaction. Reserve other
+hues for meaningful distinctions. For example, give ordinary repository tags
+a common neutral or soft blue treatment. A difference in name alone carries
+no color meaning.
+
+| Role | Light-theme reference |
+| --- | --- |
+| Page background | `#F8F9FB` |
+| Card or reading surface | `#FFFFFF` |
+| Secondary surface or table header | `#F6F8FA` |
+| Outer border | `#D4DBE4` |
+| Inner divider | `#E2E7EE` |
+| Primary text | `#161B23` |
+| Secondary text | `#576172` |
+| Link, focus, or primary action | `#0862D6` |
+| Soft blue selection | `#E6F0FF` |
+| Neutral hover | `#EEF3F9` |
+| Green | `#06775C` |
+| Red | `#B62032` |
+| Amber | `#965305` |
+| Purple for distinct object types where useful | `#7351C7` |
+
+Adapt shades and fills to the actual background, content, and interaction
+state. For example, darken selected text on a pale blue row if needed for
+contrast. Preserve the meaning of each color across themes. Choose dark-mode
+values against their own surfaces. Check legibility and distinguish hover,
+pressed, selected, focus, and disabled states in both modes.
 
 Reuse the closest matching [UI primitives](../src/components/ui/) or
 [shared components](../src/components/shared/). Get runtime values from
