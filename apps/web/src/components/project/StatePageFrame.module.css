@@ -1,11 +1,16 @@
 .palette {
+  --state-button-radius: 7px;
+  --state-frame-radius: var(--radius-md);
+  --state-success: color-mix(in srgb, var(--status-success) 70%, var(--text-primary));
+  --state-accent-text: color-mix(in srgb, var(--accent-commit) 80%, var(--text-primary));
+  --ring: var(--accent-commit);
   --state-scroll-bg: var(--surface-app);
   --state-panel-bg: var(--surface-panel);
   --state-card-bg: var(--surface-elevated);
   --state-divider: var(--stroke-divider);
   --state-control-bg: var(--state-card-bg);
   --state-control-border: var(--stroke-default);
-  --state-control-hover: var(--hover-bg);
+  --state-control-hover: color-mix(in srgb, var(--state-control-bg) 94%, var(--accent-commit));
   --state-tab-accent: var(--accent-commit);
   --state-primary-bg: var(--accent-commit);
   --state-primary-fg: var(--on-accent);
@@ -115,4 +120,7 @@
   --state-scroll-bg: var(--design-page-fill, var(--surface-panel));
   --state-panel-bg: var(--surface-panel);
   --state-card-bg: var(--surface-card);
+}
+:global(html[data-design="design1"]) .palette {
+  --state-scroll-bg: var(--surface-app);
 }

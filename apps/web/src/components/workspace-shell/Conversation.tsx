@@ -41,7 +41,12 @@ export function Conversation({
               {message.text}
             </p>
           ) : (
-            <div className={styles.answer} key={message.id}>
+            <div
+              className={styles.answer}
+              key={message.id}
+              data-workspace-message={message.id}
+              tabIndex={-1}
+            >
               <strong>
                 <Sparkles size={17} data-tone="purple" />
                 T3X

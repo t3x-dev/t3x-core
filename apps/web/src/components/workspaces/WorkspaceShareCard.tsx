@@ -39,7 +39,6 @@ export function WorkspaceShareCard({
   if (base === undefined && !historyDigest && !loading && !error && baseDigest !== undefined)
     setBase(baseDigest);
   const digest = historyDigest ?? base;
-  const [attempt, retry] = useState(0);
   if (!digest)
     return (
       <WorkspaceToolFrame title="Share card" identity={branch} hidden={hidden}>
@@ -63,13 +62,28 @@ export function WorkspaceShareCard({
       </WorkspaceToolFrame>
     );
   return (
-    <CommittedCard
-      key={JSON.stringify([projectId, digest, attempt])}
+    <PinnedShareCard
       projectId={projectId}
       branch={branch}
       digest={digest}
-      source={historyDigest ? 'History' : 'Draft base'}
       hidden={hidden}
+      source={historyDigest ? 'History' : 'Draft base'}
+    />
+  );
+}
+
+type PinnedProps = Pick<ShareProps, 'projectId' | 'branch' | 'hidden'> & {
+  digest: string;
+  source: string;
+  cardLabels?: boolean;
+};
+
+export function PinnedShareCard(props: PinnedProps) {
+  const [attempt, retry] = useState(0);
+  return (
+    <CommittedCard
+      {...props}
+      key={JSON.stringify([props.projectId, props.digest, attempt])}
       onRetry={() => retry((n) => n + 1)}
     />
   );
@@ -80,12 +94,10 @@ function CommittedCard({
   branch,
   digest,
   source,
+  cardLabels,
   hidden,
   onRetry,
-}: Pick<ShareProps, 'projectId' | 'branch' | 'hidden' | 'onRetry'> & {
-  digest: string;
-  source: string;
-}) {
+}: PinnedProps & Pick<ShareProps, 'onRetry'>) {
   const repositoryPath = getCanonicalRepositoryPath(usePathname());
   const { loadCommit } = useCommitByHash();
   const schema = useCommittedSchema(projectId, digest);
@@ -123,12 +135,12 @@ function CommittedCard({
         identity={identity}
         secondary={
           <Button disabled variant="outline" size="sm">
-            Export
+            {cardLabels ? 'Download card' : 'Export'}
           </Button>
         }
         primary={
           <Button disabled size="sm">
-            Copy version link
+            {cardLabels ? 'Copy card link' : 'Copy version link'}
           </Button>
         }
       >
@@ -149,6 +161,7 @@ function CommittedCard({
   return (
     <StateArtifactContent
       primaryCopy
+      cardLabels={cardLabels}
       projectId={projectId}
       projectName={repositoryPath?.split('/').at(-1) || projectId}
       commitDigest={digest}

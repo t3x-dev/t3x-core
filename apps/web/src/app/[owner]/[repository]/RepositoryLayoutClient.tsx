@@ -210,7 +210,11 @@ function RepositoryLayoutContent({
   usePrefetchPullRequestList(
     view === 'pull-requests' && address && !address.redirect && !query.get('pr') ? projectId : null
   );
-  const hasProjectTab = !view || PROJECT_TABS.some((tab) => getProjectTabSegment(tab.id) === view);
+  // Classic workspace and fixed reviews keep the shared frame under the Workspace tab.
+  const hasProjectTab =
+    !view ||
+    view === 'workspaces' ||
+    PROJECT_TABS.some((tab) => getProjectTabSegment(tab.id) === view);
   const navigationProject =
     hasProjectTab && !creating && !organizationSettings && !retired
       ? address && projectId && !address.redirect

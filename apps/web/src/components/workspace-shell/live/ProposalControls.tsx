@@ -1,8 +1,11 @@
 import { AlertTriangle, LoaderCircle } from 'lucide-react';
+import { useContext } from 'react';
 import type { ProposalBlock } from '@/domain/workspaces/richMessages';
 import type { useChatProposal } from '@/hooks/workspaces/useChatProposal';
+import { LiveEditing } from './FieldEditor';
 import styles from './ProposalCards.module.css';
 import ui from './RichMessage.module.css';
+import { SaveFailureDetails } from './SaveFailureDetails';
 
 export type Proposal = ReturnType<typeof useChatProposal>;
 
@@ -27,6 +30,39 @@ export function ProposalWarnings({ warnings }: { warnings: string[] }) {
   );
 }
 
+export function ProposalScope({ proposal }: { proposal: Proposal }) {
+  const local = useContext(LiveEditing);
+  if (
+    !proposal.preview?.canApply ||
+    proposal.currentWrite?.phase === 'complete' ||
+    proposal.currentWrite?.phase === 'refused'
+  )
+    return null;
+  if (local?.saving.frozen)
+    return (
+      <p className={styles.note}>
+        Resolve the previous save first.{' '}
+        <button type="button" className={ui.link} onClick={() => local.open('save')}>
+          Check save status
+        </button>
+      </p>
+    );
+  if (local?.dirty)
+    return (
+      <p className={styles.note}>
+        Resolve your local changes first.{' '}
+        <button type="button" className={ui.link} onClick={() => local.open('save')}>
+          Review local changes
+        </button>
+      </p>
+    );
+  return (
+    <p className={styles.note}>
+      This saves the entire proposal to the draft, including collapsed groups.
+    </p>
+  );
+}
+
 // Both surfaces use the same controller, including its in-flight guard and retry identity.
 export function applyButton(proposal: Proposal) {
   const write = proposal.currentWrite;
@@ -36,43 +72,64 @@ export function applyButton(proposal: Proposal) {
     write?.phase === 'complete'
   )
     return null;
+  return <ApplyButton proposal={proposal} />;
+}
+
+function ApplyButton({ proposal }: { proposal: Proposal }) {
+  const local = useContext(LiveEditing);
+  const allowed = proposal.canApply && !local?.dirty && !local?.saving.frozen;
+  const unconfirmed = proposal.currentWrite?.phase === 'unconfirmed';
   return (
-    <button
-      type="button"
-      className={ui.primary}
-      disabled={!proposal.canApply}
-      onClick={() => void proposal.apply()}
-    >
-      {write?.phase === 'unconfirmed' ? 'Retry same save' : 'Apply to draft'}
-    </button>
+    <>
+      <button
+        type="button"
+        className={unconfirmed ? ui.link : ui.primary}
+        disabled={!allowed}
+        onClick={() => {
+          if (allowed) void proposal.apply();
+        }}
+      >
+        {unconfirmed ? 'Retry same save' : 'Apply to draft'}
+      </button>
+      {unconfirmed && (
+        <button type="button" className={ui.primary} onClick={proposal.retry}>
+          Check save status
+        </button>
+      )}
+    </>
   );
 }
 
 export function ProposalFeedback({ proposal }: { proposal: Proposal }) {
-  const { preview, currentWrite: write, error } = proposal;
+  const { preview, currentWrite: write, error, checking } = proposal;
   return (
     <>
       {preview && !preview.canApply && (
-        <p className={styles.note}>Read only. Applying this proposal is unavailable.</p>
+        <p className={styles.note}>Read only. You can compare these changes.</p>
       )}
       {error && (
         <div role="alert" className={styles.error}>
           {error}{' '}
           <button className={ui.link} onClick={proposal.retry} type="button">
-            Retry preview
+            {write?.phase === 'unconfirmed' ? 'Check save status' : 'Retry preview'}
           </button>
         </div>
       )}
-      {write?.message && (
+      {write?.message && !checking && (
         <div role="alert" className={styles.error}>
-          {write.phase === 'unconfirmed' && 'Save unconfirmed. '}
-          {write.message}
+          {write.message}{' '}
+          {write.phase === 'unconfirmed' && !error && preview && !preview.canApply && (
+            <button className={ui.link} onClick={proposal.retry} type="button">
+              Check save status
+            </button>
+          )}
+          <SaveFailureDetails error={write.refusal} />
         </div>
       )}
-      {proposal.busy ? (
+      {proposal.busy || checking ? (
         <output className={styles.progress}>
           <LoaderCircle size={15} aria-hidden="true" />
-          {write?.phase === 'checking' ? 'Checking save…' : 'Applying to draft…'}
+          {checking ? 'Checking save…' : 'Applying to draft…'}
         </output>
       ) : (
         !preview &&

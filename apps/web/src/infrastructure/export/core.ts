@@ -15,10 +15,14 @@ export async function copyToClipboard(text: string): Promise<boolean> {
       textArea.style.position = 'fixed';
       textArea.style.left = '-9999px';
       document.body.appendChild(textArea);
-      textArea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textArea);
-      return true;
+      const previousFocus = document.activeElement;
+      try {
+        textArea.select();
+        return document.execCommand('copy') === true;
+      } finally {
+        textArea.remove();
+        if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
+      }
     } catch {
       return false;
     }

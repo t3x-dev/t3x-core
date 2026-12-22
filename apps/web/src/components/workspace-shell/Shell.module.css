@@ -2,12 +2,13 @@
   position: relative;
   --gutter: 28px;
   --edge: 24px;
-  --space: clamp(18px, 2.6vw, 42px);
+  --space: clamp(18px, 2vw, 32px);
   --chat-width: 800px;
   --toolbar: 52px;
   --gap: 16px;
   --inset-bar: 46px;
-  --corner: 14px;
+  --corner: 12px;
+  --heading-inset: 20px;
   container: workspace / inline-size;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -34,7 +35,9 @@
   display: flex;
   align-items: center;
   min-height: 50px;
-  gap: 9px;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  padding-block: 6px;
   font-weight: 600;
 }
 
@@ -268,7 +271,7 @@
   align-self: flex-end;
   max-width: 88%;
   background: var(--surface-soft);
-  border-radius: 16px;
+  border-radius: 12px;
   padding: 10px 16px;
 }
 
@@ -323,7 +326,7 @@
   margin: 0 20px 20px;
   padding: 14px 14px 10px 16px;
   border: 1px solid var(--stroke-default);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface-card);
   box-shadow: 0 2px 5px color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
@@ -416,12 +419,32 @@
 .tab {
   display: flex;
   flex: none;
-  max-width: 100%;
+  max-width: min(100%, 24rem);
   align-items: center;
   gap: 3px;
   padding: 0 6px 0 8px;
   color: var(--text-secondary);
   border-bottom: 2px solid transparent;
+}
+
+.tab [role="tab"] [data-tone],
+.tabMenu [role="menuitemradio"] [data-tone] {
+  color: var(--text-secondary);
+}
+
+.tab [aria-selected="true"] [data-tone],
+.tabMenu [aria-checked="true"] [data-tone] {
+  color: var(--accent-commit);
+}
+
+/* Do not offer a detached close target for a tab extending beyond the strip. */
+.tab[data-clipped] .closeTab {
+  visibility: hidden;
+}
+
+.tab[data-fragment]:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .tab [role="tab"] {
@@ -485,7 +508,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--stroke-default);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface-card);
 }
 
@@ -574,7 +597,7 @@
 
 .shell[data-appearance="inset"] {
   --inset-join: -1px;
-  --tab-corner: 13px;
+  --tab-corner: 8px;
 }
 
 .shell:not([data-appearance="cards"]) :is(.chat, .tools) {
@@ -653,6 +676,7 @@
   .shell {
     --edge: 16px;
     --toolbar: 46px;
+    --heading-inset: 16px;
   }
   .status {
     min-height: 42px;
@@ -700,7 +724,7 @@
     display: flex;
     margin: 4px var(--gutter) 10px;
     padding: 3px;
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--surface-hover);
   }
   .switcher button {
@@ -851,4 +875,14 @@
   width: 2px;
   background: var(--accent-commit);
   opacity: 0.45;
+}
+
+.missing {
+  padding: 8px 16px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.answer:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
 }

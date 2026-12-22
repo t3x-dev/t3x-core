@@ -304,7 +304,7 @@
   min-width: 8rem;
   background: var(--surface-card);
   color: var(--text-primary);
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--stroke-default);
 }
 

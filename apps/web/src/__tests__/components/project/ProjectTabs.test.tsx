@@ -86,10 +86,6 @@ describe('ProjectTabs', () => {
     expect(screen.queryByRole('link', { name: 'Browse' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
       'href',
-      '/project/proj_123?tab=workspaces&branch=feature%2Frelease&workspace=workspace_42'
-    );
-    expect(screen.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
-      'href',
       '/project/proj_123?tab=workspace-shell&branch=feature%2Frelease'
     );
     expect(screen.getByRole('link', { name: 'Pull requests' })).toHaveAttribute(
@@ -106,7 +102,6 @@ describe('ProjectTabs', () => {
     expect(PROJECT_TABS.map((tab) => tab.id)).toEqual([
       'state',
       'schemas',
-      'workspaces',
       'workspace-shell',
       'checks',
       'reviews',
@@ -118,6 +113,7 @@ describe('ProjectTabs', () => {
     expect(isProjectTabSegment('pull-requests')).toBe(true);
     expect(isProjectTabSegment('reviews')).toBe(false);
     expect(parseProjectTab('pull-requests')).toBe('reviews');
+    expect(parseProjectTab('workspaces')).toBe('workspaces');
     expect(parseProjectTab('reviews')).toBe('state');
     expect(parseProjectTab('outputs')).toBe('state');
     expect(isProjectTabSegment('outputs')).toBe(false);

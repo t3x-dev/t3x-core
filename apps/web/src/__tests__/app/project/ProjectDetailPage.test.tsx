@@ -157,6 +157,17 @@ import { useChatStore } from '@/store/chatStore';
 import { useProjectStore } from '@/store/projectStore';
 import type { ApiCommit } from '@/types/api';
 
+const TEST_PROJECT = {
+  project_id: 'proj_test',
+  name: 'Test Project',
+  created_at: '2026-05-28T00:00:00.000Z',
+  conversations_count: 0,
+  commits_count: 0,
+  turns_count: 0,
+  branches_count: 0,
+  metadata: {},
+};
+
 const STATE_COMMIT: ApiCommit = {
   author: { type: 'agent', name: 'T3X' },
   branch: 'main',
@@ -206,16 +217,7 @@ beforeEach(() => {
   pathnameValue = '/t3x-dev/test-project';
   routeParamsValue = { projectId: 'proj_test' };
   useChatStore.setState({ activeProjectId: null, activeConversationId: null });
-  vi.mocked(fetchProject).mockResolvedValue({
-    project_id: 'proj_test',
-    name: 'Test Project',
-    created_at: '2026-05-28T00:00:00.000Z',
-    conversations_count: 0,
-    commits_count: 0,
-    turns_count: 0,
-    branches_count: 0,
-    metadata: {},
-  } as never);
+  vi.mocked(fetchProject).mockResolvedValue(TEST_PROJECT as never);
   vi.mocked(fetchLatestYSchemaValidation).mockResolvedValue(null);
   vi.mocked(runYSchemaValidation).mockReset();
   useProjectStore.setState({
@@ -479,6 +481,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
   });
 
   it('shows failed YSchema gaps and can rerun validation from State', async () => {
+    vi.mocked(fetchProject).mockResolvedValue({ ...TEST_PROJECT, can_edit: true } as never);
     searchParamsValue = new URLSearchParams('tab=state&view=structure');
     stateHookMocks.branchHeads = { main: STATE_COMMIT.hash };
     stateHookMocks.loadCommit.mockResolvedValue(STATE_COMMIT);
@@ -541,6 +544,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(screen.getByRole('link', { name: 'State' })).toHaveAttribute('aria-current', 'page');
     expect((await screen.findAllByText('Validation pending')).length).toBeGreaterThan(0);
     expect((await screen.findAllByText(/^missing$/i)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Run validation' })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'State overview' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Run validation' }));
@@ -583,7 +587,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
       'href',
-      '/project/proj_test?tab=workspaces'
+      '/project/proj_test?tab=workspace-shell'
     );
   });
 
@@ -604,14 +608,11 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
-  it('mounts the English shell independently of the live Workspace on a project ID link', async () => {
+  it('mounts the live Workspace on its project ID link without opening an example', async () => {
     searchParamsValue = new URLSearchParams('tab=workspace-shell');
     renderProjectContent();
-    expect(screen.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    );
-    expect(screen.getByRole('link', { name: 'Workspace' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('link', { name: 'Workspace Shell' })).toBeNull();
     await act(() => vi.dynamicImportSettled());
     const shell = await screen.findByRole('region', { name: 'Workspace' });
     expect(shell.closest('main')).toHaveClass('overflow-hidden');

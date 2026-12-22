@@ -1,0 +1,130 @@
+.actions,
+.fields button,
+.ok {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 100%;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.actions > span:first-child {
+  margin-inline-end: auto;
+}
+.actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-radius: 6px;
+  border: 1px solid var(--stroke-default);
+  padding: 8px 10px;
+  margin: 7px 0 10px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  resize: vertical;
+}
+.input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.fields {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.fields button {
+  padding: 11px 4px;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.fields button:hover {
+  color: var(--accent-commit);
+  background: var(--surface-hover);
+}
+.fields small,
+.preview > span:first-child {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.preview {
+  display: grid;
+  gap: 5px;
+  background: var(--surface-panel);
+  padding: 10px 12px;
+  margin: 14px 0;
+  border-radius: 6px;
+  min-width: 0;
+  overflow: auto;
+  max-height: 15rem;
+}
+.label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 18px 0 8px;
+}
+.ok {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ok svg {
+  color: var(--status-success);
+  flex: none;
+}
+
+.changes {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+}
+.changes li {
+  padding: 14px 0;
+  border-top: 1px solid var(--stroke-divider);
+}
+.changes label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.changes input {
+  accent-color: var(--accent-commit);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.pair > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--surface-panel);
+  overflow: auto;
+}
+.pair small {
+  font-size: 12px;
+  color: var(--text-secondary);
+}

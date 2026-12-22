@@ -16,6 +16,7 @@ export function useWorkspaceContentNavigation({
   busy,
   canSave,
   retryOriginal,
+  selective = false,
   recoveryRequired,
   inspectRecoveredDraft,
   error,
@@ -27,6 +28,7 @@ export function useWorkspaceContentNavigation({
   busy: boolean;
   canSave: boolean;
   retryOriginal: boolean;
+  selective?: boolean;
   recoveryRequired: boolean;
   inspectRecoveredDraft: () => void;
   error?: string | null;
@@ -136,13 +138,17 @@ export function useWorkspaceContentNavigation({
             <DialogDescription>
               {!dirty && !busy
                 ? 'Your Draft has been saved.'
-                : recoveryRequired
-                  ? retryOriginal
-                    ? 'The original save may have completed. Check its receipt before continuing. If missing, the same save will be retried. Inspect the updated Draft before Review.'
-                    : (error ?? 'Checking the previous save…')
-                  : unapplied
-                    ? 'Return to the editor to apply your input, or discard it with any other local changes.'
-                    : 'Save all applied changes, discard local changes, or keep editing.'}
+                : selective && recoveryRequired
+                  ? 'Check the original save before leaving. Your remaining edits stay local.'
+                  : recoveryRequired
+                    ? retryOriginal
+                      ? 'The original save may have completed. Check its receipt before continuing. If missing, the same save will be retried. Inspect the updated Draft before Review.'
+                      : (error ?? 'Checking the previous save…')
+                    : unapplied
+                      ? 'Return to the editor to apply your input, or discard it with any other local changes.'
+                      : selective
+                        ? 'Save selected changes, discard local changes, or keep editing.'
+                        : 'Save all applied changes, discard local changes, or keep editing.'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="sm:flex-wrap">
@@ -158,6 +164,17 @@ export function useWorkspaceContentNavigation({
             </Button>
             {!dirty && !busy ? (
               <Button onClick={() => continueNavigation(true)}>Continue</Button>
+            ) : selective && recoveryRequired ? (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  pending.current = null;
+                  setOpen(false);
+                  inspectRecoveredDraft();
+                }}
+              >
+                Check save status
+              </Button>
             ) : (
               <>
                 <Button
@@ -184,7 +201,11 @@ export function useWorkspaceContentNavigation({
                       } else continueNavigation(true);
                     }}
                   >
-                    {retryOriginal ? 'Check and retry original save' : 'Save and continue'}
+                    {retryOriginal
+                      ? 'Check and retry original save'
+                      : selective
+                        ? 'Save selected and continue'
+                        : 'Save and continue'}
                   </Button>
                 ) : null}
               </>

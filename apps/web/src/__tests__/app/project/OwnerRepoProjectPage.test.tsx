@@ -236,6 +236,7 @@ it('keeps the repository navigation and content frame mounted during loading acr
 
   for (const [name, segments] of [
     ['Schema', ['branches', 'main', 'schemas']],
+    ['Workspace', ['workspace-shell']],
     ['Workspace', ['branches', 'main', 'workspaces']],
     ['Run', ['checks']],
     ['Pull requests', ['pull-requests']],

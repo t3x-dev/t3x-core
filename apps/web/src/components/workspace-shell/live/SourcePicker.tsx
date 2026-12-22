@@ -22,6 +22,23 @@ import type { LiveSession } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { Uploads } from './ChatAttachments';
 import styles from './SourcePicker.module.css';
 
+export function IncludedSources({ sources }: { sources: LiveSession['sources'] }) {
+  const selected = sources.choices.filter((source) => source.included);
+  if (!selected.length) return null;
+  return (
+    <details className={styles.selected}>
+      <summary>
+        Included in this message · {selected.length} reusable{' '}
+        {selected.length === 1 ? 'source' : 'sources'}
+      </summary>
+      <ul>
+        {selected.map((item) => (
+          <li key={item.id}>{item.title}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 export function ComposerFiles({
   uploads,
   sources,
@@ -99,19 +116,24 @@ export function ComposerFiles({
           <TooltipContent>{label}</TooltipContent>
         </Tooltip>
         <DropdownMenuContent side="top" align="start" className={styles.menu}>
+          <DropdownMenuLabel className={styles.caption}>This message only</DropdownMenuLabel>
           <DropdownMenuItem
             disabled={uploads.disabled}
             onSelect={() => attachmentPicker.current?.click()}
           >
             <Paperclip size={16} /> Attach to message
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className={styles.caption}>Reusable sources</DropdownMenuLabel>
           <DropdownMenuItem disabled={locked} onSelect={() => sourcePicker.current?.click()}>
             <FileUp size={16} /> Add to workspace
           </DropdownMenuItem>
           {sources.choices.length > 0 && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className={styles.caption}>Workspace sources</DropdownMenuLabel>
+              <DropdownMenuLabel className={styles.caption}>
+                Selections carry over to other chats in this project.
+              </DropdownMenuLabel>
             </>
           )}
           {sources.choices.map((item) => (
@@ -125,7 +147,11 @@ export function ComposerFiles({
               <span className={styles.name} title={item.title}>
                 {item.title}
               </span>
-              {!!item.tokens && <small>{item.tokens} tokens</small>}
+              {item.attached ? (
+                <small>In draft</small>
+              ) : (
+                !!item.tokens && <small>{item.tokens} tokens</small>
+              )}
             </DropdownMenuCheckboxItem>
           ))}
           {sources.loading && <DropdownMenuLabel>Loading sources…</DropdownMenuLabel>}

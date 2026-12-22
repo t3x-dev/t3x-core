@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ArrowLeft,
   Box,
   Grid2X2,
   Maximize2,
@@ -35,18 +36,21 @@ import {
   type Thread,
   type Tool,
 } from './shell';
-import { ToolPicker } from './ToolPicker';
+import { type PickerLink, type SearchChanges, ToolPicker } from './ToolPicker';
 import { ToolTabs } from './ToolTabs';
 import { revealTab } from './tabStrip';
+import { focusSource, useResultTrail } from './useResultTrail';
 
 const pickerId = 'shell:tool-picker';
 
 export interface WorkspaceShellHandle {
-  openTool: (id: string) => void;
+  openTool: (id: string | Tool) => void;
+  openEntry: (tool: Tool) => void;
   showConversation: () => void;
 }
 
 export interface ConversationSurface {
+  visibleTool?: string | null;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   open: (tool: Tool, source: HTMLButtonElement) => void;
 }
@@ -69,6 +73,8 @@ interface ShellProps {
     trigger: Ref<HTMLButtonElement>;
   };
   onMessage?: (text: string) => void;
+  searchChanges?: SearchChanges;
+  links?: PickerLink[];
   renderConversation?: (surface: ConversationSurface) => ReactNode;
 }
 
@@ -86,6 +92,8 @@ export function WorkspaceShell({
   navigation,
   onMessage,
   renderConversation,
+  searchChanges,
+  links,
 }: ShellProps) {
   const copy = useShellCopy();
   // The live shell remounts on a change of user, branch or workspace.
@@ -133,7 +141,19 @@ export function WorkspaceShell({
   const composer = useRef<HTMLTextAreaElement>(null);
   const threadName = threads.find((thread) => thread.id === current)?.name;
   const openButton = useRef<HTMLButtonElement>(null);
-  const origin = useRef<HTMLButtonElement | null>(null);
+  const chat = useRef<HTMLElement>(null);
+  const trail = useResultTrail(current, active);
+  const [missing, setMissing] = useState<string>();
+  const returning = useRef<typeof trail.source>(undefined);
+  const parent =
+    trail.parent && tabs.includes(trail.parent)
+      ? [...tools, ...retained].find((item) => item.id === trail.parent)
+      : undefined;
+  const backLabel = parent
+    ? copy.backToResult(parent.tabLabel ?? parent.label)
+    : trail.source
+      ? copy.backToMessage
+      : undefined;
   const activeTab = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -143,24 +163,20 @@ export function WorkspaceShell({
     if (sessionKey)
       rememberTabs(sessionKey, tabs, active, tabs.includes(pickerId) ? previousTab.current : null);
   }, [sessionKey, tabs, active]);
-  const focus = useRef<Side | 'add' | 'search' | 'composer' | null>(null);
+  const focus = useRef<Side | 'message' | 'add' | 'search' | 'composer' | null>(null);
 
   function returnToChat() {
-    const link = origin.current;
-    const history = link?.closest('[role="log"]');
-    if (link && history && !link.closest('[hidden]')) {
-      const bounds = history.getBoundingClientRect();
-      const item = link.getBoundingClientRect();
-      if (item.top >= bounds.top && item.bottom <= bounds.bottom) {
-        link.focus({ preventScroll: true });
-        return;
-      }
-    }
-    openButton.current?.focus({ preventScroll: true });
+    if (!focusSource(chat.current, returning.current ?? trail.source))
+      openButton.current?.focus({ preventScroll: true });
+    returning.current = undefined;
   }
 
   useLayoutEffect(() => {
     if (focus.current === 'chat') returnToChat();
+    if (focus.current === 'message' && !focusSource(chat.current, trail.source, true)) {
+      setMissing(current);
+      composer.current?.focus({ preventScroll: true });
+    }
     if (focus.current === 'tools') activeTab.current?.focus({ preventScroll: true });
     if (focus.current === 'search') search.current?.focus();
     if (focus.current === 'add') addButton.current?.focus();
@@ -168,7 +184,12 @@ export function WorkspaceShell({
     focus.current = null;
   });
 
-  function open(reference: string | Tool, link?: HTMLButtonElement, replace?: string) {
+  function open(
+    reference: string | Tool,
+    link?: HTMLButtonElement,
+    replace?: string,
+    detail = false
+  ) {
     const tool = typeof reference === 'string' ? resolveTool(tools, reference) : reference;
     const id = typeof reference === 'string' && tabs.includes(reference) ? reference : tool?.id;
     if (!id) return;
@@ -178,32 +199,58 @@ export function WorkspaceShell({
       );
     }
     if (id === pickerId && active !== pickerId) previousTab.current = active;
-    if (link || space === 'chat') origin.current = link ?? null;
+    setMissing(undefined);
+    trail.visit(
+      id,
+      link ??
+        (detail && active !== pickerId && space !== 'chat'
+          ? 'detail'
+          : replace && tool?.suggestedBy
+            ? { message: tool.suggestedBy }
+            : undefined)
+    );
     focus.current = 'tools';
     dispatch({ type: 'open', id, replace });
   }
 
   useImperativeHandle(ref, () => ({
-    openTool: open,
+    openTool: detail,
+    openEntry: (tool) => open(tool, undefined, active === pickerId ? pickerId : undefined),
     showConversation() {
-      origin.current = null;
+      setMissing(undefined);
       focus.current = 'composer';
-      dispatch({ type: 'conversation' });
+      dispatch({ type: 'conversation', recent: trail.recent });
     },
   }));
+
+  function detail(id: string | Tool) {
+    open(id, undefined, undefined, true);
+  }
+  function goBack() {
+    if (parent) return open(parent.id);
+    setMissing(undefined);
+    focus.current = 'message';
+    dispatch({ type: 'conversation' });
+  }
 
   function showPicker() {
     if (active !== pickerId) previousTab.current = active;
     else if (activeTab.current) revealTab(activeTab.current);
-    if (space === 'chat') origin.current = null;
+    setMissing(undefined);
     focus.current = 'search';
     dispatch({ type: 'open', id: pickerId });
   }
 
   function close(id: string, cancelled = false) {
+    if (tabs.length === 1) returning.current = trail.source;
+    trail.close(id);
     setReads((current) => current.filter((entry) => entry.id !== id));
     focus.current = tabs.length === 1 ? 'chat' : cancelled ? 'add' : 'tools';
-    dispatch({ type: 'close', id, returnTo: id === pickerId ? previousTab.current : null });
+    dispatch({
+      type: 'close',
+      id,
+      returnTo: id === pickerId ? previousTab.current : id === active ? parent?.id : null,
+    });
   }
 
   const picker: Tool = {
@@ -216,6 +263,8 @@ export function WorkspaceShell({
         tools={tools}
         tabs={tabs}
         search={search}
+        links={links}
+        searchChanges={active === pickerId && toolsOpen ? searchChanges : undefined}
         select={(id) => open(id, undefined, pickerId)}
         cancel={() => close(pickerId, true)}
       />
@@ -261,6 +310,7 @@ export function WorkspaceShell({
       {panels.sidebar}
       <div className={styles.panes}>
         <section
+          ref={chat}
           className={styles.chat}
           aria-label={copy.chat}
           hidden={focused}
@@ -297,8 +347,15 @@ export function WorkspaceShell({
               </button>
             )}
           </div>
+          {missing === current && (
+            <output className={styles.missing}>{copy.sourceUnavailable}</output>
+          )}
           {renderConversation
-            ? renderConversation({ inputRef: composer, open })
+            ? renderConversation({
+                inputRef: composer,
+                open,
+                visibleTool: toolsOpen && (!panels.narrow || side === 'tools') ? active : null,
+              })
             : onMessage &&
               threads.map((thread) => (
                 <Conversation
@@ -321,6 +378,20 @@ export function WorkspaceShell({
           onPointerDownCapture={() => markSide('tools')}
         >
           <ToolTabs
+            onDetail={detail}
+            back={
+              backLabel && (
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label={backLabel}
+                  title={backLabel}
+                  onClick={goBack}
+                >
+                  <ArrowLeft size={16} />
+                </button>
+              )
+            }
             visible={toolsOpen}
             tools={[...tools, ...retained, picker]}
             addButton={addButton}

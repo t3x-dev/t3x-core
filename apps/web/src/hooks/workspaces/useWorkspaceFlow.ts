@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { createBranch } from '@/infrastructure/branches';
+import { createBranch, listBranches } from '@/infrastructure/branches';
 import { fetchProjectWorkspaces, saveWorkspaceDraft } from '@/queries/workspaces';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
@@ -65,7 +65,64 @@ export function useWorkspaceFlow() {
     []
   );
 
-  return { refreshWorkspaces, saveDraft, startNextIteration };
+  // Modern authoring commits already renew the private draft. Only an older,
+  // completed workspace needs the same-branch continuation command.
+  async function continueAtHead(candidate: WorkspaceCandidate, head: string, signal: AbortSignal) {
+    const { projectId, targetBranch } = candidate;
+    const workspaces = await fetchProjectWorkspaces(projectId, targetBranch, signal);
+    signal.throwIfAborted();
+    const original = workspaces.find(
+      (row) =>
+        row.id === candidate.id && row.projectId === projectId && row.targetBranch === targetBranch
+    );
+    if (
+      !original ||
+      original.status !== 'committed' ||
+      original.revision === undefined ||
+      original.authoringLedger ||
+      original.revision !== candidate.revision ||
+      original.lastCommitHash !== candidate.lastCommitHash ||
+      workspaces.some(
+        (row) =>
+          row.projectId === projectId &&
+          row.targetBranch === targetBranch &&
+          row.status !== 'committed'
+      )
+    )
+      throw new Error('Workspace changed. Reload to find the existing draft.');
+    let offset = 0;
+    for (;;) {
+      const page = await listBranches(projectId, offset);
+      signal.throwIfAborted();
+      const found = page.branches.find((row) => row.name === targetBranch);
+      if (
+        found &&
+        (!found.project_id || found.project_id === projectId) &&
+        found.head_commit_hash === head
+      )
+        break;
+      if (found || page.offset !== offset || !page.limit || page.branches.length !== page.limit)
+        throw new Error('The branch has moved. Reload before continuing.');
+      offset += page.branches.length;
+    }
+    const { workspace } = await startNextIteration({
+      candidate: original,
+      targetBranch,
+      parentCommitHash: head,
+    });
+    if (
+      workspace.projectId !== projectId ||
+      workspace.id !== original.id ||
+      workspace.targetBranch !== targetBranch ||
+      workspace.status === 'committed' ||
+      workspace.baseCommitHash !== head ||
+      workspace.revision === undefined ||
+      workspace.revision <= original.revision
+    )
+      throw new Error('Could not verify the next draft. Reload the workspace.');
+    return workspace;
+  }
+  return { refreshWorkspaces, saveDraft, startNextIteration, continueAtHead };
 }
 
 function buildNextWorkspaceIteration(

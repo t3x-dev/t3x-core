@@ -4,7 +4,7 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'reac
 import { commitTitle, formatDate, shortHash } from '@/domain/format/formatters';
 import {
   type CardLabel,
-  type CommitCardHit,
+  type CommitCardLocation,
   contentCardLabel,
   inspectCommitHit,
   matchesCard,
@@ -23,45 +23,60 @@ export type DraftCardSearch = {
   onSchema: (record: AssistantSchemaSettingsView) => void;
 };
 
-type Selection = { hash: string; card: CommitCardHit };
+type Selection = { hash: string; card: CommitCardLocation };
 
-function CommittedResult({
+export function CommittedResult({
   projectId,
   selection,
   onBack,
 }: {
   projectId: string;
   selection: Selection;
-  onBack: () => void;
+  onBack?: () => void;
 }) {
   const { hash, card } = selection;
-  const { data, loading, error } = useWorkspaceCommitChanges(projectId, hash, card.beforeSequence);
+  const { data, loading, error, retry } = useWorkspaceCommitChanges(
+    projectId,
+    hash,
+    card.beforeSequence
+  );
   const inspection = useMemo(() => data && inspectCommitHit(data, card), [data, card]);
   const back = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => back.current?.focus(), []);
   return (
     <>
-      <button ref={back} className={styles.back} type="button" onClick={onBack}>
-        <ArrowLeft size={14} /> Back to results
-      </button>
+      {onBack && (
+        <button ref={back} className={styles.back} type="button" onClick={onBack}>
+          <ArrowLeft size={14} /> Back to results
+        </button>
+      )}
       {loading ? (
         <output>Loading card…</output>
       ) : inspection ? (
         <WorkspaceCommitChangeDetails inspection={inspection} />
       ) : (
-        <p role="alert">{error ?? 'This card is no longer available.'}</p>
+        <p role="alert">
+          {error ?? 'This card is no longer available.'}{' '}
+          {error && (
+            <button className={styles.back} type="button" onClick={retry}>
+              Retry lookup
+            </button>
+          )}
+        </p>
       )}
     </>
   );
 }
 
-function CardResult({
+export function CardResult({
   card,
   terms,
+  pathLabel,
   onClick,
 }: {
   card: CardLabel;
   terms: string[];
+  pathLabel?: string;
   onClick: React.MouseEventHandler<HTMLButtonElement>;
 }) {
   const text = card.text.replace(/\s+/g, ' ');
@@ -72,7 +87,12 @@ function CardResult({
   return (
     <button className={styles.card} type="button" onClick={onClick}>
       <strong>{card.title}</strong>
-      {card.path && <code>{card.path}</code>}
+      {card.path && (
+        <code>
+          {pathLabel}
+          {card.path}
+        </code>
+      )}
       {text && (
         <span>
           {start > 0 && '…'}

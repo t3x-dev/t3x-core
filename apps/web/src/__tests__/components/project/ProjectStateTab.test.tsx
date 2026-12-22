@@ -29,6 +29,7 @@ const hookMocks = vi.hoisted(() => ({
   committedSchema: { loading: false, snapshot: null, retry: vi.fn() } as CommittedSchemaState,
   createBranch: vi.fn(),
   fetchStateExport: vi.fn(),
+  downloadStateExport: vi.fn(),
   loadCanvas: vi.fn(),
   loadCommit: vi.fn(),
   loadCommits: vi.fn(),
@@ -44,6 +45,7 @@ const hookMocks = vi.hoisted(() => ({
 vi.mock('@/infrastructure/stateExport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/stateExport')>()),
   fetchStateExport: hookMocks.fetchStateExport,
+  downloadStateExport: hookMocks.downloadStateExport,
 }));
 
 vi.mock('@/hooks/commits/useCommittedSchema', () => ({
@@ -63,6 +65,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest,
     reader,
     schemaHref,
+    onViewStructure,
     historyHref,
     workspaceHref,
     commit,
@@ -70,6 +73,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest: string | null;
     reader?: (expanded: boolean, expand: () => void) => import('react').ReactNode;
     schemaHref?: string;
+    onViewStructure?: (path: string) => void;
     historyHref?: string;
     workspaceHref?: string;
     commit?: ApiCommit | null;
@@ -82,6 +86,9 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     ) : (
       <section aria-label="Overview">
         {schemaHref ? <a href={schemaHref}>View schemas</a> : null}
+        <button type="button" onClick={() => onViewStructure?.('prd/summary')}>
+          Inspect prd/summary
+        </button>
         {commit?.hash === commitDigest ? (
           <a href={`${historyHref}&commit=${encodeURIComponent(commit.hash)}`}>{commit.message}</a>
         ) : null}
@@ -593,7 +600,100 @@ function deferred<T>() {
 }
 
 describe('ProjectStateTab', () => {
-  it('navigates to the share card of the inspected revision and restores the Structure selection', async () => {
+  it('shares the resolved version with readers without publishing it or leaking navigation state', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const commit = { ...PRD_COMMIT, address_number: '23' };
+      hookMocks.loadCommits.mockResolvedValue([commit]);
+      navigationMocks.search =
+        'view=structure&field=prd%2Fsummary&returnTo=%2Fteam%2Fprivate&token=private';
+      render(
+        <ProjectStateTab
+          projectId="proj_test"
+          repositoryPath="/t3x-dev/test-project"
+          projectName="Test Project"
+          canEditRepository={false}
+        />
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Version actions' }));
+      const menu = within(screen.getByRole('dialog', { name: 'Version actions' }));
+      expect(menu.getByText(/Recipients need repository access/)).toBeVisible();
+      fireEvent.click(menu.getByRole('button', { name: 'Copy version link' }));
+      expect(await menu.findByText('Version link copied.')).toBeVisible();
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/t3x-dev/test-project/commits/23?view=structure`
+      );
+      expect(screen.queryByRole('button', { name: 'Publish Content' })).toBeNull();
+      expect(hookMocks.fetchStateExport).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('shares the inspected historical number even when the branch is ahead', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+      navigationMocks.search = 'view=code';
+      navigationMocks.pathname = '/team/repo/commits/7';
+      render(
+        <ProjectStateTab
+          projectId="proj_test"
+          projectName="Test Project"
+          repositoryPath="/team/repo"
+          commitAddress={{ id: PARENT_COMMIT.hash, number: '7' }}
+        />
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Version actions' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy version link' }));
+      expect(await screen.findByText('Version link copied.')).toBeVisible();
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/team/repo/commits/7?view=code`
+      );
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it.each([
+    'yaml',
+    'json',
+  ] as const)('exports the inspected historical State as %s irrespective of the tree filter', async (format) => {
+    const historical = { ...PARENT_COMMIT, hash: `sha256:${'d'.repeat(64)}` };
+    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+    hookMocks.loadCommit.mockResolvedValue(historical);
+    const artifact = { format, content: 'complete response' };
+    hookMocks.fetchStateExport.mockResolvedValue(artifact);
+    navigationMocks.search = new URLSearchParams({
+      view: 'structure',
+      commit: historical.hash,
+    }).toString();
+    renderStateTab();
+    const field = await screen.findByRole('textbox', { name: 'Find a field or value' });
+    fireEvent.change(field, { target: { value: 'no fields matching' } });
+    expect(screen.getByText('No matching fields.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Version actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export full State' }));
+    expect(screen.getByRole('dialog', { name: 'Export State' })).toHaveTextContent(historical.hash);
+    fireEvent.click(screen.getByRole('radio', { name: format.toUpperCase() }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await screen.findByText('Download started.');
+    expect(hookMocks.fetchStateExport).toHaveBeenCalledWith(
+      'proj_test',
+      historical.hash,
+      format,
+      expect.any(AbortSignal)
+    );
+    expect(hookMocks.downloadStateExport).toHaveBeenCalledWith(artifact);
+  });
+
+  it('opens the inspected share card in Workspace and still restores legacy preview links', async () => {
     const commit = { ...PRD_COMMIT, hash: `sha256:${'a'.repeat(64)}`, parents: [] };
     hookMocks.branchHeads = { main: commit.hash };
     hookMocks.loadCommit.mockResolvedValue(commit);
@@ -622,16 +722,20 @@ describe('ProjectStateTab', () => {
     const structure = await screen.findByRole('region', { name: 'State structure' });
     const row = within(structure).getByText('problem').closest('tr')!;
     fireEvent.click(row);
-    const trigger = within(structure).getByRole('button', { name: 'View share card' });
-    const pushState = vi.spyOn(window.history, 'pushState').mockImplementationOnce(() => {});
+    expect(within(structure).queryByRole('button', { name: 'View share card' })).toBeNull();
+    const trigger = screen.getByRole('button', { name: 'Version actions' });
     fireEvent.click(trigger);
+    const card = await screen.findByRole('link', { name: 'Open share card' });
+    const destination = new URL(card.getAttribute('href')!, location.origin);
+    expect(destination.searchParams.get('tab')).toBe('workspace-shell');
+    expect(destination.searchParams.get('tool')).toBe('share');
+    expect(destination.searchParams.get('fromCommit')).toBe(commit.hash);
+    fireEvent.keyDown(card, { key: 'Escape' });
     const previewQuery = new URLSearchParams({
       view: 'structure',
       artifact: commit.hash,
     }).toString();
     const previewHref = `${navigationMocks.pathname}?${previewQuery}`;
-    expect(pushState).toHaveBeenCalledWith({ t3xStateArtifact: previewHref }, '', previewHref);
-    pushState.mockRestore();
     updateSearch(previewQuery);
     const dialog = screen.getByRole('dialog', { name: 'Share card' });
     const summary = await within(dialog).findByRole('region', { name: 'Content summary' });
@@ -724,7 +828,9 @@ describe('ProjectStateTab', () => {
     expect(await within(dialog).findByText(/Content summary is unavailable/)).toBeVisible();
     expect(dialog.querySelector('.t3x-artifact-description')).toBeNull();
     expect(dialog.querySelector('.t3x-artifact-tag-schema')).toBeNull();
-    expect(within(dialog).getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+    expect(
+      within(dialog).getByRole('button', { name: 'Download card', exact: true })
+    ).toBeEnabled();
     fireEvent.click(within(dialog).getByText('Full data (YAML)'));
     const rawYaml = within(dialog).getByText(/next: present/);
     expect(rawYaml).toBeVisible();
@@ -832,7 +938,7 @@ describe('ProjectStateTab', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      expect.stringContaining('tab=workspaces')
+      expect.stringContaining('tab=workspace-shell')
     );
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
     const code = await screen.findByRole('region', { name: 'Canonical YAML content' });
@@ -1169,7 +1275,7 @@ describe('ProjectStateTab', () => {
     await act(async () => inventory.resolve());
     expect(hookMocks.saveDraft).not.toHaveBeenCalled();
     expect(navigationMocks.router.push).toHaveBeenCalledWith(
-      '/project/proj_test?branch=feature%2Fnew-schema&tab=workspaces'
+      '/project/proj_test?tab=workspace-shell&branch=feature%2Fnew-schema'
     );
   });
   it.each([
@@ -1349,6 +1455,7 @@ describe('ProjectStateTab', () => {
   });
 
   beforeEach(() => {
+    window.history.replaceState(null, '', '/');
     vi.clearAllMocks();
     navigationMocks.pathname = '/t3x-dev/test-project';
     navigationMocks.search = '';
@@ -1438,6 +1545,12 @@ describe('ProjectStateTab', () => {
     }).toString();
     renderStateTab();
     expect(await screen.findByText(/Historical version/)).toBeInTheDocument();
+    const commitLink = screen.getByRole('link', { name: `View commit ${PRD_COMMIT.hash}` });
+    expect(commitLink).toHaveAttribute('title', PRD_COMMIT.hash);
+    expect(commitLink).toHaveAttribute(
+      'href',
+      screen.getByRole('link', { name: 'History' }).getAttribute('href')
+    );
     expect(screen.getByRole('link', { name: 'Back to previous page' })).toHaveAttribute(
       'href',
       returnTo
@@ -1471,7 +1584,9 @@ describe('ProjectStateTab', () => {
     );
     expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
       'href',
-      '/project/proj_test?workspaceMode=compose&tab=workspaces&branch=main'
+      '/project/proj_test?tool=propose&fromCommit=' +
+        encodeURIComponent(PRD_COMMIT.hash) +
+        '&fromView=structure&tab=workspace-shell'
     );
     const tree = screen.getByRole('region', { name: 'State structure' });
     expect(within(tree).getByRole('region', { name: 'State structure rows' })).toHaveAttribute(
@@ -1495,6 +1610,55 @@ describe('ProjectStateTab', () => {
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 
+  it('keeps tree expansion separate from inspection and restores it after searching', async () => {
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const toggle = tree.getByRole('button', { name: 'Collapse summary' });
+    fireEvent.keyDown(toggle, { key: 'Enter' });
+    fireEvent.click(toggle);
+    expect(tree.queryByTitle('prd/summary/problem')).toBeNull();
+    expect(tree.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
+    const search = tree.getByRole('textbox', { name: 'Find a field or value' });
+    fireEvent.change(search, { target: { value: 'problem' } });
+    expect(tree.getByTitle('prd/summary/problem')).toBeVisible();
+    expect(tree.getByRole('button', { name: 'Collapse summary' })).toBeDisabled();
+    fireEvent.click(tree.getByRole('button', { name: 'Clear search' }));
+    expect(search).toHaveFocus();
+    expect(tree.queryByTitle('prd/summary/problem')).toBeNull();
+    const summary = tree.getByTitle('prd/summary').closest('tr')!;
+    fireEvent.keyDown(summary, { key: 'Enter' });
+    expect(tree.getByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
+      'prd/summary'
+    );
+    expect(tree.getByRole('button', { name: 'Expand summary' })).toBeVisible();
+    fireEvent.click(tree.getByRole('button', { name: 'Hide details' }));
+    expect(summary).toHaveFocus();
+    fireEvent.change(search, { target: { value: 'abc-xyz-none' } });
+    expect(tree.getByText('No matching fields.')).toBeVisible();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search).toHaveValue('');
+  });
+
+  it('temporarily hides field details when a filter has no matching rows', async () => {
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const find = tree.getByRole('textbox', { name: 'Find a field or value' });
+    const details = tree.getByRole('checkbox', { name: 'Details' });
+    fireEvent.click(tree.getByTitle('prd/summary/problem').closest('tr')!);
+    expect(details).toBeChecked();
+    fireEvent.change(find, { target: { value: 'abc-xyz-none' } });
+    expect(tree.getByText('No matching fields.')).toBeVisible();
+    expect(details).toBeDisabled();
+    expect(details).not.toBeChecked();
+    expect(tree.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
+    fireEvent.keyDown(find, { key: 'Escape' });
+    expect(find).toHaveFocus();
+    expect(details).toBeChecked();
+    expect(tree.getByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
+      'prd/summary/problem'
+    );
+  });
+
   it('leaves last modified unknown when the first parent is unavailable', async () => {
     hookMocks.loadCommit.mockRejectedValue(new Error('Parent unavailable'));
     renderStateTab();
@@ -1505,6 +1669,35 @@ describe('ProjectStateTab', () => {
       within(field).getByRole('cell', { name: 'Last modified time unavailable' })
     ).toHaveTextContent('—');
     expect(field.querySelector('time')).toBeNull();
+    fireEvent.click(field);
+    const details = screen.getByRole('complementary', { name: 'Field trace' });
+    expect(details).toHaveTextContent('Parent value unavailable');
+    expect(details).toHaveTextContent('You: i need food and drink');
+    expect(details).not.toHaveTextContent('Added in this commit');
+    expect(details).not.toHaveTextContent('No direct change recorded');
+  });
+
+  it('keeps empty text identifiable in both the stored field and its details', async () => {
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const field = tree.getByTitle('prd/summary/audience').closest('tr')!;
+    expect(field).toHaveTextContent('""');
+    fireEvent.click(field);
+    const current = tree.getByRole('region', { name: 'Value at this Commit' });
+    expect(current).toHaveTextContent('string');
+    expect(current).toHaveTextContent('""');
+    expect(tree.getByRole('button', { name: 'Copy field path' })).toBeEnabled();
+  });
+
+  it('explains a reading group without fabricating a path or change', async () => {
+    hookMocks.loadCommits.mockResolvedValue([MUST_CONDITIONS_COMMIT]);
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    fireEvent.click(tree.getByText('Must conditions'));
+    const trace = tree.getByRole('complementary', { name: 'Field trace' });
+    expect(trace).toHaveTextContent('Expand the group to inspect a stored value');
+    expect(trace).not.toHaveTextContent('$must_conditions');
+    expect(within(trace).queryByRole('button', { name: 'Copy field path' })).toBeNull();
   });
 
   it('selects a state row and shows its change provenance', async () => {
@@ -1571,15 +1764,113 @@ describe('ProjectStateTab', () => {
     const trace = screen.getByRole('complementary', { name: 'Field trace' });
     expect(trace).toHaveTextContent('Value at this Commit');
     expect(trace).toHaveTextContent('Parent → Result');
+    trace.scrollTop = 280;
     const expandRoot = within(table()).queryByRole('button', { name: 'Expand prd' });
     if (expandRoot) fireEvent.click(expandRoot);
     fireEvent.click(within(table()).getByText('summary').closest('tr')!);
     expect(trace).toHaveTextContent('prd/summary');
+    expect(trace.scrollTop).toBe(0);
     const expand = within(table()).queryByRole('button', { name: 'Expand summary' });
     if (expand) fireEvent.click(expand);
     fireEvent.click(within(table()).getByTitle('prd/summary/audience').closest('tr')!);
     expect(trace).toHaveTextContent('prd/summary/audience');
     expect(trace).toHaveTextContent('Matches Base · no change');
+  });
+
+  it('opens a directory at its field without using search and keeps the exact version on return', async () => {
+    const head = { ...PRD_COMMIT, address_number: '45' };
+    hookMocks.loadCommits.mockResolvedValue([head]);
+    navigationMocks.search = 'view=overview';
+    const view = renderStateTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect prd/summary' }));
+    const [destination] = navigationMocks.router.push.mock.calls.at(-1)!;
+    const params = new URL(destination, 'http://localhost').searchParams;
+    expect(params.get('field')).toBe('prd/summary');
+    expect(params.get('view')).toBe('structure');
+    view.updateSearch(params.toString());
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    expect(tree.getByRole('textbox', { name: 'Find a field or value' })).toHaveValue('');
+    expect(within(tree.getByRole('table')).getByTitle('prd/summary').closest('tr')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(tree.getByTitle('prd/title')).toBeVisible();
+    const trace = within(tree.getByRole('complementary', { name: 'Field trace' }));
+    const links = ['View in history', 'Open branch Schema'].map(
+      (name) => new URL(trace.getByRole('link', { name }).getAttribute('href')!, 'http://localhost')
+    );
+    expect(links[0].pathname).toBe('/t3x-dev/test-project/history/45');
+    for (const destination of links) {
+      expect(destination.searchParams.get('returnTo')).toBe(
+        '/t3x-dev/test-project/commits/45?view=structure&field=prd%2Fsummary'
+      );
+    }
+    fireEvent.click(tree.getByTitle('prd/summary/problem').closest('tr')!);
+    expect(trace.getByRole('region', { name: 'Value at this Commit' })).toHaveTextContent(
+      'You: i need food and drink'
+    );
+    expect(new URLSearchParams(navigationMocks.search).get('field')).toBe('prd/summary/problem');
+  });
+
+  it('restores tree search, selection, scroll and code controls only on the same State', async () => {
+    const view = renderStateTab();
+    const find = () => screen.getByRole('textbox', { name: 'Find a field or value' });
+    await screen.findByRole('region', { name: 'State structure' });
+    fireEvent.change(find(), { target: { value: 'audience' } });
+    fireEvent.click(screen.getByTitle('prd/summary/audience').closest('tr')!);
+    const viewport = screen.getByTestId('state-page-scroll');
+    fireEvent.scroll(viewport, { target: { scrollTop: 235 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
+    expect(viewport.scrollTop).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'JSON', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wrap lines' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to field prd/summary/audience' }));
+    expect(find()).toHaveValue('audience');
+    expect(viewport.scrollTop).toBe(235);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Overview/ }), { button: 0 });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Structure/ }), { button: 0 });
+    expect(find()).toHaveValue('audience');
+    expect(screen.getByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
+      'prd/summary/audience'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
+    expect(screen.getByRole('button', { name: 'JSON', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    view.updateSearch(
+      new URLSearchParams({ view: 'structure', commit: PARENT_COMMIT.hash }).toString()
+    );
+    await screen.findByRole('region', { name: 'State structure' });
+    expect(find()).toHaveValue('');
+    expect(screen.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
+    expect(screen.getByTestId('state-page-scroll').scrollTop).toBe(0);
+  });
+
+  it('uses history state for re-entry and reports unknown field links without guessing', async () => {
+    const view = renderStateTab();
+    await screen.findByRole('region', { name: 'State structure' });
+    fireEvent.click(screen.getByTitle('prd/summary/outcome').closest('tr')!);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find a field or value' }), {
+      target: { value: 'outcome' },
+    });
+    expect(
+      screen.getByRole('link', { name: 'Open branch Schema' }).getAttribute('href')
+    ).not.toContain('query=');
+    view.unmount();
+    const reopened = renderStateTab();
+    expect(await screen.findByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
+      'prd/summary/outcome'
+    );
+    expect(screen.getByRole('textbox', { name: 'Find a field or value' })).toHaveValue('outcome');
+    reopened.updateSearch('view=structure&field=unknown');
+    expect(screen.getByText(/requested field is unavailable/)).toBeVisible();
+    expect(screen.getByRole('table').querySelector('tr[aria-selected=true]')).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
   });
 
   it('shares Structure details across formats without changing the pinned revision or selected field', async () => {
@@ -1604,7 +1895,7 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('checkbox', { name: 'Details', exact: true })).toBeChecked();
     const loads = hookMocks.loadCommits.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
-    expect(screen.getByRole('button', { name: 'View share card' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Version actions' })).toBeVisible();
     expect(screen.getByRole('complementary', { name: 'Source information' })).toBeVisible();
     expect(screen.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
     expect(new URLSearchParams(navigationMocks.search).get('commit')).toBe(PRD_COMMIT.hash);
@@ -1982,10 +2273,17 @@ describe('ProjectStateTab', () => {
     await screen.findByRole('region', { name: 'State structure' });
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Overview/ }), { button: 0 });
 
-    expect(screen.getByRole('link', { name: 'View schemas' })).toHaveAttribute(
-      'href',
-      '/project/proj_test?tab=schemas&branch=main'
+    const schemas = new URL(
+      screen.getByRole('link', { name: 'View schemas' }).getAttribute('href')!,
+      'http://localhost'
     );
+    expect(schemas.pathname).toBe('/project/proj_test');
+    expect(schemas.searchParams.get('tab')).toBe('schemas');
+    expect(schemas.searchParams.get('branch')).toBe('main');
+    const back = new URL(schemas.searchParams.get('returnTo')!, 'http://localhost');
+    expect(back.pathname).toBe('/project/proj_test');
+    expect(back.searchParams.get('commit')).toBe(PRD_COMMIT.hash);
+    expect(back.searchParams.get('view')).toBe('overview');
     expect(screen.getByRole('tablist', { name: 'PRD navigation view' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'modules' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('1 Module used')).toBeInTheDocument();
@@ -2164,14 +2462,14 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('tablist', { name: 'State views' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
       'href',
-      '/project/proj_test?workspaceMode=compose&tab=workspaces&branch=main'
+      '/project/proj_test?tab=workspace-shell'
     );
     expect(screen.queryByRole('button', { name: 'New branch' })).not.toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Overview/ }), { button: 0 });
     expect(await screen.findByText('No commits yet')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      '/project/proj_test?workspaceMode=compose&tab=workspaces&branch=main'
+      '/project/proj_test?tab=workspace-shell'
     );
   });
 
@@ -2204,7 +2502,8 @@ describe('ProjectStateTab', () => {
     expect(codeView.querySelector('code')).toBeInTheDocument();
     expect(within(codeView).getByText('problem:').parentElement).toHaveClass('whitespace-pre');
     expect(within(codeView).getByRole('heading', { name: 'State tree projection' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Export', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Version actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export full State' }));
     expect(screen.getByRole('dialog', { name: 'Export State' })).toHaveTextContent(PRD_COMMIT.hash);
   });
 
@@ -2325,11 +2624,30 @@ describe('ProjectStateTab', () => {
     expect(screen.queryByRole('link', { name: 'Parent diff' })).not.toBeInTheDocument();
   });
 
+  it('keeps validation gaps distinct from stored values for a read-only viewer', async () => {
+    render(
+      <ProjectStateTab
+        initialView="structure"
+        projectId="proj_test"
+        projectName="Read only"
+        validation={VALIDATION}
+        canEditRepository={false}
+        onRunValidation={vi.fn()}
+      />
+    );
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const field = tree.getByTitle('prd/summary/audience').closest('tr')!;
+    expect(within(field).getByText('missing')).toBeVisible();
+    expect(field).toHaveTextContent('""');
+    expect(screen.queryByRole('button', { name: 'Run validation' })).toBeNull();
+  });
+
   it('runs validation against the visible HEAD and ignores a stale validation result', async () => {
     const onRunValidation = vi.fn();
     render(
       <ProjectStateTab
         initialView="structure"
+        canEditRepository
         onRunValidation={onRunValidation}
         projectId="proj_test"
         projectName="Test Project"
@@ -2531,7 +2849,9 @@ describe('ProjectStateTab', () => {
     ).toBeVisible();
     expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
       'href',
-      '/t3x-dev/test-project/branches/feature%2Fprd-audience/workspaces?workspaceMode=compose'
+      '/t3x-dev/test-project/branches/feature%2Fprd-audience/workspace-shell?tool=propose&fromCommit=' +
+        encodeURIComponent(committed.hash) +
+        '&fromView=structure'
     );
     view.unmount();
     navigationMocks.pathname = '/t3x-dev/test-project/branches/feature%2Fprd-audience';

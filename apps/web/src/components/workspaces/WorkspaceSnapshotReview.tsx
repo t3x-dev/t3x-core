@@ -58,6 +58,9 @@ export function WorkspaceSnapshotReview({
         onEdit: () => void;
         onLocate?: (path: string) => void;
         target: ReviewTarget;
+        onScope?: () => void;
+        canEdit?: boolean;
+        renderCommit?: (hash: string) => ReactNode;
         syncRequired?: boolean;
         refreshDraft?: (preserveInspected: boolean) => Promise<unknown>;
         onResolved?: (transitionId: string, commit?: string) => void;
@@ -415,6 +418,7 @@ export function WorkspaceSnapshotReview({
                 <Link className="underline" href={historyHref}>
                   View commit in History
                 </Link>
+                {tool?.target && tool.renderCommit?.(commit)}
               </div>
             ) : null}
           </>
@@ -610,15 +614,25 @@ export function WorkspaceSnapshotReview({
                 <Button size="sm" variant="canvas-outline" onClick={tool.onReturn}>
                   Back to chat
                 </Button>
-              ) : tool ? (
+              ) : tool?.target && commit && tool.renderCommit ? null : tool ? (
                 <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
-                  Edit draft
+                  {tool.canEdit === false ? 'Browse draft' : 'Edit draft'}
                 </Button>
               ) : (
                 <Button asChild size="sm" variant="canvas-outline">
                   <Link prefetch={false} href={composeHref}>
                     Edit in Compose
                   </Link>
+                </Button>
+              )}
+              {tool?.target && tool.onScope && (
+                <Button
+                  size="sm"
+                  variant="canvas-outline"
+                  disabled={state.deciding || !!state.recovery}
+                  onClick={tool.onScope}
+                >
+                  Back to scope
                 </Button>
               )}
               {!readOnly && more}

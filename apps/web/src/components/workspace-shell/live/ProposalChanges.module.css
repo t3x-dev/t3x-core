@@ -268,6 +268,22 @@ button.field:hover > svg {
   font-weight: 550;
 }
 
+.text mark {
+  background: color-mix(in srgb, var(--teal) 22%, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+.before .text mark {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+.exact {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  margin-top: 8px;
+}
+.exact summary {
+  cursor: pointer;
+}
 .raw,
 .path code {
   font-family: var(--font-mono, monospace);
@@ -307,6 +323,24 @@ button.reveal {
   border-top: 1px solid var(--stroke-divider);
 }
 
+.category {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 0.8125rem;
+  border-top: 1px solid var(--stroke-divider);
+  overflow-wrap: anywhere;
+}
+.category small,
+.category > span:last-child {
+  color: var(--text-secondary);
+  font-size: inherit;
+}
+.category > span:last-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
 .summary .field {
   gap: 7px;
   font-size: 0.8125rem;

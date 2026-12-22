@@ -38,6 +38,7 @@ export function matchesReviewDraft(
       current.basis.refName === expected.basis.refName &&
       current.basis.refHead === expected.basis.refHead &&
       current.basis.baseDigest === expected.basis.baseDigest &&
+      current.basis.contentEpoch === expected.basis.contentEpoch &&
       current.currentSchema?.schemaHash === expected.currentSchema?.schemaHash &&
       current.currentSchema?.status === expected.currentSchema?.status)
   );

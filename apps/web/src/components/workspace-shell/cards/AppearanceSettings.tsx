@@ -126,7 +126,7 @@ export function AppearanceSettings({ appearance }: { appearance: AppearanceState
         <div>
           <header>
             <h2>
-              <SlidersHorizontal size={22} data-tone="purple" />
+              <SlidersHorizontal size={20} data-tone="blue" aria-hidden="true" />
               {copy.appearance}
             </h2>
             <p>{copy.appearanceHint}</p>

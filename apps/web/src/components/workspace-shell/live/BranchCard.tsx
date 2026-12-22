@@ -236,7 +236,7 @@ function BranchCard({
         <header>
           <h2>
             <span>
-              <GitBranch size={19} />
+              <GitBranch size={20} aria-hidden="true" />
             </span>
             Switch branch
           </h2>

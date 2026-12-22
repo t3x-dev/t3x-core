@@ -1,4 +1,8 @@
-import type { WorkspaceAuthoringAction, WorkspaceGenerationPreview } from '@t3x-dev/api-client';
+import {
+  T3xApiError,
+  type WorkspaceAuthoringAction,
+  type WorkspaceGenerationPreview,
+} from '@t3x-dev/api-client';
 import { useEffect, useRef, useState } from 'react';
 import type { ChatScope, ProposalBlock } from '@/domain/workspaces/richMessages';
 import { readProposalReceipt } from '@/queries/proposalReceipt';
@@ -18,6 +22,7 @@ type Write = {
   phase: 'saving' | 'checking' | 'unconfirmed' | 'refused' | 'complete';
   action?: WorkspaceAuthoringAction;
   message?: string;
+  refusal?: T3xApiError;
 };
 
 export function useChatProposal(
@@ -76,7 +81,9 @@ export function useChatProposal(
         preview.workspaceRevision !== revision ||
         preview.compositionRevision !== compositionRevision
       )
-        throw new Error('This proposal belongs to a different Draft revision.');
+        throw new Error(
+          'This proposal belongs to a different draft revision. Ask for a new preview.'
+        );
       return { key, preview };
     }
     void inspect(transitionId, operationId).then(
@@ -88,7 +95,7 @@ export function useChatProposal(
             id: transitionId,
             operationId,
             phase: 'complete',
-            message: 'No change to the saved Draft.',
+            message: 'Already up to date. No action was added.',
           });
         } else if (next.saved) {
           setWrite({ id: transitionId, operationId, phase: 'complete', action: next.saved });
@@ -138,7 +145,8 @@ export function useChatProposal(
         operationId,
         phase: 'complete',
         action: outcome.action,
-        message: outcome.kind === 'no_change' ? 'No change to the saved Draft.' : undefined,
+        message:
+          outcome.kind === 'no_change' ? 'Already up to date. No action was added.' : undefined,
       });
     } catch (cause) {
       const status = cause instanceof Error && 'status' in cause ? Number(cause.status) : 0;
@@ -147,7 +155,11 @@ export function useChatProposal(
         id,
         operationId,
         phase: refused ? 'refused' : 'unconfirmed',
-        message: cause instanceof Error ? cause.message : 'Draft save unconfirmed.',
+        message:
+          refused && cause instanceof Error
+            ? 'Draft not saved. ' + cause.message
+            : 'Save unconfirmed. Check its status before retrying.',
+        refusal: refused && cause instanceof T3xApiError ? cause : undefined,
       });
       if (!refused) setAttempt((value) => value + 1);
     } finally {
@@ -165,6 +177,8 @@ export function useChatProposal(
     error: current?.error,
     retry: () => setAttempt((value) => value + 1),
     busy,
+    checking:
+      result?.phase === 'checking' || (result?.phase === 'unconfirmed' && !blocked && !current),
     write,
     currentWrite: result,
     canApply,

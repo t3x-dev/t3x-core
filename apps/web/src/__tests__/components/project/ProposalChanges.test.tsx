@@ -71,6 +71,34 @@ describe('Shell proposal lists', () => {
     expect(screen.queryByRole('button', { name: /Show/ })).toBeNull();
   });
 
+  it('marks only the revised words and reads structured assertions without raw JSON', async () => {
+    const before = '请提取全部行动项，并在每条行动项旁标明负责人。';
+    const after = '请提取明确行动项，并在每条行动项旁标明负责人。';
+    const { container } = render(
+      <ProposalList
+        changes={proposalChanges([
+          { nodeId: 'a', path: 'rule/description', before, after },
+          {
+            nodeId: 'b',
+            path: 'case/assertions',
+            after: [{ matches: '检查投影设备' }, { excludes: '已打扫会议室' }],
+          },
+        ])}
+      />
+    );
+    expect(Array.from(container.querySelectorAll('mark'), (node) => node.textContent)).toEqual([
+      '全部',
+      '明确',
+    ]);
+    expect(container).toHaveTextContent(after);
+    fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
+    expect(screen.getByRole('cell', { name: '检查投影设备' })).toBeVisible();
+    expect(screen.getByRole('cell', { name: '已打扫会议室' })).toBeVisible();
+    expect(container.querySelector('pre')).toBeNull();
+    fireEvent.click(screen.getByText('Raw JSON'));
+    expect(await screen.findByText(/"excludes":/)).toBeVisible();
+  });
+
   it('keeps typed values distinct, including empty strings and null', () => {
     render(
       <ProposalList
@@ -86,10 +114,36 @@ describe('Shell proposal lists', () => {
     expect(screen.getByText('null')).toBeVisible();
   });
 
+  it('accounts for all 29 fields and counts six distinct cases across grouped inputs', () => {
+    const card = (path: string) => ({ nodeId: path, path: 'candidate/' + path, after: 'new' });
+    const cards = [
+      ...['one', 'two', 'three'].map((key) => card('instructions/' + key)),
+      card('checks/required'),
+      card('manifest/format'),
+      ...Array.from({ length: 6 }, (_, i) =>
+        ['title', 'input', 'expected', 'assertions'].map((key) =>
+          card('evals/case_' + i + '/' + key)
+        )
+      ).flat(),
+    ];
+    const { container } = render(<ProposalSummary cards={cards} />);
+    expect(container).toHaveTextContent('29 changes');
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Instructions3 fields',
+      'Checks1 field',
+      'Manifest1 field',
+      'Evals · 6 cases24 fields',
+    ]);
+    expect(container).not.toHaveTextContent('27 more');
+    expect(
+      proposalChanges(cards).categories.reduce((sum, category) => sum + category.fields, 0)
+    ).toBe(29);
+  });
+
   it('keeps the chat summary short and shows an explicit empty state', () => {
     const { rerender, container } = render(<ProposalSummary cards={examples} />);
     expect(screen.getByText('3 changes')).toBeVisible();
-    expect(within(container).queryByText('network/retries')).toBeNull();
+    expect(within(container).getByText('network/retries')).toBeVisible();
     expect(screen.getByText('candidate/evals/no_actions/assertions')).toBeVisible();
     rerender(<ProposalList changes={proposalChanges([])} />);
     expect(screen.getByText('No content changes.')).toBeVisible();

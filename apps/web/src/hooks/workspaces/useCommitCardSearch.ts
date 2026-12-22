@@ -30,7 +30,7 @@ async function readGroup(projectId: string, commit: ApiCommit, signal: AbortSign
 }
 
 /** Mounted only for a non-empty search. Refining a query reuses the same in-memory index. */
-export function useCommitCardSearch(projectId: string) {
+export function useCommitCardSearch(projectId: string, branch?: string) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
   const [incomplete, setIncomplete] = useState(false);
@@ -41,7 +41,7 @@ export function useCommitCardSearch(projectId: string) {
     const seen = new Set<string>();
     async function load() {
       for (let offset = 0; !signal.aborted; offset += pageSize) {
-        const page = await listCommits(projectId, undefined, pageSize, offset, signal);
+        const page = await listCommits(projectId, branch, pageSize, offset, signal);
         const commits = page.filter(({ hash, project_id }) => {
           if (project_id !== projectId || seen.has(hash)) return false;
           seen.add(hash);
@@ -54,7 +54,7 @@ export function useCommitCardSearch(projectId: string) {
           );
           if (signal.aborted) return;
           if (batch.some((group) => group.failed)) setIncomplete(true);
-          setGroups((current) => current.concat(batch.filter((group) => group.cards.length)));
+          setGroups((current) => current.concat(batch));
         }
         if (page.length < pageSize || commits.length === 0) break;
       }
@@ -72,7 +72,7 @@ export function useCommitCardSearch(projectId: string) {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [projectId, attempt]);
+  }, [projectId, branch, attempt]);
   return {
     groups,
     loading,

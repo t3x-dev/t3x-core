@@ -3,6 +3,7 @@ import {
   schemaBrowseHref,
   schemaReviewHref,
   schemaSourceHref,
+  schemaStateReturn,
   schemaWorkspaceHref,
 } from '@/domain/schemas/schemaNavigation';
 
@@ -65,4 +66,24 @@ it('opens the complete review in Workspace and preserves exact identifiers', () 
     reviewSnapshot: 'snapshot:a+b',
     branch: 'feature/a',
   });
+});
+
+it('permits only read-only State returns for a fixed version of the same repository', () => {
+  const base = '/team/repo';
+  for (const url of [
+    '/team/repo/commits/25?view=structure&field=source%2Fpath',
+    '/team/repo/branches/feature%2Fx?view=code&commit=legacy',
+    '/team/repo?commit=legacy&view=overview',
+  ])
+    expect(schemaStateReturn(url, base)).toBe(url);
+  for (const url of [
+    '//outside.com/team/repo?commit=123&view=structure',
+    '/team/other/commits/25?view=structure',
+    '/team/repo2/commits/25?view=structure',
+    '/team/repo/commits/25?view=structure&commit=other',
+    '/team/repo/branches/main/workspaces?view=structure&commit=abc',
+    '/team/repo?tab=workspaces&commit=abc&view=structure',
+    '/team/repo?view=overview',
+  ])
+    expect(schemaStateReturn(url, base)).toBeUndefined();
 });

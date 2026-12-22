@@ -16,6 +16,44 @@ export type CommitCardHit = CardLabel & {
     | { kind: 'schema-diff' };
 };
 
+export type CommitCardLocation = Pick<CommitCardHit, 'beforeSequence' | 'source'>;
+
+export function commitCardLocation(
+  before: unknown,
+  value: unknown
+): CommitCardLocation | undefined {
+  if (
+    before !== null &&
+    (typeof before !== 'number' || !Number.isSafeInteger(before) || before <= 0)
+  )
+    return;
+  const beforeSequence = before ?? undefined;
+  if (!value || typeof value !== 'object' || !('kind' in value)) return;
+  if (value.kind === 'schema-diff' && !beforeSequence) return { source: { kind: value.kind } };
+  if (
+    value.kind === 'schema' &&
+    !beforeSequence &&
+    'id' in value &&
+    typeof value.id === 'string' &&
+    value.id
+  )
+    return { source: { kind: value.kind, id: value.id } };
+  if (
+    value.kind === 'content' &&
+    'groupId' in value &&
+    typeof value.groupId === 'string' &&
+    value.groupId &&
+    'index' in value &&
+    typeof value.index === 'number' &&
+    Number.isSafeInteger(value.index) &&
+    value.index >= 0
+  )
+    return {
+      beforeSequence,
+      source: { kind: value.kind, groupId: value.groupId, index: value.index },
+    };
+}
+
 function valueText(value: unknown): string {
   if (value === undefined) return '';
   if (Array.isArray(value)) return value.map(valueText).join(' · ');
@@ -95,7 +133,7 @@ export function commitCardHits(
   return hits;
 }
 
-export function inspectCommitHit(data: WorkspaceCommitChanges, { source }: CommitCardHit) {
+export function inspectCommitHit(data: WorkspaceCommitChanges, { source }: CommitCardLocation) {
   const commitDigest = data.commitDigest;
   if (source.kind === 'content') {
     const group = commitCardGroups(data).find((item) => item.id === source.groupId);

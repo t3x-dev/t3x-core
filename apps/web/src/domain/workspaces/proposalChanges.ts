@@ -23,6 +23,7 @@ export function proposalChanges(cards: WorkspaceAuthoringCard[]) {
   const counts = { added: 0, edited: 0, removed: 0 };
   const groups = new Map<string, ChangeGroup>();
   const fields = replyFields(cards);
+  const categories = new Map<string, { name: string; fields: number; cases: Set<string> }>();
   const summary: ProposalChange[] = [];
   fields.forEach((field, index) => {
     const { label, path, title, before, after } = field;
@@ -47,9 +48,34 @@ export function proposalChanges(cards: WorkspaceAuthoringCard[]) {
       name: fieldName(label.slice(split + 1)),
     } satisfies ProposalChange;
     group.rows.push(row);
-    if (summary.length < 2) summary.push(row);
+    if (fields.length <= 3) summary.push(row);
+    // Only the candidate envelope is structural. Preserve unknown categories
+    // and count a case once even when it has multiple changed fields.
+    const parts = label.split('/');
+    if (parts.length > 1 && parts[0] === 'candidate') parts.shift();
+    const category = parts[0] || 'Document';
+    const current = categories.get(category) ?? {
+      name: fieldName(category),
+      fields: 0,
+      cases: new Set<string>(),
+    };
+    current.fields++;
+    if ((category === 'evals' || category === 'evaluations') && parts.length >= 3 && parts[1])
+      current.cases.add(parts[1]);
+    categories.set(category, current);
     groups.set(key, group);
   });
-  return { counts, total: fields.length, groups: [...groups.values()], summary };
+  return {
+    counts,
+    total: fields.length,
+    groups: [...groups.values()],
+    summary,
+    categories: [...categories].map(([key, { name, fields, cases }]) => ({
+      key,
+      name,
+      fields,
+      cases: cases.size,
+    })),
+  };
 }
 export type ProposalChanges = ReturnType<typeof proposalChanges>;

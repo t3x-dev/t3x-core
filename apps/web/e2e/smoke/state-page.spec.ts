@@ -44,7 +44,7 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
   request,
 }, testInfo) => {
   test.setTimeout(90_000);
-  const { projectId } = await createTestProject(request, 'State page smoke PRD');
+  const { projectId, name } = await createTestProject(request, 'State page smoke PRD');
 
   try {
     const commitHash = await createTestCommitFromTrees(request, projectId, PRD_TREE, {
@@ -79,13 +79,15 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
     );
     expect(response?.status() ?? 200).toBeLessThan(400);
 
-    await expect(page.getByRole('heading', { name: 'State' }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Structure/ })).toHaveAttribute(
       'aria-selected',
       'true'
     );
     await expect(page.getByRole('button', { name: 'Switch branches/tags, current branch feature/prd-audience' })).toBeVisible();
-    await expect(page.getByText('Workspace commit: PRD audience handoff')).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: `View commit ${commitHash}`, exact: true })
+    ).toBeVisible();
     const rootRow = page
       .getByRole('region', { name: 'State structure rows' })
       .getByRole('row', { name: /Collapse prd/ });
@@ -99,10 +101,18 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
     await page.getByRole('tab', { name: /Overview/ }).click();
     const committedState = page.getByRole('region', { name: 'Committed State' });
     await expect(committedState.getByRole('heading', { name: 'Structure' })).toBeVisible();
-    await expect(committedState.getByText('PRD audience handoff')).toBeVisible();
+    await expect(
+      committedState.getByText('Workspace commit: PRD audience handoff', { exact: true })
+    ).toBeVisible();
+    await expect(
+      committedState.getByRole('button', { name: 'Inspect prd/title', exact: true })
+    ).toContainText('PRD audience handoff');
 
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-render-desktop.png') });
-    await committedState.getByRole('button', { name: 'Open full view' }).click();
+    await committedState.getByRole('button', { name: 'Inspect prd/summary', exact: true }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('view') === 'structure' && url.searchParams.get('field') === 'prd/summary'
+    );
     await page.getByRole('button', { name: 'Code', exact: true }).click();
     const codeView = page.getByRole('region', { name: 'State structure' });
     await expect(codeView).toContainText('prd:');
@@ -149,7 +159,11 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
 
     await page.getByRole('link', { name: 'Propose change' }).click();
     await expect(page).toHaveURL(
-      (url) => url.pathname.endsWith('/branches/feature%2Fprd-audience/workspaces')
+      (url) =>
+        url.pathname.endsWith('/branches/feature%2Fprd-audience/workspace-shell') &&
+        url.searchParams.get('tool') === 'propose' &&
+        url.searchParams.get('fromCommit') === commitHash &&
+        url.searchParams.get('fromView') === 'structure'
     );
     await expect(page.getByRole('link', { name: 'Workspace', exact: true })).toHaveAttribute(
       'aria-current',

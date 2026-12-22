@@ -9,28 +9,30 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
-import { formatDate } from '@/domain/format/formatters';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { type ChatScope, type ProposalBlock, savedAction } from '@/domain/workspaces/richMessages';
+import type { ManualReceipt } from '@/hooks/workspaces/useShellSave';
 import { useReplyResult } from '@/hooks/workspaces/useWorkspaceReply';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
+import { ActionSources } from './ActionSources';
+import { ActionTime, actionRange } from './ActivityCard';
 import styles from './ProposalCards.module.css';
 import { ProposalList } from './ProposalChanges';
 import {
   applyButton,
   type Proposal,
   ProposalFeedback,
+  ProposalScope,
   ProposalWarnings,
   proposalWrite,
 } from './ProposalControls';
-import { actionRange } from './ReadCards';
 import ui from './RichMessage.module.css';
 
 export const LiveProposals = createContext<{
   proposal: Proposal;
   actions: WorkspaceAuthoringAction[];
-  refreshPending: boolean;
+  refreshPending?: string;
   loadLatest: () => void;
   loading: boolean;
 } | null>(null);
@@ -52,27 +54,27 @@ function Heading({
   saved,
   time,
 }: {
-  title: 'Draft preview' | 'Proposal receipt';
+  title: 'Proposal preview' | 'Proposal receipt' | 'Save receipt';
   identity: string;
   saved?: boolean;
   time?: string;
 }) {
-  const preview = title === 'Draft preview';
+  const preview = title === 'Proposal preview';
   const Icon = preview ? ListChecks : ReceiptText;
   return (
     <header className={styles.heading}>
-      <span className={styles.icon} data-tone={preview ? 'purple' : 'teal'}>
-        <Icon size={21} aria-hidden="true" />
-      </span>
       <div>
-        <h2>{title}</h2>
+        <h2>
+          <Icon size={20} data-tone="blue" aria-hidden="true" />
+          {title}
+        </h2>
         <div className={styles.byline}>
           <p>{identity}</p>
           {time && (
-            <time className={styles.timestamp} dateTime={time}>
+            <span className={styles.timestamp}>
               <Clock3 size={13} aria-hidden="true" />
-              {formatDate(time)}
-            </time>
+              <ActionTime value={time} />
+            </span>
           )}
         </div>
       </div>
@@ -126,10 +128,12 @@ function Evidence({
 // A tab retains only the inspected values. Resolve authority on every render,
 // including when a different chat is open or the picker has dropped this tool.
 export function DraftPreview({
+  projectId,
   block,
   preview,
 }: {
   block: ProposalBlock;
+  projectId: string;
   preview: WorkspaceGenerationPreview;
 }) {
   const live = useContext(LiveProposals);
@@ -149,9 +153,9 @@ export function DraftPreview({
   const footer = saved ? (
     <output className={styles.footer}>
       <span>{actionRange(saved)}</span>
-      {live?.refreshPending && (
+      {live?.refreshPending === saved.actionId && (
         <button type="button" className={ui.link} onClick={live.loadLatest} disabled={live.loading}>
-          Load latest
+          Refresh draft
         </button>
       )}
       <span className={styles.success}>
@@ -176,11 +180,12 @@ export function DraftPreview({
   return (
     <Frame action={footer}>
       <Heading
-        title="Draft preview"
-        identity={'Content r' + preview.compositionRevision + ' → Candidate'}
+        title="Proposal preview"
+        identity={'Content r' + preview.compositionRevision + ' → Proposal'}
       />
       {!saved && write?.phase !== 'complete' && (
         <>
+          {current && <ProposalScope proposal={current} />}
           <ProposalWarnings warnings={current?.preview?.warnings ?? preview.warnings} />
           {!current ? (
             <output className={styles.notice}>
@@ -194,11 +199,60 @@ export function DraftPreview({
         </>
       )}
       <ProposalList changes={changes} />
+      {saved && <ActionSources projectId={projectId} action={saved} />}
       <Evidence
         block={block}
         action={saved}
         label={saved ? 'Recorded action' : 'Candidate details'}
       />
+    </Frame>
+  );
+}
+
+export function manualRange({ input, outcome }: ManualReceipt) {
+  return outcome.action
+    ? actionRange(outcome.action)
+    : 'Content r' +
+        input.expected_revision +
+        ' → r' +
+        (outcome.kind === 'no_change' ? input.expected_revision : outcome.compositionRevision);
+}
+export function SaveReceipt({ receipt }: { receipt: ManualReceipt }) {
+  const { input, outcome, cards } = receipt;
+  return (
+    <Frame>
+      <Heading
+        title="Save receipt"
+        identity={manualRange(receipt)}
+        saved={outcome.kind !== 'no_change'}
+        time={outcome.action?.publishedAt}
+      />
+      {outcome.kind === 'no_change' ? (
+        <p>Already up to date. No action was added.</p>
+      ) : cards.length > 0 ? (
+        <ProposalList changes={proposalChanges(cards)} />
+      ) : (
+        <p>Original save confirmed.</p>
+      )}
+      <details className={styles.evidence}>
+        <summary>
+          <ChevronRight size={15} aria-hidden="true" />
+          Recorded request
+        </summary>
+        <dl>
+          <dt>Request</dt>
+          <dd>
+            <code>{input.request_id}</code>
+          </dd>
+          <dt>From</dt>
+          <dd>Workspace r{input.expected_workspace_revision}</dd>
+          <dt>Operations</dt>
+          <dd>{input.operations.length}</dd>
+        </dl>
+        <pre className="whitespace-pre-wrap break-words">
+          {JSON.stringify(input.operations, null, 2)}
+        </pre>
+      </details>
     </Frame>
   );
 }
@@ -249,7 +303,7 @@ export function ProposalReceipt({ scope, block }: { scope: ChatScope; block: Pro
                   ? 'Save details unavailable'
                   : 'Receipt unavailable'
                 : status === 'no_change'
-                  ? 'No changes needed'
+                  ? 'Already up to date'
                   : 'No save recorded'}
             </strong>
             <p>
@@ -267,6 +321,7 @@ export function ProposalReceipt({ scope, block }: { scope: ChatScope; block: Pro
       ) : (
         <output className={styles.progress}>Checking receipt…</output>
       )}
+      {action && <ActionSources projectId={scope.projectId} action={action} />}
       <Evidence
         block={block}
         action={action}

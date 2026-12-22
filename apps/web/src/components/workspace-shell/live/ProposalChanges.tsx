@@ -1,6 +1,8 @@
 import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import { ArrowRight, ChevronDown, ChevronRight, Minus, PenLine, Plus } from 'lucide-react';
 import { memo, useState } from 'react';
+import { StateValueReader } from '@/components/project/StateValueReader';
+import { type ReviewSegment, reviewHighlight } from '@/domain/diff/reviewHighlight';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import {
   type ChangeGroup,
@@ -92,11 +94,34 @@ function GroupName({ group }: { group: ChangeGroup }) {
   );
 }
 
-function ChangeValue({ value, expanded }: { value: TransitionProtocolValue; expanded: boolean }) {
+function ChangeValue({
+  value,
+  expanded,
+  changes,
+  side,
+}: {
+  value: TransitionProtocolValue;
+  expanded: boolean;
+  changes?: ReviewSegment[];
+  side: 'removed' | 'added';
+}) {
+  if (changes) {
+    let offset = 0;
+    return (
+      <span className={styles.text}>
+        {changes.map(({ type, text }) => {
+          offset += text.length;
+          if (type === 'unchanged') return text;
+          return type === side ? <mark key={offset}>{text}</mark> : null;
+        })}
+      </span>
+    );
+  }
+  if (expanded && value && typeof value === 'object')
+    return <StateValueReader compact value={value} />;
   if (value && typeof value === 'object') {
     const items = Object.entries(value);
     if (items.length) {
-      if (expanded) return <pre className={styles.raw}>{JSON.stringify(value, null, 2)}</pre>;
       const list = Array.isArray(value);
       return (
         <ul className={styles.items} data-list={list}>
@@ -128,6 +153,14 @@ function Values({ row, expanded }: { row: ProposalChange; expanded: boolean }) {
   const { before, after } = row;
   const paired = before !== undefined && after !== undefined;
   const inline = paired && short(before) && short(after);
+  const changes =
+    !inline &&
+    typeof before === 'string' &&
+    typeof after === 'string' &&
+    before === brief(before) &&
+    after === brief(after)
+      ? reviewHighlight(before, after)
+      : undefined;
   return (
     <div
       className={styles.values}
@@ -139,7 +172,7 @@ function Values({ row, expanded }: { row: ProposalChange; expanded: boolean }) {
         <div className={styles.before}>
           <span className="sr-only">Before</span>
           {paired && !inline && <Minus size={14} aria-hidden="true" />}
-          <ChangeValue value={before} expanded={expanded} />
+          <ChangeValue side="removed" changes={changes} value={before} expanded={expanded} />
         </div>
       )}
       {inline && <ArrowRight size={15} aria-label="to" />}
@@ -147,10 +180,24 @@ function Values({ row, expanded }: { row: ProposalChange; expanded: boolean }) {
         <div className={styles.after}>
           <span className="sr-only">After</span>
           {paired && !inline && <Plus size={14} aria-hidden="true" />}
-          <ChangeValue value={after} expanded={expanded} />
+          <ChangeValue side="added" changes={changes} value={after} expanded={expanded} />
         </div>
       )}
     </div>
+  );
+}
+
+function RawValues({ row }: { row: ProposalChange }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className={styles.exact} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Raw JSON</summary>
+      {open && (
+        <pre className={styles.raw}>
+          {JSON.stringify({ before: row.before, after: row.after }, null, 2)}
+        </pre>
+      )}
+    </details>
   );
 }
 
@@ -170,6 +217,7 @@ function FieldRow({ row }: { row: ProposalChange }) {
         <ChevronDown aria-hidden="true" size={15} />
       </button>
       <Values row={row} expanded={expanded} />
+      {expanded && <RawValues row={row} />}
       {expanded && (
         <div className={styles.path}>
           {row.beforePath !== undefined && (
@@ -262,7 +310,25 @@ export const ProposalSummary = memo(function ProposalSummary({
 }) {
   const changes = proposalChanges(cards);
   if (!changes.total) return <p>No content changes.</p>;
-  const rows = changes.summary;
+  const { summary: rows, categories } = changes;
+  function scope({ key, name, fields, cases }: (typeof categories)[number]) {
+    return (
+      <li className={styles.category} key={key}>
+        <span>
+          {name}
+          {cases > 0 && (
+            <small>
+              {' '}
+              · {cases} {cases === 1 ? 'case' : 'cases'}
+            </small>
+          )}
+        </span>
+        <span>
+          {fields} {fields === 1 ? 'field' : 'fields'}
+        </span>
+      </li>
+    );
+  }
   return (
     <div className={styles.summary}>
       <Counts changes={changes} />
@@ -276,9 +342,13 @@ export const ProposalSummary = memo(function ProposalSummary({
             <Values row={row} expanded={false} />
           </li>
         ))}
+        {!rows.length && categories.slice(0, 6).map(scope)}
       </ul>
-      {changes.total > rows.length && (
-        <p className={styles.more}>+ {changes.total - rows.length} more</p>
+      {categories.length > 6 && (
+        <details className={styles.exact}>
+          <summary>Show {categories.length - 6} more categories</summary>
+          <ul>{categories.slice(6).map(scope)}</ul>
+        </details>
       )}
     </div>
   );

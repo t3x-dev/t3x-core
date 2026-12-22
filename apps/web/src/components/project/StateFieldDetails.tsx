@@ -1,0 +1,131 @@
+'use client';
+
+import type { TransitionProtocolValue } from '@t3x-dev/api-client';
+import { Copy } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { stateValueType } from '@/domain/project/stateFieldTable';
+import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
+import { useClipboard } from '@/hooks/shared/useClipboard';
+import styles from './StateInspection.module.css';
+import { StateValueReader } from './StateValueReader';
+
+function FieldValue({ value }: { value: unknown }) {
+  const [expanded, setExpanded] = useState(false);
+  const [raw, setRaw] = useState(false);
+  const composite = value !== null && typeof value === 'object';
+  const long = typeof value === 'string' && (value.length > 320 || value.split('\n', 7).length > 6);
+  return (
+    <div className={styles.fieldValue}>
+      {composite ? (
+        <button type="button" aria-pressed={raw} onClick={() => setRaw(!raw)}>
+          {raw ? 'Fields' : 'JSON'}
+        </button>
+      ) : null}
+      {raw ? (
+        <pre>{JSON.stringify(value, null, 2)}</pre>
+      ) : long && !expanded ? (
+        <span>
+          {Array.from(value.slice(0, 480))
+            .slice(0, 240)
+            .join('')
+            .split('\n')
+            .slice(0, 5)
+            .join('\n')}
+          …
+        </span>
+      ) : (
+        <StateValueReader value={value} compact />
+      )}
+      {long ? (
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Show less' : 'Show full text'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function StateFieldDetails({
+  name,
+  path,
+  revision,
+  current,
+  previous,
+  genesis,
+  comparisonUnavailable,
+}: {
+  name: string;
+  path: string;
+  revision: string;
+  current: unknown;
+  previous: unknown;
+  genesis: boolean;
+  comparisonUnavailable: boolean;
+}) {
+  const { copy } = useClipboard();
+  const [notice, setNotice] = useState('');
+  const copySequence = useRef(0);
+  const copyField = async (part: 'value' | 'path') => {
+    const sequence = ++copySequence.current;
+    setNotice('');
+    const success = await copy(part === 'value' ? JSON.stringify(current, null, 2) : path);
+    if (sequence !== copySequence.current) return;
+    if (part === 'value') {
+      setNotice(success ? 'Field value copied as JSON.' : 'Could not copy the value.');
+    } else {
+      setNotice(success ? 'Field path copied.' : 'Could not copy. Select the path to copy it.');
+    }
+  };
+  const unchanged =
+    !comparisonUnavailable &&
+    composeValuesEqual(
+      previous as TransitionProtocolValue | undefined,
+      current as TransitionProtocolValue | undefined
+    );
+  return (
+    <div className={styles.fieldDetails}>
+      <div className={styles.fieldLine}>
+        <h3>{name}</h3>
+        <span>Commit {revision} · Read-only</span>
+      </div>
+      <div className={styles.crumb}>
+        <span title={path}>{path}</span>
+        <button type="button" onClick={() => copyField('path')} aria-label="Copy field path">
+          <Copy aria-hidden="true" />
+        </button>
+      </div>
+      {notice ? <output>{notice}</output> : null}
+      <section aria-label="Value at this Commit" className={styles.big}>
+        <div className={styles.fieldLine}>
+          <h4>Value at this Commit</h4>
+          <code>{stateValueType(current)}</code>
+          <button
+            type="button"
+            className={styles.copyValue}
+            onClick={() => copyField('value')}
+            aria-label="Copy field value as JSON"
+            title="Copy field value as JSON"
+          >
+            <Copy aria-hidden="true" /> Copy JSON
+          </button>
+        </div>
+        <FieldValue value={current} />
+      </section>
+      <section className={styles.big}>
+        <h4>{genesis ? 'Genesis → Result' : 'Parent → Result'}</h4>
+        {comparisonUnavailable ? (
+          <p>Parent value unavailable.</p>
+        ) : unchanged ? (
+          <p>Matches Base · no change</p>
+        ) : previous === undefined ? (
+          <p>Added in this commit</p>
+        ) : (
+          <details open={previous === null || typeof previous !== 'object'}>
+            <summary>Previous value · {stateValueType(previous)}</summary>
+            <FieldValue value={previous} />
+          </details>
+        )}
+      </section>
+    </div>
+  );
+}

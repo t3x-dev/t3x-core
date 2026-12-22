@@ -9,6 +9,11 @@ const USER_CHANGE_EVENT = 't3x:session-user-changed';
 const READ_INVALIDATED_EVENT = 't3x:session-reads-invalidated';
 export const DRAFT_SAVE_PREFIX = 't3x:draft-save:';
 const DECISION_RECOVERY_PREFIX = 't3x:review-decision:';
+export const MANUAL_SAVE_PREFIX = 't3x:workspace-manual-save:';
+export function clearManualSaveRecovery(keepSession?: string) {
+  clearSessionKeys(MANUAL_SAVE_PREFIX, keepSession && MANUAL_SAVE_PREFIX + keepSession + ':');
+}
+
 export const WORKSPACE_TAB_PREFIX = 't3x.workspace-shell:tabs:';
 
 export function decisionRecoveryPrefix(session: string) {
@@ -36,6 +41,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener(READ_INVALIDATED_EVENT, () => {
     readEpoch += 1;
     clearDecisionRecovery();
+    clearManualSaveRecovery();
     clearSessionKeys(WORKSPACE_TAB_PREFIX);
     clearSessionKeys(DRAFT_SAVE_PREFIX);
   });
