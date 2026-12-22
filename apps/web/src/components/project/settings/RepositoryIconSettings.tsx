@@ -39,6 +39,7 @@ export function RepositoryIconSettings({
   const [draft, setDraft] = useState<RepositoryIconSelection | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
   const dirty = draft?.key !== icon?.key || draft?.color !== icon?.color;
 
   return (
@@ -50,13 +51,14 @@ export function RepositoryIconSettings({
     >
       <div className="flex flex-wrap items-center gap-3">
         <RepositoryMark id={projectId} icon={icon} />
-        <span className="text-base font-semibold">Repository icon</span>
+        <span className="text-sm font-semibold">Repository icon</span>
         {canEdit && (
           <Dialog
             open={open}
             onOpenChange={(next) => {
               if (busy) return;
               if (next) {
+                setSaved(false);
                 setDraft(
                   icon ? (RepositoryIconSelectionSchema.safeParse(icon).data ?? null) : null
                 );
@@ -86,6 +88,7 @@ export function RepositoryIconSettings({
                   setError('');
                   try {
                     await onSave(draft);
+                    setSaved(true);
                     setOpen(false);
                   } catch (cause) {
                     setError(cause instanceof Error ? cause.message : 'Could not save the icon.');
@@ -169,6 +172,9 @@ export function RepositoryIconSettings({
               </form>
             </DialogContent>
           </Dialog>
+        )}
+        {saved && (
+          <output className="text-xs text-[var(--status-success)]">Repository icon saved.</output>
         )}
       </div>
     </SettingsSection>

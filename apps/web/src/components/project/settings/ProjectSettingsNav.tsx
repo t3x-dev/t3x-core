@@ -13,7 +13,7 @@ import {
   TriangleAlert,
   Users,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/utils/cn';
 import { repositorySettingsHistoryData } from '@/utils/repositorySettingsReturn';
 import styles from './ProjectSettingsNav.module.css';
@@ -59,16 +59,21 @@ const SECTION_IDS = PROJECT_SETTINGS_GROUPS.flatMap((group) => group.items.map((
 function keepSectionInView(target: HTMLElement) {
   if (typeof ResizeObserver === 'undefined') return;
   const events = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const;
+  let top = target.offsetTop;
   const observer = new ResizeObserver(() => {
-    if (document.activeElement === target)
-      target.scrollIntoView({ behavior: 'instant', block: 'start' });
-    else stop();
+    if (document.activeElement !== target) return stop();
+    // The first notification should not interrupt a smooth click scroll.
+    if (target.offsetTop === top) return;
+    top = target.offsetTop;
+    target.scrollIntoView({ behavior: 'instant', block: 'start' });
   });
   function stop() {
     observer.disconnect();
     for (const name of events) document.removeEventListener(name, stop, true);
     target.removeEventListener('blur', stop);
   }
+  // Deferred sections may replace the nodes that were being observed.
+  if (target.parentElement) observer.observe(target.parentElement);
   for (let node = target.previousElementSibling; node; node = node.previousElementSibling)
     observer.observe(node);
   for (const name of events)
@@ -80,8 +85,14 @@ function keepSectionInView(target: HTMLElement) {
 function usePresentSections() {
   const restoredSection = useRef(false);
   const [present, setPresent] = useState(() => new Set(SECTION_IDS));
+  const stopTracking = useRef<(() => void) | undefined>(undefined);
+  const focusSection = useCallback((target: HTMLElement, behavior: ScrollBehavior) => {
+    stopTracking.current?.();
+    target.scrollIntoView({ behavior, block: 'start' });
+    target.focus({ preventScroll: true });
+    stopTracking.current = keepSectionInView(target);
+  }, []);
   useEffect(() => {
-    let stopTracking: (() => void) | undefined;
     const sync = () => {
       const next = SECTION_IDS.filter((id) => document.getElementById(id));
       // Fragments may point to a temporary section. Its lazy replacement has
@@ -91,10 +102,7 @@ function usePresentSections() {
         const target = next.includes(id) ? document.getElementById(id) : null;
         if (target && !target.querySelector('[data-settings-deferred]')) {
           restoredSection.current = true;
-          target.scrollIntoView({ behavior: 'instant', block: 'start' });
-          target.focus({ preventScroll: true });
-          stopTracking?.();
-          stopTracking = keepSectionInView(target);
+          focusSection(target, 'instant');
         }
       }
       setPresent((prev) =>
@@ -106,10 +114,10 @@ function usePresentSections() {
     observer.observe(document.body, { childList: true, subtree: true });
     return () => {
       observer.disconnect();
-      stopTracking?.();
+      stopTracking.current?.();
     };
-  }, []);
-  return { present, restoredSection };
+  }, [focusSection]);
+  return { present, restoredSection, focusSection };
 }
 
 function useActiveSection(present: Set<string>): string {
@@ -126,12 +134,18 @@ function useActiveSection(present: Set<string>): string {
           const top = document.getElementById(id)?.getBoundingClientRect().top;
           if (top !== undefined && top <= line) current = id;
         }
-        // The final section may be too short to reach the active line at the
-        // bottom of the scroll container. Keep its navigation item selected.
+        // Several short sections can share the same final scroll position.
+        // Prefer the one being used, then an explicit link, while fully visible.
         const lastId = ids.at(-1);
         const lastRect = lastId ? document.getElementById(lastId)?.getBoundingClientRect() : null;
         if (lastId && lastRect && lastRect.top > 0 && lastRect.bottom <= window.innerHeight + 1) {
           current = lastId;
+          const focused = document.activeElement?.closest('section[id]')?.id;
+          const target = focused || window.location.hash.slice(1);
+          const rect = ids.includes(target)
+            ? document.getElementById(target)?.getBoundingClientRect()
+            : null;
+          if (rect && rect.top >= 0 && rect.bottom <= window.innerHeight + 1) current = target;
         }
         if (current) setActive(current);
       });
@@ -139,16 +153,19 @@ function useActiveSection(present: Set<string>): string {
     sync();
     // Settings scroll inside the project shell, so listen in the capture phase.
     document.addEventListener('scroll', sync, { capture: true, passive: true });
+    // A navigation click at the bottom can move focus without scrolling.
+    document.addEventListener('focusin', sync);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('scroll', sync, { capture: true });
+      document.removeEventListener('focusin', sync);
     };
   }, [present]);
   return active;
 }
 
 export function ProjectSettingsNav() {
-  const { present, restoredSection } = usePresentSections();
+  const { present, restoredSection, focusSection } = usePresentSections();
   const active = useActiveSection(present);
   const groups = PROJECT_SETTINGS_GROUPS.map((group) => ({
     ...group,
@@ -162,8 +179,7 @@ export function ProjectSettingsNav() {
     const reducedMotion =
       document.documentElement.dataset.reducedMotion === 'true' ||
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' });
-    target.focus({ preventScroll: true });
+    focusSection(target, reducedMotion ? 'instant' : 'smooth');
     window.history.replaceState(repositorySettingsHistoryData(), '', `#${id}`);
   }
 

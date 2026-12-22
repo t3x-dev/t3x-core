@@ -107,9 +107,37 @@
   .desktop {
     gap: var(--settings-gap, 16px);
   }
-  :global([data-design="design1"]) .groupTitle {
-    font: 600 15px / 1.4 var(--design-display);
-    color: var(--design-link);
+  :global([data-design="design1"]) .desktop {
+    gap: 0;
+    border: 1px solid var(--stroke-default);
+    border-radius: var(--radius-workbench-group);
+    background: var(--surface-card);
+    padding-inline: 8px;
+  }
+  :global([data-design="design1"]) .group {
+    padding: 12px 0;
+    border: 0;
+    border-radius: 0;
+  }
+  :global([data-design="design1"]) .group + .group {
+    border-top: 1px solid var(--stroke-divider);
+  }
+  :global([data-design="design1"]) .link {
+    min-height: 32px;
+    padding: 6px 10px;
+    font-size: 13px;
+    border-radius: var(--radius-workbench-control);
+  }
+  :global([data-design="design1"]) .link.active {
+    background: var(--accent-commit-soft);
+    color: var(--accent-commit);
+  }
+  :global([data-design="design1"]) .active svg {
+    color: inherit;
+  }
+  :global([data-design="design1"]) .active::before {
+    left: -8px;
+    inset-block: 5px;
   }
   :global([data-design="design2"]) .group {
     background: #1c2722;

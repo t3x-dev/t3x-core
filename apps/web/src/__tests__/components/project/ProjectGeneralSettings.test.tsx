@@ -55,7 +55,7 @@ it('shows rename feedback when editing, blocks an unavailable name, and clears i
 it('can save a description without renaming and keeps a failed save visible for retry', async () => {
   mocks.checkName.mockRejectedValue(new Error('Name check is offline'));
   const onSave = vi.fn().mockRejectedValueOnce(new Error('Could not save repository details.'));
-  render(<ProjectGeneralSettings project={project} onSave={onSave} />);
+  const view = render(<ProjectGeneralSettings project={project} onSave={onSave} />);
   fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), {
     target: { value: 'Updated description' },
   });
@@ -66,7 +66,16 @@ it('can save a description without renaming and keeps a failed save visible for 
 
   onSave.mockResolvedValueOnce(undefined);
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Repository details saved'));
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  expect(mocks.toastSuccess).not.toHaveBeenCalled();
+  view.rerender(
+    <ProjectGeneralSettings
+      saved
+      project={{ ...project, metadata: { description: 'Updated description' } }}
+      onSave={onSave}
+    />
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('Repository details saved.');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 

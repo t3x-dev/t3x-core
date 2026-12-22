@@ -1,6 +1,6 @@
 'use client';
 
-import { Eye, Globe2, Loader2, LockKeyhole } from 'lucide-react';
+import { ArrowUpRight, Eye, Globe2, Loader2, LockKeyhole } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,8 @@ const VISIBILITY_OPTIONS: Array<{
   {
     value: 'public',
     label: 'Public',
-    description: 'Published through explicit confirmation and retained as audit evidence.',
+    description:
+      'Anyone can see the introduction, README, tags and published works. Access to State, branches, history and Workspace still requires permission.',
     icon: Globe2,
   },
 ];
@@ -39,6 +40,7 @@ function VisibilityForm({
   currentVisibility,
   error,
   save,
+  saved,
   saving,
   projectId,
 }: {
@@ -48,6 +50,7 @@ function VisibilityForm({
   error: string | null;
   save: (visibility: ProjectVisibility, publicationConfirmed: boolean) => Promise<void>;
   saving: boolean;
+  saved: 'saved' | 'current' | null;
 }) {
   const [selectedVisibility, setSelectedVisibility] = useState(currentVisibility);
   const [publicationConfirmed, setPublicationConfirmed] = useState(false);
@@ -61,12 +64,13 @@ function VisibilityForm({
   return (
     <>
       <label
-        className="grid gap-1.5 text-base font-semibold text-[var(--text-primary)]"
+        className="grid gap-1.5 text-sm font-semibold text-[var(--text-primary)]"
         htmlFor="project-visibility"
       >
         Project visibility
         <select
-          className="h-10 rounded-[var(--radius-control)] border border-[var(--stroke-default)] bg-[var(--surface-card)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--stroke-strong)] focus:ring-2 focus:ring-[var(--ring)]/30"
+          aria-describedby="visibility-scope"
+          className="h-9 rounded-[var(--radius-control)] border border-[var(--stroke-default)] bg-[var(--surface-card)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--stroke-strong)] focus:ring-2 focus:ring-[var(--ring)]/30"
           disabled={saving}
           id="project-visibility"
           onChange={(event) => {
@@ -85,18 +89,21 @@ function VisibilityForm({
       </label>
 
       {selected && SelectedIcon ? (
-        <div className="flex gap-3 rounded-[var(--radius-control)] bg-[var(--hover-bg)] px-3 py-3">
+        <div className="flex gap-2">
           <SelectedIcon
             aria-hidden="true"
             className="mt-0.5 size-4 shrink-0 text-[var(--text-secondary)]"
           />
-          <p className="text-xs leading-5 text-[var(--text-secondary)]">{selected.description}</p>
+          <p id="visibility-scope" className="text-xs leading-5 text-[var(--text-secondary)]">
+            {selected.description}
+          </p>
         </div>
       ) : null}
 
       {requiresPublicationConfirmation ? (
         <label className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)]/40 bg-[var(--status-warning)]/5 px-3 py-3 text-xs leading-5 text-[var(--text-secondary)]">
           <input
+            disabled={saving}
             checked={publicationConfirmed}
             className="mt-1"
             onChange={(event) => setPublicationConfirmed(event.target.checked)}
@@ -115,16 +122,9 @@ function VisibilityForm({
         </p>
       ) : null}
 
-      <div className="mt-1 flex justify-end border-t border-[var(--stroke-divider)] pt-2">
-        {currentVisibility === 'public' ? (
-          <Link
-            className="mr-auto self-center text-sm text-[var(--accent-commit)] underline"
-            href={`/explore/browse?project=${encodeURIComponent(projectId)}`}
-          >
-            Open public introduction
-          </Link>
-        ) : null}
+      <div className="mt-1 flex flex-wrap items-center gap-3">
         <Button
+          size="sm"
           disabled={
             saving || unchanged || (requiresPublicationConfirmation && !publicationConfirmed)
           }
@@ -133,13 +133,33 @@ function VisibilityForm({
         >
           {saving ? 'Saving…' : 'Save visibility'}
         </Button>
+        {currentVisibility === 'public' ? (
+          <Link
+            className="inline-flex items-center gap-1 text-sm font-medium text-[var(--accent-commit)] hover:underline"
+            href={`/explore/browse?project=${encodeURIComponent(projectId)}`}
+          >
+            Open public introduction <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        ) : null}
+        {saved && unchanged ? (
+          <output className="text-xs text-[var(--status-success)]">
+            {saved === 'saved' ? 'Visibility saved as' : 'Visibility is already'} {selected?.label}.
+          </output>
+        ) : (
+          !unchanged && (
+            <span className="text-xs text-[var(--text-secondary)]">
+              Currently{' '}
+              {VISIBILITY_OPTIONS.find((option) => option.value === currentVisibility)?.label}
+            </span>
+          )
+        )}
       </div>
     </>
   );
 }
 
 export function ProjectVisibilitySettings({ projectId }: { projectId: string }) {
-  const { clearError, currentVisibility, error, loading, save, saving } =
+  const { clearError, currentVisibility, error, loading, reload, save, saved, saving } =
     useProjectVisibility(projectId);
 
   return (
@@ -149,7 +169,7 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
       id="visibility"
       title="Visibility"
     >
-      <div className="grid gap-2">
+      <div className="grid max-w-[560px] gap-2">
         {loading ? (
           <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -163,6 +183,7 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
             error={error}
             key={currentVisibility}
             save={save}
+            saved={saved}
             saving={saving}
           />
         ) : error ? (
@@ -171,6 +192,15 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
             role="alert"
           >
             {error}
+            <Button
+              className="ml-2"
+              size="sm"
+              variant="outline"
+              type="button"
+              onClick={() => void reload()}
+            >
+              Reload visibility
+            </Button>
           </p>
         ) : null}
       </div>

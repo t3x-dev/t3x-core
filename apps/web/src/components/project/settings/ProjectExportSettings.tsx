@@ -2,7 +2,6 @@
 
 import { Download, FileArchive, FileText, Loader2, PackageOpen } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { toRepoSlug } from '@/domain/project/repoPath';
@@ -43,18 +42,25 @@ export function ProjectExportSettings({
 }) {
   const [busy, setBusy] = useState<ProjectExportKind | null>(null);
 
+  const [result, setResult] = useState<{ kind: ProjectExportKind; error?: string } | null>(null);
+
   async function download(kind: ProjectExportKind, extension: string) {
     setBusy(kind);
+    setResult(null);
     try {
       const blob = await onExport(kind);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
       anchor.download = `${toRepoSlug(projectName, projectId)}.${extension}`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      try {
+        anchor.click();
+        setResult({ kind });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     } catch (cause) {
-      toast.error(formatUserFacingError(cause, 'Export failed.'));
+      setResult({ kind, error: formatUserFacingError(cause, 'Export failed.') });
     } finally {
       setBusy(null);
     }
@@ -67,16 +73,10 @@ export function ProjectExportSettings({
       id="export"
       title="Export"
     >
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="divide-y divide-[var(--stroke-divider)]">
         {EXPORTS.map(({ description, extension, icon: Icon, kind, label }) => (
-          <div
-            className="flex min-w-0 items-start gap-3 rounded-lg border border-[var(--stroke-default)] p-4"
-            key={kind}
-          >
-            <Icon
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-[var(--accent-commit)]"
-            />
+          <div className="flex min-w-0 items-center gap-3 py-3 first:pt-0 last:pb-0" key={kind}>
+            <Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--text-secondary)]" />
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold text-[var(--text-primary)]">
                 {label}{' '}
@@ -87,9 +87,19 @@ export function ProjectExportSettings({
               <p className="mt-0.5 text-xs leading-[17px] text-[var(--text-secondary)]">
                 {description}
               </p>
+              {result?.kind === kind &&
+                (result.error ? (
+                  <p role="alert" className="mt-1 text-xs text-[var(--status-error)]">
+                    {label} · {result.error}
+                  </p>
+                ) : (
+                  <output className="mt-1 block text-xs text-[var(--status-success)]">
+                    {label} download started.
+                  </output>
+                ))}
             </div>
             <Button
-              aria-label={`Download ${label.toLowerCase()}`}
+              aria-label={`Download .${extension} (${label.toLowerCase()})`}
               disabled={busy !== null}
               onClick={() => void download(kind, extension)}
               size="sm"
@@ -101,6 +111,7 @@ export function ProjectExportSettings({
               ) : (
                 <Download className="size-3.5" />
               )}
+              {busy === kind ? 'Preparing…' : `Download .${extension}`}
             </Button>
           </div>
         ))}

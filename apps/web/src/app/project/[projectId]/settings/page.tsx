@@ -108,11 +108,17 @@ function ProjectSettingsPageContent() {
     markNavigationTiming('settings', 'shell');
   }, []);
   useEffect(() => {
-    if (!project) return;
+    if (!project || awaitingAddress) return;
     markNavigationTiming('settings', 'data');
     const frame = requestAnimationFrame(() => markNavigationTiming('settings', 'ready'));
     return () => cancelAnimationFrame(frame);
-  }, [project]);
+  }, [project, awaitingAddress]);
+
+  // The route shell replaces a legacy ID URL with the canonical address.
+  // Exposing an editable form here would discard input on that remount.
+  if (awaitingAddress && project?.canonical_path) {
+    return <LoadingSpinner message="Opening repository settings…" />;
+  }
 
   if (searchParams.get('view') === 'agent-access') {
     if (settings.loading) return <LoadingSpinner message="Loading repository access…" />;
@@ -144,7 +150,7 @@ function ProjectSettingsPageContent() {
 
   return (
     <div className={`${palette.scope} ${generalStyles.layout}`} data-repository-settings>
-      <header className={generalStyles.pageHeading} data-design-banner>
+      <header className={generalStyles.pageHeading}>
         <h1>Repository settings</h1>
         {project?.can_manage_agent_access && (
           <AgentAccessLink href={repositoryAgentAccessHref(repositoryPath)} />
@@ -153,7 +159,7 @@ function ProjectSettingsPageContent() {
       <aside className={generalStyles.sidebar}>
         <ProjectSettingsNav />
       </aside>
-      <div className={generalStyles.content}>
+      <div className={generalStyles.content} key={projectId}>
         {settings.loading ? (
           <output className="flex min-h-32 items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -169,7 +175,8 @@ function ProjectSettingsPageContent() {
         ) : (
           <>
             <ProjectGeneralSettings
-              key={`${project.name}:${projectDescription(project)}`}
+              key={JSON.stringify([projectId, project.name, projectDescription(project)])}
+              saved={settings.generalSaved}
               onSave={settings.saveGeneral}
               project={project}
               hasStats={settings.hasStats}
@@ -178,7 +185,6 @@ function ProjectSettingsPageContent() {
               statsLoading={settings.statsLoading}
             />
             <RepositoryIconSettings
-              key={projectId}
               projectId={projectId}
               name={project.name}
               icon={(repositoryProfile ?? project.repository_profile)?.icon}
@@ -201,7 +207,6 @@ function ProjectSettingsPageContent() {
             </DeferredSettingsSection>
             <DeferredSettingsSection id="ai" icon={Sparkles} title="AI defaults">
               <ProjectAiSettings
-                key={projectId}
                 projectId={projectId}
                 project={project}
                 projectLoading={settings.loading}
@@ -210,7 +215,7 @@ function ProjectSettingsPageContent() {
 
             <DeferredSettingsSection id="autopilot" icon={Bot} title="Autopilot">
               <SettingsSection
-                description="Review extraction threshold suggestions for this project."
+                description="Read-only extraction threshold suggestions use feedback from this repository."
                 icon={Bot}
                 id="autopilot"
                 title="Autopilot"

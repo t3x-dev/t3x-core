@@ -27,6 +27,15 @@
 }
 .pageHeading {
   grid-area: title;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-primary);
+}
+.pageHeading h1 {
+  font: 600 22px / 1.45 var(--design-display, system-ui);
+  letter-spacing: -0.025em;
 }
 .content {
   grid-area: content;
@@ -57,7 +66,7 @@
   box-shadow: var(--design-lift);
 }
 .content > section[id="danger"] {
-  border-color: color-mix(in srgb, var(--status-error) 60%, var(--stroke-default));
+  border-color: color-mix(in srgb, var(--status-error) 32%, var(--stroke-default));
 }
 .editorCard {
   grid-area: editor;
@@ -75,7 +84,7 @@
   grid-template-areas: "editor" "identifiers" "contents";
 }
 .editorCard > h2 {
-  font: 650 23px / 1.2 var(--design-display, system-ui);
+  font: 600 16px / 1.5 var(--design-display, system-ui);
   letter-spacing: -0.025em;
 }
 .general h3 {
@@ -83,7 +92,7 @@
   align-items: center;
   gap: 8px;
   color: var(--text-primary);
-  font: 650 17px / 1.35 var(--design-display, system-ui);
+  font: 600 15px / 1.5 var(--design-display, system-ui);
 }
 .general h3 svg {
   color: var(--design-link);
@@ -91,8 +100,8 @@
 .details {
   display: grid;
   align-items: start;
-  gap: 16px;
-  margin-top: 18px;
+  gap: 12px;
+  margin-top: 14px;
 }
 .details > div {
   max-width: none;
@@ -105,10 +114,10 @@
 .general textarea {
   width: 100%;
   min-width: 0;
-  min-height: 40px;
+  min-height: 36px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-md);
-  background: var(--surface-canvas);
+  background: var(--surface-card);
   color: var(--text-primary);
   font-size: 14px;
   box-shadow: none;
@@ -120,7 +129,7 @@
   outline-offset: 2px;
 }
 .general textarea {
-  min-height: 88px;
+  min-height: 76px;
   padding: 10px 12px;
   line-height: 1.6;
 }
@@ -136,7 +145,7 @@
   margin-top: 0;
 }
 .unsaved {
-  flex-basis: 100%;
+  order: 1;
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -185,8 +194,36 @@
   color: var(--text-secondary);
 }
 
-:global([data-design="design1"]) .editorCard {
-  border-top: 3px solid var(--design-link);
+:global([data-design="design1"]) .layout {
+  --settings-gap: 16px;
+  --settings-pad: 18px;
+  --design-radius: var(--radius-workbench-group);
+  --design-lift: none;
+  --color-brand: var(--accent-commit);
+  --color-brand-hover: color-mix(in srgb, var(--accent-commit) 90%, var(--text-primary));
+  --primary-foreground: var(--on-accent);
+  --ring: var(--accent-commit);
+  --radius-control: var(--radius-workbench-control);
+}
+:global([data-design="design1"])
+  .layout
+  :is(
+    [data-slot="button"],
+    [data-slot="select-trigger"],
+    input:not([type="checkbox"]),
+    textarea,
+    select
+  ) {
+  border-radius: var(--radius-workbench-control);
+}
+:global([data-design="design1"]) .layout :is([data-slot="button"], [data-slot="select-trigger"]) {
+  box-shadow: none;
+}
+:global([data-design="design1"])
+  .layout
+  :is([data-slot="button"], [data-slot="select-trigger"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 :global([data-design="design2"]) .layout {
   grid-template-areas: "title title" "nav content";

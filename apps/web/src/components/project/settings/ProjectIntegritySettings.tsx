@@ -60,7 +60,7 @@ export function ProjectIntegritySettings({ onVerify }: { onVerify: () => Promise
     >
       <div
         className={cn(
-          'flex items-start gap-3 rounded-lg px-4 py-3',
+          'flex items-start gap-3 rounded-[var(--radius-workbench-group)] px-4 py-3',
           status === 'idle' && 'bg-[var(--surface-app)]',
           status === 'verified' && 'bg-[var(--status-success)]/8',
           status === 'failed' && 'bg-[var(--status-error)]/8'
@@ -77,6 +77,7 @@ export function ProjectIntegritySettings({ onVerify }: { onVerify: () => Promise
         />
         <output className="block min-w-0">
           <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+            {result && (error || running) && 'Previous result · '}
             {!result
               ? 'Not checked in this session'
               : !result.valid
