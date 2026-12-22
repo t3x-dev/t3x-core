@@ -1,5 +1,5 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { ChevronDown, FileQuestion, Plus, Undo2, X } from 'lucide-react';
+import { Check, ChevronDown, FileQuestion, Plus, Undo2, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import {
@@ -77,6 +77,50 @@ interface ToolTabsProps {
   children: ReactNode;
 }
 
+function pendingInput(tool: Tool) {
+  return tool.fieldTab?.mode === 'edit' && tool.fieldTab.pending ? 'Not applied' : undefined;
+}
+
+function TabLabel({ tool, opened }: { tool: Tool; opened: Tool[] }) {
+  const field = tool.fieldTab;
+  if (!field) {
+    return (
+      <span className={styles.tabLabel}>
+        <bdi>{tool.tabLabel ?? tool.label}</bdi>
+      </span>
+    );
+  }
+  // Show the closest parent that distinguishes otherwise identical field names.
+  const parts = field.path.split('/');
+  const name = parts.pop() || field.path;
+  let suffix = name;
+  let parent = parts.pop();
+  while (parts.length && parent) {
+    suffix = parent + '/' + suffix;
+    if (
+      !opened.some(
+        ({ fieldTab: other }) =>
+          other &&
+          other.path !== field.path &&
+          (other.path === suffix || other.path.endsWith('/' + suffix))
+      )
+    )
+      break;
+    parent = parts.pop();
+  }
+  return (
+    <span className={styles.fieldTab}>
+      <bdi>
+        {field.mode === 'edit' && 'Edit '}
+        {name}
+      </bdi>
+      {parent && <bdi className={styles.context}>{parent}</bdi>}
+      {field.mode === 'read' && <small>{field.version}</small>}
+      {pendingInput(tool) && <span className={styles.pending} aria-hidden="true" />}
+    </span>
+  );
+}
+
 function AllTabs({
   tools,
   active,
@@ -126,11 +170,17 @@ function AllTabs({
           {tools.map((tool) => (
             <DropdownMenuRadioItem
               key={tool.id}
+              indicator={<Check size={15} aria-hidden="true" />}
               value={tool.id}
+              aria-label={tool.tabLabel ?? tool.label}
+              aria-description={pendingInput(tool)}
               ref={tool.id === active ? currentItem : undefined}
             >
               <tool.icon size={16} data-tone={tool.tone} />
               <bdi>{tool.tabLabel ?? tool.label}</bdi>
+              {pendingInput(tool) && (
+                <small className={styles.pendingText}>{pendingInput(tool)}</small>
+              )}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -253,7 +303,11 @@ export function ToolTabs({
             <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
               <Tabs.Trigger
                 value={tool.id}
-                title={tool.tabLabel ?? tool.label}
+                title={[tool.tabLabel ?? tool.label, pendingInput(tool)]
+                  .filter(Boolean)
+                  .join(' · ')}
+                aria-label={tool.tabLabel ?? tool.label}
+                aria-description={pendingInput(tool)}
                 ref={tool.id === active ? activeTab : undefined}
                 onFocus={(event) => revealTab(event.currentTarget)}
                 onKeyDown={(event) => {
@@ -262,9 +316,7 @@ export function ToolTabs({
                 }}
               >
                 <tool.icon size={16} data-tone={tool.tone} />
-                <span className={styles.tabLabel}>
-                  <bdi>{tool.tabLabel ?? tool.label}</bdi>
-                </span>
+                <TabLabel tool={tool} opened={opened} />
               </Tabs.Trigger>
               <button
                 type="button"

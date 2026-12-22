@@ -39,7 +39,20 @@ export function ContentReader({
   const [selected, setSelected] = useState(path);
   const head = view.basis.refHead;
   const [snapshot] = useState(view.fixedReview?.snapshotId);
-  const surface = { mode, selected, setSelected, setMode };
+  const surface: ReaderState = {
+    mode,
+    selected,
+    setSelected,
+    setMode,
+    edit:
+      current &&
+      edits.canEdit &&
+      selected &&
+      edits.fields.has(selected) &&
+      (version === 'draft' || version === 'working')
+        ? () => edits.open(editorId(selected))
+        : undefined,
+  };
   return (
     <>
       <div className={styles.controls}>
@@ -77,19 +90,6 @@ export function ContentReader({
           ))}
         </fieldset>
       </div>
-      {current &&
-        edits.canEdit &&
-        selected &&
-        edits.fields.has(selected) &&
-        (version === 'draft' || version === 'working') && (
-          <button
-            className={styles.link}
-            type="button"
-            onClick={() => edits.open(editorId(selected))}
-          >
-            Edit field
-          </button>
-        )}
       {version === 'working' ? (
         current ? (
           edits.preview.error ? (
@@ -131,6 +131,7 @@ export function ContentReader({
 }
 
 interface ReaderState {
+  edit?: () => void;
   mode: Mode;
   selected?: string;
   setSelected: (path: string | undefined) => void;
@@ -177,6 +178,7 @@ function ReviewedContent({
 
 export function ContentSurface({
   value,
+  edit,
   mode,
   selected,
   setSelected,
@@ -210,19 +212,26 @@ export function ContentSurface({
             <output>This path is missing or ambiguous in this version.</output>
           ) : (
             <>
-              {authoringSemanticPath(row.path) && (
-                <details>
-                  <summary>Full path</summary>
-                  <code>{row.path}</code>
-                </details>
-              )}
-              <div>
+              <div className={styles.fieldActions}>
                 <span>{row.type}</span>
-                {mode !== 'Read' && (
-                  <button type="button" className={styles.link} onClick={() => setMode('Read')}>
-                    Read field
-                  </button>
+                {authoringSemanticPath(row.path) && (
+                  <details>
+                    <summary>Full path</summary>
+                    <code>{row.path}</code>
+                  </details>
                 )}
+                <span className={styles.links}>
+                  {mode !== 'Read' && (
+                    <button type="button" className={styles.link} onClick={() => setMode('Read')}>
+                      Read field
+                    </button>
+                  )}
+                  {edit && (
+                    <button type="button" className={styles.link} onClick={edit}>
+                      Edit field
+                    </button>
+                  )}
+                </span>
               </div>
               {mode === 'Structure' && <StateValueReader key={row.id} value={row.raw} compact />}
             </>

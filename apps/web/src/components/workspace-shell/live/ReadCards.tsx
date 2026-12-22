@@ -119,7 +119,7 @@ export function ReadCard({
         <div>
           <h2>
             <tool.icon data-tone={tool.tone} size={20} />
-            {tool.label}
+            {tool.fieldTab?.mode === 'read' ? 'Browse content' : tool.label}
           </h2>
           {identity && <p className={styles.identity}>{identity}</p>}
           {children}

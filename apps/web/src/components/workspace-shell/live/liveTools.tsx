@@ -333,6 +333,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       },
       version
     );
+    tool.fieldTab = { mode: 'read', path: label, version };
     fields.set(row.path, tool);
     tools.push(tool);
   }

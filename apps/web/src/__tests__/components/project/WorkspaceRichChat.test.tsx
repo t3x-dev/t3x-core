@@ -1360,13 +1360,51 @@ describe('live Workspace Shell replies', () => {
     expect(load(panel.getByLabelText('Content YAML').textContent!)).toEqual(content);
   });
 
+  it('distinguishes nested field tabs and marks only unapplied input in the strip and menu', async () => {
+    api.read.mockResolvedValue({
+      ...view,
+      current: {
+        candidate: { first: { check: { done: false } }, second: { check: { done: false } } },
+      },
+    });
+    await open();
+    click('Open tools');
+    click('Edit content');
+    const pick = (path: string) => click(path + ' boolean');
+    const first = 'candidate/first/check/done';
+    const second = 'candidate/second/check/done';
+    const firstTab = () => screen.getByRole('tab', { name: 'Edit ' + first });
+    pick(first);
+    fireEvent.change(screen.getByLabelText(/New value/), { target: { value: 'true' } });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Edit content' }), { button: 0 });
+    pick(second);
+    const secondTab = screen.getByRole('tab', { name: 'Edit ' + second });
+    expect(firstTab()).toHaveTextContent('first');
+    expect(firstTab()).not.toHaveTextContent('candidate');
+    expect(firstTab()).toHaveAccessibleDescription('Not applied');
+    expect(secondTab).toHaveTextContent('second');
+    expect(secondTab).not.toHaveAttribute('aria-description');
+    expect(within(screen.getByRole('tabpanel')).getByText(second)).toBeVisible();
+    fireEvent.keyDown(get('All tabs'), { key: 'Enter' });
+    const menu = within(await screen.findByRole('menu', { name: 'All tabs' }));
+    const item = menu.getByRole('menuitemradio', { name: 'Edit ' + first });
+    expect(item).toHaveTextContent(first);
+    expect(item).toHaveTextContent('Not applied');
+    fireEvent.click(item);
+    expect(screen.getByRole('combobox', { name: /New value/ })).toHaveValue('true');
+    click('Apply to working copy');
+    expect(firstTab()).not.toHaveAttribute('aria-description');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it('retains field input across tools, validates it, and applies to the local copy only', async () => {
     await open();
     click('Open tools');
     click('Browse content');
     click('Structure');
     fireEvent.click(screen.getByTitle('network/timeout'));
-    click('Edit field');
+    const selectedField = within(screen.getByRole('region', { name: 'Selected field' }));
+    fireEvent.click(selectedField.getByRole('button', { name: 'Edit field' }));
     const box = () => screen.getByRole('textbox', { name: 'New value · number' });
     fireEvent.change(box(), { target: { value: 'not a number' } });
     expect(get('Apply to working copy')).toBeDisabled();
@@ -1404,18 +1442,17 @@ describe('live Workspace Shell replies', () => {
     click('Edit content');
     const panel = within(screen.getByRole('tabpanel'));
     expect(panel.queryByText(/relations/)).toBeNull();
-    fireEvent.click(panel.getByText('report/ok'));
+    click('report/ok boolean');
     const select = screen.getByLabelText(/New value/);
     fireEvent.change(select, { target: { value: 'true' } });
     click('Apply to working copy');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Applied to the working copy');
     click('Close Edit report/ok');
-    fireEvent.click(screen.getByText('report/ok'));
+    click('report/ok boolean');
     expect(screen.getByLabelText(/New value/)).toHaveValue('true');
   });
   async function stageNumber(path: string, value: string) {
-    const panel = within(screen.getByRole('tabpanel'));
-    fireEvent.click(panel.getByText(path));
+    click(path + ' number');
     fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
       target: { value },
     });
@@ -1559,7 +1596,7 @@ describe('live Workspace Shell replies', () => {
     expect(screen.getByText(/entire proposal/)).toBeVisible();
     click('Open tools');
     click('Edit content');
-    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    click('network/timeout number');
     fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
       target: { value: '120' },
     });
@@ -2228,13 +2265,13 @@ describe('live Workspace Shell replies', () => {
     click('Edit content');
     const list = screen.getByRole('searchbox', { name: 'Find a field to edit' });
     fireEvent.change(list, { target: { value: 'timeout' } });
-    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    click('network/timeout number');
     fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
       target: { value: '95' },
     });
     click('Back to Edit content');
     expect(list).toHaveValue('timeout');
-    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    click('network/timeout Not applied');
     expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('95');
     click('Close Edit content');
     expect(screen.queryByRole('button', { name: 'Back to Edit content' })).toBeNull();

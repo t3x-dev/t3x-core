@@ -463,6 +463,46 @@
   text-overflow: ellipsis;
 }
 
+.fieldTab {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  max-width: 8.5rem;
+}
+
+.fieldTab bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fieldTab bdi:first-child {
+  flex-shrink: 0;
+  max-width: 7rem;
+}
+
+.fieldTab .context,
+.fieldTab small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.pending {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-commit);
+}
+
+.pendingText {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--accent-commit);
+  font-size: 12px;
+}
+
 .tab[data-selected="true"] {
   color: var(--text-primary);
   border-bottom-color: var(--accent-commit);
@@ -503,7 +543,7 @@
 }
 
 .tabMenu[role="menu"] {
-  width: min(18rem, calc(100vw - 24px));
+  width: min(27rem, calc(100vw - 24px));
   max-height: min(24rem, var(--radix-dropdown-menu-content-available-height, 70vh));
   overflow-y: auto;
   overscroll-behavior: contain;

@@ -38,6 +38,7 @@ export function editTools(edits: ShellEdits): Tool[] {
     tools.push({
       id: editorId(path),
       label: 'Edit ' + display(path),
+      fieldTab: { path: display(path), mode: 'edit', pending: edits.inputs.has(path) },
       tone: 'blue',
       icon: FilePenLine,
       closePrompt: () => {
@@ -87,14 +88,30 @@ function FieldList() {
             onChange={(e) => setQuery(e.target.value)}
           />
           <ul className={styles.fields}>
-            {fields.map(([path, value]) => (
-              <li key={path}>
-                <button type="button" onClick={() => edits.open(editorId(path))}>
-                  <span>{display(path)}</span>
-                  <small>{edits.inputs.has(path) ? 'Editing' : stateValueType(value)}</small>
-                </button>
-              </li>
-            ))}
+            {fields.map(([path, value]) => {
+              const label = display(path);
+              const index = label.lastIndexOf('/');
+              const parent = index > 0 ? label.slice(0, index) : '';
+              const start = parent.lastIndexOf('/') + 1;
+              const status = edits.inputs.has(path) ? 'Not applied' : stateValueType(value);
+              return (
+                <li key={path}>
+                  <button
+                    type="button"
+                    onClick={() => edits.open(editorId(path))}
+                    aria-label={label + ' ' + status}
+                    title={label}
+                  >
+                    <bdi>{label.slice(index + 1) || label}</bdi>
+                    <bdi>
+                      <span className={styles.ancestors}>{parent.slice(0, start)}</span>
+                      {parent.slice(start)}
+                    </bdi>
+                    <small>{status}</small>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {fields.length === 0 && (
             <p>
@@ -136,7 +153,9 @@ function EditField({ path }: { path: string }) {
               ? 'Not applied yet'
               : edits.items.length
                 ? edits.items.length + ' unsaved'
-                : 'No local changes'}
+                : edits.inputs.size
+                  ? 'Other fields have unapplied input'
+                  : 'No local changes'}
           </span>
           {edits.items.length > 0 && (
             <button type="button" className={ui.link} onClick={() => edits.open('save')}>

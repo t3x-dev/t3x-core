@@ -1,5 +1,4 @@
 .actions,
-.fields button,
 .ok {
   display: flex;
   align-items: center;
@@ -44,12 +43,25 @@
   margin: 8px 0;
 }
 .fields button {
-  padding: 11px 4px;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 27%) minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 12px;
+  overflow-wrap: anywhere;
+  padding: 10px 6px;
   width: 100%;
   text-align: left;
   font-size: 14px;
   border-bottom: 1px solid var(--stroke-divider);
+}
+.fields bdi:first-child {
+  font-weight: 500;
+}
+.fields bdi:nth-child(2) {
+  font-size: 13px;
+}
+.ancestors {
+  color: var(--text-secondary);
 }
 .fields button:hover {
   color: var(--accent-commit);
