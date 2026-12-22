@@ -28,3 +28,30 @@ version actions can preserve the [exact export](../business.md#review-history-an
 without adding another prominent button. Sample controls do not establish
 feature availability, permission or approval to build a
 [Workspace tool](../workspace-shell.md#requirement-maturity).
+
+## Object Atlas
+
+[Open the Object Atlas](object-atlas.html) for examples of the
+[recommended patterns](../object-rendering.md#recommended-patterns-should).
+Use the sidebar to search by object or source file. The sample commentary
+is in Chinese. **Inline** and **Full** show two levels of detail.
+
+- [Field changes](object-atlas.html#demo/diff/full) — Compare 29 fields
+  with 11 source operations. Inspect the last assertion list.
+- [Trace](object-atlas.html#demo/trace/full) — Compare the step hierarchy
+  with the separate evaluation result.
+- [Save receipt](object-atlas.html#demo/receipt/full) — Select **Save
+  unconfirmed** and switch to **Inline**. The same proposal and uncertain
+  outcome should remain visible.
+
+The atlas is a selection of reading tasks. It makes no claim to cover
+every domain object or state. Its source links point into the local
+checkout for investigation. Check the data and callers before reusing a
+component. A proposed extraction or component boundary stays
+[pending](../object-rendering.md#how-to-use-the-guidance) until evaluated.
+
+The two files use independent fixtures. Matching short IDs do not connect
+their histories. When a sample conflicts with a contract, follow the
+[owner of the rule](../shared-ui.md#where-a-rule-belongs) and correct the
+sample. Keep examples illustrative and update the guide only for confirmed
+changes to shared expectations.

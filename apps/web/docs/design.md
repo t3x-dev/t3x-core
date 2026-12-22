@@ -3,7 +3,9 @@
 Apply these principles when designing, changing, or reviewing a WebUI surface.
 They describe the expected design for affected areas. The
 [architecture](architecture.md) and [business contracts](business.md) govern
-what the UI can do and what its states mean.
+what the UI can do and what its states mean. For an object shown across
+views, follow the [object rendering guide](object-rendering.md) to preserve
+the facts while adapting its presentation.
 
 ## 1. General principles
 

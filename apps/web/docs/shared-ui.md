@@ -8,7 +8,7 @@ interaction and presentation. It cannot determine whether a save succeeded.
 
 | Question | Owning reference | Typical implementation |
 | --- | --- | --- |
-| What does the user see, read or operate? | [Design](design.md), including [interface language](design.md#interface-language) | Semantic colors, UI primitives, task layouts, copy and accessible names |
+| What does the user see, read or operate? | [Design](design.md), [interface language](design.md#interface-language) and [object rendering](object-rendering.md) | Semantic colors, UI primitives, task layouts, copy and accessible names |
 | What does an object, action or outcome mean? | [Business](business.md) and its [owning references](business.md#owning-references) | Shared projections, permitted actions and recovery for that operation |
 | Who holds data and when can it change? | [Architecture](architecture.md#frontend-contracts) | State lifetime, request identity, invalidation, write acknowledgement and navigation |
 | Who may perform an operation? | [System contracts](../README.md#repository-contracts-relevant-to-webui) | The authoritative service enforces access. WebUI reflects the result. |
