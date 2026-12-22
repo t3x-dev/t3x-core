@@ -165,49 +165,54 @@
 }
 
 .informationLayout {
-  position: relative;
-  flex: 1;
+  --repo-frame-radius: var(--radius-md);
+  --readme-inset: clamp(16px, 2.4vw, 26px);
   display: grid;
-  grid-template-columns: var(--repo-main-with-inspector);
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) clamp(272px, 29%, 360px);
   align-items: start;
   gap: 16px;
   padding: 16px 0 32px;
 }
 .mainColumn {
-  composes: primary from "./RepositoryWorkbench.module.css";
-  --repo-frame-radius: var(--radius-lg);
-  --readme-inset: clamp(16px, 2.4vw, 28px);
-  padding: 0 var(--readme-inset) var(--readme-inset);
-  border-color: var(--state-divider, var(--stroke-default));
-  background: var(--state-card-bg, var(--surface-card));
-}
-.mainColumn,
-.sidebar {
+  display: grid;
+  gap: 16px;
   min-width: 0;
 }
-.sidebar {
-  display: grid;
-  align-content: start;
-  gap: 12px;
+.mainColumn:only-child {
+  grid-column: 1 / -1;
 }
-.sidebar > :is(.about, .stateContent, .version) {
-  padding: 14px 16px;
+.readmeContent,
+.stateContent,
+.sidebar {
+  min-width: 0;
   border: 1px solid var(--state-divider, var(--stroke-default));
-  border-radius: var(--radius-lg);
+  border-radius: var(--repo-frame-radius);
   background: var(--state-card-bg, var(--surface-card));
+}
+.sidebar > * {
+  padding: 16px;
+}
+.sidebar > * + * {
+  border-top: 1px solid var(--state-divider, var(--stroke-divider));
 }
 .about {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 10px;
+}
+.about h2 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 .descriptionRow {
   position: relative;
   padding-right: 36px;
 }
 .description {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.7;
   color: var(--text-primary);
   overflow-wrap: anywhere;
@@ -270,28 +275,47 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
-.stateContent,
-.version {
-  min-width: 0;
+.stateContent {
+  overflow: clip;
 }
-.contentHeading {
+.stateContent > :is(.emptyState, .feedback, .sidebarHint),
+.fallbackValue {
+  padding: 16px;
+}
+.version {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 10px;
-  margin-bottom: 10px;
-}
-.contentHeading h2,
-.version h2 {
-  font-size: 15px;
-  line-height: 24px;
-  font-weight: 650;
-  color: var(--text-secondary);
-}
-.rootCount {
+  padding: 12px 16px;
   font-size: 12px;
   color: var(--text-secondary);
-  text-align: right;
+  background: var(--state-panel-bg, var(--surface-panel));
+  border-bottom: 1px solid var(--state-divider, var(--stroke-divider));
+}
+.version > svg {
+  align-self: flex-start;
+  flex: none;
+  width: 16px;
+  height: 20px;
+}
+.version dl {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  overflow-wrap: anywhere;
+}
+.version .commitMessage {
+  flex: 1 1 16rem;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 550;
+}
+.commitMessage a:hover {
+  color: var(--accent-commit);
+  text-decoration: underline;
 }
 .sidebarLink {
   display: inline-flex;
@@ -311,43 +335,52 @@
   height: 14px;
   flex: none;
 }
-.stateContent > .sidebarLink {
-  margin-top: 8px;
+.readmeActions .sidebarLink {
+  color: var(--accent-commit);
+  padding-inline: 6px;
 }
 .structureTree {
   max-height: 340px;
   overflow: auto;
-  overscroll-behavior: contain;
 }
 .structureRow {
   display: flex;
   align-items: center;
+  padding-inline-end: 12px;
   gap: 4px;
-  min-height: 32px;
+  color: var(--text-primary);
   font-size: 13px;
+}
+.structureRow + .structureRow {
+  border-top: 1px solid var(--state-divider, var(--stroke-divider));
 }
 .structureToggle,
 .structureSpacer {
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 30px;
+  flex: none;
 }
 .structureToggle {
   display: grid;
   place-items: center;
+  color: var(--text-secondary);
   border-radius: var(--radius-sm);
-  color: var(--identity-teal);
 }
-.structureTree :is(.structureToggle, .structureKey):focus-visible {
+.structureTree button:focus-visible {
+  outline: 2px solid var(--state-tab-accent, var(--ring));
   outline-offset: -2px;
 }
-.structureToggle:hover,
-.structureKey:is(button):hover {
+.structureToggle:hover {
   background: var(--hover-bg);
 }
-.structureToggle svg {
+.structureRow:has(.structureKey:is(button):hover) {
+  background: var(--state-control-hover, var(--hover-bg));
+}
+.structureRow svg {
   width: 14px;
   height: 14px;
+  flex: none;
+  color: var(--text-secondary);
 }
 .structureToggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
@@ -355,51 +388,52 @@
 .structureKey {
   flex: 1;
   min-width: 0;
-  padding: 4px 0;
+  min-height: 44px;
+  padding-block: 7px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr) auto auto;
+  column-gap: 12px;
   text-align: left;
-  overflow-wrap: anywhere;
-  color: var(--text-primary);
 }
-.structureValue {
-  max-width: 42%;
+.entryName {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   overflow-wrap: anywhere;
-  text-align: right;
+  font-weight: 500;
+}
+.entryName svg {
+  color: var(--accent-commit);
+  fill: color-mix(in srgb, currentColor 12%, transparent);
+  width: 16px;
+  height: 16px;
+}
+.entryPreview,
+.entryCount {
   color: var(--text-secondary);
   font-size: 12px;
+}
+.entryPreview {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.structureKey:is(button):hover .entryName {
+  color: var(--accent-commit);
 }
 .sidebarHint {
   font-size: 13px;
   line-height: 1.7;
   color: var(--text-secondary);
 }
-.version h2 {
-  margin-bottom: 12px;
-}
-.commitHash {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.commitHash svg {
-  width: 14px;
-  height: 14px;
-  color: var(--identity-sky);
-}
 .metadata {
+  min-width: 0;
   display: grid;
   gap: 10px;
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-}
-.metadata + .metadata {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--state-divider, var(--stroke-divider));
-}
-.metadata:empty {
-  display: none;
 }
 .metadata > div {
   display: grid;
@@ -425,10 +459,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  margin-top: 16px;
+  align-items: center;
 }
 .readmeContent {
-  min-width: 0;
+  padding: 0 var(--readme-inset) var(--readme-inset);
 }
 .readmeHeader {
   display: flex;
@@ -744,10 +778,6 @@
   line-height: 1.7;
   color: var(--text-secondary);
 }
-.sidebar:has(.emptyState) {
-  contain: none;
-  overflow: visible;
-}
 .emptyState {
   display: grid;
   gap: 16px;
@@ -852,39 +882,54 @@ a.startCard:hover h4 {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
-@media (max-width: 760px) {
-  .page {
-    padding: 0 var(--design-panel-inset, 20px) 16px;
-  }
+@media (max-width: 820px) {
   .informationLayout {
     grid-template-columns: minmax(0, 1fr);
   }
+  .mainColumn {
+    display: contents;
+  }
   .sidebar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .about {
-    grid-column: 1 / -1;
-  }
-  .sidebar:has(.emptyState) .stateContent {
-    grid-column: 1 / -1;
-  }
-  .startActions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-row: 2;
   }
   .markdown h1 {
     font-size: 28px;
   }
 }
-@media (max-width: 480px) {
+@media (max-width: 540px) {
   .actions,
   .readmeActions {
     margin-left: 0;
   }
+  .readmeHeader {
+    row-gap: 2px;
+    padding-block: 8px;
+  }
+  .readmeActions {
+    gap: 0;
+  }
+  .readmeActions button,
+  .readmeActions .sidebarLink {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .version dl {
+    column-gap: 8px;
+  }
+  .version .commitMessage {
+    flex-basis: 100%;
+  }
   .startActions {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sidebar {
-    grid-template-columns: minmax(0, 1fr);
+  .structureKey {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 3px 6px;
+  }
+  .entryPreview {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding-inline-start: 25px;
   }
 }
 
@@ -908,7 +953,7 @@ a.startCard:hover h4 {
 :global(html[data-design]) .root {
   background: var(--design-page-fill, var(--surface-panel));
 }
-:global(html[data-design]) .sidebar > :is(.about, .version, .stateContent) {
+:global(html[data-design]) .informationLayout :is(.sidebar, .stateContent, .readmeContent) {
   border-radius: var(--design-radius);
   box-shadow: var(--design-lift);
   background: var(--surface-card);
@@ -917,9 +962,6 @@ a.startCard:hover h4 {
   background: var(--surface-panel);
 }
 @media (min-width: 900px) {
-  :global([data-design="design1"]) .informationLayout {
-    grid-template-columns: minmax(0, 1.45fr) minmax(240px, 1fr);
-  }
   :global([data-design="design2"]) .informationLayout {
     grid-template-columns: minmax(220px, 28%) minmax(0, 1fr);
   }
@@ -932,16 +974,19 @@ a.startCard:hover h4 {
     grid-row: 1;
   }
   :global([data-design="design3"]) .informationLayout {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
   :global([data-design="design3"]) .sidebar {
-    display: contents;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-row: 1;
   }
   :global([data-design="design3"]) .mainColumn {
     grid-row: 2;
     grid-column: 1 / -1;
   }
-  :global([data-design="design3"]) .sidebar > section {
-    grid-row: 1;
+  :global([data-design="design3"]) .sidebar > * + * {
+    border-top: 0;
+    border-inline-start: 1px solid var(--state-divider, var(--stroke-divider));
   }
 }

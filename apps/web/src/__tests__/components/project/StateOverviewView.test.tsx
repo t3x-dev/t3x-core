@@ -68,11 +68,15 @@ it('keeps author Markdown inert and prevents remote image requests', () => {
   expect(screen.queryByRole('link', { name: 'Blocked' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Good' })).toHaveAttribute('rel', 'noopener noreferrer');
 });
-it('shows README immediately before the complementary State structure', async () => {
+it('opens with the State index and keeps the README contents reachable', async () => {
   render(<StateOverviewView {...props} />);
   expect(screen.getByText('Empty-key content')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Guide' })).toBeVisible();
   const introduction = screen.getByRole('region', { name: 'Version introduction' });
+  expect(
+    screen.getByRole('region', { name: 'Committed State' }).compareDocumentPosition(introduction) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
   const sidebar = screen.getByRole('complementary', { name: 'State information' });
   expect(
     introduction.compareDocumentPosition(sidebar) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -543,7 +547,7 @@ it('preserves an unsaved repository README when the viewed business Commit chang
   expect(ownProps.onSaveRepositoryProfile).not.toHaveBeenCalled();
 });
 
-it('locates a committed path from the sidebar and retains the complete inspector entry', () => {
+it('locates a committed path from the index and opens Structure from the README', () => {
   overview.mockReturnValue({ data: undefined, loading: false });
   const inspect = vi.fn();
   render(
@@ -560,11 +564,52 @@ it('locates a committed path from the sidebar and retains the complete inspector
   expect(screen.queryByRole('button', { name: 'Inspect document/title' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Expand document' }));
   expect(screen.getByRole('button', { name: 'Inspect document/title' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: /Open full view/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'View in Structure' }));
   expect(inspect).toHaveBeenLastCalledWith();
 });
 
-it('keeps History as sidebar links and omits the separate content preview', () => {
+it('lists immediate children in the committed index without inventing field dates', () => {
+  const inspect = vi.fn();
+  const groups = {
+    ...commit,
+    content: {
+      trees: [
+        {
+          key: 'candidate',
+          slots: { checks: { verify: true }, items: ['b', 'a'], title: 'Test' },
+          children: [],
+        },
+      ],
+      relations: [],
+    },
+  } as ApiCommit;
+  render(
+    <StateOverviewView
+      {...props}
+      introductionSource="repository"
+      commit={groups}
+      onViewStructure={inspect}
+    />
+  );
+  const index = screen.getByRole('region', { name: 'Committed State' });
+  const root = within(index).getByRole('button', { name: 'Inspect candidate' });
+  expect(root).toHaveTextContent('3 fields');
+  expect(root).toHaveTextContent('checks, items, title');
+  const group = within(index).getByRole('button', { name: 'Inspect candidate/checks' });
+  expect(group).toHaveTextContent('1 field');
+  expect(group.querySelector('time')).toBeNull();
+  expect(within(index).getByRole('button', { name: 'Inspect candidate/items' })).toHaveTextContent(
+    '2 items'
+  );
+  fireEvent.click(group);
+  expect(inspect).toHaveBeenCalledWith('candidate/checks');
+  fireEvent.click(within(index).getByRole('button', { name: 'Expand candidate/checks' }));
+  expect(
+    within(index).getByRole('button', { name: 'Inspect candidate/checks/verify' })
+  ).toBeVisible();
+});
+
+it('links the commit above the index and preserves the standalone History entry', () => {
   const reader = vi.fn(() => <p>Legacy preview</p>);
   render(
     <StateOverviewView
@@ -580,10 +625,11 @@ it('keeps History as sidebar links and omits the separate content preview', () =
     'href',
     '/history?branch=main'
   );
-  expect(within(sidebar).getByRole('link', { name: 'Actual version' })).toHaveAttribute(
-    'href',
-    `/history?branch=main&commit=${encodeURIComponent(commit.hash)}`
-  );
+  expect(
+    within(screen.getByRole('region', { name: 'Committed State' })).getByRole('link', {
+      name: 'Actual version',
+    })
+  ).toHaveAttribute('href', `/history?branch=main&commit=${encodeURIComponent(commit.hash)}`);
   expect(reader).not.toHaveBeenCalled();
   expect(screen.queryByText('Content preview')).toBeNull();
 });
@@ -625,7 +671,14 @@ it('pairs version labels with the selected commit, its message link and Schema',
     within(region)
       .getAllByRole('term')
       .map((term) => term.textContent)
-  ).toEqual(['When', 'Who', 'Message', 'Commit', 'Schema', 'Validation']);
+  ).toEqual(['Message', 'Who', 'Commit', 'When']);
+  const facts = screen.getByRole('complementary', { name: 'State information' });
+  expect(
+    within(facts)
+      .getAllByRole('term')
+      .map((term) => term.textContent)
+  ).toEqual(['Root', 'Schema', 'Validation']);
+  expect(within(facts).getByText('Passed')).toBeVisible();
   expect(region.querySelector('time')).toHaveAttribute(
     'title',
     new Date(committed_at).toLocaleString()
@@ -633,7 +686,7 @@ it('pairs version labels with the selected commit, its message link and Schema',
   expect(
     within(region).getByRole('link', { name: 'Service settings' }).getAttribute('href')
   ).toContain('/history');
-  expect(within(region).getByRole('link', { name: 'Service' })).toHaveAttribute('href', '/schema');
+  expect(within(facts).getByRole('link', { name: 'Service' })).toHaveAttribute('href', '/schema');
   view.rerender(<StateOverviewView {...props} commit={{ ...selected, committed_at: 'invalid' }} />);
   expect(within(region).queryByText('When')).toBeNull();
   expect(region.querySelector('time')).toBeNull();
