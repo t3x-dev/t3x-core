@@ -1,17 +1,6 @@
 'use client';
 
-/**
- * CommitHistoryPage — git log style commit history view.
- *
- * Features:
- * - Fixed h-14 header matching other detail pages
- * - Branch filter dropdown
- * - Keyboard navigation (j/k/Enter/o/Esc)
- * - Timeline with DAG lines
- * - Diff stats inline
- * - Relative time + hover tooltip
- */
-
+// List links support discovery. Direct links keep the requested revision pinned.
 import {
   ArrowLeft,
   ChevronDown,
@@ -31,7 +20,8 @@ import {
 } from '@/components/onboarding/FeatureTourOverlay';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { commitByline, commitTitle } from '@/domain/format/formatters';
+import { commitByline } from '@/domain/format/formatters';
+import { matchesHistory } from '@/domain/history/historySearch';
 import { historyLocation } from '@/domain/project/historyLocation';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import {
@@ -40,11 +30,10 @@ import {
   repositoryBranchHref,
 } from '@/domain/project/repoPath';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
-import { useCommitsList } from '@/hooks/commits/useCommitsList';
+import { useCommitHistoryPages } from '@/hooks/commits/useCommitHistoryPages';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
 import { useBranchesList } from '@/hooks/shared/useBranchesList';
-import { useDiffRaw } from '@/hooks/shared/useDiffRaw';
 import { useKeyboardNavigation } from '@/hooks/shared/useKeyboardNavigation';
 import type { ApiCommit, Branch } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
@@ -61,18 +50,6 @@ interface CommitHistoryPageProps {
   projectId: string;
   commitHash?: string;
 }
-
-interface CommitWithDiffStats {
-  commit: ApiCommit;
-  diffStats?: {
-    addedCount: number;
-    modifiedCount: number;
-    removedCount: number;
-  } | null;
-  nodeCount?: number;
-}
-
-const EMPTY_COMMITS: CommitWithDiffStats[] = [];
 
 const HISTORY_TOUR_STEPS: FeatureTourStep[] = [
   {
@@ -156,17 +133,8 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const currentBranches = branchResult?.projectId === projectId ? branchResult : undefined;
   const branches = currentBranches?.branches ?? [];
   const selectedBranch = branchFromUrl;
-  const [listResult, setListResult] = useState<{
-    projectId: string;
-    branch: string;
-    commits?: CommitWithDiffStats[];
-    error?: string;
-  } | null>(null);
-  const currentList =
-    listResult?.projectId === projectId && listResult.branch === selectedBranch ? listResult : null;
-  const commits = currentList?.commits ?? EMPTY_COMMITS;
-  const loading = showList && !currentList;
-  const error = currentList?.error;
+  const { commits, loading, loadingMore, hasMore, loadMore, error, changed, retry } =
+    useCommitHistoryPages(projectId, selectedBranch, showList);
   const [tourOpen, setTourOpen] = useState(false);
   const [resolvedCommit, setResolvedCommit] = useState<{
     projectId: string;
@@ -185,22 +153,6 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const focusDetail = useRef(false);
   const { loadBranches } = useBranchesList();
   const { loadCommit } = useCommitByHash();
-  const { loadCommits } = useCommitsList();
-  const { loadDiff } = useDiffRaw();
-  const listedCommit = useMemo(
-    () =>
-      commits.find(
-        (item) =>
-          item.commit.hash === selectedCommitHash &&
-          item.commit.project_id === projectId &&
-          !item.commit.contentUnavailable
-      )?.commit ?? null,
-    [commits, projectId, selectedCommitHash]
-  );
-  const selectedResult =
-    resolvedCommit?.projectId === projectId && resolvedCommit.hash === selectedCommitHash
-      ? resolvedCommit
-      : null;
   const authorOptions = useMemo(() => {
     const authors = new Set<string>();
     for (const item of commits) {
@@ -208,27 +160,45 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     }
     return [...authors].sort((a, b) => a.localeCompare(b));
   }, [commits]);
-  const visibleCommits = useMemo(() => {
-    const query = searchInput.trim().toLocaleLowerCase();
-    return commits.filter(({ commit }) => {
-      const author = commitByline(commit);
-      if (authorFilter !== 'all' && author !== authorFilter) return false;
-      if (!query) return true;
-      return [
-        commitTitle(commit.message, commit.operation_count),
-        commit.hash,
-        commit.branch,
-        author,
-      ]
-        .filter((value): value is string => Boolean(value))
-        .some((value) => value.toLocaleLowerCase().includes(query));
-    });
-  }, [authorFilter, commits, searchInput]);
-  const selectedCommit =
-    listedCommit ??
-    selectedResult?.commit ??
-    (!selectedCommitHash && !loading ? visibleCommits[0]?.commit : null);
+  const from = searchParams.get('from') || '';
+  const to = searchParams.get('to') || '';
+  const invalidRange = !!from && !!to && from > to;
+  const filtered = !!(from || to || searchInput || authorFilter !== 'all');
+  const visibleCommits = useMemo(
+    () =>
+      commits.filter(({ commit }) =>
+        matchesHistory(commit, { author: authorFilter, search: searchInput, from, to })
+      ),
+    [authorFilter, commits, searchInput, from, to]
+  );
+  const targetHash = selectedCommitHash ?? visibleCommits[0]?.commit.hash;
+  const listedCommit = useMemo(
+    () =>
+      commits.find(
+        (item) =>
+          item.commit.hash === targetHash &&
+          item.commit.project_id === projectId &&
+          !item.commit.contentUnavailable
+      )?.commit ?? null,
+    [commits, projectId, targetHash]
+  );
+  const selectedResult =
+    resolvedCommit?.projectId === projectId && resolvedCommit.hash === targetHash
+      ? resolvedCommit
+      : null;
+  const selectedCommit = listedCommit ?? selectedResult?.commit;
   const selectedError = selectedResult?.error;
+  const emptyDetail = loading
+    ? 'Loading commits…'
+    : invalidRange
+      ? 'Correct the date range to see matching commits.'
+      : error
+        ? 'History is incomplete. Retry the list to continue.'
+        : !commits.length
+          ? 'There are no commits to compare here.'
+          : hasMore
+            ? 'Load older commits or adjust the filters to find a version.'
+            : 'Adjust the filters to find a commit.';
   const historyHref =
     selectedCommit && !selectedCommitHash
       ? historyCommitHref(buildReturnTo(pathname, query), selectedCommit)
@@ -244,9 +214,9 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const parentError = !listedParent ? resolvedParent?.error : undefined;
 
   const listPosition = useHistoryPosition(
-    !showList || loading || error
+    !showList || loading || loadingMore
       ? null
-      : JSON.stringify([projectId, selectedBranch, authorFilter, searchQuery])
+      : JSON.stringify([projectId, selectedBranch, authorFilter, searchQuery, from, to])
   );
   const pagePosition = useHistoryPosition(
     selectedCommit && (parentCommit || !parentHash)
@@ -338,82 +308,16 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     };
   }, [projectId, loadBranches, branchRetry, showList]);
 
-  // A direct commit link need not load the entire list before showing the diff.
-  useEffect(() => {
-    if (!showList || currentList) return;
-    let cancelled = false;
-    const load = async () => {
-      setListResult(null);
-      const identity = { projectId, branch: selectedBranch };
-      try {
-        const branch = selectedBranch === 'all' ? undefined : selectedBranch;
-        const commitList = [...(await loadCommits(projectId, branch, 100))];
-
-        if (cancelled) return;
-        if (commitList.some((commit) => commit.project_id !== projectId)) {
-          throw new Error('History response does not match the selected project.');
-        }
-
-        // Sort by committed_at descending (newest first)
-        commitList.sort(
-          (a, b) => new Date(b.committed_at).getTime() - new Date(a.committed_at).getTime()
-        );
-
-        // Fetch diff stats for each commit (batched, max 10 concurrent)
-        const results: CommitWithDiffStats[] = [];
-        const BATCH_SIZE = 10;
-
-        for (let i = 0; i < commitList.length; i += BATCH_SIZE) {
-          if (cancelled) return;
-          const batch = commitList.slice(i, i + BATCH_SIZE);
-          const batchResults = await Promise.all(
-            batch.map(async (commit) => {
-              let diffStats: CommitWithDiffStats['diffStats'] = null;
-              if ((commit.parents ?? []).length === 1) {
-                try {
-                  const diff = await loadDiff(commit.parents[0], commit.hash);
-                  diffStats = {
-                    addedCount: diff.stats.addedCount,
-                    modifiedCount: diff.stats.modifiedCount,
-                    removedCount: diff.stats.removedCount,
-                  };
-                } catch {
-                  // Diff failure is non-critical
-                }
-              }
-              const nodeCount =
-                (commit as { content?: { trees?: unknown[] } })?.content?.trees?.length ?? 0;
-              return { commit, diffStats, nodeCount };
-            })
-          );
-          results.push(...batchResults);
-        }
-
-        if (!cancelled) setListResult({ ...identity, commits: results });
-      } catch (err) {
-        if (!cancelled)
-          setListResult({
-            ...identity,
-            error: formatUserFacingError(err, 'Failed to load history.'),
-          });
-      }
-    };
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, selectedBranch, loadCommits, loadDiff, showList, currentList]);
-
   // A permalink may point outside the latest 100 commits or the selected branch.
   // Resolve it by exact identity rather than silently returning to the list.
   useEffect(() => {
-    if (!selectedCommitHash || listedCommit || loading) return;
+    if (!targetHash || listedCommit || loading) return;
     let cancelled = false;
-    const identity = { projectId, hash: selectedCommitHash };
+    const identity = { projectId, hash: targetHash };
     setResolvedCommit(null);
-    void loadCommit(selectedCommitHash, projectId)
+    void loadCommit(targetHash, projectId)
       .then((commit) => {
-        if (commit.hash !== selectedCommitHash || commit.project_id !== projectId)
+        if (commit.hash !== targetHash || commit.project_id !== projectId)
           throw new Error('Commit response does not match the requested historical revision.');
         if (!cancelled) setResolvedCommit({ ...identity, commit });
       })
@@ -427,7 +331,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     return () => {
       cancelled = true;
     };
-  }, [listedCommit, loadCommit, loading, projectId, selectedCommitHash]);
+  }, [listedCommit, loadCommit, loading, projectId, targetHash]);
 
   // A non-root comparison requires the exact first parent, even across branches.
   useEffect(() => {
@@ -566,7 +470,21 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           className={styles.list}
           ref={listRef}
         >
-          <h2 className={styles.listTitle}>Commits</h2>
+          <div className={styles.listTitle}>
+            <h2>Commits</h2>
+            {filtered && (
+              <button
+                type="button"
+                className={styles.textAction}
+                onClick={() => {
+                  setSearchInput('');
+                  updateQuery({ q: null, author: null, from: null, to: null });
+                }}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
           {branchFeedback}
           <div className={styles.controls}>
             <label className={styles.filterControl}>
@@ -615,7 +533,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
               <Search size={16} strokeWidth={2} />
               <input
                 aria-label="Search commits"
-                placeholder="Search commits..."
+                placeholder="Title, #number, hash or author"
                 type="search"
                 value={searchInput}
                 onChange={(event) => {
@@ -624,20 +542,71 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                 }}
               />
             </label>
+            <label className={styles.filterControl}>
+              From
+              <input
+                aria-label="From date"
+                type="date"
+                value={from}
+                onChange={(e) => updateQuery({ from: e.target.value || null })}
+              />
+            </label>
+            <label className={styles.filterControl}>
+              To
+              <input
+                aria-label="To date"
+                type="date"
+                value={to}
+                onChange={(e) => updateQuery({ to: e.target.value || null })}
+              />
+            </label>
           </div>
+          {invalidRange && (
+            <p className={styles.rangeError} role="alert">
+              Choose an end date on or after the start date.
+            </p>
+          )}
+          {!loading && commits.length > 0 && !invalidRange && (
+            <div className={styles.loaded}>
+              <output>
+                {filtered
+                  ? `${visibleCommits.length} ${visibleCommits.length === 1 ? 'match' : 'matches'} · `
+                  : ''}
+                {commits.length} {commits.length === 1 ? 'commit' : 'commits'} loaded
+              </output>
+              {hasMore && !error && (
+                <button
+                  className={styles.textAction}
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={loadMore}
+                >
+                  {loadingMore ? 'Loading older commits…' : 'Load older commits'}
+                </button>
+              )}
+            </div>
+          )}
+          {error && !loading && (
+            <p role="alert" className={styles.rangeError}>
+              {error}{' '}
+              <button type="button" className={styles.textAction} onClick={retry}>
+                {changed ? 'Refresh history' : 'Retry history'}
+              </button>
+            </p>
+          )}
+          {selectedCommitHash &&
+            selectedCommit &&
+            !loading &&
+            !invalidRange &&
+            !visibleCommits.some((item) => item.commit.hash === selectedCommitHash) && (
+              <p className={styles.scopeNote}>The selected commit is outside this list.</p>
+            )}
           <div className={styles.content} ref={listPosition}>
             {/* Loading */}
             {loading && (
               <div className={styles.feedback}>
                 <Loader2 className={styles.spinner} size={20} />
                 Loading history...
-              </div>
-            )}
-
-            {/* Error */}
-            {error && !loading && (
-              <div className={styles.feedback} role="alert">
-                {error}
               </div>
             )}
 
@@ -662,7 +631,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
 
             {/* Commit timeline */}
             {!loading &&
-              !error &&
+              !invalidRange &&
               commits.length > 0 &&
               (visibleCommits.length > 0 ? (
                 <div className={styles.timeline} data-intro-target="history-timeline">
@@ -670,6 +639,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                     <CommitHistoryRow
                       key={item.commit.hash}
                       hash={item.commit.hash}
+                      addressNumber={item.commit.address_number}
                       message={item.commit.message}
                       byline={commitByline(item.commit)}
                       operationCount={item.commit.operation_count}
@@ -687,7 +657,11 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                   ))}
                 </div>
               ) : (
-                <div className={styles.feedback}>No commits match these filters.</div>
+                <div className={styles.feedback}>
+                  {hasMore || error
+                    ? 'No matches in the loaded commits.'
+                    : 'No commits match these filters.'}
+                </div>
               ))}
           </div>
         </section>
@@ -697,7 +671,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           ref={detailRef}
           tabIndex={-1}
         >
-          {selectedCommitHash && !selectedCommit ? (
+          {targetHash && !selectedCommit ? (
             <div className={styles.feedback}>
               <div>
                 {selectedError ? (
@@ -705,9 +679,11 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                 ) : (
                   <output>Loading historical revision…</output>
                 )}
-                <button type="button" className={styles.textAction} onClick={closeCommit}>
-                  Back to history
-                </button>
+                {selectedCommitHash && (
+                  <button type="button" className={styles.textAction} onClick={closeCommit}>
+                    Back to history
+                  </button>
+                )}
               </div>
             </div>
           ) : selectedCommit ? (
@@ -737,7 +713,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
               }}
             />
           ) : (
-            <p className={styles.feedback}>Select a commit to view its changes.</p>
+            <p className={styles.feedback}>{emptyDetail}</p>
           )}
         </section>
       </div>

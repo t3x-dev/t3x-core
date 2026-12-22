@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   commitByline,
   commitTitle,
-  formatDate,
+  historyTime,
   relativeTime,
   shortHash,
 } from '@/domain/format/formatters';
@@ -293,7 +293,7 @@ function HistoryEntry({
         </span>
         {href ? (
           <time dateTime={entry.commit.committed_at} title={entry.commit.committed_at}>
-            {formatDate(entry.commit.committed_at)}
+            {historyTime(entry.commit.committed_at)}
           </time>
         ) : (
           selected && <span className="text-[var(--accent-commit)]">· Selected version</span>

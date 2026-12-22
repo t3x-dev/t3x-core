@@ -8,7 +8,7 @@
  */
 
 import { GitBranch } from 'lucide-react';
-import { commitTitle, formatDate, relativeTime, shortHash } from '@/domain/format/formatters';
+import { commitTitle, historyTime, shortHash } from '@/domain/format/formatters';
 import { cn } from '@/utils/cn';
 import styles from './HistoryList.module.css';
 
@@ -18,6 +18,7 @@ import styles from './HistoryList.module.css';
 
 export interface CommitHistoryRowProps {
   hash: string;
+  addressNumber?: string;
   message: string | null;
   byline: string;
   operationCount?: number;
@@ -50,6 +51,7 @@ export interface CommitHistoryRowProps {
 
 export function CommitHistoryRow({
   hash,
+  addressNumber,
   message,
   byline,
   operationCount,
@@ -63,11 +65,8 @@ export function CommitHistoryRow({
   isSelected,
   onOpen,
 }: CommitHistoryRowProps) {
-  const date = new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(new Date(committedAt));
+  const date = new Date(committedAt);
+  const known = Number.isFinite(date.getTime());
 
   return (
     <button
@@ -78,15 +77,17 @@ export function CommitHistoryRow({
       data-history-last={isLast || undefined}
       className={cn(styles.row, isActive && styles.rowActive)}
     >
-      <span className={styles.date} title={formatDate(committedAt)}>
-        <span>{date}</span>
-        <span>{relativeTime(committedAt)}</span>
+      <span className={styles.date} title={known ? committedAt : undefined}>
+        {known ? <time dateTime={committedAt}>{historyTime(committedAt)}</time> : 'Time unknown'}
       </span>
 
       <span className={styles.commit}>
         <span className={styles.message}>{commitTitle(message, operationCount)}</span>
         <span className={styles.meta}>
-          <span className={styles.hash}>{shortHash(hash)}</span>
+          {addressNumber && <span>#{addressNumber}</span>}
+          <span className={styles.hash} title={hash}>
+            {shortHash(hash)}
+          </span>
           <span className={styles.author}>
             <span>{byline}</span>
           </span>
@@ -102,7 +103,10 @@ export function CommitHistoryRow({
         </span>
       </span>
 
-      <span className={styles.stats}>
+      <span
+        className={styles.stats}
+        title="Structure changes from the first parent, or an empty base for an initial commit"
+      >
         {diffStats && diffStats.addedCount > 0 && (
           <span className={`${styles.stat} ${styles.added}`}>
             <strong>+{diffStats.addedCount}</strong>

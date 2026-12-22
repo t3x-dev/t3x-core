@@ -346,6 +346,102 @@ describe('History node navigation', () => {
     expect(screen.queryByText(/Empty state →/)).not.toBeInTheDocument();
   });
 
+  it('searches across pages, keeps filters and shares a verified boundary commit', async () => {
+    const page = Array.from({ length: 100 }, (_, i) => ({
+      ...root,
+      hash: 'sha256:sample' + i,
+      address_number: String(101 - i),
+    }));
+    const oldest = { ...root, message: 'Original decision', address_number: '1' };
+    mocks.search = 'branch=archive&q=%231';
+    mocks.loadCommits.mockResolvedValueOnce(page).mockResolvedValueOnce([page.at(-1), oldest]);
+    render(<CommitHistoryPage projectId="proj_test" />);
+    expect(await screen.findByText('No matches in the loaded commits.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Load older commits' }));
+    expect(await screen.findByRole('button', { name: /Original decision/ })).toBeVisible();
+    expect(mocks.loadCommits).toHaveBeenLastCalledWith(
+      'proj_test',
+      'archive',
+      101,
+      99,
+      expect.any(AbortSignal)
+    );
+    expect(screen.getByText('1 match · 101 commits loaded')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Load older commits' })).toBeNull();
+    expect(mocks.loadDiff).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(document.querySelectorAll('[data-commit-hash]')).toHaveLength(101);
+  });
+
+  it('retains earlier results through retry and rejects shifted pagination boundaries', async () => {
+    mocks.search = 'branch=shifting&q=Beta';
+    const page = Array.from({ length: 100 }, (_, i) => ({
+      ...root,
+      hash: 'sha256:d' + i,
+      message: i ? 'Other' : 'Beta',
+    }));
+    mocks.loadCommits
+      .mockResolvedValueOnce(page)
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValueOnce([page[98], root])
+      .mockResolvedValueOnce([selected, root]);
+    render(<CommitHistoryPage projectId="proj_test" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Load older commits' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost');
+    expect(screen.getByRole('button', { name: /Beta/ })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
+    expect(await screen.findByRole('button', { name: 'Refresh history' })).toBeVisible();
+    expect(document.querySelectorAll('[data-commit-hash]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh history' }));
+    expect(await screen.findByText('0 matches · 2 commits loaded')).toBeVisible();
+    expect(screen.getByRole('searchbox')).toHaveValue('Beta');
+  });
+
+  it('loads the exact snapshot of an automatically selected summary-only entry', async () => {
+    mocks.loadCommits.mockResolvedValue([
+      { ...selected, contentUnavailable: true, content: { trees: [], relations: [] } },
+      root,
+    ]);
+    render(<CommitHistoryPage projectId="proj_test" />);
+    expect(await screen.findByText('"Revised"')).toBeInTheDocument();
+    expect(mocks.loadCommit).toHaveBeenCalledExactlyOnceWith(selected.hash, 'proj_test');
+  });
+
+  it('intersects date, author and title filters and rejects reversed ranges', async () => {
+    mocks.search = 'branch=dates&q=Update&author=Maya+Chen';
+    render(<CommitHistoryPage projectId="proj_test" />);
+    await screen.findByRole('button', { name: /Update title/ });
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-08-01' } });
+    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-07-01' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('end date');
+    expect(screen.queryByRole('button', { name: /Update title/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-09-05' } });
+    expect(screen.getByRole('button', { name: /Update title/ })).toBeVisible();
+    expect(mocks.search).toContain('from=2026-08-01&to=2026-09-05');
+    expect(mocks.loadCommits).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels reads on a branch switch and ignores a late response', async () => {
+    let finish!: (value: ApiCommit[]) => void;
+    const delayed = new Promise<ApiCommit[]>((resolve) => {
+      finish = resolve;
+    });
+    mocks.search = 'branch=waiting&view=list';
+    mocks.loadCommits.mockReturnValueOnce(delayed).mockResolvedValueOnce([root]);
+    render(<CommitHistoryPage projectId="proj_test" />);
+    await waitFor(() => expect(mocks.loadCommits).toHaveBeenCalledTimes(1));
+    const signal = mocks.loadCommits.mock.calls[0][4];
+    act(() => navigate('/project/proj_test/history?branch=main&view=list'));
+    expect(await screen.findByRole('button', { name: /Initial state/ })).toBeInTheDocument();
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      finish([selected]);
+      await delayed;
+    });
+    expect(screen.queryByRole('button', { name: /Update title/ })).toBeNull();
+  });
+
   it('filters the list by search text and author', async () => {
     mocks.loadCommits.mockResolvedValue([selected, root]);
     render(<CommitHistoryPage projectId="proj_test" />);
@@ -466,7 +562,13 @@ describe('History node navigation', () => {
     mocks.search = 'view=list&returnTo=https%3A%2F%2Fexample.com';
     render(<CommitHistoryPage projectId="proj_test" />);
     await screen.findByRole('button', { name: /Update title/ });
-    expect(mocks.loadCommits).toHaveBeenCalledWith('proj_test', undefined, 100);
+    expect(mocks.loadCommits).toHaveBeenCalledWith(
+      'proj_test',
+      undefined,
+      100,
+      0,
+      expect.any(AbortSignal)
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Back to State' }));
     expect(mocks.routerPush).toHaveBeenLastCalledWith(
       '/project/proj_test?view=overview&branch=main'
@@ -475,7 +577,13 @@ describe('History node navigation', () => {
       target: { value: 'main' },
     });
     await waitFor(() =>
-      expect(mocks.loadCommits).toHaveBeenLastCalledWith('proj_test', 'main', 100)
+      expect(mocks.loadCommits).toHaveBeenLastCalledWith(
+        'proj_test',
+        'main',
+        100,
+        0,
+        expect.any(AbortSignal)
+      )
     );
   });
 

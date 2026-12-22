@@ -254,9 +254,10 @@ export function fetchCommits(
   projectId: string,
   branch?: string,
   limit = 100,
-  offset = 0
+  offset = 0,
+  signal?: AbortSignal
 ): Promise<ApiCommit[]> {
-  return listCommits(projectId, branch, limit, offset);
+  return listCommits(projectId, branch, limit, offset, signal);
 }
 
 /**

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useMemo } from 'react';
 import { CommittedChanges } from '@/components/diff/CommittedChanges';
 import { committedStateDiff } from '@/domain/diff/committedStateDiff';
-import { commitByline, commitTitle, formatDate, shortHash } from '@/domain/format/formatters';
+import { commitByline, commitTitle, historyTime, shortHash } from '@/domain/format/formatters';
 import { checksHref } from '@/domain/project/checks';
 import type { ApiCommit } from '@/types/api';
 import { CommitReviewLink } from './CommitReviewLink';
@@ -50,9 +50,10 @@ export function CommitHistoryDiffCard({
       <header className={styles.detailHeader}>
         <h2>{commitTitle(commit.message, commit.operation_count)}</h2>
         <div className={styles.commitMeta}>
+          {commit.address_number && <span>#{commit.address_number}</span>}
           <span>{commitByline(commit)}</span>
           <time dateTime={commit.committed_at} title={commit.committed_at}>
-            {formatDate(commit.committed_at)}
+            {historyTime(commit.committed_at)}
           </time>
           <span>
             <GitBranch aria-hidden="true" size={13} />
