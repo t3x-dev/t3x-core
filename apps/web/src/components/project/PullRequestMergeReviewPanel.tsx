@@ -5,6 +5,8 @@ import type { MergeSchemaResolution, MergeWorkspaceDecision } from '@t3x-dev/api
 import type { MergeDecision } from '@t3x-dev/core';
 import { ChevronLeft, ChevronRight, Copy, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeValues } from '@/components/diff/ChangeValues';
+import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
 import { shortHash } from '@/domain/format/formatters';
 import {
   type ApiPullRequestMergeReview,
@@ -84,6 +86,13 @@ function statusLabel(
   return 'Auto-merged';
 }
 
+function focusReadingPosition(table: HTMLElement | null) {
+  const focus = table?.querySelector<HTMLButtonElement>('[data-reading-position]');
+  if (!focus) return;
+  (focus.closest('tr') ?? focus).scrollIntoView?.({ block: 'nearest' });
+  focus.focus({ preventScroll: true });
+}
+
 const displayPath = (path: string) => path.replaceAll('/', '.');
 
 export function PullRequestMergeReviewPanel({
@@ -128,28 +137,27 @@ export function PullRequestMergeReviewPanel({
   const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   const lastRead = reading?.position;
-  const returning = useRef(false);
+  const returning = useRef(true);
   useEffect(() => {
     if (!active) {
       returning.current = true;
       return;
     }
-    if (!review) return;
+    if (!review || !reading?.ready) return;
     const restore = returning.current;
     returning.current = false;
     if (!lastRead) return;
     setSelectedPath(lastRead.path);
+    if (inspectorRef.current) inspectorRef.current.scrollTop = 0;
     if (!restore) return;
     setConflictsOnly(false);
     const frame = window.requestAnimationFrame?.(() => {
-      const focus = tableRef.current?.querySelector<HTMLButtonElement>('[data-reading-position]');
-      focus?.scrollIntoView?.({ block: 'nearest' });
-      focus?.focus({ preventScroll: true });
+      focusReadingPosition(tableRef.current);
     });
     return () => {
       if (frame !== undefined) window.cancelAnimationFrame(frame);
     };
-  }, [lastRead, active, review]);
+  }, [lastRead, active, review, reading?.ready]);
 
   const draftId = pullRequest.mergeDraftId;
   useEffect(() => {
@@ -399,6 +407,10 @@ export function PullRequestMergeReviewPanel({
   const selected = visibleNodes.find((node) => node.path === selectedPath) ?? visibleNodes[0];
   const unresolved = new Set(outcome.unresolved);
   const selectedField = lastRead?.path === selected?.path ? lastRead?.field : undefined;
+  const slot = selected?.slots.find((item) => item.key === selectedField);
+  const fieldDetail =
+    selected && slot && !slot.conflict && !isPresenceConflict(selected) ? slot : undefined;
+  const showConflict = selected?.status === 'conflict' && !fieldDetail;
   const selectedLabel = selected
     ? displayPath(selected.path) + (selectedField !== undefined ? `.${selectedField}` : '')
     : '';
@@ -409,12 +421,15 @@ export function PullRequestMergeReviewPanel({
     if (conflicts.length === 0) return;
     const start = conflictIndex === -1 ? (direction === 1 ? -1 : 0) : conflictIndex;
     const next = conflicts[(start + direction + conflicts.length) % conflicts.length];
-    if (next) selectNode(next.path);
+    if (next) {
+      selectNode(next.path);
+      window.requestAnimationFrame?.(() => focusReadingPosition(tableRef.current));
+    }
   };
 
   return (
     <div className={detailStyles.changesLayout}>
-      <section className={detailStyles.diffPanel}>
+      <section className={cn(detailStyles.diffPanel, styles.reviewPanel)}>
         <div className={cn(detailStyles.diffToolbar, styles.toolbar)}>
           <div>
             <span className={detailStyles.addedCount}>＋ {summary.added} added</span>
@@ -446,14 +461,20 @@ export function PullRequestMergeReviewPanel({
         </div>
         {conflicts.length > 0 && !readOnly ? (
           <div className={styles.bulkActions}>
-            <span>{unresolved.size} unresolved</span>
+            <span>
+              {unresolved.size
+                ? `Apply to ${unresolved.size} unresolved object${unresolved.size === 1 ? '' : 's'}`
+                : 'All conflicts decided'}
+            </span>
             <button
+              disabled={unresolved.size === 0}
               onClick={() => updateChoices(chooseSideForRemaining(review, choices, 'target'))}
               type="button"
             >
               Keep {pullRequest.targetBranch}
             </button>
             <button
+              disabled={unresolved.size === 0}
               onClick={() => updateChoices(chooseSideForRemaining(review, choices, 'source'))}
               type="button"
             >
@@ -470,7 +491,7 @@ export function PullRequestMergeReviewPanel({
         ) : null}
         <section
           aria-label="Changes comparison"
-          className={detailStyles.treeWrap}
+          className={cn(detailStyles.treeWrap, styles.reviewTable)}
           ref={tableRef}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to focus and scroll this comparison region.
           tabIndex={0}
@@ -547,6 +568,7 @@ export function PullRequestMergeReviewPanel({
           ) : null}
           <table className={detailStyles.tree}>
             <colgroup>
+              {reading && <col className={styles.readColumn} />}
               <col className={detailStyles.pathColumn} />
               <col />
               <col />
@@ -554,6 +576,9 @@ export function PullRequestMergeReviewPanel({
             </colgroup>
             <thead>
               <tr>
+                {reading && (
+                  <th title="Personal marks for these versions in this tab only">Read</th>
+                )}
                 <th>Path</th>
                 <th>
                   {pullRequest.targetBranch}
@@ -569,6 +594,7 @@ export function PullRequestMergeReviewPanel({
             <tbody>
               {visibleNodes.map((node) => (
                 <MergeNodeRows
+                  reading={reading}
                   choice={choices[node.path]}
                   key={node.path}
                   node={node}
@@ -598,7 +624,9 @@ export function PullRequestMergeReviewPanel({
               onClick={() => {
                 tableRef.current?.scrollIntoView({ block: 'start' });
                 tableRef.current
-                  ?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+                  ?.querySelector<HTMLButtonElement>(
+                    '[data-reading-position],button[aria-pressed="true"]'
+                  )
                   ?.focus({ preventScroll: true });
               }}
               type="button"
@@ -606,9 +634,32 @@ export function PullRequestMergeReviewPanel({
               <ChevronLeft aria-hidden="true" />
               Back to changes
             </button>
+            {reading && reading.total > 0 ? (
+              <div className={styles.progress}>
+                <div>
+                  <output>
+                    {reading.count} of {reading.total} {reading.unit} read
+                  </output>
+                  <p>This tab · current comparison</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!reading.nextUnread}
+                  onClick={() => {
+                    const next = reading.nextUnread;
+                    if (!next) return;
+                    setConflictsOnly(false);
+                    selectNode(next.path, next.field);
+                    window.requestAnimationFrame?.(() => focusReadingPosition(tableRef.current));
+                  }}
+                >
+                  Next unread <ChevronRight aria-hidden="true" size={14} />
+                </button>
+              </div>
+            ) : null}
             <div className={detailStyles.inspectorHeader}>
               <h2>
-                {selected.status === 'conflict'
+                {showConflict
                   ? readOnly
                     ? 'Recorded decision'
                     : 'Resolve conflict'
@@ -629,14 +680,10 @@ export function PullRequestMergeReviewPanel({
             <div className={detailStyles.inspectorBody}>
               <code className={detailStyles.selectedPath}>{selectedLabel}</code>
               <span
-                className={
-                  selected.status === 'conflict'
-                    ? detailStyles.decisionBadge
-                    : detailStyles.changeBadge
-                }
+                className={showConflict ? detailStyles.decisionBadge : detailStyles.changeBadge}
               >
                 <PhTilde aria-hidden="true" />
-                {selected.status === 'conflict'
+                {showConflict
                   ? unresolved.has(selected.path)
                     ? readOnly
                       ? 'No recorded decision'
@@ -645,12 +692,20 @@ export function PullRequestMergeReviewPanel({
                       ? 'Recorded'
                       : 'Decided'
                   : statusLabel(
-                      selected.status,
+                      fieldDetail && selected.status === 'conflict' ? 'auto' : selected.status,
                       pullRequest.sourceBranch,
                       pullRequest.targetBranch
                     )}
               </span>
-              {selected.status === 'conflict' ? (
+              {fieldDetail ? (
+                <FieldChange
+                  key={selectedLabel}
+                  slot={fieldDetail}
+                  ancestor={review.merge_base_commit_id}
+                  source={pullRequest.sourceBranch}
+                  target={pullRequest.targetBranch}
+                />
+              ) : selected.status === 'conflict' ? (
                 <div>
                   <ConflictEditor
                     choice={choices[selected.path] ?? { slots: {} }}
@@ -672,7 +727,7 @@ export function PullRequestMergeReviewPanel({
                 <div className={styles.conflictNav}>
                   <button onClick={() => goToConflict(-1)} type="button">
                     <ChevronLeft aria-hidden="true" />
-                    Previous
+                    Previous conflict
                   </button>
                   <span>
                     {conflicts.length - unresolved.size} of {conflicts.length} decided
@@ -744,6 +799,7 @@ function MergeRelations({
 }
 
 function MergeNodeRows({
+  reading,
   position,
   choice,
   node,
@@ -757,6 +813,7 @@ function MergeNodeRows({
   node: ApiPullRequestMergeReviewNode;
   onSelect: (field?: string) => void;
   position: PullRequestReading['position'];
+  reading?: PullRequestReading;
   selected: boolean;
   sourceBranch: string;
   targetBranch: string;
@@ -764,6 +821,23 @@ function MergeNodeRows({
 }) {
   const slots = changedSlots(node);
   const presence = isPresenceConflict(node);
+  const mark = (field?: string) => {
+    if (!reading) return null;
+    const item = { path: node.path, field };
+    return (
+      <td className={styles.readCell}>
+        {field !== undefined || !slots.length ? (
+          <input
+            type="checkbox"
+            aria-label={`Mark ${displayPath(node.path)}${field === undefined ? '' : '.' + field} as read`}
+            checked={reading.isRead(item)}
+            onClick={(event) => event.stopPropagation()}
+            onChange={() => reading.toggle(item)}
+          />
+        ) : null}
+      </td>
+    );
+  };
   const nodeValue = (present: boolean) =>
     present ? '' : node.presence.base ? 'node removed' : 'not on this branch';
   return (
@@ -771,11 +845,12 @@ function MergeNodeRows({
       <tr
         className={cn(
           styles.nodeRow,
-          selected && detailStyles.treeSelected,
+          selected && position?.field === undefined && detailStyles.treeSelected,
           unresolved && detailStyles.treeConflict
         )}
         onClick={() => onSelect()}
       >
+        {mark()}
         <td>
           <span className={detailStyles.treeField}>
             <span className={detailStyles.typeIcon} data-type="object">
@@ -783,7 +858,7 @@ function MergeNodeRows({
             </span>
             <button
               aria-label={`Inspect ${displayPath(node.path)}`}
-              aria-pressed={selected}
+              aria-pressed={selected && position?.field === undefined}
               data-reading-position={position && position.field === undefined ? true : undefined}
               className={styles.nodeButton}
               type="button"
@@ -813,10 +888,14 @@ function MergeNodeRows({
         const open = slot.conflict && !merged.resolved && !presence;
         return (
           <tr
-            className={cn(selected && detailStyles.treeSelected, open && detailStyles.treeConflict)}
+            className={cn(
+              selected && position?.field === slot.key && detailStyles.treeSelected,
+              open && detailStyles.treeConflict
+            )}
             key={slot.key}
             onClick={() => onSelect(slot.key)}
           >
+            {mark(slot.key)}
             <td>
               <span className={detailStyles.treeField} style={{ paddingLeft: 22 }}>
                 <span className={detailStyles.typeIcon} data-type={slotType(slot)}>
@@ -868,8 +947,8 @@ function slotType(slot: ApiPullRequestMergeReviewSlot) {
 
 function ValueText({ value }: { value: unknown }) {
   const [expanded, setExpanded] = useState(false);
-  if (value === undefined) return <span className={styles.muted}>(empty)</span>;
-  const text = formatSlotValue(value);
+  if (value === undefined) return <span className={styles.muted}>Absent</span>;
+  const text = value === '' ? '""' : formatSlotValue(value);
   const long = text.length > 160 || text.split('\n').length > 3;
   const preview = text.split('\n').slice(0, 3).join('\n').slice(0, 160);
   return (
@@ -1039,6 +1118,55 @@ function ConflictEditor({
   );
 }
 
+function FieldChange({
+  slot,
+  source,
+  target,
+  ancestor,
+}: {
+  slot: ApiPullRequestMergeReviewSlot;
+  source: string;
+  target: string;
+  ancestor: string | null;
+}) {
+  const format = (value: unknown) => (value === undefined ? undefined : formatChangeValue(value));
+  const before = format(slot.target);
+  const after = format(slot.merged);
+  const base = format(slot.base);
+  const incoming = format(slot.source);
+  const reason = !ancestor
+    ? 'No common ancestor is recorded.'
+    : incoming === before
+      ? 'Both branches contain the same value.'
+      : before === base
+        ? `Only ${source} changed this field.`
+        : incoming === base
+          ? `Only ${target} changed this field.`
+          : 'Both branches changed this field.';
+  return (
+    <div className={styles.fieldDetail}>
+      <p>
+        {reason} {before === after ? `The result keeps ${target} unchanged here.` : null}
+      </p>
+      <ChangeValues
+        stacked
+        before={before}
+        after={after}
+        beforeNote={target}
+        afterNote="Proposed result"
+      />
+      {ancestor && (
+        <details>
+          <summary>
+            Common ancestor <code title={ancestor}>{shortHash(ancestor)}</code>
+          </summary>
+          <pre>{base ?? 'Absent'}</pre>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function AutoMergedFields({
   node,
   sourceBranch,
@@ -1053,7 +1181,7 @@ function AutoMergedFields({
       ? `New in ${sourceBranch}; the merge adds it.`
       : node.status === 'target_only'
         ? `Only in ${targetBranch}; the merge keeps it.`
-        : 'Only one branch changed these fields, so the merge takes that change.';
+        : 'Select a field to compare its current and proposed values.';
   return (
     <>
       <p className={styles.hint}>{explanation}</p>

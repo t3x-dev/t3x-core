@@ -12,6 +12,7 @@ import { shortHash } from '@/domain/format/formatters';
 import { stateVersionHref } from '@/domain/project/objectLocation';
 import type { ApiCommit } from '@/types/api';
 import { withReturnTo } from '@/utils/navigationReturn';
+import { ChangeValues } from './ChangeValues';
 import styles from './CommittedChanges.module.css';
 
 function lineMatches(linePath: string | null, changePath: string): boolean {
@@ -231,22 +232,12 @@ export function CommittedChanges({
                   </span>
                   <code>{path}</code>
                 </summary>
-                <div className={styles.values}>
-                  <div data-side={added ? undefined : 'before'}>
-                    <div>
-                      <b>Before</b>
-                      {!added && valueLink(before, path)}
-                    </div>
-                    <pre>{added ? 'Absent' : change.beforeValue}</pre>
-                  </div>
-                  <div data-side={removed ? undefined : 'after'}>
-                    <div>
-                      <b>After</b>
-                      {!removed && valueLink(after, path)}
-                    </div>
-                    <pre>{removed ? 'Absent' : change.afterValue}</pre>
-                  </div>
-                </div>
+                <ChangeValues
+                  before={added ? undefined : change.beforeValue}
+                  after={removed ? undefined : change.afterValue}
+                  beforeNote={!added && valueLink(before, path)}
+                  afterNote={!removed && valueLink(after, path)}
+                />
               </details>
             );
           })}

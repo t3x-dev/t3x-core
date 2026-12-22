@@ -81,6 +81,10 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(field).toHaveAttribute('aria-pressed', 'true');
     await expect(field).toBeFocused();
     await expect(page).toHaveURL(/prTab=structured-diff/);
+    const mark = page.getByRole('checkbox', { name: 'Mark r.value as read' });
+    await mark.check();
+    await expect(page.getByRole('button', { name: 'Next unread' })).toBeDisabled();
+    await expect(page.getByText('1 of 1 field read', { exact: true })).toBeVisible();
     await overview.click();
     await expect(page).toHaveURL(/prTab=overview/);
     await page.reload();
@@ -92,9 +96,15 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await page.getByRole('button', { name: 'Continue review' }).click();
     await expect(field).toBeFocused();
     await page.screenshot({
-      path: testInfo.outputPath('proverview-field.png'),
+      path: testInfo.outputPath('prchanges-field.png'),
       animations: 'disabled',
     });
+    await expect(mark).toBeChecked();
+    await mark.uncheck();
+    await expect(page.getByRole('button', { name: 'Next unread' })).toBeEnabled();
+    await page.reload();
+    await expect(field).toBeFocused();
+    await expect(mark).not.toBeChecked();
   } finally {
     await cleanupProject(request, projectId);
   }

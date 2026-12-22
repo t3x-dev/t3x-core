@@ -36,6 +36,87 @@
   width: 15px;
   height: 15px;
 }
+.readColumn {
+  width: 56px;
+}
+
+.readCell {
+  text-align: center;
+}
+.readCell input {
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+  accent-color: var(--accent-commit);
+  cursor: pointer;
+}
+.progress,
+.progress button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.progress {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  width: 100%;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--stroke-divider);
+}
+
+@media (min-width: 1051px) {
+  .reviewPanel:has(.reviewTable) {
+    overflow: clip;
+  }
+  .reviewPanel .reviewTable {
+    overflow: visible;
+  }
+  .reviewTable thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-shadow: 0 1px var(--stroke-default);
+  }
+}
+.progress output {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.progress button {
+  gap: 4px;
+  min-height: 30px;
+  color: var(--accent-commit);
+}
+.progress button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.fieldDetail {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fieldDetail summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.fieldDetail pre {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  margin-top: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .toolbar {
   flex-wrap: wrap;
 }

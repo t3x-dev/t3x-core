@@ -406,6 +406,7 @@
 }
 .diffPanel {
   min-width: 0;
+  background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   border-radius: 6px;
   overflow: hidden;
@@ -488,6 +489,10 @@
 .tree tbody tr {
   cursor: pointer;
 }
+.tree tr:has([data-reading-position]) {
+  scroll-margin-block: 104px 108px;
+}
+
 .tree tbody tr:hover {
   background: var(--surface-hover);
 }
@@ -543,12 +548,18 @@
   color: var(--status-warning);
 }
 .inspector {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100dvh - 218px);
+  overflow: auto;
   min-width: 0;
   scroll-margin-top: 16px;
 }
 .inspectorCard {
+  overflow: clip;
   border: 1px solid var(--stroke-default);
-  border-radius: 6px;
+  border-radius: var(--radius-workbench-group);
+  background: var(--surface-card);
 }
 .inspectorHeader {
   display: flex;

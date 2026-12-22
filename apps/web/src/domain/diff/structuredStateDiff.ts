@@ -202,8 +202,8 @@ function enrichChange(
           ),
         }
       : {}),
-    afterValue: formatValue(change.afterValue, literalValues),
-    beforeValue: formatValue(change.beforeValue, literalValues),
+    afterValue: formatChangeValue(change.afterValue, literalValues),
+    beforeValue: formatChangeValue(change.beforeValue, literalValues),
     evidence: source ? sourceExcerpt(source) : undefined,
     evidenceSource: source?.title,
     id: change.id,
@@ -301,7 +301,7 @@ function defaultOp(kind: StructuredDiffKind): string {
   return 'SET';
 }
 
-function formatValue(value: unknown, literalValues: boolean): string {
+export function formatChangeValue(value: unknown, literalValues = true): string {
   if (value === undefined) return 'No value recorded';
   if (typeof value === 'string') return literalValues ? JSON.stringify(value) : value || 'Empty';
   return yaml.dump(value, { lineWidth: -1, noRefs: true, sortKeys: true }).trimEnd();

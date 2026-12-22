@@ -2987,6 +2987,12 @@ function OverviewPanel({
                   ) : null}
                 </div>
               ) : null}
+              {reading.total ? (
+                <p className={detailStyles.resume}>
+                  {reading.count} of {reading.total} {reading.unit} read · Only in this tab for
+                  these versions
+                </p>
+              ) : null}
               {position ? (
                 <p className={detailStyles.resume}>
                   Last viewed{' '}

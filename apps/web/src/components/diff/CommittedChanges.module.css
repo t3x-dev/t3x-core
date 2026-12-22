@@ -261,6 +261,23 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.values[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-workbench-group);
+  overflow: hidden;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.values[data-stacked] > div + div {
+  border-left: 0;
+}
+
+.values[data-stacked] > div:first-child {
+  border-top: 0;
+}
+
 .values > div {
   border-top: 1px solid var(--stroke-divider);
   padding: 8px 10px;

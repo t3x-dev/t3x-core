@@ -1437,7 +1437,18 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(target);
     const field = screen.getByRole('button', { name: 'Inspect candidate.product.owner' });
     expect(field).toHaveAttribute('aria-pressed', 'true');
+    const detail = screen.getByRole('complementary', { name: 'Change inspector' });
+    expect(within(detail).getByText('Before')).toBeVisible();
+    expect(within(detail).getByText('"dev"')).toBeVisible();
+    expect(within(detail).queryByText('Dev problem')).not.toBeInTheDocument();
+    const read = () =>
+      screen.getByRole('checkbox', { name: 'Mark candidate.product.owner as read' });
+    const addition = screen.getByRole('button', { name: 'Inspect candidate.extra.ready' });
+    expect(addition.closest('tr')).toHaveTextContent('Absent');
+    fireEvent.click(read());
+    expect(screen.getByText('1 of 5 fields read')).toBeVisible();
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    expect(screen.getByText(/1 of 5 fields read · Only in this tab/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Continue review' })).toBeEnabled();
     view.unmount();
     render(<Page />);
@@ -1446,6 +1457,13 @@ describe('ProjectReviewsTab', () => {
       'aria-pressed',
       'true'
     );
+    expect(read()).toBeChecked();
+    fireEvent.click(read());
+    expect(screen.getByText('0 of 5 fields read')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Next unread' }));
+    expect(
+      screen.getByRole('button', { name: 'Inspect candidate.product.problem' })
+    ).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     fireEvent.click(screen.getByRole('button', { name: 'Review conflicts' }));
     expect(

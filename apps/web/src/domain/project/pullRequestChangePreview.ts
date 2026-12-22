@@ -19,13 +19,17 @@ const INLINE_DIFF_LIMIT = 250_000;
 export function inlineTextDiff(before: string, after: string): InlineDiffPart[] | null {
   if (before.length * after.length > INLINE_DIFF_LIMIT) return null;
   if (before === after) return [{ kind: 'same', text: before }];
-  const scores = Array.from({ length: before.length + 1 }, () =>
-    new Array<number>(after.length + 1).fill(0)
+  if (!before) return [{ kind: 'added', text: after }];
+  if (!after) return [{ kind: 'removed', text: before }];
+  const left = Array.from(before);
+  const right = Array.from(after);
+  const scores = Array.from({ length: left.length + 1 }, () =>
+    new Array<number>(right.length + 1).fill(0)
   );
-  for (let i = before.length - 1; i >= 0; i -= 1) {
-    for (let j = after.length - 1; j >= 0; j -= 1) {
+  for (let i = left.length - 1; i >= 0; i -= 1) {
+    for (let j = right.length - 1; j >= 0; j -= 1) {
       scores[i][j] =
-        before[i] === after[j]
+        left[i] === right[j]
           ? scores[i + 1][j + 1] + 1
           : Math.max(scores[i + 1][j], scores[i][j + 1]);
     }
@@ -38,21 +42,32 @@ export function inlineTextDiff(before: string, after: string): InlineDiffPart[] 
   };
   let i = 0;
   let j = 0;
-  while (i < before.length && j < after.length) {
-    if (before[i] === after[j]) {
-      push('same', before[i]);
+  while (i < left.length && j < right.length) {
+    if (left[i] === right[j]) {
+      push('same', left[i]);
       i += 1;
       j += 1;
     } else if (scores[i + 1][j] >= scores[i][j + 1]) {
-      push('removed', before[i]);
+      push('removed', left[i]);
       i += 1;
     } else {
-      push('added', after[j]);
+      push('added', right[j]);
       j += 1;
     }
   }
-  if (i < before.length) push('removed', before.slice(i));
-  if (j < after.length) push('added', after.slice(j));
+  if (i < left.length) push('removed', left.slice(i).join(''));
+  if (j < right.length) push('added', right.slice(j).join(''));
+  // Avoid turning incidental letters into misleading islands of unchanged text.
+  const common = scores[0][0];
+  if (
+    common * 4 < Math.max(left.length, right.length) &&
+    common < Math.min(left.length, right.length)
+  ) {
+    return [
+      { kind: 'removed', text: before },
+      { kind: 'added', text: after },
+    ];
+  }
   return parts;
 }
 
