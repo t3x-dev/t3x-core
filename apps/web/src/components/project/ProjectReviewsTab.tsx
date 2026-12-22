@@ -15,7 +15,6 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   CircleAlert,
   CircleDashed,
   Clock3,
@@ -89,7 +88,7 @@ const PR_DETAIL_TABS = ['overview', 'structured-diff', 'checks', 'activity'] as 
 
 const LIST_STATUS_LABELS: Record<PullRequestStatus, string> = {
   draft: 'Draft',
-  open: 'Checks queued',
+  open: 'Open',
   checking: 'Checks running',
   ready: 'Ready to merge',
   blocked: 'Needs decision',
@@ -110,6 +109,7 @@ interface ProjectPullRequest {
   mergeCommitId?: string;
   status: PullRequestStatus;
   readinessCurrent?: boolean;
+  checkStates?: ApiProjectPullRequest['check_states'];
   requiredAction?: { kind: 'schema_migration'; branch: string } | null;
   author: string;
   steward?: string;
@@ -363,10 +363,11 @@ function toProjectPullRequest(api: ApiProjectPullRequest): ProjectPullRequest {
               ? ({ label: 'merged', tone: 'success' } as const)
               : api.status === 'closed'
                 ? ({ label: 'closed', tone: 'muted' } as const)
-                : ({ label: 'checks queued', tone: 'pending' } as const);
+                : ({ label: 'open', tone: 'pending' } as const);
 
   return {
     author: api.author_id,
+    checkStates: api.check_states,
     description: api.description,
     id: api.id,
     linkedWork: api.linked_work ?? undefined,
@@ -746,7 +747,13 @@ export function ProjectReviewsTab({
     setPullRequests((current) => {
       const listed = data.pull_requests.map((item) => {
         const previous = current.find((entry) => entry.number === item.number);
-        return previous?.checks && previous.status === item.status
+        return previous?.checks &&
+          previous.id === item.id &&
+          previous.status === item.status &&
+          previous.sourceCommitId === item.source_commit_id &&
+          previous.targetBaseCommitId === item.target_base_commit_id &&
+          previous.readinessCurrent === item.readiness_current &&
+          previous.updatedAtIso === item.updated_at
           ? previous
           : toProjectPullRequest(item);
       });
@@ -841,11 +848,7 @@ export function ProjectReviewsTab({
 
   const visiblePullRequests = useMemo(() => {
     if (displayPage?.page) {
-      return displayPage.pull_requests.map(
-        (item) =>
-          pullRequests.find((entry) => entry.id === item.id && entry.status === item.status) ??
-          toProjectPullRequest(item)
-      );
+      return displayPage.pull_requests.map(toProjectPullRequest);
     }
     const source =
       mode === 'open'
@@ -1410,31 +1413,45 @@ export function ProjectReviewsTab({
 
   const preview = visiblePullRequests.find((pr) => pr.id === previewId) ?? visiblePullRequests[0];
 
+  function renderChecks(pullRequest: ProjectPullRequest) {
+    const summary = describeCheckStates(pullRequest);
+    return projectId ? (
+      <Link
+        className={listStyles.checkLink}
+        aria-label={`Checks for PR #${pullRequest.number}`}
+        aria-description={summary}
+        title={
+          pullRequest.checkStates
+            ?.filter((check) => check.status !== 'passed')
+            .map((check) => `${check.kind.replaceAll('_', ' ')} · ${check.status}`)
+            .join('\n') || summary
+        }
+        prefetch={false}
+        href={`${repositoryPath ? `${repositoryPath}/pull-requests?` : `/project/${encodeURIComponent(projectId)}?tab=pull-requests&`}pr=${pullRequest.number}&prTab=checks`}
+      >
+        {summary}
+      </Link>
+    ) : (
+      <span className={listStyles.checkSummary}>{summary}</span>
+    );
+  }
+
   function renderRow(pullRequest: ProjectPullRequest) {
     return (
-      <li key={pullRequest.id}>
+      <li className={listStyles.item} key={pullRequest.id}>
         <PullRequestRow
           highlighted={pullRequest.id === highlightedId}
           onOpen={() => openPullRequest(pullRequest)}
           pullRequest={pullRequest}
         />
-        {design === 'design3' && projectId ? (
-          <Link
-            className={listStyles.checkLink}
-            aria-label={`Checks for PR #${pullRequest.number}`}
-            prefetch={false}
-            href={`${repositoryPath ? `${repositoryPath}/pull-requests?` : `/project/${encodeURIComponent(projectId)}?tab=pull-requests&`}pr=${pullRequest.number}&prTab=checks`}
-          >
-            <ShieldCheck size={14} aria-hidden="true" /> Checks
-          </Link>
-        ) : null}
+        {renderChecks(pullRequest)}
       </li>
     );
   }
 
   return (
     <section className={listStyles.listPage}>
-      <header className={listStyles.pageHeader} data-design-banner>
+      <header className={listStyles.pageHeader}>
         <div>
           <h1>Pull requests</h1>
         </div>
@@ -1453,7 +1470,7 @@ export function ProjectReviewsTab({
         </Button>
       </header>
 
-      <div className={listStyles.controls} data-design-tools>
+      <div className={listStyles.controls}>
         <div
           aria-label="Pull request states"
           className={listStyles.modes}
@@ -1508,7 +1525,7 @@ export function ProjectReviewsTab({
               aria-label="Search pull requests"
               disabled={filterUnavailable}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search title, branch, or #number"
+              placeholder="Search #number, title, author, or branch"
               ref={searchInput}
               type="search"
               value={query}
@@ -1524,10 +1541,10 @@ export function ProjectReviewsTab({
                 }
                 value={statusFilter}
               >
-                <option value="all">All statuses</option>
+                <option value="all">All open PRs</option>
                 <option value="ready">Ready to merge</option>
                 <option value="checking">Checks running</option>
-                <option value="open">Checks queued</option>
+                <option value="open">Open · awaiting checks</option>
                 <option value="blocked">Needs decision</option>
                 <option value="draft">Draft</option>
               </select>
@@ -1594,7 +1611,7 @@ export function ProjectReviewsTab({
                       <span>{items.length}</span>
                     </header>
                     {items.length ? (
-                      <ul className={listStyles.rows}>{items.map(renderRow)}</ul>
+                      <PullRequestList>{items.map(renderRow)}</PullRequestList>
                     ) : (
                       <p className={listStyles.blankLane}>No matching PRs</p>
                     )}
@@ -1621,7 +1638,10 @@ export function ProjectReviewsTab({
                 ))}
               </nav>
               <article aria-label="Pull request preview">
-                <ListReadinessBadge pullRequest={preview} />
+                <div className={listStyles.previewBranches}>
+                  <ListReadinessBadge pullRequest={preview} />
+                  {renderChecks(preview)}
+                </div>
                 <h2>{preview.title}</h2>
                 <p className={listStyles.previewBranches}>
                   <code>{preview.sourceBranch}</code>
@@ -1640,7 +1660,7 @@ export function ProjectReviewsTab({
               </article>
             </div>
           ) : (
-            <ul className={listStyles.rows}>{visiblePullRequests.map(renderRow)}</ul>
+            <PullRequestList>{visiblePullRequests.map(renderRow)}</PullRequestList>
           )
         ) : (
           <section className={listStyles.empty}>
@@ -1651,14 +1671,16 @@ export function ProjectReviewsTab({
             )}
             <h2>
               {hasListFilters
-                ? 'No matching pull requests'
+                ? `No matching ${mode} pull requests`
                 : !hasAnyPullRequests
                   ? 'Propose your first change'
                   : `No ${mode} pull requests`}
             </h2>
             <p>
               {hasListFilters
-                ? 'Try a different search or clear the filters.'
+                ? query.trim()
+                  ? 'Try a different search or switch tabs to search other pull requests.'
+                  : 'Choose another status or clear the filters.'
                 : !hasAnyPullRequests
                   ? 'Create a pull request to review changes between branches.'
                   : mode === 'merged'
@@ -1667,22 +1689,6 @@ export function ProjectReviewsTab({
                       ? 'Pull requests closed without merging will appear here.'
                       : 'New proposals will appear here when they are opened.'}
             </p>
-            {hasListFilters ? (
-              <Button onClick={clearListFilters} type="button" variant="outline">
-                Clear filters
-              </Button>
-            ) : !hasAnyPullRequests ? (
-              <Button
-                onClick={() => {
-                  setApiError(null);
-                  setView('create');
-                }}
-                type="button"
-                variant="commit"
-              >
-                New pull request
-              </Button>
-            ) : null}
           </section>
         )}
       </div>
@@ -1753,6 +1759,39 @@ function readinessLane(pr: ProjectPullRequest) {
   return pr.status === 'ready' ? 'ready' : 'progress';
 }
 
+function describeCheckStates(pr: ProjectPullRequest) {
+  const states = pr.checkStates ?? pr.checks;
+  if (!states) return 'View checks';
+  if (!states.length)
+    return pr.status === 'open' || pr.status === 'checking' ? 'No results yet' : 'None recorded';
+  if (pr.readinessCurrent === false && (pr.status === 'ready' || pr.status === 'blocked')) {
+    return `${states.length} previous`;
+  }
+  for (const status of ['failed', 'blocked', 'running', 'pending', 'warning'] as const) {
+    const matches = states.filter((check) => check.status === status);
+    if (matches.length) {
+      return `${matches.length} ${status}${status === 'warning' && matches.length !== 1 ? 's' : ''} · ${states.length} total`;
+    }
+  }
+  return `${states.length} recorded`;
+}
+
+function PullRequestList({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={listStyles.listFrame}>
+      <div className={listStyles.columnHeaders} aria-hidden="true">
+        <span>Pull request</span>
+        <span>Author</span>
+        <span>Source → Target</span>
+        <span>Checks</span>
+        <span>Status</span>
+        <span>Updated</span>
+      </div>
+      <ul className={listStyles.rows}>{children}</ul>
+    </div>
+  );
+}
+
 function PullRequestRow({
   highlighted,
   onOpen,
@@ -1766,39 +1805,28 @@ function PullRequestRow({
   return (
     <button
       aria-label={`View PR #${pullRequest.number}: ${pullRequest.title}`}
-      aria-describedby={metaId}
+      aria-describedby={`${metaId}-by ${metaId}-direction ${metaId}`}
       className={listStyles.row}
       onClick={onOpen}
       type="button"
     >
-      <span
-        className={cn(listStyles.rowIcon, pullRequest.status === 'merged' && listStyles.mergedIcon)}
-      >
-        {pullRequest.status === 'merged' ? (
-          <GitMerge aria-hidden="true" />
-        ) : pullRequest.status === 'closed' ? (
-          <XCircle aria-hidden="true" />
-        ) : (
-          <GitPullRequestArrow aria-hidden="true" />
-        )}
-      </span>
-      <span className={listStyles.requestBody}>
-        <span className={listStyles.title}>
+      <span className={listStyles.title}>
+        <small>#{pullRequest.number}</small>
+        <span>
           {pullRequest.title}
-          <small>#{pullRequest.number}</small>
           {highlighted ? <em>New</em> : null}
         </span>
-        <span className={listStyles.branches}>
-          <code>{pullRequest.sourceBranch}</code>
-          <span className={listStyles.branchTarget}>
-            <ArrowRight aria-hidden="true" />
-            <code>{pullRequest.targetBranch}</code>
-          </span>
-          {pullRequest.author ? (
-            <span className={listStyles.author}>
-              <span aria-hidden="true">·</span> {pullRequest.author}
-            </span>
-          ) : null}
+      </span>
+      <span className={listStyles.author} id={`${metaId}-by`}>
+        <span className="sr-only">By </span>
+        {pullRequest.author || '—'}
+      </span>
+      <span className={listStyles.branches} id={`${metaId}-direction`}>
+        <code>{pullRequest.sourceBranch}</code>
+        <span className={listStyles.branchTarget}>
+          <ArrowRight aria-hidden="true" />
+          <span className="sr-only">into </span>
+          <code>{pullRequest.targetBranch}</code>
         </span>
       </span>
       <span id={metaId} className={listStyles.rowMeta}>
@@ -1833,15 +1861,16 @@ function ListReadinessBadge({ pullRequest }: { pullRequest: ProjectPullRequest }
     merged: GitMerge,
     closed: XCircle,
   };
-  const Icon = icons[pullRequest.status];
   const outdated =
     (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
     pullRequest.readinessCurrent === false;
+  const Icon = outdated ? Clock3 : icons[pullRequest.status];
 
   return (
     <span
       className={cn(
         listStyles.readiness,
+        outdated && listStyles.outdated,
         pullRequest.status === 'merged'
           ? listStyles.readinessMerged
           : pullRequest.status === 'ready' && !outdated
@@ -1857,10 +1886,12 @@ function ListReadinessBadge({ pullRequest }: { pullRequest: ProjectPullRequest }
       />
       {outdated ? (
         <>
-          <span>{pullRequest.status === 'ready' ? 'Previously ready' : 'Previously blocked'}</span>
-          <span aria-hidden="true">·</span>
           <span>Checks outdated</span>
+          <span aria-hidden="true">·</span>
+          <span>{pullRequest.status === 'ready' ? 'Previously ready' : 'Previously blocked'}</span>
         </>
+      ) : pullRequest.status === 'open' && pullRequest.readinessLabel === 'checks queued' ? (
+        'Checks queued'
       ) : (
         LIST_STATUS_LABELS[pullRequest.status]
       )}

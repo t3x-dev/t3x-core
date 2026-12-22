@@ -694,6 +694,16 @@ describe('Pull request routes', () => {
     const listData = (await list.json()) as ApiResponse;
     expect(listData.data.counts).toEqual({ active: 1, merged: 0 });
     expect(listData.data.pull_requests[0].id).toBe(data.data.id);
+    expect(listData.data.pull_requests[0]).not.toHaveProperty('check_states');
+
+    const page = await app.request(`/v1/projects/${fixture.projectId}/pull-requests?limit=20`);
+    const paged = (await page.json()) as ApiResponse;
+    expect(page.status).toBe(200);
+    expect(paged.data.pull_requests[0].check_states).toEqual(
+      expect.arrayContaining([{ kind: 'merge_simulation', status: 'passed' }])
+    );
+    expect(paged.data.pull_requests[0].check_states).toHaveLength(data.data.checks.length);
+    expect(paged.data.pull_requests[0]).not.toHaveProperty('checks');
   });
 
   it('rejects creation when a previewed branch head has moved', async () => {

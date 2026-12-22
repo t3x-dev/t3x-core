@@ -224,7 +224,9 @@ describe('ProjectReviewsTab', () => {
 
     expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create PR' })).toHaveTextContent('New pull request');
-    expect(screen.getByPlaceholderText('Search title, branch, or #number')).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText('Search #number, title, author, or branch')
+    ).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '3 Open' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '1 Merged' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '0 Closed' })).toBeInTheDocument();
@@ -249,7 +251,9 @@ describe('ProjectReviewsTab', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Pull request status' }), {
       target: { value: 'ready' },
     });
-    expect(screen.getByRole('heading', { name: 'No matching pull requests' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'No matching open pull requests' })
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: '1 Merged' }));
     expect(search).toHaveValue('#14');
@@ -294,7 +298,9 @@ describe('ProjectReviewsTab', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Pull request status' }), {
       target: { value: 'checking' },
     });
-    expect(screen.getByRole('heading', { name: 'No matching pull requests' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'No matching open pull requests' })
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole('heading', { name: 'No open pull requests' })
     ).not.toBeInTheDocument();
@@ -322,7 +328,8 @@ describe('ProjectReviewsTab', () => {
       await screen.findByRole('heading', { name: 'Propose your first change' })
     ).toBeInTheDocument();
     expect(pullRequestApi.fetchPullRequests).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('button', { name: 'New pull request' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create PR' })).toBeEnabled();
+    expect(screen.getAllByText('New pull request')).toHaveLength(1);
     expect(screen.getByRole('searchbox')).toBeEnabled();
   });
 
@@ -1140,13 +1147,62 @@ describe('ProjectReviewsTab', () => {
       const checks = await screen.findByRole('link', { name: 'Checks for PR #1' });
       expect(checks).toHaveAttribute('href', '/team/spec/pull-requests?pr=1&prTab=checks');
       const row = screen.getByRole('button', { name: /View PR #1:/ });
-      expect(row).toHaveAccessibleDescription(/Previously blocked.*Checks outdated/);
+      expect(row).toHaveAccessibleDescription(/Checks outdated.*Previously blocked/);
       expect(row).toHaveTextContent('Previously blocked');
       expect(row).toHaveTextContent('Checks outdated');
       expect(pullRequestApi.rerunReadiness).not.toHaveBeenCalled();
     } finally {
       useSettingsStore.setState({ designVariant: 'design1' });
     }
+  });
+
+  it('shows current check records independently from the PR decision, without loading details', async () => {
+    const items = [
+      {
+        ...blockedPullRequest,
+        check_states: [
+          { kind: 'schema_compatibility', status: 'blocked' },
+          { kind: 'permission', status: 'passed' },
+        ],
+      },
+      {
+        ...blockedPullRequest,
+        number: 2,
+        id: 'pr_2',
+        status: 'ready',
+        readiness_current: false,
+        check_states: [{ kind: 'permission', status: 'passed' }],
+      },
+      { ...blockedPullRequest, number: 3, id: 'pr_3', status: 'open', check_states: [] },
+      { ...blockedPullRequest, number: 4, id: 'pr_4', status: 'ready' },
+    ];
+    pullRequestApi.fetchPullRequests.mockResolvedValue({
+      pull_requests: items,
+      counts: { active: 4, merged: 0 },
+      page: { next_before: null, total: 4, state_counts: { open: 4, merged: 0, closed: 0 } },
+    });
+    render(<ProjectReviewsTab projectId="repo-checks" repositoryPath="/team/checks" />);
+    for (const [index, summary] of [
+      '1 blocked · 2 total',
+      '1 previous',
+      'No results yet',
+      'View checks',
+    ].entries()) {
+      const shortcut = await screen.findByRole('link', { name: `Checks for PR #${index + 1}` });
+      expect(shortcut).toHaveTextContent(summary);
+      expect(shortcut).toHaveAttribute(
+        'href',
+        `/team/checks/pull-requests?pr=${index + 1}&prTab=checks`
+      );
+    }
+    expect(screen.getByRole('link', { name: 'Checks for PR #1' })).toHaveAttribute(
+      'title',
+      expect.stringContaining('schema compatibility · blocked')
+    );
+    expect(screen.getByRole('button', { name: /View PR #2:/ })).toHaveTextContent(
+      'Checks outdated'
+    );
+    expect(pullRequestApi.fetchPullRequest).not.toHaveBeenCalled();
   });
 
   it('marks a stored ready PR outdated in the list when either branch moved', async () => {

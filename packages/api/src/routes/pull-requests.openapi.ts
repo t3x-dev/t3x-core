@@ -200,7 +200,13 @@ const PullRequestCompareCandidateSchema = z.object({
 });
 
 const PullRequestListResponseSchema = z.object({
-  pull_requests: z.array(PullRequestSchema),
+  pull_requests: z.array(
+    PullRequestSchema.extend({
+      check_states: z
+        .array(z.object({ kind: z.string(), status: PullRequestCheckStatusSchema }))
+        .optional(),
+    })
+  ),
   counts: z.object({
     active: z.number().int().nonnegative(),
     merged: z.number().int().nonnegative(),
@@ -689,7 +695,10 @@ pullRequestRoutes.openapi(listPullRequestsRoute, async (c) => {
       {
         success: true as const,
         data: {
-          pull_requests: result.items.map((item) => toPullRequestListItem(item, branchesByName)),
+          pull_requests: result.items.map((item) => ({
+            ...toPullRequestListItem(item, branchesByName),
+            check_states: item.checkStates,
+          })),
           counts: {
             active: result.stateCounts.open,
             merged: result.stateCounts.merged + result.stateCounts.closed,
