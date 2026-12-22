@@ -64,6 +64,88 @@ Follow the [product frame](../../../AGENTS.md#project-frame).
   state. Use a skippable, reopenable walkthrough when a task genuinely needs
   sequential instruction.
 
+### Information architecture
+
+Organize pages by task. Place actions with the objects they affect. Use the
+selected version and the user's permissions to decide which actions to offer.
+Apply these rules when adding, moving, combining, or removing entry points.
+
+#### Choose the destination
+
+Give a task its own page when people need to open it directly, work across
+several objects, or come back to it independently. A page can be reached
+from a related task, as History is from State. The questions below guide
+placement without prescribing a row of navigation tabs.
+
+| Destination | Primary question |
+| --- | --- |
+| State | What does this committed version contain? |
+| History | Who changed what between these versions, and when? |
+| Schema | Which definition and constraints apply to this field? |
+| Workspace | Which edits are local, which are saved, and what am I reviewing for commit? |
+| Run | What ran, what was checked, and where did it fail? |
+| Pull requests | What would merging these changes do to the target branch? |
+| Community | Who participates and what collaboration activity can I see? |
+| Settings | How do I manage repository configuration and access? |
+| [Explore](explore.md#e-01-public-project-introduction-and-navigation) | Which projects and published works can I discover and read? |
+
+Use a [Workspace tool card](workspace-shell.md#scope-a-tool-change) for one
+action that fits beside the conversation. Use an inspector for details
+that depend on the current selection. For example, show a failed check on a
+card, open Run to investigate it, and show the selected case's evidence
+beside its result.
+
+#### Decide what stays visible
+
+Give the main area to the content or decision. Keep the relevant
+[object and version](business.md#b-02-object-and-version-labels), scope,
+risks, and blocking findings visible where the user acts. Group related
+metadata in one place. A full log can open on demand while the failed check
+and its consequence stay visible. An infrequent action can move into a named
+menu on its object. For example, **Export State** belongs to the selected
+[committed version](../../../docs/architecture/state-export.md), even when
+the reader has filtered the tree to one field.
+
+#### Preserve context and capabilities
+
+- **Switching views.** Keep the same version, field path, and comparison
+  endpoints as applicable. Search changes the results, expansion reveals
+  children, and selection determines what the inspector explains. Label
+  [partial representations](business.md#b-06-content-representation-and-consistency)
+  and make their omissions clear.
+- **Changing tasks.** Name the destination and pass only the context it
+  accepts. A repository-wide Run list has no branch filter. On return,
+  restore the source selection, filters, reading position, and focus where
+  still valid. Keep a pinned version selected when the branch advances.
+  If the exact target is unavailable, explain the limitation and offer a
+  supported way back. Follow the
+  [navigation rules](architecture.md#url-and-navigation-rules).
+- **Taking action.** A link locates an object. Check access and require an
+  explicit action for a change. Keep the
+  [outcome and recovery options](architecture.md#a-03-write-acknowledgement-and-recovery)
+  with the affected object, including when the outcome is unknown.
+- **Removing an entry point.** Map each existing capability to its new
+  location, eligible users, prerequisites, and return path. Check that a
+  user with the same access can still find it and act on the same object
+  and version. Keep the entry until that holds or the capability is
+  explicitly retired. Check unavailable states and
+  [supported older links](architecture.md#a-05-supported-and-compatibility-paths).
+
+#### Design references
+
+Start with the T3X Workbench demo (`checklist-engine`) for reading order
+and navigation. Adapt its examples to real data, permissions, and T3X
+contracts. Account for supported actions even when the demo omits them.
+Use the following patterns to resolve specific design questions.
+
+| Reference | Application in T3X |
+| --- | --- |
+| [GitHub permanent links](https://docs.github.com/en/repositories/working-with-files/using-files/getting-permanent-links-to-files) | Distinguish a link to a moving branch from one to the exact version being read. |
+| [lakeFS data versioning](https://docs.lakefs.io/guides/version-data/) | Make snapshots and comparisons easy to reach from data browsing. Keep private Workspace identity separate from the shared branch. |
+| [HCP Terraform saved plans](https://developer.hashicorp.com/terraform/cloud-docs/workspaces/run/modes-and-options#saved-plans) | Surface changes that invalidate a planned action. In T3X, retain [stale evidence](business.md#b-07-check-scope-and-readiness) with its original version and block its reuse for a new decision. |
+| [Confluent schema comparison](https://docs.confluent.io/cloud/current/sr/schemas-manage.html#compare-schema-versions) | Open the definition bound to the inspected field and identify both versions when comparing definitions. |
+| [GitLab diff versions](https://docs.gitlab.com/user/project/merge_requests/versions/) | Show which comparison a reviewer saw and which changes subsequent updates introduced, when the evidence supports it. |
+
 ## 3. Visual and interaction standards
 
 ### Page structure
@@ -172,10 +254,11 @@ clear label and keep its content, feedback, and controls together. Inside a
 module, use aligned rows, lists, or light dividers for related fields. Add an
 inner boundary for a distinct child object when it communicates ownership.
 
-For example, State Overview groups README, repository information, structure
-preview, and current version into four modules. State Structure has one
-workbench with Details inside it. On narrow screens, secondary modules can
-stack while retaining their relationship to the main content.
+For example, State Overview can lead with a commit summary and a content
+index above the README. A compact side panel can group repository information
+and the Schema binding. Let an index entry open its group in Structure, where
+Details explains the selected field. On narrow screens, keep Details reachable
+from that field and restore the selection when the reader returns.
 
 In Workspace Shell, group a tool around one user action. An information card
 supports reading or comparison. An action card makes a change or records a
@@ -355,7 +438,13 @@ to adjust density before reducing type size.
 ## Design review
 
 1. Identify the task, primary action, object or version, and evidence the user
-   needs. Compare names across entry points and check the [interface language](#interface-language). Check that wording and available actions match the governing contracts.
+   needs. Check [information architecture](#information-architecture) by
+   following a task out and back. For example, start on a pinned commit,
+   open a group from Overview, select a field in Structure, switch between
+   Tree and Code, then visit History. Return after the branch advances.
+   Verify the original commit, field, and reading position. Check the
+   [interface language](#interface-language) and available actions against
+   the governing contracts across entry points.
 2. Review the affected states, including content extremes, loading, confirmed
    empty, failed or stale reads, unconfirmed writes, and recovery where
    relevant. Check that retained data keeps its original identity and that

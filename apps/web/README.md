@@ -15,7 +15,7 @@ see the repository's [stability summary](../../docs/stability.md).
 | [Business contracts](docs/business.md) | Core objects, workflow rules and frontend business contracts |
 | [Schema and Instance](docs/schema-instance.md) | Diagrams of the domain model, user actions and change states |
 | [Explore contracts](docs/explore.md) | Public reading, Project introduction and permission-based navigation |
-| [Design principles](docs/design.md) | Page priorities, layout, visual semantics, accessibility and design review |
+| [Design principles](docs/design.md) | [Information architecture](docs/design.md#information-architecture), layout, visual semantics, accessibility and design review |
 | [Repository guide](../../AGENTS.md) | Project-wide architecture and development constraints |
 
 The architecture and business documents distinguish normative contracts from
