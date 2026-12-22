@@ -71,7 +71,7 @@ export function StateExportButton({
             restoreFocus();
           }
         }}
-        className="max-h-[calc(100dvh-2rem)] overflow-auto sm:max-w-md"
+        className="max-h-[calc(100dvh-2rem)] overflow-auto rounded-[var(--radius-lg)] bg-[var(--surface-card)] sm:max-w-md"
       >
         <DialogHeader>
           <DialogTitle>Export State</DialogTitle>
@@ -81,15 +81,16 @@ export function StateExportButton({
           </DialogDescription>
         </DialogHeader>
         <p className="break-all font-mono text-xs text-[var(--text-secondary)]">{commitDigest}</p>
-        <fieldset disabled={pending} className="flex gap-2">
+        <fieldset disabled={pending} className="flex min-w-0 flex-wrap gap-2">
           <legend className="mb-2 text-sm font-medium">Format</legend>
           {(['yaml', 'json'] as const).map((value) => (
             <label
               key={value}
-              className="flex flex-1 cursor-pointer items-center gap-2 rounded-md border border-[var(--stroke-default)] px-3 py-2 text-sm"
+              className="flex flex-1 cursor-pointer items-center gap-2 rounded-[var(--radius-md)] border border-[var(--stroke-default)] px-3 py-2 text-sm has-checked:border-[var(--accent-commit)] has-checked:bg-[var(--accent-commit-soft)]"
             >
               <input
                 type="radio"
+                className="accent-[var(--accent-commit)]"
                 name="state-export-format"
                 value={value}
                 checked={format === value}
@@ -113,7 +114,13 @@ export function StateExportButton({
           </p>
         )}
         {downloaded && <output className="text-sm">Download started.</output>}
-        <Button type="button" onClick={() => download(format)} disabled={pending}>
+        <Button
+          type="button"
+          variant="commit"
+          className="rounded-[var(--radius-md)]"
+          onClick={() => download(format)}
+          disabled={pending}
+        >
           {pending ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
           {pending ? 'Preparing…' : 'Download'}
         </Button>

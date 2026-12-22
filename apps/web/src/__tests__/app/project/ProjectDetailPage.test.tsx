@@ -157,6 +157,17 @@ import { useChatStore } from '@/store/chatStore';
 import { useProjectStore } from '@/store/projectStore';
 import type { ApiCommit } from '@/types/api';
 
+const TEST_PROJECT = {
+  project_id: 'proj_test',
+  name: 'Test Project',
+  created_at: '2026-05-28T00:00:00.000Z',
+  conversations_count: 0,
+  commits_count: 0,
+  turns_count: 0,
+  branches_count: 0,
+  metadata: {},
+};
+
 const STATE_COMMIT: ApiCommit = {
   author: { type: 'agent', name: 'T3X' },
   branch: 'main',
@@ -206,16 +217,7 @@ beforeEach(() => {
   pathnameValue = '/t3x-dev/test-project';
   routeParamsValue = { projectId: 'proj_test' };
   useChatStore.setState({ activeProjectId: null, activeConversationId: null });
-  vi.mocked(fetchProject).mockResolvedValue({
-    project_id: 'proj_test',
-    name: 'Test Project',
-    created_at: '2026-05-28T00:00:00.000Z',
-    conversations_count: 0,
-    commits_count: 0,
-    turns_count: 0,
-    branches_count: 0,
-    metadata: {},
-  } as never);
+  vi.mocked(fetchProject).mockResolvedValue(TEST_PROJECT as never);
   vi.mocked(fetchLatestYSchemaValidation).mockResolvedValue(null);
   vi.mocked(runYSchemaValidation).mockReset();
   useProjectStore.setState({
@@ -479,6 +481,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
   });
 
   it('shows failed YSchema gaps and can rerun validation from State', async () => {
+    vi.mocked(fetchProject).mockResolvedValue({ ...TEST_PROJECT, can_edit: true } as never);
     searchParamsValue = new URLSearchParams('tab=state&view=structure');
     stateHookMocks.branchHeads = { main: STATE_COMMIT.hash };
     stateHookMocks.loadCommit.mockResolvedValue(STATE_COMMIT);
@@ -541,6 +544,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(screen.getByRole('link', { name: 'State' })).toHaveAttribute('aria-current', 'page');
     expect((await screen.findAllByText('Validation pending')).length).toBeGreaterThan(0);
     expect((await screen.findAllByText(/^missing$/i)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Run validation' })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'State overview' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Run validation' }));

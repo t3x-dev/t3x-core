@@ -7,8 +7,8 @@
   min-width: 0;
   margin-block: 16px 24px;
   overflow: clip;
-  border: 1px solid var(--state-divider, var(--stroke-default));
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--state-frame-radius, var(--radius-md));
   background: var(--state-card-bg, var(--surface-card));
 }
 .headingRow,
@@ -46,6 +46,9 @@
 .versionRow {
   min-height: 30px;
   margin-bottom: 4px;
+}
+.versionActions:empty {
+  display: none;
 }
 .versionActions.versionActions > button {
   min-height: 28px;
@@ -89,9 +92,37 @@
   text-decoration: underline;
 }
 @media (max-width: 600px) {
-  .headingRow > div,
-  .versionRow > .versionActions {
+  .headingRow > div {
     margin-inline-start: 0;
+  }
+  .versionRow {
+    gap: 4px 8px;
+  }
+  .versionRow:has(.versionTrigger:only-child) {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+  .versionRow:has(.versionTrigger:only-child) .headerContext {
+    gap: 4px 8px;
+  }
+  .versionRow > .versionActions {
+    margin-inline-start: auto;
+  }
+  .versionActions:has(.versionTrigger:only-child) {
+    flex-shrink: 0;
+  }
+  .versionTrigger span {
+    display: none;
+  }
+  .versionActions > button.versionTrigger {
+    width: 32px;
+    min-height: 32px;
+    border-color: var(--stroke-default);
+    background: var(--state-control-bg, var(--surface-card));
+  }
+  .versionTrigger svg {
+    width: 16px;
+    height: 16px;
   }
   .repositoryTitle {
     font-size: 1.25rem;
@@ -130,6 +161,37 @@
 .commitSummary a:hover {
   text-decoration: underline;
 }
+.validation {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+}
+.validation[data-passed="true"] {
+  color: var(--state-success);
+}
+@media (max-width: 600px) {
+  .validation {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+.validation button {
+  color: var(--state-accent-text, var(--accent-commit));
+  font-weight: 500;
+  min-height: 28px;
+}
+.validation button:enabled:hover {
+  text-decoration: underline;
+}
+.validation button:disabled {
+  color: var(--text-secondary);
+  cursor: wait;
+}
+.validation button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 .commitSummary time {
   margin-left: auto;
 }
@@ -165,7 +227,7 @@
 .dataModes button {
   min-height: 26px;
   padding: 3px 10px;
-  border-radius: 4px;
+  border-radius: var(--radius-workbench-inner);
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -178,8 +240,16 @@
   box-shadow: 0 0 0 1px var(--stroke-default);
   font-weight: 600;
 }
-.dataHeader > button {
+.dataTools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.dataTools > button {
   font-size: 12px;
+  border-radius: var(--state-button-radius);
   color: var(--text-secondary);
   border-color: transparent;
   background: transparent;
@@ -194,13 +264,16 @@
   font-variant-numeric: tabular-nums;
 }
 .detailsControl {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 32px;
   font-size: 13px;
   cursor: pointer;
+}
+.detailsControl:has(input:disabled) {
+  color: var(--text-secondary);
+  cursor: default;
 }
 .detailsControl input {
   accent-color: var(--accent-commit);
@@ -236,6 +309,7 @@
   border-radius: 0;
 }
 .page .gb {
+  border-radius: var(--state-button-radius);
   font-size: 12px;
 }
 .page .find {
@@ -341,7 +415,11 @@
   background: var(--surface-panel);
 }
 .page .containerRow:not(:hover, [aria-selected="true"]) {
-  background: var(--state-scroll-bg, var(--surface-panel));
+  background: color-mix(
+    in srgb,
+    var(--state-panel-bg, var(--surface-panel)) 62%,
+    var(--surface-card)
+  );
 }
 .page .ti {
   color: var(--text-tertiary);
@@ -356,7 +434,9 @@
 .page .rw[aria-selected="true"] {
   box-shadow: inset 3px 0 var(--accent-commit);
 }
-.page .rw[aria-selected="true"] .nm,
+.page .rw[aria-selected="true"] .nm {
+  color: var(--state-accent-text, var(--accent-commit));
+}
 .page .containerRow .ti {
   color: var(--state-tab-accent, var(--accent-commit));
 }
@@ -368,7 +448,15 @@
   place-items: center;
   width: 20px;
   height: 28px;
+  border-radius: var(--radius-workbench-inner);
   outline-offset: -3px;
+}
+.page .chev button:enabled:hover,
+.page .traceHeader button:hover,
+.page .crumb button:hover,
+.dataTools > button:enabled:hover {
+  color: var(--text-primary);
+  background: var(--state-control-hover, var(--hover-bg));
 }
 .page .chev button:disabled {
   opacity: 0.5;
@@ -379,6 +467,10 @@
 .rw:hover {
   background: var(--hover-bg);
 }
+.page .rw:hover {
+  background: var(--state-control-hover, var(--hover-bg));
+}
+.page .rw[aria-selected="true"],
 .rw[aria-selected="true"] {
   background: var(--accent-commit-soft);
 }
@@ -458,9 +550,9 @@
   position: sticky;
   top: 0;
   min-width: 0;
-  max-height: max(400px, calc(64dvh + 88px));
+  max-height: max(224px, calc(100dvh - 260px));
   overflow: auto;
-  border-left: 1px solid var(--state-divider, var(--stroke-default));
+  border-left: 1px solid var(--stroke-default);
   overflow-wrap: anywhere;
   background: var(--state-panel-bg, var(--surface-panel));
 }
@@ -572,6 +664,7 @@
   font-size: 13px;
   color: var(--accent-commit);
 }
+.surface summary:focus-visible,
 .surface button:focus-visible,
 .surface input:focus-visible,
 .surface a:focus-visible,
@@ -659,12 +752,16 @@
   .dataModes {
     margin-left: auto;
   }
-  .detailsControl {
-    order: 1;
-    margin-left: 0;
+}
+@media (max-width: 600px) {
+  .dataHeader {
+    padding: 8px 12px;
+    row-gap: 4px;
   }
-  .dataHeader > button {
-    order: 2;
+  .dataTools {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-between;
   }
 }
 
@@ -672,7 +769,7 @@
   padding: 16px;
 }
 .emptyContent h3 {
-  font-size: 26px;
+  font-size: var(--text-2xl);
   font-weight: 650;
   margin: 0 0 10px;
 }
@@ -731,7 +828,11 @@
   align-items: baseline;
   padding: 12px;
   border-bottom: 1px dashed var(--stroke-divider);
-  background: var(--state-scroll-bg, var(--surface-panel));
+  background: color-mix(
+    in srgb,
+    var(--state-panel-bg, var(--surface-panel)) 62%,
+    var(--surface-card)
+  );
   font-size: 14px;
 }
 .expectedName {
@@ -804,9 +905,13 @@
   font-size: 12px;
 }
 .issue {
-  color: var(--status-warning);
-  font-size: 12px;
+  display: inline-block;
+  padding: 1px 5px;
   margin-right: 8px;
+  border-radius: var(--radius-workbench-inner);
+  background: var(--status-warning-muted);
+  color: color-mix(in srgb, var(--status-warning) 65%, var(--text-primary));
+  font: 500 12px / 1.5 var(--font-sans, system-ui);
 }
 .fieldDetails {
   display: flow-root;
@@ -871,7 +976,7 @@
   width: min(300px, calc(100vw - 24px));
   padding: 0;
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface-card);
   color: var(--text-primary);
   font-size: 13px;
@@ -905,14 +1010,14 @@
   min-height: 32px;
   width: 100%;
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-weight: 500;
 }
 .versionMenu button:enabled:is(:hover, :focus-visible) {
   background: var(--hover-bg);
 }
 .versionMenu :is(input, button):focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--accent-commit);
 }
 .versionMenu svg {
   width: 15px;
@@ -927,7 +1032,7 @@
   color: var(--text-secondary);
 }
 .versionMenu output {
-  color: var(--accent-commit);
+  color: color-mix(in srgb, var(--status-success) 70%, var(--text-primary));
 }
 .versionMenu [role="alert"] {
   margin-top: 6px;
@@ -938,7 +1043,7 @@
   margin: 8px auto 0;
   width: calc(100% - 12px);
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 5px 7px;
 }
 

@@ -57,6 +57,7 @@ export function StateOverviewView({
   onViewStructure,
   reading,
   validationLabel,
+  validationPassed,
   refName,
   reader,
   navigation,
@@ -105,6 +106,7 @@ export function StateOverviewView({
   onViewStructure?: (path?: string) => void;
   refName?: string;
   validationLabel?: string;
+  validationPassed?: boolean;
   onAuthorRevision?: (digest: string) => void;
   reader?: (expanded: boolean, expand: () => void) => ReactNode;
 }) {
@@ -547,7 +549,9 @@ export function StateOverviewView({
                   {validationLabel ? (
                     <div>
                       <dt>Validation</dt>
-                      <dd>{validationLabel}</dd>
+                      <dd className={validationPassed ? styles.validated : undefined}>
+                        {validationLabel}
+                      </dd>
                     </div>
                   ) : null}
                 </dl>

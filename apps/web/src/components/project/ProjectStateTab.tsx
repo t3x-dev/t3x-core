@@ -831,6 +831,10 @@ export function ProjectStateTab({
     replaceRoute,
   ]);
 
+  const validationPassed =
+    validationReady &&
+    !snapshot.loading &&
+    !(isNativeCommit ? nativeReview.loading : validationLoading);
   const readinessLabel = snapshot.loading
     ? 'Loading State'
     : !headCommit
@@ -847,7 +851,9 @@ export function ProjectStateTab({
                 : 'No validation recorded'
         : validationLoading
           ? 'Loading validation'
-          : stateReadinessLabel(validationReady);
+          : validationReady && (focusedCommitHash || availableHeadHash)
+            ? 'Validated at this commit'
+            : stateReadinessLabel(validationReady);
   const lastCheckedLabel =
     freshnessChecking || branchesLoading
       ? 'Checking…'
@@ -986,7 +992,6 @@ export function ProjectStateTab({
                 ) : null}
                 {activeView === 'structure' ? (
                   <div className="sr-only">
-                    <span>{readinessLabel}</span>
                     <span>
                       {inspectedBranch} · pinned {headCommit ? shortHash(headCommit.hash) : 'empty'}
                     </span>
@@ -997,15 +1002,6 @@ export function ProjectStateTab({
                     ).map((label) => (
                       <span key={label}>{label}</span>
                     ))}
-                    {headCommit && !isNativeCommit && !validationReady && onRunValidation ? (
-                      <button
-                        disabled={validationRunning}
-                        onClick={() => onRunValidation(headCommit.hash, schemaName)}
-                        type="button"
-                      >
-                        Run validation
-                      </button>
-                    ) : null}
                   </div>
                 ) : null}
                 {activeView !== 'overview' &&
@@ -1080,6 +1076,7 @@ export function ProjectStateTab({
                       updateActiveView('structure', path);
                     }}
                     validationLabel={readinessLabel}
+                    validationPassed={validationPassed}
                     refName={inspectedBranch}
                     onAuthorRevision={(digest) => {
                       void refresh();
@@ -1157,6 +1154,26 @@ export function ProjectStateTab({
                         {commitTitle(headCommit.message, headCommit.operation_count)}
                       </Link>
                       <span>{commitByline(headCommit)}</span>
+                      {activeView === 'structure' ? (
+                        <span
+                          className={inspectionStyles.validation}
+                          data-passed={validationPassed}
+                        >
+                          <span>{readinessLabel}</span>
+                          {canEditRepository &&
+                          !isNativeCommit &&
+                          !validationReady &&
+                          onRunValidation ? (
+                            <button
+                              disabled={validationLoading || validationRunning}
+                              onClick={() => onRunValidation(headCommit.hash, schemaName)}
+                              type="button"
+                            >
+                              {validationRunning ? 'Validating…' : 'Run validation'}
+                            </button>
+                          ) : null}
+                        </span>
+                      ) : null}
                       <time dateTime={headCommit.committed_at}>
                         {relativeTime(headCommit.committed_at)}
                       </time>
@@ -1707,6 +1724,8 @@ export function StateStructureView({
 
   if (!historyPresentation) {
     const fieldCount = rows.filter((row) => row.type !== 'object' && row.type !== 'array').length;
+    const canInspect = dataMode === 'code' || Boolean(selectedRow);
+    const showInspector = canInspect && detailsVisible;
     const showDetails = () => {
       setDetailsVisible(true);
       if (window.matchMedia?.('(max-width: 800px)').matches) {
@@ -1733,17 +1752,20 @@ export function StateStructureView({
             </span>
             {contextLoading ? <output>Loading change details…</output> : null}
           </div>
-          <label className={inspectionStyles.detailsControl}>
-            <input
-              type="checkbox"
-              checked={detailsVisible}
-              onChange={(event) =>
-                event.target.checked ? showDetails() : setDetailsVisible(false)
-              }
-            />
-            Details
-          </label>
-          {artifactAction}
+          <div className={inspectionStyles.dataTools}>
+            <label className={inspectionStyles.detailsControl}>
+              <input
+                type="checkbox"
+                checked={showInspector}
+                disabled={!canInspect}
+                onChange={(event) =>
+                  event.target.checked ? showDetails() : setDetailsVisible(false)
+                }
+              />
+              Details
+            </label>
+            {artifactAction}
+          </div>
         </StateStructureHeader>
         {unavailableField ? (
           <output className={inspectionStyles.pending}>
@@ -1768,10 +1790,10 @@ export function StateStructureView({
         ) : null}
         <div
           ref={layoutRef}
-          className={cn(inspectionStyles.cols2, !detailsVisible && inspectionStyles.single)}
+          className={cn(inspectionStyles.cols2, !showInspector && inspectionStyles.single)}
         >
           {content}
-          {detailsVisible ? details : null}
+          {showInspector ? details : null}
         </div>
       </section>
     );
@@ -2067,6 +2089,11 @@ function StateFieldTracePanel({
     () => (parentCommit ? indexStatePointValues(parentCommit.content) : null),
     [parentCommit]
   );
+  const panelRef = useRef<HTMLElement>(null);
+  const fieldId = row?.id;
+  useLayoutEffect(() => {
+    if (fieldId && panelRef.current) panelRef.current.scrollTop = 0;
+  }, [fieldId]);
   const currentField = row && !row.virtualGroup ? currentFields.get(row.path) : null;
   const header = (
     <header className={inspectionStyles.traceHeader}>
@@ -2079,7 +2106,7 @@ function StateFieldTracePanel({
   );
   if (!row || !currentField) {
     return (
-      <aside aria-label="Field trace" className={inspectionStyles.trace}>
+      <aside ref={panelRef} aria-label="Field trace" className={inspectionStyles.trace}>
         {header}
         {!row ? (
           <p>Select a field to inspect it.</p>
@@ -2139,7 +2166,7 @@ function StateFieldTracePanel({
       : undefined;
 
   return (
-    <aside aria-label="Field trace" className={inspectionStyles.trace}>
+    <aside ref={panelRef} aria-label="Field trace" className={inspectionStyles.trace}>
       {header}
       <StateFieldDetails
         key={JSON.stringify([headCommit.project_id, headCommit.hash, row.id])}

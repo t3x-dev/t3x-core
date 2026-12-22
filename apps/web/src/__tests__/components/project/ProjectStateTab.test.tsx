@@ -1633,6 +1633,26 @@ describe('ProjectStateTab', () => {
     expect(search).toHaveValue('');
   });
 
+  it('temporarily hides field details when a filter has no matching rows', async () => {
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const find = tree.getByRole('textbox', { name: 'Find a field or value' });
+    const details = tree.getByRole('checkbox', { name: 'Details' });
+    fireEvent.click(tree.getByTitle('prd/summary/problem').closest('tr')!);
+    expect(details).toBeChecked();
+    fireEvent.change(find, { target: { value: 'abc-xyz-none' } });
+    expect(tree.getByText('No matching fields.')).toBeVisible();
+    expect(details).toBeDisabled();
+    expect(details).not.toBeChecked();
+    expect(tree.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
+    fireEvent.keyDown(find, { key: 'Escape' });
+    expect(find).toHaveFocus();
+    expect(details).toBeChecked();
+    expect(tree.getByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
+      'prd/summary/problem'
+    );
+  });
+
   it('leaves last modified unknown when the first parent is unavailable', async () => {
     hookMocks.loadCommit.mockRejectedValue(new Error('Parent unavailable'));
     renderStateTab();
@@ -1738,10 +1758,12 @@ describe('ProjectStateTab', () => {
     const trace = screen.getByRole('complementary', { name: 'Field trace' });
     expect(trace).toHaveTextContent('Value at this Commit');
     expect(trace).toHaveTextContent('Parent → Result');
+    trace.scrollTop = 280;
     const expandRoot = within(table()).queryByRole('button', { name: 'Expand prd' });
     if (expandRoot) fireEvent.click(expandRoot);
     fireEvent.click(within(table()).getByText('summary').closest('tr')!);
     expect(trace).toHaveTextContent('prd/summary');
+    expect(trace.scrollTop).toBe(0);
     const expand = within(table()).queryByRole('button', { name: 'Expand summary' });
     if (expand) fireEvent.click(expand);
     fireEvent.click(within(table()).getByTitle('prd/summary/audience').closest('tr')!);
@@ -2596,11 +2618,30 @@ describe('ProjectStateTab', () => {
     expect(screen.queryByRole('link', { name: 'Parent diff' })).not.toBeInTheDocument();
   });
 
+  it('keeps validation gaps distinct from stored values for a read-only viewer', async () => {
+    render(
+      <ProjectStateTab
+        initialView="structure"
+        projectId="proj_test"
+        projectName="Read only"
+        validation={VALIDATION}
+        canEditRepository={false}
+        onRunValidation={vi.fn()}
+      />
+    );
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const field = tree.getByTitle('prd/summary/audience').closest('tr')!;
+    expect(within(field).getByText('missing')).toBeVisible();
+    expect(field).toHaveTextContent('""');
+    expect(screen.queryByRole('button', { name: 'Run validation' })).toBeNull();
+  });
+
   it('runs validation against the visible HEAD and ignores a stale validation result', async () => {
     const onRunValidation = vi.fn();
     render(
       <ProjectStateTab
         initialView="structure"
+        canEditRepository
         onRunValidation={onRunValidation}
         projectId="proj_test"
         projectName="Test Project"

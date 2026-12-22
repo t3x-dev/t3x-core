@@ -176,7 +176,9 @@ export function StateFieldTable<Row extends StatePointRow>({
                     {onToggleRow ? (
                       <span className={inspectionStyles.storedValue} data-type={row.type}>
                         {row.status === 'missing' ? (
-                          <span className={inspectionStyles.issue}>Validation issue</span>
+                          <span className={inspectionStyles.issue}>
+                            Validation · <span>{row.statusLabel}</span>
+                          </span>
                         ) : null}
                         {row.value}
                       </span>

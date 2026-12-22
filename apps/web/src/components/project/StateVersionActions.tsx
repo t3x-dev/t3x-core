@@ -27,8 +27,14 @@ export function StateVersionActions({
       renderTrigger={({ open, supported, show }) => (
         <Popover open={menuOpen} onOpenChange={setMenuOpen}>
           <PopoverTrigger asChild>
-            <button ref={trigger} type="button" title="Version actions">
-              <Ellipsis aria-hidden="true" /> Version actions
+            <button
+              ref={trigger}
+              type="button"
+              title="Version actions"
+              aria-label="Version actions"
+              className={styles.versionTrigger}
+            >
+              <Ellipsis aria-hidden="true" /> <span>Version actions</span>
             </button>
           </PopoverTrigger>
           <PopoverContent
