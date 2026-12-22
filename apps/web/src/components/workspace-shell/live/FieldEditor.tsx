@@ -5,6 +5,7 @@ import { stateValueType } from '@/domain/project/stateFieldTable';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { ShellSave } from '@/hooks/workspaces/useShellSave';
+import { english } from '../copy';
 import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
@@ -44,7 +45,7 @@ export function editTools(edits: ShellEdits): Tool[] {
         return state.dirty
           ? {
               description:
-                'This input has not been applied to your working copy. Saved content will not change.',
+                'Apply this input to your working copy or discard it. The saved draft stays unchanged.',
               keepLabel: 'Keep editing',
               discardLabel: 'Discard input',
               onDiscard: () => edits.input(path),
@@ -95,7 +96,12 @@ function FieldList() {
               </li>
             ))}
           </ul>
-          {fields.length === 0 && <p>{edits.preview.error ?? 'No editable fields match.'}</p>}
+          {fields.length === 0 && (
+            <p>
+              {edits.preview.error ??
+                (query.trim() ? 'No matching fields.' : 'This draft has no editable fields.')}
+            </p>
+          )}
         </div>
       </div>
     </ToolCard>
@@ -107,6 +113,13 @@ function EditField({ path }: { path: string }) {
   const position = useReadingPosition();
   const inputId = useId();
   const field = edits.field(path);
+  const control = {
+    id: inputId,
+    className: styles.input,
+    value: field.raw,
+    'aria-invalid': field.message && field.dirty ? true : undefined,
+    'aria-describedby': field.message ? inputId + '-feedback' : undefined,
+  };
   const [applied, setApplied] = useState(false);
   const change = (raw: string) => {
     setApplied(false);
@@ -120,7 +133,7 @@ function EditField({ path }: { path: string }) {
         <div className={styles.actions}>
           <span>
             {field.dirty
-              ? 'Input only'
+              ? 'Not applied yet'
               : edits.items.length
                 ? edits.items.length + ' unsaved'
                 : 'No local changes'}
@@ -136,7 +149,7 @@ function EditField({ path }: { path: string }) {
             className={ui.primary}
             onClick={() => setApplied(field.apply())}
           >
-            Apply edit
+            {english.applyToCopy}
           </button>
         </div>
       }
@@ -151,7 +164,12 @@ function EditField({ path }: { path: string }) {
             {edits.view.basis.refName} · Working copy · Content r{edits.view.compositionRevision}
           </p>
           <h3>{display(path)}</h3>
-          {display(path) !== path && <code>{path}</code>}
+          {display(path) !== path && (
+            <details>
+              <summary>Full path</summary>
+              <code>{path}</code>
+            </details>
+          )}
           <div className={styles.preview}>
             <span>Current value</span>
             <StateValueReader value={field.value} compact />
@@ -160,43 +178,31 @@ function EditField({ path }: { path: string }) {
             New value · {format}
           </label>
           {typeof field.value === 'boolean' ? (
-            <select
-              id={inputId}
-              className={styles.input}
-              value={field.raw}
-              onChange={(e) => change(e.target.value)}
-            >
+            <select {...control} onChange={(e) => change(e.target.value)}>
               <option value="true">true</option>
               <option value="false">false</option>
             </select>
           ) : typeof field.value === 'number' ? (
-            <input
-              id={inputId}
-              className={styles.input}
-              inputMode="decimal"
-              value={field.raw}
-              onChange={(e) => change(e.target.value)}
-            />
+            <input {...control} inputMode="decimal" onChange={(e) => change(e.target.value)} />
           ) : (
             <textarea
-              id={inputId}
-              className={styles.input}
+              {...control}
               rows={complex ? 10 : 4}
-              value={field.raw}
               onChange={(e) => change(e.target.value)}
             />
           )}
-          {field.message || edits.error ? (
-            <p role="alert">{field.message ?? edits.error}</p>
+          {field.message ? (
+            <p id={inputId + '-feedback'} role="alert">
+              {field.dirty && 'Not applied. '}
+              {field.message}
+            </p>
           ) : applied && edits.items.some((item) => item.card.path === path) ? (
             <output className={styles.ok}>
               <Check size={15} />
               Applied to the working copy. The saved draft is unchanged.
             </output>
           ) : (
-            <p className={ui.identity}>
-              Apply locally, then choose which changes to save to the draft.
-            </p>
+            <p className={ui.identity}>This edit stays local until you save it to the draft.</p>
           )}
         </div>
       </div>

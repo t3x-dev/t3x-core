@@ -136,7 +136,7 @@ export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedR
       next.basis.refName !== candidate.targetBranch ||
       next.workspaceRevision <= reviewedRevision
     ) {
-      setError('The commit is recorded. Reload the draft to continue.');
+      setError('Commit recorded. Refresh the draft to continue.');
       return;
     }
     open(next.synchronization?.required ? 'sync' : 'edit');
@@ -150,7 +150,7 @@ export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedR
       {canEdit &&
         (dirty || saving.frozen ? (
           <button type="button" className={ui.link} onClick={() => open('save')}>
-            Check local changes
+            {saving.frozen ? 'Check save status' : 'Review local changes'}
           </button>
         ) : (
           <button
@@ -260,12 +260,12 @@ function BranchChanges() {
             </button>
           ) : reconciliation.pending?.action === 'reset_content' ? (
             <button type="button" className={ui.link} onClick={() => open('manage')}>
-              Check previous reset
+              Review reset
             </button>
           ) : reconciliation.pending ? (
             <>
               <span>
-                Sync unconfirmed. Retrying submits the original choice for workspace r
+                Sync unconfirmed. Retrying submits the original choice for Workspace r
                 {reconciliation.pending.expected_workspace_revision}.
               </span>
               <button
@@ -288,7 +288,7 @@ function BranchChanges() {
             <>
               <span>Check local edits before syncing.</span>
               <button type="button" className={ui.link} onClick={() => open('save')}>
-                Open save changes
+                {saving.frozen ? 'Check save status' : 'Review local changes'}
               </button>
             </>
           ) : newActivity ||
@@ -306,7 +306,7 @@ function BranchChanges() {
                 activity.refresh();
               }}
             >
-              Reload draft
+              Refresh draft
             </button>
           ) : !selected ? (
             <button
@@ -353,7 +353,7 @@ function BranchChanges() {
             <p>
               {sync
                 ? 'The draft is based on the current branch head.'
-                : 'Reload to check the branch head.'}
+                : 'Refresh the draft to check the latest commit.'}
             </p>
           ) : (
             <p>

@@ -36,7 +36,7 @@ export interface ManualReceipt {
   subject: string;
 }
 
-const unknownSave = 'Save unconfirmed. Check the original save before making another one.';
+const unknownSave = 'Save unconfirmed. Check its status before retrying.';
 
 export function useShellSave(
   edits: ShellEdits,
@@ -51,8 +51,9 @@ export function useShellSave(
   const [retry, setRetry] = useState(0);
   const lifetime = useRef<AbortController | undefined>(undefined);
   const [attempt, setAttempt] = useState<Submission>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [phase, setPhase] = useState<'saving' | 'checking'>();
+  const busy = phase !== undefined;
+  const [error, setError] = useState<string | T3xApiError>();
   const [receipt, setReceipt] = useState<ManualReceipt>();
   const running = useRef(false);
   const latest = useRef(edits);
@@ -143,7 +144,7 @@ export function useShellSave(
     if (!attempt || attempt.subject !== subject || !signal || signal.aborted || running.current)
       return;
     running.current = true;
-    setBusy(true);
+    setPhase('checking');
     setError(undefined);
     try {
       if (attempt.session && attempt.session !== (await manualSession(signal))) {
@@ -157,7 +158,7 @@ export function useShellSave(
       else setError(unknownSave);
     } finally {
       running.current = false;
-      setBusy(false);
+      setPhase(undefined);
     }
   }
   async function save() {
@@ -191,7 +192,7 @@ export function useShellSave(
       };
     }
     running.current = true;
-    setBusy(true);
+    setPhase('saving');
     setError(undefined);
     try {
       const session = await manualSession(signal);
@@ -216,9 +217,10 @@ export function useShellSave(
         if (refused) {
           storeManualSave(session, subject, batch.input, true);
           setAttempt(undefined);
-          setError(cause.message);
+          setError(cause);
           return false;
         }
+        setPhase('checking');
         const confirmed = await activity.lookupManualSave(batch.input, signal);
         if (signal.aborted) return false;
         if (confirmed) return acknowledge(batch, confirmed);
@@ -228,7 +230,7 @@ export function useShellSave(
       }
     } finally {
       running.current = false;
-      setBusy(false);
+      setPhase(undefined);
     }
   }
   return {
@@ -238,8 +240,10 @@ export function useShellSave(
     check,
     save,
     frozen,
-    error,
+    error: error instanceof T3xApiError ? 'Draft not saved. ' + error.message : error,
+    refusal: error instanceof T3xApiError ? error : undefined,
     busy,
+    checking: phase === 'checking',
     selected,
     toggle,
     discard,
@@ -253,6 +257,7 @@ export function useShellSave(
         ? activity.savedRequestId === receipt.input.request_id
         : activity.savedWorkspaceRevision === receipt.outcome.workspaceRevision),
     readError: activity.error,
+    refreshing: activity.loading,
     refresh: () => activity.refresh(),
   };
 }

@@ -13,6 +13,7 @@ import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
 import { AttachmentTray, SentAttachments, useChatAttachments } from './ChatAttachments';
 import { syncTool } from './Continuation';
+import { LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
 import type { LiveTools } from './liveTools';
 import { manageTool } from './ManageChanges';
@@ -29,6 +30,7 @@ export function LiveConversation({
   name,
   catalog,
   inputRef,
+  visibleTool,
   open,
 }: ConversationSurface & {
   session: LiveSession;
@@ -39,6 +41,18 @@ export function LiveConversation({
   const { chat, proposal, replies, model, setInput, active } = session;
   const { activity, view } = context;
   const { reconciliation } = useContext(LiveDraft)!;
+  const pendingReset = reconciliation.pending?.action === 'reset_content';
+  const { saving, dirty } = useContext(LiveEditing)!;
+  // A failed refresh belongs to the visible action. Keep a way back from chat
+  // when that card is hidden, or when its footer is resolving another choice.
+  const cardHasRefresh =
+    (visibleTool === 'save' && saving.refreshPending) ||
+    ((visibleTool === 'sync' || visibleTool === 'manage') &&
+      !!activity.error &&
+      !dirty &&
+      !saving.frozen &&
+      !reconciliation.blocked &&
+      !(visibleTool === 'manage' && (activity.newActivity ?? view).synchronization?.required));
   const uploads = useChatAttachments(session, context.canEdit);
   const sendable = session.ready && !uploads.reading && (!!chat.input.trim() || uploads.hasFiles);
   const last = chat.messages.at(-1);
@@ -193,26 +207,44 @@ export function LiveConversation({
           </button>
         </div>
       )}
-      {(reconciliation.pending || reconciliation.restoreError) && (
-        <output className={styles.feedback}>
-          Previous draft command unconfirmed.
+      {reconciliation.restoreError ? (
+        <div className={styles.feedback} role="alert">
+          {reconciliation.error}
           <button
             type="button"
-            onClick={(event) =>
-              open(
-                reconciliation.pending?.action === 'reset_content' ? manageTool() : syncTool(true),
-                event.currentTarget
-              )
-            }
+            disabled={reconciliation.busy}
+            onClick={reconciliation.retryRestore}
           >
-            Check original command
+            Retry session check
           </button>
-        </output>
+        </div>
+      ) : (
+        reconciliation.pending && (
+          <output className={styles.feedback}>
+            {pendingReset
+              ? 'The previous draft reset is unconfirmed.'
+              : 'The previous branch sync is unconfirmed.'}
+            <button
+              type="button"
+              onClick={(event) =>
+                open(pendingReset ? manageTool() : syncTool(true), event.currentTarget)
+              }
+            >
+              {pendingReset ? 'Review reset' : 'Review sync'}
+            </button>
+          </output>
+        )
       )}
-      {(session.newer || activity.awaitingPublishRefresh || activity.error) && (
+      {!cardHasRefresh && (session.newer || activity.awaitingPublishRefresh || activity.error) && (
         <output className={styles.feedback}>
           {activity.awaitingPublishRefresh
-            ? 'Draft saved. Refresh to see the result.'
+            ? activity.loading
+              ? 'Refreshing the draft…'
+              : !activity.error && activity.newActivity
+                ? 'A newer draft is available. Your receipt still shows the original save.'
+                : activity.savedOutcome === 'no_change'
+                  ? 'No change needed. The draft couldn’t refresh.'
+                  : 'Saved to draft. The draft couldn’t refresh.'
             : session.newer
               ? 'A newer draft is available.'
               : activity.error}
@@ -221,7 +253,7 @@ export function LiveConversation({
             disabled={activity.loading || proposal.busy}
             onClick={() => activity.refresh()}
           >
-            Load latest
+            Refresh draft
           </button>
         </output>
       )}

@@ -151,7 +151,7 @@ export function ReviewCard({
           <span>{reason ?? 'Checks and decisions apply only to the fixed snapshot.'}</span>
           {pending && canEdit ? (
             <button type="button" className={ui.link} onClick={() => open('save')}>
-              Open save changes
+              {unresolved ? 'Check save status' : 'Review local changes'}
             </button>
           ) : branchChanged ? (
             <button type="button" className={ui.link} onClick={() => open('sync')}>

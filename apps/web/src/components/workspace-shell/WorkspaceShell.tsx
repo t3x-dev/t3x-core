@@ -50,6 +50,7 @@ export interface WorkspaceShellHandle {
 }
 
 export interface ConversationSurface {
+  visibleTool?: string | null;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   open: (tool: Tool, source: HTMLButtonElement) => void;
 }
@@ -350,7 +351,11 @@ export function WorkspaceShell({
             <output className={styles.missing}>{copy.sourceUnavailable}</output>
           )}
           {renderConversation
-            ? renderConversation({ inputRef: composer, open })
+            ? renderConversation({
+                inputRef: composer,
+                open,
+                visibleTool: toolsOpen && (!panels.narrow || side === 'tools') ? active : null,
+              })
             : onMessage &&
               threads.map((thread) => (
                 <Conversation

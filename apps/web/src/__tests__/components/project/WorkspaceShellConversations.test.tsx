@@ -287,7 +287,7 @@ describe('live conversation organization', () => {
     for (const chat of [chats[0], chats[2]])
       expect(chat.metadata).toEqual({ workspace_id: workspaceId, untouched: 'preserved' });
     expect(api.remove).not.toHaveBeenCalled();
-    await action('Unsent text', 'Discard draft');
+    await action('Unsent text', 'Discard unsent chat');
     click('Discard');
     await waitFor(() => expect(screen.queryByText('Unsent text')).toBeNull());
     expect(api.remove).not.toHaveBeenCalled();

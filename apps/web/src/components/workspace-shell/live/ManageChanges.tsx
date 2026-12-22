@@ -120,10 +120,10 @@ function ManageChanges() {
             : local
               ? localCount + '. The saved draft stays unchanged.'
               : intent.kind === 'retry'
-                ? 'Resubmit only the original reset for workspace r' +
+                ? 'Retry the original reset for Workspace r' +
                   pending?.expected_workspace_revision +
                   '.'
-                : 'Restore all content in r' + compositionRevision + ' to ' + base + '. ' + kept
+                : 'Restore Content r' + compositionRevision + ' to ' + base + '. ' + kept
       }
       back={{
         label: 'Back',
@@ -149,11 +149,11 @@ function ManageChanges() {
         </button>
       ) : pending && !retry && !dirty ? (
         <button type="button" className={ui.link} onClick={() => open('sync')}>
-          Check previous sync
+          Review sync
         </button>
       ) : saving.frozen ? (
         <button type="button" className={ui.link} onClick={() => open('save')}>
-          Check previous save
+          Check save status
         </button>
       ) : !dirty && !retry && moved ? (
         <button type="button" className={ui.link} onClick={() => open('sync')}>
@@ -168,7 +168,7 @@ function ManageChanges() {
             activity.refresh();
           }}
         >
-          Reload draft
+          Refresh draft
         </button>
       ) : dirty || retry || resettable ? (
         <button
@@ -200,7 +200,7 @@ function ManageChanges() {
           </p>
           {retry && (
             <p role="alert">
-              Reset unconfirmed. Check the original command for workspace r
+              Reset unconfirmed. Check the reset for Workspace r
               {pending.expected_workspace_revision} before making another change.
             </p>
           )}
@@ -223,7 +223,7 @@ function ManageChanges() {
                 )}
               </ul>
               <button type="button" className={ui.link} onClick={() => open('save')}>
-                Review local edits
+                Review local changes
               </button>
             </>
           )}
@@ -249,8 +249,8 @@ function ManageChanges() {
               </>
             )
           )}
-          <h3>One past action</h3>
-          <p>Review what changed in Activity. Undoing a single saved action is unavailable.</p>
+          <h3>Past changes</h3>
+          <p>Activity shows what changed. You can’t undo a single saved action here.</p>
           <button type="button" className={ui.link} onClick={() => open(history)}>
             Open activity
           </button>

@@ -609,11 +609,11 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
           outcome.kind === 'no_change'
             ? 'No changes were needed.'
             : refreshFailed && (action === 'adopt' || action === 'resolve')
-              ? 'Draft synced. Reload the draft to see the result.'
+              ? 'Draft synced. Refresh the draft to see the result.'
               : action === 'reset_content'
                 ? refreshFailed
-                  ? 'Draft Content reset. Refresh the Workspace to see the result.'
-                  : 'Draft Content reset to its Base.'
+                  ? 'Draft content reset. Refresh the draft to see the result.'
+                  : 'Draft content restored to its base.'
                 : action === 'adopt'
                   ? 'Workspace synced to the latest branch while preserving your non-conflicting edits.'
                   : action === 'resolve'
@@ -1008,6 +1008,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     nodeCursor: ownsState ? nodeCursor : null,
     notice: ownsState ? notice : null,
     clearDeniedAccess,
+    savedOutcome: ownsState ? publishReceipt?.outcome.kind : undefined,
     savedRequestId: ownsState
       ? (publishReceipt?.outcome.action?.actionId ?? publishReceipt?.outcome.receipt?.actionId)
       : undefined,

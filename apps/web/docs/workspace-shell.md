@@ -50,17 +50,49 @@ Check any existing edits before confirming an import.
   the composer or choose **Undo answer** before sending.
 - Request a content change. Check the totals for the whole proposal, then
   choose **View diff** to inspect its details alongside the conversation.
-- **Edit content** opens the field editor. Apply changes to your working
-  copy and use **Save changes** to choose which edits to save to the draft.
-  **Review scope** starts from the saved draft. Preparing a fixed review
-  and deciding that review are separate steps.
+
+### Edit and save selected changes
+
+1. Choose **Browse content** to inspect the saved draft, working copy or
+   base commit. If there’s a fixed review, you can also read its snapshot.
+   Switch between **Read**, **Structure** and **YAML** on the same version.
+2. Use **Edit field** on an editable field, or find it in **Edit content**.
+   **Apply to working copy** keeps the edit local. Switching tabs preserves
+   input. When closing an editor, choose whether to apply pending input,
+   discard it or keep editing.
+3. Open **Save changes**. Compare the values, select the edits you want,
+   then choose **Save selected changes**. Unchecked changes stay in the
+   working copy. Input still in the editor stays out of this save.
+4. Choose **View save receipt** for the result and original Content
+   revisions. **Activity** lists individual actions. **View changes**
+   compares the saved draft with its base, even if later edits cancelled
+   an earlier change.
+
+**Discard or reset** separates two decisions. Discarding clears local input
+and applied edits, including unchecked ones. Resetting restores all saved
+content to the draft base and keeps sources, Schema edits and past reviews.
+
+### Review and continue
+
+Open **Review scope** after saving or discarding local edits. Verify the
+saved content and Schema. **Prepare fixed review** creates a snapshot for
+checks and a separate decision. If a snapshot exists, **Open fixed review**
+shows that version. A newer draft requires a fresh look at its scope.
+
+After a confirmed commit, use the commit link to see that version in
+State or choose **Continue on main** to edit again on `main`. Other branches
+show their own names. If the branch advanced, **Branch changes** compares
+the draft base with the latest commit. Previewing the
+comparison leaves the original draft in place. Check any conflicts before
+syncing.
 
 ### Preview and apply a proposal
 
-**Draft preview** groups changes by object. Small proposals open with the
+**Proposal preview** groups changes by object. Small proposals open with the
 fields visible. Larger proposals start with group totals. Open a group to
 compare values, then select a field to see its complete value and exact path.
-Use **Show more** to read the next batch in a long group.
+At the end of a long group, **Show 8 more** reveals the next batch. The
+button shows how many fields are left.
 
 Choose **Apply to draft** in chat or in the preview. Both save the **whole
 proposal**, including collapsed groups. Switching chats keeps the original
@@ -72,16 +104,24 @@ unchanged.
 
 ### Check a proposal receipt
 
-Choose **View this change** after a save, or **Check receipt** on an earlier
+Choose **View save receipt** after a save, or **Check receipt** on an earlier
 proposal. **Proposal receipt** shows the [confirmed outcome](business.md#workspace-chat-proposals)
 and the original Content revisions. Expand **Recorded action** for identifiers.
 
 - **No save recorded** means the lookup found the proposal without a saved
   action. **Check again** only reads its status.
 - **Receipt unavailable** means the lookup could not verify the outcome.
-  Retry the lookup. If a save is unconfirmed, **Retry same save** keeps the
-  original request identity.
-- If a save succeeded but the Draft failed to refresh, use **Load latest**.
+  Retry the lookup to check the original proposal.
+
+### Recover a save
+
+- **Save unconfirmed** means the result is still unknown. **Check save
+  status** looks up the original request without writing. **Retry same
+  save**, when available, resubmits that request with the same identity.
+- **Draft not saved** means the server refused the change. Check the reason
+  and **Error details** before correcting the edit or requesting a new proposal.
+- If a confirmed save is followed by a failed read, use **Refresh draft**.
+  This reloads the draft and preserves the receipt for the original save.
 
 ### Add files
 
@@ -97,24 +137,25 @@ Open **Files and sources** with the paperclip.
 ### Follow a reply
 
 Expand the activity indicator to inspect the steps reported by the assistant.
-**Stop reply** stops generation. If a save receipt is lost, **Retry message**
+**Stop reply** stops generation. If message delivery is uncertain, **Retry message**
 reuses the request and uploaded files. **Return to input** is available only
 when the message is known to be unsent or rejected.
 
 Select the model name to search models or change the provider, reasoning
-effort, context or speed. The classic workspace shares the model selection. The proposal mode icon selects **Source only**, **Guided**
-or **Recommend** for this workspace.
+effort, context or speed. The classic workspace shares the model selection.
+The proposal mode icon selects **Source only**, **Guided** or **Recommend**
+for this workspace.
 
 ### Organize conversations
 
 Each branch remembers your last selection in this browser tab. Without a
-selection, the Shell opens the most recent unarchived conversation on that
+selection, Workspace opens the most recent unarchived conversation on that
 branch. Choose **New chat** to start fresh.
 
 Open **Conversations** to search the current branch. Use the menu beside
 a chat to rename, move or archive it. Open **Archived** to restore it.
 **Delete** permanently removes the named conversation after confirmation.
-**Discard draft** clears an unsent chat on this tab.
+**Discard unsent chat** clears that local conversation. Your saved draft stays intact.
 
 Create a folder with **New folder** and use its **+** to start a chat there.
 A folder can be pinned, renamed or removed. Removing it keeps its chats.

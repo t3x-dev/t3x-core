@@ -410,13 +410,13 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
         baseDigest,
         refHead
       ),
-      label: 'Draft preview',
-      tabLabel: 'Draft preview · ' + block.transitionId.replace(/^trn_/, '').slice(0, 7),
+      label: 'Proposal preview',
+      tabLabel: 'Proposal preview · ' + block.transitionId.replace(/^trn_/, '').slice(0, 7),
       icon: ListChecks,
       tone: 'purple',
       pinnedRead: true,
       entries: [],
-      identity: 'Content r' + preview.compositionRevision + ' → Candidate',
+      identity: 'Content r' + preview.compositionRevision + ' → Proposal',
       summary: <ProposalSummary cards={preview.cards} />,
       render: () => <DraftPreview block={block} preview={preview} projectId={projectId} />,
     } satisfies ReadTool;

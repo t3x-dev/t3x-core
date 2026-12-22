@@ -220,7 +220,7 @@ function ChatStart({
   return (
     <WorkspaceShell
       ref={workspace}
-      title="Workspace Shell"
+      title="Workspace"
       status={
         <>
           <BranchStatus branch={controls.branch} open={open} />
@@ -449,7 +449,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Entr
   const shell = (
     <WorkspaceShell
       {...forProject(scope.projectId)}
-      title="Workspace Shell"
+      title="Workspace"
       status={
         <>
           <BranchStatus branch={controls.branch} open={() => open(branches.id)} />

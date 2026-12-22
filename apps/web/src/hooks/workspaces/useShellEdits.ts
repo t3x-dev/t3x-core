@@ -14,12 +14,12 @@ import { chatFields } from '@/domain/workspaces/richMessages';
 interface FieldInput {
   raw: string;
   before: Value;
+  failure?: string;
 }
 
 export function useShellEdits(view: WorkspaceAuthoringView, canEdit: boolean, blocked: boolean) {
   const [items, setItems] = useState<StagedManualCard[]>([]);
   const [inputs, setInputs] = useState(new Map<string, FieldInput>());
-  const [error, setError] = useState<string>();
   const preview = useMemo(() => {
     if (view.current === undefined) return { error: 'No saved content is available.' };
     try {
@@ -43,7 +43,6 @@ export function useShellEdits(view: WorkspaceAuthoringView, canEdit: boolean, bl
     return values;
   }, [preview.document]);
   function input(path: string, raw?: string) {
-    setError(undefined);
     setInputs((previous) => {
       const next = new Map(previous);
       const original = previous.has(path) ? previous.get(path)?.before : fields.get(path);
@@ -87,11 +86,17 @@ export function useShellEdits(view: WorkspaceAuthoringView, canEdit: boolean, bl
         input(path);
         return true;
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Could not apply this edit.');
+        const failure = cause instanceof Error ? cause.message : 'Could not apply this edit.';
+        // Only this input failed. Other open fields must keep their own feedback.
+        if (entered)
+          setInputs((previous) => {
+            if (previous.get(path) !== entered) return previous;
+            return new Map(previous).set(path, { ...entered, failure });
+          });
         return false;
       }
     }
-    return { raw, value, valid, message, apply, dirty: !!entered };
+    return { raw, value, valid, message: message ?? entered?.failure, apply, dirty: !!entered };
   }
   return {
     view,
@@ -104,7 +109,6 @@ export function useShellEdits(view: WorkspaceAuthoringView, canEdit: boolean, bl
     setInputs,
     input,
     preview,
-    error,
     dirty: !!(items.length || inputs.size),
   };
 }

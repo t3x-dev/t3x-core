@@ -54,12 +54,12 @@ function Heading({
   saved,
   time,
 }: {
-  title: 'Draft preview' | 'Proposal receipt' | 'Save receipt';
+  title: 'Proposal preview' | 'Proposal receipt' | 'Save receipt';
   identity: string;
   saved?: boolean;
   time?: string;
 }) {
-  const preview = title === 'Draft preview';
+  const preview = title === 'Proposal preview';
   const Icon = preview ? ListChecks : ReceiptText;
   return (
     <header className={styles.heading}>
@@ -155,7 +155,7 @@ export function DraftPreview({
       <span>{actionRange(saved)}</span>
       {live?.refreshPending === saved.actionId && (
         <button type="button" className={ui.link} onClick={live.loadLatest} disabled={live.loading}>
-          Load latest
+          Refresh draft
         </button>
       )}
       <span className={styles.success}>
@@ -180,8 +180,8 @@ export function DraftPreview({
   return (
     <Frame action={footer}>
       <Heading
-        title="Draft preview"
-        identity={'Content r' + preview.compositionRevision + ' → Candidate'}
+        title="Proposal preview"
+        identity={'Content r' + preview.compositionRevision + ' → Proposal'}
       />
       {!saved && write?.phase !== 'complete' && (
         <>
@@ -303,7 +303,7 @@ export function ProposalReceipt({ scope, block }: { scope: ChatScope; block: Pro
                   ? 'Save details unavailable'
                   : 'Receipt unavailable'
                 : status === 'no_change'
-                  ? 'No changes needed'
+                  ? 'Already up to date'
                   : 'No save recorded'}
             </strong>
             <p>

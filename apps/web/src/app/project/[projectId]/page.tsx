@@ -455,7 +455,7 @@ export function ProjectDetailPageContent({
         return <ProjectSchemasTab projectId={projectId} tab={activeTab} />;
       case 'workspace-shell':
         return (
-          <Suspense fallback={<LoadingSpinner message="Loading Workspace Shell…" />}>
+          <Suspense fallback={<LoadingSpinner message="Loading workspace…" />}>
             <RepositoryWorkspaceShell
               key={JSON.stringify([projectId, shellBranch])}
               projectId={projectId}

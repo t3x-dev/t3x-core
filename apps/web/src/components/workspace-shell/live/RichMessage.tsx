@@ -111,7 +111,7 @@ function ProposalCard({
   const write = proposalWrite(proposal, block);
   if (action)
     return (
-      <section aria-label="Draft receipt" className={styles.block}>
+      <section aria-label="Proposal receipt" className={styles.block}>
         <h3>
           <Check size={17} data-tone="teal" />
           Saved to draft
@@ -119,7 +119,7 @@ function ProposalCard({
         <p className={styles.identity}>{actionRange(action)}</p>
         {tool.summary}
         <ToolLink tool={tool} open={open}>
-          View this change
+          View save receipt
         </ToolLink>
       </section>
     );
@@ -139,10 +139,10 @@ function ProposalCard({
     );
   const { preview } = proposal;
   return (
-    <section aria-label="Draft preview" className={styles.block}>
+    <section aria-label="Proposal preview" className={styles.block}>
       <h3>
         <tool.icon size={17} data-tone="purple" />
-        Draft preview
+        Proposal preview
       </h3>
       {preview && (
         <>
