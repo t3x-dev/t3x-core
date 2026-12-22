@@ -13,6 +13,22 @@ const tree = (
 });
 
 describe('diffCommits', () => {
+  it('distinguishes endpoint projects and literal separators in relation paths', () => {
+    const edge = { from: 'a', to: 'b', type: 'depends' };
+    const before = [
+      { ...edge, from_project: 'x' },
+      { ...edge, to_project: 'y' },
+      { ...edge, from: 'a|b', to: 'c' },
+    ];
+    const after = [
+      { ...edge, from_project: 'y' },
+      { ...edge, to_project: 'x' },
+      { ...edge, to: 'b|c' },
+    ];
+    const diff = diffCommits({ trees: [], relations: before }, { trees: [], relations: after });
+    expect(diff.relationsAdded).toEqual(after);
+    expect(diff.relationsRemoved).toEqual(before);
+  });
   it('detects identical nodes', () => {
     const a: SemanticContent = { trees: [tree('topic_a', { a: 1 })], relations: [] };
     const b: SemanticContent = { trees: [tree('topic_a', { a: 1 })], relations: [] };

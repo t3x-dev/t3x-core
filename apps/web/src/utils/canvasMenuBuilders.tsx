@@ -9,15 +9,7 @@
  * — React is allowed here; biome's hooks rule also allows utils/.
  */
 
-import {
-  ArrowLeftRight,
-  Copy,
-  GitBranch,
-  GitMerge,
-  MessageSquarePlus,
-  Trash2,
-  ZoomIn,
-} from 'lucide-react';
+import { ArrowLeftRight, Copy, GitBranch, MessageSquarePlus, Trash2, ZoomIn } from 'lucide-react';
 
 export interface ContextMenuItem {
   label: string;
@@ -35,7 +27,6 @@ export interface ContextMenuGroup {
 export function buildUnitNodeMenu(opts: {
   onOpenConversation?: () => void;
   onQuickDiff?: () => void;
-  onQuickMerge?: () => void;
   onCreateBranch: () => void;
   onCopyHash?: () => void;
   onDelete?: () => void;
@@ -57,13 +48,6 @@ export function buildUnitNodeMenu(opts: {
       label: 'Compare with Parent',
       icon: <ArrowLeftRight size={14} />,
       action: opts.onQuickDiff,
-    });
-  }
-  if (opts.onQuickMerge) {
-    actionItems.push({
-      label: 'Merge into Main',
-      icon: <GitMerge size={14} />,
-      action: opts.onQuickMerge,
     });
   }
   actionItems.push({

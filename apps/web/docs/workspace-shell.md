@@ -17,6 +17,9 @@ in the status bar to switch.
 - Choose **Classic workspace** in the tool picker for Schema settings,
   delivery or the earlier editor. Existing review links open their original
   snapshots. The optional sample uses local data.
+- In **Workspace**, you choose which applied edits to save. **Classic
+  workspace** automatically saves applied manual edits to its private
+  draft. Check your saved changes before switching editors.
 
 ## Switch or create a branch
 

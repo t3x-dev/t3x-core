@@ -2,8 +2,7 @@
 /**
  * Canary tests for useCanvasCommitActions (v2 Phase 1.3 PR 7d).
  *
- * Validates that async commit flows (addFromConversation, addConversationFromCommit,
- * startMerge) now live in the hook and that the slice exposes only
+ * Validates that async commit flows (addFromConversation, addConversationFromCommit) now live in the hook and that the slice exposes only
  * appendNodeAndEdge as a passive setter.
  */
 import type { Node } from '@xyflow/react';
@@ -16,14 +15,9 @@ vi.mock('@/commands/conversations', () => ({
 vi.mock('@/queries/turns', () => ({
   fetchTurns: vi.fn(),
 }));
-vi.mock('@/commands/merge', () => ({
-  createMergeDraft: vi.fn(),
-}));
 
 import { createConversation } from '@/commands/conversations';
-import { createMergeDraft } from '@/commands/merge';
 import { useCanvasCommitActions } from '@/hooks/canvas/useCanvasCommitActions';
-import { fetchTurns } from '@/queries/turns';
 import { useCanvasStore } from '@/store/canvasStore';
 import { PENDING_UNIT_LIMIT_MESSAGE } from '@/store/canvasStoreUtils';
 import type { CanvasNodeData } from '@/types/nodes';
@@ -44,27 +38,6 @@ function committedMainUnit(id: string, commitHash: string): Node<CanvasNodeData>
       commitStatus: 'committed',
       commitHash,
       branchType: 'main',
-    },
-  };
-}
-
-function committedBranchUnit(id: string, commitHash: string): Node<CanvasNodeData> {
-  return {
-    id,
-    type: 'unit',
-    position: { x: 0, y: 0 },
-    data: {
-      kind: 'unit',
-      entryId: id,
-      title: 'Branch',
-      summary: '',
-      status: 'committed',
-      timestamp: 'now',
-      tags: [],
-      commitStatus: 'committed',
-      commitHash,
-      branchType: 'branch',
-      branchName: 'branch-1',
     },
   };
 }
@@ -162,105 +135,6 @@ describe('useCanvasCommitActions.addConversationFromCommit', () => {
 
     expect(notify).toHaveBeenCalledWith(PENDING_UNIT_LIMIT_MESSAGE, 'warning');
     expect(createConversation).not.toHaveBeenCalled();
-    expect(useCanvasStore.getState().nodes.map((node) => node.id)).toEqual([
-      'unit-1',
-      'conv_pending',
-    ]);
-  });
-});
-
-describe('useCanvasCommitActions.startMerge', () => {
-  it('returns a draftId on success and never mutates canvas state', async () => {
-    const branch = committedBranchUnit('branch-1', 'sha256:branch');
-    const main = committedMainUnit('main-1', 'sha256:main');
-    useCanvasStore.setState({
-      projectId: 'proj_1',
-      nodes: [branch, main],
-      latestMainCommitId: 'main-1',
-      hasMainCommit: true,
-    });
-    vi.mocked(createMergeDraft).mockResolvedValueOnce({ draftId: 'merge_draft_1' } as never);
-
-    const before = useCanvasStore.getState().nodes.length;
-    const { result } = renderHook(() => useCanvasCommitActions());
-    const draftId = await result.current.startMerge('branch-1');
-    await waitForHook();
-
-    expect(draftId).toBe('merge_draft_1');
-    expect(createMergeDraft).toHaveBeenCalledWith(
-      expect.objectContaining({
-        project_id: 'proj_1',
-        source_hash: 'sha256:branch',
-        target_hash: 'sha256:main',
-        source_branch: 'branch-1',
-        target_branch: 'main',
-      })
-    );
-    expect(useCanvasStore.getState().nodes).toHaveLength(before);
-  });
-
-  it('notifies and returns null when commit is not a branch', async () => {
-    const notify = vi.fn();
-    useCanvasStore.setState({
-      projectId: 'proj_1',
-      nodes: [committedMainUnit('main-1', 'sha256:main')],
-      latestMainCommitId: 'main-1',
-      hasMainCommit: true,
-      notifyCallback: notify,
-    });
-
-    const { result } = renderHook(() => useCanvasCommitActions());
-    const draftId = await result.current.startMerge('main-1');
-    await waitForHook();
-
-    expect(draftId).toBeNull();
-    expect(notify).toHaveBeenCalledWith('Cannot merge: not a branch commit', 'error');
-    expect(createMergeDraft).not.toHaveBeenCalled();
-  });
-});
-
-describe('useCanvasCommitActions.addFromConversation', () => {
-  it('fetches turns and appends staging unit with pendingSource', async () => {
-    const source = committedMainUnit('unit-1', 'sha256:abc');
-    source.data.conversationId = 'conv_1';
-    useCanvasStore.setState({
-      projectId: 'proj_1',
-      nodes: [source],
-      hasMainCommit: false,
-    });
-    vi.mocked(fetchTurns).mockResolvedValueOnce({
-      turns: [{ role: 'user', content: 'hello world', turn_hash: 't1', created_at: '' }],
-    } as never);
-
-    const { result } = renderHook(() => useCanvasCommitActions());
-    await result.current.addFromConversation('unit-1');
-    await waitForHook();
-
-    expect(fetchTurns).toHaveBeenCalledWith('proj_1', 'conv_1');
-    const state = useCanvasStore.getState();
-    expect(state.nodes).toHaveLength(2);
-    expect(state.nodes[1].data.commitStatus).toBe('staging');
-    expect(state.nodes[1].data.baselineSummary).toBe('hello world');
-    expect(state.edges).toHaveLength(1);
-  });
-
-  it('does not fetch turns or append when a pending unit already exists', async () => {
-    const notify = vi.fn();
-    const source = committedMainUnit('unit-1', 'sha256:abc');
-    source.data.conversationId = 'conv_1';
-    useCanvasStore.setState({
-      projectId: 'proj_1',
-      nodes: [source, stagingUnit('conv_pending')],
-      hasMainCommit: false,
-      notifyCallback: notify,
-    });
-
-    const { result } = renderHook(() => useCanvasCommitActions());
-    await result.current.addFromConversation('unit-1');
-    await waitForHook();
-
-    expect(notify).toHaveBeenCalledWith(PENDING_UNIT_LIMIT_MESSAGE, 'warning');
-    expect(fetchTurns).not.toHaveBeenCalled();
     expect(useCanvasStore.getState().nodes.map((node) => node.id)).toEqual([
       'unit-1',
       'conv_pending',

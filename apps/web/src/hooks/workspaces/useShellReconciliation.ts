@@ -41,8 +41,11 @@ export function useShellReconciliation({ candidate, view, activity, canEdit }: L
         setError('Could not verify the session for a previous draft command.');
       } else {
         const input = readReconciliation(session, subject);
-        setRestoreError(false);
-        setError(undefined);
+        const invalid = !input && pendingManualSave(subject);
+        setRestoreError(invalid);
+        setError(
+          invalid ? 'The previous draft command could not be verified. Check Activity.' : undefined
+        );
         if (input) setPending({ session, input });
       }
       setBusy(false);
@@ -85,7 +88,7 @@ export function useShellReconciliation({ candidate, view, activity, canEdit }: L
         setError('Could not verify your session. No command was sent.');
         return false;
       }
-      return await activity.decideReconciliation(input.action, input.resolutions, {
+      return await activity.decideReconciliation(input.action, input.resolutions, undefined, {
         input,
         onSend: () => storeReconciliation(session, subject, input),
         onResult: (cause) => {

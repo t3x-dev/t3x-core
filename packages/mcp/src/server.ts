@@ -7,7 +7,7 @@
  *   t3x_resolve_repository, t3x_committed_state, t3x_open_workspace
  *
  * Advanced toolset (3 additional tools):
- *   t3x_diff, t3x_merge, t3x_admin
+ *   t3x_diff, t3x_admin
  *
  * Transition toolset (opt-in, API-only):
  *   propose_transition, inspect_transition, verify_transition, attach_statement,
@@ -41,7 +41,6 @@ import { RESOURCE_TEMPLATES, readResource } from './resources/index.js';
 // Advanced tools
 import { adminDef, adminHandler } from './tools/advanced/admin.js';
 import { diffDef, diffHandler } from './tools/advanced/diff.js';
-import { mergeDef, mergeHandler } from './tools/advanced/merge.js';
 import { commitResultDef, commitResultHandler } from './tools/commit-result.js';
 import { commitValidationDef, commitValidationHandler } from './tools/commit-validation.js';
 import { committedStateDef, committedStateHandler } from './tools/committed-state.js';
@@ -117,7 +116,6 @@ const CORE_TOOLS: ToolEntry[] = [
 
 const ADVANCED_TOOLS: ToolEntry[] = [
   { def: diffDef, handler: diffHandler },
-  { def: mergeDef, handler: mergeHandler },
   { def: adminDef, handler: adminHandler },
 ];
 
@@ -173,8 +171,7 @@ Source reads:
 
 Additional capabilities (if advanced toolset enabled):
 4. t3x_diff — compare two commits
-5. t3x_merge — branch and merge structured state
-6. t3x_admin — manage projects, branches, pins
+5. t3x_admin — manage projects, branches, pins
 
 Transition lifecycle (only if the opt-in transition toolset and API backend are enabled):
 - t3x_draft_review — prepare Review from the complete saved Draft or read a fixed snapshot by ID

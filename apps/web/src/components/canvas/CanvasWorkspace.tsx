@@ -62,7 +62,6 @@ import { downloadTextFile } from '@/utils/downloadTextFile';
 import { glass } from '@/utils/theme';
 import { ImportDialog } from '../import/ImportDialog';
 import { MemoryContextModal } from '../memory/MemoryContextModal';
-import { MergePanel } from '../merge/MergePanel';
 import { CanvasSelectionPanel } from './CanvasSelectionPanel';
 import { DeletionConfirmDialog } from './DeletionConfirmDialog';
 import { NodeModal } from './NodeModal';
@@ -474,7 +473,7 @@ function CanvasWorkspaceInner({
 
   const buildNodeActionModel = (node: CanvasUnitNode | null) => {
     if (!node) {
-      return { actions: [], canMerge: false, parentHash: undefined };
+      return { actions: [], parentHash: undefined };
     }
     const parentEdge = edges.find((edge) => edge.target === node.id);
     const parentNode = parentEdge
@@ -503,7 +502,6 @@ function CanvasWorkspaceInner({
                 )
             : undefined,
       }),
-      canMerge: false,
       parentHash,
     };
   };
@@ -889,7 +887,6 @@ function CanvasWorkspaceInner({
             viewMode={modalViewMode || 'commit'}
           />
         )}
-      <MergePanel />
       <DeletionConfirmDialog />
       {projectId && (
         <MemoryContextModal

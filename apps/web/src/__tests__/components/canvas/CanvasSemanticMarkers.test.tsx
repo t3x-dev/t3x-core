@@ -16,9 +16,6 @@ const canvasUiMocks = vi.hoisted(() => ({ zoom: 1 }));
 
 vi.mock('@xyflow/react', () => ({
   Handle: ({ type }: { type: string }) => <div data-testid={`handle-${type}`} />,
-  NodeToolbar: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="node-toolbar">{children}</div>
-  ),
   Position: { Left: 'left', Right: 'right' },
   useStore: (selector: (state: { transform: [number, number, number] }) => unknown) =>
     selector({ transform: [0, 0, canvasUiMocks.zoom] }),
@@ -73,7 +70,6 @@ vi.mock('@/hooks/canvas/useCanvasCommitActions', () => ({
   useCanvasCommitActions: () => ({
     addConversationFromCommit: vi.fn(),
     renameCommit: vi.fn(),
-    startMerge: vi.fn(),
   }),
 }));
 

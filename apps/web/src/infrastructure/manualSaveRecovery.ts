@@ -4,7 +4,7 @@ import type {
   WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
 import { YOpSchema } from '@t3x-dev/yops';
-import { getExploreSession } from './auth';
+import { draftSaveSession } from './draftSaveRecovery';
 import {
   clearManualSaveRecovery,
   getSessionReadEpoch,
@@ -29,10 +29,10 @@ export function manualSubject(
 export async function manualSession(signal: AbortSignal) {
   const user = getSessionUserId();
   const epoch = getSessionReadEpoch();
-  const viewer = await getExploreSession(signal).catch(() => null);
+  const scope = await draftSaveSession(signal).catch(() => null);
   if (signal.aborted || epoch !== getSessionReadEpoch() || user !== getSessionUserId()) return;
-  if (viewer?.viewer !== 'member' || !viewer.scope || !(user || viewer.scope === 'local')) return;
-  const session = JSON.stringify([viewer.scope, user]);
+  if (!scope) return;
+  const session = JSON.stringify([scope, user]);
   clearManualSaveRecovery(session);
   return session;
 }
@@ -51,13 +51,22 @@ export function pendingManualSave(subject: string) {
   }
   return false;
 }
+// Reject numeric overflow instead of turning an original value into null on a retry.
+function parseCommand(raw: string) {
+  return JSON.parse(raw, (_key, value) => {
+    if (typeof value === 'number' && !Number.isFinite(value))
+      throw new Error('Invalid saved value');
+    return value;
+  });
+}
+
 // The Shell submits only field sets. No before-document, unselected edit,
 // unapplied input or preview is ever saved in browser storage.
 export function readManualSave(session: string, subject: string): Input | undefined {
   try {
     const raw = sessionStorage.getItem(key(session, subject));
     if (!raw) return;
-    const input = JSON.parse(raw);
+    const input = parseCommand(raw);
     if (
       !input ||
       typeof input.request_id !== 'string' ||
@@ -110,7 +119,7 @@ export function readReconciliation(session: string, subject: string): Decision |
   try {
     const raw = sessionStorage.getItem(key(session, subject));
     if (!raw) return;
-    const input = JSON.parse(raw);
+    const input = parseCommand(raw);
     if (
       !input ||
       typeof input.request_id !== 'string' ||
@@ -130,9 +139,12 @@ export function readReconciliation(session: string, subject: string): Decision |
         !input.resolutions.every(
           (item: Record<string, unknown>) =>
             item &&
-            Object.keys(item).length === 2 &&
             typeof item.conflict_id === 'string' &&
-            (item.choice === 'ours' || item.choice === 'base' || item.choice === 'theirs')
+            item.conflict_id.length > 0 &&
+            (item.choice === 'custom'
+              ? Object.keys(item).length === 3 && Object.hasOwn(item, 'value')
+              : Object.keys(item).length === 2 &&
+                (item.choice === 'ours' || item.choice === 'base' || item.choice === 'theirs'))
         )
       )
         return;

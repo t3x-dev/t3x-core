@@ -87,32 +87,3 @@ export function toConversationReadModel(conversation: {
     model: conversation.model,
   };
 }
-
-export function toMergeDraftReadModel(draft: {
-  draftId: string;
-  projectId: string;
-  sourceHash: string;
-  targetHash: string;
-  sourceBranch: string | null;
-  targetBranch: string | null;
-  preparedJson: string;
-  status: string;
-  message: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-}) {
-  return {
-    kind: 'merge_draft' as const,
-    draft_id: draft.draftId,
-    project_id: draft.projectId,
-    source_hash: draft.sourceHash,
-    target_hash: draft.targetHash,
-    source_branch: draft.sourceBranch,
-    target_branch: draft.targetBranch,
-    status: draft.status,
-    message: draft.message,
-    created_at: draft.createdAt.toISOString(),
-    updated_at: draft.updatedAt.toISOString(),
-    prepared: parseJsonOrNull(draft.preparedJson),
-  };
-}

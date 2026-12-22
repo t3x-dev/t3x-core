@@ -30,9 +30,12 @@ export function deepEqual(a: SlotValue | undefined, b: SlotValue | undefined, de
   );
 }
 
-/**
- * Relation identity key (from|to|type).
- */
+/** Project and path form an endpoint. Tuple encoding also preserves literal delimiters. */
 export function relKey(r: Relation): string {
+  return JSON.stringify([r.from_project ?? null, r.from, r.to_project ?? null, r.to, r.type]);
+}
+
+/** Only for replay of effects pinned to v1. */
+export function legacyRelKey(r: Relation): string {
   return `${r.from}|${r.to}|${r.type}`;
 }

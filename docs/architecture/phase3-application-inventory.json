@@ -29,9 +29,9 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 77,
-    "filesUsingGetDB": 72,
-    "filesUsingAssertProjectAccess": 55,
+    "routeFiles": 76,
+    "filesUsingGetDB": 71,
+    "filesUsingAssertProjectAccess": 54,
     "filesUsingRequireTransitionAuthority": 7,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
@@ -55,71 +55,6 @@
   },
   "compatibilityWriterReferences": [
     {
-      "path": "apps/cli/src/commands/merge.ts",
-      "patterns": [
-        "createMergeDraft",
-        "commitMergeDraft"
-      ]
-    },
-    {
-      "path": "apps/web/src/commands/merge/commitMergeDraft.ts",
-      "patterns": [
-        "commitMergeDraft"
-      ]
-    },
-    {
-      "path": "apps/web/src/commands/merge/createMergeDraft.ts",
-      "patterns": [
-        "createMergeDraft"
-      ]
-    },
-    {
-      "path": "apps/web/src/commands/merge/errors.ts",
-      "patterns": [
-        "createMergeDraft",
-        "commitMergeDraft"
-      ]
-    },
-    {
-      "path": "apps/web/src/commands/merge/index.ts",
-      "patterns": [
-        "createMergeDraft",
-        "commitMergeDraft"
-      ]
-    },
-    {
-      "path": "apps/web/src/components/diff/DiffPage.tsx",
-      "patterns": [
-        "createMergeDraft"
-      ]
-    },
-    {
-      "path": "apps/web/src/components/merge/MergeWorkspace.tsx",
-      "patterns": [
-        "commitMergeDraft"
-      ]
-    },
-    {
-      "path": "apps/web/src/hooks/canvas/useCanvasCommitActions.ts",
-      "patterns": [
-        "createMergeDraft"
-      ]
-    },
-    {
-      "path": "apps/web/src/hooks/merge/useMergeWorkspaceActions.ts",
-      "patterns": [
-        "createMergeDraft",
-        "commitMergeDraft"
-      ]
-    },
-    {
-      "path": "apps/web/src/infrastructure/mergeApi.ts",
-      "patterns": [
-        "createMergeDraft",
-        "commitMergeDraft"
-      ]
-    },
-    {
       "path": "packages/api/src/lib/repository-state-transition.ts",
       "patterns": [
         "prepareRepositoryYOpsMerge",
@@ -134,26 +69,10 @@
       ]
     },
     {
-      "path": "packages/api/src/routes/merge.openapi.ts",
-      "patterns": [
-        "createMergeDraft",
-        "commitMergeDraft",
-        "commitRepositoryYOpsMerge"
-      ]
-    },
-    {
       "path": "packages/api/src/routes/pull-requests.openapi.ts",
       "patterns": [
         "createMergeDraft",
         "commitMergeDraft"
-      ]
-    },
-    {
-      "path": "packages/mcp/src/tools/advanced/merge.ts",
-      "patterns": [
-        "createMergeDraft",
-        "commitMergeDraft",
-        "prepareRepositoryYOpsMerge"
       ]
     }
   ],
@@ -172,7 +91,6 @@
         "packages/mcp/src/repository-semantic-commit.ts",
         "packages/mcp/src/resources/index.ts",
         "packages/mcp/src/tools/advanced/admin.ts",
-        "packages/mcp/src/tools/advanced/merge.ts",
         "packages/mcp/src/tools/core/query.ts"
       ]
     }

@@ -37,6 +37,30 @@ const input = {
 };
 
 describe('reviewed semantic merge application adapter', () => {
+  it('replays both project-qualified references through a reviewed migration', () => {
+    const stateWithRelation = (to_project: string) =>
+      createRepositorySemanticState({
+        trees: yvalueToTrees({ candidate: { requirements: { title: 'Study' } } }),
+        relations: [{ from: 'candidate', to: 'b', type: 'depends', to_project }],
+      });
+    const source = stateWithRelation('x'),
+      target = stateWithRelation('y');
+    const merged = createReviewedSemanticMergeEffect({ ...input, source, target });
+    expect(merged.effect.driver.protocolVersion).toBe('2');
+    expect(merged.content.relations.map((r) => r.to_project)).toEqual(['x', 'y']);
+    expect(
+      replay(
+        target,
+        definitionOf(merged.effect),
+        new Map([
+          ['merge-base', input.mergeBase],
+          ['merge-source', source],
+        ]),
+        reviewedMergeMutationDrivers
+      )
+    ).toEqual(merged.result);
+  });
+
   it('composes native merge and explicit migration into a deterministic Effect with exact parent inputs', () => {
     const merged = createReviewedSemanticMergeEffect(input);
     expect(createReviewedSemanticMergeEffect(input)).toEqual(merged);

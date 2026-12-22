@@ -7,6 +7,7 @@
 const USER_STORAGE_KEY = 't3x-user';
 const USER_CHANGE_EVENT = 't3x:session-user-changed';
 const READ_INVALIDATED_EVENT = 't3x:session-reads-invalidated';
+export const DRAFT_SAVE_PREFIX = 't3x:draft-save:';
 const DECISION_RECOVERY_PREFIX = 't3x:review-decision:';
 export const MANUAL_SAVE_PREFIX = 't3x:workspace-manual-save:';
 export function clearManualSaveRecovery(keepSession?: string) {
@@ -42,6 +43,7 @@ if (typeof window !== 'undefined') {
     clearDecisionRecovery();
     clearManualSaveRecovery();
     clearSessionKeys(WORKSPACE_TAB_PREFIX);
+    clearSessionKeys(DRAFT_SAVE_PREFIX);
   });
   window.addEventListener('storage', (event) => {
     if (event.key !== USER_STORAGE_KEY && event.key !== null) return;

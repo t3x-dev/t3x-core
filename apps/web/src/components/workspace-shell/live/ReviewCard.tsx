@@ -104,6 +104,9 @@ export function ReviewCard({
         tool={{
           hidden: false,
           target: fixed,
+          syncRequired: !!branchChanged,
+          refreshDraft: activity.loadLatest,
+          onResolved: controller.resolveSnapshot,
           onScope: () => setFixed(undefined),
           canEdit,
           renderCommit: (hash) => (

@@ -581,6 +581,55 @@ it('keeps the fixed Review visible and offers refresh when its decision update f
   expect(load).toHaveBeenCalledOnce();
 });
 
+it('rechecks the branch without replacing edits and distinguishes acceptance from a failed commit', () => {
+  const data = snapshotResponse();
+  const refreshDraft = vi.fn().mockResolvedValue(undefined);
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: {
+      data: {
+        ...data,
+        recorded_outcome: { outcome: 'accepted', decision_digest: 'sha256:' + 'a'.repeat(64) },
+      } as never,
+      staleReview: true,
+      deciding: false,
+      loading: false,
+      error: null,
+    },
+  });
+  const pane = (syncRequired: boolean) => (
+    <WorkspaceSnapshotReview
+      projectId={data.project_id}
+      workspaceId={data.workspace_id}
+      snapshotId={data.snapshot_id}
+      tool={{
+        hidden: false,
+        onEdit: vi.fn(),
+        refreshDraft,
+        syncRequired,
+        target: {
+          snapshotId: data.snapshot_id,
+          refName: 'main',
+          refHead: 'H1',
+          baseDigest: 'H1',
+          workspaceRevision: 3,
+          compositionRevision: 3,
+        },
+      }}
+    />
+  );
+  const rendered = render(pane(false));
+  expect(refreshDraft).toHaveBeenCalledWith(true);
+  expect(screen.getByText(/This Review is out of date/)).toBeVisible();
+  rendered.rerender(pane(true));
+  expect(screen.getByText(/No commit was made. Your Draft is preserved/)).toBeVisible();
+  expect(screen.queryByText(/Accepted. No commit/)).toBeNull();
+  expect(screen.queryByRole('link', { name: 'View commit in History' })).toBeNull();
+});
+
 it('keeps the confirmed commit visible alongside a failed latest-status refresh', () => {
   const data = snapshotResponse();
   const commit = 'sha256:' + 'c'.repeat(64);

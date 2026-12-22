@@ -75,11 +75,11 @@ import {
 type PullRequestStatus = 'draft' | 'open' | 'checking' | 'ready' | 'blocked' | 'merged' | 'closed';
 type PullRequestListMode = 'open' | 'merged' | 'closed';
 type PullRequestView = 'list' | 'create' | 'detail';
-type PullRequestDetailTab = 'overview' | 'structured-diff' | 'checks' | 'activity' | 'merge';
+type PullRequestDetailTab = (typeof PR_DETAIL_TABS)[number];
 type PullRequestCompareStatus = 'ready' | 'already_open' | 'no_changes' | 'base_empty';
 type PullRequestConflictSide = 'main' | 'feature';
 const PR_LIST_MODES = ['open', 'merged', 'closed'] as const;
-const PR_DETAIL_TABS = ['overview', 'structured-diff', 'checks', 'activity', 'merge'] as const;
+const PR_DETAIL_TABS = ['overview', 'structured-diff', 'checks', 'activity'] as const;
 
 const LIST_STATUS_LABELS: Record<PullRequestStatus, string> = {
   draft: 'Draft',
@@ -121,6 +121,7 @@ interface ProjectPullRequest {
 }
 
 interface PullRequestCheck {
+  kind?: ApiProjectPullRequestCheck['kind'];
   id: string;
   label: string;
   status: ApiProjectPullRequestCheck['status'];
@@ -408,6 +409,7 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
       label: ACTIVITY_LABELS[item.type],
     })),
     checks: api.checks.map((check) => ({
+      kind: check.kind,
       detail: check.message ?? 'No additional details.',
       id: check.id,
       label: check.title,
@@ -567,11 +569,11 @@ export function ProjectReviewsTab({
     projectId ? '' : (INITIAL_PULL_REQUESTS[0]?.id ?? '')
   );
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
-  const requestedTab = ['overview', 'structured-diff', 'checks', 'activity', 'merge'].includes(
-    initialDetailTab ?? ''
-  )
-    ? (initialDetailTab as PullRequestDetailTab)
-    : undefined;
+  // The former merge tab now lives in Changes.
+  const requestedTab =
+    initialDetailTab === 'merge'
+      ? 'structured-diff'
+      : PR_DETAIL_TABS.find((tab) => tab === initialDetailTab);
   const [preferredDetailTab, rememberDetailTab, , hasPreferredDetailTab] = useViewPreference(
     `t3x.pr-detail:${projectId ?? 'preview'}`,
     PR_DETAIL_TABS,
@@ -2456,7 +2458,9 @@ function PullRequestDetailView({
             : reviewState.loading
               ? 'Loading the reviewed comparison before merging…'
               : !reviewState.review
-                ? 'Prepare a merge comparison by rerunning readiness.'
+                ? (pullRequest.checks?.find(
+                    (check) => check.kind === 'merge_simulation' && check.status === 'failed'
+                  )?.detail ?? 'Prepare a merge comparison by rerunning readiness.')
                 : null
       : null;
   const busy = closing || merging || rerunning || detailLoading || saveState === 'saving';

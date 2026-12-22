@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { T3xApiError } from '@t3x-dev/api-client';
+import { type PublishWorkspaceAuthoringInput, T3xApiError } from '@t3x-dev/api-client';
 import {
   act,
   cleanup,
@@ -40,6 +40,7 @@ const api = vi.hoisted(() => ({
   listCommits: vi.fn(),
   definition: vi.fn(),
   viewer: vi.fn(),
+  me: vi.fn(),
   refreshBranches: vi.fn(),
   draft: vi.fn(),
   initialize: vi.fn(),
@@ -76,6 +77,7 @@ vi.mock('@/queries/workspaces', async (original) => ({
 vi.mock('@/infrastructure/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/auth')>()),
   getExploreSession: api.viewer,
+  getAuthMe: api.me,
 }));
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
   useActorLabel: () => (id: string) => (id === 'human:local-user' ? 'You' : id),
@@ -219,6 +221,20 @@ const saved = {
   channel: 'assistant',
   operations: [],
 };
+const manualReceipt =
+  (kind: 'published' | 'reused') =>
+  async (_project: string, _workspace: string, command: PublishWorkspaceAuthoringInput) => ({
+    kind,
+    workspaceRevision: 8,
+    compositionRevision: 3,
+    action: {
+      actionId: command.request_id,
+      channel: 'manual',
+      beforeRevision: 2,
+      afterRevision: 3,
+      operations: command.operations,
+    },
+  });
 const get = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => fireEvent.click(get(name));
 function type(value: string) {
@@ -1416,11 +1432,7 @@ describe('live Workspace Shell replies', () => {
     await stageNumber('network/retry', '5');
     click('Save changes');
     fireEvent.click(screen.getByRole('checkbox', { name: 'network/retry' }));
-    api.publish.mockResolvedValue({
-      kind: 'published',
-      workspaceRevision: 8,
-      compositionRevision: 3,
-    });
+    api.publish.mockImplementationOnce(manualReceipt('published'));
     api.read.mockResolvedValue({
       ...view,
       workspaceRevision: 8,
@@ -1451,6 +1463,7 @@ describe('live Workspace Shell replies', () => {
     try {
       expect(fireEvent.click(link)).toBe(false);
       expect(screen.getByRole('dialog')).toHaveTextContent('Unsaved Content changes');
+      expect(get('Save selected and continue')).toBeDisabled();
       click('Keep editing');
       expect(screen.getByRole('checkbox', { name: 'network/retry' })).not.toBeChecked();
     } finally {
@@ -1465,7 +1478,7 @@ describe('live Workspace Shell replies', () => {
     click('Save changes');
     api.publish
       .mockRejectedValueOnce(new Error('Lost response'))
-      .mockResolvedValueOnce({ kind: 'reused', workspaceRevision: 8, compositionRevision: 3 });
+      .mockImplementationOnce(manualReceipt('reused'));
     click('Save selected changes');
     await screen.findByText(/Save unconfirmed/);
     expect(screen.getByRole('checkbox')).toBeDisabled();
@@ -1693,11 +1706,7 @@ describe('live Workspace Shell replies', () => {
       limit: 1,
     });
     expect(api.publish).toHaveBeenCalledOnce();
-    api.publish.mockResolvedValueOnce({
-      kind: 'reused',
-      compositionRevision: 3,
-      workspaceRevision: 8,
-    });
+    api.publish.mockImplementationOnce(manualReceipt('reused'));
     api.read.mockResolvedValue({ ...view, compositionRevision: 3, workspaceRevision: 8 });
     click('Retry same save');
     await screen.findByText('Saved to draft · Content r2 → r3');
@@ -1719,6 +1728,7 @@ describe('live Workspace Shell replies', () => {
     expect(sessionStorage.getItem(key)).toBeTruthy();
     cleanup();
     api.viewer.mockResolvedValue({ viewer: 'member', scope: 'changed' });
+    api.me.mockResolvedValue({ id: 'another' });
     localStorage.setItem('t3x-user', JSON.stringify({ id: 'another' }));
     await open();
     await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
@@ -2547,11 +2557,7 @@ describe('live Workspace Shell replies', () => {
     click('Edit content');
     await stageNumber('network/timeout', '120');
     click('Save changes');
-    api.publish.mockResolvedValueOnce({
-      kind: 'published',
-      workspaceRevision: 8,
-      compositionRevision: 3,
-    });
+    api.publish.mockImplementationOnce(manualReceipt('published'));
     api.read.mockResolvedValue({
       ...view,
       workspaceRevision: 10,
@@ -2581,11 +2587,7 @@ describe('live Workspace Shell replies', () => {
     click('Edit content');
     await stageNumber('network/timeout', '120');
     click('Save changes');
-    api.publish.mockResolvedValueOnce({
-      kind: 'published',
-      workspaceRevision: 8,
-      compositionRevision: 3,
-    });
+    api.publish.mockImplementationOnce(manualReceipt('published'));
     api.read.mockRejectedValueOnce(new Error('Read failed'));
     click('Save selected changes');
     await screen.findByText(/Couldn’t refresh the draft/);
@@ -2598,6 +2600,76 @@ describe('live Workspace Shell replies', () => {
     expect(chat.queryByText('Refresh draft')).toBeNull();
     expect(get('Refresh draft')).toBeEnabled();
     expect(api.publish).toHaveBeenCalledOnce();
+  });
+
+  it('never sends a local edit under a different authenticated principal', async () => {
+    localStorage.setItem('t3x-user', JSON.stringify({ id: 'owner' }));
+    api.viewer.mockResolvedValue({ viewer: 'member', scope: 'account-session' });
+    api.me.mockResolvedValue({ id: 'another' });
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Save changes');
+    click('Save selected changes');
+    expect(await screen.findByText(/No changes were sent/)).toBeVisible();
+    expect(screen.getByRole('checkbox')).toBeChecked();
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+  it('keeps an unconfirmed custom conflict value with its exact request until acknowledged', async () => {
+    api.read.mockResolvedValue(behind);
+    api.prepareReconciliation.mockResolvedValue({
+      ...branchDiff,
+      conflicts: [
+        {
+          id: 'conflict-1',
+          path: '/timeout',
+          scope: 'content',
+          kind: 'value',
+          base: { source: 'base', present: true, value: 30 },
+          ours: { source: 'workspace_draft', present: true, value: 60 },
+          theirs: { source: 'branch', present: true, value: 45 },
+        },
+      ],
+    });
+    api.decideReconciliation.mockRejectedValueOnce(new Error('Lost response'));
+    await open();
+    click('View branch changes');
+    click('Preview branch changes');
+    fireEvent.click(await screen.findByRole('button', { name: 'Write my own' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Custom value for /timeout' }), {
+      target: { value: '90' },
+    });
+    click('Validate and apply resolutions');
+    await screen.findByText(/Sync unconfirmed/);
+    const original = api.decideReconciliation.mock.calls[0][2];
+    expect(original.resolutions).toEqual([
+      { conflict_id: 'conflict-1', choice: 'custom', value: 90 },
+    ]);
+    cleanup();
+    await open();
+    await screen.findByText(/previous branch sync is unconfirmed/);
+    click('Review sync');
+    expect(api.decideReconciliation).toHaveBeenCalledTimes(1);
+    api.decideReconciliation.mockResolvedValue({
+      kind: 'reused',
+      preparationDigest: branchDiff.preparationDigest,
+      workspaceRevision: 8,
+    });
+    api.read.mockResolvedValue({
+      ...view,
+      workspaceRevision: 8,
+      basis: { ...basis, refHead: 'branch-now' },
+      synchronization: { currentRefHead: 'branch-now', required: false },
+    });
+    click('Retry original sync');
+    await waitFor(() => expect(api.decideReconciliation).toHaveBeenCalledTimes(2));
+    expect(api.decideReconciliation.mock.calls[1][2]).toEqual(original);
+    await waitFor(() =>
+      expect(
+        Object.keys(sessionStorage).filter((key) => key.startsWith('t3x:workspace-manual-save:'))
+      ).toEqual([])
+    );
   });
 
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {

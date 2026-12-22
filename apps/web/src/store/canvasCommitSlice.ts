@@ -23,7 +23,7 @@ import {
  * Commit slice — pure state mutation + pure getters.
  *
  * Per docs/frontend-architecture-v2-zh.md §2.5, async actions
- * (addFromConversation, addConversationFromCommit, startMerge) live in
+ * (addFromConversation, addConversationFromCommit) live in
  * `hooks/useCanvasCommitActions`. The slice exposes `appendNodeAndEdge`
  * so those hooks can atomically append a node+edge after the API resolves.
  */

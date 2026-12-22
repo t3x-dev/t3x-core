@@ -50,6 +50,7 @@ export function ComposeFieldDialog({
   current,
   workingCopyError,
   onContentInputChange,
+  saveStatus,
   onSubmit,
   error,
   pending = false,
@@ -67,6 +68,7 @@ export function ComposeFieldDialog({
   onDiscuss: () => void;
   current?: TransitionProtocolValue;
   workingCopyError?: string | null;
+  saveStatus?: string;
   onContentInputChange?: (editing: boolean) => void;
   onSubmit?: (operations: DraftYOp[], reason: string) => Promise<boolean>;
   error?: string | null;
@@ -95,10 +97,9 @@ export function ComposeFieldDialog({
     onContentInputChange?.(contentInputOpen);
     return () => onContentInputChange?.(false);
   }, [contentInputOpen, onContentInputChange]);
-  const document =
-    workingCopyError || activity.awaitingPublishRefresh
-      ? undefined
-      : (current ?? activity.view?.current);
+  const document = workingCopyError
+    ? undefined
+    : (current ?? (activity.awaitingPublishRefresh ? undefined : activity.view?.current));
   const renderedYaml = useMemo(
     () =>
       document === undefined
@@ -155,6 +156,7 @@ export function ComposeFieldDialog({
             and Schema draft reviewed for commit. Changes remain in the draft until reviewed and
             committed.
           </DialogDescription>
+          {subject === 'content' && saveStatus ? <output>{saveStatus}</output> : null}
         </header>
         {candidate ? (
           <fieldset className={styles.tabs} aria-label="Editing subject">
@@ -172,7 +174,7 @@ export function ComposeFieldDialog({
               >
                 {item === 'content' ? 'Content' : 'Schema'}
                 {item === 'schema' && schemaDirty ? ' · Unsaved' : ''}
-                {item === 'content' && (selected || editingStructure) ? ' · Unsaved' : ''}
+                {item === 'content' && contentInputOpen ? ' · Unapplied input' : ''}
               </button>
             ))}
           </fieldset>

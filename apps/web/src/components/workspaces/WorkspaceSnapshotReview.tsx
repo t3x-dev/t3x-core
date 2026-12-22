@@ -61,6 +61,9 @@ export function WorkspaceSnapshotReview({
         onScope?: () => void;
         canEdit?: boolean;
         renderCommit?: (hash: string) => ReactNode;
+        syncRequired?: boolean;
+        refreshDraft?: (preserveInspected: boolean) => Promise<unknown>;
+        onResolved?: (transitionId: string, commit?: string) => void;
         staleReason?: string;
       };
   projectId: string;
@@ -129,6 +132,20 @@ export function WorkspaceSnapshotReview({
       : undefined);
   const rejected = decision === 'rejected';
   const commit = recorded?.commit_digest ?? outcomeSnapshot?.objects?.commit?.digest;
+  const onResolved = tool?.target && tool.onResolved;
+  const transitionId = state.data?.transition_id;
+  useEffect(() => {
+    if (transitionId && (commit || decision)) onResolved?.(transitionId, commit ?? undefined);
+  }, [commit, decision, onResolved, transitionId]);
+  const refreshDraft = tool?.target && tool.refreshDraft;
+  useEffect(() => {
+    if (state.staleReview && refreshDraft)
+      void refreshDraft(true).catch(() => {
+        // The Workspace owns its refresh error and keeps local edits intact.
+      });
+  }, [state.staleReview, refreshDraft]);
+  const missedCommit =
+    decision && !rejected && !commit && (state.staleReview || (tool?.target && tool.syncRequired));
   const snapshotNumber = reviewNumber ?? state.data?.address_number;
   const branch = snapshot?.review.precondition.refName;
   const workspaceHref = workspaceReviewHref(projectId, workspaceId, {
@@ -286,7 +303,13 @@ export function WorkspaceSnapshotReview({
         showStatus={!!(commit || decision || laterHref || state.loading)}
         title={null}
         status={
-          laterHref ? (
+          missedCommit ? (
+            <span role="alert">
+              {tool?.target && tool.syncRequired
+                ? 'The branch has changed. No commit was made. Your Draft is preserved. Preview branch changes, sync, then review again.'
+                : 'This Review is out of date. No commit was made. Inspect your Draft and review again.'}
+            </span>
+          ) : laterHref ? (
             <>
               {commit
                 ? 'A later snapshot records the commit.'

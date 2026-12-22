@@ -5,9 +5,11 @@ import type {
   WorkspaceReconciliationResolution,
   WorkspaceReconciliationValue,
 } from '@t3x-dev/api-client';
-import { Check, GitBranch, History, UserRound } from 'lucide-react';
+import { Check, GitBranch, History, Pencil, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { conflictValueEditor } from '@/domain/workspaces/conflictValueEditor';
 import { cn } from '@/utils/cn';
 
 const absent = Symbol('absent');
@@ -171,12 +173,34 @@ export function WorkspaceReconciliationResolver({
   preparation: WorkspaceReconciliationPreparation;
   onResolve: (resolutions: WorkspaceReconciliationResolution[]) => void;
 }) {
-  const [choices, setChoices] = useState<Record<string, 'base' | 'ours' | 'theirs'>>({});
-  const complete = useMemo(
-    () => preparation.conflicts.every((conflict) => choices[conflict.id] !== undefined),
-    [choices, preparation.conflicts]
+  const [choices, setChoices] = useState<
+    Record<string, WorkspaceReconciliationResolution['choice']>
+  >({});
+  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const editors = useMemo(
+    () => preparation.conflicts.map(conflictValueEditor),
+    [preparation.conflicts]
   );
-  const resolvedCount = Object.keys(choices).length;
+  const resolutions: WorkspaceReconciliationResolution[] = [];
+  const errors = new Map<string, string>();
+  for (const [index, conflict] of preparation.conflicts.entries()) {
+    const choice = choices[conflict.id];
+    if (!choice) continue;
+    if (choice !== 'custom') {
+      resolutions.push({ conflict_id: conflict.id, choice });
+      continue;
+    }
+    const editor = editors[index];
+    if (!editor) continue;
+    try {
+      const value = editor.parse(inputs[conflict.id] ?? editor.initial);
+      resolutions.push({ conflict_id: conflict.id, choice, value });
+    } catch (error) {
+      errors.set(conflict.id, error instanceof Error ? error.message : 'Enter a valid value.');
+    }
+  }
+  const resolvedCount = resolutions.length;
+  const complete = resolvedCount === preparation.conflicts.length;
 
   return (
     <fieldset className="space-y-4">
@@ -199,6 +223,10 @@ export function WorkspaceReconciliationResolver({
                 summarizeFocusedValue(conflict.ours, focusedValues[1]),
                 summarizeFocusedValue(conflict.theirs, focusedValues[2]),
               ];
+        const editor = editors[index];
+        const custom = choices[conflict.id] === 'custom';
+        const error = errors.get(conflict.id);
+        const inputId = `conflict-value-${conflict.id}`;
         const focusedPath = summaries.find((summary) => summary.path)?.path ?? conflict.path;
         return (
           <section
@@ -303,6 +331,59 @@ export function WorkspaceReconciliationResolver({
                 );
               })}
             </div>
+            {editor && (
+              <div className="border-t border-[var(--stroke-divider)] p-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    aria-pressed={custom}
+                    disabled={disabled}
+                    onClick={() =>
+                      setChoices((current) => ({ ...current, [conflict.id]: 'custom' }))
+                    }
+                    size="sm"
+                    type="button"
+                    variant={custom ? 'default' : 'outline'}
+                  >
+                    <Pencil aria-hidden="true" className="size-3.5" />
+                    Write my own
+                  </Button>
+                  {custom && (
+                    <label
+                      className="break-all text-xs text-[var(--text-secondary)]"
+                      htmlFor={inputId}
+                    >
+                      {focusedPath} · {editor.format}
+                    </label>
+                  )}
+                </div>
+                {custom && (
+                  <div className="mt-3">
+                    <Textarea
+                      id={inputId}
+                      aria-label={`Custom value for ${focusedPath}`}
+                      aria-invalid={Boolean(error)}
+                      aria-describedby={error ? `${inputId}-error` : undefined}
+                      className="max-h-72 bg-[var(--surface-panel)]"
+                      disabled={disabled}
+                      value={inputs[conflict.id] ?? editor.initial}
+                      onChange={(event) => {
+                        const text = event.currentTarget.value;
+                        setInputs((current) => ({ ...current, [conflict.id]: text }));
+                      }}
+                    />
+                    {error && (
+                      <p
+                        role="alert"
+                        id={`${inputId}-error`}
+                        className="mt-2 text-sm text-[var(--status-error)]"
+                      >
+                        {error}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         );
       })}
@@ -341,14 +422,7 @@ export function WorkspaceReconciliationResolver({
         </div>
         <Button
           disabled={disabled || !complete}
-          onClick={() =>
-            onResolve(
-              preparation.conflicts.map((conflict) => ({
-                conflict_id: conflict.id,
-                choice: choices[conflict.id]!,
-              }))
-            )
-          }
+          onClick={() => onResolve(resolutions)}
           type="button"
         >
           <Check aria-hidden="true" className="size-4" />

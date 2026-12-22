@@ -886,86 +886,6 @@
       "action": "project:guests:manage"
     },
     {
-      "source": "merge.openapi.ts",
-      "method": "POST",
-      "path": "/v1/merge/drafts",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "merge.openapi.ts",
-      "method": "DELETE",
-      "path": "/v1/merge/drafts/{id}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "merge.openapi.ts",
-      "method": "GET",
-      "path": "/v1/merge/drafts/{id}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "merge.openapi.ts",
-      "method": "PATCH",
-      "path": "/v1/merge/drafts/{id}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "merge.openapi.ts",
-      "method": "GET",
-      "path": "/v1/merge/drafts/{id}/checks",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "merge.openapi.ts",
-      "method": "POST",
-      "path": "/v1/merge/drafts/{id}/commit",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "merge.openapi.ts",
-      "method": "POST",
-      "path": "/v1/merge/drafts/{id}/suggest-frame/{frameId}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "merge.openapi.ts",
-      "method": "POST",
-      "path": "/v1/merge/drafts/{id}/suggest/{pairIndex}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "merge.openapi.ts",
-      "method": "POST",
-      "path": "/v1/merge/execute",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "merge.openapi.ts",
-      "method": "POST",
-      "path": "/v1/merge/prepare",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
       "source": "namespaces.openapi.ts",
       "method": "POST",
       "path": "/v1/namespaces",
@@ -1267,6 +1187,14 @@
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:read"
+    },
+    {
+      "source": "pull-requests.openapi.ts",
+      "method": "PATCH",
+      "path": "/v1/projects/{projectId}/pull-requests/{number}/merge-review",
+      "policy": "project",
+      "rationale": "Project edit access and a matching active pull request draft and decision revision are required.",
+      "action": "project:edit"
     },
     {
       "source": "pull-requests.openapi.ts",

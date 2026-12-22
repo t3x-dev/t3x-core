@@ -17,8 +17,12 @@ interface FieldInput {
   failure?: string;
 }
 
+// Selection belongs to the explicit Shell save. The classic autosave queue
+// uses the same staged operation without any selection state.
+type ShellEdit = StagedManualCard & { selected: boolean };
+
 export function useShellEdits(view: WorkspaceAuthoringView, canEdit: boolean, blocked: boolean) {
-  const [items, setItems] = useState<StagedManualCard[]>([]);
+  const [items, setItems] = useState<ShellEdit[]>([]);
   const [inputs, setInputs] = useState(new Map<string, FieldInput>());
   const preview = useMemo(() => {
     if (view.current === undefined) return { error: 'No saved content is available.' };
@@ -82,7 +86,7 @@ export function useShellEdits(view: WorkspaceAuthoringView, canEdit: boolean, bl
           !composeValuesEqual(item.card.after, parsed)
         )
           throw new Error('Cannot verify the selected field. Your input is unchanged.');
-        setItems((current) => [...current, item]);
+        setItems((current) => [...current, { ...item, selected: true }]);
         input(path);
         return true;
       } catch (cause) {

@@ -69,6 +69,39 @@ describe('semantic merge MutationDriver adapter', () => {
     );
   });
 
+  it('pins project-aware replay while old Effects keep the original relation identity', () => {
+    const edge = (to_project: string) => ({ from: 'a', to: 'b', type: 'depends', to_project });
+    const state = (...projects: string[]) =>
+      createRepositorySemanticState({
+        trees: [{ key: 'a', slots: {}, children: [] }],
+        relations: projects.map(edge),
+      });
+    const input = {
+      source: state('x'),
+      target: state('y'),
+      mergeBase: state(),
+      decisions: { ...decisions, conflictResolutions: {}, keepFromSource: [], keepFromTarget: [] },
+    };
+    const legacy = createSemanticMergeEffect(input, '1');
+    const current = createSemanticMergeEffect(input);
+    expect(legacy.content.relations).toEqual([edge('x')]);
+    expect(current.content.relations).toEqual([edge('x'), edge('y')]);
+    expect(current.effect.driver.protocolVersion).toBe('2');
+    for (const merged of [legacy, current]) {
+      expect(
+        replay(
+          input.target,
+          definitionOf(merged.effect),
+          new Map([
+            ['merge-base', input.mergeBase],
+            ['merge-source', input.source],
+          ]),
+          semanticMergeMutationDrivers
+        )
+      ).toEqual(merged.result);
+    }
+  });
+
   it('normalizes decision sets into one deterministic Effect identity', () => {
     const first = createSemanticMergeEffect({ target, mergeBase, source, decisions });
     const second = createSemanticMergeEffect({

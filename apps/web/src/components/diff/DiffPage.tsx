@@ -29,15 +29,14 @@ import {
 import { Breadcrumb } from '@/components/shared/Breadcrumb';
 import { TreeGraphView } from '@/components/tree-graph';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { getProjectIdHistoryPath } from '@/domain/project/repoPath';
+import { getProjectIdHistoryPath, pullRequestsHref } from '@/domain/project/repoPath';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
-import { useMergeWorkspaceActions } from '@/hooks/merge/useMergeWorkspaceActions';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
 import { useTreeDiff } from '@/hooks/shared/useTreeDiff';
 import { useProjectStore } from '@/store/projectStore';
 import type { ApiCommit, DiffResponse } from '@/types/api';
-import { buildReturnTo, safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
+import { safeInternalReturnTo } from '@/utils/navigationReturn';
 import { PAGE_ANIMATION_STYLES } from '@/utils/pageAnimations';
 import { TreeDiffIndex } from './DiffIndex';
 import { DiffTreeOverview } from './DiffTreeOverview';
@@ -86,9 +85,9 @@ const DIFF_TOUR_STEPS: FeatureTourStep[] = [
   },
   {
     id: 'side',
-    label: 'Merge',
+    label: 'Pull requests',
     title: 'Use summary rail',
-    description: 'Review counts or merge.',
+    description: 'Review changes and open Pull requests to merge branches.',
     target: 'diff-sidebar',
     tone: 'pending',
     icon: PanelRight,
@@ -272,10 +271,6 @@ export function DiffPage({ projectId, baseHash, targetHash }: DiffPageProps) {
     () => safeInternalReturnTo(searchParams.get('returnTo'), fallbackHistoryHref),
     [fallbackHistoryHref, searchParams]
   );
-  const currentReturnTo = useMemo(
-    () => buildReturnTo(pathname, searchParams),
-    [pathname, searchParams]
-  );
 
   // Data fetching
   useEffect(() => {
@@ -335,40 +330,6 @@ export function DiffPage({ projectId, baseHash, targetHash }: DiffPageProps) {
   const handleToggleIdentical = useCallback(() => {
     setShowIdentical((v) => !v);
   }, []);
-
-  const [mergeLoading, setMergeLoading] = useState(false);
-  const [mergeError, setMergeError] = useState<string | null>(null);
-  const { create: createMergeDraft } = useMergeWorkspaceActions();
-
-  // Start merge from diff page
-  const handleStartMerge = useCallback(async () => {
-    if (!diffResponse) return;
-    setMergeLoading(true);
-    try {
-      const draftId = await createMergeDraft(
-        projectId,
-        baseHash,
-        targetHash,
-        baseCommit?.branch || 'source',
-        targetCommit?.branch || 'main'
-      );
-      router.push(withReturnTo(`/project/${projectId}/merge/${draftId}`, currentReturnTo));
-    } catch (err) {
-      setMergeError(formatUserFacingError(err, 'Failed to create merge draft.'));
-    } finally {
-      setMergeLoading(false);
-    }
-  }, [
-    diffResponse,
-    projectId,
-    baseHash,
-    targetHash,
-    baseCommit?.branch,
-    targetCommit?.branch,
-    router,
-    createMergeDraft,
-    currentReturnTo,
-  ]);
 
   // Loading state
   if (loading) {
@@ -592,25 +553,13 @@ export function DiffPage({ projectId, baseHash, targetHash }: DiffPageProps) {
             {/* Relation changes */}
             <RelationChangesBlock diff={diff} />
 
-            {/* Merge button */}
-
-            <div className="border-t border-[var(--stroke-divider)]" />
             <button
               type="button"
-              className="w-full rounded-md border border-[var(--accent-commit)]/30 bg-[var(--accent-commit-soft)] px-3 py-2 text-[12px] font-medium text-[var(--accent-commit)] hover:bg-[var(--accent-commit)]/15 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              onClick={handleStartMerge}
-              disabled={mergeLoading}
+              className="w-full rounded-md border border-[var(--accent-commit-soft)] px-3 py-2 text-sm font-medium hover:bg-[var(--accent-commit-soft)]"
+              onClick={() => router.push(pullRequestsHref(projectId, pathname))}
             >
-              {mergeLoading ? (
-                <Loader2 className="inline-block h-3.5 w-3.5 mr-1.5 -mt-0.5 animate-spin" />
-              ) : (
-                <GitBranch className="inline-block h-3.5 w-3.5 mr-1.5 -mt-0.5" />
-              )}
-              {mergeLoading ? 'Creating merge...' : 'Start Merge'}
+              Open pull requests
             </button>
-            {mergeError && (
-              <p className="text-[10px] text-[var(--status-error)] mt-1">{mergeError}</p>
-            )}
           </div>
         </aside>
       </div>

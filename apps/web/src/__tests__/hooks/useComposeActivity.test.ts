@@ -10,6 +10,7 @@ import {
   type WorkspaceActivitySnapshot,
 } from '@/hooks/workspaces/workspaceActivityCache';
 import { ApiError } from '@/infrastructure/core';
+import { setSessionUser } from '@/infrastructure/session';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { deferred } from './deferred';
 
@@ -323,6 +324,87 @@ it('previews branch advancement before an explicit adopt decision', async () => 
   unmount();
 });
 
+it('recognizes only the acknowledged local sync when a competing read supersedes the refresh', async () => {
+  const view = {
+    actions: [],
+    netDiff: [],
+    selected: null,
+    nextBeforeSequence: null,
+    workspaceRevision: 4,
+    compositionRevision: 0,
+    basis: { refName: 'main', refHead: 'old' },
+    synchronization: { required: true, currentRefHead: 'next' },
+  };
+  read.mockReset().mockResolvedValue(view);
+  const candidate = { id: 'ws', projectId: 'p', revision: 4 } as WorkspaceCandidate;
+  const { result, unmount } = renderHook(() => useComposeActivity(candidate, true));
+  await waitFor(() => expect(result.current.view).toEqual(view));
+  const local = {
+    expected_revision: 0,
+    expected_ref_head: 'old',
+    operations: [{ set: { path: 'title', value: 'mine' } }],
+  };
+  const preview = {
+    workspaceRevision: 4,
+    currentRefHead: 'next',
+    preparationDigest: 'prepared',
+    conflicts: [],
+  };
+  prepareReconciliation.mockReset().mockResolvedValue(preview);
+  await act(async () => {
+    await result.current.prepareReconciliation(undefined, local);
+  });
+  expect(prepareReconciliation).toHaveBeenCalledWith(
+    'p',
+    'ws',
+    expect.objectContaining({ local_changes: local })
+  );
+  const ack = { kind: 'reconciled', preparationDigest: 'prepared', workspaceRevision: 5 };
+  decideReconciliation
+    .mockReset()
+    .mockResolvedValueOnce({ ...ack, preparationDigest: 'unrelated' })
+    .mockResolvedValue(ack);
+  await act(async () => {
+    expect(await result.current.decideReconciliation('adopt', undefined, local)).toBe(false);
+  });
+  expect(result.current.reconciliationPreview).toEqual(preview);
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const synced = {
+    ...view,
+    workspaceRevision: 5,
+    basis: { ...view.basis, refHead: 'next' },
+    synchronization: { required: false, currentRefHead: 'next' },
+  };
+  read
+    .mockImplementationOnce(async () => {
+      await delayed;
+      return view;
+    })
+    .mockResolvedValue(synced);
+  await act(async () => {
+    const pending = result.current.decideReconciliation('adopt', undefined, local);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+    await result.current.loadLatest(true);
+    release();
+    expect(await pending).toBe(true);
+  });
+  expect(decideReconciliation.mock.calls[1][2]).toMatchObject({
+    local_changes: local,
+    request_id: decideReconciliation.mock.calls[0][2].request_id,
+  });
+  expect(result.current.view).toEqual(synced);
+  expect(result.current.newActivity).toBeNull();
+  read.mockResolvedValue({ ...synced, workspaceRevision: 6 });
+  await act(async () => {
+    await result.current.loadLatest(true);
+  });
+  expect(result.current.newActivity?.workspaceRevision).toBe(6);
+  unmount();
+});
+
 it('sends every selected structured conflict to the explicit resolve decision', async () => {
   read.mockReset();
   prepareReconciliation.mockReset();
@@ -374,6 +456,23 @@ it('sends every selected structured conflict to the explicit resolve decision', 
   await act(async () => {
     await result.current.prepareReconciliation();
   });
+  decideReconciliation.mockRejectedValueOnce(
+    new T3xApiError('WORKSPACE_RECONCILIATION_VALIDATION_FAILED', 'Invalid resolution', 409, {
+      issues: [{ path: '/priority', message: 'Select a permitted priority.' }],
+    })
+  );
+  const invalid = [{ conflict_id: conflictId, choice: 'custom' as const, value: 'critical' }];
+  await act(async () => {
+    expect(await result.current.decideReconciliation('resolve', invalid)).toBe(false);
+  });
+  expect(decideReconciliation).toHaveBeenCalledWith(
+    'p',
+    'ws',
+    expect.objectContaining({ resolutions: invalid })
+  );
+  expect(result.current.reconciliationError).toContain('/priority: Select a permitted priority.');
+  expect(result.current.reconciliationPreview).toEqual(preview);
+  expect(result.current.view).toEqual(stale);
   decideReconciliation.mockImplementationOnce(async () => {
     read.mockResolvedValue(current);
     return { kind: 'resolved' };
@@ -453,6 +552,9 @@ it.each([
   const refresh = deferred<unknown>();
   const outcome = {
     kind,
+    ...(kind === 'no_change'
+      ? { receipt: { actionId: 'save-1', outcome: 'no_change' } }
+      : { action: { actionId: 'save-1', beforeRevision: 1, operations: [] } }),
     workspaceRevision: kind === 'no_change' ? 1 : 2,
     compositionRevision: kind === 'no_change' ? 1 : 2,
   };
@@ -497,7 +599,12 @@ it('accepts a newer Content epoch at the same branch head after a confirmed save
     compositionRevision: 1,
     basis: { refHead: null, contentEpoch: 'original' },
   };
-  const outcome = { kind: 'published', workspaceRevision: 2, compositionRevision: 2 };
+  const outcome = {
+    kind: 'published',
+    workspaceRevision: 2,
+    compositionRevision: 2,
+    action: { actionId: 'save', beforeRevision: 1, operations: [] },
+  };
   read
     .mockReset()
     .mockResolvedValueOnce(first)
@@ -537,7 +644,12 @@ it.each([
     current: { title: 'private workspace' },
   };
   const late = deferred<unknown>();
-  const outcome = { kind: 'published', workspaceRevision: 2, compositionRevision: 2 };
+  const outcome = {
+    kind: 'published',
+    workspaceRevision: 2,
+    compositionRevision: 2,
+    action: { actionId: 'save', beforeRevision: 1, operations: [] },
+  };
   read.mockReset().mockResolvedValueOnce(first).mockReturnValueOnce(late.promise);
   publish.mockReset().mockResolvedValueOnce(outcome);
   const workspace = { id: 'ws', projectId: 'p', revision: 1 } as WorkspaceCandidate;
@@ -875,9 +987,12 @@ it('offers a renewed Workspace with a new base even when its Content revision re
     current: { title: 'committed' },
   };
   read.mockReset().mockResolvedValueOnce(first).mockResolvedValue(renewed);
-  publish
-    .mockReset()
-    .mockResolvedValueOnce({ kind: 'published', workspaceRevision: 3, compositionRevision: 2 });
+  publish.mockReset().mockResolvedValueOnce({
+    kind: 'published',
+    workspaceRevision: 3,
+    compositionRevision: 2,
+    action: { actionId: 'save', beforeRevision: 1, operations: [] },
+  });
   const candidate = { id: 'ws', projectId: 'p', revision: 2 } as WorkspaceCandidate;
   const { result } = renderHook(() => useComposeActivity(candidate, true));
   await waitFor(() => expect(result.current.view).toEqual(first));
@@ -893,4 +1008,141 @@ it('offers a renewed Workspace with a new base even when its Content revision re
   expect(result.current.awaitingPublishRefresh).toBe(false);
   expect(result.current.view).toEqual(renewed);
   expect(publish).toHaveBeenCalledOnce();
+});
+
+it.each([
+  'wrong ID',
+  'wrong edits',
+  'missing no-change receipt',
+])('does not confirm a save with %s', async (failure) => {
+  const first = {
+    workspaceRevision: 1,
+    compositionRevision: 1,
+    basis: { refHead: null },
+    current: {},
+    actions: [],
+    nextBeforeSequence: null,
+  };
+  read.mockReset().mockResolvedValue(first);
+  const input = { request_id: 'manual-a', operations: [{ set: { path: 'a', value: 1 } }] };
+  publish.mockReset().mockResolvedValue({
+    kind: failure === 'missing no-change receipt' ? 'no_change' : 'published',
+    workspaceRevision: 2,
+    compositionRevision: 2,
+    action: {
+      actionId: failure === 'wrong ID' ? 'manual-other' : input.request_id,
+      beforeRevision: 1,
+      operations: failure === 'wrong edits' ? [] : input.operations,
+    },
+  });
+  const { result, unmount } = renderHook(() =>
+    useComposeActivity({ id: 'w', projectId: 'p' } as WorkspaceCandidate, true)
+  );
+  await waitFor(() => expect(result.current.view).toBeTruthy());
+  await act(async () => {
+    await expect(result.current.publish(input)).rejects.toThrow(/does not match/);
+  });
+  expect(result.current.savedWorkspaceRevision).toBeUndefined();
+  expect(result.current.notice).toBeNull();
+  unmount();
+});
+
+it('ignores a late account A receipt after switching to B in the same project and branch', async () => {
+  const first = {
+    current: { name: 'A' },
+    actions: [],
+    nextBeforeSequence: null,
+    workspaceRevision: 1,
+    compositionRevision: 1,
+    basis: { refHead: null },
+  };
+  read.mockReset().mockResolvedValue(first);
+  const response = deferred<unknown>();
+  publish.mockReset().mockReturnValueOnce(response.promise);
+  setSessionUser({ id: 'A', username: 'A', name: 'A' });
+  const { result, unmount } = renderHook(() =>
+    useComposeActivity(
+      { id: 'w', projectId: 'p', targetBranch: 'main' } as WorkspaceCandidate,
+      true
+    )
+  );
+  await waitFor(() => expect(result.current.view?.current).toEqual(first.current));
+  const original = result.current.ownerKey;
+  const late = result.current.publish({ request_id: 'manual-a', operations: [] });
+  read.mockResolvedValue({ ...first, current: { name: 'B' } });
+  act(() => setSessionUser({ id: 'B', username: 'B', name: 'B' }));
+  await waitFor(() => expect(result.current.view?.current).toEqual({ name: 'B' }));
+  expect(result.current.ownerKey).not.toBe(original);
+  await act(async () => {
+    response.resolve({
+      kind: 'published',
+      workspaceRevision: 2,
+      compositionRevision: 2,
+      action: { actionId: 'manual-a', beforeRevision: 1, operations: [] },
+    });
+    await expect(late).rejects.toThrow(/Workspace changed/);
+  });
+  expect(result.current.view?.current).toEqual({ name: 'B' });
+  expect(result.current.savedWorkspaceRevision).toBeUndefined();
+  unmount();
+  localStorage.removeItem('t3x-user');
+});
+
+it.each([429, 503])('does not resend when receipt lookup returns %s', async (status) => {
+  const first = {
+    current: {},
+    actions: [],
+    nextBeforeSequence: null,
+    workspaceRevision: 1,
+    compositionRevision: 1,
+    basis: { refHead: null },
+  };
+  read
+    .mockReset()
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(new T3xApiError('UNAVAILABLE', 'Read unavailable', status));
+  publish.mockReset();
+  const { result, unmount } = renderHook(() =>
+    useComposeActivity({ id: 'w', projectId: 'p' } as WorkspaceCandidate, true)
+  );
+  await waitFor(() => expect(result.current.view).toBeTruthy());
+  await act(async () => {
+    await expect(
+      result.current.publish({ request_id: 'manual-a', operations: [] }, true)
+    ).rejects.toThrow(/Read unavailable/);
+  });
+  expect(publish).not.toHaveBeenCalled();
+  expect(result.current.savedWorkspaceRevision).toBeUndefined();
+  unmount();
+});
+
+it('loads the latest Draft for comparison after a revision conflict without adopting it', async () => {
+  const first = {
+    current: { value: 0 },
+    actions: [],
+    nextBeforeSequence: null,
+    workspaceRevision: 1,
+    compositionRevision: 1,
+    basis: { refHead: null },
+  };
+  const newer = { ...first, current: { value: 9 }, workspaceRevision: 2, compositionRevision: 2 };
+  read.mockReset().mockResolvedValueOnce(first).mockResolvedValue(newer);
+  publish.mockReset().mockRejectedValueOnce(new T3xApiError('CONFLICT', 'Outdated Draft', 409));
+  const { result, unmount } = renderHook(() =>
+    useComposeActivity({ id: 'w', projectId: 'p' } as WorkspaceCandidate, true)
+  );
+  await waitFor(() => expect(result.current.view).toBeTruthy());
+  await act(async () => {
+    await expect(
+      result.current.publish({
+        request_id: 'manual-conflict',
+        operations: [{ set: { path: 'value', value: 1 } }],
+      })
+    ).rejects.toThrow(/Outdated Draft/);
+  });
+  expect(result.current.newActivity?.current).toEqual(newer.current);
+  expect(result.current.view?.current).toEqual(first.current);
+  expect(result.current.savedWorkspaceRevision).toBeUndefined();
+  expect(publish).toHaveBeenCalledOnce();
+  unmount();
 });

@@ -84,25 +84,17 @@ test.describe('two-account browser collaboration', () => {
         .getByRole('textbox', { name: 'New value', exact: true })
         .fill('Product collaborators');
       await initialDraftDialog.getByLabel('Reason').fill('Establish the collaboration baseline');
-      await initialDraftDialog.getByRole('button', { name: 'Save change', exact: true }).click();
-      await expect(initialDraftDialog.getByRole('button', { name: 'Edit audience' })).toBeVisible();
-      await initialDraftDialog.getByRole('button', { name: 'Close', exact: true }).click();
       const saveInitialDraft = pageA.waitForResponse(
         (response) =>
           /\/workspaces\/[^/]+\/authoring\/actions$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await pageA.getByRole('button', { name: /^Save selected as P/ }).click();
+      await initialDraftDialog.getByRole('button', { name: 'Save change', exact: true }).click();
+      await expect(initialDraftDialog.getByRole('button', { name: 'Edit audience' })).toBeVisible();
+      await initialDraftDialog.getByRole('button', { name: 'Close', exact: true }).click();
       expect((await saveInitialDraft).ok()).toBe(true);
+      await expect(pageA.getByText(/\d+ unsaved/, { exact: false })).toHaveCount(0);
       await openWorkspaceTool(pageA, 'Draft preview');
-      const initialUnsavedDialog = pageA.getByRole('dialog', {
-        name: 'Unsaved Content changes',
-      });
-      if (await initialUnsavedDialog.isVisible()) {
-        await initialUnsavedDialog
-          .getByRole('button', { name: 'Discard local changes and continue' })
-          .click();
-      }
       const prepareInitialReview = pageA.waitForResponse(
         (response) =>
           /\/workspaces\/[^/]+\/authoring\/reviews$/.test(new URL(response.url()).pathname) &&
@@ -198,6 +190,11 @@ test.describe('two-account browser collaboration', () => {
         .getByLabel('New value')
         .fill('Account B authored and account A merged this browser-tested collaboration change.');
       await draftDialog.getByLabel('Reason').fill('Verify two-account browser collaboration');
+      const saveDraft = pageB.waitForResponse(
+        (response) =>
+          /\/workspaces\/[^/]+\/authoring\/actions$/.test(new URL(response.url()).pathname) &&
+          response.request().method() === 'POST'
+      );
       await draftDialog.getByRole('button', { name: 'Save change', exact: true }).click();
       await expect(draftDialog.getByRole('button', { name: 'Edit outcome' })).toBeVisible();
       await draftDialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -205,28 +202,16 @@ test.describe('two-account browser collaboration', () => {
       const loadLatest = pageB.getByRole('button', { name: 'Load latest', exact: true });
       await loadLatest.click();
       await expect(loadLatest).toBeHidden();
-      const saveDraft = pageB.waitForResponse(
-        (response) =>
-          /\/workspaces\/[^/]+\/authoring\/actions$/.test(new URL(response.url()).pathname) &&
-          response.request().method() === 'POST'
-      );
-      await pageB.getByRole('button', { name: /^Save selected as P/ }).click();
       const savedDraft = await saveDraft;
       expect(savedDraft.ok(), await savedDraft.text()).toBe(true);
-      await expect(pageB.getByRole('button', { name: /^Save selected as P/ })).toBeHidden();
 
       const prepareReview = pageB.waitForResponse(
         (response) =>
           /\/workspaces\/[^/]+\/authoring\/reviews$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
+      await expect(pageB.getByText(/\d+ unsaved/, { exact: false })).toHaveCount(0);
       await openWorkspaceTool(pageB, 'Draft preview');
-      const unsavedDialog = pageB.getByRole('dialog', { name: 'Unsaved Content changes' });
-      if (await unsavedDialog.isVisible()) {
-        await unsavedDialog
-          .getByRole('button', { name: 'Discard local changes and continue' })
-          .click();
-      }
       const prepareButton = pageB.getByRole('button', { name: 'Review changes', exact: true });
       await expect(prepareButton).toBeVisible();
       await prepareButton.click();

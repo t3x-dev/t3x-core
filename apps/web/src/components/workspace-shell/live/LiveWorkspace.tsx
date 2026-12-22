@@ -356,7 +356,10 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Entr
       session.chat.isStreaming
   );
   const leave = useWorkspaceContentNavigation({
-    dirty: edits.dirty || !!saving.attempt,
+    dirty: edits.dirty || !!saving.attempt || saving.restoring || !!saving.restoreError,
+    selective: true,
+    recoveryRequired: !!saving.attempt || saving.restoring || !!saving.restoreError,
+    inspectRecoveredDraft: () => open('save'),
     unapplied: !!edits.inputs.size,
     busy: saving.busy,
     canSave: saving.canSave,

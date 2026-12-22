@@ -9,7 +9,6 @@ import { nextAuthoringRequestId } from '@/domain/workspaces/draftStructure';
 import {
   assertStagedEditsCurrent,
   type StagedManualCard,
-  selectedStagedItems,
   stagedManualReason,
 } from '@/domain/workspaces/manualStaging';
 import type { ChatScope } from '@/domain/workspaces/richMessages';
@@ -59,7 +58,7 @@ export function useShellSave(
   const latest = useRef(edits);
   latest.current = edits;
   const { view, items, setItems } = edits;
-  const selected = selectedStagedItems(items);
+  const selected = items.filter((item) => item.selected);
   function acknowledge(batch: Submission, outcome: WorkspaceAuthoringOutcome) {
     const ids = new Set(batch.items.map((item) => item.id));
     storeManualSave(batch.session, batch.subject, batch.input, true);
@@ -134,10 +133,11 @@ export function useShellSave(
     );
   }
   function discard() {
-    if (running.current) return;
+    if (running.current || frozen) return false;
     setItems([]);
     edits.setInputs(new Map());
-    if (!attempt) setError(undefined);
+    setError(undefined);
+    return true;
   }
   async function check() {
     const signal = lifetime.current?.signal;
@@ -197,8 +197,8 @@ export function useShellSave(
     try {
       const session = await manualSession(signal);
       if (signal.aborted) return false;
-      if (attempt?.session && attempt.session !== session) {
-        setError('Unable to verify the original save session. No retry was sent.');
+      if (!session || (attempt && attempt.session !== session)) {
+        setError('Unable to verify your session. No changes were sent.');
         return false;
       }
       batch = { ...batch, session };

@@ -215,8 +215,6 @@ vi.mock('@t3x-dev/core', async (importOriginal) => ({
       relationsRemoved: [],
     })
   ),
-  prepareMerge: vi.fn(),
-  executeMerge: vi.fn(),
   collectLessonsFromAssertions: vi.fn(() => []),
   generateLeafOutput: vi.fn(async ({ leaf, model }: { leaf: { id: string }; model: string }) => ({
     output: `Generated output for ${leaf.id}`,
@@ -456,10 +454,6 @@ vi.mock('@t3x-dev/storage', () => ({
   findAgentDraftById: vi.fn(async () => null),
   findAgentDraftsByProject: vi.fn(async () => []),
   findBranchesByProject: vi.fn(async () => []),
-  getMergeDraft: vi.fn(async () => null),
-  createMergeDraft: vi.fn(),
-  updateMergeDraft: vi.fn(),
-  cancelMergeDraft: vi.fn(),
   insertBranch: vi.fn(),
   createPin: vi.fn(),
   deletePin: vi.fn(),
@@ -633,7 +627,6 @@ describe('MCP protocol tool flows', () => {
         't3x_edit',
         't3x_extract',
         't3x_diff',
-        't3x_merge',
         't3x_admin',
       ])
     );

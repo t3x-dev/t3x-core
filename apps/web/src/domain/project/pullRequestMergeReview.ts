@@ -17,7 +17,19 @@ export interface ApiPullRequestMergeReviewNode {
   slots: ApiPullRequestMergeReviewSlot[];
 }
 
+export interface MergeRelationEndpoint {
+  path: string;
+  project_id: string | null;
+  status: 'local' | 'verified' | 'unverified';
+}
+
 export interface ApiPullRequestMergeReview {
+  relations?: Array<{
+    origin: 'source' | 'target' | 'both';
+    type: string;
+    from: MergeRelationEndpoint;
+    to: MergeRelationEndpoint;
+  }>;
   schema_merge?: {
     schema_hash: string;
     root_key: string;
@@ -132,19 +144,29 @@ function nodeResolution(
   choice: MergeNodeChoice
 ): MergeResolution {
   if (isPresenceConflict(node)) return choice.node!;
-  const slots: Record<string, unknown> = {};
-  for (const slot of node.slots) {
-    const { value } = chosenSlotValue(slot, choice.slots[slot.key]);
-    if (value !== undefined) slots[slot.key] = value;
-  }
-  // The edit replaces only this node's own slots; child nodes merge on their own paths.
-  return {
-    edit: { key: node.path.split('/').at(-1)!, slots: slots as never, children: [] },
-  };
+  return resolveMergeFields(node.path, node.slots, choice.slots);
+}
+
+/** Apply choices only to conflicts. Missing merged values represent deletions. */
+export function resolveMergeFields(
+  path: string,
+  fields: ApiPullRequestMergeReviewSlot[],
+  choices: MergeNodeChoice['slots']
+): MergeResolution {
+  const slots = Object.fromEntries(
+    fields.flatMap((slot) => {
+      const { resolved, value } = chosenSlotValue(slot, choices[slot.key]);
+      if (!resolved) throw new Error('Choose a value for ' + slot.key);
+      return value === undefined ? [] : [[slot.key, value] as const];
+    })
+  );
+  // Child nodes are resolved independently by path.
+  return { edit: { key: path.split('/').at(-1)!, slots: slots as never, children: [] } };
 }
 
 export function buildMergeReviewDecision(
-  review: Pick<ApiPullRequestMergeReview, 'nodes'>,
+  review: Pick<ApiPullRequestMergeReview, 'nodes'> &
+    Partial<Pick<ApiPullRequestMergeReview, 'decisions'>>,
   choices: MergeChoices
 ): MergeReviewDecision {
   const conflictResolutions: Record<string, MergeResolution> = {};
@@ -167,8 +189,8 @@ export function buildMergeReviewDecision(
       keepFromTarget: review.nodes
         .filter((node) => node.status === 'target_only')
         .map((node) => node.path),
-      keepRelationsFromSource: true,
-      keepRelationsFromTarget: true,
+      keepRelationsFromSource: review.decisions?.keepRelationsFromSource ?? true,
+      keepRelationsFromTarget: review.decisions?.keepRelationsFromTarget ?? true,
     },
     unresolved,
   };

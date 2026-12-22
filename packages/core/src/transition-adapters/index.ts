@@ -19,6 +19,7 @@ export {
   createRepositorySemanticState,
   createSemanticMergeEffect,
   decodeRepositorySemanticState,
+  PROJECT_MERGE_DRIVER_REF,
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
   REPOSITORY_SEMANTIC_CONTENT_VERSION,
   SEMANTIC_MERGE_DRIVER_PROTOCOL,
