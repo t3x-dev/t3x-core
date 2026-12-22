@@ -133,9 +133,11 @@ the reader has filtered the tree to one field.
 
 #### Design references
 
-Start with the T3X Workbench demo (`checklist-engine`) for reading order
-and navigation. Adapt its examples to real data, permissions, and T3X
-contracts. Account for supported actions even when the demo omits them.
+Start with the [Workbench demo](references/README.md#workbench) for reading
+order and navigation. Use it as a comparison point. Improve the layout and
+interaction where the task benefits. Adapt examples to real data,
+permissions, and T3X contracts. Account for supported actions even when
+the demo omits them.
 Use the following patterns to resolve specific design questions.
 
 | Reference | Application in T3X |
@@ -445,6 +447,8 @@ to adjust density before reducing type size.
    Verify the original commit, field, and reading position. Check the
    [interface language](#interface-language) and available actions against
    the governing contracts across entry points.
+   When a sample covers the task, explain what you kept or improved and
+   check for regressions in access to actions and evidence.
 2. Review the affected states, including content extremes, loading, confirmed
    empty, failed or stale reads, unconfirmed writes, and recovery where
    relevant. Check that retained data keeps its original identity and that
