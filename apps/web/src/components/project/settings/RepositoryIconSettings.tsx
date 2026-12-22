@@ -7,8 +7,10 @@ import {
   type RepositoryIconSelection,
   RepositoryIconSelectionSchema,
 } from '@t3x-dev/api-client';
-import { Shapes } from 'lucide-react';
+import { ArrowUpRight, Shapes } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
+import linkStyles from '@/components/settings/SettingsLink.module.css';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -19,6 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { leaveRepositorySettings } from '@/utils/repositorySettingsReturn';
 import { RepositoryMark, repositoryGlyphs } from '../RepositoryIdentity';
 import { SettingsSection } from './SettingsSection';
 
@@ -28,7 +31,9 @@ export function RepositoryIconSettings({
   icon,
   canEdit,
   onSave,
+  preferencesHref,
 }: {
+  preferencesHref?: string;
   projectId: string;
   name: string;
   icon?: RepositoryIcon | null;
@@ -45,6 +50,17 @@ export function RepositoryIconSettings({
   return (
     <SettingsSection
       id="appearance"
+      action={
+        preferencesHref && (
+          <Link
+            className={linkStyles.link}
+            href={preferencesHref}
+            onNavigate={() => leaveRepositorySettings(projectId, preferencesHref)}
+          >
+            Personal appearance <ArrowUpRight size={14} aria-hidden="true" />
+          </Link>
+        )
+      }
       icon={Shapes}
       title="Appearance"
       description="Set the icon shown in the repository header, directory, and Explore."

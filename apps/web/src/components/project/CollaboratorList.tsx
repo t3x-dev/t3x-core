@@ -1,6 +1,5 @@
 'use client';
 
-import { Bot, Server, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import {
@@ -9,6 +8,7 @@ import {
   contributionLimit,
 } from '@/domain/project/community';
 import { useCommunityContributions } from '@/hooks/projects/useCommunityContributions';
+import { CollaboratorIdentity } from './CollaboratorIdentity';
 import styles from './ProjectCommunityTab.module.css';
 
 function ContributionLink({ item }: { item: Contribution }) {
@@ -54,25 +54,6 @@ function RecentWork({
         </details>
       )}
     </>
-  );
-}
-
-function Identity({ person }: { person: Collaborator }) {
-  const { principal, name } = person;
-  const Icon = principal.kind === 'agent' ? Bot : principal.kind === 'service' ? Server : UserRound;
-  return (
-    <div className={styles.identity}>
-      <Icon size={16} aria-hidden="true" />
-      <div>
-        <strong>{name}</strong>
-        {principal.kind !== 'human' && (
-          <span>{principal.kind === 'agent' ? 'Agent' : 'Service'}</span>
-        )}
-        {person.duplicateName && name !== principal.principal_id && (
-          <code>{principal.principal_id}</code>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -137,7 +118,7 @@ export function CollaboratorList({
           {[...people.entries()].map(([id, person]) => (
             <tr key={id}>
               <th scope="row">
-                <Identity person={person} />
+                <CollaboratorIdentity person={person} />
               </th>
               <td>
                 {person.namespaceRole ??

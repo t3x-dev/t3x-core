@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it } from 'vitest';
 import {
+  bindRepositorySettingsOrigin,
   carryRepositorySettingsReturn,
+  leaveRepositorySettings,
   readRepositorySettingsReturn,
   rememberRepositorySettingsReturn,
   repositorySettingsHistoryData,
+  resumeRepositorySettings,
 } from '@/utils/repositorySettingsReturn';
 
 afterEach(() => {
@@ -38,6 +41,29 @@ it('cleans a legacy Settings bookmark while preserving its source, query and fra
   expect(window.location.search).toBe('?keep=yes');
   expect(window.location.hash).toBe('#autopilot');
   expect(readRepositorySettingsReturn('another-project')).toBe('');
+});
+
+it('restores the Community contribution through the matching Members history entry only', () => {
+  const source = '/team/Repo/community#contribution-commit-abc';
+  const settings = '/team/Repo/settings';
+  const access = settings + '#access';
+  const members = '/settings/members?namespace=team&returnTo=' + encodeURIComponent(access);
+  window.history.replaceState(null, '', source);
+  rememberRepositorySettingsReturn('project', settings);
+  window.history.pushState(null, '', access);
+  expect(readRepositorySettingsReturn('project')).toBe(source);
+  leaveRepositorySettings('project', members);
+  window.history.pushState(null, '', members);
+  bindRepositorySettingsOrigin(access);
+  const bound = window.history.state;
+  window.history.replaceState(null, '', members);
+  resumeRepositorySettings(access);
+  window.history.pushState(null, '', access);
+  expect(readRepositorySettingsReturn('project')).toBe('');
+  window.history.pushState(bound, '', members);
+  resumeRepositorySettings(access);
+  window.history.pushState(null, '', access);
+  expect(readRepositorySettingsReturn('project')).toBe(source);
 });
 
 it('carries the source across a Settings address change', () => {

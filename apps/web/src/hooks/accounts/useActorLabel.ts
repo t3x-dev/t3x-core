@@ -4,7 +4,7 @@ import { composeActorLabel } from '@/domain/composePresentation';
 import { useQuery } from '@/hooks/shared/useQuery';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 
-function useActorProfiles(actorIds: readonly (string | undefined)[]) {
+export function useActorProfiles(actorIds: readonly (string | undefined)[]) {
   const userIds = [
     ...new Set(actorIds.flatMap((id) => (id?.startsWith('user:') ? [id.slice(5)] : []))),
   ].sort();

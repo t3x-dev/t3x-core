@@ -1,9 +1,9 @@
 'use client';
 
-import { Bot, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, Bot, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { LoadingSpinner } from '@/components/layout/ApiStatus';
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
 import { DeferredSettingsSection } from '@/components/project/settings/DeferredSettingsSection';
@@ -27,6 +27,7 @@ import { projectDescription, useProjectSettings } from '@/hooks/projects/useProj
 import { useRepositoryProfile } from '@/hooks/projects/useRepositoryProfile';
 import { useProjectStore } from '@/store/projectStore';
 import palette from '@/styles/management-palette.module.css';
+import { withReturnTo } from '@/utils/navigationReturn';
 import { ensureSettingsNavigationTiming, markNavigationTiming } from '@/utils/navigationTiming';
 import { readRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
 
@@ -79,6 +80,16 @@ function ProjectSettingsPageContent() {
   const idPath = getProjectIdRepoPath(projectId);
   const repositoryPath = getCanonicalRepositoryPath(pathname) ?? idPath;
   const settings = useProjectSettings(projectId);
+  const [origin, setOrigin] = useState<{ projectId: string; href: string } | null>(null);
+  const source = origin?.projectId === projectId ? origin.href : '';
+  const backLabel = !source
+    ? 'Back to repository'
+    : source.split(/[?#]/, 1)[0].endsWith('/community')
+      ? 'Back to Community'
+      : 'Back to previous page';
+  const returnParams = new URLSearchParams(query);
+  returnParams.delete('returnTo');
+  const settingsHref = pathname + (returnParams.size ? '?' + returnParams.toString() : '');
   // Resolve an ID bookmark before validating its legacy source against the repository address.
   const awaitingAddress =
     repositoryPath === idPath &&
@@ -89,7 +100,8 @@ function ProjectSettingsPageContent() {
       const current = window.location;
       if (current.pathname !== pathname || new URLSearchParams(current.search).toString() !== query)
         return;
-      readRepositorySettingsReturn(projectId);
+      const href = readRepositorySettingsReturn(projectId);
+      setOrigin(href ? { projectId, href } : null);
     };
     restore();
     window.addEventListener('popstate', restore);
@@ -157,6 +169,10 @@ function ProjectSettingsPageContent() {
         )}
       </header>
       <aside className={generalStyles.sidebar}>
+        <Link href={source || repositoryPath} className={generalStyles.returnLink}>
+          <ArrowLeft aria-hidden="true" size={15} />
+          {backLabel}
+        </Link>
         <ProjectSettingsNav />
       </aside>
       <div className={generalStyles.content} key={projectId}>
@@ -185,6 +201,7 @@ function ProjectSettingsPageContent() {
               statsLoading={settings.statsLoading}
             />
             <RepositoryIconSettings
+              preferencesHref={withReturnTo('/settings/preferences', settingsHref + '#appearance')}
               projectId={projectId}
               name={project.name}
               icon={(repositoryProfile ?? project.repository_profile)?.icon}
@@ -200,7 +217,11 @@ function ProjectSettingsPageContent() {
               <ProjectVisibilitySettings projectId={projectId} />
             </DeferredSettingsSection>
             <DeferredSettingsSection id="access" icon={Users} title="Access">
-              <ProjectCollaborationPanel projectId={projectId} />
+              <ProjectCollaborationPanel
+                projectId={projectId}
+                namespaceId={project.namespace_id}
+                returnTo={settingsHref + '#access'}
+              />
             </DeferredSettingsSection>
             <DeferredSettingsSection id="branch-rules" icon={GitBranch} title="Branch rules">
               <ProjectBranchRulesSettings projectId={projectId} />

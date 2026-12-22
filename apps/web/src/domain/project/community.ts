@@ -34,8 +34,8 @@ export type Collaborator = {
   duplicateName?: boolean;
 };
 
-export function collaborators(members: Member[], guests: Guest[]) {
-  const people = new Map<string, Collaborator>();
+export function collaborators<T extends Guest>(members: Member[], guests: T[]) {
+  const people = new Map<string, Collaborator & { guest?: T }>();
   const names = new Map<string, number>();
   const find = (principal: Principal) => {
     const key = principal.kind + ':' + principal.principal_id;
@@ -43,14 +43,18 @@ export function collaborators(members: Member[], guests: Guest[]) {
     if (previous) return previous;
     const name = principal.display_name?.trim() || principal.principal_id;
     names.set(name, (names.get(name) ?? 0) + 1);
-    const person: Collaborator = { name, principal };
+    const person: Collaborator & { guest?: T } = { name, principal };
     people.set(key, person);
     return person;
   };
   for (const member of members)
     if (member.status === 'active') find(member.principal).namespaceRole = member.role;
   for (const guest of guests)
-    if (guest.status === 'active') find(guest.principal).guestRole = guest.role;
+    if (guest.status === 'active') {
+      const person = find(guest.principal);
+      person.guestRole = guest.role;
+      person.guest = guest;
+    }
   for (const person of people.values()) person.duplicateName = (names.get(person.name) ?? 0) > 1;
   return people;
 }

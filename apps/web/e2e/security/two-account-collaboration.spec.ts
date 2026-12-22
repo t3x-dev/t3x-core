@@ -144,8 +144,18 @@ test.describe('two-account browser collaboration', () => {
           /\/api\/v1\/projects\/[^/]+\/invitations$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await addPeople.getByRole('button', { name: `Add @${accountB.username}` }).click();
+      await addPeople.getByRole('button', { name: `Invite @${accountB.username}` }).click();
       expect((await createInvitation).status()).toBe(201);
+      const pendingB = projectAccess.getByRole('button', {
+        name: `Revoke invitation for @${accountB.username}`,
+      });
+      await expect(pendingB).toBeVisible();
+      await pageA.reload();
+      await expect(pendingB).toBeVisible();
+      await pageA.screenshot({
+        path: testInfo.outputPath('community-pending.png'),
+        animations: 'disabled',
+      });
       await pageA.screenshot({
         path: testInfo.outputPath('02-account-a-invited-account-b.png'),
         fullPage: true,
@@ -431,6 +441,89 @@ test.describe('two-account browser collaboration', () => {
       );
       await expect(projectAccess).toBeInViewport();
       await captureCommunity('settings');
+      const projectRole = projectAccess.getByRole('combobox', {
+        name: 'Project guest role for ' + accountB.displayName,
+      });
+      await expect(projectRole).toHaveValue('editor');
+      const namespaceMembers = projectAccess.getByRole('link', { name: 'Namespace members' });
+      await expect(namespaceMembers).toBeVisible();
+      await expect(
+        projectAccess.getByRole('row').filter({ hasText: accountA.displayName })
+      ).toContainText('owner');
+      await expect(
+        projectAccess
+          .getByRole('row')
+          .filter({ hasText: accountA.displayName })
+          .getByRole('combobox')
+      ).toHaveCount(0);
+      // B has a project grant but no membership in A's namespace.
+      await projectRole.selectOption('admin');
+      await expect(
+        projectAccess.getByText(
+          'Project guest role for ' + accountB.displayName + ' updated to admin.'
+        )
+      ).toBeVisible();
+      let directoryReads = 0;
+      pageB.on('request', (request) => {
+        if (/\/namespaces\/[^/]+\/members$/.test(new URL(request.url()).pathname))
+          directoryReads++;
+      });
+      await pageB.getByRole('link', { name: 'Community', exact: true }).click();
+      await expect(pageB.getByText(/Namespace members unavailable/)).toBeVisible();
+      await pageB.getByRole('link', { name: 'Manage project access' }).click();
+      const guestAccess = pageB.getByRole('region', { name: 'Project access' });
+      await expect(guestAccess).toBeFocused();
+      await expect(guestAccess.getByText(/Namespace roles unavailable/)).toBeVisible();
+      await expect(
+        guestAccess.getByRole('combobox', {
+          name: 'Project guest role for ' + accountB.displayName,
+        })
+      ).toHaveValue('admin');
+      await expect(guestAccess.getByRole('link', { name: 'Namespace members' })).toHaveCount(0);
+      await expect(guestAccess.getByRole('button', { name: 'Add people' })).toBeEnabled();
+      await pageB.screenshot({
+        path: testInfo.outputPath('community-project-only.png'),
+        animations: 'disabled',
+      });
+      expect(directoryReads).toBe(0);
+      await projectRole.selectOption('viewer');
+      await expect(
+        projectAccess.getByText(
+          'Project guest role for ' + accountB.displayName + ' updated to viewer.'
+        )
+      ).toBeVisible();
+      await expect(projectRole).toHaveValue('viewer');
+      await captureCommunity('guest-role');
+      await pageA.reload();
+      await expect(projectAccess).toBeFocused();
+      await expect(projectRole).toHaveValue('viewer');
+      const backToPeople = pageA.getByRole('link', { name: 'Back to Community' });
+      await expect(backToPeople).toBeVisible();
+      await backToPeople.click();
+      await expect(fromB).toContainText('viewer');
+      await pageA.getByRole('link', { name: 'Manage project access' }).click();
+      await expect(projectAccess).toBeFocused();
+      await expect(pageA).toHaveURL((url) => url.hash === '#access');
+      await namespaceMembers.click();
+      await expect(pageA).toHaveURL(
+        (url) =>
+          url.pathname === '/settings/members' &&
+          url.searchParams.get('namespace') === accountA.namespace &&
+          !!url.searchParams.get('returnTo')?.endsWith('/settings#access')
+      );
+      await expect(pageA.getByRole('heading', { name: 'Members', exact: true })).toBeVisible();
+      await expect(pageA.getByRole('searchbox', { name: 'Search members' })).toBeVisible();
+      await captureCommunity('namespace');
+      await pageA.reload();
+      await pageA.getByRole('link', { name: 'Back to project access' }).click();
+      await expect(projectAccess).toBeFocused();
+      await expect(projectRole).toHaveValue('viewer');
+      await expect(backToPeople).toBeVisible();
+      await captureCommunity('namespace-return');
+      await backToPeople.click();
+      await expect(revision).toBeFocused();
+      await expect(fromB).toContainText('viewer');
+      await captureCommunity('contribution-return');
     } finally {
       await contextA.close();
       await contextB.close();

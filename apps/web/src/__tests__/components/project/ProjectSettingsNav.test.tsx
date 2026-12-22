@@ -84,6 +84,38 @@ it('focuses the real section after a placeholder with the same id has been repla
   expect(scroll).toHaveBeenCalledWith({ behavior: 'instant', block: 'start' });
 });
 
+it('restores a repeated fragment on a cached return without losing the Community origin', async () => {
+  const state = { repositorySettingsReturn: { projectId: 'one', source: '/owner/repo/community' } };
+  window.history.replaceState(state, '', '/owner/repo/settings?test=1#access#access');
+  const scroll = vi.fn();
+  render(
+    <>
+      <ProjectSettingsNav />
+      <section
+        id="access"
+        ref={(node) => {
+          if (node) node.scrollIntoView = scroll;
+        }}
+        tabIndex={-1}
+      >
+        Project access
+      </section>
+    </>
+  );
+  await waitFor(() => expect(document.getElementById('access')).toHaveFocus());
+  expect(scroll).toHaveBeenCalledOnce();
+  expect(window.location.hash).toBe('#access');
+  expect(window.location.search).toBe('?test=1');
+  expect(window.history.state).toEqual(state);
+});
+
+it('leaves unrelated fragments alone', () => {
+  window.history.replaceState(null, '', '/owner/repo/settings#general#other');
+  renderSettings();
+  expect(window.location.hash).toBe('#general#other');
+  expect(document.getElementById('general')).not.toHaveFocus();
+});
+
 it('mobile section navigation preserves the route, focuses the destination, and respects reduced motion', async () => {
   window.history.replaceState(null, '', '/owner/repo/settings?returnTo=%2Fowner%2Frepo');
   document.documentElement.dataset.reducedMotion = 'true';

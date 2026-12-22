@@ -25,6 +25,23 @@
   overflow-y: auto;
   padding: 2px;
 }
+.returnLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin-bottom: 14px;
+  padding-inline: 4px;
+  color: var(--accent-commit);
+  font-size: 13px;
+  font-weight: 500;
+}
+.returnLink:hover {
+  text-decoration: underline;
+}
+.returnLink:focus-visible {
+  outline: 2px solid var(--ring);
+}
 .pageHeading {
   grid-area: title;
   display: flex;

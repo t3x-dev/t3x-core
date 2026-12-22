@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { collaborators } from '@/domain/project/community';
 import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
-import { useNamespaceCollaboration } from '@/hooks/accounts/useNamespaceCollaboration';
 import { useProjectCollaboration } from '@/hooks/accounts/useProjectCollaboration';
+import { useProjectNamespaceMembers } from '@/hooks/accounts/useProjectNamespaceMembers';
 import { rememberRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
 import { CollaboratorList } from './CollaboratorList';
 import styles from './ProjectCommunityTab.module.css';
@@ -30,20 +30,12 @@ export function ProjectCommunityTab({
   const confirmedNamespaceId = guests?.namespace_id;
   const namespaceId =
     confirmedNamespaceId ?? (guestsQuery.error ? null : (resolvedNamespaceId ?? null));
-  const { membersQuery } = useNamespaceCollaboration({
-    namespaceId,
-    canReadMembers: !!namespaceId,
-    canManageInvitations: false,
-    membersStaleTime: 0,
-  });
-  // Only join an independently loaded namespace to a confirmed project.
-  const members =
-    confirmedNamespaceId &&
-    !membersQuery.error &&
-    membersQuery.data?.namespace_id === confirmedNamespaceId
-      ? membersQuery.data.members
-      : [];
-  const people = collaborators(members, guests?.guests ?? []);
+  const { members, loading: membersLoading } = useProjectNamespaceMembers(namespaceId);
+  const membersFailed = Boolean(confirmedNamespaceId && !membersLoading && !members);
+  const people = collaborators(
+    confirmedNamespaceId ? (members ?? []) : [],
+    guests?.guests.filter((guest) => guest.project_id === projectId) ?? []
+  );
   const projectPath = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId);
   const settingsPath = `${projectPath}/settings`;
   return (
@@ -67,21 +59,21 @@ export function ProjectCommunityTab({
             Project collaborators unavailable or access denied.
           </p>
         ) : null}
-        {confirmedNamespaceId && membersQuery.error ? (
+        {membersFailed ? (
           <p className={styles.message} role="alert">
             Namespace members unavailable or access denied. Only project guests are shown.
           </p>
         ) : null}
-        {guestsQuery.isLoading || membersQuery.isLoading ? (
+        {guestsQuery.isLoading || membersLoading ? (
           <output className={styles.message}>
             {guestsQuery.isLoading ? 'Loading collaborators…' : 'Loading namespace members…'}
           </output>
         ) : null}
         {!guestsQuery.isLoading &&
-        !membersQuery.isLoading &&
+        !membersLoading &&
         people.size === 0 &&
         !guestsQuery.error &&
-        !membersQuery.error ? (
+        !membersFailed ? (
           <p className={styles.message}>No collaborators visible.</p>
         ) : null}
         {people.size > 0 && (
@@ -89,8 +81,8 @@ export function ProjectCommunityTab({
             people={people}
             projectId={projectId}
             pathname={pathname}
-            membersPending={membersQuery.isLoading}
-            membersFailed={!!membersQuery.error}
+            membersPending={membersLoading}
+            membersFailed={membersFailed}
           />
         )}
       </section>

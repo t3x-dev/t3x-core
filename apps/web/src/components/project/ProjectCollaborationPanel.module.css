@@ -1,0 +1,198 @@
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 12px 0 8px;
+  font-size: 14px;
+}
+.heading:not(:first-child) {
+  margin-top: 20px;
+}
+.heading h3 {
+  font-weight: 600;
+}
+.scroll {
+  overflow-x: auto;
+}
+.people {
+  width: 100%;
+  min-width: 610px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.people th,
+.people td {
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.people thead th {
+  font-size: 12px;
+  background: var(--surface-panel);
+  font-weight: 500;
+}
+.people th:first-child {
+  width: 36%;
+}
+.people thead th:nth-child(2) {
+  width: 21%;
+}
+.people tr > :last-child {
+  width: 178px;
+  text-align: right;
+}
+.people tbody th {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.people small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.people td .remove {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.people .remove:is(:hover, :focus-visible) {
+  background: var(--status-error-muted);
+  color: var(--status-error);
+}
+.role {
+  width: 110px;
+  max-width: 100%;
+  height: 32px;
+  border-radius: var(--radius-workbench-control);
+  border: 1px solid var(--stroke-default);
+  background: var(--surface-card);
+  padding: 0 9px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.role:disabled {
+  opacity: 0.62;
+}
+.role:focus-visible,
+.dialog button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.error,
+.success,
+.hint {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--status-error);
+  font-size: 13px;
+}
+.error,
+.success {
+  margin-block: 6px;
+}
+.error {
+  color: var(--status-error);
+}
+.success {
+  color: var(--status-success);
+}
+.hint + .scroll {
+  margin-top: 8px;
+}
+.dialog {
+  --color-brand: var(--accent-commit);
+  --color-brand-hover: color-mix(in srgb, var(--accent-commit) 90%, var(--text-primary));
+  --primary-foreground: var(--on-accent);
+  --ring: var(--accent-commit);
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-workbench, 10px);
+  color: var(--text-primary);
+}
+.dialog :is(input, [data-slot="button"]) {
+  border-radius: var(--radius-workbench-control);
+}
+.dialog [data-slot="button"] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 32px;
+  height: auto;
+  padding-block: 6px;
+}
+.results,
+.selected {
+  border-radius: var(--radius-workbench-group);
+  border: 1px solid var(--stroke-default);
+}
+.results {
+  overflow-y: auto;
+  max-height: 260px;
+}
+.results button,
+.selected {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 10px 12px;
+  text-align: left;
+  gap: 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.results button + button {
+  border-top: 1px solid var(--stroke-divider);
+}
+.results button:hover,
+.selected {
+  background: var(--accent-commit-soft);
+}
+.dialog .results button:focus-visible {
+  outline-offset: -2px;
+}
+.selected {
+  justify-content: space-between;
+}
+.selected > span:last-child {
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+.user {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.user strong {
+  display: block;
+  font-weight: 600;
+}
+.user span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.inviteActions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.inviteActions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}

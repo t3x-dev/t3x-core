@@ -18,6 +18,16 @@ export function namespaceQueryKey(
   return ['namespace', namespaceId, resource, ...identity];
 }
 
+// Reading project collaborators must not change the account selected in Settings.
+export function useNamespaceAccountsQuery(enabled: boolean, staleTime = 60_000) {
+  return useQuery({
+    queryKey: ['namespace-accounts', 1],
+    queryFn: () => getSharedApiClient().listNamespaceAccounts(),
+    enabled,
+    staleTime,
+  });
+}
+
 export function useNamespaceAccounts() {
   const authDisabled = process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true';
   const accounts = useNamespaceAccountStore((state) => state.accounts);
@@ -25,12 +35,7 @@ export function useNamespaceAccounts() {
   const setAccounts = useNamespaceAccountStore((state) => state.setAccounts);
   const selectNamespaceInStore = useNamespaceAccountStore((state) => state.selectNamespace);
   const reset = useNamespaceAccountStore((state) => state.reset);
-  const query = useQuery({
-    queryKey: ['namespace-accounts', 1],
-    queryFn: () => getSharedApiClient().listNamespaceAccounts(),
-    enabled: !authDisabled,
-    staleTime: 60_000,
-  });
+  const query = useNamespaceAccountsQuery(!authDisabled);
 
   useEffect(() => {
     if (authDisabled) {

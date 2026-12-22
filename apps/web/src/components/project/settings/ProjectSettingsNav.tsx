@@ -82,6 +82,16 @@ function keepSectionInView(target: HTMLElement) {
   return stop;
 }
 
+// A client-side revisit can concatenate the cached fragment with the new one.
+// Only collapse repeats of a known Settings destination.
+function requestedSection() {
+  const [id, ...repeats] = window.location.hash.slice(1).split('#');
+  if (!repeats.length) return id;
+  if (!SECTION_IDS.includes(id) || repeats.some((fragment) => fragment !== id)) return '';
+  window.history.replaceState(repositorySettingsHistoryData(), '', `#${id}`);
+  return id;
+}
+
 function usePresentSections() {
   const restoredSection = useRef(false);
   const [present, setPresent] = useState(() => new Set(SECTION_IDS));
@@ -98,7 +108,7 @@ function usePresentSections() {
       // Fragments may point to a temporary section. Its lazy replacement has
       // the same id but a new DOM node, so wait for the actual destination.
       if (!restoredSection.current) {
-        const id = window.location.hash.slice(1);
+        const id = requestedSection();
         const target = next.includes(id) ? document.getElementById(id) : null;
         if (target && !target.querySelector('[data-settings-deferred]')) {
           restoredSection.current = true;

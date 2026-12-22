@@ -2,7 +2,7 @@
 
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectCommunityTab } from '@/components/project/ProjectCommunityTab';
 
 vi.mock('next/navigation', () => ({
@@ -25,6 +25,10 @@ vi.mock('@/hooks/accounts/useProjectCollaboration', () => ({
     canManageGuests: mocks.canManageGuests,
   }),
 }));
+const accountQuery = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
+  useNamespaceAccountsQuery: accountQuery,
+}));
 vi.mock('@/hooks/accounts/useNamespaceCollaboration', () => ({
   useNamespaceCollaboration: mocks.namespaceCollaboration,
 }));
@@ -33,18 +37,35 @@ vi.mock('@/infrastructure/commits', () => ({ listCommits: mocks.commits }));
 vi.mock('@/infrastructure/workspaces', () => ({ listProjectWorkspaces: mocks.workspaces }));
 
 beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'false');
+  accountQuery.mockReturnValue({
+    data: {
+      namespaces: [
+        {
+          namespace: { namespace_id: 'team-1', slug: 'team' },
+          authorized_actions: ['namespace:members:read'],
+        },
+      ],
+    },
+  });
   mocks.prs.mockReset().mockResolvedValue({ pull_requests: [], counts: { active: 0, merged: 0 } });
   mocks.commits.mockReset().mockResolvedValue([]);
   mocks.workspaces.mockReset().mockResolvedValue([]);
   mocks.guests.data = undefined;
   mocks.guests.error = null;
-  mocks.members.data = undefined;
+  mocks.members.data = {
+    namespace_id: 'team-1',
+    authorized_actions: ['namespace:members:read'],
+    members: [],
+  };
   mocks.members.error = null;
   mocks.guests.isLoading = false;
   mocks.members.isLoading = false;
   mocks.canManageGuests = false;
   mocks.namespaceCollaboration.mockReset().mockReturnValue({ membersQuery: mocks.members });
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('ProjectCommunityTab', () => {
   it('focuses Community on collaborators without loading unrelated records', () => {
@@ -64,12 +85,13 @@ describe('ProjectCommunityTab', () => {
     const principal = { kind: 'human', principal_id: 'user-1', display_name: 'Jordan' };
     mocks.members.data = {
       namespace_id: 'team-1',
-      members: [{ principal, status: 'active', role: 'viewer' }],
+      authorized_actions: ['namespace:members:read'],
+      members: [{ namespace_id: 'team-1', principal, status: 'active', role: 'viewer' }],
     };
     mocks.guests.data = {
       project_id: 'project one',
       namespace_id: 'team-1',
-      guests: [{ principal, status: 'active', role: 'editor' }],
+      guests: [{ project_id: 'project one', principal, status: 'active', role: 'editor' }],
     };
     render(<ProjectCommunityTab projectId="project one" />);
     expect(screen.getAllByText('Jordan')).toHaveLength(1);
@@ -86,7 +108,8 @@ describe('ProjectCommunityTab', () => {
     mocks.guests.isLoading = true;
     mocks.members.data = {
       namespace_id: 'team-1',
-      members: [{ principal, status: 'active', role: 'viewer' }],
+      authorized_actions: ['namespace:members:read'],
+      members: [{ namespace_id: 'team-1', principal, status: 'active', role: 'viewer' }],
     };
     const { rerender } = render(
       <ProjectCommunityTab projectId="project one" namespaceId="team-1" />
@@ -106,7 +129,7 @@ describe('ProjectCommunityTab', () => {
     mocks.guests.data = {
       project_id: 'project one',
       namespace_id: 'team-1',
-      guests: [{ principal, status: 'active', role: 'editor' }],
+      guests: [{ project_id: 'project one', principal, status: 'active', role: 'editor' }],
     };
     mocks.canManageGuests = true;
     rerender(<ProjectCommunityTab projectId="project one" namespaceId="team-1" />);
@@ -136,7 +159,8 @@ describe('ProjectCommunityTab', () => {
     const principal = { kind: 'human', principal_id: 'user-1', display_name: 'Jordan' };
     mocks.members.data = {
       namespace_id: 'team-1',
-      members: [{ principal, status: 'active', role: 'viewer' }],
+      authorized_actions: ['namespace:members:read'],
+      members: [{ namespace_id: 'team-1', principal, status: 'active', role: 'viewer' }],
     };
     mocks.members.error = new Error('Read failed');
     mocks.guests.data = {
@@ -144,6 +168,7 @@ describe('ProjectCommunityTab', () => {
       namespace_id: 'team-1',
       guests: [
         {
+          project_id: 'project one',
           principal: { ...principal, principal_id: 'user-2', display_name: 'Taylor' },
           status: 'active',
           role: 'editor',
@@ -157,12 +182,43 @@ describe('ProjectCommunityTab', () => {
     expect(screen.queryByText('No collaborators visible.')).not.toBeInTheDocument();
   });
 
+  it('only shows confirmed project guests when namespace members cannot be read', () => {
+    const principal = { kind: 'human', principal_id: '1', display_name: 'Taylor' };
+    mocks.guests.data = {
+      project_id: 'project one',
+      namespace_id: 'team-1',
+      guests: [
+        { project_id: 'project one', principal, status: 'active', role: 'admin' },
+        {
+          project_id: 'project two',
+          principal: { ...principal, principal_id: '2', display_name: 'Wrong project' },
+          status: 'active',
+          role: 'viewer',
+        },
+      ],
+    };
+    accountQuery.mockReturnValue({ data: { namespaces: [] } });
+    mocks.members.data = {
+      namespace_id: 'team-1',
+      authorized_actions: ['namespace:members:read'],
+      members: [{ namespace_id: 'team-1', principal, role: 'owner', status: 'active' }],
+    };
+    render(<ProjectCommunityTab projectId="project one" />);
+    expect(mocks.namespaceCollaboration).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canReadMembers: false })
+    );
+    expect(screen.getByText('Taylor')).toBeVisible();
+    expect(screen.getByText('Unavailable')).toBeVisible();
+    expect(screen.queryByText('owner')).toBeNull();
+    expect(screen.queryByText('Wrong project')).toBeNull();
+  });
+
   it('reports independent contribution failures without hiding confirmed work or reading private workspaces', async () => {
     const principal = { kind: 'human', principal_id: 'user-1', display_name: 'Jordan' };
     mocks.guests.data = {
       project_id: 'project one',
       namespace_id: 'team-1',
-      guests: [{ principal, role: 'viewer', status: 'active' }],
+      guests: [{ project_id: 'project one', principal, role: 'viewer', status: 'active' }],
     };
     mocks.prs.mockResolvedValue({
       pull_requests: [
@@ -197,7 +253,8 @@ describe('ProjectCommunityTab', () => {
     const principal = { kind: 'human', principal_id: 'user-1', display_name: 'Jordan' };
     mocks.members.data = {
       namespace_id: 'team-2',
-      members: [{ principal, role: 'owner', status: 'active' }],
+      authorized_actions: ['namespace:members:read'],
+      members: [{ namespace_id: 'team-2', principal, role: 'owner', status: 'active' }],
     };
     mocks.guests.data = { project_id: 'project one', namespace_id: 'team-1', guests: [] };
     const { rerender } = render(<ProjectCommunityTab projectId="project one" />);
@@ -205,7 +262,7 @@ describe('ProjectCommunityTab', () => {
     mocks.guests.data = {
       project_id: 'project one',
       namespace_id: 'team-2',
-      guests: [{ principal, role: 'viewer', status: 'active' }],
+      guests: [{ project_id: 'project one', principal, role: 'viewer', status: 'active' }],
     };
     rerender(<ProjectCommunityTab projectId="project two" />);
     expect(screen.queryByText('Jordan')).toBeNull();
