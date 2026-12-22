@@ -310,7 +310,25 @@ export const ProposalSummary = memo(function ProposalSummary({
 }) {
   const changes = proposalChanges(cards);
   if (!changes.total) return <p>No content changes.</p>;
-  const rows = changes.summary;
+  const { summary: rows, categories } = changes;
+  function scope({ key, name, fields, cases }: (typeof categories)[number]) {
+    return (
+      <li className={styles.category} key={key}>
+        <span>
+          {name}
+          {cases > 0 && (
+            <small>
+              {' '}
+              · {cases} {cases === 1 ? 'case' : 'cases'}
+            </small>
+          )}
+        </span>
+        <span>
+          {fields} {fields === 1 ? 'field' : 'fields'}
+        </span>
+      </li>
+    );
+  }
   return (
     <div className={styles.summary}>
       <Counts changes={changes} />
@@ -324,9 +342,13 @@ export const ProposalSummary = memo(function ProposalSummary({
             <Values row={row} expanded={false} />
           </li>
         ))}
+        {!rows.length && categories.slice(0, 6).map(scope)}
       </ul>
-      {changes.total > rows.length && (
-        <p className={styles.more}>+ {changes.total - rows.length} more</p>
+      {categories.length > 6 && (
+        <details className={styles.exact}>
+          <summary>Show {categories.length - 6} more categories</summary>
+          <ul>{categories.slice(6).map(scope)}</ul>
+        </details>
       )}
     </div>
   );

@@ -1,6 +1,8 @@
 import { AlertTriangle, LoaderCircle } from 'lucide-react';
+import { useContext } from 'react';
 import type { ProposalBlock } from '@/domain/workspaces/richMessages';
 import type { useChatProposal } from '@/hooks/workspaces/useChatProposal';
+import { LiveEditing } from './FieldEditor';
 import styles from './ProposalCards.module.css';
 import ui from './RichMessage.module.css';
 
@@ -27,6 +29,32 @@ export function ProposalWarnings({ warnings }: { warnings: string[] }) {
   );
 }
 
+export function ProposalScope({ proposal }: { proposal: Proposal }) {
+  const local = useContext(LiveEditing);
+  if (
+    !proposal.preview?.canApply ||
+    proposal.currentWrite?.phase === 'complete' ||
+    proposal.currentWrite?.phase === 'refused'
+  )
+    return null;
+  if (local?.saving.frozen)
+    return <p className={styles.note}>Finish the current save before applying this proposal.</p>;
+  if (local?.dirty)
+    return (
+      <p className={styles.note}>
+        Resolve your local changes first.{' '}
+        <button type="button" className={ui.link} onClick={() => local.open('save')}>
+          Review local changes
+        </button>
+      </p>
+    );
+  return (
+    <p className={styles.note}>
+      Applies the entire proposal to the draft, including collapsed groups.
+    </p>
+  );
+}
+
 // Both surfaces use the same controller, including its in-flight guard and retry identity.
 export function applyButton(proposal: Proposal) {
   const write = proposal.currentWrite;
@@ -36,14 +64,22 @@ export function applyButton(proposal: Proposal) {
     write?.phase === 'complete'
   )
     return null;
+  return <ApplyButton proposal={proposal} />;
+}
+
+function ApplyButton({ proposal }: { proposal: Proposal }) {
+  const local = useContext(LiveEditing);
+  const allowed = proposal.canApply && !local?.dirty && !local?.saving.frozen;
   return (
     <button
       type="button"
       className={ui.primary}
-      disabled={!proposal.canApply}
-      onClick={() => void proposal.apply()}
+      disabled={!allowed}
+      onClick={() => {
+        if (allowed) void proposal.apply();
+      }}
     >
-      {write?.phase === 'unconfirmed' ? 'Retry same save' : 'Apply to draft'}
+      {proposal.currentWrite?.phase === 'unconfirmed' ? 'Retry same save' : 'Apply to draft'}
     </button>
   );
 }

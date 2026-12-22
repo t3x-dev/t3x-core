@@ -114,10 +114,36 @@ describe('Shell proposal lists', () => {
     expect(screen.getByText('null')).toBeVisible();
   });
 
+  it('accounts for all 29 fields and counts six distinct cases across grouped inputs', () => {
+    const card = (path: string) => ({ nodeId: path, path: 'candidate/' + path, after: 'new' });
+    const cards = [
+      ...['one', 'two', 'three'].map((key) => card('instructions/' + key)),
+      card('checks/required'),
+      card('manifest/format'),
+      ...Array.from({ length: 6 }, (_, i) =>
+        ['title', 'input', 'expected', 'assertions'].map((key) =>
+          card('evals/case_' + i + '/' + key)
+        )
+      ).flat(),
+    ];
+    const { container } = render(<ProposalSummary cards={cards} />);
+    expect(container).toHaveTextContent('29 changes');
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Instructions3 fields',
+      'Checks1 field',
+      'Manifest1 field',
+      'Evals · 6 cases24 fields',
+    ]);
+    expect(container).not.toHaveTextContent('27 more');
+    expect(
+      proposalChanges(cards).categories.reduce((sum, category) => sum + category.fields, 0)
+    ).toBe(29);
+  });
+
   it('keeps the chat summary short and shows an explicit empty state', () => {
     const { rerender, container } = render(<ProposalSummary cards={examples} />);
     expect(screen.getByText('3 changes')).toBeVisible();
-    expect(within(container).queryByText('network/retries')).toBeNull();
+    expect(within(container).getByText('network/retries')).toBeVisible();
     expect(screen.getByText('candidate/evals/no_actions/assertions')).toBeVisible();
     rerender(<ProposalList changes={proposalChanges([])} />);
     expect(screen.getByText('No content changes.')).toBeVisible();

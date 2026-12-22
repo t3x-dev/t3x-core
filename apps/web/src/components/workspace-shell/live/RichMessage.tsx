@@ -9,6 +9,7 @@ import {
   applyButton,
   type Proposal,
   ProposalFeedback,
+  ProposalScope,
   ProposalWarnings,
   proposalWrite,
 } from './ProposalControls';
@@ -146,6 +147,7 @@ function ProposalCard({
         <>
           <p className={styles.identity}>{tool.identity}</p>
           {tool.summary}
+          <ProposalScope proposal={proposal} />
           <ProposalWarnings warnings={preview.warnings} />
         </>
       )}

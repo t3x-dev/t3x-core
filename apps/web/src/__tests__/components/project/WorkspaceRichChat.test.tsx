@@ -1476,6 +1476,33 @@ describe('live Workspace Shell replies', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent('120');
     expect(api.publish).not.toHaveBeenCalled();
   });
+  it('keeps the full proposal readable but protects local input and staged edits on both surfaces', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'View diff' });
+    expect(screen.getByText(/entire proposal/)).toBeVisible();
+    click('Open tools');
+    click('Edit content');
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
+      target: { value: '120' },
+    });
+    expect(screen.getByRole('button', { name: 'Apply to draft' })).toBeDisabled();
+    click('Apply edit');
+    click('View diff');
+    const buttons = screen.getAllByRole('button', { name: 'Apply to draft' });
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) {
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+    }
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByText('90')).toBeVisible();
+    fireEvent.click(panel.getByRole('button', { name: 'Review local changes' }));
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('120');
+  });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('readonly');

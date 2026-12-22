@@ -21,6 +21,7 @@ import {
   applyButton,
   type Proposal,
   ProposalFeedback,
+  ProposalScope,
   ProposalWarnings,
   proposalWrite,
 } from './ProposalControls';
@@ -181,6 +182,7 @@ export function DraftPreview({
       />
       {!saved && write?.phase !== 'complete' && (
         <>
+          {current && <ProposalScope proposal={current} />}
           <ProposalWarnings warnings={current?.preview?.warnings ?? preview.warnings} />
           {!current ? (
             <output className={styles.notice}>

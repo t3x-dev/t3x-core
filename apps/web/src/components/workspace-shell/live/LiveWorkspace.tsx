@@ -284,29 +284,22 @@ function Connected({
 
 function LiveShell({ context, controls }: { context: LiveContext; controls: BranchControls }) {
   const { activity, view } = context;
-  const chatSession = useLiveWorkspaceChat(context);
+  const session = useLiveWorkspaceChat(context);
   const edits = useShellEdits(
     view,
     context.canEdit,
-    chatSession.blocked || chatSession.proposal.busy || !!view.synchronization?.required
+    session.blocked || session.proposal.busy || !!view.synchronization?.required
   );
   const saving = useShellSave(
     edits,
     activity,
-    chatSession.revision,
-    chatSession.newer ||
-      chatSession.proposal.busy ||
-      chatSession.sources.busy ||
-      chatSession.history.busy ||
-      chatSession.chat.isStreaming
+    session.revision,
+    session.newer ||
+      session.proposal.busy ||
+      session.sources.busy ||
+      session.history.busy ||
+      session.chat.isStreaming
   );
-  const session =
-    edits.dirty || saving.frozen
-      ? {
-          ...chatSession,
-          proposal: { ...chatSession.proposal, canApply: false, apply: async () => {} },
-        }
-      : chatSession;
   const leave = useWorkspaceContentNavigation({
     dirty: edits.dirty || !!saving.attempt,
     unapplied: !!edits.inputs.size,
@@ -379,7 +372,9 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       : session.active &&
           latest?.block?.kind === 'proposal' &&
           proposal.preview &&
-          proposal.canApply
+          proposal.canApply &&
+          !edits.dirty &&
+          !saving.frozen
         ? catalog.proposal(latest.block, proposal.preview)
         : undefined;
   const name = threads.find((thread) => thread.id === current)?.name ?? 'Workspace chat';
