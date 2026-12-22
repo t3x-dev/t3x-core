@@ -157,7 +157,10 @@ describe('Checks identity and navigation', () => {
       },
     });
     expect(view.status).toBe('failed');
-    expect(view.items.find((item) => item.id === 'validation')?.findings).toEqual([error, gap]);
+    expect(view.items.find((item) => item.id === 'validation')?.findings).toEqual([
+      { ...error, severity: 'error' },
+      { ...gap, severity: 'gap' },
+    ]);
     expect(view.items.find((item) => item.id === 'runner')?.findings).toEqual([finding]);
   });
 

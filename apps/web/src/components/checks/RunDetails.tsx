@@ -1,5 +1,6 @@
 import { ArrowRight, CheckCircle2, CircleDashed, Clock3, XCircle } from 'lucide-react';
 import Link from 'next/link';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
 import {
   type CheckRecord,
@@ -13,30 +14,41 @@ import {
   getProjectIdRepoPath,
   workspaceLocation,
 } from '@/domain/project/repoPath';
+import { orderedFindings } from '@/domain/project/runFindings';
 import { initialCheck, runOverview } from '@/domain/project/runOverview';
 import { resultLabel } from '@/domain/project/runRecords';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './RunDetails.module.css';
+import { FindingDetails, RunFindings } from './RunFindings';
 
 export function RunDetails({
   record,
   returnTo,
   projectId,
   repositoryPath,
-  selectedCheck,
-  onSelect,
+  params,
+  update,
 }: {
   record: CheckRecord;
   projectId: string;
   repositoryPath?: string;
   returnTo: string;
-  selectedCheck: string | null;
-  onSelect: (id: string) => void;
+  params: URLSearchParams;
+  update: (values: Record<string, string | null>) => void;
 }) {
   const view = checkRecordView(record);
   const p = record.payload;
-  const selected = initialCheck(view, selectedCheck);
+  const selected = initialCheck(view, params.get('check'));
+  const findings = orderedFindings(view);
+  const panel = params.get('panel') === 'findings' ? 'findings' : 'overview';
+  const openCheck = (id: string, finding: string | null = null) =>
+    update({ panel: null, check: id, finding });
+  const currentFindings = findings.filter((row) => row.checkId === selected?.id);
+  const chosen = currentFindings.find((row) => row.id === params.get('finding'));
+  const preview = chosen
+    ? [chosen, ...currentFindings.filter((row) => row !== chosen)]
+    : currentFindings;
   const facts = runOverview(record, view);
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
   const snapshot = object(p.snapshot);
@@ -262,76 +274,99 @@ export function RunDetails({
           </dl>
         </details>
       </section>
-      <div className={styles.heading}>
-        <h2>Overview</h2>
-        <span>
-          {view.items.length} {view.items.length === 1 ? 'check' : 'checks'}
-        </span>
-      </div>
-      <div className={styles.workbench}>
-        <nav className={styles.items} aria-label="Checks in this record">
-          {view.items.map((item) => (
-            <button
-              aria-current={item.id === selected?.id ? 'true' : undefined}
-              key={item.id}
-              onClick={() => onSelect(item.id)}
-              type="button"
-            >
-              <span>{item.title}</span>
-              <Status status={item.status} />
-            </button>
-          ))}
-        </nav>
-        <section className={styles.detail} aria-label="Selected check">
-          {selected ? (
-            <>
-              <div className={styles.title}>
-                <h2>{selected.title}</h2>
-                <Status status={selected.status} />
-              </div>
-              {selected.summary && selected.summary !== selected.status ? (
-                <p>{selected.summary}</p>
-              ) : null}
-              {selected.findings.length ? (
-                <section>
-                  <h3>Findings ({selected.findings.length})</h3>
-                  {selected.findings.map((finding, index) => (
-                    <div
-                      className={styles.finding}
-                      key={`${finding.code}:${finding.path}:${index}`}
-                    >
-                      <strong>{finding.code}</strong>
-                      <code>{finding.path}</code>
-                      <p>{finding.message}</p>
-                    </div>
-                  ))}
-                  {view.workspace ? (
-                    <p>
-                      These paths belong to the recorded input. Open the current Workspace to make
-                      changes.
-                    </p>
+      <Tabs
+        value={panel}
+        onValueChange={(value) => update({ panel: value === 'overview' ? null : value })}
+        className={styles.panels}
+      >
+        <TabsList aria-label="Run details" className={styles.tabs}>
+          <TabsTrigger value="overview">
+            Overview{' '}
+            <span>
+              {view.items.length} {view.items.length === 1 ? 'check' : 'checks'}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value="findings">
+            Findings <span>{findings.length}</span>
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview">
+          <div className={styles.workbench}>
+            <nav className={styles.items} aria-label="Checks in this record">
+              {view.items.map((item) => (
+                <button
+                  aria-current={item.id === selected?.id ? 'true' : undefined}
+                  key={item.id}
+                  onClick={() => openCheck(item.id)}
+                  type="button"
+                >
+                  <span>{item.title}</span>
+                  <Status status={item.status} />
+                </button>
+              ))}
+            </nav>
+            <section className={styles.detail} aria-label="Selected check">
+              {selected ? (
+                <>
+                  <div className={styles.title}>
+                    <h2>{selected.title}</h2>
+                    <Status status={selected.status} />
+                  </div>
+                  {selected.summary && selected.summary !== selected.status ? (
+                    <p>{selected.summary}</p>
                   ) : null}
-                </section>
-              ) : null}
-              {selected.log ? (
-                <section>
-                  <h3>Log excerpt</h3>
-                  <pre>{selected.log}</pre>
-                  {selected.truncated ? <p>The stored log is truncated.</p> : null}
-                </section>
-              ) : null}
-              {selected.evidence !== undefined ? (
-                <details>
-                  <summary>Recorded evidence</summary>
-                  <pre>{JSON.stringify(selected.evidence, null, 2)}</pre>
-                </details>
-              ) : null}
-            </>
-          ) : (
-            <p>No check results have been recorded for this PR. Open the PR to run its checks.</p>
-          )}
-        </section>
-      </div>
+                  {selected.findings.length ? (
+                    <section>
+                      <div className={styles.previewHead}>
+                        <h3>Findings ({selected.findings.length})</h3>
+                        <button
+                          className={styles.showAll}
+                          type="button"
+                          onClick={() => update({ panel: 'findings', severity: null })}
+                        >
+                          View all findings <ArrowRight size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                      {preview.slice(0, 3).map((row) => (
+                        <FindingDetails
+                          key={row.id}
+                          finding={row.finding}
+                          selected={row === chosen}
+                        />
+                      ))}
+                    </section>
+                  ) : null}
+                  {selected.log ? (
+                    <section>
+                      <h3>Log excerpt</h3>
+                      <pre>{selected.log}</pre>
+                      {selected.truncated ? <p>The stored log is truncated.</p> : null}
+                    </section>
+                  ) : null}
+                  {selected.evidence !== undefined ? (
+                    <details>
+                      <summary>Recorded evidence</summary>
+                      <pre>{JSON.stringify(selected.evidence, null, 2)}</pre>
+                    </details>
+                  ) : null}
+                </>
+              ) : (
+                <p>
+                  No check results have been recorded for this PR. Open the PR to run its checks.
+                </p>
+              )}
+            </section>
+          </div>
+        </TabsContent>
+        <TabsContent value="findings">
+          <RunFindings
+            rows={findings}
+            severity={params.get('severity')}
+            update={update}
+            openCheck={openCheck}
+          />
+        </TabsContent>
+      </Tabs>
       {record.kind === 'review' ? (
         <details className={styles.raw}>
           <summary>Recorded review, decision and object references</summary>

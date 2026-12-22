@@ -52,7 +52,7 @@ export function ProjectChecksPage({
   const scoped = !recordId && (pagination.cursor || scopeKeys.some((key) => params.get(key)));
   const returnTo = checksReturnTo(params.get('returnTo'), projectId, pathname);
   const listParams = new URLSearchParams(pagination.cleanQuery);
-  listParams.delete('check');
+  for (const key of ['check', 'panel', 'severity', 'finding']) listParams.delete(key);
   listParams.delete('returnTo');
   const listHref = `${base}/checks${listParams.size ? `?${listParams}` : ''}`;
   const detailParams = new URLSearchParams(query);
@@ -215,11 +215,14 @@ export function ProjectChecksPage({
           projectId={projectId}
           repositoryPath={repositoryPath}
           returnTo={pathname + (detailParams.size ? '?' + detailParams : '')}
-          selectedCheck={params.get('check')}
-          onSelect={(id) => {
+          params={params}
+          update={(values) => {
             const next = new URLSearchParams(query);
-            next.set('check', id);
-            pagination.replaceDetail(`${pathname}?${next}`);
+            for (const [key, value] of Object.entries(values)) {
+              if (value === null || value === '') next.delete(key);
+              else next.set(key, value);
+            }
+            pagination.replaceDetail(pathname + (next.size ? '?' + next : ''));
           }}
         />
       ) : current.records.length ? (

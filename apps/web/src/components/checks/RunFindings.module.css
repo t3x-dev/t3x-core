@@ -1,0 +1,138 @@
+.list,
+.empty {
+  font-size: 13px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+.empty {
+  padding: 20px;
+}
+.header,
+.header label,
+.finding header,
+.location,
+.location span,
+.finding header button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.header,
+.finding header,
+.location {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.header {
+  padding: 10px 16px;
+  gap: 14px;
+  background: var(--surface-panel);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.header select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-primary);
+}
+.header > span {
+  margin-left: auto;
+}
+.finding {
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.finding + .finding {
+  border-top: 1px solid var(--stroke-divider);
+}
+.list .finding {
+  padding: 14px 16px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.selected {
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+.finding header strong {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.finding:is([data-severity="blocking"], [data-severity="error"], [data-severity="critical"])
+  strong {
+  color: var(--status-error);
+}
+.finding:is([data-severity="gap"], [data-severity="warning"]) strong {
+  color: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
+}
+.finding header .code {
+  font-size: 11px;
+}
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.field code {
+  color: var(--text-primary);
+  font-weight: 550;
+}
+.finding header button {
+  color: var(--accent-commit);
+  gap: 5px;
+}
+.finding header button:hover {
+  text-decoration: underline;
+}
+article.finding p {
+  font-size: 13px;
+  margin: 5px 0 0;
+  color: var(--text-primary);
+}
+article.finding .reason {
+  color: var(--text-secondary);
+}
+.location {
+  gap: 6px 24px;
+  margin-top: 6px;
+}
+.location span {
+  gap: 6px;
+}
+.location code {
+  color: var(--text-primary);
+}
+.assertion {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.assertion dt,
+.finding summary {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.assertion dd {
+  margin: 0;
+}
+.finding details {
+  margin-top: 8px;
+}
+.finding .assertion pre,
+.finding details pre {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+  background: var(--surface-panel);
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-sm);
+}
