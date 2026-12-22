@@ -210,7 +210,12 @@ export function ContentSurface({
             <output>This path is missing or ambiguous in this version.</output>
           ) : (
             <>
-              {authoringSemanticPath(row.path) && <code>{row.path}</code>}
+              {authoringSemanticPath(row.path) && (
+                <details>
+                  <summary>Full path</summary>
+                  <code>{row.path}</code>
+                </details>
+              )}
               <div>
                 <span>{row.type}</span>
                 {mode !== 'Read' && (

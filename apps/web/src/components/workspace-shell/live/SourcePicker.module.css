@@ -6,7 +6,7 @@
   min-width: 32px;
   height: 32px;
   padding: 0 5px;
-  border-radius: 16px;
+  border-radius: 12px;
   gap: 4px;
   color: var(--text-secondary);
 }

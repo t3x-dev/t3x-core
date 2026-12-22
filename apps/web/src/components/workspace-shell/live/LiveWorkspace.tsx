@@ -444,6 +444,8 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Entr
         ? catalog.proposal(latest.block, proposal.preview)
         : undefined;
   const name = threads.find((thread) => thread.id === current)?.name ?? 'Workspace chat';
+  const tools = withSuggestion(catalog.tools, suggestion, session.chat.messages.at(-1)?.id);
+  const afterBrowse = tools.findIndex((tool) => tool.id === catalog.browse?.id) + 1;
   const shell = (
     <WorkspaceShell
       {...forProject(scope.projectId)}
@@ -473,8 +475,9 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Entr
       toolsPreference={toolsPreference}
       threads={threads}
       tools={[
-        ...withSuggestion(catalog.tools, suggestion, session.chat.messages.at(-1)?.id),
+        ...tools.slice(0, afterBrowse),
         ...editTools(edits),
+        ...tools.slice(afterBrowse),
         ...(edits.canEdit
           ? [saveTool(edits.items.length, !!saving.attempt || !!saving.restoreError)]
           : []),

@@ -191,7 +191,10 @@ function ManageChanges() {
     <ToolCard action={action}>
       <div className={ui.reader} ref={position}>
         <div>
-          <h2>Discard or reset</h2>
+          <h2>
+            <RotateCcw aria-hidden="true" size={20} />
+            Discard or reset
+          </h2>
           <p className={ui.identity}>
             {basis.refName} · Workspace r{workspaceRevision} · Content r{compositionRevision}
           </p>

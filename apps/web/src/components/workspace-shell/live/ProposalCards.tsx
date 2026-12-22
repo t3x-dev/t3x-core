@@ -63,11 +63,11 @@ function Heading({
   const Icon = preview ? ListChecks : ReceiptText;
   return (
     <header className={styles.heading}>
-      <span className={styles.icon} data-tone={preview ? 'purple' : 'teal'}>
-        <Icon size={21} aria-hidden="true" />
-      </span>
       <div>
-        <h2>{title}</h2>
+        <h2>
+          <Icon size={20} data-tone="blue" aria-hidden="true" />
+          {title}
+        </h2>
         <div className={styles.byline}>
           <p>{identity}</p>
           {time && (

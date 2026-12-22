@@ -135,7 +135,7 @@ export function ToolPicker({
         }}
       >
         <h2>
-          <Grid2X2 size={21} data-tone="blue" />
+          <Grid2X2 size={20} data-tone="blue" />
           {copy.chooseTool}
         </h2>
         <div className={picker.search}>

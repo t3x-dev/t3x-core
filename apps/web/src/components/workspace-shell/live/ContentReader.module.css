@@ -73,7 +73,8 @@
   color: var(--text-secondary);
   margin: 4px 0 8px;
 }
-.selected > code {
+.selected details,
+.selected details code {
   font-size: 12px;
 }
 .link {

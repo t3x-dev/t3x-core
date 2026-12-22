@@ -1,5 +1,5 @@
 import { Check, FilePenLine } from 'lucide-react';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
@@ -105,6 +105,7 @@ function FieldList() {
 function EditField({ path }: { path: string }) {
   const edits = useContext(LiveEditing)!;
   const position = useReadingPosition();
+  const inputId = useId();
   const field = edits.field(path);
   const [applied, setApplied] = useState(false);
   const change = (raw: string) => {
@@ -155,33 +156,36 @@ function EditField({ path }: { path: string }) {
             <span>Current value</span>
             <StateValueReader value={field.value} compact />
           </div>
-          <label className={styles.label}>
+          <label className={styles.label} htmlFor={inputId}>
             New value · {format}
-            {typeof field.value === 'boolean' ? (
-              <select
-                className={styles.input}
-                value={field.raw}
-                onChange={(e) => change(e.target.value)}
-              >
-                <option value="true">true</option>
-                <option value="false">false</option>
-              </select>
-            ) : typeof field.value === 'number' ? (
-              <input
-                className={styles.input}
-                inputMode="decimal"
-                value={field.raw}
-                onChange={(e) => change(e.target.value)}
-              />
-            ) : (
-              <textarea
-                className={styles.input}
-                rows={complex ? 10 : 4}
-                value={field.raw}
-                onChange={(e) => change(e.target.value)}
-              />
-            )}
           </label>
+          {typeof field.value === 'boolean' ? (
+            <select
+              id={inputId}
+              className={styles.input}
+              value={field.raw}
+              onChange={(e) => change(e.target.value)}
+            >
+              <option value="true">true</option>
+              <option value="false">false</option>
+            </select>
+          ) : typeof field.value === 'number' ? (
+            <input
+              id={inputId}
+              className={styles.input}
+              inputMode="decimal"
+              value={field.raw}
+              onChange={(e) => change(e.target.value)}
+            />
+          ) : (
+            <textarea
+              id={inputId}
+              className={styles.input}
+              rows={complex ? 10 : 4}
+              value={field.raw}
+              onChange={(e) => change(e.target.value)}
+            />
+          )}
           {field.message || edits.error ? (
             <p role="alert">{field.message ?? edits.error}</p>
           ) : applied && edits.items.some((item) => item.card.path === path) ? (

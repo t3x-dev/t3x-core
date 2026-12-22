@@ -125,6 +125,28 @@ describe('Repository Workspace Shell', () => {
     expect(screen.getByRole('tab', { name: draft })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('keeps a clipped close target out of the strip until its entire tab fits', () => {
+    mount();
+    click('Open tools');
+    const list = screen.getByRole('tablist');
+    const tab = screen.getByRole('tab').parentElement!;
+    const frame = (left: number, width: number) =>
+      ({ left, width, right: left + width }) as DOMRect;
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(frame(100, 300));
+    const bounds = vi.spyOn(tab, 'getBoundingClientRect').mockReturnValue(frame(0, 128));
+    fireEvent.scroll(list);
+    expect(tab).toHaveAttribute('data-clipped');
+    expect(tab).toHaveAttribute('data-fragment');
+    bounds.mockReturnValue(frame(280, 128));
+    fireEvent.scroll(list);
+    expect(tab).toHaveAttribute('data-clipped');
+    expect(tab).not.toHaveAttribute('data-fragment');
+    bounds.mockReturnValue(frame(120, 128));
+    fireEvent.scroll(list);
+    expect(tab).not.toHaveAttribute('data-clipped');
+    expect(tab).not.toHaveAttribute('data-fragment');
+  });
+
   it('converts vertical wheel input only when the tab strip can move in that direction', () => {
     mount();
     click('Open tools');

@@ -1,12 +1,12 @@
 .body {
-  --current: color-mix(in srgb, var(--teal) 10%, var(--surface-card));
+  --current: color-mix(in srgb, var(--accent-commit) 10%, var(--surface-card));
   container: branches / inline-size;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-block: 20px 12px;
+  padding-block: var(--heading-inset) 12px;
   overflow-wrap: anywhere;
 }
 
@@ -35,18 +35,16 @@
 
 .body h2 {
   font-size: 1.125rem;
-  font-weight: 640;
-  gap: 10px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .body h2 > span {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  color: var(--teal);
-  background: var(--current);
+  width: 20px;
+  height: 20px;
+  color: var(--accent-commit);
 }
 
 .sample,
@@ -87,7 +85,7 @@
   background: var(--stroke-divider);
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .body small {
@@ -141,7 +139,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 9px;
+  border-radius: 7px;
   text-align: start;
 }
 

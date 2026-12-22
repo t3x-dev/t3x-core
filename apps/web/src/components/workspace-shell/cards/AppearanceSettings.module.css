@@ -5,15 +5,16 @@
 }
 
 .reading header {
-  padding-block: 20px 16px;
+  padding-block: var(--heading-inset) 16px;
 }
 
 .reading h2 {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
-  font-size: 1.25rem;
-  font-weight: 640;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  font-weight: 600;
 }
 
 .reading p {
@@ -144,7 +145,7 @@
 
 @container appearance (max-width: 33rem) {
   .reading header {
-    padding-block: 16px 12px;
+    padding-block-end: 12px;
   }
   .reading p {
     font-size: 0.875rem;
@@ -288,10 +289,7 @@
 
 @media (max-height: 800px) {
   .reading header {
-    padding-block: 12px 10px;
-  }
-  .reading h2 {
-    font-size: 1.0625rem;
+    padding-block-end: 10px;
   }
   .reading p {
     margin-top: 3px;

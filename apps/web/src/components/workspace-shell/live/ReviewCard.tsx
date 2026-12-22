@@ -1,4 +1,5 @@
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
+import { ClipboardCheck } from 'lucide-react';
 import { type ReactNode, useContext, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import {
@@ -185,7 +186,10 @@ export function ReviewCard({
     >
       <div className={ui.reader} ref={position}>
         <div>
-          <h2>Review scope</h2>
+          <h2>
+            <ClipboardCheck aria-hidden="true" size={20} />
+            Review scope
+          </h2>
           <p className={ui.identity}>{identity}</p>
           {error && <p role="alert">{error}</p>}
           <h3>Content</h3>

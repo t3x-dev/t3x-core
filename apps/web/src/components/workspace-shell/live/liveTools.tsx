@@ -309,7 +309,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     common,
     version
   );
-  tools.push(history, review);
+  tools.push(review, history);
   if (view.fixedReview) tools.push(snapshot(view.fixedReview.snapshotId));
   for (const row of rows) {
     if (!row.path) continue;

@@ -332,7 +332,10 @@ function BranchChanges() {
     >
       <div className={ui.reader} ref={position}>
         <div>
-          <h2>Branch changes</h2>
+          <h2>
+            <GitCompareArrows aria-hidden="true" size={20} />
+            Branch changes
+          </h2>
           <p className={ui.identity}>
             Draft base {label(selected ? selected.baseHead : view.basis.refHead)} →{' '}
             {candidate.targetBranch}{' '}
