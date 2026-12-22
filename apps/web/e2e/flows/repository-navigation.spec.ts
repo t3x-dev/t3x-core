@@ -66,10 +66,14 @@ test('State opens History and Commit with its inline parent Diff and a complete 
     await expect(selected.getByText('3 changes', { exact: true })).toBeVisible();
     await expect(selected.getByText(/good_reply/).first()).toBeVisible();
 
+    await selected.getByRole('link', { name: /View State at/ }).click();
+    await page.getByRole('link', { name: 'Back to History', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Repository navigation revision', exact: true })).toBeVisible();
+
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL((url) => url.pathname.endsWith('/branches/main/history'));
     await expect(page.getByRole('region', { name: 'Commit list' })).toBeVisible();
-    await page.getByRole('button', { name: 'Back to previous page', exact: true }).click();
+    await page.getByRole('button', { name: 'Back to State', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toBeVisible();
 
     expect(browserErrors, browserErrors.join('\n')).toEqual([]);

@@ -14,6 +14,7 @@
 }
 
 .header,
+.heading,
 .commitMeta,
 .detailActions,
 .changesHeading {
@@ -186,8 +187,7 @@
   font-family: var(--font-mono);
 }
 
-.rootBadge,
-.changeKind {
+.rootBadge {
   padding: 1px 6px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-full);
@@ -240,10 +240,8 @@
 
 .detailActions,
 .commitMeta,
-.scope,
-.generated,
 .baseline,
-.changesHeading span {
+.commitId {
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -271,20 +269,12 @@
   display: none;
 }
 
-.baseline,
-.changeCard {
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
-}
-
 .baseline {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 8px;
-  margin-bottom: 12px;
-  padding: 8px 10px;
-  background: var(--surface-panel);
+  margin: 12px 0 8px;
 }
 
 .diffFormats {
@@ -308,87 +298,6 @@
   font-weight: 650;
 }
 
-.scope {
-  margin-block: 8px 12px;
-}
-
-.changesHeading {
-  justify-content: space-between;
-  margin-bottom: 8px;
-  font-weight: 650;
-}
-
-.changeCard + .changeCard {
-  margin-top: 8px;
-}
-
-.changeCard summary {
-  padding: 8px 10px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-  background: var(--surface-panel);
-  font-size: 13px;
-}
-
-.changeKind {
-  float: right;
-  margin-left: 8px;
-  text-transform: capitalize;
-}
-
-.changeKind[data-kind="added"],
-.values [data-side="after"] {
-  background: var(--diff-added-bg);
-  color: var(--diff-added-text);
-}
-
-.changeKind[data-kind="removed"],
-.values [data-side="before"] {
-  background: var(--diff-removed-bg);
-  color: var(--diff-removed-text);
-}
-
-.changeKind[data-kind="modified"] {
-  background: var(--diff-modified-bg);
-  color: var(--diff-modified-text);
-}
-
-.values,
-.yaml {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.values > div,
-.generated {
-  border-top: 1px solid var(--stroke-divider);
-  padding: 8px 10px;
-}
-
-.values > div + div {
-  border-left: 1px solid var(--stroke-divider);
-}
-
-.values b {
-  font-size: 12px;
-}
-
-.values pre {
-  margin-top: 4px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-}
-
-.yaml {
-  gap: 8px;
-}
-
-.yaml > section {
-  min-width: 0;
-  max-height: 480px;
-}
-
 @media (max-width: 760px) {
   .header,
   .split {
@@ -403,20 +312,48 @@
     max-height: 320px;
   }
 
-  .mobileListLink {
+  .split:not([data-single]) .mobileListLink {
     display: inline-flex;
     align-items: center;
     gap: 4px;
   }
 }
 
-@media (max-width: 460px) {
-  .values,
-  .yaml {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .values > div + div {
-    border-left: 0;
-  }
+.split[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.heading {
+  column-gap: 16px;
+}
+.commitMeta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.commitId {
+  margin-top: 9px;
+}
+.commitId summary {
+  width: fit-content;
+}
+.commitId summary:hover {
+  color: var(--accent-commit);
+}
+.commitId dl {
+  margin-top: 9px;
+  padding: 9px 12px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-md);
+}
+.commitId dl div {
+  display: grid;
+  grid-template-columns: minmax(110px, 20%) minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 4px;
+}
+.commitId button {
+  text-align: start;
+}
+.commitId dd {
+  color: var(--text-primary);
 }

@@ -105,6 +105,9 @@ export interface ApiCommit extends CommitDisplayFields {
   author: { type: string; id?: string; name?: string };
   committed_at: string;
   content: SemanticContent;
+  /** A legacy projection may omit the content. Its compatibility placeholder
+   * must never be compared as though it were an actual empty State. */
+  contentUnavailable?: boolean;
   project_id: string;
   message: string | null;
   branch: string;
@@ -175,6 +178,7 @@ function normalizeApiCommit(
       author,
       branch: raw.branch || context.branch || 'main',
       content: raw.content ?? emptySemanticContent(),
+      ...(raw.content == null ? { contentUnavailable: true } : {}),
       project_id: raw.project_id || context.projectId || '',
     };
   }
@@ -191,6 +195,7 @@ function normalizeApiCommit(
       operation_count: raw.operation_count,
       committed_at: raw.recordedAt,
       content: raw.content ?? emptySemanticContent(),
+      ...(raw.content == null ? { contentUnavailable: true } : {}),
       project_id: raw.project_id || context.projectId || '',
       message: raw.message ?? null,
       branch: raw.branch || context.branch || 'main',
@@ -215,6 +220,7 @@ function normalizeApiCommit(
     author,
     committed_at: stored.committed_at ?? stored.recorded_at ?? new Date(0).toISOString(),
     content: stored.content ?? emptySemanticContent(),
+    ...(stored.content == null ? { contentUnavailable: true } : {}),
     project_id: stored.project_id || context.projectId || '',
     message: stored.message ?? null,
     branch: stored.branch || context.branch || 'main',

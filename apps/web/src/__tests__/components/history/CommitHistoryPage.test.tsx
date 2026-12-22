@@ -107,6 +107,59 @@ describe('History node navigation', () => {
       stats: { addedCount: 0, modifiedCount: 1, removedCount: 0 },
     });
   });
+  it('opens a direct version without reading the list until requested', async () => {
+    mocks.search = '';
+    render(<CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />);
+    expect(await screen.findByText('"Revised"')).toBeInTheDocument();
+    expect(mocks.loadCommits).not.toHaveBeenCalled();
+    expect(mocks.loadBranches).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Commit list' })).not.toBeInTheDocument();
+    for (const target of [root, selected]) {
+      const link = screen.getByRole('link', { name: 'View in ' + target.hash.slice(7) });
+      const version = new URL(link.getAttribute('href')!, 'http://localhost');
+      expect(version.searchParams.get('commit')).toBe(target.hash);
+      expect(version.searchParams.get('field')).toBe('prd/title');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Show commit list' }));
+    expect(await screen.findByRole('button', { name: /Update title/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide commit list' }));
+    expect(screen.queryByRole('region', { name: 'Commit list' })).not.toBeInTheDocument();
+  });
+
+  it('uses the first parent of a merge, lists the others and counts relations separately', async () => {
+    const otherHash = 'sha256:parallel';
+    const merge = {
+      ...selected,
+      parents: [root.hash, otherHash],
+      operation_count: 9,
+      content: {
+        ...root.content,
+        relations: [{ from: 'prd', to: 'articles', type: 'depends_on', to_project: 'catalog' }],
+      },
+    };
+    mocks.search = '';
+    mocks.loadCommit.mockResolvedValueOnce(merge).mockResolvedValueOnce(root);
+    render(<CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />);
+    expect(await screen.findByText('Baseline: first parent only.')).toBeInTheDocument();
+    expect(await screen.findByText('depends_on →')).toBeInTheDocument();
+    expect(screen.getByText('0 structure changes')).toBeInTheDocument();
+    expect(screen.getByText('1 relation change')).toBeInTheDocument();
+    expect(screen.getByText('9')).toBeInTheDocument();
+    expect(screen.getByText(otherHash)).toBeInTheDocument();
+    expect(mocks.loadCommit).toHaveBeenCalledWith(root.hash, 'proj_test');
+    expect(mocks.loadCommit).not.toHaveBeenCalledWith(otherHash, 'proj_test');
+  });
+
+  it('does not infer additions from unavailable parent content', async () => {
+    mocks.search = '';
+    mocks.loadCommit
+      .mockResolvedValueOnce(selected)
+      .mockResolvedValueOnce({ ...root, contentUnavailable: true });
+    render(<CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('State content is missing');
+    expect(screen.queryByText('added')).not.toBeInTheDocument();
+  });
+
   it('returns to the selected Commit, retaining filters without nesting the previous return link', async () => {
     const id = 'rvs_' + 'a'.repeat(32);
     mocks.pathname = '/company/project/branches/main/history';

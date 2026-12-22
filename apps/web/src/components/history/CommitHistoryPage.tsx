@@ -138,6 +138,11 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const [searchInput, setSearchInput] = useState(searchQuery);
   useEffect(() => setSearchInput(searchQuery), [searchQuery]);
   const introDemoRequested = useIntroDemoQueryFlag();
+  const showList =
+    !selectedCommitHash ||
+    introDemoRequested ||
+    searchParams.get('view') === 'list' ||
+    searchParams.get('view') === 'canvas';
   const { completeIntroDemo } = useIntroDemoCompletion(projectId);
 
   // State
@@ -160,7 +165,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const currentList =
     listResult?.projectId === projectId && listResult.branch === selectedBranch ? listResult : null;
   const commits = currentList?.commits ?? EMPTY_COMMITS;
-  const loading = !currentList;
+  const loading = showList && !currentList;
   const error = currentList?.error;
   const [tourOpen, setTourOpen] = useState(false);
   const [resolvedCommit, setResolvedCommit] = useState<{
@@ -185,7 +190,10 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const listedCommit = useMemo(
     () =>
       commits.find(
-        (item) => item.commit.hash === selectedCommitHash && item.commit.project_id === projectId
+        (item) =>
+          item.commit.hash === selectedCommitHash &&
+          item.commit.project_id === projectId &&
+          !item.commit.contentUnavailable
       )?.commit ?? null,
     [commits, projectId, selectedCommitHash]
   );
@@ -227,7 +235,8 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
       : buildReturnTo(pathname, query);
   const parentHash = selectedCommit?.parents[0];
   const listedParent = commits.find(
-    ({ commit }) => commit.hash === parentHash && commit.project_id === projectId
+    ({ commit }) =>
+      commit.hash === parentHash && commit.project_id === projectId && !commit.contentUnavailable
   )?.commit;
   const resolvedParent =
     parentResult?.projectId === projectId && parentResult.hash === parentHash ? parentResult : null;
@@ -235,7 +244,9 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const parentError = !listedParent ? resolvedParent?.error : undefined;
 
   const listPosition = useHistoryPosition(
-    loading || error ? null : JSON.stringify([projectId, selectedBranch, authorFilter, searchQuery])
+    !showList || loading || error
+      ? null
+      : JSON.stringify([projectId, selectedBranch, authorFilter, searchQuery])
   );
   const pagePosition = useHistoryPosition(
     selectedCommit && (parentCommit || !parentHash)
@@ -264,7 +275,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
         if (caller) params.set('returnTo', caller);
         else params.delete('returnTo');
       }
-      if (changes.commit && push) params.set('view', 'list');
+      if (changes.commit && push && showList) params.set('view', 'list');
       const target = changingCommit ? listPath : pathname;
       let href = changingBranch
         ? repositoryBranchHref(basePath, '/history', changes.branch, params)
@@ -284,7 +295,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
         window.history.replaceState(null, '', href);
       }
     },
-    [basePath, caller, listPath, pathname, router]
+    [basePath, caller, listPath, pathname, router, showList]
   );
   const closeCommit = () => updateQuery({ commit: null });
 
@@ -296,6 +307,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   );
 
   useEffect(() => {
+    if (!showList) return;
     let cancelled = false;
     setBranchResult((current) => ({
       projectId,
@@ -324,10 +336,11 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     return () => {
       cancelled = true;
     };
-  }, [projectId, loadBranches, branchRetry]);
+  }, [projectId, loadBranches, branchRetry, showList]);
 
-  // Fetch commits for selected branch
+  // A direct commit link need not load the entire list before showing the diff.
   useEffect(() => {
+    if (!showList || currentList) return;
     let cancelled = false;
     const load = async () => {
       setListResult(null);
@@ -389,7 +402,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     return () => {
       cancelled = true;
     };
-  }, [projectId, selectedBranch, loadCommits, loadDiff]);
+  }, [projectId, selectedBranch, loadCommits, loadDiff, showList, currentList]);
 
   // A permalink may point outside the latest 100 commits or the selected branch.
   // Resolve it by exact identity rather than silently returning to the list.
@@ -485,7 +498,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
       }
     },
     onAction: handleNavOpen,
-    enabled: !loading,
+    enabled: showList && !loading,
   });
 
   useEffect(() => {
@@ -512,13 +525,27 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   return (
     <div className={styles.page} ref={pagePosition}>
       <header className={styles.header} data-intro-target="history-header">
-        <h1
-          className={styles.title}
-          data-intro-target="history-keyboard"
-          title="j / k: navigate · o: open · Esc: deselect"
-        >
-          History
-        </h1>
+        <div className={styles.heading}>
+          <h1
+            className={styles.title}
+            data-intro-target="history-keyboard"
+            title="j / k: navigate · o: open · Esc: deselect"
+          >
+            History
+          </h1>
+          {selectedCommitHash && (
+            <button
+              className={styles.backButton}
+              type="button"
+              aria-expanded={showList}
+              aria-controls="commit-history-list"
+              onClick={() => updateQuery({ view: showList ? null : 'list' })}
+            >
+              <History size={15} aria-hidden="true" />
+              {showList ? 'Hide commit list' : 'Show commit list'}
+            </button>
+          )}
+        </div>
         {returnHref ? (
           <button
             className={styles.backButton}
@@ -531,8 +558,14 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
         ) : null}
       </header>
 
-      <div className={styles.split}>
-        <section aria-label="Commit list" className={styles.list} ref={listRef}>
+      <div className={styles.split} data-single={!showList || undefined}>
+        <section
+          hidden={!showList}
+          id="commit-history-list"
+          aria-label="Commit list"
+          className={styles.list}
+          ref={listRef}
+        >
           <h2 className={styles.listTitle}>Commits</h2>
           {branchFeedback}
           <div className={styles.controls}>
@@ -681,6 +714,8 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
             <CommitHistoryDiffCard
               key={selectedCommit.hash}
               commit={selectedCommit}
+              historyHref={historyHref}
+              repositoryPath={getCanonicalRepositoryPath(pathname)}
               structureHref={withReturnTo(
                 stateVersionHref(
                   getCanonicalRepositoryPath(pathname),
