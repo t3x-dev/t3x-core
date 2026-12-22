@@ -28,6 +28,7 @@ import { editTools, LiveEditing } from './FieldEditor';
 import { LiveConversation } from './LiveConversation';
 import { liveTools, withSuggestion } from './liveTools';
 import { LiveProposals } from './ProposalCards';
+import { LiveDraft } from './ReviewCard';
 import styles from './RichMessage.module.css';
 import { saveTool } from './SaveChanges';
 
@@ -427,7 +428,21 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       }}
     >
       <LiveEditing.Provider value={{ ...edits, open, saving }}>
-        <LiveActivity.Provider value={activity}>{shell}</LiveActivity.Provider>
+        <LiveDraft.Provider
+          value={{
+            ...context,
+            revision,
+            review: catalog.review,
+            browse: catalog.browse,
+            working:
+              proposal.busy ||
+              session.history.busy ||
+              session.sources.busy ||
+              session.chat.isStreaming,
+          }}
+        >
+          <LiveActivity.Provider value={activity}>{shell}</LiveActivity.Provider>
+        </LiveDraft.Provider>
         {leave.dialog}
       </LiveEditing.Provider>
     </LiveProposals.Provider>

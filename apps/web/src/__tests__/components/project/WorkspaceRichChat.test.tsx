@@ -24,6 +24,9 @@ configure({ asyncUtilTimeout: 5000 });
 // and tab reducer. Only external reads, writes and provider responses are fixtures.
 const api = vi.hoisted(() => ({
   workspaceId: '',
+  prepareReview: vi.fn(),
+  snapshot: vi.fn(),
+  decide: vi.fn(),
   create: vi.fn(),
   branches: ['main', 'dev'],
   heads: {} as Record<string, string | null>,
@@ -49,6 +52,20 @@ const api = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/project/project/workspace-shell',
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/infrastructure/schemaStudio', async (original) => ({
+  ...(await original<typeof import('@/infrastructure/schemaStudio')>()),
+  readStudioSchemaEditCandidate: async () => null,
+}));
+vi.mock('@/queries/workspaces', async (original) => ({
+  ...(await original<typeof import('@/queries/workspaces')>()),
+  fetchWorkspaceTransitionReviewSnapshot: api.snapshot,
+  decideWorkspaceTransition: api.decide,
+}));
 vi.mock('@/infrastructure/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/auth')>()),
   getExploreSession: api.viewer,
@@ -107,6 +124,7 @@ vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
         projectId: 'project',
         authoringLedger: {},
         title: 'Live notes',
+        schemaBindings: [],
         status: 'draft',
         targetBranch: 'main',
         revision: 7,
@@ -282,6 +300,7 @@ beforeEach(() => {
   usePinsStore.getState().setCurrentProjectId(null);
   api.pins.mockResolvedValue([]);
   api.materials.mockResolvedValue([]);
+  api.workspace.mockResolvedValue({ workspace: { schemaBindings: [] } });
   api.previewCandidate.mockResolvedValue(preview);
   api.listTurns.mockResolvedValue({ turns: [] });
   api.save.mockImplementation(async (_project, _ws, input) => ({
@@ -1738,6 +1757,103 @@ describe('live Workspace Shell replies', () => {
     act(() => invalidateSessionReads());
     expect(sessionStorage.getItem(key)).toBeNull();
     expect(api.publish).toHaveBeenCalledOnce();
+  });
+  const inspected = {
+    ...view,
+    hasChanges: true,
+    schemaHasChanges: true,
+    currentSchema: {
+      status: 'bound',
+      schemaHash: 'sha256:12345678',
+      definition: { timeout: 'number' },
+      bindings: [],
+    },
+  };
+  it('keeps a draft review distinct from a decision and opens only the selected fixed snapshot', async () => {
+    const fixedReview = { snapshotId: 'snapshot-one', number: '1' };
+    api.read.mockResolvedValue({ ...inspected, fixedReview });
+    api.snapshot.mockRejectedValue(new Error('Review evidence temporarily unavailable.'));
+    await open();
+    click('Open tools');
+    click('Review scope');
+    expect(screen.getByText('Changed from the draft base.')).toBeVisible();
+    expect(api.snapshot).not.toHaveBeenCalled();
+    await waitFor(() => expect(get('Open fixed review')).toBeEnabled());
+    click('Open fixed review');
+    await waitFor(() =>
+      expect(api.snapshot).toHaveBeenCalledWith(
+        'project',
+        api.workspaceId,
+        'snapshot-one',
+        expect.anything()
+      )
+    );
+    expect(await screen.findByText('Fixed Review unavailable')).toBeVisible();
+    click('Back to scope');
+    expect(get('Open fixed review')).toBeEnabled();
+    expect(api.prepareReview).not.toHaveBeenCalled();
+    expect(api.decide).not.toHaveBeenCalled();
+  });
+  it('refuses to prepare against a changed schema and keeps the inspected version until reload', async () => {
+    api.read.mockResolvedValue(inspected);
+    await open();
+    click('Open tools');
+    click('Review scope');
+    await waitFor(() => expect(get('Prepare fixed review')).toBeEnabled());
+    api.read.mockResolvedValue({
+      ...inspected,
+      currentSchema: { ...inspected.currentSchema, schemaHash: 'other' },
+    });
+    click('Prepare fixed review');
+    expect(await screen.findByText(/Draft or branch changed/)).toBeVisible();
+    expect(api.prepareReview).not.toHaveBeenCalled();
+    expect(api.decide).not.toHaveBeenCalled();
+  });
+  it('blocks preparing a fixed review over working copy edits', async () => {
+    api.read.mockResolvedValue(inspected);
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Add tool');
+    click('Review scope');
+    expect(screen.getByText('Save or discard local edits before review.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Prepare fixed review' })).toBeNull();
+    click('Open save changes');
+    expect(get('Save selected to draft')).toBeEnabled();
+    expect(api.prepareReview).not.toHaveBeenCalled();
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+  it('does not freeze a new review without edit access', async () => {
+    api.read.mockResolvedValue(inspected);
+    await open(false);
+    click('Open tools');
+    click('Review scope');
+    expect(await screen.findByText('Preparing a snapshot requires edit access.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Prepare fixed review' })).toBeNull();
+  });
+  it('pins workspace, content and branch for a new fixed review without deciding on it', async () => {
+    api.read.mockResolvedValue(inspected);
+    api.prepareReview.mockRejectedValue(new Error('Preparation unavailable'));
+    await open();
+    click('Open tools');
+    click('Review scope');
+    await waitFor(() => expect(get('Prepare fixed review')).toBeEnabled());
+    click('Prepare fixed review');
+    await waitFor(() =>
+      expect(api.prepareReview).toHaveBeenCalledWith(
+        'project',
+        api.workspaceId,
+        expect.objectContaining({
+          expected_workspace_revision: 7,
+          expected_revision: 2,
+          expected_ref_head: null,
+          request_id: expect.any(String),
+        })
+      )
+    );
+    expect(await screen.findByText(/Preparation unavailable/)).toBeVisible();
+    expect(api.decide).not.toHaveBeenCalled();
   });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);

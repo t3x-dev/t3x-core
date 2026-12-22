@@ -43,6 +43,7 @@ import {
   ReadCard,
   ValueSummary,
 } from './ReadCards';
+import { ReviewCard } from './ReviewCard';
 import styles from './RichMessage.module.css';
 
 export type ReadTool = Tool & { summary?: ReactNode; identity?: string };
@@ -100,16 +101,7 @@ function CompareLink({ tool, children }: { tool: Tool; children: ReactNode }) {
 
 // Search, an assistant suggestion and a Markdown fragment all use these exact
 // targets. Only the picker follows a newer Draft. An open comparison stays pinned.
-export function liveTools({
-  scope,
-  view,
-  rows,
-  actions,
-  cards,
-  revision,
-  local,
-  savedManual,
-}: CatalogInput) {
+export function liveTools({ scope, view, rows, actions, cards, local, savedManual }: CatalogInput) {
   const { projectId, workspaceId } = scope;
   const { baseDigest, refHead, refName, contentEpoch } = view.basis;
   const id = (...parts: unknown[]) =>
@@ -240,28 +232,42 @@ export function liveTools({
       { section: 'search', keywords: snapshotId }
     );
 
-  const review = reading(
-    id('review', revision, contentEpoch, baseDigest, refHead, view.compositionRevision),
-    'Review scope',
-    ClipboardCheck,
-    'purple',
-    refName + ' · Workspace r' + revision + ' · Content r' + view.compositionRevision,
-    <p>
-      {view.hasChanges === undefined
-        ? 'Change status unavailable.'
-        : view.hasChanges
-          ? 'Draft changes to review.'
-          : 'No draft changes.'}
-    </p>,
-    <>
-      <p>{base} → Saved draft</p>
-      {view.schemaHasChanges && <p>Includes Schema changes.</p>}
-      <ChangeRows cards={diff} />
-      {versionDetails}
-    </>,
-    common,
-    'Workspace r' + revision
-  );
+  const identity =
+    refName + ' · Workspace r' + view.workspaceRevision + ' · Content r' + view.compositionRevision;
+  const review: ReadTool = {
+    id: id(
+      'review',
+      view.workspaceRevision,
+      contentEpoch,
+      baseDigest,
+      refHead,
+      view.compositionRevision,
+      view.currentSchema?.schemaHash
+    ),
+    label: 'Review scope',
+    tabLabel: 'Review scope · Workspace r' + view.workspaceRevision,
+    icon: ClipboardCheck,
+    tone: 'purple',
+    identity,
+    entries: [common],
+    pinnedRead: true,
+    summary: (
+      <p>
+        {view.hasChanges === undefined
+          ? 'Change status unavailable.'
+          : view.hasChanges
+            ? 'Draft changes to review.'
+            : 'No draft changes.'}
+      </p>
+    ),
+    render: () => (
+      <ReviewCard inspected={view} identity={identity}>
+        <p>{base} → Saved draft</p>
+        <ChangeRows cards={diff} />
+        {versionDetails}
+      </ReviewCard>
+    ),
+  };
   if (savedManual) {
     const request = savedManual.input.request_id;
     tools.push({
@@ -363,7 +369,9 @@ export function liveTools({
       case 'activity':
         return history;
       case 'review':
-        return !reply.subject || reply.subject.workspaceRevision === revision ? review : undefined;
+        return !reply.subject || reply.subject.workspaceRevision === view.workspaceRevision
+          ? review
+          : undefined;
     }
   }
 
@@ -466,7 +474,7 @@ export function liveTools({
     }
   }
 
-  return { tools, display, proposal, reference, restoreRead };
+  return { tools, display, proposal, reference, restoreRead, review, browse };
 }
 
 export type LiveTools = ReturnType<typeof liveTools>;

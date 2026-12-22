@@ -1,0 +1,225 @@
+import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
+import { createContext, type ReactNode, useContext, useState } from 'react';
+import { StateValueReader } from '@/components/project/StateValueReader';
+import {
+  type ReviewTarget,
+  useDraftReviewPreparation,
+} from '@/components/workspaces/useDraftReviewPreparation';
+import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
+import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
+import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
+import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
+import { useWorkspaceComposeReviewController } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
+import type { Tool } from '../shell';
+import { ToolCard } from '../ToolCard';
+import { useReadingPosition } from '../useReadingPosition';
+import styles from './Editing.module.css';
+import { LiveEditing } from './FieldEditor';
+import ui from './RichMessage.module.css';
+
+// An open tab keeps its inspected version. Only the controls follow the live session.
+export const LiveDraft = createContext<
+  | (LiveContext & {
+      revision: number;
+      working: boolean;
+      review: Tool;
+      browse?: Tool;
+    })
+  | null
+>(null);
+
+export function ReviewCard({
+  inspected,
+  identity,
+  children,
+}: {
+  inspected: WorkspaceAuthoringView;
+  identity: string;
+  children: ReactNode;
+}) {
+  const { candidate, canEdit, view, activity, revision, working, review, browse } =
+    useContext(LiveDraft)!;
+  const { dirty, saving, open } = useContext(LiveEditing)!;
+  const [fixed, setFixed] = useState<ReviewTarget>();
+  const position = useReadingPosition();
+  const controller = useWorkspaceComposeReviewController({ candidate });
+  const savedSchema = useStudioSchemaEditCandidate(
+    candidate.projectId,
+    candidate.id,
+    view.workspaceRevision,
+    candidate.revision === view.workspaceRevision &&
+      candidate.schemaActivity?.hasEditCandidate === false
+  );
+  const preparation = useDraftReviewPreparation({
+    activity,
+    controller,
+    savedSchema,
+    onSnapshot: setFixed,
+  });
+  const {
+    newerDraft,
+    hasSavedSchema,
+    preparingSchema,
+    preparationError,
+    prepareReview,
+    schemaPreparation,
+  } = preparation;
+  const busy =
+    working ||
+    preparingSchema ||
+    controller.isBusy ||
+    savedSchema.loading ||
+    activity.loading ||
+    saving.busy;
+  const unresolved = !!(saving.attempt || saving.restoreError || saving.restoring);
+  const pending = dirty || unresolved;
+  const sync = (activity.newActivity ?? view).synchronization;
+  const branchChanged = sync && (sync.required || sync.currentRefHead !== view.basis.refHead);
+  const moved =
+    !matchesReviewDraft(view, inspected) ||
+    inspected.basis.contentEpoch !== view.basis.contentEpoch;
+  const changed = revision !== view.workspaceRevision || newerDraft;
+  const failed = activity.error || savedSchema.error || activity.awaitingPublishRefresh;
+  const blocked = branchChanged
+    ? 'The branch has moved. Synchronize the draft before review.'
+    : unresolved
+      ? 'Check the previous save before review.'
+      : dirty
+        ? 'Save or discard local edits before review.'
+        : changed
+          ? 'Load the latest saved draft before review.'
+          : failed
+            ? 'Could not verify the saved draft and Schema.'
+            : busy
+              ? 'Checking the saved draft…'
+              : undefined;
+  if (fixed) {
+    const invalid =
+      view.workspaceRevision !== fixed.workspaceRevision ||
+      view.compositionRevision !== fixed.compositionRevision ||
+      view.currentSchema?.schemaHash !== fixed.schemaHash ||
+      view.basis.baseDigest !== fixed.baseDigest ||
+      view.basis.refHead !== fixed.refHead ||
+      view.basis.refName !== fixed.refName ||
+      (view.fixedReview &&
+        view.fixedReview.snapshotId !== fixed.snapshotId &&
+        view.fixedReview.snapshotId !== fixed.previousSnapshotId);
+    return (
+      <WorkspaceSnapshotReview
+        key={fixed.snapshotId}
+        projectId={candidate.projectId}
+        workspaceId={candidate.id}
+        snapshotId={fixed.snapshotId}
+        reviewNumber={fixed.number}
+        tool={{
+          hidden: false,
+          target: fixed,
+          onScope: () => setFixed(undefined),
+          canEdit,
+          onEdit: () => open(canEdit ? 'edit' : (browse ?? review)),
+          staleReason:
+            blocked ||
+            (hasSavedSchema
+              ? 'The saved Schema has changed.'
+              : invalid
+                ? 'A newer draft or review is available.'
+                : undefined),
+        }}
+      />
+    );
+  }
+  const schema = inspected.currentSchema;
+  const hasChanges =
+    inspected.hasChanges ?? (inspected.netDiff.length > 0 || inspected.schemaHasChanges);
+  const reason =
+    blocked ||
+    (moved
+      ? 'This scope is for an earlier draft.'
+      : !hasSavedSchema && !hasChanges
+        ? hasChanges === false
+          ? 'No saved changes to review.'
+          : 'Change status unavailable.'
+        : !canEdit && (!view.fixedReview || hasSavedSchema)
+          ? 'Preparing a snapshot requires edit access.'
+          : schema?.status === 'unbound' && !hasSavedSchema
+            ? 'Bind a Schema before review.'
+            : undefined);
+  const error = preparationError || controller.error;
+  const refresh = () => {
+    preparation.setPreparationError(undefined);
+    controller.clearPreparationError();
+    void savedSchema.refresh();
+    activity.refresh();
+  };
+  return (
+    <ToolCard
+      action={
+        <div className={styles.actions}>
+          <span>{reason ?? 'Checks and decisions apply only to the fixed snapshot.'}</span>
+          {pending && canEdit ? (
+            <button type="button" className={ui.link} onClick={() => open('save')}>
+              Open save changes
+            </button>
+          ) : !pending && !branchChanged && (changed || failed || error) ? (
+            <button type="button" className={ui.link} disabled={busy} onClick={refresh}>
+              Reload draft and Schema
+            </button>
+          ) : moved && !branchChanged ? (
+            <button type="button" className={ui.link} onClick={() => open(review)}>
+              Open latest scope
+            </button>
+          ) : !reason || busy ? (
+            <button
+              type="button"
+              className={ui.primary}
+              disabled={!!reason || !!schemaPreparation}
+              onClick={() => void prepareReview()}
+            >
+              {preparingSchema
+                ? 'Preparing…'
+                : hasSavedSchema
+                  ? 'Preview Schema update'
+                  : view.fixedReview
+                    ? 'Open fixed review'
+                    : 'Prepare fixed review'}
+            </button>
+          ) : null}
+        </div>
+      }
+    >
+      <div className={ui.reader} ref={position}>
+        <div>
+          <h2>Review scope</h2>
+          <p className={ui.identity}>{identity}</p>
+          {error && <p role="alert">{error}</p>}
+          <h3>Content</h3>
+          {children}
+          <h3>Schema</h3>
+          <p>
+            {inspected.schemaHasChanges
+              ? 'Changed from the draft base.'
+              : inspected.schemaHasChanges === false
+                ? 'Unchanged from the draft base.'
+                : 'Base comparison unavailable.'}
+          </p>
+          {schema?.status === 'bound' ? (
+            <details>
+              <summary>Bound definition · {schema.schemaHash?.slice(0, 15)}</summary>
+              <code>{schema.schemaHash}</code>
+              <StateValueReader value={schema.definition} compact />
+            </details>
+          ) : (
+            <p>{schema?.status === 'unbound' ? 'No Schema bound.' : 'Binding unavailable.'}</p>
+          )}
+          {hasSavedSchema && !moved && (
+            <p>
+              A separate Schema edit is waiting. Preview its effect on content before including it
+              in the draft.
+            </p>
+          )}
+        </div>
+      </div>
+      {schemaPreparation}
+    </ToolCard>
+  );
+}
