@@ -49,7 +49,6 @@ import {
 } from '@/domain/schemas/schemaSourceMappings';
 import {
   assertSchemaPreparationDraft,
-  schemaPreparationKeepsContent,
   schemaWorkflowStatus,
 } from '@/domain/schemas/schemaWorkflowStatus';
 import { studioPublicationBlocker } from '@/domain/schemas/studioPublication';
@@ -59,7 +58,6 @@ import {
   resolveStudioWorkspaceId,
 } from '@/domain/workspaces/studioTargets';
 import {
-  type PreparedSchemaDraft,
   type SchemaPreparationAttempt,
   useSchemaContentPreparation,
 } from '@/hooks/schemas/useSchemaContentPreparation';
@@ -74,6 +72,7 @@ import { useWorkspaceSchemaPending } from '@/hooks/schemas/useWorkspaceSchemaPen
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { SchemaSaveState } from '@/types/schemas';
+import type { AdoptionTargetInfo } from './SchemaAdoptionSummary';
 import { SchemaDataEditor } from './SchemaDataEditor';
 import { SchemaSourceManager } from './SchemaSourceManager';
 import { SchemaStudioSurface } from './SchemaStudioSurface';
@@ -339,8 +338,7 @@ export function SchemaStudioExperience({
     target: SchemaPreparationTarget;
     inspectedDraft?: { compositionRevision: number; refHead: string | null };
     attempt: SchemaPreparationAttempt;
-    saved?: PreparedSchemaDraft;
-    error?: string;
+    targetInfo: AdoptionTargetInfo;
   }>();
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string>();
@@ -1155,28 +1153,38 @@ export function SchemaStudioExperience({
           input,
           requestId: `schema-preparation:${crypto.randomUUID()}`,
         };
-        const migration = { workspaceId: targetId, revision, target, inspectedDraft, attempt };
         if (savedEdit) setDefinitionOpen(false);
-        if ((!candidate && !adoptsSchema) || !schemaPreparationKeepsContent(plan)) {
-          setPreparation(migration);
-          return;
-        }
-        let saved: PreparedSchemaDraft | undefined;
-        try {
-          saved = await contentPreparation.prepare(attempt);
-          if (!isCurrent()) return;
-          const href = await reviewFlow.review(targetId, saved.workspaceRevision, saved);
-          if (isCurrent()) router.push(href);
-        } catch (cause) {
-          if (isCurrent()) {
-            const message = cause instanceof Error ? cause.message : 'Could not prepare Review.';
-            setPreparation({
-              ...migration,
-              saved,
-              error: saved ? `Draft saved. ${message}` : message,
-            });
-          }
-        }
+        const priorHash =
+          inspected?.currentSchema?.status === 'unbound' || fresh.workspace.binding === null
+            ? null
+            : (inspected?.currentSchema?.schemaHash ??
+              (typeof fresh.workspace.binding?.schemaHash === 'string'
+                ? fresh.workspace.binding.schemaHash
+                : undefined));
+        setPreparation({
+          workspaceId: targetId,
+          revision,
+          target,
+          inspectedDraft,
+          attempt,
+          targetInfo: {
+            title: persistedTarget.title,
+            branch: persistedTarget.targetBranch,
+            priorHash,
+            priorVersion:
+              currentBinding?.mode === 'pinned' &&
+              priorHash &&
+              currentBinding.schemaHash === priorHash
+                ? currentBinding.version
+                : undefined,
+            priorDefinition:
+              fresh.workspace.boundSchema ??
+              (priorHash && draftView?.currentSchema?.schemaHash === priorHash
+                ? draftView.currentSchema.definition
+                : undefined),
+            sources: fresh.sources,
+          },
+        });
         return;
       }
       if (!isCurrent()) return;
@@ -1780,6 +1788,7 @@ export function SchemaStudioExperience({
             setSection(value);
           },
           editing: !editorUnavailable || dataDirty,
+          initialImpact: params?.get('schemaCompare') === 'impact',
           definition: studioDefinition,
           adopted,
           comparison: {
@@ -1795,6 +1804,7 @@ export function SchemaStudioExperience({
                   ? 'Selected sources'
                   : 'Working definition',
             expectedCandidate: savedCandidateRef,
+            returnToStudio: Boolean(savedCandidateRef && !dataDirty && !editorInvalid),
             hasCandidate: Boolean(hasSchemaEdit || dataDirty || selection.length || creatingBlank),
             error: editorInvalid
               ? 'Resolve errors in ' + invalidArea + ' to check the candidate.'
@@ -2230,8 +2240,19 @@ export function SchemaStudioExperience({
           target={preparation.target}
           inspectedDraft={preparation.inspectedDraft}
           initialAttempt={preparation.attempt}
-          initialSaved={preparation.saved}
-          initialError={preparation.error}
+          targetInfo={preparation.targetInfo}
+          superseded={
+            persistedTarget?.id !== preparation.workspaceId ||
+            persistedTarget.targetBranch !== preparation.targetInfo.branch ||
+            (persistedTarget.revision !== undefined &&
+              persistedTarget.revision > preparation.revision) ||
+            !!(
+              preparation.target.kind === 'studio' &&
+              preparation.target.schemaEditCandidate &&
+              schemaEdit.candidate &&
+              schemaEdit.candidate.revision > preparation.target.schemaEditCandidate.revision
+            )
+          }
           continueToReview
           open
           embedded

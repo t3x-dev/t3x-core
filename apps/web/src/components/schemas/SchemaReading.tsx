@@ -282,6 +282,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 setRuleField(undefined);
                 selectSection('Structure', path);
               }}
+              initialImpact={fromDraft && params.get('schemaCompare') === 'impact'}
               comparison={{
                 projectId,
                 workspace,

@@ -49,3 +49,23 @@ it('ignores an old Workspace response after navigation', async () => {
   await act(async () => finish({ snapshot_id: 'old' }));
   expect(result.current.latest?.snapshot_id).toBe('new');
 });
+
+it('ignores the old refresh captured before a candidate save advanced the Workspace revision', async () => {
+  read
+    .mockResolvedValueOnce({ snapshot_id: 'prior' })
+    .mockResolvedValue({ snapshot_id: 'current' });
+  const { result, rerender } = renderHook(
+    ({ revision }) => useSchemaReviewStatus('p', 'w', revision),
+    { initialProps: { revision: 2 } }
+  );
+  await waitFor(() => expect(result.current.latest?.snapshot_id).toBe('prior'));
+  const old = result.current.refresh;
+  rerender({ revision: 3 });
+  await waitFor(() => expect(result.current.latest?.snapshot_id).toBe('current'));
+  await act(async () => {
+    await old();
+  });
+  expect(result.current.loading).toBe(false);
+  expect(result.current.latest?.snapshot_id).toBe('current');
+  expect(read).toHaveBeenCalledTimes(2);
+});

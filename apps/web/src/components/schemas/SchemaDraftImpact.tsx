@@ -1,8 +1,17 @@
 'use client';
 
 import type { SchemaEvolutionImpact } from '@t3x-dev/api-client';
+import { ArrowUpRight } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useMemo } from 'react';
-import { changedFieldUses, type SchemaComparisonData } from '@/domain/schemas/schemaComparison';
+import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
+import {
+  changedFieldUses,
+  describeDefinitionChanges,
+  type SchemaComparisonData,
+} from '@/domain/schemas/schemaComparison';
+import { schemaImpactLocations } from '@/domain/schemas/schemaImpactLocation';
 import s from './SchemaComparison.module.css';
 
 const labels = {
@@ -23,6 +32,36 @@ export function SchemaDraftImpact({
   impact?: SchemaEvolutionImpact | null;
 }) {
   const uses = useMemo(() => changedFieldUses(data), [data]);
+  const base = getCanonicalRepositoryPath(usePathname()) ?? getProjectIdRepoPath(data.projectId);
+  const descriptions = useMemo(
+    () =>
+      describeDefinitionChanges(
+        data.authoring?.currentSchema?.definition ?? data.preview?.workspace?.boundSchema,
+        data.preview?.schema
+      ),
+    [data]
+  );
+  const resolve = useMemo(() => schemaImpactLocations(data, base), [data, base]);
+  function location(path: string, kind: 'field' | 'content' | 'missing') {
+    const target = resolve?.(path, kind);
+    if (!target) return <code>{path}</code>;
+    const text = target.containing ? 'View containing node' : 'View in Workspace';
+    return (
+      <>
+        <code>{path}</code>{' '}
+        <Link
+          prefetch={false}
+          title={target.path}
+          aria-label={text + ' · ' + target.path}
+          target={data.expectedCandidate ? undefined : '_blank'}
+          rel="noopener"
+          href={target.href}
+        >
+          {text} <ArrowUpRight size={12} aria-hidden="true" />
+        </Link>
+      </>
+    );
+  }
   if (!impact) return <p className={s.empty}>No assessment is available for this draft.</p>;
   const items = [...impact.items].sort((a, b) => order[a.kind] - order[b.kind]);
   const attention = items.filter((item) => order[item.kind] < 3);
@@ -60,16 +99,14 @@ export function SchemaDraftImpact({
         <article key={JSON.stringify([item.code, item.path, item.message, item.affectedPaths])}>
           <strong>{labels[item.kind]}</strong>
           <div>
-            <code>{item.path}</code>
+            {location(item.path, item.code.endsWith('_MISSING') ? 'missing' : 'content')}
             <p>{item.message}</p>
             {!!item.affectedPaths.length && (
               <details>
                 <summary>Affected paths · {item.affectedPaths.length}</summary>
                 <ul>
                   {item.affectedPaths.map((path) => (
-                    <li key={path}>
-                      <code>{path}</code>
-                    </li>
+                    <li key={path}>{location(path, 'content')}</li>
                   ))}
                 </ul>
               </details>
@@ -79,13 +116,13 @@ export function SchemaDraftImpact({
       ))}
       {!!compatible.length && (
         <details open={compatible.length <= 3}>
-          <summary>Compatible changes · {compatible.length}</summary>
+          <summary>Definition changes · {compatible.length}</summary>
           {compatible.map((item) => (
             <article key={JSON.stringify([item.path, item.code, item.message])}>
-              <strong>{labels[item.kind]}</strong>
+              <strong>{item.kind === 'safe_addition' ? 'Added' : 'Changed'}</strong>
               <div>
                 <code>{item.path}</code>
-                <p>{item.message}</p>
+                <p>{descriptions.get(item.path)?.join(' ') ?? item.message}</p>
               </div>
             </article>
           ))}
@@ -98,7 +135,7 @@ export function SchemaDraftImpact({
             <article key={JSON.stringify([issue.code, issue.path, issue.message])}>
               <strong>{issue.code}</strong>
               <div>
-                <code>{issue.path}</code>
+                {location(issue.path, issue.code.endsWith('_MISSING') ? 'missing' : 'content')}
                 <p>{issue.message}</p>
               </div>
             </article>
@@ -106,13 +143,13 @@ export function SchemaDraftImpact({
         </details>
       )}
       {uses ? (
-        <details>
+        <details open={uses.length > 0 && uses.length <= 3}>
           <summary>Existing values on changed fields · {uses.length}</summary>
           <p>Counts stored values, including ones that already meet the new requirements.</p>
           <ul>
             {uses.map((use) => (
               <li key={use.path}>
-                <code>{use.path}</code> · {use.definition}
+                {location(use.path, 'field')} · {use.definition}
               </li>
             ))}
           </ul>

@@ -158,5 +158,23 @@ export function schemaDraftReturn(
     q.get('workspace') === target.workspaceId &&
     q.get('schemaRevision') === String(target.revision) &&
     q.get('schemaHash') === target.schemaHash;
+  // Reconstruct a Studio link for the verified draft only. Never forward an import,
+  // source selection or an arbitrary editing target received in a return address.
+  if (
+    matches &&
+    target?.schemaHash &&
+    q.get('schemaBack') === 'studio' &&
+    q.get('schemaCompare') === 'impact'
+  ) {
+    const params = new URLSearchParams({
+      schemaMode: 'edit',
+      workspace: target.workspaceId,
+      schemaTab: 'changes',
+      schemaCompare: 'impact',
+      readRevision: String(target.revision),
+      readHash: target.schemaHash,
+    });
+    return { href: schemaLink(base, branch, params), matches: true };
+  }
   return { href: safe, matches: Boolean(matches) };
 }

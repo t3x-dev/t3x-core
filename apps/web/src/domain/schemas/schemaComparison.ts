@@ -8,7 +8,7 @@ import { canonicalJson, type YValue } from '@t3x-dev/yops';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import type { PublishedSchemaVersionManifest } from '@/types/schemaModules';
 import type { WorkspaceCandidate } from '@/types/workspaces';
-import { type SchemaDefinition, schemaRecord } from './schemaFieldEditing';
+import { type SchemaDefinition, schemaFieldRows, schemaRecord } from './schemaFieldEditing';
 import { bindingFields } from './schemaReading';
 import { schemaUsage } from './schemaUsage';
 
@@ -22,6 +22,7 @@ export type SchemaComparisonData = {
   pending?: boolean;
   error?: string;
   hasCandidate: boolean;
+  returnToStudio?: boolean;
 };
 
 export type SchemaComparisonMode = 'candidate' | 'releases' | 'impact';
@@ -244,4 +245,37 @@ export function changedFieldUses(data: SchemaComparisonData) {
     }
   }
   return [...values.values()];
+}
+
+/** Human-readable field changes for exact server contract paths only.
+ * Property names containing dots cannot be unambiguously matched to that format. */
+export function describeDefinitionChanges(
+  before?: SchemaDefinition | null,
+  after?: SchemaDefinition | null
+) {
+  const descriptions = new Map<string, string[]>();
+  if (!before || !after) return descriptions;
+  const prior = new Map(schemaFieldRows(before).map((row) => [row.path, row]));
+  for (const row of schemaFieldRows(after)) {
+    if (row.location.some((key) => key.includes('.'))) continue;
+    const previous = prior.get(row.path);
+    const add = (path: string, text: string) => {
+      const messages = descriptions.get(path) ?? [];
+      messages.push(text);
+      descriptions.set(path, messages);
+    };
+    if (row.required !== Boolean(previous?.required)) {
+      const path =
+        row.kind === 'slot'
+          ? row.owner.join('.') + '.requiredSlots'
+          : row.location.join('.') + '.required';
+      add(path, row.semanticPath + (row.required ? ' is now required.' : ' is now optional.'));
+    }
+    const from = previous?.definition.type;
+    const to = row.definition.type;
+    if (typeof from === 'string' && typeof to === 'string' && from !== to) {
+      add(row.location.join('.') + '.type', row.semanticPath + ' · ' + from + ' → ' + to);
+    }
+  }
+  return descriptions;
 }

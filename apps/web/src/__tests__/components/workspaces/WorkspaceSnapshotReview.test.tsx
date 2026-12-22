@@ -428,6 +428,10 @@ it('keeps the complete frozen Schema and content visible without loading a newer
     'title',
     expect.stringContaining('no conclusive validation result')
   );
+  const basis = screen.getByRole('region', { name: 'Schema comparison basis' });
+  expect(basis).toHaveTextContent('Branch base · No Schema → Reviewed Schema aaaaaaa');
+  expect(basis).not.toHaveTextContent('No base commit');
+  expect(basis).toHaveTextContent('Includes any earlier draft edits');
   expect(screen.getByRole('region', { name: 'Reviewed Content' })).toHaveTextContent(
     'Frozen complete Draft'
   );

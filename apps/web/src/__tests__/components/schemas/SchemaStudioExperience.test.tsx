@@ -1301,7 +1301,7 @@ it.each([
     mocks.fullReview.mockRejectedValueOnce(new Error('Snapshot unavailable.'));
   }
   render(<SchemaStudioExperience projectId="p" />);
-  const adopt = screen.getByRole('button', { name: 'Apply schema and review' });
+  const adopt = screen.getByRole('button', { name: 'Preview candidate adoption' });
   await waitFor(() => expect(adopt).toBeEnabled());
   expect(mocks.prepareContent).not.toHaveBeenCalled();
   fireEvent.click(adopt);
@@ -1321,6 +1321,8 @@ it.each([
     expect(mocks.prepareContent).not.toHaveBeenCalled();
     expect(mocks.fullReview).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Apply changes and review' }));
+  } else {
+    await confirmAdoption();
   }
   await waitFor(() =>
     expect(mocks.prepareContent).toHaveBeenCalledWith(
@@ -1852,7 +1854,7 @@ it('keeps sources beside the fields and opens YAML directly without nested panel
   expect(screen.getByLabelText('Schema definition YAML editor')).toBeVisible();
   expect(screen.queryByText('Definition details')).not.toBeInTheDocument();
   expect(screen.queryByText('Advanced editing')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Apply schema and review' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Preview candidate adoption' })).toBeVisible();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
 });
@@ -1889,8 +1891,15 @@ it('downloads the candidate as YAML without applying it', () => {
   }
 });
 
+async function confirmAdoption() {
+  const confirm = await screen.findByRole('region', { name: 'Confirm Schema adoption' });
+  expect(mocks.prepareContent).not.toHaveBeenCalled();
+  expect(mocks.fullReview).not.toHaveBeenCalled();
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Apply schema and review' }));
+}
+
 function studioReviewAction() {
-  return screen.getByRole('button', { name: /^(Review changes|Apply schema and review)$/ });
+  return screen.getByRole('button', { name: /^(Review changes|Preview candidate adoption)$/ });
 }
 
 function openChecks() {
@@ -2005,14 +2014,14 @@ it('refreshes the clean Draft after a no-change Review response and disables ano
   render(<SchemaStudioExperience projectId="p" />);
   fireEvent.click(
     screen.getByRole('button', {
-      name: /^(Review changes|Apply schema and review)$/,
+      name: /^(Review changes|Preview candidate adoption)$/,
       exact: true,
     })
   );
   await waitFor(() =>
     expect(
       screen.getByRole('button', {
-        name: /^(Review changes|Apply schema and review)$/,
+        name: /^(Review changes|Preview candidate adoption)$/,
         exact: true,
       })
     ).toBeDisabled()
@@ -2022,7 +2031,7 @@ it('refreshes the clean Draft after a no-change Review response and disables ano
   expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
   fireEvent.click(
     screen.getByRole('button', {
-      name: /^(Review changes|Apply schema and review)$/,
+      name: /^(Review changes|Preview candidate adoption)$/,
       exact: true,
     })
   );
@@ -2061,7 +2070,7 @@ it('prepares a changed source contract even when its field diff is empty', async
   };
   render(<SchemaStudioExperience projectId="p" />);
   const review = screen.getByRole('button', {
-    name: /^(Review changes|Apply schema and review)$/,
+    name: /^(Review changes|Preview candidate adoption)$/,
     exact: true,
   });
   expect(review).toBeEnabled();
@@ -2076,6 +2085,7 @@ it('prepares a changed source contract even when its field diff is empty', async
       })
     )
   );
+  await confirmAdoption();
   await waitFor(() => expect(mocks.fullReview).toHaveBeenCalled());
   expect(mocks.prepareContent).toHaveBeenCalledTimes(1);
 });
@@ -2110,6 +2120,7 @@ it('starts blank explicitly and saves the empty definition before Schema Review'
   await waitFor(() => expectSaveEnabled(true));
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   fireEvent.click(studioReviewAction());
+  await confirmAdoption();
   await waitFor(() => expect(mocks.push).toHaveBeenCalled());
   expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -2329,7 +2340,7 @@ it('groups editing tools separately from next steps and opens global rules from 
   expect(screen.getByText('Autosave on')).toBeVisible();
   expect(
     within(screen.getByRole('group', { name: 'Schema next steps' })).getByRole('button', {
-      name: /^(Review changes|Apply schema and review)$/,
+      name: /^(Review changes|Preview candidate adoption)$/,
     })
   ).toBeVisible();
   expect(screen.getAllByRole('button', { name: 'Undo last change' })).toHaveLength(1);
@@ -2519,7 +2530,7 @@ it.each([
   expectSaveEnabled(false);
   expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
   const review = screen.getByRole('button', {
-    name: /^(Review changes|Apply schema and review)$/,
+    name: /^(Review changes|Preview candidate adoption)$/,
   });
   if (contentChanged) expect(review).toBeEnabled();
   else expect(review).toBeDisabled();
@@ -2876,7 +2887,7 @@ it('saves the field draft before reviewing the exact new YAML candidate revision
   });
   fireEvent.click(screen.getByLabelText('Required checklist/title'));
   openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview candidate adoption' }));
   await waitFor(() =>
     expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('reviewSnapshot=exact-review'))
   );
@@ -2897,14 +2908,14 @@ it('retains a saved YAML revision when Review fails and retries without saving a
   setupYamlDraft();
   mocks.fullReview.mockRejectedValueOnce(new Error('Review unavailable'));
   openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview candidate adoption' }));
   await waitFor(() =>
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Saved. Could not open Review: Review unavailable'
     )
   );
   expect(screen.getByRole('dialog', { name: 'Schema YAML editor' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview candidate adoption' }));
   await waitFor(() =>
     expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('reviewSnapshot=exact-review'))
   );
@@ -2916,7 +2927,7 @@ it('sends blocked YAML candidates to Review diagnostics without applying them', 
   mocks.livePreview.mockResolvedValue({ ...mocks.data, report: { valid: false, issues: [] } });
   fireEvent.click(screen.getByLabelText('Required checklist/title'));
   openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview candidate adoption' }));
   await waitFor(() =>
     expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('schemaDiagnostics=1'))
   );
@@ -2933,7 +2944,7 @@ it('previews adoption against the exact saved YAML candidate before changing the
     workspace: { id: 'workspace_branch:main', revision: 4, binding: null, changes: [] },
   });
   openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Apply schema and review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview candidate adoption' }));
   await waitFor(() =>
     expect(mocks.contentPreview).toHaveBeenCalledWith(
       'workspace_branch:main',
@@ -2945,6 +2956,7 @@ it('previews adoption against the exact saved YAML candidate before changing the
       })
     )
   );
+  await confirmAdoption();
   await waitFor(() => expect(mocks.fullReview).toHaveBeenCalledTimes(1));
   expect(mocks.prepareContent).toHaveBeenCalledTimes(1);
   expect(mocks.apply).not.toHaveBeenCalled();

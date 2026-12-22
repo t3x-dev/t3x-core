@@ -7,6 +7,7 @@ import {
   draftStructureRows,
   editDraftOp,
   parseDraftValue,
+  previewDraftValue,
   walkDraftStructure,
 } from '@/domain/workspaces/draftStructure';
 
@@ -32,6 +33,12 @@ const envelope = {
 };
 
 describe('draftStructure', () => {
+  it('describes single nested values and collections in a Review', () => {
+    expect(previewDraftValue({ type: 'number' })).toBe('1 field');
+    expect(previewDraftValue([true])).toBe('1 item');
+    expect(previewDraftValue({ type: 'number', min: 1 })).toBe('2 fields');
+    expect(previewDraftValue([])).toBe('0 items');
+  });
   it('locates only actual Structure rows, including relations', () => {
     const rows = draftStructureRows({
       ...envelope,

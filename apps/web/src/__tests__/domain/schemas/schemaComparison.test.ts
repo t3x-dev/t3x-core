@@ -2,11 +2,13 @@ import { expect, it } from 'vitest';
 import {
   changedFieldUses,
   compareCandidate,
+  describeDefinitionChanges,
   publishedDefinitions,
   releasePair,
   type SchemaComparisonData,
   workspaceRelease,
 } from '@/domain/schemas/schemaComparison';
+import { schemaImpactLocations } from '@/domain/schemas/schemaImpactLocation';
 import type { PublishedSchemaVersionManifest } from '@/types/schemaModules';
 
 const before = {
@@ -218,4 +220,46 @@ it('identifies an adopted release by pinned origin, not just a matching contract
   ];
   expect(workspaceRelease(alternatives, data, 'bound')).toBe(alternatives[0]);
   expect(workspaceRelease([...alternatives, alternatives[0]], data, 'bound')).toBeUndefined();
+});
+
+it('links to one existing value or the actual containing node for a missing field, never another draft', () => {
+  const data = fixture();
+  const identify = schemaImpactLocations(data, '/org/repo')!;
+  const existing = identify('candidate/tasks/existing/owner', 'field')!;
+  expect(existing.containing).toBe(false);
+  expect(existing.path).toBe('candidate/tasks/existing/owner');
+  const link = new URL(existing.href, 'https://local');
+  expect(link.searchParams.get('tool')).toBe('schema-field');
+  expect(link.searchParams.has('workspace')).toBe(false);
+  expect(link.searchParams.get('returnTo')).toContain('schemaRevision=4');
+  expect(link.searchParams.get('returnTo')).toContain('schemaCompare=impact');
+  expect(identify('tasks/missing/owner', 'missing')).toMatchObject({
+    path: 'candidate/tasks/missing',
+    containing: true,
+  });
+  expect(identify('tasks/missing/owner', 'field')).toBeUndefined();
+  expect(identify('unknown/value', 'missing')).toBeUndefined();
+  expect(identify('../tasks/existing/owner', 'missing')).toBeUndefined();
+  expect(
+    schemaImpactLocations({ ...data, workspace: { ...data.workspace!, revision: 5 } }, '/org/repo')
+  ).toBeUndefined();
+  data.authoring!.current = {
+    candidate: { tasks: { existing: { owner: 'Tina' }, missing: { done: true } } },
+  };
+  expect(
+    schemaImpactLocations(data, '/org/repo')?.('tasks/missing/owner', 'missing')?.containing
+  ).toBe(true);
+});
+it('explains only exact contract paths in a definition preview', () => {
+  expect(describeDefinitionChanges(before, after).get('nodes.tasks.requiredSlots')).toEqual([
+    'tasks/owner is now required.',
+  ]);
+  expect(describeDefinitionChanges(after, before).get('nodes.tasks.requiredSlots')).toEqual([
+    'tasks/owner is now optional.',
+  ]);
+  expect(
+    describeDefinitionChanges(before, {
+      nodes: { 'tasks.slots': { slots: { owner: { type: 'boolean' } }, requiredSlots: ['owner'] } },
+    }).size
+  ).toBe(0);
 });

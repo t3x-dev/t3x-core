@@ -23,13 +23,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { assertSchemaPreparationDraft } from '@/domain/schemas/schemaWorkflowStatus';
+import {
+  assertSchemaPreparationDraft,
+  schemaPreparationKeepsContent,
+} from '@/domain/schemas/schemaWorkflowStatus';
 import { draftPathSegment, walkDraftStructure } from '@/domain/workspaces/draftStructure';
 import {
   type PreparedSchemaDraft,
   type SchemaPreparationAttempt,
   useSchemaContentPreparation,
 } from '@/hooks/schemas/useSchemaContentPreparation';
+import { type AdoptionTargetInfo, SchemaAdoptionSummary } from './SchemaAdoptionSummary';
 import {
   newPreparationChange,
   type PreparationChange,
@@ -42,7 +46,7 @@ import {
 import { requiredContentChange } from './schemaPreparationSuggestions';
 
 const stepClass =
-  'space-y-3 rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-4 shadow-[var(--shadow-xs)]';
+  'space-y-3 rounded-[var(--radius-md)] border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-4';
 const stepTitleClass = 'text-sm font-semibold text-[var(--text-primary)]';
 const panelClass = 'rounded-lg border border-[var(--stroke-divider)] p-4';
 const detailsClass = 'group rounded-lg border border-[var(--stroke-divider)] px-4 py-3 text-xs';
@@ -59,6 +63,8 @@ export function SchemaContentPreparationDialog({
   initialAttempt,
   initialSaved,
   initialError,
+  targetInfo,
+  superseded = false,
   target,
   open,
   onOpenChange,
@@ -77,6 +83,8 @@ export function SchemaContentPreparationDialog({
   initialAttempt?: SchemaPreparationAttempt;
   initialSaved?: PreparedSchemaDraft;
   initialError?: string;
+  targetInfo?: AdoptionTargetInfo;
+  superseded?: boolean;
   continueToReview?: boolean;
   embedded?: boolean;
 }) {
@@ -202,6 +210,8 @@ export function SchemaContentPreparationDialog({
       const data = await preparation.preview(input);
       if (epoch.current !== token) return;
       assertSchemaPreparationDraft(data, revision, inspectedDraft);
+      if (initialAttempt && data.schemaHash !== initialAttempt.data.schemaHash)
+        throw new Error('The definition changed. Return to Schema and check the candidate again.');
       setContext(data);
       setStale(false);
       setReview({ data, input, requestId: `schema-preparation:${crypto.randomUUID()}` });
@@ -212,7 +222,7 @@ export function SchemaContentPreparationDialog({
     }
   }
   async function prepare() {
-    if (busy || saving.current || (!saved && !review?.data.canPrepare)) return;
+    if (busy || saving.current || (!saved && (superseded || !review?.data.canPrepare))) return;
     const token = ++epoch.current;
     saving.current = true;
     setBusy(true);
@@ -284,7 +294,17 @@ export function SchemaContentPreparationDialog({
         []
     ),
   ];
-  const differences = data ? contentDifferences(data.before, data.after) : [];
+  const compact = Boolean(
+    embedded &&
+      continueToReview &&
+      targetInfo &&
+      initialAttempt &&
+      !changes.length &&
+      schemaPreparationKeepsContent(initialAttempt.data) &&
+      data &&
+      schemaPreparationKeepsContent(data)
+  );
+  const differences = data && !compact ? contentDifferences(data.before, data.after) : [];
   const Header = embedded ? 'header' : DialogHeader;
   const Description = embedded ? 'p' : DialogDescription;
   const requirementIssues = Object.values({
@@ -312,19 +332,31 @@ export function SchemaContentPreparationDialog({
           <div className="min-w-0 space-y-1">
             {embedded ? (
               <p className="mb-2 text-xs text-[var(--text-secondary)]">
-                Schema · Edit → Adapt content → Review
+                Schema · {compact ? 'Adopt' : 'Adapt content'} → Review
               </p>
             ) : null}
             <Heading {...(embedded ? { id: headingId } : {})} className="text-base font-semibold">
-              {continueToReview ? 'Update content for this schema' : 'Prepare Schema content'}
+              {compact
+                ? 'Confirm Schema adoption'
+                : continueToReview
+                  ? 'Update content for this schema'
+                  : 'Prepare Schema content'}
             </Heading>
             <Description className="max-w-3xl text-xs leading-relaxed">
-              Preview how the schema changes affect existing content.
+              {compact
+                ? 'Only the definition used by the Workspace draft will change. Its content will stay the same.'
+                : 'Preview how the schema changes affect existing content.'}
+              {continueToReview && ' Review compares the full draft with the branch base.'}
             </Description>
           </div>
         </div>
       </Header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[var(--surface-app)] px-6 py-5">
+        {superseded && (
+          <p role="alert" className="text-sm text-[var(--status-error)]">
+            The Workspace or candidate changed. Return to Schema to check the latest version.
+          </p>
+        )}
         {error ? (
           <p
             role="alert"
@@ -340,384 +372,411 @@ export function SchemaContentPreparationDialog({
             Checking the complete Draft…
           </output>
         ) : null}
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-          <div className="min-w-0 space-y-4">
-            <section aria-label="Content changes" className={stepClass}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className={stepTitleClass}>Resolve required content changes</h3>
-                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                    Move or rename existing content, fill missing values, or remove content
-                    explicitly.
-                  </p>
+        {targetInfo && data && (
+          <SchemaAdoptionSummary
+            targetInfo={targetInfo}
+            target={target}
+            data={data}
+            compact={compact}
+          />
+        )}
+        {!compact && (
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+            <div className="min-w-0 space-y-4">
+              <section aria-label="Content changes" className={stepClass}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className={stepTitleClass}>Resolve required content changes</h3>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                      Move or rename existing content, fill missing values, or remove content
+                      explicitly.
+                    </p>
+                  </div>
                 </div>
-              </div>
-              {requirementIssues.map((issue) => {
-                const id = `required-content:${issue.path}`;
-                const planned = changes.find((change) => change.id === id);
-                const suggested = context ? requiredContentChange(context, issue) : undefined;
-                if (!suggested && !planned) return null;
-                const nodeMissing = issue.code === 'REQUIRED_NODE_MISSING';
-                const resolved =
-                  !stale &&
-                  !!review &&
-                  !review.data.issues.some((item) => item.path === issue.path);
-                return (
-                  <section
-                    key={id}
-                    aria-label={`Resolve ${issue.path}`}
-                    className="space-y-3 rounded-md border border-[var(--stroke-divider)] p-4"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h4 className="break-words text-sm font-semibold">{issue.path}</h4>
-                        <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                          {resolved
-                            ? 'Resolved in the latest preview.'
-                            : issue.code === 'DEFAULT_REQUIRES_APPROVAL'
-                              ? 'A default is available. Review the value before using it.'
+                {requirementIssues.map((issue) => {
+                  const id = `required-content:${issue.path}`;
+                  const planned = changes.find((change) => change.id === id);
+                  const suggested = context ? requiredContentChange(context, issue) : undefined;
+                  if (!suggested && !planned) return null;
+                  const nodeMissing = issue.code === 'REQUIRED_NODE_MISSING';
+                  const resolved =
+                    !stale &&
+                    !!review &&
+                    !review.data.issues.some((item) => item.path === issue.path);
+                  return (
+                    <section
+                      key={id}
+                      aria-label={`Resolve ${issue.path}`}
+                      className="space-y-3 rounded-md border border-[var(--stroke-divider)] p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h4 className="break-words text-sm font-semibold">{issue.path}</h4>
+                          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                            {resolved
+                              ? 'Resolved in the latest preview.'
+                              : issue.code === 'DEFAULT_REQUIRES_APPROVAL'
+                                ? 'A default is available. Review the value before using it.'
+                                : nodeMissing
+                                  ? 'This required node is missing from the existing content.'
+                                  : 'Enter a value for this required field.'}
+                          </p>
+                        </div>
+                        {planned ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() =>
+                              changeCommands(changes.filter((change) => change.id !== id))
+                            }
+                          >
+                            Undo resolution
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy || !suggested || changes.length >= 200}
+                            onClick={() => {
+                              if (!suggested) return;
+                              setRequirements((current) => ({ ...current, [id]: issue }));
+                              changeCommands([...changes, suggested]);
+                            }}
+                          >
+                            {issue.code === 'DEFAULT_REQUIRES_APPROVAL'
+                              ? `Use default for ${issue.path}`
                               : nodeMissing
-                                ? 'This required node is missing from the existing content.'
-                                : 'Enter a value for this required field.'}
-                        </p>
+                                ? `Add node ${issue.path}`
+                                : `Fill ${issue.path}`}
+                          </Button>
+                        )}
                       </div>
-                      {planned ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={() =>
-                            changeCommands(changes.filter((change) => change.id !== id))
+                      {!planned && suggested && issue.code === 'DEFAULT_REQUIRES_APPROVAL' ? (
+                        <PreparationValueTree
+                          label="Default value"
+                          value={
+                            preparationCommands([suggested]).map((command) =>
+                              'value' in command ? command.value : null
+                            )[0]
                           }
-                        >
-                          Undo resolution
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy || !suggested || changes.length >= 200}
-                          onClick={() => {
-                            if (!suggested) return;
-                            setRequirements((current) => ({ ...current, [id]: issue }));
-                            changeCommands([...changes, suggested]);
-                          }}
-                        >
-                          {issue.code === 'DEFAULT_REQUIRES_APPROVAL'
-                            ? `Use default for ${issue.path}`
-                            : nodeMissing
-                              ? `Add node ${issue.path}`
-                              : `Fill ${issue.path}`}
-                        </Button>
-                      )}
-                    </div>
-                    {!planned && suggested && issue.code === 'DEFAULT_REQUIRES_APPROVAL' ? (
-                      <PreparationValueTree
-                        label="Default value"
-                        value={
-                          preparationCommands([suggested]).map((command) =>
-                            'value' in command ? command.value : null
-                          )[0]
-                        }
-                      />
-                    ) : null}
-                    {planned ? (
-                      nodeMissing ? (
-                        <p className="text-sm text-[var(--text-secondary)]">
-                          {resolved
-                            ? 'The new node is included in the preview.'
-                            : 'The node will be created. Preview the result to check its required fields.'}
-                        </p>
-                      ) : (
-                        <fieldset disabled={busy}>
-                          <PreparationValueEditor
-                            label={`Value for ${issue.path}`}
-                            value={planned.value}
-                            fixedType
-                            onChange={(value) =>
-                              changeCommands(
-                                changes.map((change) =>
-                                  change.id === id ? { ...change, value } : change
+                        />
+                      ) : null}
+                      {planned ? (
+                        nodeMissing ? (
+                          <p className="text-sm text-[var(--text-secondary)]">
+                            {resolved
+                              ? 'The new node is included in the preview.'
+                              : 'The node will be created. Preview the result to check its required fields.'}
+                          </p>
+                        ) : (
+                          <fieldset disabled={busy}>
+                            <PreparationValueEditor
+                              label={`Value for ${issue.path}`}
+                              value={planned.value}
+                              fixedType
+                              onChange={(value) =>
+                                changeCommands(
+                                  changes.map((change) =>
+                                    change.id === id ? { ...change, value } : change
+                                  )
                                 )
+                              }
+                            />
+                          </fieldset>
+                        )
+                      ) : null}
+                    </section>
+                  );
+                })}
+                <details className="rounded-md border border-[var(--stroke-divider)] p-3">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    Advanced content edits
+                  </summary>
+                  <p className="my-3 text-xs text-[var(--text-secondary)]">
+                    For custom moves, renames or removals, choose an action and its content
+                    location. Preview all changes before continuing.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy || !context || changes.length >= 200}
+                    onClick={() => changeCommands([...changes, newPreparationChange()])}
+                  >
+                    + Add change
+                  </Button>
+                  <datalist id={pathsId}>
+                    {walkDraftStructure(data?.before).map((node) => (
+                      <option key={node.path} value={node.path}>
+                        {readablePreparationPath(node.path)}
+                      </option>
+                    ))}
+                  </datalist>
+                  {changes.length ? (
+                    <fieldset disabled={busy || !context} className="space-y-3">
+                      {changes
+                        .filter((change) => !requirements[change.id])
+                        .map((change, index) => (
+                          <PreparationChangeForm
+                            key={change.id}
+                            change={change}
+                            index={index}
+                            pathsId={pathsId}
+                            onChange={(next) =>
+                              changeCommands(
+                                changes.map((item) => (item.id === change.id ? next : item))
                               )
                             }
+                            onRemove={() =>
+                              changeCommands(changes.filter((item) => item.id !== change.id))
+                            }
                           />
-                        </fieldset>
-                      )
-                    ) : null}
-                  </section>
-                );
-              })}
-              <details className="rounded-md border border-[var(--stroke-divider)] p-3">
-                <summary className="cursor-pointer text-sm font-medium">
-                  Advanced content edits
-                </summary>
-                <p className="my-3 text-xs text-[var(--text-secondary)]">
-                  For custom moves, renames or removals, choose an action and its content location.
-                  Preview all changes before continuing.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy || !context || changes.length >= 200}
-                  onClick={() => changeCommands([...changes, newPreparationChange()])}
-                >
-                  + Add change
-                </Button>
-                <datalist id={pathsId}>
-                  {walkDraftStructure(data?.before).map((node) => (
-                    <option key={node.path} value={node.path}>
-                      {readablePreparationPath(node.path)}
-                    </option>
-                  ))}
-                </datalist>
-                {changes.length ? (
-                  <fieldset disabled={busy || !context} className="space-y-3">
-                    {changes
-                      .filter((change) => !requirements[change.id])
-                      .map((change, index) => (
-                        <PreparationChangeForm
-                          key={change.id}
-                          change={change}
-                          index={index}
-                          pathsId={pathsId}
-                          onChange={(next) =>
-                            changeCommands(
-                              changes.map((item) => (item.id === change.id ? next : item))
-                            )
-                          }
-                          onRemove={() =>
-                            changeCommands(changes.filter((item) => item.id !== change.id))
-                          }
-                        />
-                      ))}
-                  </fieldset>
-                ) : (
-                  <p className="rounded-lg border border-dashed border-[var(--stroke-strong)] bg-[var(--surface-panel)] px-4 py-5 text-center text-sm text-[var(--text-secondary)]">
-                    No content edits planned. If the checks pass, your existing content can be kept
-                    as it is.
+                        ))}
+                    </fieldset>
+                  ) : (
+                    <p className="rounded-lg border border-dashed border-[var(--stroke-strong)] bg-[var(--surface-panel)] px-4 py-5 text-center text-sm text-[var(--text-secondary)]">
+                      No content edits planned. If the checks pass, your existing content can be
+                      kept as it is.
+                    </p>
+                  )}
+                </details>
+              </section>
+              {mappingPaths.length ? (
+                <fieldset className="space-y-2 rounded-xl border border-[var(--status-warning)] bg-[var(--status-warning-muted)] p-4 text-xs">
+                  <legend className="px-1 font-semibold">Confirm affected mappings</legend>
+                  <p className="text-[var(--text-secondary)]">
+                    Confirmations acknowledge your migration plan; they do not replace the required
+                    content changes.
                   </p>
-                )}
-              </details>
-            </section>
-            {mappingPaths.length ? (
-              <fieldset className="space-y-2 rounded-xl border border-[var(--status-warning)] bg-[var(--status-warning-muted)] p-4 text-xs">
-                <legend className="px-1 font-semibold">Confirm affected mappings</legend>
-                <p className="text-[var(--text-secondary)]">
-                  Confirmations acknowledge your migration plan; they do not replace the required
-                  content changes.
-                </p>
-                {mappingPaths.map((path) => (
-                  <label key={path} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      disabled={busy}
-                      checked={confirmedChanges.includes(path)}
-                      onChange={(event) => {
-                        ++epoch.current;
-                        setReview(undefined);
-                        setStale(true);
-                        setConfirmedChanges((items) =>
-                          event.target.checked
-                            ? [...items, path]
-                            : items.filter((item) => item !== path)
-                        );
-                      }}
-                    />
-                    My changes explicitly handle{' '}
-                    <span title={path}>{readablePreparationPath(path)}</span>
-                  </label>
-                ))}
-              </fieldset>
-            ) : null}
-          </div>
-          {data ? (
-            <div className={stepClass}>
-              <h3 className={stepTitleClass}>Check content changes</h3>
-              {stale ? (
-                <output className="flex items-start gap-2 rounded-lg border border-[var(--status-warning)] bg-[var(--status-warning-muted)] px-3 py-2.5 text-xs">
-                  <TriangleAlert
-                    aria-hidden="true"
-                    className="mt-0.5 size-3.5 shrink-0 text-[var(--status-warning)]"
-                  />
-                  Changes have not been previewed yet. The results below belong to the previous
-                  preview.
-                </output>
+                  {mappingPaths.map((path) => (
+                    <label key={path} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        disabled={busy}
+                        checked={confirmedChanges.includes(path)}
+                        onChange={(event) => {
+                          ++epoch.current;
+                          setReview(undefined);
+                          setStale(true);
+                          setConfirmedChanges((items) =>
+                            event.target.checked
+                              ? [...items, path]
+                              : items.filter((item) => item !== path)
+                          );
+                        }}
+                      />
+                      My changes explicitly handle{' '}
+                      <span title={path}>{readablePreparationPath(path)}</span>
+                    </label>
+                  ))}
+                </fieldset>
               ) : null}
-              {data.issues.length ? (
-                <section
-                  aria-label="Migration checks"
-                  className="rounded-lg border border-[var(--status-warning)] bg-[var(--status-warning-muted)] p-4 text-xs"
-                >
-                  <h3 className="flex items-center gap-2 font-semibold">
+            </div>
+            {data ? (
+              <div className={stepClass}>
+                <h3 className={stepTitleClass}>Check content changes</h3>
+                {stale ? (
+                  <output className="flex items-start gap-2 rounded-lg border border-[var(--status-warning)] bg-[var(--status-warning-muted)] px-3 py-2.5 text-xs">
                     <TriangleAlert
                       aria-hidden="true"
-                      className="size-3.5 text-[var(--status-warning)]"
+                      className="mt-0.5 size-3.5 shrink-0 text-[var(--status-warning)]"
                     />
-                    {data.issues.length} checks need attention
-                  </h3>
-                  <ul className="mt-2 space-y-1.5">
-                    {data.issues.map((issue, index) => (
-                      <li
-                        className="break-words rounded-md bg-[var(--surface-card)] px-2.5 py-1.5"
-                        key={`${issue.code}:${issue.path}:${index}`}
-                      >
-                        <span title={issue.path} className="font-mono font-medium">
-                          {readablePreparationPath(issue.path)}
-                        </span>{' '}
-                        · {issue.message}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : (
-                <output className="flex items-start gap-2 rounded-lg border border-[var(--status-success)] bg-[var(--status-success-muted)] px-3 py-2.5 text-sm">
-                  <CircleCheck
-                    aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0 text-[var(--status-success)]"
-                  />
-                  <span>
-                    {data.contentValidation === 'not_applicable'
-                      ? 'No business content to migrate. Required fields will be checked when content is added.'
-                      : 'Content satisfies the candidate Schema.'}
-                  </span>
-                </output>
-              )}
-              <section aria-label="Content comparison" className={panelClass}>
-                <h4 className="flex items-center gap-2 text-sm font-medium">
-                  Content changes · {differences.length}{' '}
-                  {differences.length === 1 ? 'field' : 'fields'}
-                </h4>
-                {differences.length ? (
-                  <div className="mt-3 max-h-80 overflow-auto rounded-lg border border-[var(--stroke-divider)]">
-                    <table className="w-full table-fixed text-left text-xs">
-                      <thead className="sticky top-0 bg-[var(--surface-panel)]">
-                        <tr className="border-b border-[var(--stroke-divider)] text-[11px] uppercase tracking-wide text-[var(--text-tertiary)]">
-                          <th className="w-1/4 px-3 py-2 font-medium">Field</th>
-                          <th className="px-3 py-2 font-medium">Before</th>
-                          <th className="px-3 py-2 font-medium">After</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {differences.map((row) => (
-                          <tr
-                            key={row.path}
-                            className="border-b border-[var(--stroke-divider)] align-top last:border-0"
-                          >
-                            <th
-                              title={row.path}
-                              className="break-words px-3 py-2 font-mono font-medium"
-                            >
-                              {readablePreparationPath(row.path)}
-                            </th>
-                            <td className="break-words border-l-2 border-[var(--diff-removed-accent)] bg-[var(--diff-removed-bg)] px-3 py-2">
-                              {row.beforeExists ? (
-                                <PreparationValueTree label="Value" value={row.before} />
-                              ) : (
-                                'Not present'
-                              )}
-                            </td>
-                            <td className="break-words border-l-2 border-[var(--diff-added-accent)] bg-[var(--diff-added-bg)] px-3 py-2">
-                              {row.afterExists ? (
-                                <PreparationValueTree label="Value" value={row.after} />
-                              ) : (
-                                'Removed'
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                    Changes have not been previewed yet. The results below belong to the previous
+                    preview.
+                  </output>
+                ) : null}
+                {data.issues.length ? (
+                  <section
+                    aria-label="Migration checks"
+                    className="rounded-lg border border-[var(--status-warning)] bg-[var(--status-warning-muted)] p-4 text-xs"
+                  >
+                    <h3 className="flex items-center gap-2 font-semibold">
+                      <TriangleAlert
+                        aria-hidden="true"
+                        className="size-3.5 text-[var(--status-warning)]"
+                      />
+                      {data.issues.length === 1
+                        ? '1 check needs attention'
+                        : data.issues.length + ' checks need attention'}
+                    </h3>
+                    <ul className="mt-2 space-y-1.5">
+                      {data.issues.map((issue, index) => (
+                        <li
+                          className="break-words rounded-md bg-[var(--surface-card)] px-2.5 py-1.5"
+                          key={`${issue.code}:${issue.path}:${index}`}
+                        >
+                          <span title={issue.path} className="font-mono font-medium">
+                            {readablePreparationPath(issue.path)}
+                          </span>{' '}
+                          · {issue.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 ) : (
-                  <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                    Content is unchanged. Only the Schema binding will be updated when you save.
-                  </p>
+                  <output className="flex items-start gap-2 rounded-lg border border-[var(--status-success)] bg-[var(--status-success-muted)] px-3 py-2.5 text-sm">
+                    <CircleCheck
+                      aria-hidden="true"
+                      className="mt-0.5 size-4 shrink-0 text-[var(--status-success)]"
+                    />
+                    <span>
+                      {data.contentValidation === 'not_applicable'
+                        ? 'No business content to migrate. Required fields will be checked when content is added.'
+                        : 'Content satisfies the candidate Schema.'}
+                    </span>
+                  </output>
                 )}
-              </section>
-              <details className={detailsClass}>
-                <summary className={summaryClass}>
-                  <ChevronRight aria-hidden="true" className={chevronClass} />
-                  Browse complete content · before and after
-                </summary>
-                <div className="mt-3 grid min-w-0 gap-4 md:grid-cols-2">
-                  <Document title="Current Draft" value={data.before} />
-                  <Document title="Prepared Draft" value={data.after} />
-                </div>
-              </details>
-              <details className={detailsClass}>
-                <summary className={summaryClass}>
-                  <ChevronRight aria-hidden="true" className={chevronClass} />
-                  Target Schema · {Object.keys(data.schema.nodes ?? {}).length} nodes
-                </summary>
-                <p className="my-2 text-[var(--text-secondary)]">
-                  The structure and constraints the prepared content must satisfy.
-                </p>
-                <Document title="Target Schema definition" value={data.schema} />
-              </details>
-              <details className={detailsClass}>
-                <summary className={summaryClass}>
-                  <ChevronRight aria-hidden="true" className={chevronClass} />
-                  Execution plan · {data.operations.length}{' '}
-                  {data.operations.length === 1 ? 'operation' : 'operations'}
-                </summary>
-                <p className="my-2 text-[var(--text-secondary)]">
-                  Generated automatically from your changes. Guard checks prevent applying them to
-                  unexpected content.
-                </p>
-                <ol className="space-y-2">
-                  {data.operations.map((operation, index) => {
-                    const [kind, parameters] = Object.entries(operation)[0] ?? ['operation', {}];
-                    const labels: Record<string, string> = {
-                      assert: 'Check existing content',
-                      set: 'Set value',
-                      move: 'Move content',
-                      append: 'Append item',
-                      unset: 'Remove value',
-                      drop: 'Remove node',
-                      rename: 'Rename node',
-                      define: 'Create node',
-                    };
-                    return (
-                      <li
-                        className="rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-3 py-2"
-                        key={`${index}:${kind}`}
-                      >
-                        <PreparationValueTree
-                          label={`${index + 1} · ${labels[kind] ?? kind}`}
-                          value={parameters}
-                          depth={2}
-                        />
-                      </li>
-                    );
-                  })}
-                </ol>
-                {!data.operations.length ? <p>No content operations needed.</p> : null}
-              </details>
-            </div>
-          ) : null}
-        </div>
+                <section aria-label="Content comparison" className={panelClass}>
+                  <h4 className="flex items-center gap-2 text-sm font-medium">
+                    Content changes · {differences.length}{' '}
+                    {differences.length === 1 ? 'field' : 'fields'}
+                  </h4>
+                  {differences.length ? (
+                    <div className="mt-3 max-h-80 overflow-auto rounded-lg border border-[var(--stroke-divider)]">
+                      <table className="w-full table-fixed text-left text-xs">
+                        <thead className="sticky top-0 bg-[var(--surface-panel)]">
+                          <tr className="border-b border-[var(--stroke-divider)] text-[11px] uppercase tracking-wide text-[var(--text-tertiary)]">
+                            <th className="w-1/4 px-3 py-2 font-medium">Field</th>
+                            <th className="px-3 py-2 font-medium">Before</th>
+                            <th className="px-3 py-2 font-medium">After</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {differences.map((row) => (
+                            <tr
+                              key={row.path}
+                              className="border-b border-[var(--stroke-divider)] align-top last:border-0"
+                            >
+                              <th
+                                title={row.path}
+                                className="break-words px-3 py-2 font-mono font-medium"
+                              >
+                                {readablePreparationPath(row.path)}
+                              </th>
+                              <td className="break-words border-l-2 border-[var(--diff-removed-accent)] bg-[var(--diff-removed-bg)] px-3 py-2">
+                                {row.beforeExists ? (
+                                  <PreparationValueTree label="Value" value={row.before} />
+                                ) : (
+                                  'Not present'
+                                )}
+                              </td>
+                              <td className="break-words border-l-2 border-[var(--diff-added-accent)] bg-[var(--diff-added-bg)] px-3 py-2">
+                                {row.afterExists ? (
+                                  <PreparationValueTree label="Value" value={row.after} />
+                                ) : (
+                                  'Removed'
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                      {stale
+                        ? 'Preview your edits to check their effect on the draft.'
+                        : !data.canPrepare
+                          ? 'No content changes yet. Resolve the checks above, then preview your changes before applying.'
+                          : 'Content is unchanged. Only the Schema binding will be updated when you save.'}
+                    </p>
+                  )}
+                </section>
+                <details className={detailsClass}>
+                  <summary className={summaryClass}>
+                    <ChevronRight aria-hidden="true" className={chevronClass} />
+                    Browse complete content · before and after
+                  </summary>
+                  <div className="mt-3 grid min-w-0 gap-4 md:grid-cols-2">
+                    <Document title="Current Draft" value={data.before} />
+                    <Document title="Prepared Draft" value={data.after} />
+                  </div>
+                </details>
+                <details className={detailsClass}>
+                  <summary className={summaryClass}>
+                    <ChevronRight aria-hidden="true" className={chevronClass} />
+                    Target Schema · {Object.keys(data.schema.nodes ?? {}).length}{' '}
+                    {Object.keys(data.schema.nodes ?? {}).length === 1 ? 'node' : 'nodes'}
+                  </summary>
+                  <p className="my-2 text-[var(--text-secondary)]">
+                    The structure and constraints the prepared content must satisfy.
+                  </p>
+                  <Document title="Target Schema definition" value={data.schema} />
+                </details>
+                <details className={detailsClass}>
+                  <summary className={summaryClass}>
+                    <ChevronRight aria-hidden="true" className={chevronClass} />
+                    Execution plan · {data.operations.length}{' '}
+                    {data.operations.length === 1 ? 'operation' : 'operations'}
+                  </summary>
+                  <p className="my-2 text-[var(--text-secondary)]">
+                    Generated automatically from your changes. Guard checks prevent applying them to
+                    unexpected content.
+                  </p>
+                  <ol className="space-y-2">
+                    {data.operations.map((operation, index) => {
+                      const [kind, parameters] = Object.entries(operation)[0] ?? ['operation', {}];
+                      const labels: Record<string, string> = {
+                        assert: 'Check existing content',
+                        set: 'Set value',
+                        move: 'Move content',
+                        append: 'Append item',
+                        unset: 'Remove value',
+                        drop: 'Remove node',
+                        rename: 'Rename node',
+                        define: 'Create node',
+                      };
+                      return (
+                        <li
+                          className="rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-3 py-2"
+                          key={`${index}:${kind}`}
+                        >
+                          <PreparationValueTree
+                            label={`${index + 1} · ${labels[kind] ?? kind}`}
+                            value={parameters}
+                            depth={2}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {!data.operations.length ? <p>No content operations needed.</p> : null}
+                </details>
+              </div>
+            ) : null}
+          </div>
+        )}
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--stroke-divider)] bg-[var(--surface-elevated)] px-6 py-3">
         <p id={`${headingId}-effect`} className="mr-auto text-xs text-[var(--text-secondary)]">
-          Applies the schema and content changes to the workspace draft.
+          {compact
+            ? 'Applies this definition to the draft and opens Review. No commit or publication.'
+            : 'Applies the schema and content changes to the workspace draft.'}
         </p>
         <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
           {embedded ? 'Back to schema' : 'Cancel'}
         </Button>
-        <Button variant="outline" disabled={busy || !!saved} onClick={() => void preview()}>
-          Preview changes
-        </Button>
+        {(!compact || !review) && (
+          <Button
+            variant="outline"
+            disabled={busy || !!saved || superseded}
+            onClick={() => void preview()}
+          >
+            Preview changes
+          </Button>
+        )}
         <Button
           aria-describedby={saved ? undefined : `${headingId}-effect`}
-          disabled={busy || (!saved && !review?.data.canPrepare)}
+          disabled={busy || (!saved && (superseded || !review?.data.canPrepare))}
           onClick={() => void prepare()}
           variant="commit"
         >
           {saved
             ? 'Refresh Draft'
             : continueToReview
-              ? 'Apply changes and review'
+              ? compact
+                ? 'Apply schema and review'
+                : 'Apply changes and review'
               : 'Save prepared Draft'}
         </Button>
       </div>

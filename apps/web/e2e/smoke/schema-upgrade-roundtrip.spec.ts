@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expectFixedSchemaReview } from '../fixtures/schema-review';
+import { confirmAdoption, expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import {
   API_BASE,
@@ -227,8 +227,12 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     expect(afterChanges.revision).toBe(beforeChanges.revision);
     expect(afterChanges.schemaBindings).toEqual(beforeChanges.schemaBindings);
     await page.getByRole('tab', { name: 'Structure', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Apply schema and review', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Preview candidate adoption', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    const adoption = page.getByRole('region', { name: 'Confirm Schema adoption' });
+    await expect(adoption).toContainText('2.0.0');
+    await capture('adoption-upgrade');
+    await confirmAdoption(page);
     await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
     await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);

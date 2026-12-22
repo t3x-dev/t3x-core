@@ -170,3 +170,15 @@
 .baseline div > span:last-child {
   margin: 4px 0 0;
 }
+
+.impact a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 7px;
+  color: var(--accent-commit);
+  font-size: 12px;
+}
+.impact a:hover {
+  text-decoration: underline;
+}

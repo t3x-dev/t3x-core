@@ -134,6 +134,8 @@ export function useStudioPreview(
   const userId = useSessionUserId();
   const cache = useContext(StudioPreviewCacheContext);
   const key = studioPreviewKey(userId, projectId, input, workspaceRevision, branch);
+  const activeKey = useRef(key);
+  activeKey.current = key;
   const available = Boolean(input.candidateIds.length || input.workspaceId);
   const previewsLocalEdits = Boolean(input.schemaDefinition || input.localContribution);
   const [result, setResult] = useState<PreviewRead & { key: string }>();
@@ -143,6 +145,7 @@ export function useStudioPreview(
 
   const load = useCallback(
     (mode: 'initial' | 'focus' | 'retry') => {
+      if (activeKey.current !== key) return;
       window.clearTimeout(pendingEditPreview.current);
       pendingEditPreview.current = undefined;
       const epoch = ++readEpoch.current;

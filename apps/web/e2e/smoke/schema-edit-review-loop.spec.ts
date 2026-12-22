@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { bindSchemaFixture, data } from '../fixtures/schema-definition';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
-import { expectFixedSchemaReview } from '../fixtures/schema-review';
+import { confirmAdoption, expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 
 test('saved snapshot → edit → Review → commit → edit again, including empty content and required fields', async ({ page, request }, testInfo) => {
@@ -21,7 +21,7 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     expect(bound.schemaBindings[0].studioSources).toBeUndefined();
     expect(bound.baseCommitHash).toBeNull();
 
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/project/${projectId}?tab=schemas&schemaView=studio&workspace=${workspaceId}&branch=main`);
     await expect(page.getByLabel('Type item/title', { exact: true })).toHaveValue('string');
     await expect(page.getByText('Draft · not committed', { exact: true })).toBeVisible();
@@ -40,13 +40,32 @@ test('saved snapshot → edit → Review → commit → edit again, including em
       await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toHaveCount(0);
       await page.getByRole('link', { name: 'Edit in Studio', exact: true }).click();
       await expect(page.getByText(/^Base commit · /)).toBeVisible();
-      await expect(page.getByRole('button', { name: /^(Apply schema and review|Review changes)$/ })).toBeDisabled();
+      await expect(page.getByRole('button', { name: /^(Preview candidate adoption|Review changes)$/ })).toBeDisabled();
     };
     // Dirty Review saves the exact definition and reviews unchanged empty content.
     await page.getByRole('textbox', { name: 'Name item/title', exact: true }).click();
     await page.getByLabel('Type item/title', { exact: true }).selectOption('number');
-    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    const confirmation = page.getByRole('region', { name: 'Confirm Schema adoption' });
+    await expect(confirmation).toContainText('Candidate r');
+    await expect(confirmation).toContainText('item/title · string → number');
+    await page.screenshot({ path: testInfo.outputPath('adoption-candidate.png'), animations: 'disabled' });
+    const proposedHash = await confirmation.getByRole('region', {name:'Adoption target'}).locator('code[title]').last().innerText();
+    expect(proposedHash).toMatch(/^[a-f0-9]{7}$/);
+    const before = await data(await request.get(`${endpoint}/authoring`));
+    const previous = before.currentSchema;
+    expect(previous.definition.nodes.item.slots.title.type).toBe('string');
+    await confirmation.getByRole('button', { name: 'Back to schema' }).click();
+    await expect(page.getByLabel('Type item/title', { exact: true })).toHaveValue('number');
+    const cancelled = await data(await request.get(`${endpoint}/authoring`));
+    expect(cancelled.currentSchema).toEqual(previous);
+    expect(cancelled.current).toEqual(before.current);
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    await confirmAdoption(page);
     await expectFixedSchemaReview(page);
+    const basis = page.getByRole('region', { name: 'Schema comparison basis' });
+    await expect(basis).toContainText('No base commit · No Schema → Reviewed Schema ' + proposedHash);
+    await page.screenshot({ path:testInfo.outputPath('adoption-review.png'),animations:'disabled' });
     await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     const typeChange = page.getByRole('table', { name: 'Schema field changes' }).getByRole('row').filter({
       has: page.getByRole('button', { name: 'Inspect nodes/item/slots/title/type', exact: true }),
@@ -68,8 +87,12 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Type item/title', { exact: true })).toHaveValue('string');
-    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    await confirmAdoption(page);
     await expectFixedSchemaReview(page);
+    await expect(basis).toContainText('Base commit');
+    await expect(basis).toContainText('Schema ' + proposedHash + ' → Reviewed Schema');
+    await page.screenshot({ path:testInfo.outputPath('adoption-next-review.png'),animations:'disabled' });
     await commit();
 
     // Once real content exists, new required nodes and slots must be repaired.
@@ -85,9 +108,12 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     await page.getByLabel('Required item', { exact: true }).check();
     await page.getByRole('textbox', { name: 'Name item/title', exact: true }).click();
     await page.getByLabel('Required item/title', { exact: true }).check();
-    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
     const repair = page.getByRole('region', { name: 'Update content for this schema', exact: true });
     await expect(repair).toBeVisible();
+    await expect(repair).toContainText('1 check needs attention');
+    await expect(repair).not.toContainText('Only the Schema binding will be updated');
+    await page.screenshot({ path:testInfo.outputPath('adoption-repair.png'),animations:'disabled' });
     await expect(repair.getByRole('button', { name: 'Apply changes and review', exact: true })).toBeDisabled();
     await repair.getByRole('button', { name: 'Add node item', exact: true }).click();
     await repair.getByRole('button', { name: 'Preview changes' }).click();
@@ -137,14 +163,17 @@ test('new empty project adopts the unmodified Skill Schema, commits, and stays e
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/project/${projectId}?tab=schemas&schemaView=studio&workspace=${workspaceId}&branch=main&candidate=${candidate.id}`);
     await expect(page.getByLabel('Required activation', { exact: true })).toBeChecked();
-    const adopt = page.getByRole('button', { name: 'Apply schema and review', exact: true });
+    const adopt = page.getByRole('button', { name: 'Preview candidate adoption', exact: true });
     await expect(adopt).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('schema-adopt-review-entry.png'), animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(adopt).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath('schema-adopt-review-mobile.png'), animations: 'disabled' });
     await adopt.click();
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByRole('region', { name: 'Confirm Schema adoption' })).toContainText('t3x/skill-core');
+    await page.screenshot({ path:testInfo.outputPath('adoption-sources.png'),animations:'disabled' });
+    await confirmAdoption(page);
     await expectFixedSchemaReview(page);
     await page.locator('summary').getByText('Checks', { exact: true }).click();
     const applicability = page.getByRole('listitem', { name: 'Content validation: Not applicable', exact: true });

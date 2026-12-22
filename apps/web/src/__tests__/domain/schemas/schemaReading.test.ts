@@ -54,6 +54,14 @@ describe('Reading a Schema binding', () => {
       href: link,
       matches: true,
     });
+    const fromStudio = link + '&schemaCompare=impact&schemaBack=studio&unrelated=1';
+    const studio = schemaDraftReturn('/org/repo', 'main', fromStudio, draft);
+    expect(studio?.href).toContain('schemaMode=edit');
+    expect(studio?.href).toContain('schemaTab=changes');
+    expect(studio?.href).not.toContain('unrelated');
+    expect(
+      schemaDraftReturn('/org/repo', 'main', fromStudio, { ...draft, revision: 6 })?.href
+    ).not.toContain('schemaMode=edit');
     for (const patch of [
       { workspaceId: 'other' },
       { revision: 6 },

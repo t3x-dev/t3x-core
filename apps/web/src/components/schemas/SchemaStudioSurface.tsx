@@ -190,11 +190,7 @@ export function SchemaStudioSurface({
                         disabled={!canReview}
                         onClick={onReview}
                       >
-                        {adoptsSchema
-                          ? sections?.active === 'Versions' || sections?.active === 'Changes'
-                            ? 'Apply candidate and review'
-                            : 'Apply schema and review'
-                          : 'Review changes'}
+                        {adoptsSchema ? 'Preview candidate adoption' : 'Review changes'}
                         <ArrowUpRight size={14} aria-hidden="true" />
                       </Button>
                     </span>

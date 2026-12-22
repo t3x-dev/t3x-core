@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { shortHash } from '@/domain/format/formatters';
 import { checksHref, checksReturnTo } from '@/domain/project/checks';
 import { getCanonicalRepositoryPath, getProjectIdHistoryPath } from '@/domain/project/repoPath';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
@@ -96,6 +97,7 @@ export function WorkspaceSnapshotReview({
   const view = snapshot?.transition?.mode === 'transition' ? snapshot.transition : null;
   const decisionView = workspaceDecisionView(state.data);
   const schemaReview = state.data?.schema_review;
+  const baseCommit = snapshot?.review.precondition.refHead;
   const subjectChanges = workspaceReviewSubjectChanges(schemaReview);
   if (state.projectEvidenceOnly) subjectChanges.content = true;
   else if (!schemaReview) {
@@ -382,16 +384,59 @@ export function WorkspaceSnapshotReview({
                 </p>
               )}
               {subjectChanges.schema && schemaReview?.changes.length ? (
-                <div className="space-y-1 text-xs">
-                  <strong>Schema changes in this review</strong>
-                  <ul>
-                    {schemaReview.changes.map((change, index) => (
-                      <li key={`${change.path}-${index}`}>
-                        <code>{change.path}</code> · {change.summary}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <section className="space-y-1 text-xs" aria-label="Schema comparison basis">
+                  <p>
+                    <strong>Full draft review</strong> ·{' '}
+                    {baseCommit === null ? (
+                      'No base commit'
+                    ) : baseCommit ? (
+                      <>
+                        Base commit <code title={baseCommit}>{shortHash(baseCommit)}</code>
+                      </>
+                    ) : (
+                      'Branch base'
+                    )}
+                    {' · '}
+                    {schemaReview.base.schemaHash ? (
+                      <>
+                        Schema{' '}
+                        <code title={schemaReview.base.schemaHash}>
+                          {shortHash(schemaReview.base.schemaHash)}
+                        </code>
+                      </>
+                    ) : schemaReview.base.status === 'unbound' ? (
+                      'No Schema'
+                    ) : (
+                      'Unknown Schema'
+                    )}
+                    {' → '}
+                    {schemaReview.draft.schemaHash ? (
+                      <>
+                        Reviewed Schema{' '}
+                        <code title={schemaReview.draft.schemaHash}>
+                          {shortHash(schemaReview.draft.schemaHash)}
+                        </code>
+                      </>
+                    ) : schemaReview.draft.status === 'unbound' ? (
+                      'No Schema'
+                    ) : (
+                      'Unknown Schema'
+                    )}
+                  </p>
+                  <details>
+                    <summary className="cursor-pointer text-[var(--text-secondary)]">
+                      Schema changes in this review · {schemaReview.changes.length} · Includes any
+                      earlier draft edits
+                    </summary>
+                    <ul className="mt-1">
+                      {schemaReview.changes.map((change, index) => (
+                        <li key={`${change.path}-${index}`}>
+                          <code>{change.path}</code> · {change.summary}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </section>
               ) : null}
               {stale && !commit && !decision && (
                 <p role="alert">

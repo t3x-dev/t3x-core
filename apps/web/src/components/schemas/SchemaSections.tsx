@@ -23,6 +23,7 @@ const icons = {
 export type SchemaViewContext = RuleNavigation & {
   definition?: SchemaDefinition;
   comparison?: SchemaComparisonData;
+  initialImpact?: boolean;
   continueHref?: string;
   onContinue?: () => void;
   adopted?: string | null;
@@ -43,7 +44,9 @@ export function SchemaSections({
   children: ReactNode;
   actions?: ReactNode;
 }) {
-  const [choice, setChoice] = useState<SchemaComparisonChoice>({});
+  const [choice, setChoice] = useState<SchemaComparisonChoice>(
+    context.initialImpact ? { mode: 'impact' } : {}
+  );
   const [expanded, setExpanded] = useState<string>();
   const inEditor =
     active === 'Structure' || (context.editing && (active === 'Relations' || active === 'Rules'));
