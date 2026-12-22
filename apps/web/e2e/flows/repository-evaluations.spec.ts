@@ -95,3 +95,96 @@ test('read a recorded case from Run, restore a skipped rule and return to the sc
     await cleanupProject(request, fixture.projectId);
   }
 });
+
+test('compare two exact runs and return from an assertion without losing A and B', async ({
+  page,
+  request,
+}, testInfo) => {
+  const fixture = await createRenewedWorkspaceFixture(request, 'compare-runs');
+  const make = (id: string, passed: boolean, caseName: string) => ({
+    runId: id,
+    projectId: fixture.projectId,
+    title: 'Check device',
+    createdAt: '2026-12-15T08:30:00.000Z',
+    status: passed ? 'completed' : 'failed',
+    metadataJson: JSON.stringify({
+      test_case: caseName,
+      model: 'Fixed',
+      prompt_version: passed ? 'v2' : 'v1',
+    }),
+    resultJson: JSON.stringify({
+      run_report: {
+        trace: {
+          run_id: id,
+          project_id: fixture.projectId,
+          status: 'completed',
+          inputs: { question: 'Ready?' },
+          output: passed ? 'Yes' : 'Yes.',
+          steps: [],
+          timing: { total_ms: passed ? 500 : 750 },
+        },
+        eval_result: {
+          run_id: id,
+          rules_version: 'v2',
+          score: passed ? 1 : 0.66,
+          passed,
+          checks: [
+            { rule_id: 'exact_wording', expected: 'Yes', actual: passed ? 'Yes' : 'Yes.', passed },
+          ],
+        },
+      },
+    }),
+  });
+  const runs = [
+    make('first', false, 'case-1'),
+    make('second', true, 'case-1'),
+    make('third', true, 'case-2'),
+  ];
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route('**/api/v1/runs?**', (route) =>
+      route.fulfill({ json: { success: true, data: { runs, limit: 21, offset: 0 } } })
+    );
+    await page.route('**/api/v1/runs/*', (route) => {
+      const id = new URL(route.request().url()).pathname.split('/').at(-1);
+      return route.fulfill({ json: { success: true, data: runs.find((r) => r.runId === id) } });
+    });
+    await page.goto(fixture.repoPath + '/checks?view=evaluations');
+    const rows = page.getByRole('region', { name: 'Evaluation records' }).getByRole('checkbox');
+    await rows.nth(0).check();
+    await rows.nth(1).check();
+    await expect(rows.nth(2)).toBeDisabled();
+    await page.getByRole('link', { name: 'Compare runs' }).click();
+    const pair = page.getByRole('region', { name: 'Run comparison' });
+    await expect(pair).toContainText('+34 pp');
+    await expect(pair).toContainText('-250 ms');
+    await page.screenshot({ path: testInfo.outputPath('pair-exact.png'), animations: 'disabled' });
+    await pair.getByRole('link', { name: 'exact_wording' }).click();
+    await expect(page.getByRole('region', { name: 'Selected rule' })).toContainText(
+      'exact_wording'
+    );
+    await page.getByRole('button', { name: 'Back to comparison' }).click();
+    await expect(pair).toContainText('+34 pp');
+    await page.getByRole('link', { name: 'Swap A and B' }).click();
+    await expect(pair).toContainText('-34 pp');
+    await page.reload();
+    await expect(pair).toContainText('+250 ms');
+    await page.getByRole('link', { name: 'Back to evaluations' }).click();
+    await expect(rows.nth(0)).toBeChecked();
+    await expect(rows.nth(1)).toBeChecked();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('runA') === 'second' && url.searchParams.get('runB') === 'first'
+    );
+    await rows.nth(0).uncheck();
+    await rows.nth(2).check();
+    await page.getByRole('link', { name: 'Compare runs' }).click();
+    await expect(pair).toContainText('The test cases differ.');
+    await expect(pair).not.toContainText('0 pp');
+    await page.screenshot({
+      path: testInfo.outputPath('pair-unmatched.png'),
+      animations: 'disabled',
+    });
+  } finally {
+    await cleanupProject(request, fixture.projectId);
+  }
+});

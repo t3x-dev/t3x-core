@@ -4,7 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
-  CheckCircle2,
+  ArrowRight,
   ChevronDown,
   Clock,
   Eye,
@@ -12,13 +12,12 @@ import {
   Loader2,
   Save,
   Trash2,
-  Trophy,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
+import { EvaluationComparison } from '@/components/checks/EvaluationComparison';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
-import { MetricsDelta } from '@/components/optimiser/metrics/MetricsDelta';
 import { RepositoryProjectPicker } from '@/components/project/RepositoryProjectPicker';
 import { ShareLinkButton } from '@/components/shared/ShareLinkButton';
 import { Badge } from '@/components/ui/badge';
@@ -48,6 +47,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { evaluationCompareHref, evaluationDeployHref } from '@/domain/evaluationLocation';
+import {
+  evaluationFor,
+  evaluationListHref,
+  evaluationPage,
+  requireEvaluation,
+} from '@/domain/project/evaluation';
+import { getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { useQuery } from '@/hooks/shared/useQuery';
 import {
   type ComparisonResult,
@@ -84,6 +90,7 @@ async function listConfigurationRuns(projectId: string, config: ConfigurationSta
     listEngineRuns({ ...filters, status: 'failed' }),
   ]);
   return [...completed.runs, ...failed.runs]
+    .map((run) => requireEvaluation(run, projectId))
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     .slice(0, 10);
 }
@@ -115,25 +122,6 @@ function calculateProportionCI(p: number, n: number): [number, number] {
   return [Math.max(0, center - margin), Math.min(1, center + margin)];
 }
 
-/**
- * 95% confidence interval for a mean.
- * Used for avg score and other continuous data.
- * @param mean - sample mean
- * @param n - sample size
- * @param std - standard deviation estimate (defaults to mean * 0.2)
- * @returns [lower, upper] 95% CI bounds
- */
-function calculateMeanCI(mean: number, n: number, std?: number): [number, number] {
-  if (n === 0) return [0, 0];
-  // Use estimated std if not provided (assume CV ~20%)
-  const sigma = std ?? mean * 0.2;
-  const z = 1.96;
-  const margin = z * (sigma / Math.sqrt(n));
-
-  return [Math.max(0, mean - margin), mean + margin];
-}
-
-/** Format confidence interval as a display string */
 function formatCI(ci: [number, number], asPercent: boolean = true): string {
   if (asPercent) {
     return `${Math.round(ci[0] * 100)}-${Math.round(ci[1] * 100)}%`;
@@ -144,28 +132,13 @@ function formatCI(ci: [number, number], asPercent: boolean = true): string {
 /**
  * Extract evaluation metrics from EngineRun result
  */
-function getRunMetrics(run: EngineRun): {
-  passed: boolean | null;
-  score: number | null;
-  latencyMs: number | null;
-} {
-  const result = run.result as Record<string, unknown> | null;
-  if (!result) {
-    return { passed: null, score: null, latencyMs: null };
-  }
-
-  const runReport = result.run_report as Record<string, unknown> | undefined;
-  const evalResult = (runReport?.eval_result || result.eval_result) as
-    | Record<string, unknown>
-    | undefined;
-
-  const passed = (evalResult?.passed as boolean | undefined) ?? null;
-  const score = (evalResult?.score as number | undefined) ?? null;
-
-  const traceSummary = result.trace_summary as Record<string, unknown> | undefined;
-  const latencyMs = (traceSummary?.latency_ms as number | undefined) ?? null;
-
-  return { passed, score, latencyMs };
+function getRunMetrics(run: EngineRun) {
+  const { outcome, score, durationMs } = evaluationFor(run);
+  return {
+    passed: outcome === 'Passed' ? true : outcome === 'Failed' ? false : null,
+    score: score ?? null,
+    latencyMs: durationMs ?? null,
+  };
 }
 
 /**
@@ -181,6 +154,15 @@ function ComparePageContent() {
   const projectId = params.get('project')?.trim() ?? '';
   const saved = params.get('saved');
   const router = useRouter();
+  if (params.has('runA') || params.has('runB'))
+    return (
+      <EvaluationComparison
+        project={projectId}
+        a={params.get('runA')}
+        b={params.get('runB')}
+        page={evaluationPage(params.get('page'))}
+      />
+    );
 
   return (
     <div className="flex h-full flex-col">
@@ -199,7 +181,7 @@ function ComparePageContent() {
           <ProjectComparison key={projectId} projectId={projectId} />
         ) : (
           <div className="space-y-2 p-6">
-            <h1 className="text-lg font-medium">A/B Test Comparison</h1>
+            <h1 className="text-lg font-medium">Configuration comparison</h1>
             <p className="text-sm text-muted-foreground">
               Choose a project to see its configurations and saved comparisons.
             </p>
@@ -368,14 +350,6 @@ function ProjectComparison({ projectId }: { projectId: string }) {
     return config.model === selected.model && config.prompt_version === selected.prompt_version;
   };
 
-  // Check if treatment is the winner (significantly better in key metrics)
-  const isWinner =
-    comparisonResult &&
-    ((comparisonResult.comparison.pass_rate.isSignificant &&
-      comparisonResult.treatment.pass_rate > comparisonResult.control.pass_rate) ||
-      (comparisonResult.comparison.avg_score.isSignificant &&
-        comparisonResult.treatment.avg_score > comparisonResult.control.avg_score));
-
   // Configuration selector dropdown
   const ConfigSelector = ({
     slot,
@@ -389,30 +363,19 @@ function ProjectComparison({ projectId }: { projectId: string }) {
     badgeColor: string;
   }) => {
     const selectedStats = configurations.find((c) => isConfigSelected(c, selectedConfig));
-    const showWinner = slot === 'b' && isWinner;
 
     // Calculate CIs for display
     const passRateCI = selectedStats
       ? calculateProportionCI(selectedStats.pass_rate, selectedStats.run_count)
       : null;
-    const avgScoreCI = selectedStats
-      ? calculateMeanCI(selectedStats.avg_score, selectedStats.run_count)
-      : null;
-
     return (
-      <Card className={cn(showWinner && 'ring-2 ring-[var(--status-success)]/50')}>
+      <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
             <Badge variant="outline" className={badgeColor}>
               {slot.toUpperCase()}
             </Badge>
             {label}
-            {showWinner && (
-              <Badge className="ml-auto bg-[var(--status-success-muted)] text-[var(--status-success)] border-[var(--status-success)]/30">
-                <Trophy className="h-3 w-3 mr-1" />
-                Winner
-              </Badge>
-            )}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-[var(--space-group)]">
@@ -480,15 +443,10 @@ function ProjectComparison({ projectId }: { projectId: string }) {
                   <span className="font-mono font-medium">
                     {selectedStats.avg_score.toFixed(2)}
                   </span>
-                  {avgScoreCI && selectedStats.run_count >= 5 && (
-                    <span className="text-xs text-muted-foreground ml-1">
-                      (CI: {formatCI(avgScoreCI, false)})
-                    </span>
-                  )}
                 </div>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Avg Latency</span>
+                <span className="text-muted-foreground">Avg sum of step durations</span>
                 <span className="font-mono">{formatLatency(selectedStats.avg_latency_ms)}</span>
               </div>
               <div className="flex justify-between items-center">
@@ -517,7 +475,7 @@ function ProjectComparison({ projectId }: { projectId: string }) {
           </Button>
           <div className="h-4 w-px bg-[var(--stroke-divider)]" />
           <h1 className="text-[14px] font-semibold text-[var(--text-primary)]">
-            {savedSnapshotId ? 'Saved Comparison' : 'A/B Test Comparison'}
+            {savedSnapshotId ? 'Saved Comparison' : 'Configuration comparison'}
           </h1>
           {savedSnapshotId && (
             <Badge variant="outline" className="text-xs">
@@ -673,6 +631,12 @@ function ProjectComparison({ projectId }: { projectId: string }) {
             </div>
           )}
 
+          {!savedSnapshotId && configurations.length >= 2 ? (
+            <p className="text-sm text-muted-foreground">
+              Each configuration can include different cases and rule versions. Compare individual
+              runs for matched results.
+            </p>
+          ) : null}
           {/* Configuration Selectors */}
           {!savedSnapshotId &&
             !loading &&
@@ -682,13 +646,13 @@ function ProjectComparison({ projectId }: { projectId: string }) {
                 <ConfigSelector
                   slot="a"
                   selectedConfig={controlConfig}
-                  label="Control (Baseline)"
+                  label="Configuration A"
                   badgeColor="bg-[var(--status-info-muted)] text-[var(--status-info)] border-[var(--status-info)]/30"
                 />
                 <ConfigSelector
                   slot="b"
                   selectedConfig={treatmentConfig}
-                  label="Treatment (Variant)"
+                  label="Configuration B"
                   badgeColor="bg-[var(--status-success-muted)] text-[var(--status-success)] border-[var(--status-success)]/30"
                 />
               </div>
@@ -745,214 +709,64 @@ function ProjectComparison({ projectId }: { projectId: string }) {
           {/* Comparison Results */}
           {!comparing && comparisonResult && (
             <>
-              {/* Statistical Comparison Table */}
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center justify-between text-base">
-                    <span>Statistical Comparison</span>
-                    {isWinner && (
-                      <Badge className="bg-[var(--status-success-muted)] text-[var(--status-success)] border-[var(--status-success)]/30">
-                        <Trophy className="h-3 w-3 mr-1" />
-                        Treatment (B) wins
-                      </Badge>
-                    )}
+                    Configuration averages
+                    <Link
+                      className="inline-flex items-center gap-1 text-sm font-medium hover:underline"
+                      style={{ color: 'var(--accent-commit)' }}
+                      href={evaluationListHref(getProjectIdRepoPath(projectId))}
+                    >
+                      Compare individual runs <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
                   </CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    These totals do not identify a shared set of cases or rule versions. Differences
+                    and rankings are unavailable.
+                  </p>
                 </CardHeader>
                 <CardContent>
-                  <div className="overflow-x-auto">
-                    <table className="w-full">
-                      <thead>
-                        <tr className="border-b text-left text-sm">
-                          <th className="pb-3 font-medium">Metric</th>
-                          <th className="pb-3 font-medium text-center">
-                            <span className="inline-flex items-center gap-1">
-                              <span className="h-2 w-2 rounded-full bg-[var(--status-info)]" />
-                              Control (A)
-                            </span>
-                          </th>
-                          <th className="pb-3 font-medium text-center">
-                            <span className="inline-flex items-center gap-1">
-                              <span className="h-2 w-2 rounded-full bg-[var(--status-success)]" />
-                              Treatment (B)
-                            </span>
-                          </th>
-                          <th className="pb-3 font-medium text-center">Delta</th>
-                          <th className="pb-3 font-medium text-center">95% CI</th>
-                          <th className="pb-3 font-medium text-center">p-value</th>
-                          <th className="pb-3 font-medium text-center">Sig.</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {/* Pass Rate */}
-                        {(() => {
-                          const controlCI = calculateProportionCI(
-                            comparisonResult.control.pass_rate,
-                            comparisonResult.control.run_count
-                          );
-                          const treatmentCI = calculateProportionCI(
-                            comparisonResult.treatment.pass_rate,
-                            comparisonResult.treatment.run_count
-                          );
-                          return (
-                            <tr className="border-b">
-                              <td className="py-3 text-sm font-medium">Pass Rate</td>
-                              <td className="py-3 text-center">
-                                <div className="font-mono text-sm">
-                                  {Math.round(comparisonResult.control.pass_rate * 100)}%
-                                </div>
-                                <div className="text-xs text-muted-foreground">
-                                  ({formatCI(controlCI)})
-                                </div>
-                              </td>
-                              <td className="py-3 text-center">
-                                <div className="font-mono text-sm">
-                                  {Math.round(comparisonResult.treatment.pass_rate * 100)}%
-                                </div>
-                                <div className="text-xs text-muted-foreground">
-                                  ({formatCI(treatmentCI)})
-                                </div>
-                              </td>
-                              <td className="py-3 text-center">
-                                <MetricsDelta
-                                  v1={comparisonResult.control.pass_rate}
-                                  v2={comparisonResult.treatment.pass_rate}
-                                />
-                              </td>
-                              <td className="py-3 text-center font-mono text-xs text-muted-foreground">
-                                {formatCI([
-                                  treatmentCI[0] - controlCI[1],
-                                  treatmentCI[1] - controlCI[0],
-                                ])}
-                              </td>
-                              <td className="py-3 text-center font-mono text-xs text-muted-foreground">
-                                {comparisonResult.comparison.pass_rate.pValue.toFixed(3)}
-                              </td>
-                              <td className="py-3 text-center">
-                                {comparisonResult.comparison.pass_rate.isSignificant ? (
-                                  <CheckCircle2 className="h-4 w-4 text-[var(--status-success)] mx-auto" />
-                                ) : (
-                                  <span className="text-xs text-muted-foreground">─</span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })()}
-
-                        {/* Avg Score */}
-                        {(() => {
-                          const controlCI = calculateMeanCI(
-                            comparisonResult.control.avg_score,
-                            comparisonResult.control.run_count
-                          );
-                          const treatmentCI = calculateMeanCI(
-                            comparisonResult.treatment.avg_score,
-                            comparisonResult.treatment.run_count
-                          );
-                          return (
-                            <tr className="border-b">
-                              <td className="py-3 text-sm font-medium">Avg Score</td>
-                              <td className="py-3 text-center">
-                                <div className="font-mono text-sm">
-                                  {comparisonResult.control.avg_score.toFixed(2)}
-                                </div>
-                                <div className="text-xs text-muted-foreground">
-                                  ({formatCI(controlCI, false)})
-                                </div>
-                              </td>
-                              <td className="py-3 text-center">
-                                <div className="font-mono text-sm">
-                                  {comparisonResult.treatment.avg_score.toFixed(2)}
-                                </div>
-                                <div className="text-xs text-muted-foreground">
-                                  ({formatCI(treatmentCI, false)})
-                                </div>
-                              </td>
-                              <td className="py-3 text-center">
-                                <MetricsDelta
-                                  v1={comparisonResult.control.avg_score}
-                                  v2={comparisonResult.treatment.avg_score}
-                                />
-                              </td>
-                              <td className="py-3 text-center font-mono text-xs text-muted-foreground">
-                                {formatCI(
-                                  [treatmentCI[0] - controlCI[1], treatmentCI[1] - controlCI[0]],
-                                  false
-                                )}
-                              </td>
-                              <td className="py-3 text-center font-mono text-xs text-muted-foreground">
-                                {comparisonResult.comparison.avg_score.pValue.toFixed(3)}
-                              </td>
-                              <td className="py-3 text-center">
-                                {comparisonResult.comparison.avg_score.isSignificant ? (
-                                  <CheckCircle2 className="h-4 w-4 text-[var(--status-success)] mx-auto" />
-                                ) : (
-                                  <span className="text-xs text-muted-foreground">─</span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })()}
-
-                        {/* Avg Latency */}
-                        <tr className="border-b">
-                          <td className="py-3 text-sm font-medium">Avg Latency</td>
-                          <td className="py-3 text-center font-mono text-sm">
-                            {formatLatency(comparisonResult.control.avg_latency_ms)}
-                          </td>
-                          <td className="py-3 text-center font-mono text-sm">
-                            {formatLatency(comparisonResult.treatment.avg_latency_ms)}
-                          </td>
-                          <td className="py-3 text-center">
-                            <span
-                              className={cn(
-                                'text-xs font-mono',
-                                comparisonResult.comparison.avg_latency.delta < 0
-                                  ? 'text-[var(--status-success)]'
-                                  : comparisonResult.comparison.avg_latency.delta > 0
-                                    ? 'text-[var(--status-error)]'
-                                    : 'text-muted-foreground'
-                              )}
-                            >
-                              {comparisonResult.comparison.avg_latency.delta > 0 ? '+' : ''}
-                              {formatLatency(comparisonResult.comparison.avg_latency.delta)}
-                            </span>
-                          </td>
-                          <td className="py-3 text-center text-xs text-muted-foreground">─</td>
-                          <td className="py-3 text-center text-xs text-muted-foreground">─</td>
-                          <td className="py-3 text-center text-xs text-muted-foreground">─</td>
-                        </tr>
-
-                        {/* Avg Tokens */}
-                        <tr className="border-b last:border-0">
-                          <td className="py-3 text-sm font-medium">Avg Tokens</td>
-                          <td className="py-3 text-center font-mono text-sm">
-                            {Math.round(comparisonResult.control.avg_tokens)}
-                          </td>
-                          <td className="py-3 text-center font-mono text-sm">
-                            {Math.round(comparisonResult.treatment.avg_tokens)}
-                          </td>
-                          <td className="py-3 text-center">
-                            <span
-                              className={cn(
-                                'text-xs font-mono',
-                                comparisonResult.comparison.avg_tokens.delta < 0
-                                  ? 'text-[var(--status-success)]'
-                                  : comparisonResult.comparison.avg_tokens.delta > 0
-                                    ? 'text-[var(--status-error)]'
-                                    : 'text-muted-foreground'
-                              )}
-                            >
-                              {comparisonResult.comparison.avg_tokens.delta > 0 ? '+' : ''}
-                              {Math.round(comparisonResult.comparison.avg_tokens.delta)}
-                            </span>
-                          </td>
-                          <td className="py-3 text-center text-xs text-muted-foreground">─</td>
-                          <td className="py-3 text-center text-xs text-muted-foreground">─</td>
-                          <td className="py-3 text-center text-xs text-muted-foreground">─</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table aria-label="Configuration averages">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Metric</TableHead>
+                        <TableHead>A · {formatConfig(comparisonResult.control)}</TableHead>
+                        <TableHead>B · {formatConfig(comparisonResult.treatment)}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(
+                        [
+                          ['Runs', (s: ConfigurationStats) => s.run_count],
+                          ['Pass rate', (s: ConfigurationStats) => formatScore(s.pass_rate)],
+                          ['Mean score', (s: ConfigurationStats) => s.avg_score.toFixed(2)],
+                          [
+                            'Mean sum of step durations',
+                            (s: ConfigurationStats) => formatLatency(s.avg_latency_ms),
+                          ],
+                          ['Mean tokens', (s: ConfigurationStats) => Math.round(s.avg_tokens)],
+                        ] as const
+                      ).map(([label, format]) => (
+                        <TableRow key={label}>
+                          <TableCell>{label}</TableCell>
+                          <TableCell>{format(comparisonResult.control)}</TableCell>
+                          <TableCell>{format(comparisonResult.treatment)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <details className="mt-3 text-xs text-muted-foreground">
+                    <summary className="cursor-pointer">Recorded statistical tests</summary>
+                    <p className="mt-2">
+                      Pass rate (two-proportion z-test) · p ={' '}
+                      {comparisonResult.comparison.pass_rate.pValue}
+                    </p>
+                    <p>
+                      Mean score (Welch’s t-test) · p ={' '}
+                      {comparisonResult.comparison.avg_score.pValue}
+                    </p>
+                  </details>
 
                   {/* Sample size warning */}
                   {(!comparisonResult.comparison.pass_rate.sampleSizeAdequate ||
@@ -965,13 +779,6 @@ function ProjectComparison({ projectId }: { projectId: string }) {
                       </span>
                     </div>
                   )}
-
-                  {/* Significance note */}
-                  <p className="mt-4 text-xs text-muted-foreground">
-                    * Statistical significance: p &lt; 0.05. Pass rate: two-proportion z-test; Avg
-                    score: Welch's t-test. CI = 95% confidence interval (Wilson score for
-                    proportions).
-                  </p>
                 </CardContent>
               </Card>
 
@@ -1053,7 +860,8 @@ function ProjectComparison({ projectId }: { projectId: string }) {
                       if (combinedRuns.length === 0) {
                         return (
                           <div className="py-8 text-center text-sm text-muted-foreground">
-                            No runs found for the selected configurations
+                            No individual records returned for this selection. The totals above are
+                            configuration summaries.
                           </div>
                         );
                       }
@@ -1066,7 +874,7 @@ function ProjectComparison({ projectId }: { projectId: string }) {
                               <TableHead>Run ID</TableHead>
                               <TableHead>Status</TableHead>
                               <TableHead className="text-right">Score</TableHead>
-                              <TableHead className="text-right">Latency</TableHead>
+                              <TableHead className="text-right">Elapsed time</TableHead>
                               <TableHead>Time</TableHead>
                               <TableHead className="w-20">Action</TableHead>
                             </TableRow>
@@ -1078,7 +886,11 @@ function ProjectComparison({ projectId }: { projectId: string }) {
                                 <TableRow
                                   key={run.run_id}
                                   className="cursor-pointer hover:bg-muted/50"
-                                  onClick={() => router.push(`/deploy/eval/${run.run_id}`)}
+                                  onClick={() =>
+                                    router.push(
+                                      `/deploy/eval/${encodeURIComponent(run.run_id)}?project=${encodeURIComponent(projectId)}`
+                                    )
+                                  }
                                 >
                                   <TableCell>
                                     <Badge
@@ -1130,7 +942,9 @@ function ProjectComparison({ projectId }: { projectId: string }) {
                                     )}
                                   </TableCell>
                                   <TableCell className="text-right font-mono text-sm text-muted-foreground">
-                                    {formatLatency(metrics.latencyMs ?? 0)}
+                                    {metrics.latencyMs == null
+                                      ? 'Not recorded'
+                                      : formatLatency(metrics.latencyMs)}
                                   </TableCell>
                                   <TableCell className="text-sm text-muted-foreground">
                                     {new Date(run.created_at).toLocaleString()}
@@ -1142,7 +956,9 @@ function ProjectComparison({ projectId }: { projectId: string }) {
                                       className="h-7 px-2"
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        router.push(`/deploy/eval/${run.run_id}`);
+                                        router.push(
+                                          `/deploy/eval/${encodeURIComponent(run.run_id)}?project=${encodeURIComponent(projectId)}`
+                                        );
                                       }}
                                     >
                                       <Eye className="h-3.5 w-3.5" />

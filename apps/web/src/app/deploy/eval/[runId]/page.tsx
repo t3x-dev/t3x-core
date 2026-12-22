@@ -47,6 +47,7 @@ import {
   evaluationListHref,
   evaluationPage,
 } from '@/domain/project/evaluation';
+import { pairHref, pairSelection } from '@/domain/project/evaluationComparison';
 import { getProjectIdRepoPath, getProjectRepoPath } from '@/domain/project/repoPath';
 import { useEvaluation } from '@/hooks/projects/useEvaluations';
 import { useProjectCrud } from '@/hooks/projects/useProjectCrud';
@@ -300,6 +301,13 @@ export default function RunDetailPage() {
   const { evalResult, traceSummary, steps, llmAssertions } = parseRunData(run);
   const report = evaluationFor(run);
   const repo = run.project_id ? getProject(run.project_id) : undefined;
+  const a = search.get('runA');
+  const b = search.get('runB');
+  const page = evaluationPage(search.get('page'));
+  const pair =
+    run.project_id && a && b && a !== b && (a === runId || b === runId)
+      ? pairHref(run.project_id, a, b, page)
+      : null;
   const back =
     run.project_id && search.get('from') === 'run'
       ? evaluationListHref(
@@ -317,9 +325,13 @@ export default function RunDetailPage() {
         {/* Fixed Header */}
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="sm" onClick={() => router.push(back ?? '/deploy')}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => router.push(pair ?? back ?? '/deploy')}
+            >
               <ArrowLeft className="h-4 w-4" />
-              {back ? 'Back to evaluations' : 'Back to dashboard'}
+              {pair ? 'Back to comparison' : back ? 'Back to evaluations' : 'Back to dashboard'}
             </Button>
             <Breadcrumb
               segments={[
@@ -361,25 +373,49 @@ export default function RunDetailPage() {
               </DropdownMenuContent>
             </DropdownMenu>
             <ShareLinkButton entityType="run" entityId={runId} />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const model = run.metadata?.model;
-                const version = run.metadata?.prompt_version;
-                const eligible =
-                  (run.status === 'completed' || run.status === 'failed') && model && version;
-                router.push(
-                  evaluationCompareHref(
-                    run.project_id,
-                    eligible ? { a: `${model}|${version}` } : {}
-                  )
-                );
-              }}
-            >
-              <GitCompare className="h-4 w-4" />
-              Compare
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <GitCompare className="h-4 w-4" />
+                  Compare
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {run.project_id ? (
+                  <DropdownMenuItem
+                    onClick={() =>
+                      router.push(
+                        pairSelection(
+                          repo
+                            ? getProjectRepoPath(repo)
+                            : getProjectIdRepoPath(run.project_id ?? ''),
+                          page,
+                          [run.run_id]
+                        )
+                      )
+                    }
+                  >
+                    Compare this run
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem
+                  onClick={() => {
+                    const model = run.metadata?.model;
+                    const version = run.metadata?.prompt_version;
+                    const eligible =
+                      (run.status === 'completed' || run.status === 'failed') && model && version;
+                    router.push(
+                      evaluationCompareHref(
+                        run.project_id,
+                        eligible ? { a: `${model}|${version}` } : {}
+                      )
+                    );
+                  }}
+                >
+                  Compare configurations
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button variant="outline" size="sm" aria-label="Refresh report" onClick={refetch}>
               <RefreshCw className="h-4 w-4" />
             </Button>

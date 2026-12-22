@@ -19,7 +19,7 @@
   box-shadow: 0 0 0 1px var(--stroke-default);
 }
 .views a:hover,
-.records a {
+.records td a {
   color: var(--accent-commit);
 }
 .records {
@@ -66,12 +66,15 @@
   padding-block: 8px;
 }
 .records th:first-child {
-  width: 29%;
+  width: 66px;
 }
 .records th:nth-child(2) {
-  width: 20%;
+  width: 29%;
 }
-.records th:nth-child(5) {
+.records th:nth-child(3) {
+  width: 19%;
+}
+.records th:nth-child(6) {
   width: 9%;
 }
 .records th:last-child {
@@ -100,4 +103,64 @@
 .records td[data-result="Passed"] {
   color: var(--status-success);
   font-weight: 600;
+}
+
+.records input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-commit);
+  cursor: pointer;
+}
+.records tr[data-picked="true"] {
+  background: color-mix(in srgb, var(--accent-commit) 5%, var(--surface-card));
+}
+.selection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.selection button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface-panel);
+  border: 1px solid var(--stroke-default);
+  color: var(--text-primary);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.selection button span {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selection > :last-child {
+  margin-left: auto;
+}
+.records .selection a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--accent-commit);
+  color: var(--on-accent);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.pick strong {
+  font-size: 12px;
+  color: var(--accent-commit);
 }
