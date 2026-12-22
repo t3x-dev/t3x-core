@@ -166,6 +166,7 @@ function ProposalCard({
 }
 
 interface AnswerProps {
+  messageId?: string;
   text: string;
   reply: Reply;
   tools: LiveTools;
@@ -179,6 +180,7 @@ interface AnswerProps {
 }
 
 export function RichMessage({
+  messageId,
   text,
   reply,
   tools,
@@ -208,7 +210,7 @@ export function RichMessage({
   const question = active && block?.kind === 'input' ? block.question : undefined;
   const unavailable = reply.unavailable || (block?.kind === 'display' && !display);
   return (
-    <div className={shell.answer}>
+    <div className={shell.answer} data-workspace-message={messageId} tabIndex={-1}>
       <strong>
         <Sparkles size={17} data-tone="purple" />
         T3X

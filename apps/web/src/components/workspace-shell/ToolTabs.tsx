@@ -63,6 +63,8 @@ function ToolPanel({ visible, ...props }: ToolPanelProps & { visible: boolean })
 }
 
 interface ToolTabsProps {
+  back?: ReactNode;
+  onDetail?: (id: string) => void;
   visible: boolean;
   tools: Tool[];
   tabs: string[];
@@ -138,6 +140,8 @@ function AllTabs({
 }
 
 export function ToolTabs({
+  back,
+  onDetail,
   visible,
   tools,
   tabs,
@@ -243,6 +247,7 @@ export function ToolTabs({
       }}
     >
       <div className={styles.toolbar}>
+        {back}
         <Tabs.List className={styles.tabList} aria-label={copy.openTabs}>
           {opened.map((tool) => (
             <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
@@ -305,7 +310,7 @@ export function ToolTabs({
               visible={visible && tool.id === active}
               tool={tool}
               actions={{
-                openTool: onSelect,
+                openTool: onDetail ?? onSelect,
                 onDirtyChange: (changed) => {
                   if (changed) dirty.current.add(tool.id);
                   else dirty.current.delete(tool.id);

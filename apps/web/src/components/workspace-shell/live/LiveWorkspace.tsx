@@ -444,7 +444,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       toolsPreference={toolsPreference}
       threads={threads}
       tools={[
-        ...withSuggestion(catalog.tools, suggestion),
+        ...withSuggestion(catalog.tools, suggestion, session.chat.messages.at(-1)?.id),
         ...editTools(edits),
         ...(edits.canEdit
           ? [saveTool(edits.items.length, !!saving.attempt || !!saving.restoreError)]

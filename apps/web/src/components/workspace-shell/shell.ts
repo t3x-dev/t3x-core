@@ -24,6 +24,7 @@ export interface Tool {
   /** An optional version label for distinguishing open tabs with the same menu title. */
   tabLabel?: string;
   aliases?: string[];
+  suggestedBy?: string;
   /** Read-only, versioned views can outlive their picker entry while open. */
   pinnedRead?: boolean;
   entries?: ToolEntry[];
@@ -78,7 +79,8 @@ type Action =
   | { type: 'open'; id: string; replace?: string }
   | { type: 'close'; id: string; returnTo?: string | null }
   | { type: 'side'; side: Side }
-  | { type: 'collapse' | 'expand' | 'restore' | 'conversation' };
+  | { type: 'conversation'; recent?: string }
+  | { type: 'collapse' | 'expand' | 'restore' };
 
 export function layoutReducer(state: Layout, action: Action): Layout {
   switch (action.type) {
@@ -114,7 +116,12 @@ export function layoutReducer(state: Layout, action: Action): Layout {
     case 'side':
       return state.side === action.side ? state : { ...state, side: action.side };
     case 'conversation':
-      return { ...state, space: state.space === 'focus' ? 'split' : state.space, side: 'chat' };
+      return {
+        ...state,
+        active: action.recent && state.tabs.includes(action.recent) ? action.recent : state.active,
+        space: state.space === 'focus' ? 'split' : state.space,
+        side: 'chat',
+      };
     case 'collapse':
       return { ...state, space: 'chat', side: 'chat' };
     case 'expand':

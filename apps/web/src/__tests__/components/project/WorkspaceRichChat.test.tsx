@@ -2158,6 +2158,94 @@ describe('live Workspace Shell replies', () => {
     expect(api.decideReconciliation.mock.calls[1]).toEqual(api.decideReconciliation.mock.calls[0]);
     expect(await screen.findByText(/No saved content edits to reset/)).toBeVisible();
   });
+  it('returns to the exact reply from the active result, even after another answer opens a second result', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(
+      turn('The delay is [60 seconds](#workspace-field=network%2Ftimeout).')
+    );
+    send();
+    const link = await screen.findByRole('button', { name: '60 seconds' });
+    fireEvent.click(link);
+    const original = screen.getByRole('tab', { name: /network\/timeout/ });
+    api.fetch.mockResolvedValueOnce(
+      turn('The latest edits.', { kind: 'display', format: 'preview', target: { kind: 'changes' } })
+    );
+    send('Changes');
+    const other = await screen.findByRole('button', { name: 'View details' });
+    expect(original).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(other);
+    type('In progress');
+    click('Focus tools');
+    click('Back to message');
+    expect(other).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('In progress');
+    fireEvent.mouseDown(original, { button: 0 });
+    click('Back to message');
+    expect(link).toHaveFocus();
+    expect(api.fetch).toHaveBeenCalledTimes(2);
+  });
+  it('returns from a detail to the existing list without recreating it and forgets a closed parent', async () => {
+    await open();
+    click('Open tools');
+    click('Edit content');
+    const list = screen.getByRole('searchbox', { name: 'Find a field to edit' });
+    fireEvent.change(list, { target: { value: 'timeout' } });
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
+      target: { value: '95' },
+    });
+    click('Back to Edit content');
+    expect(list).toHaveValue('timeout');
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('95');
+    click('Close Edit content');
+    expect(screen.queryByRole('button', { name: 'Back to Edit content' })).toBeNull();
+  });
+  it('recalls each conversation’s previous open result without carrying a message origin into another thread', async () => {
+    await open();
+    const id = crypto.randomUUID();
+    const message = 'The delay is [60 seconds](#workspace-field=network%2Ftimeout).';
+    api.fetch.mockResolvedValueOnce(turn(message, undefined, [], {}, id));
+    api.listTurns.mockResolvedValue({
+      turns: [
+        {
+          role: 'assistant',
+          turn_hash: id,
+          content: message,
+          rings: { workspace_assistant: { richMessage: envelope() } },
+        },
+      ],
+    });
+    send();
+    fireEvent.click(await screen.findByRole('button', { name: '60 seconds' }));
+    click('Open conversations');
+    click('New chat');
+    expect(screen.queryByRole('button', { name: 'Back to message' })).toBeNull();
+    click('Add tool');
+    click('Activity');
+    click('Chat first');
+    const anchor = await screen.findByRole('button', { name: '60 seconds' });
+    expect(screen.getByRole('tab', { name: /network\/timeout/ })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    click('Back to message');
+    expect(anchor).toHaveFocus();
+  });
+  it('reuses one tab for repeated references and returns to the last link that opened it', async () => {
+    await open();
+    const reply = 'See [timeout](#workspace-field=network%2Ftimeout).';
+    api.fetch.mockResolvedValueOnce(turn(reply)).mockResolvedValueOnce(turn(reply));
+    send('First');
+    fireEvent.click(await screen.findByRole('button', { name: 'timeout' }));
+    send('Again');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'timeout' })).toHaveLength(2));
+    const second = screen.getAllByRole('button', { name: 'timeout' })[1];
+    fireEvent.click(second);
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    click('Back to message');
+    expect(second).toHaveFocus();
+  });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('readonly');

@@ -480,9 +480,9 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
 export type LiveTools = ReturnType<typeof liveTools>;
 
 // Keep the common order stable. A search hit appears once, even if also suggested.
-export function withSuggestion(tools: Tool[], suggestion?: ReadTool) {
+export function withSuggestion(tools: Tool[], suggestion?: ReadTool, suggestedBy?: string) {
   if (!suggestion) return tools;
-  const tool = suggestion;
+  const tool = { ...suggestion, suggestedBy };
   const recommended: ToolEntry = { section: 'current' };
   if (!tools.some((item) => item.id === tool.id))
     return [...tools, { ...tool, entries: [recommended] }];
@@ -491,6 +491,7 @@ export function withSuggestion(tools: Tool[], suggestion?: ReadTool) {
     const entries = item.entries ?? [];
     return {
       ...item,
+      suggestedBy,
       entries: entries.some((entry) => entry.section === 'common')
         ? [...entries, recommended]
         : entries.map((entry) => ({ ...entry, section: 'current' as const })),
