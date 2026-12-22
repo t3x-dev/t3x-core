@@ -17,13 +17,10 @@ export function saveTool(count: number, unknown = false): Tool {
     tone: 'blue',
     icon: Save,
     entries: unknown
-      ? [{ section: 'current', label: 'Check previous save' }, { section: 'common' }]
+      ? [{ section: 'current', label: 'Check previous save' }]
       : count
-        ? [
-            { section: 'current', label: 'Save changes · ' + count + ' unsaved' },
-            { section: 'common' },
-          ]
-        : [{ section: 'common' }],
+        ? [{ section: 'current', label: 'Save changes · ' + count + ' unsaved' }]
+        : [],
     render: () => <SaveChanges />,
   };
 }

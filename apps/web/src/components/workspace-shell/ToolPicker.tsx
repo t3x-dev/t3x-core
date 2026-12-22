@@ -1,5 +1,5 @@
-import { ArrowLeft, Check, ChevronRight, Grid2X2, Search, X } from 'lucide-react';
-import { type RefObject, useRef, useState } from 'react';
+import { Check, Grid2X2, Search, X } from 'lucide-react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { useShellCopy } from './copy';
 import type { Tool } from './shell';
 import { ToolCard } from './ToolCard';
@@ -31,22 +31,25 @@ function menuItems(tools: Tool[]) {
 
 type Item = ReturnType<typeof menuItems>[number];
 
+export type SearchChanges = (query: string, select: (tool: Tool) => void) => ReactNode;
+
 export function ToolPicker({
   tools,
   tabs,
   search,
   select,
   cancel,
+  searchChanges,
 }: {
   tools: Tool[];
   tabs: string[];
   search: RefObject<HTMLInputElement | null>;
-  select: (id: string) => void;
+  select: (id: string | Tool) => void;
+  searchChanges?: SearchChanges;
   cancel: () => void;
 }) {
   const copy = useShellCopy();
   const [value, setValue] = useState('');
-  const [more, setMore] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const terms = value.trim().split(/\s+/).map(normalize).filter(Boolean);
   const items = menuItems(tools);
@@ -57,25 +60,15 @@ export function ToolPicker({
         ).values()
       )
     : [];
-  const extras = items.filter((item) => item.section === 'more');
+  function choices() {
+    return Array.from(
+      list.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
+    );
+  }
 
   function choice({ tool, label }: Item) {
     return (
-      <button
-        key={JSON.stringify([tool.id, label])}
-        type="button"
-        onClick={() => select(tool.id)}
-        onKeyDown={(event) => {
-          if (!terms.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-          event.preventDefault();
-          const next =
-            event.key === 'ArrowDown'
-              ? event.currentTarget.nextElementSibling
-              : event.currentTarget.previousElementSibling;
-          if (next instanceof HTMLButtonElement) next.focus();
-          else search.current?.focus();
-        }}
-      >
+      <button key={JSON.stringify([tool.id, label])} type="button" onClick={() => select(tool.id)}>
         <tool.icon size={17} data-tone={tool.tone} />
         <span>
           {label}
@@ -96,11 +89,6 @@ export function ToolPicker({
     ) : null;
   }
 
-  function showMore(next: boolean) {
-    setMore(next);
-    search.current?.focus();
-  }
-
   return (
     <ToolCard>
       <fieldset
@@ -110,7 +98,17 @@ export function ToolPicker({
           if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.preventDefault();
             cancel();
+            return;
           }
+          if (!terms.length || event.defaultPrevented || event.nativeEvent.isComposing) return;
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          const hits = choices();
+          if (!(event.target instanceof HTMLButtonElement)) return;
+          const index = hits.indexOf(event.target);
+          if (index < 0) return;
+          event.preventDefault();
+          const next = hits[index + (event.key === 'ArrowDown' ? 1 : -1)];
+          (next ?? search.current)?.focus();
         }}
       >
         <h2>
@@ -127,11 +125,14 @@ export function ToolPicker({
             value={value}
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing || !results.length) return;
-              if (event.key !== 'Enter' && event.key !== 'ArrowDown') return;
+              if (event.nativeEvent.isComposing || !terms.length) return;
+              if (event.key !== 'Enter' && event.key !== 'ArrowDown' && event.key !== 'ArrowUp')
+                return;
+              const hits = choices();
+              if (!hits.length) return;
               event.preventDefault();
-              if (event.key === 'Enter' && results.length === 1) select(results[0].tool.id);
-              else list.current?.querySelector('button')?.focus();
+              if (event.key === 'Enter' && hits.length === 1) hits[0].click();
+              else hits.at(event.key === 'ArrowUp' ? -1 : 0)?.focus();
             }}
           />
           {value && (
@@ -147,36 +148,28 @@ export function ToolPicker({
             </button>
           )}
         </div>
-        <div ref={list} className={picker.list} key={terms.length ? value : more ? 'more' : 'main'}>
+        <div ref={list} className={picker.list}>
           {terms.length ? (
             <>
-              <h3 aria-live="polite">
-                {results.length ? copy.resultCount(results.length) : copy.noTools}
-              </h3>
+              {(results.length > 0 || !searchChanges) && (
+                <h3 aria-live="polite">
+                  {searchChanges
+                    ? 'Tools and current content · ' + results.length
+                    : results.length
+                      ? copy.resultCount(results.length)
+                      : copy.noTools}
+                </h3>
+              )}
               {results.map(choice)}
-            </>
-          ) : more ? (
-            <>
-              <button type="button" onClick={() => showMore(false)}>
-                <ArrowLeft size={16} />
-                {copy.backToTools}
-              </button>
-              <h3>{copy.examples}</h3>
-              <div className={picker.grid}>{extras.map(choice)}</div>
+              {searchChanges?.(value.trim(), select)}
             </>
           ) : (
             <>
               {group('common', copy.common)}
               {group('current', copy.current)}
-              <div className={`${picker.grid} ${picker.footer}`}>
+              {group('more', copy.more)}
+              <div className={[picker.grid, picker.footer].join(' ')}>
                 {items.filter((item) => item.section === 'settings').map(choice)}
-                {extras.length > 0 && (
-                  <button type="button" onClick={() => showMore(true)}>
-                    <Grid2X2 size={16} />
-                    {copy.more}
-                    <ChevronRight size={15} />
-                  </button>
-                )}
               </div>
             </>
           )}

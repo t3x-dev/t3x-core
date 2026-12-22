@@ -68,7 +68,8 @@
   margin-top: 20px;
 }
 
-.list button {
+.list > button,
+.grid button {
   display: flex;
   width: 100%;
   min-height: 44px;
@@ -85,12 +86,14 @@
   background: var(--surface-soft);
 }
 
-.list button > svg:last-child {
+.list > button > svg:last-child,
+.grid button > svg:last-child {
   margin-inline-start: auto;
   color: var(--text-tertiary);
 }
 
-.list button > svg[aria-label] {
+.list > button > svg[aria-label],
+.grid button > svg[aria-label] {
   color: var(--accent-commit);
 }
 
@@ -116,7 +119,7 @@
   gap: 12px;
   padding: 10px 14px;
   border: 1px solid var(--stroke-divider);
-  border-radius: 10px;
+  border-radius: 7px;
 }
 .list section .grid button:hover {
   border-color: var(--stroke-default);

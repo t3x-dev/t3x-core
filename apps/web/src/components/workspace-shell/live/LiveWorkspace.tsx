@@ -29,6 +29,7 @@ import { ConversationList } from './ConversationList';
 import { editTools, LiveEditing } from './FieldEditor';
 import { LiveConversation } from './LiveConversation';
 import { LiveDraft } from './LiveDraft';
+import { LiveSearch } from './LiveSearch';
 import { liveTools, withSuggestion } from './liveTools';
 import { manageTool } from './ManageChanges';
 import { LiveProposals } from './ProposalCards';
@@ -186,16 +187,16 @@ function BranchWorkspace(props: LiveProps) {
   );
 }
 
-function BranchStatus({ branch }: { branch: string }) {
+function BranchStatus({ branch, open }: { branch: string; open: () => void }) {
   if (branch === 'main') return null;
   return (
-    <span className={styles.connected} title={branch}>
+    <button type="button" onClick={open} className={styles.connected} title={branch}>
       <GitBranch size={14} aria-hidden="true" />
       <span>
         <span className="sr-only">Current branch </span>
         {branch}
       </span>
-    </span>
+    </button>
   );
 }
 
@@ -218,7 +219,7 @@ function ChatStart({
     <WorkspaceShell
       ref={workspace}
       title="Workspace Shell"
-      status={<BranchStatus branch={controls.branch} />}
+      status={<BranchStatus branch={controls.branch} open={open} />}
       appearance={layout}
       sizing={sizing}
       toolsPreference={toolsPreference}
@@ -434,7 +435,16 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
     <WorkspaceShell
       {...forProject(scope.projectId)}
       title="Workspace Shell"
-      status={<BranchStatus branch={controls.branch} />}
+      status={<BranchStatus branch={controls.branch} open={() => open(branches.id)} />}
+      searchChanges={(query, select) => (
+        <LiveSearch
+          key={JSON.stringify([current, view.workspaceRevision])}
+          catalog={catalog}
+          query={query}
+          select={select}
+          conversation={session.conversationId}
+        />
+      )}
       appearance={appearance.shown}
       sizing={appearance.sizing}
       tabSession={{

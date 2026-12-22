@@ -36,6 +36,8 @@ const api = vi.hoisted(() => ({
   heads: {} as Record<string, string | null>,
   commit: vi.fn(),
   commitChanges: vi.fn(),
+  listCommits: vi.fn(),
+  definition: vi.fn(),
   viewer: vi.fn(),
   refreshBranches: vi.fn(),
   draft: vi.fn(),
@@ -91,7 +93,14 @@ vi.mock('@/hooks/shared/useBranches', () => ({
     create: api.create,
   }),
 }));
-vi.mock('@/infrastructure/commits', () => ({ getCommitChanges: api.commitChanges }));
+vi.mock('@/infrastructure/commits', () => ({
+  getCommitChanges: api.commitChanges,
+  listCommits: api.listCommits,
+}));
+vi.mock('@/infrastructure/workspaceAssistant', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/workspaceAssistant')>()),
+  readAssistantSchemaSettings: api.definition,
+}));
 vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: api.commit }));
 vi.mock('@/hooks/workspaces/useWorkspaceFlow', () => ({
   useWorkspaceFlow: () => ({ saveDraft: api.draft }),
@@ -291,6 +300,8 @@ beforeEach(() => {
   api.listError = '';
   api.workspaceId = crypto.randomUUID();
   vi.resetAllMocks();
+  api.definition.mockResolvedValue(null);
+  api.listCommits.mockResolvedValue([]);
   api.viewer.mockResolvedValue({ viewer: 'member', scope: 'local' });
   sessionStorage.clear();
   localStorage.clear();
@@ -2245,6 +2256,110 @@ describe('live Workspace Shell replies', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     click('Back to message');
     expect(second).toHaveFocus();
+  });
+  it('finds current values and pinned draft differences from the same input without a nested tools menu', async () => {
+    await open();
+    click('Open tools');
+    expect(screen.queryByRole('button', { name: 'More tools' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Discard or reset' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Save changes/ })).toBeNull();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'network/timeout' } });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    const field = screen.getByRole('button', { name: 'network/timeout' });
+    expect(field).toHaveFocus();
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    const diff = screen.getByRole('button', { name: /Changed · network\/timeout/ });
+    expect(diff).toHaveFocus();
+    fireEvent.click(diff);
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveTextContent('Empty base → Saved draft · main · Content r2');
+    expect(panel).toHaveTextContent('30');
+    expect(panel).toHaveTextContent('60');
+    click('All changes in this comparison');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('View changes');
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('preserves the branch, commit and page of a matching historical action and reports partial search', async () => {
+    await open(false);
+    const hash = '54321abc';
+    api.listCommits.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue([
+      {
+        project_id: 'project',
+        hash,
+        message: 'Old limits',
+        committed_at: '2026-12-18T01:00:00Z',
+      },
+    ]);
+    const page = {
+      projectId: 'project',
+      commitDigest: hash,
+      committedAt: '2026-12-18T01:00:00Z',
+      source: 'authoring',
+      schemaCards: [],
+      actions: [],
+      nextBeforeSequence: 9,
+    };
+    api.commitChanges.mockResolvedValueOnce(page).mockResolvedValue({
+      ...page,
+      nextBeforeSequence: null,
+      actions: [
+        {
+          action: {
+            ...saved,
+            actor: { id: 'author' },
+            actionId: 'action-8',
+            reason: 'Previous limit',
+            sequence: 8,
+            publishedAt: page.committedAt,
+          },
+          cards: [{ nodeId: 'n', path: 'archive/delay', before: 1, after: 3 }],
+          before: { archive: { delay: 1 } },
+          after: { archive: { delay: 3 } },
+        },
+      ],
+      current: { archive: { delay: 3 } },
+    });
+    click('Open tools');
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: 'archive/delay' } });
+    expect(await screen.findByText(/Some commits couldn’t/)).toBeVisible();
+    click('Retry');
+    const result = await screen.findByRole('button', { name: /archive\/delay/ });
+    expect(api.listCommits).toHaveBeenCalledWith('project', 'main', 50, 0, expect.anything());
+    fireEvent.change(input, { target: { value: 'old limits' } });
+    expect(screen.getByRole('button', { name: /Commit 54321ab/ })).toBeVisible();
+    expect(result).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'archive/delay' } });
+    fireEvent.click(screen.getByRole('button', { name: /archive\/delay/ }));
+    expect(
+      await screen.findByRole('region', { name: 'Selected committed change details' })
+    ).toHaveTextContent('Selected action · A8');
+    expect(api.commitChanges).toHaveBeenLastCalledWith('project', hash, 9, expect.anything());
+    expect(api.listCommits).toHaveBeenCalledTimes(2);
+    cleanup();
+    await open(false);
+    expect(
+      await screen.findByRole('region', { name: 'Selected committed change details' })
+    ).toHaveTextContent('Selected action · A8');
+    expect(api.commitChanges).toHaveBeenLastCalledWith('project', hash, 9, expect.anything());
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('keeps the local comparison separate and shows one suggestion for the applied copy', async () => {
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Add tool');
+    expect(screen.getByText('Save changes · 1 unsaved')).toBeVisible();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '120' } });
+    fireEvent.click(screen.getByRole('button', { name: /Changed · network\/timeout/ }));
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveTextContent('Saved draft · main · Content r2 → Working copy · 1 edit');
+    expect(panel).toHaveTextContent('120');
+    expect(api.publish).not.toHaveBeenCalled();
   });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);

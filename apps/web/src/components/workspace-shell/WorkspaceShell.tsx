@@ -36,7 +36,7 @@ import {
   type Thread,
   type Tool,
 } from './shell';
-import { ToolPicker } from './ToolPicker';
+import { type SearchChanges, ToolPicker } from './ToolPicker';
 import { ToolTabs } from './ToolTabs';
 import { revealTab } from './tabStrip';
 import { focusSource, useResultTrail } from './useResultTrail';
@@ -71,6 +71,7 @@ interface ShellProps {
     trigger: Ref<HTMLButtonElement>;
   };
   onMessage?: (text: string) => void;
+  searchChanges?: SearchChanges;
   renderConversation?: (surface: ConversationSurface) => ReactNode;
 }
 
@@ -88,6 +89,7 @@ export function WorkspaceShell({
   navigation,
   onMessage,
   renderConversation,
+  searchChanges,
 }: ShellProps) {
   const copy = useShellCopy();
   // The live shell remounts on a change of user, branch or workspace.
@@ -256,6 +258,7 @@ export function WorkspaceShell({
         tools={tools}
         tabs={tabs}
         search={search}
+        searchChanges={active === pickerId && toolsOpen ? searchChanges : undefined}
         select={(id) => open(id, undefined, pickerId)}
         cancel={() => close(pickerId, true)}
       />

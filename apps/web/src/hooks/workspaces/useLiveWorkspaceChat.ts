@@ -170,6 +170,7 @@ export function useLiveWorkspaceChat({
     conversations,
     history,
     current,
+    conversationId,
     select,
     setInput,
     ensureSelection,

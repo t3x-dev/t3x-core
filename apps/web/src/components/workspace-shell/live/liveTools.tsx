@@ -1,4 +1,5 @@
 import type {
+  AssistantSchemaSettingsView,
   WorkspaceAuthoringAction,
   WorkspaceAuthoringCard,
   WorkspaceAuthoringView,
@@ -15,8 +16,11 @@ import {
   ReceiptText,
 } from 'lucide-react';
 import { type ReactNode, useContext } from 'react';
+import { AssistantSchemaSettingsDetails } from '@/components/workspaces/AssistantSchemaSettingsCard';
+import { CommittedResult } from '@/components/workspaces/WorkspaceCardSearch';
 import { shortHash } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { type CommitCardLocation, commitCardLocation } from '@/domain/workspaces/cardSearch';
 import { chatReference } from '@/domain/workspaces/chatReferences';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
@@ -176,6 +180,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
         );
   if (browse) tools.push(browse);
   tools.push(changes);
+  const comparisons = [{ tool: changes, cards: diff }];
   if (refHead) tools.push(commit(refHead));
   if (local?.items.length) {
     const { items, preview } = local;
@@ -218,6 +223,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     );
     diffTool.aliases = ['local-changes'];
     tools.push(diffTool);
+    if (cards) comparisons.unshift({ tool: diffTool, cards });
   }
 
   const snapshot = (snapshotId: string) =>
@@ -312,7 +318,15 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       refName,
       <ValueSummary value={row.value} />,
       <ContentReader scope={scope} view={view} path={row.path} />,
-      { section: 'search', keywords: row.path + ' ' + row.key + ' ' + row.preview.slice(0, 180) },
+      {
+        section: 'search',
+        keywords:
+          row.path +
+          ' ' +
+          row.key +
+          ' ' +
+          (typeof row.value === 'string' ? row.value : row.preview),
+      },
       version
     );
     fields.set(row.path, tool);
@@ -433,6 +447,61 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       return display(target, reply);
   }
 
+  function change(tool: ReadTool, card: WorkspaceAuthoringCard) {
+    return reading(
+      id('difference', tool.id, card.nodeId, card.path, card.beforePath, card.afterPath),
+      'Field change',
+      FileDiff,
+      'blue',
+      tool.identity ?? tool.label,
+      null,
+      <>
+        <ChangeRows cards={[card]} />
+        <CompareLink tool={tool}>All changes in this comparison</CompareLink>
+      </>,
+      undefined,
+      (authoringSemanticPath(card.path) ?? card.path) + ' · ' + (tool.tabLabel ?? tool.label)
+    );
+  }
+
+  function schema(record: AssistantSchemaSettingsView) {
+    return reading(
+      id(
+        'definition',
+        record.conversationId,
+        record.settingsId,
+        record.revision,
+        record.schemaHash,
+        record.status
+      ),
+      'Schema change',
+      FileDiff,
+      'blue',
+      refName + ' · Workspace r' + record.workspaceRevision,
+      null,
+      <AssistantSchemaSettingsDetails record={record} />,
+      undefined,
+      record.settings.newName ?? record.settings.name
+    );
+  }
+
+  function committedCard(hash: string, card: CommitCardLocation & { title?: string }) {
+    return reading(
+      id('committed-card', hash, card.beforeSequence, card.source),
+      'Committed change',
+      FileDiff,
+      'blue',
+      'Commit ' + shortHash(hash),
+      null,
+      <>
+        <CommittedResult projectId={projectId} selection={{ hash, card }} />
+        <CompareLink tool={commit(hash)}>All changes in {shortHash(hash)}</CompareLink>
+      </>,
+      undefined,
+      shortHash(hash) + (card.title ? ' · ' + card.title : '')
+    );
+  }
+
   // Direct links can open reads that are absent from the current picker.
   // Never map an old comparison or preview to the latest Draft.
   function restoreRead(address: string) {
@@ -446,6 +515,22 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     const [project, workspace, kind, first, second] = parts;
     if (project !== projectId || workspace !== workspaceId || typeof first !== 'string' || !first)
       return;
+    if (kind === 'committed-card') {
+      const location = commitCardLocation(second, parts[5]);
+      if (!location) return;
+      const result = committedCard(first, location);
+      return result.id === address ? result : undefined;
+    }
+    if (kind === 'difference') {
+      const comparison = comparisons.find(({ tool }) => tool.id === first);
+      const card = comparison?.cards.find(
+        (card) => card.nodeId === second && card.path === parts[5]
+      );
+      if (!comparison || !card) return;
+      const result = change(comparison.tool, card);
+      if (result.id === address) return result;
+      return;
+    }
     if (kind === 'commit' && address === id(kind, first)) return commit(first);
     if (kind === 'snapshot' && address === id(kind, first)) return snapshot(first);
     if (typeof second !== 'string' || !second || address !== id(kind, first, second)) return;
@@ -474,7 +559,21 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     }
   }
 
-  return { tools, display, proposal, reference, restoreRead, review, browse, commit, history };
+  return {
+    tools,
+    display,
+    proposal,
+    reference,
+    restoreRead,
+    review,
+    browse,
+    commit,
+    history,
+    committedCard,
+    comparisons,
+    change,
+    schema,
+  };
 }
 
 export type LiveTools = ReturnType<typeof liveTools>;
