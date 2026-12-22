@@ -258,6 +258,10 @@ function BranchChanges() {
             <button type="button" className={ui.link} onClick={reconciliation.retryRestore}>
               Retry session check
             </button>
+          ) : reconciliation.pending?.action === 'reset_content' ? (
+            <button type="button" className={ui.link} onClick={() => open('manage')}>
+              Check previous reset
+            </button>
           ) : reconciliation.pending ? (
             <>
               <span>

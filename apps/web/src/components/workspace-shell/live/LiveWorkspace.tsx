@@ -30,6 +30,7 @@ import { editTools, LiveEditing } from './FieldEditor';
 import { LiveConversation } from './LiveConversation';
 import { LiveDraft } from './LiveDraft';
 import { liveTools, withSuggestion } from './liveTools';
+import { manageTool } from './ManageChanges';
 import { LiveProposals } from './ProposalCards';
 import styles from './RichMessage.module.css';
 import { saveTool } from './SaveChanges';
@@ -448,6 +449,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         ...(edits.canEdit
           ? [saveTool(edits.items.length, !!saving.attempt || !!saving.restoreError)]
           : []),
+        ...(context.canEdit ? [manageTool()] : []),
         syncTool((activity.newActivity ?? view).synchronization?.required),
         branches,
         settings,
@@ -481,6 +483,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
             revision,
             reconciliation,
             commit: catalog.commit,
+            history: catalog.history,
             review: catalog.review,
             browse: catalog.browse,
             working:

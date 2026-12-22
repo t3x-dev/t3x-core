@@ -66,6 +66,11 @@ function SaveChanges() {
               Compare local changes
             </button>
           )}
+          {(items.length > 0 || inputs.size > 0) && !saving.frozen && (
+            <button type="button" className={ui.link} onClick={() => open('manage')}>
+              Discard or reset
+            </button>
+          )}
           {receipt && !attempt && !busy && !saving.error && (
             <div>
               <output className={styles.ok}>

@@ -2030,6 +2030,134 @@ describe('live Workspace Shell replies', () => {
     expect(get('Save selected to draft')).toBeDisabled();
     expect(screen.getByRole('tabpanel')).toHaveTextContent('120');
   });
+  const resetPreview = {
+    ...branchDiff,
+    baseHead: null,
+    currentRefHead: null,
+    base: view.base,
+    ours: view.current,
+  };
+  it('discards only local edits after an in-card confirmation and leaves saved actions alone', async () => {
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
+      target: { value: '125' },
+    });
+    click('Save changes');
+    click('Discard or reset');
+    expect(screen.getByText(/1 applied · 1 still in editors/)).toBeVisible();
+    click('Discard edits…');
+    expect(get('Back')).toHaveFocus();
+    click('Back');
+    expect(screen.getByText(/1 applied · 1 still in editors/)).toBeVisible();
+    click('Discard edits…');
+    click('Discard local edits');
+    expect(screen.getByText(/Local edits discarded/)).toBeVisible();
+    expect(api.prepareReconciliation).not.toHaveBeenCalled();
+    expect(api.decideReconciliation).not.toHaveBeenCalled();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Save changes' }), { button: 0 });
+    expect(screen.getByText('No local changes to save.')).toBeVisible();
+  });
+  it('checks the exact reset target, preserves sources and reviews and retries only the read after an acknowledged reset', async () => {
+    api.prepareReconciliation.mockResolvedValue(resetPreview);
+    await open();
+    click('Open tools');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reset' } });
+    click('Discard or reset');
+    expect(screen.getByText(/Sources, Schema edits and recorded reviews stay/)).toBeVisible();
+    expect(screen.getByText(/Undoing a single saved action is unavailable/)).toBeVisible();
+    click('Reset draft…');
+    await waitFor(() => expect(get('Reset content')).toBeEnabled());
+    expect(get('Back')).toHaveFocus();
+    click('Back');
+    expect(api.decideReconciliation).not.toHaveBeenCalled();
+    api.decideReconciliation.mockImplementationOnce(async () => {
+      api.read.mockRejectedValueOnce(new Error('Reload unavailable'));
+      return {
+        kind: 'discarded',
+        workspaceRevision: 8,
+        preparationDigest: branchDiff.preparationDigest,
+      };
+    });
+    click('Reset draft…');
+    await waitFor(() => expect(get('Reset content')).toBeEnabled());
+    click('Reset content');
+    expect(await screen.findByText(/Draft Content reset. Refresh/)).toBeVisible();
+    expect(api.decideReconciliation).toHaveBeenCalledWith(
+      'project',
+      api.workspaceId,
+      expect.objectContaining({
+        action: 'reset_content',
+        expected_ref_head: null,
+        expected_workspace_revision: 7,
+        preparation_digest: 'compare-1',
+      })
+    );
+    api.read.mockResolvedValue({
+      ...view,
+      workspaceRevision: 8,
+      compositionRevision: 0,
+      current: view.base,
+      netDiff: [],
+      basis: { ...basis, contentEpoch: 'new' },
+    });
+    click('Reload draft');
+    expect(await screen.findByText('No saved content edits to reset.')).toBeVisible();
+    expect(api.decideReconciliation).toHaveBeenCalledTimes(1);
+  });
+  it('cannot reset when the prepared values do not match the inspected draft', async () => {
+    api.prepareReconciliation.mockResolvedValue({
+      ...resetPreview,
+      ours: { network: { timeout: 90 } },
+    });
+    await open();
+    click('Open tools');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reset' } });
+    click('Discard or reset');
+    click('Reset draft…');
+    await screen.findByText(/target changed/);
+    expect(get('Reset content')).toBeDisabled();
+    click('Back');
+    expect(api.decideReconciliation).not.toHaveBeenCalled();
+  });
+  it('routes an unconfirmed reset back to an explicit reset confirmation after refresh', async () => {
+    api.prepareReconciliation.mockResolvedValue(resetPreview);
+    api.decideReconciliation.mockRejectedValueOnce(new Error('Lost reply'));
+    await open();
+    click('Open tools');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reset' } });
+    click('Discard or reset');
+    click('Reset draft…');
+    await waitFor(() => expect(get('Reset content')).toBeEnabled());
+    click('Reset content');
+    expect(await screen.findByText(/Reset unconfirmed/)).toBeVisible();
+    cleanup();
+    await open();
+    await screen.findByText(/Previous draft command unconfirmed/);
+    click('Check original command');
+    click('Check reset');
+    expect(api.decideReconciliation).toHaveBeenCalledTimes(1);
+    expect(get('Back')).toHaveFocus();
+    api.decideReconciliation.mockResolvedValue({
+      kind: 'reused',
+      preparationDigest: 'compare-1',
+      workspaceRevision: 8,
+    });
+    api.read.mockResolvedValue({
+      ...view,
+      workspaceRevision: 8,
+      compositionRevision: 0,
+      actions: [],
+      current: view.base,
+      netDiff: [],
+    });
+    click('Retry original reset');
+    await waitFor(() => expect(api.decideReconciliation).toHaveBeenCalledTimes(2));
+    expect(api.decideReconciliation.mock.calls[1]).toEqual(api.decideReconciliation.mock.calls[0]);
+    expect(await screen.findByText(/No saved content edits to reset/)).toBeVisible();
+  });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('readonly');

@@ -10,6 +10,7 @@ export const LiveDraft = createContext<
       working: boolean;
       commit: (hash: string) => Tool;
       review: Tool;
+      history: Tool;
       browse?: Tool;
     })
   | null

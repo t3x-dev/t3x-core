@@ -15,6 +15,7 @@ import { AttachmentTray, SentAttachments, useChatAttachments } from './ChatAttac
 import { syncTool } from './Continuation';
 import { LiveDraft } from './LiveDraft';
 import type { LiveTools } from './liveTools';
+import { manageTool } from './ManageChanges';
 import { proposalWrite } from './ProposalControls';
 import { ProposalMode } from './ProposalMode';
 import { ReplyProgress } from './ReplyProgress';
@@ -194,7 +195,15 @@ export function LiveConversation({
       {(reconciliation.pending || reconciliation.restoreError) && (
         <output className={styles.feedback}>
           Previous draft command unconfirmed.
-          <button type="button" onClick={(event) => open(syncTool(true), event.currentTarget)}>
+          <button
+            type="button"
+            onClick={(event) =>
+              open(
+                reconciliation.pending?.action === 'reset_content' ? manageTool() : syncTool(true),
+                event.currentTarget
+              )
+            }
+          >
             Check original command
           </button>
         </output>
