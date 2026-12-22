@@ -33,7 +33,6 @@ export { ingestRoutes } from './ingest.openapi';
 export { llmRoutes } from './llm.openapi';
 export { localConfigRoutes } from './local-config.openapi';
 export { materialsRoutes } from './materials.openapi';
-export { mergeRoutes } from './merge.openapi';
 export { namespaceRoutes } from './namespaces.openapi';
 export { pinsRoutes } from './pins.openapi';
 export { projectChecksRoutes } from './project-checks.openapi';

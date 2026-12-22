@@ -295,7 +295,7 @@ describe('ComposeActivityTimeline', () => {
     expect(screen.queryByText('legacy')).not.toBeInTheDocument();
   });
 
-  it('shows one staged object row with every field and keeps each operation independently selectable', () => {
+  it('shows one staged object row with every field without selection controls', () => {
     const current = {
       tasks: [{ key: 'kaifeiji', slots: { goal: '开飞机', done: false }, children: [] }],
     };
@@ -303,9 +303,6 @@ describe('ComposeActivityTimeline', () => {
       { set: { path: 'tasks/[key=kaifeiji]/slots/goal', value: '学习开飞机' } },
       { set: { path: 'tasks/[key=kaifeiji]/slots/done', value: true } },
     ]);
-    staged.items[1].selected = false;
-    const onToggle = vi.fn();
-    const onSaveSelected = vi.fn();
     const onSelect = vi.fn();
     render(
       <ComposeActivityTimeline
@@ -313,7 +310,7 @@ describe('ComposeActivityTimeline', () => {
         scope="latest"
         updatedAt="2026-09-21"
         fallback={null}
-        staging={{ items: staged.items, current, onToggle, onSaveSelected }}
+        staging={{ items: staged.items, current }}
         renderRow={(operation, meta) => (
           <ComposeActivityChangeRow
             key={`${meta?.eventId}:${operation.path}`}
@@ -329,14 +326,7 @@ describe('ComposeActivityTimeline', () => {
     expect(tray.getAllByRole('button', { name: /Inspect Kaifeiji/ })).toHaveLength(1);
     expect(tray.getByRole('group', { name: '2 changed fields' })).toHaveTextContent('goal:');
     expect(tray.getByRole('group', { name: '2 changed fields' })).toHaveTextContent('done:NoYes');
-    const checkboxes = tray.getAllByRole('checkbox');
-    expect(checkboxes).toHaveLength(2);
-    expect(checkboxes[0]).toBeChecked();
-    expect(checkboxes[1]).not.toBeChecked();
-    fireEvent.click(checkboxes[1]);
-    expect(onToggle).toHaveBeenCalledWith(staged.items[1].id);
-    fireEvent.click(tray.getByRole('button', { name: 'Save selected as P (1)' }));
-    expect(onSaveSelected).toHaveBeenCalledOnce();
+    expect(tray.queryByRole('checkbox')).toBeNull();
     fireEvent.click(tray.getByRole('button', { name: /Inspect Kaifeiji/ }));
     expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -380,7 +370,7 @@ describe('ComposeActivityTimeline', () => {
       updatedAt: '2026-09-21',
       fallback: null,
       renderRow,
-      staging: { items: staged.items, current, onToggle: vi.fn(), onSaveSelected: vi.fn() },
+      staging: { items: staged.items, current },
     };
     const view = render(<ComposeActivityTimeline {...props} activity={activity} />);
     expect(screen.getByText('Saved Draft matches Base.')).toBeVisible();
@@ -506,9 +496,7 @@ describe('ComposeActivityTimeline', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load older events' }));
     expect(activity.loadOlder).toHaveBeenCalledOnce();
   });
-  it('keeps ungrouped manual changes in Latest and saves the selected subset as one P', () => {
-    const onToggle = vi.fn();
-    const onSaveSelected = vi.fn();
+  it('keeps ungrouped manual changes in Latest without a separate save step', () => {
     render(
       <ComposeActivityTimeline
         activity={fixture()}
@@ -523,7 +511,6 @@ describe('ComposeActivityTimeline', () => {
               operation: { set: { path: 'rollout/allocation', value: 30 } },
               card: { nodeId: 'staged-a', path: 'rollout/allocation', before: 25, after: 30 },
               reason: 'set rollout/allocation',
-              selected: true,
               createdAt: '2026-09-21T12:00:00Z',
             },
             {
@@ -531,27 +518,16 @@ describe('ComposeActivityTimeline', () => {
               operation: { set: { path: 'rollout/regions', value: 'us' } },
               card: { nodeId: 'staged-b', path: 'rollout/regions', after: 'us' },
               reason: 'set rollout/regions',
-              selected: false,
               createdAt: '2026-09-21T12:01:00Z',
             },
           ],
-          onToggle,
-          onSaveSelected,
         }}
       />
     );
     expect(screen.getByText('Ungrouped manual changes')).toBeInTheDocument();
     expect(screen.getAllByText('Latest')).toHaveLength(1);
-    expect(
-      screen.getByRole('checkbox', { name: 'Include Allocation in the next P' })
-    ).toBeChecked();
-    expect(
-      screen.getByRole('checkbox', { name: 'Include Regions in the next P' })
-    ).not.toBeChecked();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Include Regions in the next P' }));
-    expect(onToggle).toHaveBeenCalledWith('staged-2');
-    fireEvent.click(screen.getByRole('button', { name: 'Save selected as P (1)' }));
-    expect(onSaveSelected).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Save selected/ })).toBeNull();
     expect(screen.getByTestId('row-staged-a')).toBeInTheDocument();
     expect(screen.getByTestId('row-staged-b')).toBeInTheDocument();
   });

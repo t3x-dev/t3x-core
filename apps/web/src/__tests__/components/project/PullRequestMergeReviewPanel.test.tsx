@@ -112,6 +112,8 @@ it('keeps Schema choices editable and blocks publication until the exact edits a
   await waitFor(() => expect(rerun).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(saveState).toHaveBeenLastCalledWith('saved'));
   expect(save.mock.calls.at(-1)).toEqual([
+    'p',
+    2,
     'draft-2',
     expect.objectContaining({
       schemaResolution: { choices: { [path]: { value: 20 } }, commands: [] },
@@ -172,4 +174,47 @@ it('restores concrete migration edits after reload and does not rerun when savin
   fireEvent.click(screen.getByRole('button', { name: 'Save & recheck Schema and content' }));
   await screen.findByText('Reload the draft before saving.');
   expect(rerun).not.toHaveBeenCalled();
+});
+
+it('shows both references and their verification status even without changed fields', async () => {
+  render(
+    <PullRequestMergeReviewPanel
+      readOnly
+      projectId="p"
+      pullRequest={{
+        number: 1,
+        mergeDraftId: 'draft',
+        sourceBranch: 'dev',
+        targetBranch: 'main',
+        sourceCommitId: 'source',
+        targetBaseCommitId: 'target',
+      }}
+      fetchMergeReview={vi.fn().mockResolvedValue({
+        draft_id: 'draft',
+        decision_revision: 0,
+        decisions: null,
+        source_commit_id: 'source',
+        target_commit_id: 'target',
+        merge_base_commit_id: 'base',
+        nodes: [],
+        relations: ['verified', 'unverified'].map((status, i) => ({
+          origin: i ? 'target' : 'source',
+          from: { path: 'a', project_id: null, status: 'local' },
+          to: { path: 'b', project_id: i ? 'y' : 'x', status },
+          type: 'depends',
+        })),
+      })}
+      saveMergeDecision={vi.fn()}
+      onResolutionChange={vi.fn()}
+      onRerun={vi.fn()}
+      rerunning={false}
+    />
+  );
+
+  const region = await screen.findByRole('region', { name: 'Merge relations' });
+  expect(within(region).getByText('dev')).toBeVisible();
+  expect(within(region).getByText('main')).toBeVisible();
+  expect(region).toHaveTextContent('x/b · Verified on main');
+  expect(region).toHaveTextContent('y/b · Unverified');
+  expect(within(region).getAllByRole('listitem')).toHaveLength(2);
 });

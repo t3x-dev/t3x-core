@@ -275,3 +275,25 @@ export async function getProjectPullRequestMergeReview(
   );
   return handleResponse<ApiPullRequestMergeReview>(res);
 }
+
+export async function savePullRequestMergeDecision(
+  projectId: string,
+  number: number,
+  draftId: string,
+  decisions: MergeDecision,
+  expectedRevision: number
+): Promise<number> {
+  const response = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}/merge-review`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        draft_id: draftId,
+        decisions,
+        expected_decision_revision: expectedRevision,
+      }),
+    }
+  );
+  return (await handleResponse<{ decision_revision: number }>(response)).decision_revision;
+}

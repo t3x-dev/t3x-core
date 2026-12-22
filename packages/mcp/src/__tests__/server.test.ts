@@ -36,10 +36,6 @@ vi.mock('@t3x-dev/storage', () => ({
   createLeaf: vi.fn(),
   createPin: vi.fn(),
   deletePin: vi.fn(),
-  createMergeDraft: vi.fn(),
-  getMergeDraft: vi.fn(),
-  updateMergeDraft: vi.fn(),
-  cancelMergeDraft: vi.fn(),
   updateLeaf: vi.fn(),
   updateLeafOutput: vi.fn(),
 }));
@@ -58,8 +54,6 @@ vi.mock('@t3x-dev/core', async (importOriginal) => ({
     'deploy_agent',
   ],
   diffCommits: vi.fn(),
-  prepareMerge: vi.fn(),
-  executeMerge: vi.fn(),
   GateRunner: vi.fn(),
   createDefaultProviderRegistry: vi.fn(() => ({
     tryWithFallback: vi.fn(),
@@ -135,10 +129,10 @@ describe('createMcpServer', () => {
     expect(names).not.toContain('t3x_admin');
   });
 
-  it('core + advanced toolsets provide exactly 10 tools', () => {
+  it('core + advanced toolsets provide exactly 9 tools', () => {
     const { tools } = createMcpServer({ toolsets: ['core', 'advanced'] });
 
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(9);
   });
 
   it('core + advanced toolsets include all tool names', () => {
@@ -151,18 +145,18 @@ describe('createMcpServer', () => {
     expect(names).toContain('t3x_extract');
     expect(names).not.toContain('t3x_generate');
     expect(names).toContain('t3x_diff');
-    expect(names).toContain('t3x_merge');
+    expect(names).not.toContain('t3x_merge');
     expect(names).toContain('t3x_admin');
     expect(names).not.toContain('t3x_create_leaf');
   });
 
-  it('advanced-only toolset provides exactly 3 tools', () => {
+  it('advanced-only toolset provides exactly 2 tools', () => {
     const { tools } = createMcpServer({ toolsets: ['advanced'] });
 
-    expect(tools).toHaveLength(3);
+    expect(tools).toHaveLength(2);
     const names = tools.map((t) => t.name);
     expect(names).toContain('t3x_diff');
-    expect(names).toContain('t3x_merge');
+    expect(names).not.toContain('t3x_merge');
     expect(names).toContain('t3x_admin');
   });
 
@@ -185,7 +179,7 @@ describe('createMcpServer', () => {
     const { tools } = createMcpServer({ toolsets: ['core', 'advanced'] });
     const names = tools.map((tool) => tool.name);
 
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(9);
     expect(names).not.toContain('propose_transition');
     expect(names).not.toContain('inspect_transition');
     expect(names).not.toContain('verify_transition');
@@ -198,17 +192,17 @@ describe('createMcpServer', () => {
   it('composes all toolsets without duplicate registrations', () => {
     const { tools } = createMcpServer({ toolsets: ['core', 'advanced', 'transition'] });
 
-    expect(tools).toHaveLength(18);
-    expect(new Set(tools.map((tool) => tool.name)).size).toBe(18);
+    expect(tools).toHaveLength(17);
+    expect(new Set(tools.map((tool) => tool.name)).size).toBe(17);
   });
 
   it('duplicate toolsets do not produce duplicate tools', () => {
     const { tools } = createMcpServer({ toolsets: ['core', 'core', 'advanced'] });
 
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(9);
     const names = tools.map((t) => t.name);
     const uniqueNames = new Set(names);
-    expect(uniqueNames.size).toBe(10);
+    expect(uniqueNames.size).toBe(9);
   });
 
   it('every tool has a name, description, and inputSchema', () => {

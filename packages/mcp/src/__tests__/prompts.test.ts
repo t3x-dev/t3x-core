@@ -22,7 +22,6 @@ vi.mock('@t3x-dev/storage', () => ({
   findPinById: vi.fn(),
   findPinsByProject: vi.fn(),
   getCommit: vi.fn(),
-  getMergeDraft: vi.fn(),
   listCommits: vi.fn(),
   insertProject: vi.fn(),
   insertBranch: vi.fn(),
@@ -35,9 +34,6 @@ vi.mock('@t3x-dev/storage', () => ({
   createLeaf: vi.fn(),
   createPin: vi.fn(),
   deletePin: vi.fn(),
-  createMergeDraft: vi.fn(),
-  updateMergeDraft: vi.fn(),
-  cancelMergeDraft: vi.fn(),
   updateLeaf: vi.fn(),
   updateLeafOutput: vi.fn(),
 }));
@@ -55,8 +51,6 @@ vi.mock('@t3x-dev/core', async (importOriginal) => ({
     'deploy_agent',
   ],
   diffCommits: vi.fn(),
-  prepareMerge: vi.fn(),
-  executeMerge: vi.fn(),
   Extractor: vi.fn(),
   GateRunner: vi.fn(),
   runTransforms: vi.fn(),
@@ -114,10 +108,7 @@ describe('MCP prompts', () => {
 
     const result = await client.listPrompts();
 
-    expect(result.prompts).toEqual([
-      expect.objectContaining({ name: 'extract_review_commit' }),
-      expect.objectContaining({ name: 'prepare_resolve_merge' }),
-    ]);
+    expect(result.prompts).toEqual([expect.objectContaining({ name: 'extract_review_commit' })]);
 
     await client.close();
   });
@@ -145,30 +136,6 @@ describe('MCP prompts', () => {
     expect(result.messages[0].content.text).toContain('verify_transition');
     expect(result.messages[0].content.text).toContain('decide_transition');
     expect(result.messages[0].content.text).toContain('commit_transition');
-
-    await client.close();
-  });
-
-  it('renders prepare_resolve_merge with merge flow guidance', async () => {
-    const { client } = await connectClientAndServer();
-
-    const result = await client.getPrompt({
-      name: 'prepare_resolve_merge',
-      arguments: {
-        project_id: 'proj_123',
-        source_hash: 'sha256:source',
-        target_hash: 'sha256:target',
-      },
-    });
-
-    expect(result.messages[0].content.text).toContain('t3x_diff');
-    expect(result.messages[0].content.text).toContain('t3x_merge');
-    expect(result.messages[0].content.text).toContain(
-      't3x://projects/proj_123/commits/sha256:source'
-    );
-    expect(result.messages[0].content.text).toContain(
-      't3x://projects/proj_123/commits/sha256:target'
-    );
 
     await client.close();
   });

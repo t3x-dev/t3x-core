@@ -275,11 +275,6 @@
       "routes": [
         {
           "method": "POST",
-          "path": "/v1/merge/drafts/{id}/commit",
-          "source": "packages/api/src/routes/merge.openapi.ts"
-        },
-        {
-          "method": "POST",
           "path": "/v1/projects/{projectId}/pull-requests/{number}/merge",
           "source": "packages/api/src/routes/pull-requests.openapi.ts"
         }
@@ -291,12 +286,8 @@
       "writer_sources": [],
       "consumers": [
         {
-          "file": "apps/web/src/infrastructure/mergeApi.ts",
-          "token": "commitMergeDraft"
-        },
-        {
-          "file": "packages/mcp/src/tools/advanced/merge.ts",
-          "token": "client.commitMergeDraft("
+          "file": "apps/web/src/infrastructure/pullRequests.ts",
+          "token": "mergeProjectPullRequest"
         }
       ],
       "migration_proofs": [
@@ -309,10 +300,6 @@
           "token": "recomputes and commits a deterministic two-parent merge with source evidence"
         },
         {
-          "file": "packages/mcp/src/tools/advanced/merge.ts",
-          "token": "t3x_merge execute requires T3X_MCP_BACKEND=api."
-        },
-        {
           "file": "packages/api/src/ops/merge.ts",
           "token": "writeAuthority: {"
         },
@@ -321,7 +308,7 @@
           "token": "denies an unscoped machine merge without mutating the reviewed PR or draft"
         }
       ],
-      "progress": "Merge keeps its deterministic preparation, resolution, summary, and two-parent semantics while Decision authorization, audit persistence, CommitV2 construction, and ref CAS execute through the shared repository lifecycle boundary. Authenticated machine merges require the Proposal, Decision, Commit, and ref-advance capabilities plus the server-selected target-ref policy, and request-shaped authors no longer supply Decision identity. MCP storage mode may prepare and resolve drafts locally, but execute is fail-closed and the API-backed path calls the shared merge commit command.",
+      "progress": "Merge keeps its deterministic preparation, resolution, summary, and two-parent semantics while Decision authorization, audit persistence, CommitV2 construction, and ref CAS execute through the shared repository lifecycle boundary. Authenticated machine merges require the Proposal, Decision, Commit, and ref-advance capabilities plus the server-selected target-ref policy, and request-shaped authors no longer supply Decision identity. Cross-branch merges use the reviewed pull request endpoint exclusively.",
       "remaining_gap": "Merge remains a task adapter and does not yet expose durable canonical review or command receipts. Retiring governance ownership requires canonical merge lifecycle parity and any remaining first-party caller migration.",
       "replacement": "Keep Merge as a task-level adapter while its deterministic multi-parent Effect, Statements, Decision, and Commit use the canonical lifecycle.",
       "removal_gate": "The task endpoint may remain, but it must stop owning governance orchestration once canonical merge lifecycle parity is covered."

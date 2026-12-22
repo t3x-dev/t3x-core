@@ -3,7 +3,6 @@ import { applyEdgeChanges, applyNodeChanges } from '@xyflow/react';
 import { create } from 'zustand';
 import type { CanvasNodeData } from '../types/nodes';
 import { createCommitSlice } from './canvasCommitSlice';
-import { createMergeSlice } from './canvasMergeSlice';
 import { createNodeSlice } from './canvasNodeSlice';
 import type { CanvasState } from './canvasStoreTypes';
 import {
@@ -20,19 +19,12 @@ import {
   snapPosition,
 } from './canvasStoreUtils';
 
-export {
-  selectCanExecuteMerge,
-  selectIsMerging,
-  selectMergeCounts,
-  selectUnresolvedCount,
-} from './canvasMergeSlice';
 // Re-export types and selectors for backward compatibility
 export type { CanvasState } from './canvasStoreTypes';
 
 export const useCanvasStore = create<CanvasState>((...a) => {
   const [set, get] = a;
   return {
-    ...createMergeSlice(...a),
     ...createNodeSlice(...a),
     ...createCommitSlice(...a),
 

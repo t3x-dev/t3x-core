@@ -156,13 +156,6 @@ vi.mock('@/components/memory/MemoryContextModal', async () => {
   };
 });
 
-vi.mock('@/components/merge/MergePanel', async () => {
-  const React = await import('react');
-  return {
-    MergePanel: () => React.createElement('div', { 'data-testid': 'merge-panel' }),
-  };
-});
-
 vi.mock('@/components/ui/zoom-slider', async () => {
   const React = await import('react');
   return {
@@ -177,7 +170,6 @@ vi.mock('@/components/canvas/elkLayout', () => ({
 vi.mock('@/hooks/canvas/useCanvasCommitActions', () => ({
   useCanvasCommitActions: () => ({
     addConversationFromCommit: vi.fn(),
-    startMerge: vi.fn(),
   }),
 }));
 

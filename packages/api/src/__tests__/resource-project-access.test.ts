@@ -1,6 +1,5 @@
 import type { AnyDB } from '@t3x-dev/storage';
 import {
-  createMergeDraft,
   createPin,
   createWebhook,
   insertConversation,
@@ -19,8 +18,8 @@ vi.mock('../lib/db', () => ({
 }));
 
 import { gateRoutes } from '../routes/gate.openapi';
-import { mergeRoutes } from '../routes/merge.openapi';
 import { pinsRoutes } from '../routes/pins.openapi';
+import { pullRequestRoutes } from '../routes/pull-requests.openapi';
 import { runsRoutes } from '../routes/runs.openapi';
 import { webhooksRoutes } from '../routes/webhooks.openapi';
 
@@ -39,10 +38,10 @@ function createAuthenticatedApp(userId: string) {
     return next();
   });
   app.route('/', gateRoutes);
+  app.route('/', pullRequestRoutes);
   app.route('/', pinsRoutes);
   app.route('/', webhooksRoutes);
   app.route('/', runsRoutes);
-  app.route('/', mergeRoutes);
   return app;
 }
 
@@ -63,51 +62,26 @@ describe('project ownership on child-resource routes', () => {
     await cleanup();
   });
 
-  it('blocks every cross-project merge-draft read and mutation before downstream work', async () => {
-    const draft = await createMergeDraft(mockDB, {
-      projectId: otherProjectId,
-      sourceHash: `sha256:${'1'.repeat(64)}`,
-      targetHash: `sha256:${'2'.repeat(64)}`,
-      targetBranch: 'main',
-      prepared: { conflicts: [] },
-    });
+  it('blocks cross-project PR merge review reads and decision writes', async () => {
     const app = createAuthenticatedApp('user_owner');
-    const base = `/v1/merge/drafts/${draft.draftId}`;
-
-    expect((await app.request(base)).status).toBe(403);
-    expect(
-      (
-        await app.request(base, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: 'unauthorized' }),
-        })
-      ).status
-    ).toBe(403);
-    expect(
-      (
-        await app.request(`${base}/commit`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: 'unauthorized' }),
-        })
-      ).status
-    ).toBe(403);
-    expect((await app.request(base, { method: 'DELETE' })).status).toBe(403);
-    expect((await app.request(`${base}/checks`)).status).toBe(403);
-    expect((await app.request(`${base}/suggest/0`, { method: 'POST' })).status).toBe(403);
-    expect(
-      (
-        await app.request(`${base}/suggest-frame/frame`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            source_frame: { type: 'test', slots: {} },
-            target_frame: { type: 'test', slots: {} },
-          }),
-        })
-      ).status
-    ).toBe(403);
+    const path = `/v1/projects/${otherProjectId}/pull-requests/1/merge-review`;
+    expect((await app.request(path)).status).toBe(403);
+    const saved = await app.request(path, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        draft_id: 'foreign',
+        expected_decision_revision: 0,
+        decisions: {
+          conflictResolutions: {},
+          keepFromSource: [],
+          keepFromTarget: [],
+          keepRelationsFromSource: true,
+          keepRelationsFromTarget: true,
+        },
+      }),
+    });
+    expect(saved.status).toBe(403);
   });
 
   it('blocks cross-project pin create, list, read, update, and delete', async () => {

@@ -53,6 +53,7 @@ export interface WorkspaceReviewSnapshotState {
   recovery?: WorkspaceReviewDecisionRecovery;
   retryAllowed?: boolean;
   refused?: boolean;
+  staleReview?: boolean;
   sessionUnavailable?: boolean;
   projectEvidenceOnly?: boolean;
   recordedValidation?: 'not_applicable';
@@ -224,6 +225,7 @@ export function useWorkspaceReviewSnapshot(
             scope,
             value: {
               data,
+              staleReview: prior?.staleReview && !isFinalSnapshot(data) && !isFinalSnapshot(latest),
               laterResult: latest.snapshot.snapshotId === snapshotId ? undefined : latest,
               deciding: false,
               sessionUnavailable: !session,
@@ -458,7 +460,7 @@ export function useWorkspaceReviewSnapshot(
         operation.current === token;
       deciding.current = true;
       setStored({ scope, value: { ...state, deciding: true, error: null } });
-      const finish = (latest: WorkspaceTransitionReviewSnapshotResponse) => {
+      const finish = (latest: WorkspaceTransitionReviewSnapshotResponse, staleReview = false) => {
         assertSnapshotScope(latest, projectId, workspaceId, request.transitionId);
         assertSameReviewedSubject(snapshot, latest.snapshot);
         if (!hasDecision(latest)) throw new Error(recoveryMessage);
@@ -472,6 +474,7 @@ export function useWorkspaceReviewSnapshot(
           scope,
           value: {
             data: withLatestOutcome(data, latest),
+            staleReview: staleReview && !isFinalSnapshot(latest),
             laterResult: latest.snapshot.snapshotId === snapshot.snapshotId ? undefined : latest,
             deciding: false,
             error: null,
@@ -502,7 +505,8 @@ export function useWorkspaceReviewSnapshot(
           assertSnapshotScope(latest, projectId, workspaceId, request.transitionId);
           assertSameReviewedSubject(snapshot, latest.snapshot);
           if (hasDecision(latest)) {
-            finish(latest);
+            // Acceptance may be recorded before a competing commit advances the branch.
+            finish(latest, error instanceof ApiError && error.code === 'STALE_REVIEW');
             return null;
           }
           checked = latest.snapshot_id === snapshotId;
@@ -538,6 +542,7 @@ export function useWorkspaceReviewSnapshot(
                 recovery: undefined,
                 retryAllowed: false,
                 refused: true,
+                staleReview: error.code === 'STALE_REVIEW',
               },
             });
             return null;

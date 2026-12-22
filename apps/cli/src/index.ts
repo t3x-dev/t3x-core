@@ -30,8 +30,6 @@ import { registerExportCommands } from './commands/export.js';
 import { registerExtractCommands } from './commands/extract.js';
 import { registerGateCommands } from './commands/gate.js';
 import { registerImportCommands } from './commands/import.js';
-// Merge commands
-import { registerMergeCommands } from './commands/merge.js';
 import {
   registerCreateProject,
   registerDeleteProject,
@@ -142,7 +140,6 @@ registerYopsCommands(program);
 registerTransitionCommands(program);
 registerWorkspaceCommands(program);
 registerDiffCommand(program);
-registerMergeCommands(program);
 registerComposeCommands(program);
 
 // First-stage help surface:
@@ -163,7 +160,6 @@ hideCommand(findCommand(program, 'import'));
 hideCommand(findCommand(program, 'schema'));
 hideCommand(findCommand(program, 'validate'));
 hideCommand(findCommand(program, 'diff'));
-hideCommand(findCommand(program, 'merge'));
 hideCommand(findCommand(program, 'compose'));
 
 // Parse arguments

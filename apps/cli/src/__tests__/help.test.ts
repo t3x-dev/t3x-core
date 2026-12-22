@@ -69,7 +69,6 @@ describe('t3x --help', () => {
         'delete',
         'restore',
         'diff',
-        'merge',
         'health',
         'status',
         'share',

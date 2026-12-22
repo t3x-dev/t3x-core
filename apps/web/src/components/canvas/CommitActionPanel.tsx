@@ -1,6 +1,6 @@
 'use client';
 
-import { GitCompareArrows, GitMerge } from 'lucide-react';
+import { GitCompareArrows } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { cn } from '@/utils/cn';
 
@@ -8,7 +8,7 @@ export interface CommitAction {
   label: string;
   icon: React.ReactNode;
   onClick: () => void;
-  tone?: 'default' | 'primary' | 'leaf' | 'merge';
+  tone?: 'default' | 'primary' | 'leaf';
 }
 
 interface CommitActionPanelProps {
@@ -78,7 +78,6 @@ export function CommitActionPanel({ x, y, actions, onClose }: CommitActionPanelP
         <button
           key={action.label}
           type="button"
-          data-intro-target={introTargetForAction(action)}
           title={action.label}
           className={cn(
             'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium',
@@ -87,9 +86,7 @@ export function CommitActionPanel({ x, y, actions, onClose }: CommitActionPanelP
               ? 'bg-[var(--accent-commit)] text-[var(--on-accent)] hover:bg-[var(--accent-commit)]/90'
               : action.tone === 'leaf'
                 ? 'bg-[var(--accent-leaf-soft)] text-[var(--accent-leaf)] hover:border-[var(--accent-leaf)]/25 hover:bg-[var(--accent-leaf)]/15'
-                : action.tone === 'merge'
-                  ? 'bg-[var(--accent-branch-soft)] text-[var(--accent-branch)] hover:border-[var(--accent-branch)]/25 hover:bg-[var(--accent-branch)]/15'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--hover-bg)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--hover-bg)]'
           )}
           onClick={() => {
             action.onClick();
@@ -104,17 +101,8 @@ export function CommitActionPanel({ x, y, actions, onClose }: CommitActionPanelP
   );
 }
 
-function introTargetForAction(action: CommitAction): string | undefined {
-  if (action.label === 'Merge') return 'canvas-floating-action-merge';
-  return undefined;
-}
-
 /** Build standard actions for a committed node */
-export function buildCommitActions(opts: {
-  onViewDiff?: () => void;
-  /** Optional: surfaces a "Merge" action when the commit is the latest tip of a non-main branch. */
-  onMerge?: () => void;
-}): CommitAction[] {
+export function buildCommitActions(opts: { onViewDiff?: () => void }): CommitAction[] {
   const actions: CommitAction[] = [];
 
   if (opts.onViewDiff) {
@@ -125,13 +113,5 @@ export function buildCommitActions(opts: {
     });
   }
 
-  if (opts.onMerge) {
-    actions.push({
-      label: 'Merge',
-      icon: <GitMerge size={14} />,
-      onClick: opts.onMerge,
-      tone: 'merge',
-    });
-  }
   return actions;
 }

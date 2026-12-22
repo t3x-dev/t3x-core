@@ -144,8 +144,8 @@ t3x yops log \
 This reads the project-scoped archived-evidence endpoint. It does not revive
 the retired conversation YOps writer or Draft lifecycle.
 
-Merge Drafts remain available under the merge commands. They are temporary
-conflict-resolution artifacts and are not repository mutation authority.
+Use the repository's Pull requests page for cross-branch merges. Ordinary
+commits stay on the current branch.
 
 ## Environment
 

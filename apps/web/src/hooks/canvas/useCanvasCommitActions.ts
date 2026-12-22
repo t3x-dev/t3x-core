@@ -1,7 +1,6 @@
 /**
  * useCanvasCommitActions — view-facing API for canvas commit flows that
- * cross the I/O boundary (fetchTurns, @/commands/conversations.createConversation,
- * createMergeDraft).
+ * cross the I/O boundary (fetchTurns, @/commands/conversations.createConversation).
  *
  * Per docs/frontend-architecture-v2-zh.md §2.5, async actions live in
  * hooks. The slice retains pure state mutation (addPendingCommitFromCommit,
@@ -15,15 +14,12 @@ import type { Edge, Node } from '@xyflow/react';
 import { useCallback } from 'react';
 import { renameCommit as renameCommitCommand } from '@/commands/commits';
 import { createConversation } from '@/commands/conversations';
-import { createMergeDraft } from '@/commands/merge';
-import { formatUserFacingError } from '@/domain/format/errors';
 import { fetchTurns } from '@/queries/turns';
 import { useCanvasStore } from '@/store/canvasStore';
 import {
   canCreateStagingUnitFromUnit,
   commitQuickOffset,
   computeAttachedPosition,
-  computeUnitTone,
   conversationCommitOffset,
   edgeStyle,
   edgeType,
@@ -200,73 +196,6 @@ export function useCanvasCommitActions() {
     useCanvasStore.getState().appendNodeAndEdge(newNode, newEdge);
   }, []);
 
-  const startMerge = useCallback(async (commitId: string): Promise<string | null> => {
-    const state = useCanvasStore.getState();
-    const nodes = state.nodes;
-    const edges = state.edges;
-    const nodeMap = new Map(nodes.map((node) => [node.id, node]));
-    const branchCommit = nodeMap.get(commitId);
-    const notify = state.notifyCallback;
-
-    if (
-      !branchCommit ||
-      branchCommit.data.kind !== 'unit' ||
-      branchCommit.data.branchType !== 'branch'
-    ) {
-      notify?.('Cannot merge: not a branch commit', 'error');
-      return null;
-    }
-
-    const sourceHash = branchCommit.data.commitHash;
-    if (!sourceHash) {
-      notify?.('Cannot merge: branch commit has no hash', 'error');
-      return null;
-    }
-
-    const sourceBranch = branchCommit.data.branchName || 'branch';
-
-    const latestMainId = resolveLatestMainUnitId(nodes, state.latestMainCommitId);
-    if (!latestMainId) {
-      notify?.('Cannot merge: no main commits found', 'error');
-      return null;
-    }
-    const latestMainCommit = nodeMap.get(latestMainId);
-    if (!latestMainCommit) {
-      notify?.('Cannot merge: main commit not found', 'error');
-      return null;
-    }
-    const targetHash = latestMainCommit.data.commitHash;
-    if (!targetHash) {
-      notify?.('Cannot merge: main commit has no hash', 'error');
-      return null;
-    }
-
-    const tone = computeUnitTone(nodes, edges, state.latestMainCommitId, commitId);
-    if (tone !== 'branch-latest') {
-      notify?.('Cannot merge: only latest branch commit can be merged', 'error');
-      return null;
-    }
-
-    if (!state.projectId) {
-      notify?.('Cannot merge: no project selected', 'error');
-      return null;
-    }
-
-    try {
-      const data = await createMergeDraft({
-        project_id: state.projectId,
-        source_hash: sourceHash,
-        target_hash: targetHash,
-        source_branch: sourceBranch,
-        target_branch: 'main',
-      });
-      return data.draftId;
-    } catch (error) {
-      notify?.(formatUserFacingError(error, 'Failed to create merge.'), 'error');
-      return null;
-    }
-  }, []);
-
   /**
    * Rename a committed commit's display message. Components used to
    * dynamic-import this; the hook lifts it to a stable React surface
@@ -278,5 +207,5 @@ export function useCanvasCommitActions() {
     []
   );
 
-  return { addFromConversation, addConversationFromCommit, startMerge, renameCommit };
+  return { addFromConversation, addConversationFromCommit, renameCommit };
 }

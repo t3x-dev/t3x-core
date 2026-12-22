@@ -8,6 +8,7 @@ import {
   createHumanProposalDraft,
   createSemanticMergeEffect,
   createYOpsReplacementEffect,
+  decodeRepositorySemanticState,
   describeTransitionObject,
   emptyProposalReview,
   flattenTrees,
@@ -29,6 +30,7 @@ import type {
   StringClaim,
 } from '@t3x-dev/transition';
 import type { SchemaContentMigrationCommand } from '../schema-authoring/content-migration';
+import { prepareCheckedMerge, uniqueMergePaths, validateLocalRelations } from './merge-paths';
 import { createReviewedSemanticMergeEffect } from './reviewed-merge';
 
 export type RepositoryWriterActorRef = ProposalStatement['actor'];
@@ -499,6 +501,12 @@ export function prepareRepositoryYOpsMergeWrite(
     decisions: input.decisions,
     expectedTarget: input.targetCommit.result,
   };
+  prepareCheckedMerge(
+    decodeRepositorySemanticState(input.mergeBaseState),
+    decodeRepositorySemanticState(input.sourceState),
+    decodeRepositorySemanticState(input.targetState),
+    input.projectId
+  ).validatePaths(input.decisions);
   const migration = input.contentMigration;
   const merged = migration?.commands.length
     ? createReviewedSemanticMergeEffect({
@@ -506,6 +514,12 @@ export function prepareRepositoryYOpsMergeWrite(
         ...migration,
       })
     : createSemanticMergeEffect(mergeInput);
+  // Check the actual migrated result as well as the pre-reconstruction selections.
+  validateLocalRelations(
+    merged.content.relations,
+    uniqueMergePaths(merged.content, 'merged content'),
+    input.projectId
+  );
   const sourceEvidence = {
     resource: {
       uri: `t3x://projects/${input.projectId}/commits/${input.sourceDigest}`,

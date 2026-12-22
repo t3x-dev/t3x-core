@@ -126,7 +126,7 @@ describe('CanvasSelectionPanel', () => {
       },
       title: 'Trip Plan2',
     });
-    const actions = buildCommitActions({ onMerge: noop, onViewDiff: noop });
+    const actions = buildCommitActions({ onViewDiff: noop });
 
     render(<CanvasSelectionPanel actions={actions} node={branchNode} />);
 
@@ -135,6 +135,7 @@ describe('CanvasSelectionPanel', () => {
     expect(inspector.style.getPropertyValue('--branch-accent')).toMatch(/^hsl\(/);
     expect(screen.getAllByText('branch 1').length).toBeGreaterThan(0);
     expect(screen.getByText(/mergepa/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Merge' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View Diff Changes' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument();
   });
 });

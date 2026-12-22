@@ -54,7 +54,6 @@ the saved Draft before using `t3x_edit mode=draft` or its reconciliation modes.
 Advanced:
 
 - `t3x_diff`
-- `t3x_merge`
 - `t3x_admin`
 
 Transition (opt-in, API backend only):
@@ -414,7 +413,6 @@ The server currently exposes these resource templates:
 - `t3x://projects/{project_id}/transitions/{transition_id}`
 - `t3x://projects/{project_id}/workspaces/{workspace_id}`
 - `t3x://source-threads/{source_thread_id}`
-- `t3x://merge-drafts/{draft_id}`
 
 `t3x://conversations/{conversation_id}` remains a compatibility alias for the
 source-thread resource.
@@ -424,7 +422,6 @@ source-thread resource.
 The server currently exposes these workflow prompts:
 
 - `extract_review_commit`
-- `prepare_resolve_merge`
 
 Prompts are user-facing workflow entries for MCP hosts. Agent guidance still mainly comes from tool descriptions and server instructions.
 
@@ -607,11 +604,8 @@ Repository workflow (requires `T3X_MCP_BACKEND=api`)
 
 Merge
 
-1. t3x_diff({ source_hash, target_hash })                -> structured diff
-2. t3x_merge({ action: "prepare", source_hash, target_hash })
-3. t3x_query / resources/read merge draft for inspection
-4. t3x_merge({ action: "resolve", ... })
-5. t3x_merge({ action: "execute", ... })                 -> merge commit_hash
+1. Compare the commits with t3x_diff.
+2. Open a pull request in the repository and review the exact branch heads before merging.
 
 Historical YOps remain available only through the project-scoped archived
 evidence read model. They are audit material, not a competing mutation path.

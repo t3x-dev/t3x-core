@@ -5,6 +5,7 @@ import {
   type WorkspaceAuthoringCard,
   type WorkspaceAuthoringOutcome,
   type WorkspaceAuthoringView,
+  type WorkspaceLocalChanges,
   type WorkspaceReconciliationPreparation,
   type WorkspaceReconciliationResolution,
 } from '@t3x-dev/api-client';
@@ -16,12 +17,17 @@ import {
   groupComposeActivity,
 } from '@/domain/composeActivity';
 import { composeCardsAtPath } from '@/domain/workspaces/composeDraftChanges';
-import { composeObjectChangeCards } from '@/domain/workspaces/composeObjectChanges';
+import {
+  composeObjectChangeCards,
+  composeValuesEqual,
+} from '@/domain/workspaces/composeObjectChanges';
 import {
   composeActionOperationItems,
   type OperationStackItem,
 } from '@/domain/workspaces/composeOperationStacks';
+import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { ApiError } from '@/infrastructure/core';
+import { getSessionReadEpoch, getSessionUserId } from '@/infrastructure/session';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { markInteraction } from '@/utils/interactionTiming';
@@ -64,16 +70,20 @@ function reconciliationFailure(cause: unknown, fallback: string): string {
 export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverride = false) {
   const enabled = Boolean(candidate.authoringLedger) || enabledOverride;
   const { revision } = candidate;
+  const userId = useSessionUserId();
+  const epoch = useSessionReadEpoch();
+  const saveScope = JSON.stringify([
+    typeof window === 'undefined' ? null : window.location.origin,
+    userId,
+    candidate.projectId,
+    candidate.id,
+    candidate.targetBranch,
+  ]);
+  const ownerKey = JSON.stringify([saveScope, epoch]);
   const cache = useContext(WorkspaceActivityCacheContext);
   const cacheKey =
     enabled && revision !== undefined
-      ? JSON.stringify([
-          candidate.projectId,
-          candidate.id,
-          candidate.targetBranch,
-          revision,
-          candidate.baseCommitHash,
-        ])
+      ? JSON.stringify([ownerKey, revision, candidate.baseCommitHash])
       : null;
   const activeCacheKey = useRef(cacheKey);
   activeCacheKey.current = cacheKey;
@@ -83,7 +93,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       ? snapshot
       : null;
   }, [cache]);
-  const scopeKey = JSON.stringify([candidate.projectId, candidate.id, enabled]);
+  const scopeKey = JSON.stringify([ownerKey, enabled]);
   const scope = useMemo(
     () => ({
       key: scopeKey,
@@ -95,15 +105,21 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       reading: false,
       node: 0,
       reconciling: false,
+      confirmedSync: null as { revision: number; head: string | null } | null,
     }),
     [scopeKey]
   );
   const activeScope = useRef(scope);
   activeScope.current = scope;
   const captureScope = useCallback(() => {
-    const epoch = scope.epoch;
-    return () => scope.active && activeScope.current === scope && epoch === scope.epoch;
-  }, [scope]);
+    const token = scope.epoch;
+    return () =>
+      scope.active &&
+      activeScope.current === scope &&
+      token === scope.epoch &&
+      epoch === getSessionReadEpoch() &&
+      userId === getSessionUserId();
+  }, [scope, userId, epoch]);
   const [owner, setOwner] = useState(scope);
   const ownsState = owner === scope;
   const [view, setView] = useState<WorkspaceAuthoringView | null>(() => readCached()?.view ?? null);
@@ -193,6 +209,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
         setNodeCursor(null);
         setInspectedAction(null);
         scope.reconciling = false;
+        scope.confirmedSync = null;
         setReconciling(false);
         setReconciliationPreview(null);
         setReconciliationDeciding(false);
@@ -225,9 +242,18 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
         if (receiptOrder !== undefined && receiptOrder < 0) {
           throw new Error('The refreshed Draft is older than the confirmed save.');
         }
+        // A metadata refresh can supersede the decision read. Only adopt this exact
+        // acknowledged version; unrelated updates still require explicit inspection.
+        const confirmed = scope.confirmedSync;
+        const matchesSync =
+          confirmed &&
+          first.workspaceRevision === confirmed.revision &&
+          first.basis.refHead === confirmed.head &&
+          !first.synchronization?.required;
         const inspected = viewRef.current;
         if (
           preserveInspected &&
+          !matchesSync &&
           inspected &&
           !(
             receiptOrder === 0 &&
@@ -467,7 +493,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
   }, [candidate.id, candidate.projectId, load, enabled, captureScope, scope]);
 
   const prepareReconciliation = useCallback(
-    async (action?: 'reset_content') => {
+    async (action?: 'reset_content', local?: WorkspaceLocalChanges) => {
       const isCurrent = captureScope();
       if (!enabled || !isCurrent() || scope.reconciling) return null;
       scope.reconciling = true;
@@ -485,10 +511,17 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
           throw new Error('Sync the branch before resetting Draft Content.');
         }
         if (action !== 'reset_content' && !latest.synchronization?.required) {
+          if (local)
+            throw new Error('The branch was already synced. Return to review your local edits.');
           setNotice('Workspace already matches the latest branch head.');
           return null;
         }
+        if (local && latest.workspaceRevision !== viewRef.current?.workspaceRevision)
+          throw new Error(
+            'The private Draft changed. Load the latest Draft before comparing edits.'
+          );
         const preview = await api.prepareReconciliation(candidate.projectId, candidate.id, {
+          ...(local ? { local_changes: local } : {}),
           expected_workspace_revision: latest.workspaceRevision,
           expected_ref_head: latest.synchronization
             ? latest.synchronization.currentRefHead
@@ -516,7 +549,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
   const decideReconciliation = useCallback(
     async (
       action: 'adopt' | 'cancel' | 'discard' | 'resolve' | 'reset_content',
-      resolutions?: WorkspaceReconciliationResolution[]
+      resolutions?: WorkspaceReconciliationResolution[],
+      local?: WorkspaceLocalChanges
     ) => {
       const isCurrent = captureScope();
       if (!enabled || !isCurrent() || !reconciliationPreview || reconciliationDeciding)
@@ -532,6 +566,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
           reconciliationPreview.preparationDigest,
           action,
           resolutions,
+          local,
         ]);
         const request =
           reconciliationDecisionRequest.current?.facts === facts
@@ -546,11 +581,29 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
             expected_workspace_revision: reconciliationPreview.workspaceRevision,
             expected_ref_head: reconciliationPreview.currentRefHead,
             preparation_digest: reconciliationPreview.preparationDigest,
+            ...(local ? { local_changes: local } : {}),
             action,
             ...(resolutions ? { resolutions } : {}),
           }
         );
         if (!isCurrent()) return false;
+        if (
+          local &&
+          (outcome.preparationDigest !== reconciliationPreview.preparationDigest ||
+            !['reconciled', 'resolved', 'reused'].includes(outcome.kind) ||
+            !(outcome.workspaceRevision > reconciliationPreview.workspaceRevision))
+        )
+          throw new Error('Sync was not confirmed for these edits. Retry the same comparison.');
+        if (
+          (action === 'adopt' || action === 'resolve') &&
+          outcome.preparationDigest === reconciliationPreview.preparationDigest &&
+          outcome.workspaceRevision > reconciliationPreview.workspaceRevision
+        ) {
+          scope.confirmedSync = {
+            revision: outcome.workspaceRevision,
+            head: reconciliationPreview.currentRefHead,
+          };
+        }
         let resetRefreshFailed = false;
         await load().catch((error: unknown) => {
           if (action !== 'reset_content') throw error;
@@ -591,6 +644,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       load,
       reconciliationDeciding,
       reconciliationPreview,
+      scope,
     ]
   );
 
@@ -755,14 +809,14 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
         | Omit<
             PublishWorkspaceAuthoringInput,
             'expected_workspace_revision' | 'expected_revision' | 'expected_ref_head'
-          >
+          >,
+      recover = false
     ) => {
       const isCurrent = captureScope();
       if (!view || !ownsState || !isCurrent()) throw new Error('Draft activity is not ready');
       setNotice(null);
-      const outcome = await getSharedApiClient().workspaces.authoring.publish(
-        candidate.projectId,
-        candidate.id,
+      const api = getSharedApiClient().workspaces.authoring;
+      const command =
         'expected_revision' in input
           ? input
           : {
@@ -770,9 +824,71 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
               expected_workspace_revision: view.workspaceRevision,
               expected_revision: view.compositionRevision,
               expected_ref_head: view.basis.refHead,
-            }
-      );
-      if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
+            };
+      const ensureCurrent = () => {
+        if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
+      };
+      let outcome: WorkspaceAuthoringOutcome | undefined;
+      try {
+        if (recover) {
+          // An action lookup has a different 404 meaning from a missing Workspace.
+          const found = await api
+            .read(candidate.projectId, candidate.id, {
+              action_id: command.request_id,
+              limit: 1,
+            })
+            .catch((cause: unknown) => {
+              if (cause instanceof T3xApiError && cause.status === 404) return null;
+              // A failed lookup is not a rejection of the original write.
+              if (
+                cause instanceof T3xApiError &&
+                cause.status < 500 &&
+                ![401, 403].includes(cause.status)
+              )
+                throw new Error(cause.message, { cause });
+              throw cause;
+            });
+          ensureCurrent();
+          if (found) {
+            const action = found.selected?.action;
+            if (!action || action.afterRevision > found.compositionRevision)
+              throw new Error('No matching save receipt was returned.');
+            outcome = {
+              kind: 'reused',
+              action,
+              workspaceRevision: found.workspaceRevision,
+              compositionRevision: action.afterRevision,
+            };
+          }
+          // No-change receipts have no action. An exact replay also resolves those;
+          // the server checks identity and all preconditions before any new write.
+        }
+        outcome ??= await api.publish(candidate.projectId, candidate.id, command);
+        ensureCurrent();
+      } catch (cause) {
+        ensureCurrent();
+        if (cause instanceof T3xApiError && cause.status === 409) {
+          await load(true).catch(() => undefined);
+        } else clearDeniedAccess(cause);
+        throw cause;
+      }
+      const matches =
+        outcome.kind === 'no_change'
+          ? outcome.receipt?.actionId === command.request_id &&
+            outcome.receipt.outcome === 'no_change'
+          : (outcome.kind === 'published' || outcome.kind === 'reused') &&
+            outcome.action?.actionId === command.request_id &&
+            outcome.action.beforeRevision === command.expected_revision &&
+            composeValuesEqual(outcome.action.operations, command.operations);
+      if (
+        !matches ||
+        !Number.isSafeInteger(outcome.workspaceRevision) ||
+        !Number.isSafeInteger(outcome.compositionRevision) ||
+        outcome.workspaceRevision < command.expected_workspace_revision ||
+        outcome.compositionRevision < command.expected_revision
+      ) {
+        throw new ApiError('UNCONFIRMED', 'The receipt does not match this Draft save.');
+      }
       confirmPublish(
         outcome,
         'expected_ref_head' in input
@@ -788,7 +904,16 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       );
       return outcome;
     },
-    [candidate.id, candidate.projectId, confirmPublish, view, ownsState, captureScope]
+    [
+      candidate.id,
+      candidate.projectId,
+      confirmPublish,
+      view,
+      ownsState,
+      captureScope,
+      load,
+      clearDeniedAccess,
+    ]
   );
 
   const previewCandidate = useCallback(
@@ -869,6 +994,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
 
   return {
     enabled,
+    ownerKey,
+    saveScope,
     confirmDeletion: async (actionId: string) => {
       const isCurrent = captureScope();
       const current = viewRef.current;
@@ -912,6 +1039,10 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     reconciliationDeciding: ownsState ? reconciliationDeciding : false,
     reconcile,
     prepareReconciliation,
+    closeComparison: () => {
+      setReconciliationPreview(null);
+      setReconciliationError(null);
+    },
     decideReconciliation,
     compositionRevision: ownsState ? view?.compositionRevision : undefined,
     workspaceRevision: ownsState ? view?.workspaceRevision : undefined,

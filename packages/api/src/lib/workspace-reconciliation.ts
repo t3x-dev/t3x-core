@@ -9,9 +9,15 @@ import {
   currentComposition,
   type DraftActionActor,
   type DraftDocument,
+  type DraftYOp,
   importLegacyDocument,
 } from '@t3x-dev/application';
-import { createYOpsState, describeTransitionObject } from '@t3x-dev/core';
+import {
+  applyNativeYOps,
+  createYOpsState,
+  describeTransitionObject,
+  type NativeYValue,
+} from '@t3x-dev/core';
 import {
   type AnyDB,
   ConflictError,
@@ -185,12 +191,7 @@ function pointerValue(
     .slice(1)
     .split('/')
     .map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'))) {
-    if (
-      current === null ||
-      typeof current !== 'object' ||
-      Array.isArray(current) ||
-      !Object.hasOwn(current, segment)
-    )
+    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, segment))
       return { source, present: false };
     current = (current as Record<string, DraftDocument>)[segment];
   }
@@ -230,7 +231,17 @@ function replacePointer(
   const clone = (value: DraftDocument) => JSON.parse(JSON.stringify(value)) as DraftDocument;
   const visit = (current: Value, index: number): Value => {
     if (index === segments.length) return selected.present ? clone(selected.value!) : undefined;
-    if (current === null || typeof current !== 'object' || Array.isArray(current))
+    if (Array.isArray(current)) {
+      // Only descend through the aligned, keyed arrays used to prepare these paths.
+      const position = Number(segments[index]);
+      const next = visit(current[position], index + 1);
+      if (next === undefined || !Object.hasOwn(current, position))
+        throw new TypeError('Invalid array conflict path');
+      const result = current.slice();
+      result[position] = next;
+      return result;
+    }
+    if (current === null || typeof current !== 'object')
       throw new TypeError(`Conflict path ${pointer} is no longer a mapping path`);
     const entries = new Map(Object.entries(current));
     const key = segments[index]!;
@@ -369,6 +380,7 @@ async function assertAncestor(
 }
 
 function preparationFromDocuments(input: {
+  localChanges?: LocalChanges;
   workspaceRevision: number;
   refName: string;
   baseHead: string | null;
@@ -414,13 +426,30 @@ function preparationFromDocuments(input: {
     schemaMerged: schema.merged,
     conflicts,
   };
-  return { ...payload, preparationDigest: digest(payload) };
+  return {
+    ...payload,
+    preparationDigest: digest(
+      input.localChanges ? { ...payload, localChanges: input.localChanges } : payload
+    ),
+  };
+}
+
+interface LocalChanges {
+  expected_revision: number;
+  expected_ref_head: string | null;
+  operations: DraftYOp[];
+  reason?: string;
 }
 
 async function prepareFromDraft(
   db: AnyDB,
   draft: NonNullable<Awaited<ReturnType<typeof findWorkspaceDraft>>>,
-  input: { projectId: string; expectedWorkspaceRevision: number; expectedRefHead: string | null }
+  input: {
+    projectId: string;
+    expectedWorkspaceRevision: number;
+    expectedRefHead: string | null;
+    localChanges?: LocalChanges;
+  }
 ) {
   if (!draft.workspace_state) throw new NotFoundError(draft.workspace_id ?? draft.id);
   if (draft.revision !== input.expectedWorkspaceRevision)
@@ -455,13 +484,31 @@ async function prepareFromDraft(
       schemaOurs
     ),
   ]);
+  // Replay against the pinned private Draft. A preview never publishes a temporary action.
+  const local = input.localChanges;
+  let ours = currentComposition(current.ledger);
+  if (local) {
+    if (
+      current.basis.refHead === head.head ||
+      local.expected_ref_head !== current.basis.refHead ||
+      local.expected_revision !== current.ledger.compositionRevision
+    )
+      throw new DraftAuthoringConflictError(
+        'Draft basis changed. Review local edits before syncing.'
+      );
+    const applied = applyNativeYOps(ours as NativeYValue, structuredClone(local.operations));
+    if (!applied.ok)
+      throw new DraftAuthoringConflictError(applied.error?.message ?? 'Cannot replay local edits');
+    ours = applied.doc as DraftDocument;
+  }
   return preparationFromDocuments({
+    ...(local ? { localChanges: local } : {}),
     workspaceRevision: draft.revision,
     refName: current.basis.refName,
     baseHead: current.basis.refHead,
     currentRefHead: head.head,
     base: current.ledger.base,
-    ours: currentComposition(current.ledger),
+    ours,
     theirs,
     schemaBase,
     schemaOurs,
@@ -473,6 +520,7 @@ export async function prepareWorkspaceReconciliation(
   db: AnyDB,
   input: {
     projectId: string;
+    localChanges?: LocalChanges;
     workspaceId: string;
     expectedWorkspaceRevision: number;
     expectedRefHead: string | null;
@@ -487,6 +535,7 @@ export async function decideWorkspaceReconciliation(
   db: AnyDB,
   input: {
     projectId: string;
+    localChanges?: LocalChanges;
     workspaceId: string;
     requestId: string;
     actor: DraftActionActor;
@@ -519,6 +568,8 @@ export async function decideWorkspaceReconciliation(
         value: { kind: 'reused' as const, preparationDigest: input.preparationDigest },
       };
     }
+    if (input.localChanges && input.action !== 'adopt' && input.action !== 'resolve')
+      throw new DraftAuthoringConflictError('Local edits require an explicit sync decision');
     const preparation = await prepareFromDraft(tx, draft, input);
     if (preparation.preparationDigest !== input.preparationDigest)
       throw new DraftAuthoringConflictError(
@@ -555,6 +606,7 @@ export async function decideWorkspaceReconciliation(
 
     const decidedAt = new Date().toISOString();
     const audit = {
+      ...(input.localChanges ? { localChanges: input.localChanges } : {}),
       requestId: input.requestId,
       facts,
       reconciledAt: decidedAt,
@@ -648,7 +700,30 @@ export async function decideWorkspaceReconciliation(
   });
 }
 
-/** Conservative three-way merge. Arrays are atomic: positional guesses can lose edits. */
+// Numeric conflict pointers must identify the same node in all three inputs and the result.
+// If keys are missing, duplicated or reordered, leave the collection for explicit resolution.
+function alignedKeys(base: DraftDocument[], ours: DraftDocument[], theirs: DraftDocument[]) {
+  if (base.length !== ours.length || base.length !== theirs.length) return false;
+  const seen = new Set<string>();
+  const keyOf = (item: DraftDocument) =>
+    item && typeof item === 'object' && !Array.isArray(item) && Object.hasOwn(item, 'key')
+      ? item.key
+      : undefined;
+  return base.every((item, index) => {
+    const key = keyOf(item);
+    if (
+      typeof key !== 'string' ||
+      !key.trim() ||
+      seen.has(key) ||
+      keyOf(ours[index]!) !== key ||
+      keyOf(theirs[index]!) !== key
+    )
+      return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function reconcileDocuments(
   base: DraftDocument,
   local: DraftDocument,
@@ -661,6 +736,16 @@ export function reconcileDocuments(
   function merge(before: Value, ours: Value, theirs: Value, path: string): Value {
     if (isDeepStrictEqual(ours, before)) return theirs;
     if (isDeepStrictEqual(theirs, before) || isDeepStrictEqual(ours, theirs)) return ours;
+    if (
+      Array.isArray(before) &&
+      Array.isArray(ours) &&
+      Array.isArray(theirs) &&
+      alignedKeys(before, ours, theirs)
+    ) {
+      return before.map(
+        (item, index) => merge(item, ours[index], theirs[index], path + '/' + index)!
+      );
+    }
     if (mapping(before) && mapping(ours) && mapping(theirs)) {
       const entries: Array<[string, DraftDocument]> = [];
       for (const key of [

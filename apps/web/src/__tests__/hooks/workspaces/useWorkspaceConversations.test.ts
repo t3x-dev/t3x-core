@@ -115,3 +115,26 @@ it('acknowledges a deletion while the sidebar is still reloading', async () => {
     await removing;
   });
 });
+
+it('skips archive requests for a local starter and loads once when the same ID is persisted', async () => {
+  const archive = vi.mocked(fetchWorkspaceChatArchive);
+  archive.mockClear().mockResolvedValueOnce({ conversation_ids: ['c'], archived_ids: [] });
+  vi.mocked(fetchConversations).mockResolvedValueOnce({ conversations: [], limit: 20, offset: 0 });
+  const { result, rerender } = renderHook(
+    ({ saved }) => useWorkspaceConversations('p', saved, 'same-id'),
+    { initialProps: { saved: false } }
+  );
+  await act(async () => {
+    await result.current.refetch();
+  });
+  expect(archive).not.toHaveBeenCalled();
+  expect(result.current.error).toBeNull();
+  rerender({ saved: true });
+  await waitFor(() => expect(result.current.workspaceChatIds).toEqual(['c']));
+  expect(archive).toHaveBeenCalledExactlyOnceWith('p', 'same-id');
+  archive.mockRejectedValueOnce(new Error('Workspace not found'));
+  await act(async () => {
+    await result.current.refetch();
+  });
+  expect(result.current.error?.message).toBe('Workspace not found');
+});

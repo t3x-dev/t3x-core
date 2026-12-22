@@ -7,20 +7,17 @@ const {
   mockGetVerifiedTransitionCommitGraph,
   mockFindConversationById,
   mockFindLeafById,
-  mockGetMergeDraft,
   mockApiClient,
 } = vi.hoisted(() => ({
   mockFindProjectById: vi.fn(),
   mockGetVerifiedTransitionCommitGraph: vi.fn(),
   mockFindConversationById: vi.fn(),
   mockFindLeafById: vi.fn(),
-  mockGetMergeDraft: vi.fn(),
   mockApiClient: {
     getProject: vi.fn(),
     getCommit: vi.fn(),
     inspectTransition: vi.fn(),
     getLeaf: vi.fn(),
-    getMergeDraft: vi.fn(),
     sourceThreads: { get: vi.fn() },
     workspaces: { get: vi.fn() },
   },
@@ -49,7 +46,6 @@ vi.mock('@t3x-dev/storage', () => ({
   findPinById: vi.fn(),
   findPinsByProject: vi.fn(),
   getVerifiedTransitionCommitGraph: mockGetVerifiedTransitionCommitGraph,
-  getMergeDraft: mockGetMergeDraft,
   listCommits: vi.fn(),
   insertProject: vi.fn(),
   insertBranch: vi.fn(),
@@ -62,9 +58,6 @@ vi.mock('@t3x-dev/storage', () => ({
   createLeaf: vi.fn(),
   createPin: vi.fn(),
   deletePin: vi.fn(),
-  createMergeDraft: vi.fn(),
-  updateMergeDraft: vi.fn(),
-  cancelMergeDraft: vi.fn(),
   updateLeaf: vi.fn(),
   updateLeafOutput: vi.fn(),
 }));
@@ -82,8 +75,6 @@ vi.mock('@t3x-dev/core', async (importOriginal) => ({
     'deploy_agent',
   ],
   diffCommits: vi.fn(),
-  prepareMerge: vi.fn(),
-  executeMerge: vi.fn(),
   Extractor: vi.fn(),
   GateRunner: vi.fn(),
   runTransforms: vi.fn(),
@@ -172,10 +163,6 @@ describe('MCP resources', () => {
       expect.objectContaining({
         name: 'conversation_compatibility',
         uriTemplate: 't3x://conversations/{conversation_id}',
-      }),
-      expect.objectContaining({
-        name: 'merge_draft',
-        uriTemplate: 't3x://merge-drafts/{draft_id}',
       }),
     ]);
 
@@ -404,46 +391,6 @@ describe('MCP resources', () => {
         uri: 't3x://projects/proj_1/transitions/trn_00000000000000000000000000000001',
       })
     ).rejects.toThrow('T3X_MCP_BACKEND=api');
-
-    await client.close();
-  });
-
-  it('reads a merge draft resource from a stable URI', async () => {
-    mockGetMergeDraft.mockResolvedValue({
-      draftId: 'merge_123',
-      projectId: 'proj_123',
-      sourceHash: 'sha256:source',
-      targetHash: 'sha256:target',
-      sourceBranch: 'feature',
-      targetBranch: 'main',
-      preparedJson: JSON.stringify({
-        identical: ['budget'],
-        similarPairs: [{ source: 'hotel', target: 'lodging' }],
-      }),
-      status: 'pending',
-      message: 'Merge feature into main',
-      createdAt: new Date('2026-04-21T15:00:00.000Z'),
-      updatedAt: new Date('2026-04-21T15:10:00.000Z'),
-    });
-    const { client } = await connectClientAndServer();
-
-    const result = await client.readResource({ uri: 't3x://merge-drafts/merge_123' });
-
-    expect(JSON.parse(result.contents[0].text)).toMatchObject({
-      kind: 'merge_draft',
-      draft_id: 'merge_123',
-      project_id: 'proj_123',
-      source_hash: 'sha256:source',
-      target_hash: 'sha256:target',
-      source_branch: 'feature',
-      target_branch: 'main',
-      status: 'pending',
-      message: 'Merge feature into main',
-      prepared: {
-        identical: ['budget'],
-        similarPairs: [{ source: 'hotel', target: 'lodging' }],
-      },
-    });
 
     await client.close();
   });

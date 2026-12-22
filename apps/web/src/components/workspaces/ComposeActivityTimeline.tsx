@@ -1,5 +1,4 @@
 import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
-import { parsePath } from '@t3x-dev/yops';
 import { Braces, GitCompareArrows, History, Minus, Plus } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
 import {
@@ -11,7 +10,6 @@ import {
   composeEventCards,
   groupComposeActivity,
 } from '@/domain/composeActivity';
-import { composeNodeTitle, composePathLabel } from '@/domain/composePresentation';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import {
   composeOperationStacks,
@@ -30,15 +28,6 @@ import type { WorkspaceYOpsDraftOperation } from '@/types/workspaces';
 import styles from './ComposeActivityTimeline.module.css';
 import draftStyles from './ComposeDraftChanges.module.css';
 import { ComposeOperationStacks } from './ComposeOperationStacks';
-
-function stagedFieldLabel(card: WorkspaceAuthoringCard) {
-  const parts = parsePath(card.path);
-  const parent = parts.at(-2);
-  const field = parts.at(-1);
-  return parent?.type === 'key' && parent.value === 'slots' && field?.type === 'key'
-    ? field.value
-    : composePathLabel(card.path, card.nodeId);
-}
 
 const changeMarkers = {
   added: { Icon: Plus, label: 'Added fields' },
@@ -258,7 +247,7 @@ export function ComposeActivityTimeline({
   const unsavedSection = unsaved.length > 0 && (
     <section aria-label="Unsaved changes" className={draftStyles.unsaved}>
       <h3>Unsaved changes · {unsaved.length}</h3>
-      <p>Excluded from the saved comparison. Open Latest to save.</p>
+      <p>Excluded from the saved comparison until autosave completes.</p>
       {unsaved.map(({ card, items }) =>
         renderRow(activityOperation(card, items[0]?.reason), {
           eventId: MANUAL_STAGING_EVENT_ID,
@@ -401,7 +390,6 @@ export function ComposeActivityTimeline({
   const stagedGroups = stagedObjectGroups(stagedItems, staging?.current);
   const showStaging = stagedItems.length > 0;
   const stagingEndedAt = stagedItems.at(-1)?.createdAt ?? updatedAt;
-  const selectedCount = stagedItems.filter((item) => item.selected).length;
   const stagingKind = activityChangeKind(stagedItems.map((item) => item.card));
   const StagingIcon = changeMarkers[stagingKind].Icon;
   return (
@@ -441,43 +429,14 @@ export function ComposeActivityTimeline({
                   <span className={styles.latestBadge}>Latest</span>
                 </span>
                 <span className={styles.meta}>
-                  {stagedItems.length === 1
-                    ? '1 change · select changes to save as one P'
-                    : `${stagedItems.length} changes · select changes to save as one P`}
+                  {stagedItems.length === 1 ? '1 change' : `${stagedItems.length} changes`}
                 </span>
               </div>
               <div className={styles.preview}>
                 {stagedGroups.map((group) => {
                   const item = group.items[0]!;
-                  const sharedOperation = group.items.some((source) =>
-                    stagedGroups.some((other) => other !== group && other.items.includes(source))
-                  );
-                  const cardLabel =
-                    composeNodeTitle(group.card.after) ??
-                    composeNodeTitle(group.card.before) ??
-                    composePathLabel(group.card.path, group.card.nodeId);
                   return (
-                    <div
-                      className={styles.stagingRow}
-                      data-multiple={group.items.length > 1 || sharedOperation}
-                      key={`${group.card.path}:${item.id}`}
-                    >
-                      <div className={styles.stagingChecks}>
-                        {group.items.map((source) => (
-                          <label key={source.id} title={source.card.path}>
-                            <input
-                              aria-label={`Include ${group.items.length > 1 || sharedOperation ? stagedFieldLabel(source.card) : cardLabel} in the next P`}
-                              checked={source.selected}
-                              onChange={() => staging?.onToggle(source.id)}
-                              type="checkbox"
-                            />
-                            {group.items.length > 1 || sharedOperation ? (
-                              <code>{stagedFieldLabel(source.card)}</code>
-                            ) : null}
-                          </label>
-                        ))}
-                        {sharedOperation ? <small>Includes other objects</small> : null}
-                      </div>
+                    <div key={group.card.path + ':' + item.id}>
                       {renderRow(activityOperation(group.card, item.reason), {
                         eventId: MANUAL_STAGING_EVENT_ID,
                         actor: 'You',
@@ -488,25 +447,6 @@ export function ComposeActivityTimeline({
                     </div>
                   );
                 })}
-              </div>
-              <div className={styles.stagingActions}>
-                <button
-                  disabled={
-                    Boolean(staging?.pending || staging?.blocked) ||
-                    (selectedCount === 0 && !staging?.retryOriginal)
-                  }
-                  onClick={() => staging?.onSaveSelected()}
-                  type="button"
-                >
-                  {staging?.pending
-                    ? 'Saving…'
-                    : staging?.retryOriginal
-                      ? 'Retry original save'
-                      : selectedCount
-                        ? `Save selected as P (${selectedCount})`
-                        : 'Save selected as P'}
-                </button>
-                {staging?.error ? <p role="alert">{staging.error}</p> : null}
               </div>
             </div>
           </section>

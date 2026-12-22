@@ -20,6 +20,7 @@ import {
   isPresenceConflict,
   type MergeChoices,
   type MergeNodeChoice,
+  type MergeRelationEndpoint,
   type MergeSlotChoice,
   summarizeMergeReview,
 } from '@/domain/project/pullRequestMergeReview';
@@ -54,6 +55,8 @@ export interface PullRequestMergeReviewPanelProps {
   };
   fetchMergeReview: (projectId: string, number: number) => Promise<ApiPullRequestMergeReview>;
   saveMergeDecision: (
+    projectId: string,
+    number: number,
     draftId: string,
     decisions: MergeDecision,
     expectedRevision: number
@@ -234,7 +237,15 @@ export function PullRequestMergeReviewPanel({
     const version = editVersion.current;
     const timer = window.setTimeout(() => {
       saving.current = saving.current
-        .then(() => saveMergeDecision(draftId, outcome.decision, revision.current))
+        .then(() =>
+          saveMergeDecision(
+            projectId,
+            pullRequest.number,
+            draftId,
+            outcome.decision,
+            revision.current
+          )
+        )
         .then((next) => {
           revision.current = next;
           if (version !== editVersion.current) return;
@@ -252,7 +263,17 @@ export function PullRequestMergeReviewPanel({
     }, 400);
     saveTimer.current = timer;
     return () => window.clearTimeout(timer);
-  }, [draftId, outcome, readOnly, saveAttempt, saveMergeDecision, schemaInputValid, checking]);
+  }, [
+    projectId,
+    pullRequest.number,
+    draftId,
+    outcome,
+    readOnly,
+    saveAttempt,
+    saveMergeDecision,
+    schemaInputValid,
+    checking,
+  ]);
 
   const updateChoices = (next: MergeChoices) => {
     if (readOnly) return;
@@ -281,7 +302,13 @@ export function PullRequestMergeReviewPanel({
     setSaveState('saving');
     try {
       await saving.current;
-      revision.current = await saveMergeDecision(draftId, outcome.decision, revision.current);
+      revision.current = await saveMergeDecision(
+        projectId,
+        pullRequest.number,
+        draftId,
+        outcome.decision,
+        revision.current
+      );
       if (version !== editVersion.current) return;
       dirty.current = false;
       setSaveState('saved');
@@ -331,6 +358,8 @@ export function PullRequestMergeReviewPanel({
     );
   if (!review || !outcome) return <div className={styles.emptyState}>Loading merge review…</div>;
   if (review.nodes.length === 0 && !review.schema_merge) {
+    if (review.relations?.length)
+      return <MergeRelations relations={review.relations} branches={pullRequest} />;
     return <div className={styles.emptyState}>These commits merge without any field changes.</div>;
   }
 
@@ -425,6 +454,9 @@ export function PullRequestMergeReviewPanel({
                 Retry saving
               </button>
             </div>
+          ) : null}
+          {review.relations?.length && !conflictsOnly ? (
+            <MergeRelations relations={review.relations} branches={pullRequest} />
           ) : null}
           {review.schema_merge ? (
             <section className={styles.schemaChanges} aria-label="Schema changes">
@@ -619,6 +651,58 @@ export function PullRequestMergeReviewPanel({
         ) : null}
       </aside>
     </div>
+  );
+}
+
+function RelationEndpoint({ endpoint }: { endpoint: MergeRelationEndpoint }) {
+  if (endpoint.status === 'local') return <code>{endpoint.path}</code>;
+  return (
+    <span>
+      <code>
+        {endpoint.project_id}/{endpoint.path}
+      </code>{' '}
+      · {endpoint.status === 'verified' ? 'Verified on main' : <strong>Unverified</strong>}
+    </span>
+  );
+}
+
+function MergeRelations({
+  relations,
+  branches,
+}: {
+  branches: Pick<PullRequestMergeReviewPanelProps['pullRequest'], 'sourceBranch' | 'targetBranch'>;
+  relations: NonNullable<ApiPullRequestMergeReview['relations']>;
+}) {
+  const unverified = relations.some(
+    (r) => r.from.status === 'unverified' || r.to.status === 'unverified'
+  );
+  return (
+    <section aria-label="Merge relations" className={cn(styles.schemaChanges, styles.relations)}>
+      <header>
+        <strong>Relations to keep · {relations.length}</strong>
+      </header>
+      {unverified ? (
+        <p>
+          Unverified external references will be kept. Check the project and path before merging.
+        </p>
+      ) : null}
+      <ul>
+        {relations.map(({ from, to, type, origin }) => (
+          <li key={JSON.stringify([from.project_id, from.path, type, to.project_id, to.path])}>
+            <code>
+              {origin === 'both'
+                ? 'Both branches'
+                : origin === 'source'
+                  ? branches.sourceBranch
+                  : branches.targetBranch}
+            </code>
+            <span>
+              <RelationEndpoint endpoint={from} /> → <RelationEndpoint endpoint={to} /> · {type}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
