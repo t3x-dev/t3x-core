@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom';
+import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SchemaReading } from '@/components/schemas/SchemaReading';
+
+const data = vi.hoisted(() => ({
+  query: '',
+  commit: vi.fn(),
+  draft: vi.fn(),
+  head: 'sha256:head',
+}));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/org/repo/branches/main/schemas',
+  useSearchParams: () => new URLSearchParams(data.query),
+}));
+vi.mock('@/components/project/RepositoryRouteContext', () => ({
+  useRepositoryViewData: () => ({
+    branches: { branchHeads: { main: data.head }, branches: ['main'] },
+    workspaces: {
+      workspaces: [
+        {
+          projectId: 'p',
+          id: 'workspace:1',
+          targetBranch: 'main',
+          revision: 4,
+          authoringLedger: {},
+          status: 'draft',
+        },
+      ],
+    },
+  }),
+}));
+vi.mock('@/hooks/commits/useCommittedSchema', () => ({ useCommittedSchema: data.commit }));
+vi.mock('@/hooks/schemas/useSchemaDraftStatus', () => ({ useSchemaDraftStatus: data.draft }));
+const snapshot = {
+  status: 'bound',
+  bindings: [{ rootKey: 'candidate', version: 'v1' }],
+  schemaHash: 'sha256:version',
+  definition: {
+    name: 'Weekly goals',
+    nodes: {
+      items: { repeated: true, slots: { goal: { type: 'string' } }, requiredSlots: ['goal'] },
+    },
+  },
+};
+const view = { workspaceRevision: 4, basis: { refName: 'main' }, currentSchema: snapshot };
+const field = 'candidate/items/test/goal';
+const query = {
+  workspace: 'workspace:1',
+  schemaHash: snapshot.schemaHash,
+  schemaRevision: '4',
+  schemaField: field,
+  returnTo: '/org/repo/workspace-shell',
+};
+describe('Read a specific Schema version', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    data.head = 'sha256:head';
+    data.query = '';
+    data.commit.mockReturnValue({ snapshot, loading: false });
+    data.draft.mockReturnValue({ view, loading: false });
+  });
+  it('pins the requested version even after the branch advanced, then returns to the same field', () => {
+    const back = '/org/repo/commits/5?view=structure&field=' + encodeURIComponent(field);
+    data.query = new URLSearchParams({
+      schemaCommit: 'sha256:old',
+      returnTo: back,
+      schemaField: field,
+    }).toString();
+    render(<SchemaReading projectId="p" />);
+    expect(data.commit).toHaveBeenCalledWith('p', 'sha256:old');
+    const detail = screen.getByRole('region', { name: 'Field definition' });
+    expect(detail).toHaveTextContent('items/goal');
+    expect(detail).toHaveTextContent('Required');
+    expect(screen.getByRole('link', { name: 'Back to State at old' })).toHaveAttribute(
+      'href',
+      back
+    );
+    expect(screen.queryByRole('link', { name: 'Edit in Studio' })).toBeNull();
+  });
+  it('inspects the exact Workspace revision without substituting the branch or saved candidate', () => {
+    data.query = new URLSearchParams(query).toString();
+    data.commit.mockReturnValue({ snapshot: null, loading: false });
+    render(<SchemaReading projectId="p" />);
+    expect(data.commit).toHaveBeenCalledWith('p', null);
+    expect(data.draft).toHaveBeenCalledWith('p', 'workspace:1', 4, true);
+    expect(
+      within(screen.getByRole('region', { name: 'Schema version' })).getByText('Weekly goals')
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Back to Workspace' })).toHaveAttribute(
+      'href',
+      '/org/repo/workspace-shell'
+    );
+    const edit = new URL(
+      screen.getByRole('link', { name: 'Edit in Studio' }).getAttribute('href')!,
+      'http://local'
+    );
+    expect(edit.searchParams.get('workspace')).toBe('workspace:1');
+    expect(edit.searchParams.get('definitionField')).toBe('items/goal');
+  });
+  it.each([
+    { workspace: 'other' },
+    { schemaRevision: '3' },
+    { schemaHash: 'sha256:wrong' },
+    { schemaCommit: 'sha256:unrelated' },
+  ])('refuses a different target %o', (next) => {
+    data.query = new URLSearchParams({ ...query, ...next }).toString();
+    render(<SchemaReading projectId="p" />);
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Schema version' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Edit in Studio' })).toBeNull();
+  });
+  it('keeps a missing or unbound snapshot distinct from a known draft', () => {
+    data.commit.mockReturnValue({ snapshot: null, loading: false });
+    const ui = render(<SchemaReading projectId="p" />);
+    expect(screen.getByText('Definition unavailable')).toBeVisible();
+    expect(screen.queryByText('Weekly goals')).not.toBeInTheDocument();
+    data.commit.mockReturnValue({ snapshot: { status: 'unbound' }, loading: false });
+    ui.rerender(<SchemaReading projectId="p" />);
+    expect(screen.getByText('No Schema bound')).toBeVisible();
+  });
+});

@@ -153,3 +153,8 @@
     gap: 2px;
   }
 }
+
+.reader [aria-current="location"] > summary {
+  background: var(--accent-commit-soft);
+  color: var(--accent-commit);
+}

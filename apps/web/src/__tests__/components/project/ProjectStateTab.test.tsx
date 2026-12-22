@@ -1837,10 +1837,12 @@ describe('ProjectStateTab', () => {
     );
     expect(tree.getByTitle('prd/title')).toBeVisible();
     const trace = within(tree.getByRole('complementary', { name: 'Field trace' }));
-    const links = [/View selected commit/, 'Open branch Schema'].map(
+    const links = [/View selected commit/, /^View Schema at /].map(
       (name) => new URL(trace.getByRole('link', { name }).getAttribute('href')!, 'http://localhost')
     );
     expect(links[0].pathname).toBe('/t3x-dev/test-project/history/45');
+    expect(links[1].searchParams.get('schemaCommit')).toBe(PRD_COMMIT.hash);
+    expect(links[1].searchParams.get('schemaField')).toBe('prd/summary');
     for (const destination of links) {
       expect(destination.searchParams.get('returnTo')).toBe(
         '/t3x-dev/test-project/commits/45?view=structure&field=prd%2Fsummary'
@@ -1900,7 +1902,7 @@ describe('ProjectStateTab', () => {
       target: { value: 'outcome' },
     });
     expect(
-      screen.getByRole('link', { name: 'Open branch Schema' }).getAttribute('href')
+      screen.getByRole('link', { name: /^View Schema at / }).getAttribute('href')
     ).not.toContain('query=');
     view.unmount();
     const reopened = renderStateTab();

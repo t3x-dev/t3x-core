@@ -2,6 +2,7 @@
 
 import { dump } from 'js-yaml';
 import { useId, useMemo, useState } from 'react';
+import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import styles from './SchemaDefinitionReader.module.css';
 
 type Node = { path: string; spec: Record<string, unknown> };
@@ -33,10 +34,12 @@ function display(value: unknown): string {
 export function SchemaDefinitionReader({
   definition,
   version,
+  focus,
   sourceLabel = 'Definition YAML',
 }: {
   definition: Record<string, unknown>;
   version: string;
+  focus?: SchemaFieldRow;
   sourceLabel?: string;
 }) {
   const [query, setQuery] = useState('');
@@ -48,6 +51,10 @@ export function SchemaDefinitionReader({
     () => dump(definition, { lineWidth: 100, noRefs: true, sortKeys: false }).trimEnd(),
     [definition]
   );
+  const focusedNode = focus?.location
+    .slice(0, focus.kind === 'slot' ? -2 : undefined)
+    .filter((_, index) => index % 2 === 1)
+    .join('.');
   const visible = nodes.filter((node) =>
     `${node.path} ${JSON.stringify(node.spec)}`
       .toLocaleLowerCase()
@@ -127,14 +134,18 @@ export function SchemaDefinitionReader({
                     className={styles.node}
                     id={`${id}-${index}`}
                     key={path}
-                    open={!!query.trim() || undefined}
+                    open={!!query.trim() || focusedNode === path || undefined}
+                    aria-current={
+                      focusedNode === path && focus?.kind === 'node' ? 'location' : undefined
+                    }
                   >
                     <summary>
                       <strong>{path}</strong>
                       <span>
                         {spec.required === true ? 'Required node · ' : ''}
                         {spec.repeated === true ? 'Named set · ' : ''}
-                        {Object.keys(slots).length} fields
+                        {Object.keys(slots).length}{' '}
+                        {Object.keys(slots).length === 1 ? 'field' : 'fields'}
                       </span>
                     </summary>
                     <div className={styles.nodeBody}>
@@ -155,7 +166,18 @@ export function SchemaDefinitionReader({
                           <details
                             className={styles.field}
                             key={key}
-                            open={!!query.trim() || undefined}
+                            aria-current={
+                              focusedNode === path && focus?.kind === 'slot' && focus.name === key
+                                ? 'location'
+                                : undefined
+                            }
+                            open={
+                              !!query.trim() ||
+                              (focusedNode === path &&
+                                focus?.kind === 'slot' &&
+                                focus.name === key) ||
+                              undefined
+                            }
                           >
                             <summary>
                               <strong>{key}</strong>

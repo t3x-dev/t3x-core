@@ -96,7 +96,7 @@ import {
 } from '@/domain/project/stateViewModel';
 import { stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
-import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
+import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
@@ -120,7 +120,7 @@ import { useCanvasStore } from '@/store/canvasStore';
 import type { ApiCommit } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { cn } from '@/utils/cn';
-import { buildReturnTo, safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
+import { buildReturnTo, safeInternalReturnTo } from '@/utils/navigationReturn';
 import { markNavigationTiming } from '@/utils/navigationTiming';
 import { BranchLoadError } from './BranchLoadError';
 import { StateArtifactDialog } from './StateArtifactDialog';
@@ -730,9 +730,11 @@ export function ProjectStateTab({
     new URLSearchParams(repositoryPath ? '' : 'tab=schemas')
   );
   const schemaFromState = headCommit
-    ? withReturnTo(
+    ? commitSchemaHref(
         schemaHref,
-        stateVersionHref(repositoryPath, headCommit, activeView, addressedField)
+        headCommit.hash,
+        stateVersionHref(repositoryPath, headCommit, activeView, addressedField),
+        addressedField
       )
     : schemaHref;
   const workspaceBase = repositoryPath ?? getProjectIdRepoPath(projectId);
@@ -2209,18 +2211,7 @@ function StateFieldTracePanel({
       </aside>
     );
   }
-  const definition = committedSchema?.snapshot?.definition;
-  const rootKey = committedSchema?.snapshot?.bindings.find(
-    (binding) => typeof binding.rootKey === 'string'
-  )?.rootKey;
-  const semanticPath = row.path.replace(/^\//, '');
-  const contract = definition
-    ? schemaFieldRows(definition).find(
-        (field) =>
-          field.semanticPath === semanticPath ||
-          (rootKey && `${rootKey}/${field.semanticPath}` === semanticPath)
-      )
-    : undefined;
+  const contract = fieldAtBinding(committedSchema?.snapshot, row.path);
   const sourceLabel = stateInspectorSourceLabel(row, headCommit);
   const sourceHref = stateInspectorSourceHref(row, headCommit, branch);
   const previousField = previousFields?.get(row.path);
@@ -2329,8 +2320,12 @@ function StateFieldTracePanel({
             </p>
           )}
           {schemaHref ? (
-            <Link href={withReturnTo(schemaHref, versionReturn)} className={inspectionStyles.lnk}>
-              Open branch Schema <ExternalLink aria-hidden="true" />
+            <Link
+              href={commitSchemaHref(schemaHref, headCommit.hash, versionReturn, row.path)}
+              prefetch={false}
+              className={inspectionStyles.lnk}
+            >
+              View Schema at {shortHash(headCommit.hash)} <ExternalLink aria-hidden="true" />
             </Link>
           ) : null}
         </section>

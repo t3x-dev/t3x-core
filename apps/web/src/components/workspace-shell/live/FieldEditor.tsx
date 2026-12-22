@@ -1,7 +1,11 @@
 import { Check, FilePenLine } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { createContext, useContext, useId, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
+import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { stateValueType } from '@/domain/project/stateFieldTable';
+import { draftSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { ShellSave } from '@/hooks/workspaces/useShellSave';
@@ -10,6 +14,7 @@ import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import styles from './Editing.module.css';
+import { LiveDraft } from './LiveDraft';
 import ui from './RichMessage.module.css';
 
 export const LiveEditing = createContext<
@@ -125,6 +130,41 @@ function FieldList() {
   );
 }
 
+function FieldDefinition({ path }: { path: string }) {
+  const draft = useContext(LiveDraft);
+  const pathname = usePathname();
+  const binding = draft?.view.currentSchema;
+  if (!draft || binding?.status !== 'bound' || !binding.schemaHash) return null;
+  const { candidate, view } = draft;
+  const field = authoringSemanticPath(path) ?? path;
+  const row = fieldAtBinding(binding, field);
+  const base = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(candidate.projectId);
+  return (
+    <p className={ui.identity}>
+      {row && (
+        <>
+          {typeof row.definition.type === 'string' ? row.definition.type : 'Node'} ·{' '}
+          {row.required ? 'Required' : 'Optional'} ·{' '}
+        </>
+      )}
+      <Link
+        prefetch={false}
+        className={ui.link}
+        href={draftSchemaHref(
+          base,
+          candidate.targetBranch,
+          candidate.id,
+          view.workspaceRevision,
+          binding.schemaHash,
+          field
+        )}
+      >
+        View draft Schema
+      </Link>
+    </p>
+  );
+}
+
 function EditField({ path }: { path: string }) {
   const edits = useContext(LiveEditing)!;
   const position = useReadingPosition();
@@ -189,6 +229,7 @@ function EditField({ path }: { path: string }) {
               <code>{path}</code>
             </details>
           )}
+          <FieldDefinition path={path} />
           <div className={styles.preview}>
             <span>Current value</span>
             <StateValueReader value={field.value} compact />

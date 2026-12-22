@@ -1,0 +1,119 @@
+.scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  background: var(--surface-app);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.page {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 20px 3% 32px;
+}
+.header,
+.actions,
+.actions a,
+.context,
+.context span,
+.identity,
+.focus,
+.header h1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.header {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.header h1 {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.header h1 svg {
+  color: var(--accent-commit);
+}
+.context,
+.applied {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.context,
+.identity,
+.focus {
+  gap: 8px 16px;
+  overflow-wrap: anywhere;
+}
+.context span {
+  gap: 5px;
+}
+.actions a,
+.feedback button {
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+  min-height: 32px;
+  font-weight: 500;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+.actions a:hover,
+.feedback button:hover {
+  background: var(--surface-hover);
+}
+.actions a.primary {
+  color: var(--on-accent);
+  background: var(--accent-commit);
+  border-color: transparent;
+}
+.actions a.primary:hover {
+  filter: brightness(0.93);
+}
+.identity,
+.focus,
+.feedback {
+  display: flex;
+  padding: 14px 16px;
+  border: 1px solid var(--stroke-divider);
+  background: var(--surface-card);
+  border-radius: var(--radius-md);
+  margin-bottom: 12px;
+}
+.identity h2,
+.feedback h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.identity code,
+.focus code {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.applied {
+  margin-left: auto;
+}
+.feedback {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 28px;
+}
+.feedback p {
+  color: var(--text-secondary);
+}
+
+.context strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.focus strong {
+  color: var(--text-primary);
+}
+.focus svg {
+  color: var(--text-secondary);
+}
