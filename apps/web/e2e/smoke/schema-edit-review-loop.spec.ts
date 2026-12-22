@@ -63,7 +63,11 @@ test('saved snapshot → edit → Review → commit → edit again, including em
       expect(result.commit.schema).toBe('t3x/commit/v2');
       await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
       await page.getByRole('link', { name: 'Schema', exact: true }).click();
-      await expect(page.getByText(/^Committed · /)).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Schema version' })).toBeVisible();
+      await expect(page.getByText('Read-only', { exact: true })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toHaveCount(0);
+      await page.getByRole('link', { name: 'Edit in Studio', exact: true }).click();
+      await expect(page.getByText(/^Base commit · /)).toBeVisible();
       await expect(page.getByRole('button', { name: /^(Apply schema and review|Review changes)$/ })).toBeDisabled();
     };
     // Dirty Review saves the exact definition and reviews unchanged empty content.
@@ -181,9 +185,13 @@ test('new empty project adopts the unmodified Skill Schema, commits, and stays e
     expect((await data(await response)).commit.schema).toBe('t3x/commit/v2');
     await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
     await page.getByRole('link', { name: 'Schema', exact: true }).click();
-    await expect(page.getByText(/^Committed · /)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Schema version' })).toBeVisible();
+    await expect(page.getByText('Read-only', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Edit in Studio', exact: true }).click();
+    await expect(page.getByText(/^Base commit · /)).toBeVisible();
     await page.reload();
-    await expect(page.getByText(/^Committed · /)).toBeVisible();
+    await expect(page.getByText(/^Base commit · /)).toBeVisible();
     for (const node of ['activation', 'checks', 'contract', 'instructions', 'manifest', 'workflows'])
       await expect(page.getByLabel(`Required ${node}`, { exact: true })).toBeChecked();
     const final = await data(await request.get(`${endpoint}/authoring`));

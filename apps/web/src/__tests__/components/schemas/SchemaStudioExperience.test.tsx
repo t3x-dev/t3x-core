@@ -1954,7 +1954,7 @@ it.each([
   await expectBoundSnapshot();
   expect(screen.getByLabelText('Type item/title')).toHaveValue('number');
   expect(
-    screen.getByText(committed ? 'Committed · committed-he' : 'Draft · not committed', {
+    screen.getByText(committed ? 'Base commit · committed-he' : 'Draft · not committed', {
       exact: true,
     })
   ).toBeVisible();
@@ -2017,7 +2017,7 @@ it('refreshes the clean Draft after a no-change Review response and disables ano
       })
     ).toBeDisabled()
   );
-  expect(await screen.findByText('Committed · committed', { exact: true })).toBeVisible();
+  expect(await screen.findByText('Base commit · committed', { exact: true })).toBeVisible();
   expectSaveEnabled(false);
   expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
   fireEvent.click(
@@ -2572,6 +2572,40 @@ function setupYamlDraft() {
   };
   return render(<SchemaStudioExperience projectId="p" />);
 }
+
+it('keeps the selected field, undo history and unsaved edits while comparing Schema views', async () => {
+  mocks.query =
+    'workspace=workspace_branch%3Amain&schemaTab=rules&definitionField=checklist%2Ftitle&readCommit=7';
+  setupYamlDraft();
+  const switchTo = (name: string) => {
+    const tab = screen.getByRole('tab', { name });
+    fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+  };
+  expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
+  switchTo('Structure');
+  const input = screen.getByLabelText('Description for slot checklist/title');
+  expect(input).toBeVisible();
+  fireEvent.change(input, { target: { value: 'Keep these changes' } });
+  switchTo('Relations');
+  expect(input).not.toBeVisible();
+  switchTo('Changes');
+  switchTo('Versions');
+  const back = new URL(
+    screen.getByRole('link', { name: 'Read definition' }).getAttribute('href')!,
+    'https://local'
+  );
+  expect(back.searchParams.get('definitionField')).toBe('checklist/title');
+  expect(back.searchParams.get('schemaCommit')).toBe('7');
+  expect(back.searchParams.get('schemaTab')).toBe('versions');
+  switchTo('Structure');
+  expect(input).toBeVisible();
+  expect(input).toHaveValue('Keep these changes');
+  fireEvent.click(screen.getByRole('button', { name: 'Undo last change' }));
+  expect(screen.getByLabelText('Description for slot checklist/title')).toHaveValue('');
+  expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
+});
 
 it('continues saving Fields edited while its previous Schema save is in flight', async () => {
   mocks.query = 'workspace=workspace_branch%3Amain';

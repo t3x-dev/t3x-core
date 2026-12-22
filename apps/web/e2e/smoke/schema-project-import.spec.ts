@@ -61,8 +61,18 @@ test('import a release into this Workspace, then combine another release with ex
     // Make a real edit before importing the second release.
     await title.fill('week_title');
     await title.press('Tab');
+    // A tab switch neither abandons pending edits nor starts another candidate.
+    await page.getByRole('tab', { name: 'Versions', exact: true }).click();
+    await expect(page.getByRole('tabpanel', { name: 'Versions' })).toBeVisible();
+    await expect(title).not.toBeVisible();
     await expect.poll(async () => (await candidate()).revision).toBeGreaterThan(first.revision);
     const edited = await candidate();
+    await page.getByRole('tab', { name: 'Structure', exact: true }).click();
+    const renamed = page.getByRole('textbox', { name: 'Name list/week_title', exact: true });
+    await expect(renamed).toBeEditable();
+    await page.reload();
+    await expect(renamed).toBeEditable();
+    expect((await candidate()).revision).toBe(edited.revision);
     await page.getByRole('link', { name: 'Browse schemas', exact: true }).click();
     await browse('Weekly goals');
     await confirm.getByRole('button', { name: 'Review combination', exact: true }).click();

@@ -52,6 +52,8 @@ export function schemaWorkspaceHref(
     params.delete('candidate');
     params.delete('importSource');
     params.delete('mode');
+    for (const key of ['definitionField', 'schemaField', 'readCommit', 'readRevision', 'readHash'])
+      params.delete(key);
   }
   const base = getCanonicalRepositoryPath(pathname);
   return base

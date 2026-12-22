@@ -1,7 +1,7 @@
 'use client';
 
 import type { SchemaPreparationTarget, StudioCandidate, StudioPreview } from '@t3x-dev/api-client';
-import { Settings2 } from 'lucide-react';
+import { BookOpen, Settings2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
+import { shortHash } from '@/domain/format/formatters';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
@@ -37,6 +38,11 @@ import {
   schemaWorkspaceHref,
 } from '@/domain/schemas/schemaNavigation';
 import { type SchemaSourcePin, schemaSourceKey } from '@/domain/schemas/schemaProvenance';
+import {
+  type SchemaSection,
+  schemaSection,
+  studioReaderHref,
+} from '@/domain/schemas/schemaSections';
 import {
   pruneSchemaMappings,
   type SchemaSourceMappings,
@@ -244,6 +250,12 @@ export function SchemaStudioExperience({
   const requestedWorkspaceId = params?.get('workspace') ?? '';
   const requestedBranch = repositoryBranch(pathname, params);
   const query = params?.toString() ?? '';
+  // These controls do not change the editing target or invalidate in-flight saves.
+  const [section, setSection] = useState<SchemaSection>(() =>
+    schemaSection(params?.get('schemaTab'))
+  );
+  const initialField = params?.get('definitionField') ?? undefined;
+  const [activeField, setActiveField] = useState(initialField);
   const [implicitTarget, setImplicitTarget] = useState<{
     scope: string;
     id: string;
@@ -1381,6 +1393,43 @@ export function SchemaStudioExperience({
       if (isCurrent()) setApplying(false);
     }
   }
+  const readingBranch = target?.targetBranch ?? requestedBranch ?? pinned?.branch ?? 'main';
+  const readingHref = studioReaderHref(
+    repositoryPath ?? getProjectIdRepoPath(projectId),
+    readingBranch,
+    new URLSearchParams(query),
+    section,
+    activeField
+  );
+  const saved = savedCandidateRef ?? activeCandidate;
+  const candidateLabel = saved
+    ? 'Candidate r' + saved.revision
+    : dataDirty
+      ? 'Unsaved candidate'
+      : 'Working definition';
+  const adopted =
+    draftView?.currentSchema?.status === 'bound'
+      ? draftView.currentSchema.schemaHash
+      : draftView?.currentSchema?.status === 'unbound'
+        ? null
+        : currentBinding?.schemaHash;
+  const studioDefinition =
+    schemaDefinition ??
+    (!hasSchemaEdit && basePreview.data?.workspace?.boundSchema
+      ? basePreview.data.workspace.boundSchema
+      : data?.schema);
+  const canOpenSettings = !editorUnavailable && editorActions.rules && !definitionOpen && !applying;
+  function revealError() {
+    if (section === 'Structure') navigationRef.current?.focusError?.();
+    else {
+      setSection('Structure');
+      requestAnimationFrame(() => navigationRef.current?.focusError?.());
+    }
+  }
+  function showSettings() {
+    setSection('Structure');
+    navigationRef.current?.openRules?.();
+  }
   const sourceHref =
     schemaSourceHref(
       params?.get('returnTo') ?? null,
@@ -1710,11 +1759,43 @@ export function SchemaStudioExperience({
         navigation={navigation}
         contextLocked={dataDirty || definitionOpen || applying}
         editorInvalid={editorInvalid}
-        onLocateError={() => navigationRef.current?.focusError?.()}
+        sections={{
+          active: section,
+          onSelect: setSection,
+          editing: true,
+          definition: studioDefinition,
+          hash: preview.loading || preview.error || editorInvalid ? undefined : data?.schemaHash,
+          adopted,
+          candidate: candidateLabel,
+          invalid: editorInvalid,
+          onSettings: canOpenSettings ? showSettings : undefined,
+          actions: (
+            <>
+              {persistedTarget && (
+                <span title={adopted ?? undefined}>
+                  {candidateLabel} · Workspace{' '}
+                  {adopted
+                    ? 'uses ' + shortHash(adopted)
+                    : adopted === null
+                      ? 'unbound'
+                      : 'binding unavailable'}
+                </span>
+              )}
+              <Link href={readingHref} prefetch={false}>
+                <BookOpen size={14} aria-hidden="true" />
+                Read definition
+              </Link>
+            </>
+          ),
+        }}
+        onLocateError={revealError}
         dataEditor={() =>
           editorUnavailable && !dataDirty ? null : (
             <SchemaDataEditor
               navigationRef={navigationRef}
+              focusSemanticPath={initialField}
+              onActiveField={setActiveField}
+              onRevealError={revealError}
               showSaveAction={false}
               externalActions
               workbenchFooter
@@ -1917,7 +1998,7 @@ export function SchemaStudioExperience({
                 : saveState.status === 'failed'
                   ? 'Save failed · edits kept'
                   : editorInvalid
-                    ? 'Not saved · fix field errors'
+                    ? 'Not saved' + (activeField ? ' · ' + activeField : ' · Invalid input')
                     : dataDirty && preview.error
                       ? 'Autosave paused · preview unavailable'
                       : dataDirty
@@ -1938,7 +2019,7 @@ export function SchemaStudioExperience({
                 : (savedCandidateRef || activeCandidate) && workflow.hasChanges
                   ? 'Draft · not committed'
                   : draftView?.hasChanges === false && draftView.basis.refHead
-                    ? `Committed · ${draftView.basis.refHead.slice(7, 19)}`
+                    ? `Base commit · ${draftView.basis.refHead.slice(7, 19)}`
                     : draftView?.hasChanges === true
                       ? 'Draft · not committed'
                       : draftView?.hasChanges === false
@@ -2000,8 +2081,8 @@ export function SchemaStudioExperience({
           if (data) setPublishReview(data);
         }}
         publishBlocker={publishBlocker}
-        onRules={() => navigationRef.current?.openRules?.()}
-        canOpenRules={!editorUnavailable && editorActions.rules && !definitionOpen && !applying}
+        onRules={showSettings}
+        canOpenRules={canOpenSettings}
         onUndo={() => navigationRef.current?.undo?.()}
         canUndo={!editorUnavailable && editorActions.undo && !definitionOpen && !applying}
         onDiscard={() => navigationRef.current?.discard?.()}

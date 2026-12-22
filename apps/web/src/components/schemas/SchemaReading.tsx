@@ -3,6 +3,7 @@
 import { ArrowLeft, Braces, GitBranch, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useMemo, useRef } from 'react';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -12,12 +13,13 @@ import {
 } from '@/domain/project/repoPath';
 import { schemaBrowseHref } from '@/domain/schemas/schemaNavigation';
 import {
-  fieldAtBinding,
+  bindingFields,
   schemaLink,
   schemaName,
   schemaReadingReturn,
   schemaVersion,
 } from '@/domain/schemas/schemaReading';
+import { schemaSection, setSchemaSection } from '@/domain/schemas/schemaSections';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { resolveStudioWorkspaceId } from '@/domain/workspaces/studioTargets';
 import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
@@ -25,10 +27,13 @@ import { useRepositoryObjectAddress } from '@/hooks/projects/useRepositoryObject
 import { useSchemaContent } from '@/hooks/schemas/useSchemaContent';
 import { useSchemaDraftStatus } from '@/hooks/schemas/useSchemaDraftStatus';
 import s from './SchemaReading.module.css';
+import { SchemaSections } from './SchemaSections';
 import { SchemaStructure } from './SchemaStructure';
 
 export function SchemaReading({ projectId }: { projectId: string }) {
   const params = useSearchParams();
+  const section = schemaSection(params.get('schemaTab'));
+  const rememberStudio = useRef<(() => void) | null>(null);
   const pathname = usePathname();
   const base = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId);
   const branch = repositoryBranch(pathname, params) ?? 'main';
@@ -94,13 +99,25 @@ export function SchemaReading({ projectId }: { projectId: string }) {
   const binding = waiting || issue ? null : fromDraft ? effective : committed.snapshot;
   const bound = binding?.status === 'bound' ? binding : null;
   const content = useSchemaContent(projectId, bound ? digest : null);
-  const row = field && bound ? fieldAtBinding(bound, field) : undefined;
-  const selected = params.get('definitionField') ?? row?.semanticPath;
+  const fields = useMemo(() => (bound?.definition ? bindingFields(bound) : undefined), [bound]);
+  const row = field ? fields?.resolve(field) : undefined;
+  const selected =
+    params.get('definitionField') ??
+    (field
+      ? row?.semanticPath
+      : (fields?.rows.find((r) => r.kind === 'slot') ?? fields?.rows[0])?.semanticPath);
   const snapshot = fromDraft
     ? authoringSemanticContent(draft.view?.current)
     : content.data?.content;
   const edit = new URLSearchParams({ schemaMode: 'edit' });
+  setSchemaSection(edit, section);
   if (workspace) edit.set('workspace', workspace.id);
+  if (field) edit.set('schemaField', field);
+  if (digest) edit.set('readCommit', content.data?.address_number ?? digest);
+  if (fromDraft && bound?.schemaHash && workspace) {
+    edit.set('readRevision', String(workspace.revision));
+    edit.set('readHash', bound.schemaHash);
+  }
   if (selected) edit.set('definitionField', selected);
   if (back) edit.set('returnTo', back.href);
   const allowEdit =
@@ -143,7 +160,12 @@ export function SchemaReading({ projectId }: { projectId: string }) {
               {empty ? 'Import schema' : 'Schema library'}
             </Link>
             {allowEdit && (
-              <Link className={s.primary} prefetch={false} href={schemaLink(base, branch, edit)}>
+              <Link
+                className={s.primary}
+                prefetch={false}
+                href={schemaLink(base, branch, edit)}
+                onClick={() => rememberStudio.current?.()}
+              >
                 <Pencil size={14} aria-hidden="true" />
                 {empty ? 'Set up Schema' : 'Edit in Studio'}
               </Link>
@@ -181,7 +203,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
               )}
             </div>
           </div>
-        ) : !bound?.definition ? (
+        ) : !bound?.definition || !fields ? (
           <div className={s.feedback}>
             <h2>
               {empty
@@ -221,27 +243,49 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 </span>
               )}
             </section>
-            <SchemaStructure
-              key={JSON.stringify([
-                projectId,
-                digest,
-                workspace?.id,
-                fromDraft ? workspace?.revision : null,
-                bound.schemaHash,
-                field,
-              ])}
-              binding={bound}
-              content={snapshot}
-              pending={!fromDraft && content.isLoading}
-              commit={fromDraft ? null : content.data}
-              retry={content.error ? content.refetch : undefined}
-              branch={branch}
-              base={base}
-              field={field}
-              mapped={row?.semanticPath}
-              selected={selected}
-              draft={fromDraft}
-            />
+            <SchemaSections
+              active={section}
+              onSelect={(value) => {
+                const next = new URLSearchParams(params);
+                setSchemaSection(next, value);
+                window.history.replaceState(null, '', pathname + (next.size ? '?' + next : ''));
+              }}
+              name={schemaName(bound) + ' · ' + schemaVersion(bound)}
+              definition={bound.definition}
+              hash={bound.schemaHash}
+              adopted={
+                effective?.status === 'bound'
+                  ? effective.schemaHash
+                  : effective?.status === 'unbound'
+                    ? null
+                    : undefined
+              }
+            >
+              <SchemaStructure
+                fields={fields}
+                shown={section === 'Structure'}
+                rememberStudio={rememberStudio}
+                key={JSON.stringify([
+                  projectId,
+                  digest,
+                  fromDraft ? workspace?.id : null,
+                  fromDraft ? workspace?.revision : null,
+                  bound.schemaHash,
+                  field,
+                ])}
+                binding={bound}
+                content={snapshot}
+                pending={!fromDraft && content.isLoading}
+                commit={fromDraft ? null : content.data}
+                retry={content.error ? content.refetch : undefined}
+                branch={branch}
+                base={base}
+                field={field}
+                mapped={row?.semanticPath}
+                selected={selected}
+                draft={fromDraft}
+              />
+            </SchemaSections>
           </>
         )}
       </div>

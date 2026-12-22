@@ -6,6 +6,13 @@
   color: var(--text-primary);
   background: var(--surface-card);
 }
+.editor [aria-invalid="true"] {
+  border-color: var(--status-error);
+}
+.editor [aria-invalid="true"]:focus {
+  outline: 2px solid var(--status-error);
+  outline-offset: 2px;
+}
 .changeDescription {
   display: flex;
   align-items: center;

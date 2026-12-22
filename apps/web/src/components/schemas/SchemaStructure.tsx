@@ -5,13 +5,14 @@ import { dump } from 'js-yaml';
 import { ArrowUpRight, ChevronRight, Copy, FileText, Folder, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { stateVersionHref } from '@/domain/project/objectLocation';
 import { workspaceShellLocation } from '@/domain/project/repoPath';
 import type { StateTreeContent } from '@/domain/project/stateViewModel';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
-import { bindingFields } from '@/domain/schemas/schemaReading';
+import type { bindingFields } from '@/domain/schemas/schemaReading';
+import { readingIdentity } from '@/domain/schemas/schemaSections';
 import { schemaUsage, usageLabels, visibleSchemaRows } from '@/domain/schemas/schemaUsage';
 import type { ApiCommit } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
@@ -23,6 +24,7 @@ type Reading = {
   collapsed: Set<string>;
   top: number;
   detailTop: number;
+  yaml: boolean;
 };
 // Only restore the immediately preceding same-tab handoff. Keep content out of the address.
 let returning: Reading | undefined;
@@ -70,6 +72,7 @@ function DefinitionYaml({ definition }: { definition: Record<string, unknown> })
 }
 
 export function SchemaStructure({
+  fields,
   binding,
   base,
   branch,
@@ -81,8 +84,13 @@ export function SchemaStructure({
   pending,
   retry,
   draft,
+  rememberStudio,
+  shown,
 }: {
+  shown: boolean;
+  rememberStudio?: RefObject<(() => void) | null>;
   binding: WorkspaceSchemaDefinitionSnapshot;
+  fields: ReturnType<typeof bindingFields>;
   base: string;
   branch: string;
   field: string | null;
@@ -97,13 +105,14 @@ export function SchemaStructure({
   const pathname = usePathname();
   const params = useSearchParams();
   const address = buildReturnTo(pathname, params);
-  const [restored] = useState(() => (returning?.address === address ? returning : undefined));
+  const [restored] = useState(() =>
+    returning?.address === readingIdentity(address) ? returning : undefined
+  );
   const [query, setQuery] = useState(restored?.query ?? '');
   const [collapsed, setCollapsed] = useState(() => restored?.collapsed ?? new Set<string>());
-  const [yaml, setYaml] = useState(false);
+  const [yaml, setYaml] = useState(restored?.yaml ?? false);
   const viewport = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
-  const fields = useMemo(() => bindingFields(binding), [binding]);
   const { rows } = fields;
   const visible = useMemo(
     () => visibleSchemaRows(rows, query, collapsed),
@@ -120,22 +129,27 @@ export function SchemaStructure({
   const slotCount = rows.filter((row) => row.kind === 'slot').length;
   const selecting = !!query.trim();
   const current = active?.path;
-  const lastRestored = useRef(false);
+  const position = useRef({ top: restored?.top ?? 0, detailTop: restored?.detailTop ?? 0 });
+  const lastShown = useRef<string | undefined>(undefined);
   const reveal = useRef(false);
   useLayoutEffect(() => {
-    if (!viewport.current || yaml) return;
-    if (restored && !lastRestored.current) {
-      if (pending) return;
+    if (yaml) {
+      lastShown.current = undefined;
+      return;
+    }
+    if (!shown || !viewport.current || pending) return;
+    if (lastShown.current === current && lastShown.current !== undefined) return;
+    if (restored && lastShown.current === undefined) {
       viewport.current.scrollTop = restored.top;
       if (detail.current) detail.current.scrollTop = restored.detailTop;
-      lastRestored.current = true;
     } else {
       viewport.current
         .querySelector<HTMLElement>('tr[aria-selected=true]')
         ?.scrollIntoView?.({ block: 'nearest' });
       if (detail.current) detail.current.scrollTop = 0;
     }
-  }, [current, yaml, restored, pending]);
+    lastShown.current = current;
+  }, [current, yaml, restored, pending, shown]);
   useLayoutEffect(() => {
     if (!reveal.current || !active || !visible.includes(active)) return;
     reveal.current = false;
@@ -167,13 +181,21 @@ export function SchemaStructure({
   }
   function remember() {
     returning = {
-      address: backToDefinition(),
+      address: readingIdentity(backToDefinition()),
+      yaml,
       query,
       collapsed,
-      top: viewport.current?.scrollTop ?? 0,
-      detailTop: detail.current?.scrollTop ?? 0,
+      top: shown && viewport.current ? viewport.current.scrollTop : position.current.top,
+      detailTop: shown && detail.current ? detail.current.scrollTop : position.current.detailTop,
     };
   }
+  useLayoutEffect(() => {
+    if (!rememberStudio) return;
+    rememberStudio.current = remember;
+    return () => {
+      rememberStudio.current = null;
+    };
+  });
   function showField(row: SchemaFieldRow) {
     const next = new Set(collapsed);
     let parent = row.parentPath;
@@ -246,7 +268,13 @@ export function SchemaStructure({
                 </>
               )}
             </div>
-            <div className={s.table} ref={viewport}>
+            <div
+              className={s.table}
+              ref={viewport}
+              onScroll={(event) => {
+                if (shown) position.current.top = event.currentTarget.scrollTop;
+              }}
+            >
               <table>
                 <caption className="sr-only">Nodes, fields and usage</caption>
                 <thead>
@@ -316,7 +344,14 @@ export function SchemaStructure({
               )}
             </div>
           </div>
-          <aside aria-label="Field definition" ref={detail} className={s.details}>
+          <aside
+            aria-label="Field definition"
+            ref={detail}
+            className={s.details}
+            onScroll={(event) => {
+              if (shown) position.current.detailTop = event.currentTarget.scrollTop;
+            }}
+          >
             {active ? (
               <>
                 <section>

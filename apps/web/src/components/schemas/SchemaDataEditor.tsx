@@ -116,6 +116,8 @@ function schemaEditorValueKey(definition: SchemaDefinition, mappings: SchemaSour
 export function SchemaDataEditor({
   navigationRef,
   focusSemanticPath,
+  onActiveField,
+  onRevealError,
   showSaveAction = true,
   externalActions = false,
   workbenchFooter = false,
@@ -155,6 +157,8 @@ export function SchemaDataEditor({
 }: {
   navigationRef?: RefObject<SchemaEditorNavigation | null>;
   focusSemanticPath?: string;
+  onRevealError?: () => void;
+  onActiveField?: (field: string | undefined) => void;
   showSaveAction?: boolean;
   externalActions?: boolean;
   workbenchFooter?: boolean;
@@ -361,18 +365,33 @@ export function SchemaDataEditor({
       if (matches.has(row.path) && row.parentPath) matches.add(row.parentPath);
     return rows.filter((row) => matches.has(row.path));
   }, [rows, collapsed, query]);
+  const revealField = useRef<string | undefined>(undefined);
   const lastFocus = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!focusSemanticPath || lastFocus.current === focusSemanticPath) return;
     const row = rows.find((item) => item.semanticPath === focusSemanticPath);
     if (!row) return;
     lastFocus.current = focusSemanticPath;
+    revealField.current = row.path;
     setSelected(row.path);
     setPanel('properties');
     setQuery('');
     setCollapsed({});
   }, [focusSemanticPath, rows]);
   const active = rows.find((row) => row.path === selected);
+  useEffect(() => {
+    if (selected && revealField.current === selected) {
+      const element = editorRoot.current?.querySelector<HTMLElement>(
+        '[aria-selected="true"][data-selected]'
+      );
+      if (element) {
+        element.scrollIntoView?.({ block: 'nearest' });
+        revealField.current = undefined;
+      }
+    }
+    if (definition && (!focusSemanticPath || active || !lastFocus.current || !revealField.current))
+      onActiveField?.(active?.semanticPath);
+  }, [selected, active?.semanticPath, onActiveField, definition, focusSemanticPath]);
   const firstEditableField = visible.find((row) => row.kind === 'slot') ?? visible[0];
 
   function transfer(
@@ -615,7 +634,20 @@ export function SchemaDataEditor({
   useEffect(() => {
     onActionsAvailabilityChange?.({ undo: canUndo, rules: canOpenRules, discard: canDiscard });
   }, [canUndo, canOpenRules, canDiscard, onActionsAvailabilityChange]);
+  function focusError() {
+    const input = editorRoot.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!input) return;
+    for (let parent = input.parentElement; parent; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    }
+    input.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    input.focus({ preventScroll: true });
+  }
   const navigation = useSchemaNavigationGuard({
+    conflict: saveConflict,
+    invalid: validationError
+      ? { message: validationError, locate: onRevealError ?? focusError }
+      : undefined,
     dirty: dirty || Boolean(validationError) || saving,
     canSave,
     save,
@@ -627,15 +659,7 @@ export function SchemaDataEditor({
     navigationRef.current = {
       requestNavigation: navigation.requestNavigation,
       save,
-      focusError: () => {
-        const input = editorRoot.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-        if (!input) return;
-        for (let parent = input.parentElement; parent; parent = parent.parentElement) {
-          if (parent instanceof HTMLDetailsElement) parent.open = true;
-        }
-        input.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-        input.focus({ preventScroll: true });
-      },
+      focusError,
       undo: () => {
         if (canUndo) undo();
       },

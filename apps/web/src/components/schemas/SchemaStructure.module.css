@@ -120,7 +120,7 @@
 .yaml pre {
   overflow: auto;
   scrollbar-gutter: auto;
-  max-height: max(350px, calc(100dvh - 418px));
+  max-height: max(350px, calc(100dvh - 438px));
 }
 .table table {
   width: 100%;
@@ -210,7 +210,7 @@
 }
 .details {
   border-left: 1px solid var(--stroke-divider);
-  max-height: max(403px, calc(100dvh - 365px));
+  max-height: max(403px, calc(100dvh - 385px));
   background:
     linear-gradient(var(--surface-panel), var(--surface-panel)) bottom / 100% 14px local no-repeat,
     linear-gradient(transparent, color-mix(in srgb, var(--text-primary) 9%, transparent)) bottom /
