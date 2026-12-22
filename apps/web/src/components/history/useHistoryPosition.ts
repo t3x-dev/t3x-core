@@ -24,6 +24,9 @@ export function useHistoryPosition(address: string | null) {
       });
     } else {
       root.scrollTop = 0;
+      root
+        .querySelector<HTMLElement>('[data-focused-change]')
+        ?.scrollIntoView?.({ block: 'nearest' });
     }
     return () => {
       positions.delete(address);

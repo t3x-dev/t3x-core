@@ -57,6 +57,13 @@ export function StatePageToolbar({
   canProposeChanges: boolean;
   canManageAgentAccess: boolean;
 }) {
+  const versionStatus = !historical
+    ? 'Committed'
+    : !headCommitHash
+      ? 'Pinned version'
+      : headCommit?.hash === headCommitHash
+        ? 'Pinned at branch tip'
+        : 'Historical version';
   const commitHref = headCommit ? historyCommitHref(historyHref, headCommit) : historyHref;
   return (
     <header className={`${inspectionStyles.surface} ${frameStyles.toolbarViewport}`}>
@@ -110,7 +117,7 @@ export function StatePageToolbar({
                   <GitCommit aria-hidden="true" />
                   <code>{shortHash(headCommit.hash)}</code>
                 </Link>
-                <span>{historical ? 'Historical version' : 'Committed'} · Read-only</span>
+                <span>{versionStatus} · Read-only</span>
               </span>
             ) : null}
           </div>

@@ -126,6 +126,20 @@ describe('History node navigation', () => {
     expect(screen.queryByRole('region', { name: 'Commit list' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['prd/title', 'Selected field', true],
+    ['prd', 'Included in a related change.', true],
+    ['prd/subtitle', 'No structure change at this path in this comparison.', false],
+  ] as const)('marks only a relevant change for %s', async (field, label, focused) => {
+    mocks.search = new URLSearchParams({ field }).toString();
+    const { container } = render(
+      <CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />
+    );
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(container.querySelector('details[data-change-id]')?.hasAttribute('open')).toBe(focused);
+    expect(!!container.querySelector('[data-focused-change]')).toBe(focused);
+  });
+
   it('uses the first parent of a merge, lists the others and counts relations separately', async () => {
     const otherHash = 'sha256:parallel';
     const merge = {

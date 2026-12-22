@@ -146,6 +146,48 @@ describe('State node history', () => {
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
   });
 
+  it('does not treat a missing parent payload as an empty ancestor', async () => {
+    loadCommit.mockResolvedValue({ ...commit('root', null, null), contentUnavailable: true });
+    render(
+      <StateNodeHistoryPanel
+        commit={commit('head', 'root', 'Value')}
+        path="prd/outcome"
+        name="outcome"
+        onBack={vi.fn()}
+      />
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Parent State is unavailable');
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+  });
+
+  it('recovers an older page previously inspected in this tab without following a different parent', async () => {
+    const chain = Array.from({ length: 23 }, (_, i) =>
+      commit('rev' + i, i ? 'rev' + (i - 1) : null, 'Same')
+    );
+    const readParent = vi.fn(async (hash: string) => chain.find((item) => item.hash === hash)!);
+    render(
+      <StateNodeHistoryPanel
+        commit={chain[22]}
+        path="prd/outcome"
+        name="outcome"
+        onBack={vi.fn()}
+        field={{
+          readParent,
+          focus: 'rev0',
+          scanned: 23,
+          href: (c) => '/history?commit=' + c.hash,
+          remember: vi.fn(),
+        }}
+      />
+    );
+    expect(await screen.findByRole('link', { name: 'View commit rev0' })).toHaveAttribute(
+      'href',
+      '/history?commit=rev0'
+    );
+    expect(readParent).toHaveBeenCalledTimes(22);
+    expect(loadCommit).not.toHaveBeenCalled();
+  });
+
   it('stops cyclic ancestry instead of looping', async () => {
     render(
       <StateNodeHistoryPanel

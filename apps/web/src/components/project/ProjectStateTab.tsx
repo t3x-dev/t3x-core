@@ -54,7 +54,13 @@ import {
   type StructuredDiffChange,
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
-import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
+import {
+  commitByline,
+  commitTitle,
+  formatDate,
+  relativeTime,
+  shortHash,
+} from '@/domain/format/formatters';
 import { stateReturnLabel } from '@/domain/project/historyLocation';
 import {
   commitStructureHref,
@@ -543,7 +549,7 @@ export function ProjectStateTab({
   }
   const context = loadedContext?.commit === headCommit ? loadedContext : null;
   const contextLoading = Boolean(headCommit) && (!context || context.loading);
-  const modifiedTimes = useStateFieldModifiedTimes(
+  const { times: modifiedTimes, readParent } = useStateFieldModifiedTimes(
     activeView === 'structure' ? headCommit : null,
     context?.parentCommit ?? null
   );
@@ -985,7 +991,9 @@ export function ProjectStateTab({
                           onClick={handleViewLatest}
                           className="text-[var(--accent-commit)]"
                         >
-                          View latest
+                          {latestBranchHeadHash === focusedCommitHash
+                            ? 'Return to branch'
+                            : 'View latest'}
                         </button>
                         {historicalReturnHref ? (
                           <Link href={historicalReturnHref} className="text-[var(--accent-commit)]">
@@ -1233,6 +1241,7 @@ export function ProjectStateTab({
                       parentCommit={context?.parentCommit ?? null}
                       modifiedLabel={relativeTime(headCommit.committed_at)}
                       modifiedTimes={modifiedTimes}
+                      readParent={readParent}
                       rows={pointRows}
                       schemaName={schemaName}
                       validationIssues={currentValidation?.issues ?? validationGaps}
@@ -1460,6 +1469,7 @@ export function StateStructureView({
   parentCommit,
   modifiedLabel,
   modifiedTimes,
+  readParent,
   onPathQueryChange: onHistoryQueryChange,
   pathQuery: historyQuery = '',
   rows,
@@ -1500,6 +1510,7 @@ export function StateStructureView({
   parentCommit?: ApiCommit | null;
   modifiedLabel: string;
   modifiedTimes: ReadonlyMap<string, string>;
+  readParent?: ReturnType<typeof useStateFieldModifiedTimes>['readParent'];
   onPathQueryChange?: (query: string) => void;
   pathQuery?: string;
   rows: StatePointRow[];
@@ -1870,6 +1881,9 @@ export function StateStructureView({
       ),
       <StateFieldTracePanel
         branch={branch}
+        readParent={readParent}
+        reading={reading}
+        modifiedAt={selectedRow ? modifiedTimes.get(selectedRow.path) : undefined}
         changeReason={changeReason}
         headCommit={headCommit}
         parentCommit={parentCommit}
@@ -2073,6 +2087,9 @@ type NormalizedStructuredDiffChange = StructuredDiffChange & { path: string };
 
 function StateFieldTracePanel({
   branch,
+  readParent,
+  reading,
+  modifiedAt,
   changeReason,
   headCommit,
   parentCommit,
@@ -2083,6 +2100,9 @@ function StateFieldTracePanel({
   explicitSelection,
 }: {
   schemaHref?: string;
+  readParent?: ReturnType<typeof useStateFieldModifiedTimes>['readParent'];
+  reading?: StateReading;
+  modifiedAt?: string;
   explicitSelection: boolean;
   committedSchema?: CommittedSchemaState;
   branch: string;
@@ -2100,11 +2120,23 @@ function StateFieldTracePanel({
     [headCommit.content]
   );
   const previousFields = useMemo(
-    () => (parentCommit ? indexStatePointValues(parentCommit.content) : null),
+    () =>
+      parentCommit && !parentCommit.contentUnavailable
+        ? indexStatePointValues(parentCommit.content)
+        : null,
     [parentCommit]
   );
   const panelRef = useRef<HTMLElement>(null);
   const fieldId = row?.id;
+  const [trace, setTrace] = useState(reading?.state.fieldHistory);
+  function setHistory(path?: string, revision?: string, scanned?: number, scroll?: number) {
+    const next = path ? { path, revision, scanned, scroll } : undefined;
+    setTrace(next);
+    if (reading) {
+      reading.state.fieldHistory = next;
+      reading.save();
+    }
+  }
   useLayoutEffect(() => {
     if (fieldId && panelRef.current) panelRef.current.scrollTop = 0;
   }, [fieldId]);
@@ -2142,6 +2174,41 @@ function StateFieldTracePanel({
     explicitSelection || headCommit.address_number || !searchParams.has('commit')
       ? versionReturn
       : buildReturnTo(pathname, searchParams);
+  const path = row.path;
+  const commitTarget = (revision: ApiCommit) =>
+    historyCommitHref(
+      getProjectIdHistoryPath(headCommit.project_id, {
+        branch: revision.address_number && repositoryPath ? undefined : branch,
+        repositoryPath,
+        field: path,
+        returnTo: versionReturn,
+      }),
+      revision
+    );
+  if (trace?.path === path) {
+    return (
+      <aside
+        aria-label="Field trace"
+        className={cn(inspectionStyles.trace, inspectionStyles.timeline)}
+      >
+        <StateNodeHistoryPanel
+          key={path}
+          path={path}
+          name={row.key}
+          commit={headCommit}
+          onBack={() => setHistory()}
+          field={{
+            href: commitTarget,
+            readParent,
+            focus: trace.revision,
+            scanned: trace.scanned,
+            scroll: trace.scroll,
+            remember: (hash, scanned, scroll) => setHistory(path, hash, scanned, scroll),
+          }}
+        />
+      </aside>
+    );
+  }
   const definition = committedSchema?.snapshot?.definition;
   const rootKey = committedSchema?.snapshot?.bindings.find(
     (binding) => typeof binding.rootKey === 'string'
@@ -2193,6 +2260,24 @@ function StateFieldTracePanel({
         comparisonUnavailable={comparisonUnavailable}
       />
       <div className={inspectionStyles.traceSupplement}>
+        <button
+          type="button"
+          className={inspectionStyles.fieldHistory}
+          onClick={() => setHistory(row.path)}
+        >
+          <History size={14} aria-hidden="true" />
+          Field history
+          <span>
+            {modifiedAt ? (
+              <time dateTime={modifiedAt} title={formatDate(modifiedAt)}>
+                Last modified {relativeTime(modifiedAt)}
+              </time>
+            ) : (
+              'Check history'
+            )}
+          </span>
+          <ChevronRight size={14} aria-hidden="true" />
+        </button>
         {history.loading ? <output>Loading archived actions…</output> : null}
         {archivedAction ? (
           <ComposeChangeReason
@@ -2270,7 +2355,7 @@ function StateFieldTracePanel({
             headCommit
           )}
         >
-          View in history <ExternalLink />
+          View selected commit {shortHash(headCommit.hash)} <ExternalLink />
         </Link>
       </div>
     </aside>

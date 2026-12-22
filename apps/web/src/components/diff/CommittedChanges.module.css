@@ -125,6 +125,22 @@
   padding-inline-start: 12px;
   border-inline-start: 1px solid var(--stroke-default);
 }
+.fieldLocation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.fieldLocation code {
+  color: var(--text-primary);
+}
+.changeCard[data-focused-change] > summary {
+  color: var(--accent-commit);
+  box-shadow: inset 3px 0 currentcolor;
+}
 .scope {
   color: var(--text-secondary);
   font-size: 13px;

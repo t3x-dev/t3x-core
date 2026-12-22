@@ -119,11 +119,13 @@ export function getProjectIdHistoryPath(
     branch?: string | null;
     commit?: string | null;
     view?: 'list';
+    field?: string;
     returnTo?: string | null;
   } = {}
 ): string {
   const params = new URLSearchParams();
   if (options.commit) params.set('commit', options.commit);
+  if (options.field) params.set('field', options.field);
   if (options.view) params.set('view', options.view);
   if (options.returnTo) params.set('returnTo', options.returnTo);
   return repositoryBranchHref(

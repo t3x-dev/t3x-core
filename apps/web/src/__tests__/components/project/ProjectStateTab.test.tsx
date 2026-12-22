@@ -1532,7 +1532,7 @@ describe('ProjectStateTab', () => {
     expect(hookMocks.loadCommits).toHaveBeenCalledTimes(calls);
   });
 
-  it('labels a historical revision and returns to the originating History detail', async () => {
+  it('distinguishes a pinned branch tip from an older version when returning to History', async () => {
     hookMocks.branchHeads = { main: PRD_COMMIT.hash };
     hookMocks.loadCommit.mockImplementation(async (hash: string) =>
       hash === PRD_COMMIT.hash ? PRD_COMMIT : PARENT_COMMIT
@@ -1544,7 +1544,8 @@ describe('ProjectStateTab', () => {
       returnTo,
     }).toString();
     renderStateTab();
-    expect(await screen.findByText(/Historical version/)).toBeInTheDocument();
+    expect(await screen.findByText(/Pinned at branch tip/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Return to branch' })).toBeVisible();
     const commitLink = screen.getByRole('link', { name: `View commit ${PRD_COMMIT.hash}` });
     expect(commitLink).toHaveAttribute('title', PRD_COMMIT.hash);
     const changeUrl = new URL(commitLink.getAttribute('href')!, location.href);
@@ -1558,7 +1559,7 @@ describe('ProjectStateTab', () => {
     expect(listUrl.searchParams.get('returnTo')).not.toContain('returnTo=');
     expect(screen.getByRole('link', { name: 'Back to History' })).toHaveAttribute('href', returnTo);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Details', exact: true }));
-    const traceLink = await screen.findByRole('link', { name: 'View in history' });
+    const traceLink = await screen.findByRole('link', { name: /View selected commit/ });
     const destination = new URL(traceLink.getAttribute('href')!, 'http://localhost');
     expect(destination.searchParams.get('commit')).toBe(PRD_COMMIT.hash);
     expect(destination.searchParams.get('returnTo')).toBe(
@@ -1658,6 +1659,44 @@ describe('ProjectStateTab', () => {
     expect(details).toBeChecked();
     expect(tree.getByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
       'prd/summary/problem'
+    );
+  });
+
+  it('opens the actual last modification from the field and returns to the selected version', async () => {
+    const original = {
+      ...PARENT_COMMIT,
+      content: PRD_COMMIT.content,
+      address_number: '28',
+      committed_at: '2026-04-01T18:00:00Z',
+    };
+    const current = { ...PRD_COMMIT, address_number: '45' };
+    hookMocks.loadCommits.mockResolvedValue([current]);
+    hookMocks.loadCommit.mockResolvedValue(original);
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const field = tree.getByTitle('prd/summary/problem').closest('tr')!;
+    await waitFor(() =>
+      expect(field.querySelector('time')).toHaveAttribute('datetime', original.committed_at)
+    );
+    fireEvent.click(field);
+    const details = tree.getByRole('complementary', { name: 'Field trace' });
+    const button = within(details).getByRole('button', { name: /Field history/ });
+    expect(button.querySelector('time')).toHaveAttribute('datetime', original.committed_at);
+    const calls = hookMocks.loadCommit.mock.calls.length;
+    fireEvent.click(button);
+    const timeline = within(await tree.findByRole('region', { name: 'Field history' }));
+    const link = await timeline.findByRole('link', { name: /View commit/ });
+    const url = new URL(link.getAttribute('href')!, location.href);
+    expect(url.pathname).toBe('/t3x-dev/test-project/history/28');
+    expect(url.searchParams.get('field')).toBe('prd/summary/problem');
+    expect(url.searchParams.get('returnTo')).toBe(
+      '/t3x-dev/test-project/commits/45?view=structure&field=prd%2Fsummary%2Fproblem'
+    );
+    expect(timeline.getAllByRole('article')).toHaveLength(1);
+    expect(hookMocks.loadCommit.mock.calls).toHaveLength(calls);
+    fireEvent.click(timeline.getByRole('button', { name: 'Back to field details' }));
+    expect(tree.getByRole('region', { name: 'Value at this Commit' })).toHaveTextContent(
+      'You: i need food and drink'
     );
   });
 
@@ -1798,7 +1837,7 @@ describe('ProjectStateTab', () => {
     );
     expect(tree.getByTitle('prd/title')).toBeVisible();
     const trace = within(tree.getByRole('complementary', { name: 'Field trace' }));
-    const links = ['View in history', 'Open branch Schema'].map(
+    const links = [/View selected commit/, 'Open branch Schema'].map(
       (name) => new URL(trace.getByRole('link', { name }).getAttribute('href')!, 'http://localhost')
     );
     expect(links[0].pathname).toBe('/t3x-dev/test-project/history/45');

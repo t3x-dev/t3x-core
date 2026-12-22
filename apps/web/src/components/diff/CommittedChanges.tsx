@@ -141,7 +141,13 @@ export function CommittedChanges({
         : [],
     [before?.content, after.content, yaml]
   );
-  const first = changes.findIndex((change) => (change.structurePath ?? change.path) === field);
+  const matching = (path: string) =>
+    field && (path === field || path.startsWith(field + '/') || field.startsWith(path + '/'));
+  const exact = changes.findIndex((change) => (change.structurePath ?? change.path) === field);
+  const first =
+    exact >= 0
+      ? exact
+      : changes.findIndex((change) => matching(change.structurePath ?? change.path));
   const compact =
     !field &&
     changes.length <= 2 &&
@@ -175,6 +181,16 @@ export function CommittedChanges({
             : relations.length + ' relation ' + (relations.length === 1 ? 'change' : 'changes')}
         </span>
       </div>
+      {field && (
+        <p className={styles.fieldLocation}>
+          <code>{field}</code>
+          {first < 0
+            ? 'No structure change at this path in this comparison.'
+            : exact < 0
+              ? 'Included in a related change.'
+              : 'Selected field'}
+        </p>
+      )}
       {yaml ? (
         <div className={styles.yaml} data-history-scroll>
           <YamlPane
@@ -205,7 +221,9 @@ export function CommittedChanges({
                 key={change.id}
                 data-change-id={change.id}
                 className={styles.changeCard}
-                open={compact || index === Math.max(0, first)}
+                data-focused-change={field && index === first ? 'true' : undefined}
+                aria-current={field && index === first ? 'location' : undefined}
+                open={compact || index === (field ? first : 0)}
               >
                 <summary title={'Generated summary · ' + change.summary}>
                   <span className={styles.changeKind} data-kind={change.kind}>
