@@ -6,6 +6,7 @@ import {
   ChevronDown,
   GitBranch,
   GitCommit,
+  GitCompareArrows,
   History,
   Keyboard,
   Loader2,
@@ -22,7 +23,7 @@ import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { commitByline } from '@/domain/format/formatters';
 import { matchesHistory } from '@/domain/history/historySearch';
-import { historyLocation } from '@/domain/project/historyLocation';
+import { comparisonHref, historyLocation } from '@/domain/project/historyLocation';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import {
   getCanonicalRepositoryPath,
@@ -31,6 +32,7 @@ import {
 } from '@/domain/project/repoPath';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitHistoryPages } from '@/hooks/commits/useCommitHistoryPages';
+import { useHistoryPosition } from '@/hooks/commits/useHistoryPosition';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
 import { useBranchesList } from '@/hooks/shared/useBranchesList';
@@ -39,8 +41,8 @@ import type { ApiCommit, Branch } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import { CommitHistoryDiffCard } from './CommitHistoryDiffView';
 import { CommitHistoryRow } from './CommitHistoryRow';
+import { HistoryComparison } from './HistoryComparison';
 import styles from './HistoryList.module.css';
-import { useHistoryPosition } from './useHistoryPosition';
 
 // ============================================================================
 // Types
@@ -115,7 +117,11 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const [searchInput, setSearchInput] = useState(searchQuery);
   useEffect(() => setSearchInput(searchQuery), [searchQuery]);
   const introDemoRequested = useIntroDemoQueryFlag();
+  const compareFrom = searchParams.get('compareFrom') ?? '';
+  const compareTo = searchParams.get('compareTo') ?? '';
+  const comparing = searchParams.has('compareFrom') || searchParams.has('compareTo');
   const showList =
+    comparing ||
     !selectedCommitHash ||
     introDemoRequested ||
     searchParams.get('view') === 'list' ||
@@ -418,6 +424,14 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   // Render
   // ─────────────────────────────────────────────────────────────────────────
 
+  const comparisonLink = comparisonHref(
+    projectId,
+    getCanonicalRepositoryPath(pathname),
+    compareFrom,
+    compareTo,
+    buildReturnTo(pathname, query),
+    selectedBranch === 'all' ? undefined : selectedBranch
+  );
   const branchFeedback = (
     <BranchLoadError
       error={currentBranches?.error ?? null}
@@ -437,7 +451,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           >
             History
           </h1>
-          {selectedCommitHash && (
+          {selectedCommitHash && !comparing && (
             <button
               className={styles.backButton}
               type="button"
@@ -447,6 +461,26 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
             >
               <History size={15} aria-hidden="true" />
               {showList ? 'Hide commit list' : 'Show commit list'}
+            </button>
+          )}
+          {(selectedCommit || comparing) && (
+            <button
+              type="button"
+              className={styles.backButton}
+              aria-expanded={comparing}
+              onClick={() => {
+                updateQuery(
+                  comparing
+                    ? { compareFrom: null, compareTo: null }
+                    : {
+                        compareFrom: selectedCommit?.parents[0] ?? '',
+                        compareTo: selectedCommit?.hash ?? '',
+                      }
+                );
+              }}
+            >
+              <GitCompareArrows aria-hidden="true" size={15} />
+              {comparing ? 'Close comparison' : 'Compare versions'}
             </button>
           )}
         </div>
@@ -462,6 +496,15 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
         ) : null}
       </header>
 
+      {comparing && (
+        <HistoryComparison
+          commits={visibleCommits.map((item) => item.commit)}
+          base={compareFrom}
+          target={compareTo}
+          update={updateQuery}
+          href={comparisonLink}
+        />
+      )}
       <div className={styles.split} data-single={!showList || undefined}>
         <section
           hidden={!showList}
@@ -689,6 +732,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           ) : selectedCommit ? (
             <CommitHistoryDiffCard
               key={selectedCommit.hash}
+              comparing={comparing}
               commit={selectedCommit}
               historyHref={historyHref}
               repositoryPath={getCanonicalRepositoryPath(pathname)}

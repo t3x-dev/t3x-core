@@ -89,7 +89,7 @@ function TreeRow({
 
 /** Extract the last segment of a dot-path as the display type */
 function pathToType(path: string): string {
-  const parts = path.split('.');
+  const parts = path.split(/[./]/);
   return parts[parts.length - 1];
 }
 
@@ -118,16 +118,19 @@ export function TreeDiffIndex({
   const removedCount = diff.onlyInSource.length;
   const identicalCount = diff.identical.length;
 
-  // Build stats summary string
-  const statParts: string[] = [];
-  if (modifiedCount > 0) statParts.push(`${modifiedCount} modified`);
-  if (addedCount > 0) statParts.push(`${addedCount} added`);
-  if (removedCount > 0) statParts.push(`${removedCount} removed`);
+  const statParts = [
+    [modifiedCount, 'modified'],
+    [addedCount, 'added'],
+    [removedCount, 'removed'],
+  ]
+    .filter(([count]) => count)
+    .map(([count, kind]) => `${count} ${kind} ${count === 1 ? 'tree' : 'trees'}`);
 
   return (
     <aside
       className="hidden w-[184px] shrink-0 overflow-y-auto border-r border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-2 md:flex md:flex-col"
       data-intro-target="diff-index"
+      data-history-scroll
     >
       {/* Stats summary */}
       {statParts.length > 0 && (

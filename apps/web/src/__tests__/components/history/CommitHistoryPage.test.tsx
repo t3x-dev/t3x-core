@@ -107,6 +107,35 @@ describe('History node navigation', () => {
       stats: { addedCount: 0, modifiedCount: 1, removedCount: 0 },
     });
   });
+  it('chooses by full hash, keeps its single-commit preview and rejects equal endpoints', async () => {
+    mocks.pathname = '/org/demo/branches/main/history';
+    mocks.search = 'q=title';
+    render(<CommitHistoryPage projectId="proj_test" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Compare versions' }));
+    const base = screen.getByRole('combobox', { name: 'Base' });
+    const target = screen.getByRole('combobox', { name: 'Target' });
+    expect(base).toHaveValue(root.hash);
+    expect(target).toHaveValue(selected.hash);
+    expect(screen.getByText('Single commit · second vs root')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Swap versions' }));
+    expect(base).toHaveValue(selected.hash);
+    expect(target).toHaveValue(root.hash);
+    const href = new URL(
+      screen.getByRole('link', { name: 'Compare' }).getAttribute('href')!,
+      'http://localhost'
+    );
+    expect(href.pathname).toBe('/org/demo/branches/main/diff');
+    expect(href.searchParams.get('base')).toBe(selected.hash);
+    expect(href.searchParams.get('target')).toBe(root.hash);
+    expect(href.searchParams.get('returnTo')).toBe(mocks.pathname + '?' + mocks.search);
+    fireEvent.change(target, { target: { value: selected.hash } });
+    expect(screen.getByRole('button', { name: 'Compare' })).toBeDisabled();
+    expect(screen.queryByRole('link', { name: 'Compare' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close comparison' }));
+    expect(screen.queryByRole('combobox', { name: 'Base' })).not.toBeInTheDocument();
+    expect(new URLSearchParams(mocks.search).get('q')).toBe('title');
+  });
+
   it('opens a direct version without reading the list until requested', async () => {
     mocks.search = '';
     render(<CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />);

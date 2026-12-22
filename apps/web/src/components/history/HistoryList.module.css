@@ -7,6 +7,7 @@
 }
 
 .header,
+.comparison,
 .split {
   max-width: var(--project-page-max-width, 1264px);
   margin-inline: auto;
@@ -55,6 +56,61 @@
   background: var(--hover-bg);
 }
 
+.range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+}
+.endpoint {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.endpoint select {
+  width: 100%;
+  text-overflow: ellipsis;
+  min-width: 0;
+  height: 32px;
+  padding-inline: 8px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-weight: 400;
+}
+.range p {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.range .compareAction {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  height: 32px;
+  font-size: 13px;
+  font-weight: 550;
+  background: var(--accent-commit);
+  color: var(--on-accent);
+  border-radius: var(--radius-sm);
+}
+.range .compareAction:disabled {
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  cursor: default;
+}
+.range .compareAction:hover:not(:disabled) {
+  text-decoration: underline;
+}
 .split {
   display: grid;
   grid-template-columns: minmax(260px, 4fr) minmax(0, 7fr);

@@ -16,6 +16,7 @@ type ViewMode = 'structure' | 'yaml';
 
 export function CommitHistoryDiffCard({
   commit,
+  comparing,
   structureHref,
   repositoryPath,
   historyHref,
@@ -27,6 +28,7 @@ export function CommitHistoryDiffCard({
   onListFocus,
 }: {
   commit: ApiCommit;
+  comparing?: boolean;
   structureHref: string;
   repositoryPath?: string;
   historyHref: string;
@@ -48,6 +50,20 @@ export function CommitHistoryDiffCard({
   return (
     <>
       <header className={styles.detailHeader}>
+        {comparing && (
+          <p className={styles.commitMeta}>
+            <strong>
+              Single commit ·{' '}
+              {commit.address_number ? '#' + commit.address_number : shortHash(commit.hash)}{' '}
+              {parent
+                ? 'vs ' +
+                  (parentCommit?.address_number
+                    ? '#' + parentCommit.address_number
+                    : shortHash(parent))
+                : 'vs empty State'}
+            </strong>
+          </p>
+        )}
         <h2>{commitTitle(commit.message, commit.operation_count)}</h2>
         <div className={styles.commitMeta}>
           {commit.address_number && <span>#{commit.address_number}</span>}

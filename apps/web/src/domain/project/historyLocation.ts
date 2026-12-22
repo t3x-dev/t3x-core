@@ -10,6 +10,8 @@ function repositorySuffix(base: string, url: URL) {
 }
 
 function callerLabel(suffix: string | null, tab: string | null) {
+  if (suffix && (listPattern.test(suffix) || /^\/history\/\d+\/?$/.test(suffix)))
+    return 'Back to History';
   if (suffix === null) return 'Back to previous page';
   if (
     /\/(?:workspace-shell|workspaces)\/?$/.test(suffix) ||
@@ -23,6 +25,11 @@ function callerLabel(suffix: string | null, tab: string | null) {
   if (suffix === '/diff') return 'Back to comparison';
   if (!tab && /^(?:\/branches\/[^/]+|\/commits\/\d+)?\/?$/.test(suffix)) return 'Back to State';
   return 'Back to previous page';
+}
+
+export function comparisonReturnLabel(base: string, returnTo: string) {
+  const destination = new URL(returnTo, origin);
+  return callerLabel(repositorySuffix(base, destination), destination.searchParams.get('tab'));
 }
 
 /** A numbered commit can carry a branch list as its source. Keep that list and

@@ -219,7 +219,7 @@ export function CommittedChanges({
             return (
               <details
                 key={change.id}
-                data-change-id={change.id}
+                data-change-id={path}
                 className={styles.changeCard}
                 data-focused-change={field && index === first ? 'true' : undefined}
                 aria-current={field && index === first ? 'location' : undefined}
