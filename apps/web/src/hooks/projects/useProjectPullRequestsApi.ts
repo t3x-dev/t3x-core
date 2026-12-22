@@ -95,8 +95,14 @@ export function useProjectPullRequestsApi() {
   }, []);
 
   const saveMergeDecision = useCallback(
-    (draftId: string, decisions: MergeDecision, expectedRevision: number) => {
-      return savePullRequestMergeDecision(draftId, decisions, expectedRevision);
+    (
+      projectId: string,
+      number: number,
+      draftId: string,
+      decisions: MergeDecision,
+      expectedRevision: number
+    ) => {
+      return savePullRequestMergeDecision(projectId, number, draftId, decisions, expectedRevision);
     },
     []
   );

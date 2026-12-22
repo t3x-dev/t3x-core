@@ -10,10 +10,6 @@ import {
 import { ErrorResponseSchema } from '../schemas/common';
 import { CommitResponse, CreateCommitRequest } from '../schemas/contracts';
 import {
-  ExecuteMergeResponseSchema,
-  RelationSchema as MergeRelationSchema,
-} from '../schemas/merge';
-import {
   LocalProviderStatusSchema,
   LocalProviderWriteSchema,
   ProviderListSchema,
@@ -280,40 +276,5 @@ describe('route contract schemas', () => {
     };
 
     expect(CommitResponse.safeParse(response).success).toBe(false);
-  });
-
-  it('preserves schema-defined relation keys in merge response contracts', () => {
-    expect(
-      MergeRelationSchema.parse({
-        from: 'requirements/review_gate',
-        to: 'requirements/schema_contract',
-        type: 'depends_on',
-      }).type
-    ).toBe('depends_on');
-
-    expect(MergeRelationSchema.safeParse({ from: 'a', to: 'b', type: 'Depends-On' }).success).toBe(
-      false
-    );
-
-    const parsed = ExecuteMergeResponseSchema.parse({
-      schema: 't3x/commit/v2',
-      hash: 'sha256:merge',
-      parents: ['sha256:source', 'sha256:target'],
-      author: { type: 'human', name: 'tester' },
-      committed_at: '2026-06-18T00:00:00.000Z',
-      content: {
-        frames: [],
-        relations: [
-          {
-            from: 'requirements/review_gate',
-            to: 'requirements/schema_contract',
-            type: 'depends_on',
-          },
-        ],
-      },
-      message: 'merge',
-    });
-
-    expect(parsed.content.relations[0].type).toBe('depends_on');
   });
 });

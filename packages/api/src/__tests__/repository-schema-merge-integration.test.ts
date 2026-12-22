@@ -29,7 +29,6 @@ import {
 import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
 import { decideWorkspaceTransition } from '../lib/workspace-transition';
 import { resolveWorkspaceYSchema } from '../lib/workspace-yschema';
-import { mergeRoutes } from '../routes/merge.openapi';
 import { pullRequestRoutes } from '../routes/pull-requests.openapi';
 import { setupTestDB } from './setup';
 
@@ -323,7 +322,7 @@ describe('Schema/content merge across verified Commits', () => {
       schema({ owner: { type: 'string' }, title: { type: 'string', maxLength: 30 } }),
       schema({ advantage: { type: 'string' }, title: { type: 'string', maxLength: 40 } })
     );
-    const app = new Hono().route('/', pullRequestRoutes).route('/', mergeRoutes);
+    const app = new Hono().route('/', pullRequestRoutes);
     const prefix = `/v1/projects/${input.projectId}/pull-requests`;
     const post = (url: string, body: unknown, method = 'POST') =>
       app.request(url, {
@@ -359,16 +358,27 @@ describe('Schema/content merge across verified Commits', () => {
       ...decisions,
       schemaResolution: { choices: { [path]: { value: 3 } }, commands: [] },
     };
-    const saved = await post(
-      `/v1/merge/drafts/${review.data.draft_id}`,
+    const wrongDraft = await post(
+      `${url}/merge-review`,
       {
+        draft_id: 'another-draft',
+        decisions: decision,
+        expected_decision_revision: review.data.decision_revision,
+      },
+      'PATCH'
+    );
+    expect(wrongDraft.status).toBe(409);
+    const saved = await post(
+      `${url}/merge-review`,
+      {
+        draft_id: review.data.draft_id,
         decisions: decision,
         expected_decision_revision: review.data.decision_revision,
       },
       'PATCH'
     );
     expect(saved.status).toBe(200);
-    const revision = (await saved.json()).data.decisionRevision;
+    const revision = (await saved.json()).data.decision_revision;
     // Schema choices persist across reload, but invalid combined content still blocks merging.
     const invalid = await (await app.request(`${url}/merge-review`)).json();
     expect(invalid.data.decisions.schemaResolution).toEqual(decision.schemaResolution);
@@ -384,14 +394,14 @@ describe('Schema/content merge across verified Commits', () => {
       },
     ] as never;
     const updated = await post(
-      `/v1/merge/drafts/${review.data.draft_id}`,
-      { decisions: decision, expected_decision_revision: revision },
+      `${url}/merge-review`,
+      { draft_id: review.data.draft_id, decisions: decision, expected_decision_revision: revision },
       'PATCH'
     );
     expect(updated.status).toBe(200);
     const stale = await post(
-      `/v1/merge/drafts/${review.data.draft_id}`,
-      { decisions: decision, expected_decision_revision: revision },
+      `${url}/merge-review`,
+      { draft_id: review.data.draft_id, decisions: decision, expected_decision_revision: revision },
       'PATCH'
     );
     expect(stale.status).toBe(409);

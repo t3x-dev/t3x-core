@@ -6,6 +6,7 @@
  * hint, recomputes the plan server-side, and commits through ref CAS.
  */
 
+import { MergePathError } from '@t3x-dev/application';
 import type {
   Author,
   MergeDecision,
@@ -41,6 +42,7 @@ export interface MergePrepareOutput {
 }
 
 function mapMergeServiceError(error: unknown): never {
+  if (error instanceof MergePathError) throw new MergeError(error.code, error.message);
   if (error instanceof RepositorySchemaMigrationRequiredError)
     throw new MergeError('SCHEMA_MIGRATION_REQUIRED', error.message, {
       missing_side: error.missingSide,

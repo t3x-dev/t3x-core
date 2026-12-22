@@ -944,6 +944,8 @@ describe('ProjectReviewsTab', () => {
     await waitFor(
       () => {
         expect(pullRequestApi.saveMergeDecision).toHaveBeenLastCalledWith(
+          expect.any(String),
+          expect.any(Number),
           'mdraft_1',
           decisions,
           expect.any(Number)
@@ -1340,6 +1342,8 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
     await waitFor(() => expect(pullRequestApi.saveMergeDecision).toHaveBeenCalledTimes(2));
     expect(pullRequestApi.saveMergeDecision).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.any(Number),
       'mdraft_1',
       expect.any(Object),
       1

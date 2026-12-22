@@ -178,7 +178,7 @@ export function ComposeDraftObjectEditor({
       </section>
       <p className={styles.helper}>
         {onSubmit
-          ? 'Saving adds ungrouped changes to Latest. Save them as a P from the timeline.'
+          ? 'Changes are saved automatically to your private Draft after you apply them.'
           : 'Saving appends a new Action. Earlier history stays intact.'}
       </p>
       {stale ? (

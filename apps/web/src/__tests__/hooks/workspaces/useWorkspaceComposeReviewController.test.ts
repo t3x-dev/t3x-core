@@ -373,6 +373,32 @@ it('freezes the complete application Review and invalidates it on a same-Workspa
   });
   expect(mocks.decide).not.toHaveBeenCalled();
 });
+it.each([
+  ['trn_review', true],
+  ['trn_review', false],
+  ['trn_other', true],
+  ['trn_other', false],
+] as const)('matches the renewed Draft against %s (receipt first %s)', async (transitionId, first) => {
+  const { result, rerender } = renderHook(
+    ({ workspace }) => useWorkspaceComposeReviewController({ candidate: workspace }),
+    { initialProps: { workspace: candidate() } }
+  );
+  await act(async () => {
+    await result.current.prepareReview();
+  });
+  const renewed = {
+    ...candidate(3),
+    baseCommitHash: 'H1',
+  };
+  if (first) act(() => result.current.resolveSnapshot(transitionId, 'H1'));
+  rerender({ workspace: renewed });
+  if (!first) act(() => result.current.resolveSnapshot(transitionId, 'H1'));
+  expect(result.current.review.transitionId).toBeNull();
+  expect(result.current.notice).toBe(
+    transitionId === 'trn_review' ? null : 'Draft changed; prepare a complete Review again.'
+  );
+});
+
 it('does not announce an obsolete Review when an unreviewed Draft revision changes', () => {
   const { result, rerender } = renderHook(
     ({ workspace }) => useWorkspaceComposeReviewController({ candidate: workspace }),

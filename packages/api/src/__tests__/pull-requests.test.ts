@@ -857,6 +857,35 @@ describe('Pull request routes', () => {
     );
   });
 
+  it('does not adopt an unrelated draft with the same branches and heads', async () => {
+    const fixture = await createBranchFixture({ conflict: true });
+    const previous = await createMergeDraft(mockDB, {
+      projectId: fixture.projectId,
+      sourceBranch: 'feature/pr-flow',
+      targetBranch: 'main',
+      sourceHash: fixture.source.hash,
+      targetHash: fixture.target.hash,
+      prepared: {},
+      decision: {
+        conflictResolutions: { product: 'source' },
+        keepFromSource: [],
+        keepFromTarget: [],
+        keepRelationsFromSource: true,
+        keepRelationsFromTarget: true,
+      },
+    });
+    const opened = await openPullRequest(fixture.projectId);
+    expect(opened.response.status).toBe(201);
+    const request = opened.data.data;
+    expect(request.merge_draft_id).toBeTruthy();
+    expect(request.merge_draft_id).not.toBe(previous.draftId);
+    const review = await app.request(
+      `/v1/projects/${fixture.projectId}/pull-requests/${request.number}/merge-review`
+    );
+    expect((await review.json()).data.decisions).toBeNull();
+    expect((await getMergeDraft(mockDB, previous.draftId))?.status).toBe('pending');
+  });
+
   it('detects conflicts when the pull request opens and explains them per slot', async () => {
     const fixture = await createBranchFixture({ conflict: true });
     const opened = await openPullRequest(fixture.projectId);
@@ -889,6 +918,65 @@ describe('Pull request routes', () => {
         slots: [{ key: 'ready', source: true, merged: true, conflict: false }],
       },
     ]);
+  });
+
+  it.each([
+    'duplicate',
+    'missing parent',
+    'dangling relation',
+  ])('rejects a %s on review save and direct merge without changing the draft or branch', async (scenario) => {
+    const duplicate = scenario === 'duplicate';
+    const dangling = scenario === 'dangling relation';
+    const { projectId, source, target } = await createBranchFixture({ conflict: duplicate });
+    const head = duplicate
+      ? source
+      : await createRepositoryCommit({
+          projectId,
+          branch: 'feature/pr-flow',
+          content: {
+            trees: [
+              { key: 'product', slots: { version: 1 }, children: [] },
+              {
+                key: 'release',
+                slots: { ready: true },
+                children: [{ key: 'notes', slots: {}, children: [] }],
+              },
+            ],
+            relations: dangling ? [{ from: 'product', to: 'release/notes', type: 'depends' }] : [],
+          },
+          message: 'add nested notes',
+        });
+    const { data: opened } = await openPullRequest(projectId);
+    const { number, merge_draft_id: draftId } = opened.data;
+    const draft = await getMergeDraft(mockDB, draftId);
+    expect(draft).toBeTruthy();
+    const decisions = {
+      conflictResolutions: duplicate ? { product: 'both' } : {},
+      keepFromSource: [duplicate || dangling ? 'release' : 'release/notes'],
+      keepFromTarget: [],
+      keepRelationsFromSource: true,
+      keepRelationsFromTarget: true,
+    };
+    const path = `/v1/projects/${projectId}/pull-requests/${number}`;
+    for (const save of [true, false]) {
+      const response = await app.request(path + (save ? '/merge-review' : '/merge'), {
+        method: save ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          decisions,
+          ...(save
+            ? { draft_id: draftId, expected_decision_revision: draft?.decisionRevision }
+            : { expected_source_commit_id: head.hash, expected_target_commit_id: target.hash }),
+        }),
+      });
+      expect(response.status).toBe(409);
+      expect(((await response.json()) as ApiResponse).error).toMatchObject({
+        code: dangling ? 'INVALID_MERGE_RELATION' : 'INVALID_MERGE_PATH',
+        message: expect.stringContaining(duplicate ? 'product' : 'release/notes'),
+      });
+      expect(await getMergeDraft(mockDB, draftId)).toEqual(draft);
+      expect((await findBranchByName(mockDB, projectId, 'main'))?.headCommitHash).toBe(target.hash);
+    }
   });
 
   it('refuses to merge while a conflict has no decision and accepts a custom value', async () => {

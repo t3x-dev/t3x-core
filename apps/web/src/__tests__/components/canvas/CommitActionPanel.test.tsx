@@ -2,31 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildCommitActions } from '@/components/canvas/CommitActionPanel';
 
 describe('buildCommitActions', () => {
-  const baseOpts = {};
-
   it('returns neutral canvas actions without duplicating commit detail navigation', () => {
-    const actions = buildCommitActions(baseOpts);
+    const actions = buildCommitActions({});
     expect(actions.map((a) => a.label)).toEqual([]);
   });
 
   it('adds View Diff when a parent comparison is available', () => {
     const onViewDiff = vi.fn();
-    const actions = buildCommitActions({ ...baseOpts, onViewDiff });
+    const actions = buildCommitActions({ onViewDiff });
     expect(actions.map((a) => a.label)).toEqual(['View Diff']);
     actions[0].onClick();
     expect(onViewDiff).toHaveBeenCalledTimes(1);
-  });
-
-  it('appends a Merge action when onMerge is provided', () => {
-    const onMerge = vi.fn();
-    const actions = buildCommitActions({ ...baseOpts, onMerge });
-    expect(actions.map((a) => a.label)).toEqual(['Merge']);
-    actions[0].onClick();
-    expect(onMerge).toHaveBeenCalledTimes(1);
-  });
-
-  it('omits the Merge action when onMerge is undefined', () => {
-    const actions = buildCommitActions({ ...baseOpts, onMerge: undefined });
-    expect(actions.find((a) => a.label === 'Merge')).toBeUndefined();
   });
 });

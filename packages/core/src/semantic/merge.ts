@@ -9,7 +9,7 @@ import type {
   SlotValue,
   TreeNode,
 } from './types';
-import { deepEqual, relKey } from './utils';
+import { deepEqual, legacyRelKey, relKey as projectRelationKey } from './utils';
 
 /**
  * Prepare a three-way merge by analyzing base, source, and target.
@@ -20,8 +20,10 @@ import { deepEqual, relKey } from './utils';
 export function prepareMerge(
   base: SemanticContent,
   source: SemanticContent,
-  target: SemanticContent
+  target: SemanticContent,
+  identity: 'project' | 'legacy' = 'project'
 ): MergeResult {
+  const relKey = identity === 'legacy' ? legacyRelKey : projectRelationKey;
   const baseFrames = flattenTrees(base.trees);
   const sourceFrames = flattenTrees(source.trees);
   const targetFrames = flattenTrees(target.trees);
@@ -120,6 +122,17 @@ export function prepareMerge(
     relationsOnlyInTarget,
     relationsInBoth,
   };
+}
+
+export function mergeRelations(
+  prepared: MergeResult,
+  decisions?: Pick<MergeDecision, 'keepRelationsFromSource' | 'keepRelationsFromTarget'>
+) {
+  return [
+    ...prepared.relationsInBoth,
+    ...(decisions?.keepRelationsFromSource !== false ? prepared.relationsOnlyInSource : []),
+    ...(decisions?.keepRelationsFromTarget !== false ? prepared.relationsOnlyInTarget : []),
+  ];
 }
 
 /**
@@ -226,13 +239,7 @@ export function executeMerge(
   }
 
   // 5. Merge relations
-  const relations = [...prepared.relationsInBoth];
-  if (decisions.keepRelationsFromSource) {
-    relations.push(...prepared.relationsOnlyInSource);
-  }
-  if (decisions.keepRelationsFromTarget) {
-    relations.push(...prepared.relationsOnlyInTarget);
-  }
+  const relations = mergeRelations(prepared, decisions);
 
   // 6. Reconstruct trees from merged frames
   const trees = unflattenToTrees(resultFrames);

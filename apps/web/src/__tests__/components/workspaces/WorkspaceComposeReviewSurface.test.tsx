@@ -25,6 +25,11 @@ import { setSessionUser } from '@/infrastructure/session';
 import { useProjectStore } from '@/store/projectStore';
 import type { ApiCommit } from '@/types/api';
 
+const loadDraftAccount = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/shared/useAuthMe', () => ({
+  useAuthMe: () => ({ loadAuthMe: loadDraftAccount }),
+}));
+
 vi.mock('@/components/workspaces/OutputTargetsTab', () => ({
   OutputTargetsTab: () => <div>Committed State delivery</div>,
 }));
@@ -865,6 +870,44 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(rows.find((row) => row.path === 'candidate/inputs/0/keep')?.diff).toBeUndefined();
   });
 
+  it.each([
+    false,
+    true,
+  ])('distinguishes a clean renewal from a later branch change (sync required %s)', (required) => {
+    enableComposeActivity();
+    const view = activityMocks.value!.view!;
+    const candidate = {
+      ...getProjectWorkspaceStarterCandidate('proj_1'),
+      revision: view.workspaceRevision + 1,
+      baseCommitHash: 'H2',
+    };
+    activityMocks.value!.newActivity = {
+      ...view,
+      workspaceRevision: candidate.revision,
+      hasChanges: false,
+      basis: { ...view.basis, refHead: 'H2' },
+      synchronization: { currentRefHead: required ? 'H3' : 'H2', required },
+    };
+    render(
+      <WorkspaceComposeReviewSurface
+        candidate={candidate}
+        controller={
+          {
+            candidate,
+            confirmedCommit: 'H2',
+            isBusy: false,
+            materialSources: [],
+            review: { deterministicValidation: null, view: null },
+            scenarios: { options: [] },
+          } as unknown as WorkspaceComposeReviewController
+        }
+      />
+    );
+    const warning = screen.queryByText('The target branch has changed.');
+    if (required) expect(warning).toBeVisible();
+    else expect(warning).toBeNull();
+  });
+
   it('opens Review without checking or applying a saved Schema candidate', () => {
     enableComposeActivity();
     schemaEditingMocks.hasPendingEdit.mockResolvedValue(true);
@@ -1639,7 +1682,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     activityMocks.value!.decideReconciliation = decideReconciliation;
     navigationMocks.searchParams = new URLSearchParams('workspaceReconcile=1');
 
-    renderCompose();
+    const { refreshActivity } = renderCompose();
 
     expect(screen.getByRole('heading', { name: 'Resolve branch conflicts' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Chat', exact: true })).not.toBeInTheDocument();
@@ -1649,6 +1692,27 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     const apply = screen.getByRole('button', { name: 'Validate and apply resolutions' });
     expect(apply).toBeDisabled();
 
+    decideReconciliation.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Write my own' }));
+    const input = screen.getByRole('textbox', {
+      name: 'Custom value for /candidate/product/title',
+    });
+    fireEvent.change(input, { target: { value: 'New title' } });
+    await act(async () => {
+      fireEvent.click(apply);
+    });
+    expect(decideReconciliation).toHaveBeenCalledWith('resolve', [
+      { conflict_id: `sha256:${'d'.repeat(64)}`, choice: 'custom', value: 'New title' },
+    ]);
+    activityMocks.value!.reconciliationError = 'Title is not permitted.';
+    refreshActivity();
+    expect(screen.getByText('Title is not permitted.')).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Reload comparison and reset choices' })
+    ).toBeVisible();
+    expect(
+      screen.getByRole('textbox', { name: 'Custom value for /candidate/product/title' })
+    ).toHaveValue('New title');
     fireEvent.click(screen.getByRole('button', { name: 'Keep my value' }));
     fireEvent.click(apply);
 
@@ -1664,6 +1728,48 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     );
   });
 
+  it('shows the signed-in account separately from the repository and keeps the draft closed', async () => {
+    setSessionUser({ id: 'viewer-id', username: 'viewer', name: null });
+    loadDraftAccount.mockResolvedValueOnce({ id: 'viewer-id', username: 'viewer' });
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1', [], 'release/docs');
+    renderCompose(candidate);
+    const draft = screen.getByRole('button', { name: 'Open Draft' });
+    expect(draft).toHaveTextContent(/My Draft.*release\/docs/);
+    expect(loadDraftAccount).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Draft details' }));
+    const details = within(await screen.findByRole('dialog', { name: 'Draft details' }));
+    expect(await details.findByText('viewer')).toBeVisible();
+    expect(details.getByText('t3x-dev/test-project')).toBeVisible();
+    expect(details.getByText('release/docs')).toBeVisible();
+    expect(details.getByText(candidate.id)).toBeVisible();
+    expect(details.getByText(/Only you and your authorized clients/)).toBeVisible();
+    expect(details.getByText(/Deployment unavailable/)).toHaveTextContent(window.location.origin);
+    expect(draft).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('does not claim private ownership when the active account cannot be confirmed', async () => {
+    loadDraftAccount.mockRejectedValueOnce(new Error('Session expired'));
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: 'Draft details' }));
+    expect(await screen.findByText('Account unavailable')).toBeVisible();
+    expect(screen.getByText('Not verified')).toBeVisible();
+    expect(screen.queryByText(/Only you and your authorized clients/)).toBeNull();
+  });
+
+  it('does not show a cached account or promise isolation when sign-in is disabled', () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'true');
+    try {
+      setSessionUser({ id: 'old', username: 'old-account', name: null });
+      renderCompose();
+      fireEvent.click(screen.getByRole('button', { name: 'Draft details' }));
+      const details = within(screen.getByRole('dialog', { name: 'Draft details' }));
+      expect(details.getByText('No account isolation')).toBeVisible();
+      expect(details.queryByText('old-account')).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('identifies the fallback count as operations before the content projection is available', () => {
     enableComposeActivity();
     activityMocks.value!.view = null;
@@ -1671,7 +1777,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     const draft = screen.getByRole('button', { name: 'Open Draft' });
     expect(draft).toHaveAccessibleDescription('0 Draft operations');
     expect(draft).toHaveAttribute('title', '0 Draft operations');
-    expect(draft).toHaveTextContent(/^Draft$/);
+    expect(draft).toHaveTextContent(/^My Draft\s*· main$/);
   });
 
   it('labels change counts separately from content and Workspace revisions', () => {
@@ -1681,8 +1787,33 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     renderCompose();
     const draft = screen.getByRole('button', { name: 'Open Draft' });
     expect(draft).toHaveAccessibleDescription('0 Content changes');
-    expect(draft).toHaveTextContent(/^Draft$/);
+    expect(draft).toHaveTextContent(/^My Draft\s*· main$/);
     expect(screen.getByText('Content r2 · Workspace r7')).toBeInTheDocument();
+  });
+
+  it('waits for a saved Workspace before showing its conversations, then loads without remounting', () => {
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    enableComposeActivity();
+    const activity = activityMocks.value!;
+    activityMocks.value = { ...activity, enabled: false, view: null, workspaceRevision: undefined };
+    conversationMocks.value.data.conversations = [
+      {
+        conversation_id: 'saved-chat',
+        project_id: candidate.projectId,
+        title: 'Saved Workspace chat',
+        created_at: '2026-12-01',
+        metadata: { workspace_id: candidate.id },
+      },
+    ];
+    const { refreshActivity } = renderCompose(candidate);
+    const composer = screen.getByRole('textbox', { name: 'Workspace instruction' });
+    expect(screen.queryByRole('button', { name: 'Saved Workspace chat' })).toBeNull();
+    expect(screen.getByText(/No conversations yet/)).toBeVisible();
+    fireEvent.change(composer, { target: { value: 'Local draft input' } });
+    candidate.revision = 1;
+    refreshActivity();
+    expect(screen.getByRole('button', { name: 'Saved Workspace chat' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toBe(composer);
   });
 
   it('keeps the current conversation title when opening Draft collapses the chat list', () => {
@@ -2842,7 +2973,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     );
   });
 
-  it('stages manual cards locally and saves the selected subset as one P', async () => {
+  it('keeps applied edits local while the target branch needs synchronization', async () => {
     const candidate = getProjectWorkspaceStarterCandidate('proj_1');
     Object.assign(candidate, { authoringLedger: { actions: [] } });
     const action = {
@@ -2864,7 +2995,10 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       .fn()
       .mockRejectedValueOnce(new Error('Workspace read failed'))
       .mockResolvedValue(undefined);
+    const prepareReconciliation = vi.fn();
     activityMocks.value = {
+      prepareReconciliation,
+      closeComparison: vi.fn(),
       enabled: true,
       loading: false,
       error: null,
@@ -2939,9 +3073,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(draft).toHaveAccessibleDescription(/1 unsaved/);
     expect(within(draft).getByText('1 unsaved')).toBeVisible();
     expect(screen.getByText('Ungrouped manual changes')).toBeInTheDocument();
-    expect(
-      screen.getByRole('checkbox', { name: 'Include Allocation in the next P' })
-    ).toBeChecked();
+    expect(screen.getByText(/Preview branch changes to sync and save/)).toBeVisible();
     const inspect = screen.getByRole('button', { name: 'Inspect draft' });
     expect(inspect).toHaveAccessibleDescription('The target branch has changed.');
     fireEvent.click(inspect);
@@ -2949,18 +3081,27 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(schemaEditingMocks.hasPendingEdit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview branch changes' }));
-    expect(screen.getByRole('dialog', { name: 'Unsaved Content changes' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Sync local edits with the branch' })).toBeVisible();
+    expect(prepareReconciliation).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({
+        expected_revision: 1,
+        expected_ref_head: null,
+        operations: [{ set: { path: 'rollout/allocation', value: 30 } }],
+      })
+    );
     expect(navigationMocks.push).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep editing', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Workspace' }));
+    expect(screen.getByRole('button', { name: 'Open Draft' })).toHaveAccessibleDescription(
+      /1 unsaved/
+    );
 
     selectDraftTool('Review');
     expect(screen.getByRole('dialog', { name: 'Unsaved Content changes' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing', exact: true }));
     expect(publish).not.toHaveBeenCalled();
     selectDraftTool('Changes');
-    expect(
-      screen.getByRole('checkbox', { name: 'Include Allocation in the next P' })
-    ).toBeChecked();
+    expect(screen.getByText(/Preview branch changes to sync and save/)).toBeVisible();
     selectDraftTool('Structure');
     const draftSidebar = screen.getByRole('region', { name: 'Current Draft' });
     expect(within(draftSidebar).getByText('30')).toBeVisible();
@@ -2984,9 +3125,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(publish).not.toHaveBeenCalled();
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Close', exact: true }));
     selectDraftTool('Changes');
-    await waitFor(() =>
-      expect(screen.getByRole('checkbox', { name: 'Include Regions in the next P' })).toBeChecked()
-    );
+    expect(screen.queryByRole('checkbox', { name: /in the next P/ })).toBeNull();
 
     const inspectNode = activityMocks.value.inspectNode;
     vi.mocked(inspectNode).mockClear();
@@ -2999,45 +3138,15 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(sourceGenerationMocks.options?.workspaceAssistant?.allowProposal).toBe(false);
     expect(
       screen.getByText(
-        'Save every ungrouped manual change as a P before asking the assistant to add changes.'
+        'Wait for your local changes to save before asking the assistant to add changes.'
       )
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Include Regions in the next P' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save selected as P (1)' }));
-    const retryOriginal = await screen.findByRole('button', { name: 'Retry original save' });
-    expect(publish).toHaveBeenCalledWith(
-      expect.objectContaining({
-        operations: [{ set: { path: 'rollout/allocation', value: 30 } }],
-      })
-    );
+    expect(publish).not.toHaveBeenCalled();
     expect(refreshFromServer).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Include Allocation in the next P' }));
-    expect(retryOriginal).toBeEnabled();
-    selectDraftTool('Review');
-    const guard = screen.getByRole('dialog', { name: 'Unsaved Content changes' });
-    fireEvent.click(
-      within(guard).getByRole('button', { name: 'Retry original save and continue' })
-    );
-    expect(await within(guard).findByText(/Local changes remain/)).toBeVisible();
-    fireEvent.click(within(guard).getByRole('button', { name: 'Keep editing' }));
-    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
-    selectDraftTool('Changes');
-    expect(await screen.findByText(/Workspace read failed/)).toBeVisible();
-    expect(refreshFromServer).toHaveBeenCalledOnce();
-    expect(publish.mock.calls).toEqual([publish.mock.calls[0], publish.mock.calls[0]]);
-    expect(
-      screen.getByRole('checkbox', { name: 'Include Regions in the next P' })
-    ).not.toBeChecked();
-    expect(
-      screen.queryByRole('checkbox', { name: 'Include Allocation in the next P' })
-    ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }));
-    await waitFor(() => expect(screen.queryByText(/Workspace read failed/)).toBeNull());
-    expect(publish).toHaveBeenCalledTimes(2);
   });
 
-  it('stages object slot edits as one object row and publishes the selected field operations as P', async () => {
+  it('automatically saves every field of an applied object edit and retries only the original batch', async () => {
     const candidate = getProjectWorkspaceStarterCandidate('proj_1');
     Object.assign(candidate, { authoringLedger: { actions: [] } });
     const path = 'tasks/[key=flight]';
@@ -3055,7 +3164,14 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       reason: 'Prepare flight',
     };
     const cards = [{ nodeId: 'task-id', path, before, after: current }];
-    const publish = vi.fn().mockResolvedValue({ kind: 'published' });
+    const publish = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValue({ kind: 'published', workspaceRevision: 2 });
+    const refreshFromServer = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Workspace read failed'))
+      .mockResolvedValue(undefined);
     activityMocks.value = {
       enabled: true,
       loading: false,
@@ -3109,7 +3225,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
             isBusy: false,
             materialSources: [],
             notice: null,
-            refreshFromServer: vi.fn().mockResolvedValue(undefined),
+            refreshFromServer,
           } as unknown as WorkspaceComposeReviewController
         }
       />
@@ -3129,8 +3245,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(
       within(ungrouped).getAllByRole('button', { name: `Inspect Flight: ${path}` })
     ).toHaveLength(1);
-    expect(within(ungrouped).getAllByRole('checkbox')).toHaveLength(2);
-    expect(publish).not.toHaveBeenCalled();
+    expect(within(ungrouped).queryByRole('checkbox')).toBeNull();
     fireEvent.click(
       within(publishedEvent).getByRole('button', { name: `Inspect Flight: ${path}` })
     );
@@ -3142,22 +3257,36 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.getByRole('combobox', { name: 'done', exact: true })).toHaveValue('false');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back to changes' }));
-    // Saving the unchecked goal later must remain possible without widening the done operation.
-    fireEvent.click(
-      within(ungrouped).getByRole('checkbox', { name: 'Include goal in the next P' })
+    const retry = await screen.findByRole(
+      'button',
+      { name: 'Retry original save' },
+      { timeout: 2500 }
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save selected as P (1)' }));
-    await waitFor(() =>
-      expect(publish).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          operations: [{ set: { path: `${path}/slots/done`, value: false } }],
-          reason: 'Start with training',
-        })
-      )
+    expect(publish).toHaveBeenCalledOnce();
+    expect(publish.mock.calls[0][0].operations).toHaveLength(2);
+    expect(publish.mock.calls[0][0].operations).toEqual(
+      expect.arrayContaining([
+        { set: { path: path + '/slots/goal', value: '学习飞行' } },
+        { set: { path: path + '/slots/done', value: false } },
+      ])
     );
-    expect(
-      within(screen.getByLabelText('Event: Ungrouped manual changes')).getByRole('checkbox')
-    ).not.toBeChecked();
+    expect(refreshFromServer).not.toHaveBeenCalled();
+    expect(retry).toBeEnabled();
+    selectDraftTool('Review');
+    const guard = within(await screen.findByRole('dialog', { name: 'Unsaved Content changes' }));
+    const discard = guard.getByRole('button', { name: 'Discard local changes and continue' });
+    expect(discard).toBeDisabled();
+    fireEvent.click(discard);
+    expect(publish).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('tab', { name: 'Review' })).toBeNull();
+    fireEvent.click(guard.getByRole('button', { name: 'Check and retry original save' }));
+    expect(await screen.findByText(/Workspace read failed/)).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Review' })).toBeNull();
+    expect(publish.mock.calls[1]).toEqual([publish.mock.calls[0][0], true]);
+    expect(refreshFromServer).toHaveBeenCalledWith(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }));
+    await waitFor(() => expect(screen.queryByText(/Workspace read failed/)).toBeNull());
+    expect(publish).toHaveBeenCalledTimes(2);
     expect(activityMocks.value.inspectNode).not.toHaveBeenCalled();
   });
 

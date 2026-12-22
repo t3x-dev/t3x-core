@@ -48,17 +48,6 @@ const { mockDB, mockState, resetMockState } = vi.hoisted(() => {
     sources: null;
   };
 
-  type MergeDraft = {
-    draftId: string;
-    projectId: string;
-    sourceHash: string;
-    targetHash: string;
-    sourceBranch: string | null;
-    targetBranch: string | null;
-    preparedJson: string;
-    status: 'pending' | 'committed' | 'cancelled';
-  };
-
   const state = {
     projects: new Map<string, Project>(),
     conversations: new Map<string, Conversation>(),
@@ -71,13 +60,11 @@ const { mockDB, mockState, resetMockState } = vi.hoisted(() => {
     }>,
     drafts: new Map<string, Draft>(),
     commits: new Map<string, Commit>(),
-    mergeDrafts: new Map<string, MergeDraft>(),
     counters: {
       project: 1,
       conversation: 1,
       draft: 1,
       commit: 1,
-      merge: 1,
       turn: 1,
     },
   };
@@ -88,13 +75,11 @@ const { mockDB, mockState, resetMockState } = vi.hoisted(() => {
     state.turns = [];
     state.drafts.clear();
     state.commits.clear();
-    state.mergeDrafts.clear();
     state.counters = {
       project: 1,
       conversation: 1,
       draft: 1,
       commit: 1,
-      merge: 1,
       turn: 1,
     };
   };
@@ -218,54 +203,6 @@ vi.mock('@t3x-dev/core', async (importOriginal) => ({
         relationsAdded: [],
         relationsRemoved: [],
       };
-    }
-  ),
-  prepareMerge: vi.fn(
-    (
-      _base: { trees: Array<{ slots: Record<string, unknown> }> },
-      source: { trees: Array<{ slots: Record<string, unknown> }> },
-      target: { trees: Array<{ slots: Record<string, unknown> }> }
-    ) => ({
-      autoKept: [],
-      conflicts:
-        JSON.stringify(source.trees[0]?.slots ?? {}) ===
-        JSON.stringify(target.trees[0]?.slots ?? {})
-          ? []
-          : [
-              {
-                path: 'trip',
-                slotConflicts: [
-                  {
-                    key: 'budget',
-                    sourceValue: source.trees[0]?.slots?.budget,
-                    targetValue: target.trees[0]?.slots?.budget,
-                  },
-                ],
-              },
-            ],
-      onlyInSource: [],
-      onlyInTarget: [],
-      relationsOnlyInSource: [],
-      relationsOnlyInTarget: [],
-      relationsInBoth: [],
-    })
-  ),
-  executeMerge: vi.fn(
-    (
-      _base: unknown,
-      source: {
-        trees: Array<{ key: string; slots: Record<string, unknown>; children: unknown[] }>;
-        relations: unknown[];
-      },
-      target: {
-        trees: Array<{ key: string; slots: Record<string, unknown>; children: unknown[] }>;
-        relations: unknown[];
-      },
-      _prepared: unknown,
-      decisions: { conflictResolutions: Record<string, 'source' | 'target' | 'both'> }
-    ) => {
-      const resolution = decisions.conflictResolutions.trip ?? 'target';
-      return resolution === 'source' ? source : target;
     }
   ),
   collectLessonsFromAssertions: vi.fn(() => []),
@@ -481,60 +418,6 @@ vi.mock('@t3x-dev/storage', () => ({
           parents: commit.parents,
         }))
   ),
-  createMergeDraft: vi.fn(
-    async (
-      _db: unknown,
-      input: {
-        projectId: string;
-        sourceHash: string;
-        targetHash: string;
-        sourceBranch?: string;
-        targetBranch?: string;
-        prepared: unknown;
-      }
-    ) => {
-      const draftId = `md_${mockState.counters.merge++}`;
-      const draft = {
-        draftId,
-        projectId: input.projectId,
-        sourceHash: input.sourceHash,
-        targetHash: input.targetHash,
-        sourceBranch: input.sourceBranch ?? null,
-        targetBranch: input.targetBranch ?? null,
-        preparedJson: JSON.stringify(input.prepared),
-        status: 'pending' as const,
-      };
-      mockState.mergeDrafts.set(draftId, draft);
-      return draft;
-    }
-  ),
-  getMergeDraft: vi.fn(
-    async (_db: unknown, draftId: string) => mockState.mergeDrafts.get(draftId) ?? null
-  ),
-  updateMergeDraft: vi.fn(
-    async (
-      _db: unknown,
-      draftId: string,
-      patch: { prepared?: unknown; status?: 'pending' | 'committed' | 'cancelled' }
-    ) => {
-      const draft = mockState.mergeDrafts.get(draftId);
-      if (!draft) throw new Error(`Merge draft not found: ${draftId}`);
-      const updated = {
-        ...draft,
-        preparedJson: patch.prepared ? JSON.stringify(patch.prepared) : draft.preparedJson,
-        status: patch.status ?? draft.status,
-      };
-      mockState.mergeDrafts.set(draftId, updated);
-      return updated;
-    }
-  ),
-  cancelMergeDraft: vi.fn(async (_db: unknown, draftId: string) => {
-    const draft = mockState.mergeDrafts.get(draftId);
-    if (!draft) return null;
-    const updated = { ...draft, status: 'cancelled' as const };
-    mockState.mergeDrafts.set(draftId, updated);
-    return updated;
-  }),
   createPin: vi.fn(),
   deletePin: vi.fn(),
   findPinById: vi.fn(async () => null),
@@ -572,64 +455,6 @@ vi.mock('@t3x-dev/storage', () => ({
 vi.mock('@t3x-dev/api/repository-state-transition', () => ({
   createRepositoryYOpsStateFromSemanticContent: vi.fn((content: unknown) => ({ content })),
   getRepositoryConversationEvidence: vi.fn(() => Promise.resolve([])),
-  prepareRepositoryYOpsMerge: vi.fn(
-    async (input: { sourceDigest: string; targetDigest: string }) => {
-      const source = mockState.commits.get(input.sourceDigest);
-      const target = mockState.commits.get(input.targetDigest);
-      if (!source || !target) throw new Error('CommitV2 merge input not found');
-      return {
-        autoKept: [],
-        conflicts: [{ path: 'trip', slotConflicts: [] }],
-        onlyInSource: [],
-        onlyInTarget: [],
-        relationsOnlyInSource: [],
-        relationsOnlyInTarget: [],
-        relationsInBoth: [],
-      };
-    }
-  ),
-  commitRepositoryYOpsMerge: vi.fn(
-    async (input: {
-      projectId: string;
-      refName: string;
-      sourceDigest: string;
-      targetDigest: string;
-      message: string;
-    }) => {
-      const source = mockState.commits.get(input.sourceDigest);
-      const target = mockState.commits.get(input.targetDigest);
-      if (!source || !target) throw new Error('CommitV2 merge input not found');
-      const hash = `sha256:commit${mockState.counters.commit++}`;
-      const recordedAt = new Date('2026-04-22T00:00:00.000Z').toISOString();
-      const parents = [input.targetDigest, input.sourceDigest];
-      mockState.commits.set(hash, {
-        hash,
-        schema: 't3x/commit/v2',
-        parents,
-        author: { type: 'human', name: 'mcp' },
-        committed_at: recordedAt,
-        content: source.content,
-        project_id: input.projectId,
-        message: input.message,
-        branch: input.refName,
-        provenance: { method: 'human_curation' },
-        yops_log_ids: [],
-        sources: null,
-      });
-      return {
-        commitDigest: hash,
-        recordedAt,
-        commit: {
-          schema: 't3x/commit/v2',
-          parents: parents.map((digest) => ({
-            kind: 'commit',
-            schema: 't3x/commit/v2',
-            digest,
-          })),
-        },
-      };
-    }
-  ),
   commitRepositoryYOpsState: vi.fn(
     async (input: {
       projectId: string;
@@ -824,95 +649,6 @@ describe('mcp audit scenarios', () => {
     expect(diff.base).toBe('sha256:scenario-diff-base');
     expect(diff.target).toBe('sha256:scenario-diff-target');
     expect(diff.summary.modified).toBe(1);
-  });
-
-  it('runs the documented merge five-step flow through tools/call', async () => {
-    const callTool = getCallTool();
-
-    const project = expectOkJson(
-      await callTool('t3x_admin', { action: 'create_project', name: 'Scenario A4' })
-    );
-
-    const firstCommitHash = 'sha256:scenario-base';
-    const secondCommitHash = 'sha256:scenario-variant';
-    mockState.commits.set(firstCommitHash, {
-      hash: firstCommitHash,
-      schema: 't3x/commit/v2',
-      parents: [],
-      author: { type: 'human', name: 'mcp' },
-      committed_at: '2026-04-22T00:00:00.000Z',
-      content: {
-        trees: [{ key: 'trip', slots: { budget: 5000, destination: 'Tokyo' }, children: [] }],
-        relations: [],
-      },
-      project_id: project.project_id,
-      message: 'Base snapshot',
-      branch: 'main',
-      provenance: { method: 'human_curation' },
-      yops_log_ids: [],
-      sources: null,
-    });
-    mockState.commits.set(secondCommitHash, {
-      hash: secondCommitHash,
-      schema: 't3x/commit/v2',
-      parents: [firstCommitHash],
-      author: { type: 'human', name: 'mcp' },
-      committed_at: '2026-04-22T00:01:00.000Z',
-      content: {
-        trees: [{ key: 'trip', slots: { budget: 8000, destination: 'Kyoto' }, children: [] }],
-        relations: [],
-      },
-      project_id: project.project_id,
-      message: 'Variant snapshot',
-      branch: 'main',
-      provenance: { method: 'human_curation' },
-      yops_log_ids: [],
-      sources: null,
-    });
-
-    const prepared = expectOkJson(
-      await callTool('t3x_merge', {
-        action: 'prepare',
-        project_id: project.project_id,
-        source_hash: firstCommitHash,
-        target_hash: secondCommitHash,
-        source_branch: 'main',
-        target_branch: 'main',
-      })
-    );
-    expect(prepared.summary.conflicts).toBe(1);
-    expect(mockState.mergeDrafts.get(prepared.draft_id)).toMatchObject({
-      sourceBranch: 'main',
-      targetBranch: 'main',
-    });
-
-    const shown = expectOkJson(
-      await callTool('t3x_merge', {
-        action: 'show_conflict',
-        draft_id: prepared.draft_id,
-        index: 0,
-      })
-    );
-    expect(shown.conflict.path).toBe('trip');
-
-    const resolved = expectOkJson(
-      await callTool('t3x_merge', {
-        action: 'resolve',
-        draft_id: prepared.draft_id,
-        index: 0,
-        resolution: 'source',
-        reasoning: 'Keep the original budget',
-      })
-    );
-    expect(resolved.progress).toBe('1/1 conflicts resolved');
-
-    const executed = await callTool('t3x_merge', {
-      action: 'execute',
-      draft_id: prepared.draft_id,
-      message: 'Merge scenario',
-    });
-    expect(executed.isError).toBe(true);
-    expect(getText(executed)).toContain('t3x_merge execute requires T3X_MCP_BACKEND=api');
   });
 
   it('rejects retired raw-text extraction and empty canonical turn selections', async () => {

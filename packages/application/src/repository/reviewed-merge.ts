@@ -4,6 +4,7 @@ import {
   createSemanticMergeEffect,
   createYOpsState,
   decodeRepositorySemanticState,
+  PROJECT_MERGE_DRIVER_REF,
   SEMANTIC_MERGE_MUTATION_DRIVER_REF,
   YOPS_MUTATION_DRIVER_REF,
 } from '@t3x-dev/core';
@@ -44,6 +45,20 @@ export const REVIEWED_MERGE_DRIVER_REF = Object.freeze({
   specDigest:
     `sha256:${createHash('sha256').update(canonicalizeProtocolValue(spec)).digest('hex')}` as const,
 });
+const projectReviewedRef = Object.freeze({
+  ...REVIEWED_MERGE_DRIVER_REF,
+  protocolVersion: '2',
+  specDigest: `sha256:${createHash('sha256')
+    .update(
+      canonicalizeProtocolValue({
+        ...spec,
+        protocolVersion: '2',
+        merge: PROJECT_MERGE_DRIVER_REF,
+        migration: 'schema-content-migration@2',
+      })
+    )
+    .digest('hex')}` as const,
+});
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 function commands(value: unknown): SchemaContentMigrationCommand[] {
@@ -74,44 +89,52 @@ function commands(value: unknown): SchemaContentMigrationCommand[] {
 
 /** One-way application adapter over native semantic merge and native content operations.
  * Keeps the source parent's Result in Effect.inputs; no protocol or v1 driver changes. */
-export const reviewedMergeMutationDriver: MutationDriver = Object.freeze({
-  ...REVIEWED_MERGE_DRIVER_REF,
-  execute(target: State, definition: EffectDefinition, inputs: ResolvedInputs) {
-    const operation = definition.operations[0];
-    if (
-      definition.operations.length !== 1 ||
-      !isRecord(operation) ||
-      operation.schema !== operationSchema ||
-      Object.keys(operation).sort().join(',') !==
-        ['schema', 'decisions', 'rootKey', 'commands'].sort().join(',') ||
-      typeof operation.rootKey !== 'string' ||
-      !/^[a-z][a-z0-9_]*$/.test(operation.rootKey) ||
-      definition.inputs.length !== 2 ||
-      inputs.size !== 2
-    )
-      throw new UnsupportedSemanticsError('Invalid reviewed merge operation or inputs.');
-    const base = inputs.get('merge-base');
-    const source = inputs.get('merge-source');
-    if (base?.schema !== 't3x/state/v1' || source?.schema !== 't3x/state/v1')
-      throw new UnsupportedSemanticsError('Reviewed merge requires both exact State inputs.');
-    const merged = createSemanticMergeEffect({
-      target,
-      mergeBase: base as State,
-      source: source as State,
-      decisions: operation.decisions as unknown as CreateSemanticMergeEffectInput['decisions'],
-    });
-    // Replay itself validates the immutable input descriptors before this adapter executes.
-    return createYOpsState(
-      compileSchemaContentMigration(
-        merged.result.value as DraftDocument,
-        operation.rootKey,
-        commands(operation.commands)
-      ).document
-    );
-  },
-});
+function reviewedDriver(version: '1' | '2'): MutationDriver {
+  return Object.freeze({
+    ...(version === '1' ? REVIEWED_MERGE_DRIVER_REF : projectReviewedRef),
+    execute(target: State, definition: EffectDefinition, inputs: ResolvedInputs) {
+      const operation = definition.operations[0];
+      if (
+        definition.operations.length !== 1 ||
+        !isRecord(operation) ||
+        operation.schema !== operationSchema ||
+        Object.keys(operation).sort().join(',') !==
+          ['schema', 'decisions', 'rootKey', 'commands'].sort().join(',') ||
+        typeof operation.rootKey !== 'string' ||
+        !/^[a-z][a-z0-9_]*$/.test(operation.rootKey) ||
+        definition.inputs.length !== 2 ||
+        inputs.size !== 2
+      )
+        throw new UnsupportedSemanticsError('Invalid reviewed merge operation or inputs.');
+      const base = inputs.get('merge-base');
+      const source = inputs.get('merge-source');
+      if (base?.schema !== 't3x/state/v1' || source?.schema !== 't3x/state/v1')
+        throw new UnsupportedSemanticsError('Reviewed merge requires both exact State inputs.');
+      const merged = createSemanticMergeEffect(
+        {
+          target,
+          mergeBase: base as State,
+          source: source as State,
+          decisions: operation.decisions as unknown as CreateSemanticMergeEffectInput['decisions'],
+        },
+        version
+      );
+      // Replay itself validates the immutable input descriptors before this adapter executes.
+      return createYOpsState(
+        compileSchemaContentMigration(
+          merged.result.value as DraftDocument,
+          operation.rootKey,
+          commands(operation.commands),
+          version === '2' ? 'project' : 'legacy'
+        ).document
+      );
+    },
+  });
+}
+export const reviewedMergeMutationDriver = reviewedDriver('1');
 export const reviewedMergeMutationDrivers = new Map([
   [mutationDriverKey(REVIEWED_MERGE_DRIVER_REF), reviewedMergeMutationDriver],
+  [mutationDriverKey(projectReviewedRef), reviewedDriver('2')],
 ]);
 
 export function createReviewedSemanticMergeEffect(
@@ -120,9 +143,11 @@ export function createReviewedSemanticMergeEffect(
     commands: readonly SchemaContentMigrationCommand[];
   }
 ) {
-  const merged = createSemanticMergeEffect(input);
+  const merged = createSemanticMergeEffect(input, '2');
   const definition: EffectDefinition = {
-    driver: { ...REVIEWED_MERGE_DRIVER_REF },
+    driver: {
+      ...projectReviewedRef,
+    },
     inputs: merged.effect.inputs,
     operations: JSON.parse(
       canonicalizeProtocolValue([

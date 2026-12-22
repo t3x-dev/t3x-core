@@ -6,7 +6,6 @@ import type { WorkspaceAuthoringCapability } from './workspace-authoring';
 import type {
   ActionCapabilityView,
   ClaimView,
-  MergeDecision as CoreMergeDecision,
   TransitionGraphViewV1 as CoreTransitionGraphViewV1,
   TreeDiff,
 } from '@t3x-dev/core';
@@ -400,92 +399,6 @@ export interface TwoWayDiffInput {
   base_commit_hash: string;
   target_commit_hash: string;
   project_id?: string;
-}
-
-// Merge draft types
-export interface CreateMergeDraftInput {
-  project_id: string;
-  source_hash: string;
-  target_hash: string;
-  source_branch?: string;
-  target_branch: string;
-}
-
-export interface MergeDraftPrepared {
-  autoKept: string[];
-  conflicts: Array<{
-    path: string;
-    slotConflicts: Array<{
-      key: string;
-      baseValue?: unknown;
-      sourceValue?: unknown;
-      targetValue?: unknown;
-    }>;
-  }>;
-  onlyInSource: string[];
-  onlyInTarget: string[];
-  relationsOnlyInSource: Array<{ from: string; to: string; type: string }>;
-  relationsOnlyInTarget: Array<{ from: string; to: string; type: string }>;
-  relationsInBoth: Array<{ from: string; to: string; type: string }>;
-}
-
-export interface MergeDraft {
-  draftId: string;
-  projectId: string;
-  sourceHash: string;
-  targetHash: string;
-  sourceBranch?: string;
-  targetBranch?: string;
-  status: 'pending' | 'committed' | 'cancelled';
-  prepared: MergeDraftPrepared;
-  decisions?: MergeDecision;
-  decisionRevision?: number;
-  message: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type MergeDecision = CoreMergeDecision;
-
-export interface MergeDraftCommitInput {
-  message: string;
-  branch?: string;
-  decisions?: MergeDecision;
-}
-
-export interface MergeSummary {
-  kept_identical: number;
-  resolved_conflicts: number;
-  kept_from_source: number;
-  kept_from_target: number;
-  discarded: number;
-  total_nodes: number;
-}
-
-export interface MergeDraftCommitResult {
-  hash: string;
-  parents: string[];
-  author: { type: string; name: string; id?: string };
-  committed_at: string;
-  message: string;
-  branch: string;
-  merge_summary: MergeSummary;
-}
-
-// Merge draft update (for conflict resolution)
-export interface MergeResolution {
-  path: string;
-  resolution: 'source' | 'target' | 'both' | { edit: { slots: Record<string, unknown> } };
-  reasoning: string;
-  resolved_at: string;
-}
-
-export interface UpdateMergeDraftInput {
-  prepared?: unknown;
-  message?: string;
-  decisions?: MergeDecision;
-  expected_decision_revision?: number;
-  resolutions?: MergeResolution[];
 }
 
 // Rename conversation

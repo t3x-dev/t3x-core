@@ -24,7 +24,7 @@ export {
 export { GateRunner, type GateRunnerOptions } from './gateRunner';
 
 // ── Merge ──
-export { executeMerge, prepareMerge } from './merge';
+export { executeMerge, mergeRelations, prepareMerge } from './merge';
 
 // ── Zod Schemas (public) ──
 export {

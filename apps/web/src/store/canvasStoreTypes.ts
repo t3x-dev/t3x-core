@@ -1,5 +1,4 @@
 import type { Connection, Edge, EdgeChange, Node, NodeChange } from '@xyflow/react';
-import type { MergeState } from '../types/merge';
 import type {
   CanvasNodeData,
   CanvasPendingConversation,
@@ -17,19 +16,6 @@ export type DeletionConfirmation = {
   message: string;
   onConfirm: () => void;
 } | null;
-
-// Merge slice interface (passive — async I/O lives in useCanvasMergeActions)
-export interface MergeSlice {
-  mergeState: MergeState | null;
-  mergeLoading: boolean;
-  mergeError: string | null;
-  setMergeLoading: (loading: boolean) => void;
-  setMergeError: (error: string | null) => void;
-  setMergePrepared: (mergeState: MergeState) => void;
-  appendMergeCommit: (node: Node<CanvasNodeData>, edges: Edge[]) => void;
-  cancelMerge: () => void;
-  clearMergeError: () => void;
-}
 
 // Node slice interface (passive — async I/O lives in useCanvasNodeActions)
 export interface NodeSlice {
@@ -67,8 +53,7 @@ export interface CommitSlice {
 }
 
 // Full combined canvas store state
-export type CanvasState = MergeSlice &
-  NodeSlice &
+export type CanvasState = NodeSlice &
   CommitSlice & {
     nodes: Node<CanvasNodeData>[];
     edges: Edge[];

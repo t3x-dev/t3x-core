@@ -1,5 +1,5 @@
 /**
- * Diff & Merge API
+ * Diff API
  */
 
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
@@ -104,63 +104,4 @@ export async function diffRaw(
     }),
   });
   return handleResponse<DiffResultRaw>(res);
-}
-
-// ============================================================================
-// Merge Suggestions
-// ============================================================================
-
-export interface MergeSuggestion {
-  suggestion: string;
-  reasoning: string;
-}
-
-/**
- * Get AI merge suggestion for a similar pair in a merge draft
- */
-export async function getMergeSuggestion(
-  draftId: string,
-  pairIndex: number
-): Promise<MergeSuggestion | null> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/merge/drafts/${encodeURIComponent(draftId)}/suggest/${pairIndex}`,
-    { method: 'POST' },
-    30_000
-  );
-  const data = await handleResponse<{ suggestion: MergeSuggestion | null }>(res);
-  return data.suggestion;
-}
-
-// ============================================================================
-// Tree Merge Suggestions
-// ============================================================================
-
-export interface TreeMergeSuggestion {
-  slots: Record<string, unknown>;
-  reasoning: string;
-}
-
-/**
- * Get AI merge suggestion for a conflicting state tree in a merge draft
- */
-export async function getTreeMergeSuggestion(
-  mergeId: string,
-  treeId: string,
-  sourceNode: { type: string; slots: Record<string, unknown> },
-  targetNode: { type: string; slots: Record<string, unknown> }
-): Promise<TreeMergeSuggestion | null> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/merge/drafts/${encodeURIComponent(mergeId)}/suggest-frame/${encodeURIComponent(treeId)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        source_node: sourceNode,
-        target_node: targetNode,
-      }),
-    },
-    30_000
-  );
-  const data = await handleResponse<{ suggestion: TreeMergeSuggestion | null }>(res);
-  return data.suggestion;
 }

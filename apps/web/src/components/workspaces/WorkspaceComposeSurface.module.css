@@ -3386,8 +3386,57 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.draftControls {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.discussionHeader .draftInfo {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  border-radius: var(--radius-md);
+}
+.discussionHeader .draftInfo svg {
+  width: 16px;
+  height: 16px;
+}
+.draftInfo:hover,
+.draftInfo[data-state="open"] {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.draftFacts {
+  margin-block: 8px 12px;
+  font-size: 13px;
+}
+.draftFacts div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.draftFacts dt {
+  color: var(--text-secondary);
+}
+.draftFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.draftBranch {
+  min-width: 0;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .discussionHeader .draftToggle {
   display: inline-flex;
+  min-width: 0;
+  flex-shrink: 1;
   width: auto;
   max-width: 100%;
   height: auto;
@@ -3417,6 +3466,42 @@
 }
 .draftToggle small {
   color: var(--text-secondary);
+}
+.saveState {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.saveState:empty {
+  display: none;
+}
+.saveState[data-warning="true"] {
+  color: var(--diff-modified-text, var(--text-primary));
+}
+.saveState[data-saved="true"] {
+  color: var(--diff-added-text, var(--text-primary));
+}
+.draftComparison {
+  padding: 12px 18px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--stroke-default);
+  overflow-wrap: anywhere;
+}
+.draftComparison p {
+  margin: 4px 0 10px;
+  color: var(--text-secondary);
+}
+.draftComparison dl {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  gap: 4px;
+  margin: 6px 0 12px;
+}
+.draftComparison dd {
+  margin: 0;
+  max-height: 8em;
+  overflow: auto;
+  white-space: pre-wrap;
 }
 .draftToggle:hover {
   background: var(--surface-hover);

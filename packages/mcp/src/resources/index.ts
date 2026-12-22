@@ -1,24 +1,13 @@
 import {
   findConversationById,
   findProjectById,
-  getMergeDraft,
   getVerifiedTransitionCommitGraph,
 } from '@t3x-dev/storage';
 import { getApiClient, isApiBackend } from '../backend.js';
 import { getDB } from '../db.js';
-import {
-  toConversationReadModel,
-  toMergeDraftReadModel,
-  toProjectReadModel,
-} from '../read-models/index.js';
+import { toConversationReadModel, toProjectReadModel } from '../read-models/index.js';
 
-export type ResourceKind =
-  | 'project'
-  | 'commit'
-  | 'transition'
-  | 'workspace'
-  | 'source_thread'
-  | 'merge_draft';
+export type ResourceKind = 'project' | 'commit' | 'transition' | 'workspace' | 'source_thread';
 
 interface ParsedResourceUri {
   kind: ResourceKind;
@@ -63,12 +52,6 @@ export const RESOURCE_TEMPLATES = [
     description: 'Compatibility alias for a source-thread resource.',
     mimeType: 'application/json',
   },
-  {
-    name: 'merge_draft',
-    uriTemplate: 't3x://merge-drafts/{draft_id}',
-    description: 'Read a merge draft by draft_id.',
-    mimeType: 'application/json',
-  },
 ] as const;
 
 function parseResourceUri(uri: string): ParsedResourceUri {
@@ -107,8 +90,6 @@ function parseResourceUri(uri: string): ParsedResourceUri {
     case 'source-threads':
     case 'conversations':
       return { kind: 'source_thread', id };
-    case 'merge-drafts':
-      return { kind: 'merge_draft', id };
     default:
       throw new Error(`Unsupported resource URI: ${uri}`);
   }
@@ -166,11 +147,6 @@ export async function readResource(
           kind: 'source_thread',
           ...(await client.sourceThreads.get(parsed.id)),
         });
-      case 'merge_draft':
-        return jsonTextContent(uri, {
-          kind: 'merge_draft',
-          ...(await client.getMergeDraft(parsed.id)),
-        });
       default: {
         const exhaustiveCheck: never = parsed.kind;
         throw new Error(`Unhandled resource kind: ${String(exhaustiveCheck)}`);
@@ -220,13 +196,6 @@ export async function readResource(
         ...toConversationReadModel(conversation),
         kind: 'source_thread',
       });
-    }
-    case 'merge_draft': {
-      const draft = await getMergeDraft(db, parsed.id);
-      if (!draft) {
-        throw new Error(`Merge draft not found: ${parsed.id}`);
-      }
-      return jsonTextContent(uri, toMergeDraftReadModel(draft));
     }
     default: {
       const exhaustiveCheck: never = parsed.kind;

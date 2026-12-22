@@ -89,7 +89,7 @@ describe('Workspace Content and Schema editing boundaries', () => {
     const type = await screen.findByLabelText('Type rollout/allocation');
     fireEvent.change(type, { target: { value: 'string' } });
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Content · Unsaved', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Content · Unapplied input', exact: true }));
     expect(screen.getByLabelText('New value')).toHaveValue(35);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: /Schema · Unsaved/ }));

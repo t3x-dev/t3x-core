@@ -1,13 +1,13 @@
 /**
  * Merge Drafts Queries
  *
- * CRUD operations for merge drafts using Drizzle ORM.
+ * Decision persistence for pull request reviews.
  * Merge drafts store the intermediate state of merge operations,
  * allowing users to save progress and resume later.
  */
 
 import { generateMergeDraftId } from '@t3x-dev/core';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { type MergeDraft, mergeDrafts, type NewMergeDraft } from '../schema';
 
@@ -22,13 +22,6 @@ export interface CreateMergeDraftInput {
   prepared: unknown; // Merge2WayResult
   decision?: unknown; // Canonical MergeDecision
   message?: string;
-}
-
-export interface ListMergeDraftsOptions {
-  projectId: string;
-  status?: MergeDraftStatus;
-  limit?: number;
-  offset?: number;
 }
 
 export interface UpdateMergeDraftInput {
@@ -82,37 +75,6 @@ export async function getMergeDraft(db: AnyDB, draftId: string): Promise<MergeDr
     .limit(1);
 
   return draft ?? null;
-}
-
-/**
- * List merge drafts by project
- */
-export async function listMergeDraftsByProject(
-  db: AnyDB,
-  options: ListMergeDraftsOptions
-): Promise<MergeDraft[]> {
-  const limit = options.limit ?? 100;
-  const offset = options.offset ?? 0;
-
-  if (options.status) {
-    return db
-      .select()
-      .from(mergeDrafts)
-      .where(
-        and(eq(mergeDrafts.projectId, options.projectId), eq(mergeDrafts.status, options.status))
-      )
-      .orderBy(desc(mergeDrafts.updatedAt))
-      .limit(limit)
-      .offset(offset);
-  }
-
-  return db
-    .select()
-    .from(mergeDrafts)
-    .where(eq(mergeDrafts.projectId, options.projectId))
-    .orderBy(desc(mergeDrafts.updatedAt))
-    .limit(limit)
-    .offset(offset);
 }
 
 /**
@@ -173,50 +135,4 @@ export async function updateMergeDraft(
  */
 export async function commitMergeDraft(db: AnyDB, draftId: string): Promise<MergeDraft | null> {
   return updateMergeDraft(db, draftId, { status: 'committed' });
-}
-
-/**
- * Mark merge draft as cancelled
- */
-export async function cancelMergeDraft(db: AnyDB, draftId: string): Promise<MergeDraft | null> {
-  return updateMergeDraft(db, draftId, { status: 'cancelled' });
-}
-
-/**
- * Delete merge draft
- */
-export async function deleteMergeDraft(db: AnyDB, draftId: string): Promise<boolean> {
-  const result = await db.delete(mergeDrafts).where(eq(mergeDrafts.draftId, draftId)).returning();
-
-  return result.length > 0;
-}
-
-/**
- * Find pending merge draft for a project (source + target combination)
- */
-export async function findPendingMergeDraft(
-  db: AnyDB,
-  projectId: string,
-  sourceHash: string,
-  targetHash: string,
-  sourceBranch?: string,
-  targetBranch?: string
-): Promise<MergeDraft | null> {
-  const conditions = [
-    eq(mergeDrafts.projectId, projectId),
-    eq(mergeDrafts.sourceHash, sourceHash),
-    eq(mergeDrafts.targetHash, targetHash),
-    eq(mergeDrafts.status, 'pending'),
-  ];
-  if (sourceBranch !== undefined) conditions.push(eq(mergeDrafts.sourceBranch, sourceBranch));
-  if (targetBranch !== undefined) conditions.push(eq(mergeDrafts.targetBranch, targetBranch));
-
-  const [draft] = await db
-    .select()
-    .from(mergeDrafts)
-    .where(and(...conditions))
-    .orderBy(desc(mergeDrafts.updatedAt))
-    .limit(1);
-
-  return draft ?? null;
 }

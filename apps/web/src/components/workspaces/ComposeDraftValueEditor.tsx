@@ -142,7 +142,7 @@ export function ComposeDraftValueEditor({
       </label>
       <p>
         {onSubmit
-          ? 'Saving adds an ungrouped change to Latest. Save it as a P from the timeline.'
+          ? 'Changes are saved automatically to your private Draft after you apply them.'
           : 'Saving appends a new Action. Earlier values and authors remain unchanged.'}
       </p>
       {stale ? (

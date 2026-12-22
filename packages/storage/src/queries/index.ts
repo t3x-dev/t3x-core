@@ -252,14 +252,9 @@ export {
 // Merge Drafts (Pending merge operations)
 export {
   type CreateMergeDraftInput,
-  cancelMergeDraft,
   commitMergeDraft,
   createMergeDraft,
-  deleteMergeDraft,
-  findPendingMergeDraft,
   getMergeDraft,
-  type ListMergeDraftsOptions,
-  listMergeDraftsByProject,
   type MergeDraftStatus,
   type UpdateMergeDraftInput,
   updateMergeDraft,

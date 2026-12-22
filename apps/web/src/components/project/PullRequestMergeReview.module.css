@@ -72,6 +72,32 @@
   overflow-wrap: anywhere;
 }
 
+.relations {
+  padding: 12px 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.relations li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--stroke-default);
+}
+.relations li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.relations li > code {
+  background: var(--surface-secondary);
+  border: 1px solid var(--stroke-default);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.relations p,
+.relations li strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
 .bulkActions {
   display: flex;
   flex-wrap: wrap;

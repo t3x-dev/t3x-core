@@ -131,7 +131,6 @@ import type {
   CreateBranchInput,
   CreateConversationInput,
   CreatedRepositoryCommit,
-  CreateMergeDraftInput,
   CreatePinInput,
   CreateProjectInput,
   CreateShareTokenInput,
@@ -167,9 +166,6 @@ import type {
   ListWorkspaceTransitionReviewSnapshotsParams,
   ListWorkspaceTransitionReviewSnapshotsResponse,
   ListYSchemaArtifactsParams,
-  MergeDraft,
-  MergeDraftCommitInput,
-  MergeDraftCommitResult,
   PaginationParams,
   Pin,
   PlatformImportResult,
@@ -192,7 +188,6 @@ import type {
   StoredRepositoryCommit,
   Turn,
   TwoWayDiffInput,
-  UpdateMergeDraftInput,
   UpdateProjectInput,
   UpdateWebhookInput,
   VerifyTransitionInput,
@@ -1347,57 +1342,6 @@ export class T3xClient {
       project_id: projectId,
       branch_name: branchName,
     });
-  }
-
-  // ============================================
-  // Merge
-  // ============================================
-
-  async prepareMerge(input: {
-    project_id: string;
-    source_hash: string;
-    target_hash: string;
-  }): Promise<unknown> {
-    return this.request<unknown>('POST', '/v1/merge/prepare', input);
-  }
-
-  async executeMerge(input: {
-    project_id: string;
-    source_hash: string;
-    target_hash: string;
-    prepared: unknown;
-    decisions: unknown;
-    message: string;
-    branch: string;
-  }): Promise<unknown> {
-    return this.request<unknown>('POST', '/v1/merge/execute', input);
-  }
-
-  // ============================================
-  // Merge Drafts
-  // ============================================
-
-  async createMergeDraft(input: CreateMergeDraftInput): Promise<MergeDraft> {
-    return this.request<MergeDraft>('POST', '/v1/merge/drafts', input);
-  }
-
-  async commitMergeDraft(
-    id: string,
-    input: MergeDraftCommitInput
-  ): Promise<MergeDraftCommitResult> {
-    return this.request<MergeDraftCommitResult>('POST', `/v1/merge/drafts/${id}/commit`, input);
-  }
-
-  async deleteMergeDraft(id: string): Promise<{ deleted: boolean }> {
-    return this.request<{ deleted: boolean }>('DELETE', `/v1/merge/drafts/${id}`);
-  }
-
-  async getMergeDraft(id: string): Promise<MergeDraft> {
-    return this.request<MergeDraft>('GET', `/v1/merge/drafts/${id}`);
-  }
-
-  async updateMergeDraft(id: string, input: UpdateMergeDraftInput): Promise<MergeDraft> {
-    return this.request<MergeDraft>('PATCH', `/v1/merge/drafts/${id}`, input);
   }
 
   // ============================================
