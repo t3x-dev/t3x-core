@@ -1,5 +1,5 @@
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { StateArtifactContent } from '@/components/project/StateArtifactContent';
 import { Button } from '@/components/ui/button';
 import { shortHash } from '@/domain/format/formatters';
@@ -10,6 +10,12 @@ import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
 import type { ApiCommit } from '@/types/api';
 import { WorkspaceToolFrame } from './WorkspaceToolFrame';
+
+// Open and restored tabs pin the commit. Repository metadata follows the same
+// current project as the State dialog, even if it loads after the tab opens.
+export const ShareCardRepository = createContext<{ name: string; description?: string } | null>(
+  null
+);
 
 interface ShareProps {
   projectId: string;
@@ -99,6 +105,7 @@ function CommittedCard({
   onRetry,
 }: PinnedProps & Pick<ShareProps, 'onRetry'>) {
   const repositoryPath = getCanonicalRepositoryPath(usePathname());
+  const repository = useContext(ShareCardRepository);
   const { loadCommit } = useCommitByHash();
   const schema = useCommittedSchema(projectId, digest);
   const [commit, setCommit] = useState<ApiCommit>();
@@ -163,7 +170,8 @@ function CommittedCard({
       primaryCopy
       cardLabels={cardLabels}
       projectId={projectId}
-      projectName={repositoryPath?.split('/').at(-1) || projectId}
+      projectName={repository?.name || repositoryPath?.split('/').at(-1) || projectId}
+      projectDescription={repository?.description}
       commitDigest={digest}
       schemaBindings={schema.snapshot?.bindings}
       structureYaml={yaml}
@@ -176,7 +184,13 @@ function CommittedCard({
           hidden={hidden}
           secondary={exportMenu}
           primary={copy}
-          feedback={feedback}
+          feedback={
+            cardLabels ? (
+              <div className="text-right">{feedback ?? 'Recipients need repository access.'}</div>
+            ) : (
+              feedback
+            )
+          }
         >
           {preview}
         </WorkspaceToolFrame>

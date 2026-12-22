@@ -137,8 +137,13 @@ describe('Repository Workspace Shell', () => {
     fireEvent.scroll(list);
     expect(tab).toHaveAttribute('data-clipped');
     expect(tab).toHaveAttribute('data-fragment');
+    bounds.mockReturnValue(frame(40, 208));
+    fireEvent.scroll(list);
+    expect(tab).not.toHaveAttribute('data-fragment');
+    expect(tab.style.getPropertyValue('--tab-inset')).toBe('66px');
     bounds.mockReturnValue(frame(280, 128));
     fireEvent.scroll(list);
+    expect(tab.style.getPropertyValue('--tab-inset')).toBe('');
     expect(tab).toHaveAttribute('data-clipped');
     expect(tab).not.toHaveAttribute('data-fragment');
     bounds.mockReturnValue(frame(120, 128));

@@ -460,6 +460,7 @@ export function ProjectDetailPageContent({
               key={JSON.stringify([projectId, shellBranch])}
               projectId={projectId}
               name={project.name}
+              description={project.description}
               branch={shellBranch}
               onBranchChange={(branch) =>
                 router.push(workspaceShellLocation(getProjectRepoPath(project), branch), {

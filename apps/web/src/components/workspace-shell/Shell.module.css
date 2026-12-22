@@ -437,6 +437,16 @@
   color: var(--accent-commit);
 }
 
+/* Keep the beginning of a partially visible tab readable without changing its scroll width. */
+.tab[data-clipped] {
+  overflow: clip;
+  mask-image: linear-gradient(to left, transparent 8px, black 18px);
+}
+
+.tab[data-clipped] [role="tab"] {
+  transform: translateX(var(--tab-inset, 0));
+}
+
 /* Do not offer a detached close target for a tab extending beyond the strip. */
 .tab[data-clipped] .closeTab {
   visibility: hidden;

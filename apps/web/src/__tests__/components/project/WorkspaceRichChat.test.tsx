@@ -991,6 +991,8 @@ describe('Workspace Shell project branches', () => {
     await screen.findByRole('button', { name: 'Send message' });
     branches();
     click('New branch');
+    expect(screen.getByRole('heading', { name: 'New branch' })).toBeVisible();
+    expect(screen.getByText(/Your draft stays on/)).toHaveTextContent('Your draft stays on dev');
     const input = screen.getByRole('searchbox', { name: 'Find or create a branch' });
     expect(input).toHaveFocus();
     for (const value of ['..', '/bad']) {
@@ -999,6 +1001,7 @@ describe('Workspace Shell project branches', () => {
       fireEvent.keyDown(input, { key: 'Enter' });
     }
     searchFor('dev');
+    expect(screen.getByRole('heading', { name: 'Switch branch' })).toBeVisible();
     expect(get('Switch branch')).toBeDisabled();
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.change(input, { target: { value: 'feature/my idea' } });
@@ -2404,8 +2407,10 @@ describe('live Workspace Shell replies', () => {
     const input = screen.getByRole('searchbox');
     fireEvent.change(input, { target: { value: 'archive/delay' } });
     expect(await screen.findByText(/Some commits couldn’t/)).toBeVisible();
+    expect(screen.getByText('No matching tools or current content.')).toBeVisible();
     click('Retry');
     const result = await screen.findByRole('button', { name: /archive\/delay/ });
+    expect(screen.getByRole('heading', { name: 'Commits on main' })).toBeVisible();
     expect(api.listCommits).toHaveBeenCalledWith('project', 'main', 50, 0, expect.anything());
     fireEvent.change(input, { target: { value: 'old limits' } });
     expect(screen.getByRole('button', { name: /Commit 54321ab/ })).toBeVisible();
@@ -2756,7 +2761,9 @@ describe('live Workspace Shell replies', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent('60');
     click('Add tool');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'network/timeout' } });
-    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    fireEvent.click(
+      within(screen.getByRole('tabpanel')).getByRole('button', { name: 'network/timeout' })
+    );
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Current input');
     expect(api.publishCandidate).not.toHaveBeenCalled();
@@ -2776,7 +2783,7 @@ describe('live Workspace Shell replies', () => {
     click('Open tools');
     const picker = within(screen.getByRole('tabpanel'));
     expect(picker.getByText('Current work')).toBeVisible();
-    fireEvent.click(picker.getByText('network/timeout'));
+    fireEvent.click(picker.getByRole('button', { name: 'network/timeout' }));
     click('View details');
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2');
