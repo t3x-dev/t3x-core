@@ -1540,6 +1540,35 @@ describe('ProjectStateTab', () => {
       within(field).getByRole('cell', { name: 'Last modified time unavailable' })
     ).toHaveTextContent('—');
     expect(field.querySelector('time')).toBeNull();
+    fireEvent.click(field);
+    const details = screen.getByRole('complementary', { name: 'Field trace' });
+    expect(details).toHaveTextContent('Parent value unavailable');
+    expect(details).toHaveTextContent('You: i need food and drink');
+    expect(details).not.toHaveTextContent('Added in this commit');
+    expect(details).not.toHaveTextContent('No direct change recorded');
+  });
+
+  it('keeps empty text identifiable in both the stored field and its details', async () => {
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const field = tree.getByTitle('prd/summary/audience').closest('tr')!;
+    expect(field).toHaveTextContent('""');
+    fireEvent.click(field);
+    const current = tree.getByRole('region', { name: 'Value at this Commit' });
+    expect(current).toHaveTextContent('string');
+    expect(current).toHaveTextContent('""');
+    expect(tree.getByRole('button', { name: 'Copy field path' })).toBeEnabled();
+  });
+
+  it('explains a reading group without fabricating a path or change', async () => {
+    hookMocks.loadCommits.mockResolvedValue([MUST_CONDITIONS_COMMIT]);
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    fireEvent.click(tree.getByText('Must conditions'));
+    const trace = tree.getByRole('complementary', { name: 'Field trace' });
+    expect(trace).toHaveTextContent('Expand the group to inspect a stored value');
+    expect(trace).not.toHaveTextContent('$must_conditions');
+    expect(within(trace).queryByRole('button', { name: 'Copy field path' })).toBeNull();
   });
 
   it('selects a state row and shows its change provenance', async () => {

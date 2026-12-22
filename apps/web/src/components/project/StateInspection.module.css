@@ -786,3 +786,83 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
+
+.storedValue {
+  display: block;
+  font: 13px / 1.5 var(--font-mono);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.storedValue[data-type="string"] {
+  font-family: inherit;
+}
+.storedValue:is([data-type="array"], [data-type="object"], [data-type="unknown"]),
+.containerRow .storedValue {
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+}
+.issue {
+  color: var(--status-warning);
+  font-size: 12px;
+  margin-right: 8px;
+}
+.fieldDetails {
+  display: flow-root;
+  padding: 14px 18px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.fieldDetails h3 {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+.fieldDetails h4 {
+  font-weight: 500;
+}
+.fieldLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.fieldDetails .crumb {
+  align-items: center;
+}
+.fieldDetails summary,
+.fieldValue > button {
+  cursor: pointer;
+  margin-top: 6px;
+  color: var(--accent-commit);
+}
+.fieldDetails summary:hover,
+.fieldValue > button:hover {
+  text-decoration: underline;
+}
+.fieldValue {
+  min-width: 0;
+  margin-top: 6px;
+  color: var(--text-primary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.fieldValue > span,
+.fieldValue > pre {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fieldValue > button {
+  min-height: 26px;
+  font-size: 12px;
+}
+.fieldValue > div,
+.fieldValue > pre {
+  max-height: 22rem;
+  overflow: auto;
+}

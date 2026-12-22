@@ -173,7 +173,16 @@ export function StateFieldTable<Row extends StatePointRow>({
                     )}
                     title={row.value}
                   >
-                    <StateValueCell row={row} />
+                    {onToggleRow ? (
+                      <span className={inspectionStyles.storedValue} data-type={row.type}>
+                        {row.status === 'missing' ? (
+                          <span className={inspectionStyles.issue}>Validation issue</span>
+                        ) : null}
+                        {row.value}
+                      </span>
+                    ) : (
+                      <StateValueCell row={row} />
+                    )}
                   </td>
                   <td
                     className={getModifiedAt ? inspectionStyles.modifiedAt : inspectionStyles.ty}
@@ -205,7 +214,7 @@ export function StateFieldTable<Row extends StatePointRow>({
       <footer className={inspectionStyles.tnote}>
         <Eye />
         {onToggleRow
-          ? 'Select a field for its value, history and Schema.'
+          ? 'Field tree only. Export the full State to include relations.'
           : 'Values are shown as stored. Schema details explain their meaning.'}
       </footer>
     </div>

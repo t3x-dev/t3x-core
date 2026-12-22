@@ -1,6 +1,5 @@
 'use client';
 
-import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import {
   ChevronDown,
   ChevronRight,
@@ -48,10 +47,7 @@ import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Tabs } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  ComposeChangeContext,
-  ComposeChangeReason,
-} from '@/components/workspaces/ComposeNodeHistoryPanel';
+import { ComposeChangeReason } from '@/components/workspaces/ComposeNodeHistoryPanel';
 import {
   buildStructuredStateDiff,
   type StructuredDiffChange,
@@ -70,14 +66,14 @@ import {
   workspaceLocation,
 } from '@/domain/project/repoPath';
 import {
+  buildStoredStateRows,
   filterCollapsedStateRows,
   filterStateStructureRows,
   isStateStructureRowExpanded,
 } from '@/domain/project/stateFieldTable';
 import {
   buildCanonicalStateYaml,
-  buildStatePointRows,
-  readStatePointValue,
+  indexStatePointValues,
   resolveStateReaderKind,
   type StateOperationEntry,
   type StatePointRow,
@@ -92,7 +88,6 @@ import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
-import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { useCanvasNodeActions } from '@/hooks/canvas/useCanvasNodeActions';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitOperations } from '@/hooks/commits/useCommitOperations';
@@ -117,6 +112,7 @@ import { markNavigationTiming } from '@/utils/navigationTiming';
 import { BranchLoadError } from './BranchLoadError';
 import { StateArtifactDialog } from './StateArtifactDialog';
 import { StateEmptyContent } from './StateEmptyContent';
+import { StateFieldDetails } from './StateFieldDetails';
 import {
   StateFieldTable,
   StateValueCell,
@@ -604,7 +600,7 @@ export function ProjectStateTab({
   const pointRows = useMemo(
     () =>
       headCommit
-        ? buildStatePointRows(headCommit.content, {
+        ? buildStoredStateRows(headCommit.content, {
             gaps: validationGaps,
             operations: effectiveOperations,
           })
@@ -1932,16 +1928,38 @@ function StateFieldTracePanel({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const history = useWorkspaceCommitChanges(headCommit.project_id, headCommit.hash);
-  if (!row) {
+  const currentFields = useMemo(
+    () => indexStatePointValues(headCommit.content),
+    [headCommit.content]
+  );
+  const previousFields = useMemo(
+    () => (parentCommit ? indexStatePointValues(parentCommit.content) : null),
+    [parentCommit]
+  );
+  const currentField = row && !row.virtualGroup ? currentFields.get(row.path) : null;
+  const header = (
+    <header className={inspectionStyles.traceHeader}>
+      <GitCommit aria-hidden="true" />
+      <h2>Details</h2>
+      <button aria-label="Hide details" onClick={onClose} type="button">
+        <X />
+      </button>
+    </header>
+  );
+  if (!row || !currentField) {
     return (
       <aside aria-label="Field trace" className={inspectionStyles.trace}>
-        <header className={inspectionStyles.traceHeader}>
-          <h2>Details</h2>
-          <button aria-label="Hide details" onClick={onClose} type="button">
-            <X />
-          </button>
-        </header>
-        <p className="text-[13px] text-[var(--text-secondary)]">Select a field to inspect it.</p>
+        {header}
+        {!row ? (
+          <p>Select a field to inspect it.</p>
+        ) : row.virtualGroup ? (
+          <p>
+            {row.key} groups {row.childCount} fields for reading. Expand the group to inspect a
+            stored value.
+          </p>
+        ) : (
+          <p>Value unavailable for this path. Inspect the field tree in Code.</p>
+        )}
       </aside>
     );
   }
@@ -1960,16 +1978,9 @@ function StateFieldTracePanel({
     : undefined;
   const sourceLabel = stateInspectorSourceLabel(row, headCommit);
   const sourceHref = stateInspectorSourceHref(row, headCommit, branch);
-  const baseline =
-    parentCommit?.content ??
-    (headCommit.parents.length === 0 ? { trees: [], relations: [] } : null);
-  const before = baseline ? readStatePointValue(baseline, row.path) : null;
-  const after = readStatePointValue(headCommit.content, row.path);
-  const previous = before?.exists ? (before.value as TransitionProtocolValue) : undefined;
-  const current = after.exists ? (after.value as TransitionProtocolValue) : undefined;
-  const matchesParent = Boolean(
-    before && before.exists === after.exists && composeValuesEqual(previous, current)
-  );
+  const previousField = previousFields?.get(row.path);
+  const comparisonUnavailable =
+    previousField === null || (!previousFields && headCommit.parents.length > 0);
   const archivedAction =
     history.data?.source === 'authoring'
       ? history.data.actions
@@ -1992,23 +2003,16 @@ function StateFieldTracePanel({
 
   return (
     <aside aria-label="Field trace" className={inspectionStyles.trace}>
-      <header className={inspectionStyles.traceHeader}>
-        <GitCommit />
-        <h2>Details</h2>
-        <button aria-label="Hide details" onClick={onClose} type="button">
-          <X />
-        </button>
-      </header>
-      <ComposeChangeContext
-        title={row.key}
+      {header}
+      <StateFieldDetails
+        key={JSON.stringify([headCommit.project_id, headCommit.hash, row.id])}
+        name={row.key}
         path={row.path}
-        revisionLabel={`Commit ${shortHash(headCommit.hash)} · Read-only`}
-        current={current}
-        unknown={false}
-        currentLabel="Value at this Commit"
-        comparison={{ before: previous, after: current }}
-        comparisonLabel={headCommit.parents.length ? 'Parent → Result' : 'Genesis → Result'}
-        matchesBase={matchesParent}
+        revision={shortHash(headCommit.hash)}
+        current={currentField.value}
+        previous={previousField?.value}
+        genesis={!headCommit.parents.length}
+        comparisonUnavailable={comparisonUnavailable}
       />
       <div className={inspectionStyles.traceSupplement}>
         {history.loading ? <output>Loading archived actions…</output> : null}
@@ -2028,11 +2032,7 @@ function StateFieldTracePanel({
             channelLabel={commitByline(headCommit)}
             timestamp={headCommit.committed_at}
           />
-        ) : (
-          <p className={inspectionStyles.ctr}>
-            No direct change recorded for this field in this Commit.
-          </p>
-        )}
+        ) : null}
         {!archivedAction && history.data?.source === 'commit_diff' ? (
           <p className={inspectionStyles.ctr}>
             Original action records were not archived for this Commit.
@@ -2068,7 +2068,7 @@ function StateFieldTracePanel({
         </section>
         {sourceHref || sourceLabel ? (
           <div className={inspectionStyles.hint}>
-            <span>Source</span>
+            <span>{row.diff?.evidenceSource ? 'Source' : 'Commit source'}</span>
             {sourceHref ? (
               <Link href={sourceHref}>{sourceLabel || 'Linked source'}</Link>
             ) : (
