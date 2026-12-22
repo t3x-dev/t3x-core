@@ -343,32 +343,6 @@
 .checkStatus[data-status="warning"] {
   color: color-mix(in srgb, var(--status-warning) 72%, var(--text-primary));
 }
-.checksPanel {
-  max-width: 960px;
-}
-.checksIntro {
-  margin-top: 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-.checkRows {
-  margin-top: 20px;
-  border: 1px solid var(--stroke-default);
-  border-radius: 6px;
-}
-.checkRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px;
-}
-.checkRow + .checkRow {
-  border-top: 1px solid var(--stroke-divider);
-}
-.checkRow > svg {
-  width: 18px;
-  height: 18px;
-}
 .checkContent {
   flex: 1;
   min-width: 0;

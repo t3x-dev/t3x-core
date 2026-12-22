@@ -215,9 +215,89 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
     expect(screen.getByText('Readiness prepared from the reviewed heads.')).toBeVisible();
     expect(screen.getByText(/user:test-b/)).toBeVisible();
-    fireEvent.click(screen.getByText('View exact audit facts'));
+    fireEvent.click(screen.getByTitle('View exact audit facts'));
     expect(screen.getByText(/"decision_revision": 2/)).toBeVisible();
     expect(screen.getByText(/"outcome": "ready"/)).toBeVisible();
+  });
+
+  it('keeps the service order for tied times and only links the audit event’s recorded versions', async () => {
+    const source = 'sha256:' + 'a'.repeat(64),
+      target = 'sha256:' + 'b'.repeat(64);
+    const result = 'sha256:' + 'c'.repeat(64);
+    const at = { actor_id: 'reviewer', created_at: blockedPullRequest.updated_at };
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      status: 'merged',
+      merge_commit_id: result,
+      merge_draft_id: null,
+      activity: [
+        {
+          ...at,
+          id: 'created',
+          type: 'created',
+          message: 'Opened',
+          details: { source_commit_id: source, target_commit_id: target },
+        },
+        { ...at, id: 'reply', type: 'commented', message: 'Continue after lunch.' },
+        {
+          ...at,
+          id: 'done',
+          type: 'merged',
+          message: 'Completed',
+          details: {
+            merge_commit_id: result,
+            decisions: { conflictResolutions: { 'r/a': 'source' } },
+          },
+        },
+      ],
+    });
+    render(
+      <ProjectReviewsTab
+        projectId="proj_real"
+        initialPullRequestNumber={1}
+        initialDetailTab="activity"
+        repositoryPath="/team/repo"
+      />
+    );
+    const section = await screen.findByRole('region', { name: 'Pull request audit trail' });
+    const events = within(section).getAllByRole('listitem');
+    expect(events.map((e) => e.querySelector('h3')?.textContent)).toEqual([
+      'Created',
+      'Commented',
+      'Merged',
+    ]);
+    expect(within(events[1]).getByText('Continue after lunch.')).toBeVisible();
+    expect(within(events[1]).queryByRole('link')).toBeNull();
+    const links = within(section).getAllByRole('link');
+    expect(
+      links.map((link) =>
+        new URL(link.getAttribute('href')!, location.origin).searchParams.get('commit')
+      )
+    ).toEqual([source, target, result]);
+    const resultURL = new URL(links[2].getAttribute('href')!, location.origin);
+    expect(resultURL.searchParams.get('returnTo')).toBe(
+      '/team/repo/pull-requests?pr=1&prTab=activity#pr-event-done'
+    );
+    fireEvent.click(within(section).getByText('1 recorded choice'));
+    expect(within(section).getByText('From source')).toBeVisible();
+  });
+  it('does not fill missing activity with reconstructed events', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      status: 'closed',
+      merge_draft_id: null,
+      activity: [],
+    });
+    render(
+      <ProjectReviewsTab
+        projectId="proj_real"
+        initialPullRequestNumber={1}
+        initialDetailTab="activity"
+      />
+    );
+    const section = await screen.findByRole('region', { name: 'Pull request audit trail' });
+    expect(within(section).getByText('No pull request activity has been recorded.')).toBeVisible();
+    expect(within(section).queryByRole('listitem')).toBeNull();
   });
 
   it('renders the pull request list with the State page visual constitution', () => {

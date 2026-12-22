@@ -286,6 +286,64 @@ for (const side of ['source', 'target'] as const) {
           page.getByRole('link', { name: 'View commit ' + hash, exact: true })
         ).toContainText(short);
         await capture('state');
+        if (side === 'target') {
+          await page.getByRole('link', { name: 'Back to History' }).click();
+          await page.getByRole('button', { name: 'Back to pull request' }).click();
+          await page.getByRole('tab', { name: 'Activity', exact: true }).click();
+          const trail = page.getByRole('region', { name: 'Pull request audit trail' });
+          const rows = trail.getByRole('listitem');
+          await expect(rows).toHaveCount(merged.activity.length);
+          const entries = merged.activity as {
+            id: string;
+            type: string;
+            actor_id: string;
+            details?: Record<string, unknown>;
+          }[];
+          for (const [index, item] of entries.entries()) {
+            await expect(rows.nth(index)).toHaveAttribute(
+              'id',
+              'pr-event-' + encodeURIComponent(item.id)
+            );
+            await expect(rows.nth(index)).toContainText(item.actor_id);
+          }
+          const finish = entries.find((event) => event.type === 'merged')!;
+          expect(finish.details).toMatchObject({
+            source_commit_id: source,
+            target_commit_id: target,
+            merge_commit_id: hash,
+          });
+          const row = rows.filter({
+            has: page.getByRole('heading', { name: 'Merged', exact: true }),
+          });
+          const result = row.getByRole('link', { name: /View result commit/ });
+          await expect(result).toHaveAttribute('title', hash);
+          await expect(row.getByRole('link', { name: /View source/ })).toHaveAttribute(
+            'title',
+            source
+          );
+          await expect(row.getByRole('link', { name: /View target/ })).toHaveAttribute(
+            'title',
+            target
+          );
+          await capture('sequence');
+          await row.getByText(/recorded choice/).click();
+          await expect(row.getByText('a = 3', { exact: true })).toBeVisible();
+          await expect(row.getByText('b = 9', { exact: true })).toBeVisible();
+          await capture('decisions');
+          await row.getByTitle('View exact audit facts').click();
+          await expect(row.locator('pre')).toContainText(hash);
+          await expect(result).toHaveAttribute('href', /choices.*facts/);
+          await capture('facts');
+          await result.click();
+          await expect(pinned).toBeVisible();
+          await capture('result');
+          await page.getByRole('button', { name: 'Back to pull request' }).click();
+          await expect(row).toBeFocused();
+          await expect(row.getByRole('definition').first()).toBeVisible();
+          await expect(row.locator('pre')).toBeVisible();
+          await expect(result).toHaveAttribute('title', hash);
+          await capture('back');
+        }
       } finally {
         await cleanupProject(request, projectId);
       }

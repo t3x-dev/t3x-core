@@ -177,7 +177,7 @@ export function pullRequestsHref(
   projectId: string,
   pathname: string,
   reviewNumber?: number,
-  tab: 'structured-diff' | 'overview' | 'checks' = 'structured-diff'
+  tab: 'structured-diff' | 'overview' | 'checks' | 'activity' = 'structured-diff'
 ): string {
   const root = getCanonicalRepositoryPath(pathname);
   const query = new URLSearchParams();

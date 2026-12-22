@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { shortHash } from '@/domain/format/formatters';
 import { describePullRequestCheck, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
+import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
 import { changedSlots, summarizeMergeReview } from '@/domain/project/pullRequestMergeReview';
 import {
   getProjectIdHistoryPath,
@@ -63,6 +64,7 @@ import { cn } from '@/utils/cn';
 import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
+import { PullRequestActivityPanel } from './PullRequestActivityPanel';
 import { PullRequestChangePreview } from './PullRequestChangePreview';
 import {
   CHECK_STATUS_LABELS,
@@ -140,15 +142,6 @@ function decisionsCanUnblock(pr: ProjectPullRequest) {
         ['passed', 'warning', 'not_verified'].includes(check.status)
     )
   );
-}
-
-interface PullRequestActivity {
-  id: string;
-  label: string;
-  detail: string;
-  actor?: string;
-  audit?: Record<string, unknown>;
-  createdAt: string;
 }
 
 interface PullRequestDiffSummary {
@@ -387,7 +380,7 @@ const ACTIVITY_LABELS: Record<ApiProjectPullRequestActivity['type'], string> = {
   status_changed: 'Status changed',
   checks_reran: 'Readiness rerun',
   commented: 'Commented',
-  base_updated: 'Base updated',
+  base_updated: 'Reviewed versions updated',
   merged: 'Merged',
   closed: 'Closed',
 };
@@ -412,11 +405,13 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
     currentHeads: api.current_heads,
     activity: api.activity.map((item) => ({
       actor: item.actor_id,
+      kind: item.type,
+      createdAtIso: item.created_at,
       ...(item.details ? { audit: item.details } : {}),
       createdAt: new Date(item.created_at).toLocaleString(),
       detail: item.message,
       id: item.id,
-      label: ACTIVITY_LABELS[item.type],
+      label: ACTIVITY_LABELS[item.type] ?? item.type,
     })),
     checks: api.checks.map((check) => ({
       kind: check.kind,
@@ -2986,7 +2981,12 @@ function PullRequestDetailView({
               ) : null
             ) : tab.id === 'activity' ? (
               detailTab === tab.id ? (
-                <ActivityPanel activity={pullRequest.activity ?? []} />
+                <PullRequestActivityPanel
+                  activity={pullRequest.activity ?? []}
+                  number={pullRequest.number}
+                  projectId={projectId}
+                  repositoryPath={repositoryPath}
+                />
               ) : null
             ) : projectId ? (
               <PullRequestMergeReviewPanel
@@ -3023,10 +3023,7 @@ function PullRequestDetailView({
         ))}
       </div>
 
-      <footer
-        className={detailStyles.footer}
-        hidden={terminal && (detailTab === 'overview' || detailTab === 'checks')}
-      >
+      <footer className={detailStyles.footer} hidden={terminal && detailTab !== 'structured-diff'}>
         {terminal ? (
           <div className={detailStyles.footerSummary}>{readinessMessage}</div>
         ) : !canEdit ? (
@@ -3807,52 +3804,6 @@ function StructuredDiffPanel({
           ))}
         </section>
       </aside>
-    </div>
-  );
-}
-
-function ActivityPanel({ activity }: { activity: PullRequestActivity[] }) {
-  if (activity.length === 0) {
-    return <DetailEmptyState message="No pull request activity has been recorded." />;
-  }
-  return (
-    <section aria-label="Pull request audit trail" className={detailStyles.checksPanel}>
-      <div className={detailStyles.sectionHeading}>
-        <h2>Audit trail</h2>
-        <span>{activity.length} recorded actions</span>
-      </div>
-      <p className={detailStyles.checksIntro}>
-        Immutable actors, reviewed revisions, decisions and outcomes for this pull request.
-      </p>
-      <div className={detailStyles.checkRows}>
-        {activity.map((item) => (
-          <article className={detailStyles.checkRow} key={item.id}>
-            <GitPullRequestArrow aria-hidden="true" className="mt-0.5 h-5 w-5" />
-            <div className={detailStyles.checkContent}>
-              <h3>{item.label}</h3>
-              <p>{item.detail}</p>
-              <small>
-                {item.actor ? `${item.actor} · ` : ''}
-                {item.createdAt}
-              </small>
-              {item.audit ? (
-                <details className={detailStyles.checkEvidence}>
-                  <summary>View exact audit facts</summary>
-                  <pre>{JSON.stringify(item.audit, null, 2)}</pre>
-                </details>
-              ) : null}
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function DetailEmptyState({ message }: { message: string }) {
-  return (
-    <div className="rounded-md border border-dashed border-[var(--stroke-divider)] bg-[var(--surface-card)] px-5 py-8 text-center text-sm text-[var(--text-secondary)]">
-      {message}
     </div>
   );
 }
