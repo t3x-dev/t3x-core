@@ -44,7 +44,11 @@
   font-weight: 500;
   text-align: left;
 }
-.versions button:hover,
+.versions button:disabled {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+.versions button:enabled:hover,
 .versions a:hover {
   text-decoration: underline;
 }
@@ -67,7 +71,9 @@
   font-weight: 600;
 }
 .actions {
-  gap: 18px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 18px;
 }
 .workspace {
   border-bottom: 1px solid var(--stroke-default);
@@ -78,6 +84,10 @@
 }
 .release {
   grid-template-columns: minmax(0, 1fr) minmax(135px, 18%) minmax(210px, 21%) 145px;
+}
+.marker {
+  display: grid;
+  justify-content: start;
 }
 .versions .version {
   color: var(--text-primary);

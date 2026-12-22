@@ -153,3 +153,20 @@
     gap: 2px;
   }
 }
+
+.attributes summary {
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+}
+.reader[data-compact] .toolbar,
+.reader[data-compact] .body {
+  gap: 9px;
+  padding: 12px;
+}
+.reader[data-compact] .toolbar h2 {
+  font-size: 14px;
+}
+.reader[data-compact] :is(.node, .field, .actions button, .search input) {
+  border-radius: var(--radius-sm);
+}

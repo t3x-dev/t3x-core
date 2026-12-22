@@ -1,6 +1,6 @@
 'use client';
 
-import type { SchemaPreparationTarget, StudioCandidate, StudioPreview } from '@t3x-dev/api-client';
+import type { SchemaPreparationTarget, StudioCandidate } from '@t3x-dev/api-client';
 import { BookOpen, Settings2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -51,7 +51,6 @@ import {
   assertSchemaPreparationDraft,
   schemaWorkflowStatus,
 } from '@/domain/schemas/schemaWorkflowStatus';
-import { studioPublicationBlocker } from '@/domain/schemas/studioPublication';
 import {
   listStudioDraftWorkspaces,
   listStudioWorkspacesForBranches,
@@ -77,6 +76,7 @@ import { SchemaDataEditor } from './SchemaDataEditor';
 import { SchemaSourceManager } from './SchemaSourceManager';
 import { SchemaStudioSurface } from './SchemaStudioSurface';
 import type { SchemaEditorNavigation } from './useSchemaNavigationGuard';
+import { useSchemaPublication } from './useSchemaPublication';
 
 const SchemaContentPreparationDialog = dynamic(
   () =>
@@ -90,9 +90,6 @@ const SchemaSourceComposition = dynamic(() =>
 );
 const SchemaYamlEditor = dynamic(() =>
   import('./SchemaYamlEditor').then((module) => module.SchemaYamlEditor)
-);
-const StudioPublishDialog = dynamic(() =>
-  import('./StudioPublishDialog').then((module) => module.StudioPublishDialog)
 );
 
 type ModuleTone = 'blue' | 'purple' | 'orange' | 'green' | 'rose' | 'slate' | 'amber';
@@ -331,7 +328,6 @@ export function SchemaStudioExperience({
     | undefined
   >(undefined);
   const [yamlInitial, setYamlInitial] = useState<Record<string, unknown>>();
-  const [publishReview, setPublishReview] = useState<StudioPreview>();
   const [preparation, setPreparation] = useState<{
     workspaceId: string;
     revision: number;
@@ -760,7 +756,6 @@ export function SchemaStudioExperience({
     setRecoveredEditIdentity(editIdentity);
     setUsingSavedCandidate(!!schemaEdit.candidate && !savedEditIsApplied);
     setSourceMappings(structuredClone(schemaEdit.candidate?.authoringDraft?.sourceMappings ?? []));
-    setPublishReview(undefined);
     setDefinitionOpen(false);
     setEditorBase(undefined);
     setLocalContribution(
@@ -902,10 +897,6 @@ export function SchemaStudioExperience({
 
   useEffect(() => {
     setError(undefined);
-  }, [candidateSelectionKey, workspaceId]);
-
-  useEffect(() => {
-    setPublishReview(undefined);
   }, [candidateSelectionKey, workspaceId]);
 
   const liveSources = useMemo<StudioSource[]>(() => {
@@ -1301,18 +1292,31 @@ export function SchemaStudioExperience({
   const adoptsSchema =
     !!persistedTarget &&
     (dataDirty || workflow.candidateChanged || data?.impact?.content.ready === false);
-  const publishBlocker =
-    editorUnavailable ||
-    !recoveredDefinitionReady ||
-    checkingPendingSchema ||
-    definitionOpen ||
-    applying ||
-    preview.loading ||
-    schemaEdit.pending
-      ? (recoveryError ?? 'Finish the current Schema action before publishing.')
-      : dataDirty || editorInvalid
-        ? 'Fix field errors and save the Schema changes before publishing.'
-        : studioPublicationBlocker(data, selection);
+  const publication = useSchemaPublication({
+    projectId,
+    workspaceId,
+    preview: data,
+    candidateIds: selection,
+    reason: readOnly
+      ? 'Editing access is required to publish a Schema.'
+      : editorUnavailable ||
+          !recoveredDefinitionReady ||
+          checkingPendingSchema ||
+          definitionOpen ||
+          applying ||
+          preview.loading ||
+          schemaEdit.pending
+        ? (recoveryError ?? 'Finish the current Schema action before publishing.')
+        : editorInvalid
+          ? 'Fix field errors before publishing.'
+          : dataDirty
+            ? 'Save the Schema changes before publishing.'
+            : data?.workspace &&
+                persistedTarget &&
+                data.workspace.revision !== persistedTarget.revision
+              ? 'Check the current Workspace revision before publishing.'
+              : undefined,
+  });
   const canReview =
     !!data &&
     !editorUnavailable &&
@@ -1788,6 +1792,7 @@ export function SchemaStudioExperience({
             setSection(value);
           },
           editing: !editorUnavailable || dataDirty,
+          publication: publication.action,
           initialImpact: params?.get('schemaCompare') === 'impact',
           definition: studioDefinition,
           adopted,
@@ -2132,10 +2137,8 @@ export function SchemaStudioExperience({
           !applying &&
           !schemaEdit.pending
         }
-        onPublish={() => {
-          if (data) setPublishReview(data);
-        }}
-        publishBlocker={publishBlocker}
+        onPublish={publication.action.open}
+        publishBlocker={publication.action.blocker}
         onRules={() => showSettings()}
         canOpenRules={canOpenSettings}
         onUndo={() => navigationRef.current?.undo?.()}
@@ -2269,19 +2272,7 @@ export function SchemaStudioExperience({
           }}
         />
       ) : null}
-      {publishReview && publishReview.workspace?.id === workspaceId ? (
-        <StudioPublishDialog
-          key={`${workspaceId}:${publishReview.reviewHash}`}
-          projectId={projectId}
-          workspaceId={workspaceId}
-          candidateIds={[...selection]}
-          preview={publishReview}
-          currentReviewHash={publishBlocker ? undefined : data?.reviewHash}
-          onOpenChange={(open) => {
-            if (!open) setPublishReview(undefined);
-          }}
-        />
-      ) : null}
+      {publication.dialog}
     </section>
   );
 }

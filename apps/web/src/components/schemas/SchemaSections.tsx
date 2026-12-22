@@ -11,6 +11,7 @@ import { SchemaRelations } from './SchemaRelations';
 import { type RuleNavigation, SchemaRules } from './SchemaRules';
 import s from './SchemaSections.module.css';
 import { SchemaVersions } from './SchemaVersions';
+import type { PublicationAction } from './useSchemaPublication';
 
 const icons = {
   Structure: ListTree,
@@ -23,6 +24,7 @@ const icons = {
 export type SchemaViewContext = RuleNavigation & {
   definition?: SchemaDefinition;
   comparison?: SchemaComparisonData;
+  publication?: PublicationAction;
   initialImpact?: boolean;
   continueHref?: string;
   onContinue?: () => void;
@@ -93,6 +95,7 @@ export function SchemaSections({
                 data={context.comparison}
                 adopted={context.adopted}
                 expanded={expanded}
+                publication={context.publication}
                 onExpand={setExpanded}
                 continueHref={context.continueHref}
                 editAction={

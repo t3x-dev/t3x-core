@@ -34,10 +34,12 @@ export function SchemaDefinitionReader({
   definition,
   version,
   sourceLabel = 'Definition YAML',
+  compact = false,
 }: {
   definition: Record<string, unknown>;
   version: string;
   sourceLabel?: string;
+  compact?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'structured' | 'yaml'>('structured');
@@ -57,12 +59,28 @@ export function SchemaDefinitionReader({
     ([key]) => !['nodes', 'relationTypes', 'rules'].includes(key)
   );
 
+  const attributes = metadata.length ? (
+    <dl className={styles.metadata}>
+      {metadata.map(([key, value]) => (
+        <div key={key}>
+          <dt>{key}</dt>
+          <dd>{display(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  ) : null;
   return (
-    <section className={styles.reader} aria-label={`Schema definition ${version}`}>
+    <section
+      data-compact={compact || undefined}
+      className={styles.reader}
+      aria-label={`Schema definition ${version}`}
+    >
       <header className={styles.toolbar}>
         <div>
           <h2>Definition · {version}</h2>
-          <p>{nodes.length} nodes · exact version</p>
+          <p>
+            {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · exact version
+          </p>
         </div>
         <div className={styles.actions}>
           <button
@@ -100,16 +118,14 @@ export function SchemaDefinitionReader({
         </div>
       ) : (
         <div className={styles.body}>
-          {metadata.length ? (
-            <dl className={styles.metadata}>
-              {metadata.map(([key, value]) => (
-                <div key={key}>
-                  <dt>{key}</dt>
-                  <dd>{display(value)}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
+          {compact && attributes ? (
+            <details className={styles.attributes}>
+              <summary>Definition metadata</summary>
+              {attributes}
+            </details>
+          ) : (
+            attributes
+          )}
           <label className={styles.search}>
             Find a node or field
             <input onChange={(event) => setQuery(event.target.value)} type="search" value={query} />
@@ -185,11 +201,13 @@ export function SchemaDefinitionReader({
             <p>
               {query
                 ? 'No matching nodes or fields.'
-                : 'No structured nodes are published for this release.'}
+                : compact
+                  ? 'No nodes in this definition.'
+                  : 'No structured nodes are published for this release.'}
             </p>
           )}
           {['relationTypes', 'rules'].map((key) =>
-            definition[key] ? (
+            definition[key] && (!compact || Object.keys(definition[key] as object).length > 0) ? (
               <section className={styles.extra} key={key}>
                 <h3>{key === 'relationTypes' ? 'Relation types' : 'Rules'}</h3>
                 <pre>

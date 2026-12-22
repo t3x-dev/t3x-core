@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, ChevronDown, ChevronRight, GitCompare, Tags } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronRight, GitCompare, Globe, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useRef } from 'react';
 import { historyTime, shortHash } from '@/domain/format/formatters';
@@ -10,12 +10,14 @@ import {
   type SchemaComparisonData,
   workspaceRelease,
 } from '@/domain/schemas/schemaComparison';
+import { schemaSourceReleaseHref } from '@/domain/schemas/schemaProvenance';
 import { schemaVersion } from '@/domain/schemas/schemaReading';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useSessionReadEpoch } from '@/hooks/shared/useSession';
 import type { SchemaComparisonChoice } from './SchemaComparison';
 import { DefinitionYaml } from './SchemaStructure';
 import s from './SchemaVersions.module.css';
+import type { PublicationAction } from './useSchemaPublication';
 
 type Props = {
   data: SchemaComparisonData;
@@ -23,6 +25,7 @@ type Props = {
   expanded?: string;
   continueHref?: string;
   onContinue?: () => void;
+  publication?: PublicationAction;
   editAction?: string;
   onCompare: (choice: SchemaComparisonChoice) => void;
   onExpand: (id?: string) => void;
@@ -36,6 +39,7 @@ function WorkspaceVersion({
   continueHref,
   onContinue,
   editAction,
+  publication,
 }: Props & { release?: PublishedDefinition }) {
   const { workspace, authoring, pending, error, hasCandidate, label, preview } = data;
   const sources = preview?.sources ?? [];
@@ -96,11 +100,28 @@ function WorkspaceVersion({
                 ))}
               </details>
             )}
+            {!error && publication?.blocker && (
+              <p id="schema-publication-issue" className={s.source}>
+                {publication.blocker}
+              </p>
+            )}
           </div>
           <div className={s.actions}>
             {!error && workspace && (
               <button type="button" onClick={() => onCompare({ mode: 'candidate' })}>
                 <GitCompare size={14} aria-hidden="true" /> Compare with Workspace
+              </button>
+            )}
+            {publication && (
+              <button
+                type="button"
+                disabled={!!error || !!publication.blocker}
+                aria-describedby={
+                  !error && publication.blocker ? 'schema-publication-issue' : undefined
+                }
+                onClick={publication.open}
+              >
+                <Globe size={14} aria-hidden="true" /> Publish to public catalog…
               </button>
             )}
             {continueHref ? (
@@ -171,6 +192,29 @@ function Versions(props: Props) {
               ]
                 .filter(Boolean)
                 .join(' · ');
+              const {
+                visibility,
+                ownerProjectId,
+                artifactVersionId,
+                artifactHash,
+                apiVersion,
+                lifecycleStatus,
+              } = item.manifest;
+              const publicUrl =
+                visibility === 'community' &&
+                ownerProjectId === null &&
+                apiVersion === 't3x.dev/yschema-blueprint/v1' &&
+                lifecycleStatus !== 'archived' &&
+                artifactVersionId &&
+                artifactHash
+                  ? schemaSourceReleaseHref({
+                      projectId: null,
+                      canonicalName: item.name,
+                      version: item.version,
+                      artifactVersionId,
+                      hash: artifactHash,
+                    })
+                  : undefined;
               const compare =
                 item.definition && other ? (
                   <button
@@ -195,7 +239,23 @@ function Versions(props: Props) {
                       <Toggle size={14} aria-hidden="true" />
                       <strong>{item.version}</strong> {item.name}
                     </button>
-                    <span className={s.marker}>{marker}</span>
+                    <span className={s.marker}>
+                      {publicUrl ? (
+                        <Link
+                          href={publicUrl}
+                          prefetch={false}
+                          aria-label={'View public version ' + item.name + ' · ' + item.version}
+                        >
+                          <Globe size={13} aria-hidden="true" /> Public version{' '}
+                          <ArrowRight size={13} aria-hidden="true" />
+                        </Link>
+                      ) : visibility === 'team' ? (
+                        'Team version'
+                      ) : visibility === 'private' ? (
+                        'Private version'
+                      ) : null}
+                      {marker && <span>{marker}</span>}
+                    </span>
                     <time dateTime={timestamp} title={timestamp}>
                       {timestamp ? historyTime(timestamp) : 'Time unknown'}
                     </time>
@@ -245,5 +305,10 @@ function Versions(props: Props) {
 
 export function SchemaVersions(props: Props) {
   const epoch = useSessionReadEpoch();
-  return <Versions {...props} key={JSON.stringify([props.data.projectId, epoch])} />;
+  return (
+    <Versions
+      {...props}
+      key={JSON.stringify([props.data.projectId, epoch, props.publication?.revision])}
+    />
+  );
 }

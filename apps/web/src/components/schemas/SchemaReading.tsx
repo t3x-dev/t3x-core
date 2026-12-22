@@ -11,6 +11,7 @@ import {
   getProjectIdRepoPath,
   repositoryBranch,
 } from '@/domain/project/repoPath';
+import { compareCandidate, type SchemaComparisonData } from '@/domain/schemas/schemaComparison';
 import { schemaBrowseHref } from '@/domain/schemas/schemaNavigation';
 import {
   bindingFields,
@@ -34,6 +35,7 @@ import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEdi
 import s from './SchemaReading.module.css';
 import { SchemaSections } from './SchemaSections';
 import { SchemaStructure } from './SchemaStructure';
+import { useSchemaPublication } from './useSchemaPublication';
 
 export function SchemaReading({ projectId }: { projectId: string }) {
   const params = useSearchParams();
@@ -153,7 +155,30 @@ export function SchemaReading({ projectId }: { projectId: string }) {
   if (back) edit.set('returnTo', back.href);
   const allowEdit =
     !issue && !waiting && !workspaces.error && !workspaces.loading && (!pinned || digest === head);
+  const comparison: SchemaComparisonData = {
+    projectId,
+    workspace,
+    authoring: draft.view,
+    preview: candidate?.draftPreview?.saved,
+    expectedCandidate: candidate ?? undefined,
+    label: candidate ? 'Candidate r' + candidate.revision : undefined,
+    error: workspaces.error || draft.error || savedEdit.error,
+    pending: workspaces.loading || draft.loading || savedEdit.loading,
+    hasCandidate: !!candidate && (!resultHash || resultHash !== effective?.schemaHash),
+  };
+  const publication = useSchemaPublication({
+    projectId,
+    workspaceId: workspace?.id,
+    preview: comparison.preview,
+    candidateIds: candidate?.draftPreview?.candidateIds ?? [],
+    reason:
+      !allowEdit || !candidate || comparison.pending
+        ? 'Open the latest checked Workspace candidate to publish.'
+        : compareCandidate(comparison).issue,
+  });
   const empty = !fromDraft && pinned === null && !head;
+  const firstSetup =
+    empty && !candidate && !workspace?.schemaBindings?.length && !effective?.schemaHash;
   const resume = new URLSearchParams(edit);
   setSchemaSection(resume, 'Structure');
   return (
@@ -178,7 +203,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                   <code>{shortHash(digest)}</code>
                 </strong>
               ) : null}
-              <span>Read-only</span>
+              <span>{empty ? 'No commits yet' : 'Read-only'}</span>
             </div>
           </div>
           <div className={s.actions}>
@@ -190,7 +215,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
               </Link>
             )}
             <Link prefetch={false} href={schemaBrowseHref(projectId, workspace?.id, branch)}>
-              {empty ? 'Import schema' : 'Schema library'}
+              {firstSetup ? 'Import schema' : 'Schema library'}
             </Link>
             {allowEdit && (
               <Link
@@ -200,7 +225,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 onClick={() => rememberStudio.current?.()}
               >
                 <Pencil size={14} aria-hidden="true" />
-                {empty ? 'Set up Schema' : 'Edit in Studio'}
+                {firstSetup ? 'Set up Schema' : 'Edit in Studio'}
               </Link>
             )}
           </div>
@@ -283,17 +308,8 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 selectSection('Structure', path);
               }}
               initialImpact={fromDraft && params.get('schemaCompare') === 'impact'}
-              comparison={{
-                projectId,
-                workspace,
-                authoring: draft.view,
-                preview: candidate?.draftPreview?.saved,
-                expectedCandidate: candidate ?? undefined,
-                label: candidate ? 'Candidate r' + candidate.revision : undefined,
-                error: workspaces.error || draft.error || savedEdit.error,
-                pending: workspaces.loading || draft.loading || savedEdit.loading,
-                hasCandidate: !!candidate && (!resultHash || resultHash !== effective?.schemaHash),
-              }}
+              comparison={comparison}
+              publication={allowEdit && candidate && workspace ? publication.action : undefined}
               definition={bound?.definition ?? undefined}
               continueHref={
                 allowEdit && candidate && workspace ? schemaLink(base, branch, resume) : undefined
@@ -359,6 +375,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
           </>
         )}
       </div>
+      {publication.dialog}
     </div>
   );
 }

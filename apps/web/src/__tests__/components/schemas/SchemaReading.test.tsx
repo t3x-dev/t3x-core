@@ -229,6 +229,7 @@ describe('Read a specific Schema version', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(5);
     expect(screen.queryByText('2.0')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'View team/tasks · 1.0' }));
+    expect(screen.queryByRole('link', { name: /View public version/ })).toBeNull();
     expect(screen.getByRole('region', { name: 'Published definition 1.0' })).toHaveTextContent(
       'tasks:'
     );
@@ -260,6 +261,7 @@ describe('Read a specific Schema version', () => {
     });
     render(<SchemaReading projectId="p" />);
     expect(screen.queryByRole('link', { name: 'Continue editing' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publish to public catalog…' })).toBeNull();
     expect(screen.getByText('Candidate r2')).toBeVisible();
   });
 });
