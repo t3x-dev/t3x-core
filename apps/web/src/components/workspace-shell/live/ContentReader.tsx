@@ -108,6 +108,7 @@ export function ContentReader({
       ) : (
         <ContentSurface
           key={version}
+          locateOnOpen={Boolean(path) && version === 'draft'}
           {...surface}
           value={version === 'draft' ? view.current : view.base}
         />
@@ -131,6 +132,7 @@ export function ContentReader({
 }
 
 interface ReaderState {
+  locateOnOpen?: boolean;
   edit?: () => void;
   mode: Mode;
   selected?: string;
@@ -177,6 +179,7 @@ function ReviewedContent({
 }
 
 export function ContentSurface({
+  locateOnOpen,
   value,
   edit,
   mode,
@@ -278,6 +281,7 @@ export function ContentSurface({
             setFolded(new Set(rows.filter((r) => r.expandable).map((r) => r.id)))
           }
           selectedRowId={row?.id}
+          locateOnOpen={locateOnOpen}
           isExpanded={(r) => !!query.trim() || !folded.has(r.id)}
           onSelectRow={(r) => {
             setSelected(r.path);

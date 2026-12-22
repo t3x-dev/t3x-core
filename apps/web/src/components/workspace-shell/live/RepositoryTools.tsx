@@ -1,6 +1,6 @@
 import { Archive, History, PanelTop } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { type RefObject, useLayoutEffect, useRef } from 'react';
 import { PinnedShareCard } from '@/components/workspaces/WorkspaceShareCard';
 import { shortHash } from '@/domain/format/formatters';
@@ -13,6 +13,7 @@ import {
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import type { StateEntry } from '@/domain/project/workspaceEntry';
+import { schemaDraftReturn } from '@/domain/schemas/schemaReading';
 import type { Tool } from '../shell';
 import type { WorkspaceShellHandle } from '../WorkspaceShell';
 import type { BranchControls } from './BranchCard';
@@ -58,10 +59,23 @@ export function restoreShare(projectId: string, branch: string, address: string)
 export function useRepositoryTools(
   ref: RefObject<WorkspaceShellHandle | null>,
   { entry, projectId, branch }: EntryControls,
-  draft?: { catalog: LiveTools; base?: string | null; workspaceId: string }
+  draft?: {
+    catalog: LiveTools;
+    base?: string | null;
+    workspaceId: string;
+    revision: number;
+    schemaHash?: string | null;
+  }
 ) {
   const repository = getCanonicalRepositoryPath(usePathname());
   const base = repository ?? getProjectIdRepoPath(projectId);
+  const params = useSearchParams();
+  const inspect = params.get('tool') === 'schema-field';
+  const schema = inspect
+    ? schemaDraftReturn(base, branch, params.get('returnTo'), draft)
+    : undefined;
+  const inspection =
+    inspect && schema?.matches ? draft?.catalog.fromState(params.get('field') ?? '') : undefined;
   const source = entry && entry !== 'invalid' ? entry : undefined;
   const digest = source?.intent === 'share' ? source.commit : draft?.base;
   const share = digest ? shareTool(projectId, branch, digest) : undefined;
@@ -74,20 +88,26 @@ export function useRepositoryTools(
       ? share
       : source?.intent === 'propose'
         ? (field ?? draft?.catalog.browse)
-        : undefined;
-  const address = JSON.stringify([projectId, branch, entry]);
+        : inspection;
+  const address = JSON.stringify([
+    projectId,
+    branch,
+    entry,
+    schema?.href,
+    inspect ? params.get('field') : null,
+  ]);
   const opened = useRef<string>(undefined);
   // Consume a navigation once. A later revision must not take focus back or
   // substitute a new field for the version already being read.
   useLayoutEffect(() => {
-    if (!source) {
+    if (!source && !inspect) {
       opened.current = undefined;
       return;
     }
     if (!target || !ref.current || opened.current === address) return;
     opened.current = address;
     ref.current.openEntry(target);
-  }, [ref, source, target, address]);
+  }, [ref, source, target, address, inspect]);
   const classic = new URLSearchParams();
   if (draft) classic.set('workspace', draft.workspaceId);
   const links = [
@@ -108,37 +128,51 @@ export function useRepositoryTools(
       href: workspaceLocation(base, branch, classic),
     },
   ];
-  const status =
-    entry === 'invalid' ? (
-      <span role="alert">Invalid State link.</span>
-    ) : source ? (
-      <div className={styles.origin}>
-        <Link
-          prefetch={false}
-          title={source.commit}
-          href={stateVersionHref(
-            repository,
-            { project_id: projectId, branch, hash: source.commit },
-            source.view,
-            source.field
-          )}
-        >
-          Back to State · {shortHash(source.commit)}
+  const status = inspect ? (
+    <div className={styles.origin}>
+      {schema && (
+        <Link prefetch={false} href={schema.href}>
+          Back to Schema
         </Link>
-        {source.intent === 'propose' && draft && (
-          <span>
-            Private draft on {branch} ·{' '}
-            {draft.base
-              ? 'Base ' + shortHash(draft.base)
-              : draft.base === null
-                ? 'Empty base'
-                : 'Base unavailable'}
-          </span>
+      )}
+      {!inspection && (
+        <span role="alert">
+          {schema?.matches
+            ? 'Field missing or ambiguous in this draft.'
+            : 'Could not verify the original draft version.'}
+        </span>
+      )}
+    </div>
+  ) : entry === 'invalid' ? (
+    <span role="alert">Invalid State link.</span>
+  ) : source ? (
+    <div className={styles.origin}>
+      <Link
+        prefetch={false}
+        title={source.commit}
+        href={stateVersionHref(
+          repository,
+          { project_id: projectId, branch, hash: source.commit },
+          source.view,
+          source.field
         )}
-        {draft && source.intent === 'propose' && source.field && !field && (
-          <span role="alert">Field missing or ambiguous in this draft.</span>
-        )}
-      </div>
-    ) : null;
+      >
+        Back to State · {shortHash(source.commit)}
+      </Link>
+      {source.intent === 'propose' && draft && (
+        <span>
+          Private draft on {branch} ·{' '}
+          {draft.base
+            ? 'Base ' + shortHash(draft.base)
+            : draft.base === null
+              ? 'Empty base'
+              : 'Base unavailable'}
+        </span>
+      )}
+      {draft && source.intent === 'propose' && source.field && !field && (
+        <span role="alert">Field missing or ambiguous in this draft.</span>
+      )}
+    </div>
+  ) : null;
   return { status, links, share };
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SchemaReading } from '@/components/schemas/SchemaReading';
 
@@ -8,8 +8,14 @@ const data = vi.hoisted(() => ({
   query: '',
   commit: vi.fn(),
   draft: vi.fn(),
+  uses: vi.fn(),
   head: 'sha256:head',
 }));
+vi.mock('@/hooks/projects/useRepositoryObjectAddress', () => ({
+  useRepositoryObjectAddress: (_p: string, _kind: string, number: string) =>
+    number ? { data: { id: 'sha256:old', number: '5' } } : {},
+}));
+vi.mock('@/hooks/schemas/useSchemaContent', () => ({ useSchemaContent: data.uses }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/org/repo/branches/main/schemas',
   useSearchParams: () => new URLSearchParams(data.query),
@@ -56,6 +62,7 @@ const query = {
 describe('Read a specific Schema version', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    data.uses.mockReturnValue({});
     data.head = 'sha256:head';
     data.query = '';
     data.commit.mockReturnValue({ snapshot, loading: false });
@@ -70,7 +77,7 @@ describe('Read a specific Schema version', () => {
     }).toString();
     render(<SchemaReading projectId="p" />);
     expect(data.commit).toHaveBeenCalledWith('p', 'sha256:old');
-    const detail = screen.getByRole('region', { name: 'Field definition' });
+    const detail = screen.getByRole('complementary', { name: 'Field definition' });
     expect(detail).toHaveTextContent('items/goal');
     expect(detail).toHaveTextContent('Required');
     expect(screen.getByRole('link', { name: 'Back to State at old' })).toHaveAttribute(
@@ -78,6 +85,59 @@ describe('Read a specific Schema version', () => {
       back
     );
     expect(screen.queryByRole('link', { name: 'Edit in Studio' })).toBeNull();
+  });
+  it('resolves commit numbers and only exposes verified locations from that snapshot', () => {
+    data.query = 'schemaCommit=5&definitionField=items%2Fgoal';
+    data.uses.mockReturnValue({
+      data: {
+        project_id: 'p',
+        hash: 'sha256:old',
+        address_number: '5',
+        content: {
+          trees: [
+            {
+              key: 'candidate',
+              children: [
+                { key: 'items', children: [{ key: 'test', slots: { goal: 'Review data' } }] },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    render(<SchemaReading projectId="p" />);
+    expect(data.commit).toHaveBeenCalledWith('p', 'sha256:old');
+    expect(data.uses).toHaveBeenCalledWith('p', 'sha256:old');
+    const usage = within(screen.getByRole('complementary', { name: 'Field definition' }));
+    const href = new URL(
+      usage.getByRole('link', { name: field }).getAttribute('href')!,
+      'http://local'
+    );
+    expect(href.pathname).toBe('/org/repo/commits/5');
+    expect(href.searchParams.get('field')).toBe(field);
+    expect(href.searchParams.get('returnTo')).toContain('schemaCommit=5');
+    expect(usage.getByText('Review data')).toBeVisible();
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: '@@unknown' } });
+    expect(screen.getByText('No matching fields.')).toBeVisible();
+    fireEvent.click(usage.getByRole('button', { name: 'Clear search and show selected' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(screen.queryByRole('button', { name: 'Inspect items/goal' })).toBeNull();
+    fireEvent.click(usage.getByRole('button', { name: 'Show selected in tree' }));
+    expect(screen.getByRole('button', { name: 'Inspect items/goal' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'YAML' }));
+    expect(screen.getByRole('button', { name: 'Copy YAML' })).toBeVisible();
+    expect(screen.queryByRole('table')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Tree' }));
+    expect(screen.getByRole('link', { name: field })).toBeVisible();
+  });
+  it('withholds a version if the address response belongs to a different number', () => {
+    data.query = 'schemaCommit=6';
+    render(<SchemaReading projectId="p" />);
+    expect(data.commit).toHaveBeenCalledWith('p', null);
+    expect(data.uses).toHaveBeenCalledWith('p', null);
+    expect(screen.getByRole('alert')).toHaveTextContent('could not be verified');
+    expect(screen.queryByText('Weekly goals')).toBeNull();
   });
   it('inspects the exact Workspace revision without substituting the branch or saved candidate', () => {
     data.query = new URLSearchParams(query).toString();

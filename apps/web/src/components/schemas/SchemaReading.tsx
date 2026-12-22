@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, Braces, GitBranch, Pencil } from 'lucide-react';
+import { ArrowLeft, Braces, GitBranch, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
@@ -18,11 +18,14 @@ import {
   schemaReadingReturn,
   schemaVersion,
 } from '@/domain/schemas/schemaReading';
+import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { resolveStudioWorkspaceId } from '@/domain/workspaces/studioTargets';
 import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
+import { useRepositoryObjectAddress } from '@/hooks/projects/useRepositoryObjectAddress';
+import { useSchemaContent } from '@/hooks/schemas/useSchemaContent';
 import { useSchemaDraftStatus } from '@/hooks/schemas/useSchemaDraftStatus';
-import { SchemaDefinitionReader } from './SchemaDefinitionReader';
 import s from './SchemaReading.module.css';
+import { SchemaStructure } from './SchemaStructure';
 
 export function SchemaReading({ projectId }: { projectId: string }) {
   const params = useSearchParams();
@@ -44,7 +47,16 @@ export function SchemaReading({ projectId }: { projectId: string }) {
       w.status !== 'committed'
   );
   const head = branches.branchHeads[branch];
-  const digest = fromDraft ? null : (pinned ?? head ?? null);
+  const number = pinned && /^[1-9][0-9]{0,17}$/.test(pinned) ? pinned : undefined;
+  const address = useRepositoryObjectAddress(projectId, 'commit', number);
+  const wrongAddress = number && (!address.data?.id || address.data.number !== number);
+  const digest = fromDraft
+    ? null
+    : number
+      ? wrongAddress
+        ? null
+        : address.data!.id
+      : (pinned ?? head ?? null);
   const committed = useCommittedSchema(projectId, digest);
   const draft = useSchemaDraftStatus(
     projectId,
@@ -55,12 +67,12 @@ export function SchemaReading({ projectId }: { projectId: string }) {
   const effective = draft.view?.basis.refName === branch ? draft.view.currentSchema : undefined;
   const waiting = fromDraft
     ? workspaces.loading || draft.loading
-    : (!pinned && branches.loading && head === undefined) || committed.loading;
+    : (!pinned && branches.loading && head === undefined) || address.isLoading || committed.loading;
   const stale =
     fromDraft && workspace && String(workspace.revision) !== params.get('schemaRevision');
   const canRetry = fromDraft
     ? workspaces.error || draft.error
-    : (pinned === null && branches.error) || committed.error;
+    : address.error || (pinned === null && branches.error) || committed.error;
   const issue = fromDraft
     ? workspaces.error ||
       (!requested || !workspace || pinned !== null
@@ -73,18 +85,26 @@ export function SchemaReading({ projectId }: { projectId: string }) {
             effective.schemaHash !== params.get('schemaHash')
               ? 'The original draft binding could not be verified.'
               : undefined))
-    : (pinned === null && branches.error) ||
+    : (wrongAddress
+        ? 'The selected commit could not be verified in this repository.'
+        : undefined) ||
+      (pinned === null && branches.error) ||
       (pinned !== null && !pinned ? 'Missing commit address.' : undefined) ||
       (!digest && head === undefined ? 'This branch is unavailable.' : committed.error);
   const binding = waiting || issue ? null : fromDraft ? effective : committed.snapshot;
   const bound = binding?.status === 'bound' ? binding : null;
+  const content = useSchemaContent(projectId, bound ? digest : null);
   const row = field && bound ? fieldAtBinding(bound, field) : undefined;
+  const selected = params.get('definitionField') ?? row?.semanticPath;
+  const snapshot = fromDraft
+    ? authoringSemanticContent(draft.view?.current)
+    : content.data?.content;
   const edit = new URLSearchParams({ schemaMode: 'edit' });
   if (workspace) edit.set('workspace', workspace.id);
-  if (row) edit.set('definitionField', row.semanticPath);
+  if (selected) edit.set('definitionField', selected);
   if (back) edit.set('returnTo', back.href);
   const allowEdit =
-    !issue && !waiting && !workspaces.error && !workspaces.loading && (!pinned || pinned === head);
+    !issue && !waiting && !workspaces.error && !workspaces.loading && (!pinned || digest === head);
   const empty = !fromDraft && pinned === null && !head;
   return (
     <div className={s.scroll}>
@@ -104,7 +124,8 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 <strong>Workspace draft · revision {params.get('schemaRevision')}</strong>
               ) : digest ? (
                 <strong title={digest}>
-                  Commit <code>{shortHash(digest)}</code>
+                  Commit {number && '#' + number + ' '}
+                  <code>{shortHash(digest)}</code>
                 </strong>
               ) : null}
               <span>Read-only</span>
@@ -149,7 +170,8 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                     if (fromDraft) {
                       void workspaces.refresh();
                       void draft.refresh();
-                    } else if (pinned === null && !digest) {
+                    } else if (wrongAddress) address.refetch();
+                    else if (pinned === null && !digest) {
                       void branches.refresh();
                     } else committed.retry();
                   }}
@@ -199,31 +221,26 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 </span>
               )}
             </section>
-            {field && (
-              <section className={s.focus} aria-label="Field definition">
-                <code>{field}</code>
-                {row ? (
-                  <>
-                    <ArrowRight size={14} aria-label="maps to" />
-                    <strong>{row.semanticPath}</strong>
-                    <span>
-                      {typeof row.definition.type === 'string' ? row.definition.type : 'Node'} ·{' '}
-                      {row.required ? 'Required' : 'Optional'}
-                    </span>
-                    {typeof row.definition.description === 'string' && (
-                      <p>{row.definition.description}</p>
-                    )}
-                  </>
-                ) : (
-                  <p>No matching field in this definition.</p>
-                )}
-              </section>
-            )}
-            <SchemaDefinitionReader
-              key={JSON.stringify([bound.schemaHash, field])}
-              focus={row}
-              definition={bound.definition}
-              version={schemaVersion(bound)}
+            <SchemaStructure
+              key={JSON.stringify([
+                projectId,
+                digest,
+                workspace?.id,
+                fromDraft ? workspace?.revision : null,
+                bound.schemaHash,
+                field,
+              ])}
+              binding={bound}
+              content={snapshot}
+              pending={!fromDraft && content.isLoading}
+              commit={fromDraft ? null : content.data}
+              retry={content.error ? content.refetch : undefined}
+              branch={branch}
+              base={base}
+              field={field}
+              mapped={row?.semanticPath}
+              selected={selected}
+              draft={fromDraft}
             />
           </>
         )}

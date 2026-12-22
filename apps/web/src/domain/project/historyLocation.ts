@@ -65,6 +65,8 @@ export function stateReturnLabel(href: string) {
   const { pathname } = new URL(href, origin);
   if (/\/history(?:\/\d+)?\/?$/.test(pathname)) return 'Back to History';
   if (/\/diff\/?$/.test(pathname)) return 'Back to comparison';
+  if (/\/schemas\/?$/.test(pathname) || new URL(href, origin).searchParams.get('tab') === 'schemas')
+    return 'Back to Schema';
   return 'Back to previous page';
 }
 

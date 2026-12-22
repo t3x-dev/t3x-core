@@ -61,7 +61,6 @@ import {
   relativeTime,
   shortHash,
 } from '@/domain/format/formatters';
-import { stateReturnLabel } from '@/domain/project/historyLocation';
 import {
   commitStructureHref,
   historyCommitHref,
@@ -732,7 +731,7 @@ export function ProjectStateTab({
   const schemaFromState = headCommit
     ? commitSchemaHref(
         schemaHref,
-        headCommit.hash,
+        (repositoryPath && headCommit.address_number) || headCommit.hash,
         stateVersionHref(repositoryPath, headCommit, activeView, addressedField),
         addressedField
       )
@@ -960,6 +959,8 @@ export function ProjectStateTab({
                 }
                 headCommitHash={branchHeads[inspectedBranch] ?? null}
                 sourceCommitHash={focusedCommitHash}
+                returnHref={historicalReturnHref}
+                onViewLatest={handleViewLatest}
                 historyHref={historyHref}
                 agentAccessHref={repositoryAgentAccessHref(
                   repositoryPath ?? getProjectIdRepoPath(projectId),
@@ -979,31 +980,13 @@ export function ProjectStateTab({
                 view={activeView}
                 reading={reading}
               >
-                {branchesError || focusedCommitHash || availableHeadHash ? (
+                {branchesError || availableHeadHash ? (
                   <div className={inspectionStyles.stateNotices}>
                     <BranchLoadError
                       error={branchesError}
                       loading={branchesLoading}
                       onRetry={refresh}
                     />
-                    {focusedCommitHash ? (
-                      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-[var(--stroke-divider)] px-4 py-2 text-xs text-[var(--text-secondary)]">
-                        <button
-                          type="button"
-                          onClick={handleViewLatest}
-                          className="text-[var(--accent-commit)]"
-                        >
-                          {latestBranchHeadHash === focusedCommitHash
-                            ? 'Return to branch'
-                            : 'View latest'}
-                        </button>
-                        {historicalReturnHref ? (
-                          <Link href={historicalReturnHref} className="text-[var(--accent-commit)]">
-                            {stateReturnLabel(historicalReturnHref)}
-                          </Link>
-                        ) : null}
-                      </div>
-                    ) : null}
                     {availableHeadHash && !focusedCommitHash ? (
                       <StateUpdateBanner
                         branch={inspectedBranch}
@@ -1547,6 +1530,7 @@ export function StateStructureView({
   }, [diffChanges, rows, historyPresentation]);
 
   const lastAddress = useRef<string | undefined>(undefined);
+  const revealOnEntry = useRef<string | undefined>(undefined);
   const [unavailableField, setUnavailableField] = useState(false);
   useLayoutEffect(() => {
     if (!addressedField) {
@@ -1575,15 +1559,28 @@ export function StateStructureView({
     }
     setExpansionOverrides((current) => ({ ...current, ...reveal }));
     setTreeQuery('');
+    revealOnEntry.current = target.id;
     setSelectedRowId(target.id);
     setDetailsVisible(true);
+  }, [addressedField, reading, structureRows]);
+  // Scroll after the selected row is mounted. Recomputing modified dates must
+  // neither cancel the first reveal nor move the reader a second time.
+  useLayoutEffect(() => {
+    if (
+      !selectedRowId ||
+      selectedRowId !== revealOnEntry.current ||
+      addressedField !== selectedRowId
+    )
+      return;
     const frame = requestAnimationFrame(() => {
       const selected = layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]');
-      selected?.scrollIntoView?.({ block: 'nearest' });
-      selected?.focus({ preventScroll: true });
+      if (!selected) return;
+      revealOnEntry.current = undefined;
+      selected.scrollIntoView?.({ block: 'nearest' });
+      selected.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [addressedField, reading, structureRows]);
+  }, [addressedField, selectedRowId]);
   useLayoutEffect(() => {
     if (!reading) return;
     reading.state.tree = {
@@ -2321,7 +2318,12 @@ function StateFieldTracePanel({
           )}
           {schemaHref ? (
             <Link
-              href={commitSchemaHref(schemaHref, headCommit.hash, versionReturn, row.path)}
+              href={commitSchemaHref(
+                schemaHref,
+                (repositoryPath && headCommit.address_number) || headCommit.hash,
+                versionReturn,
+                row.path
+              )}
               prefetch={false}
               className={inspectionStyles.lnk}
             >

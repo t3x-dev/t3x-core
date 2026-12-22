@@ -434,6 +434,8 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Entr
     catalog,
     base: view.basis.refHead,
     workspaceId: scope.workspaceId,
+    revision: view.workspaceRevision,
+    schemaHash: view.currentSchema?.schemaHash,
   });
   const suggestion =
     session.active && latest?.block?.kind === 'display'

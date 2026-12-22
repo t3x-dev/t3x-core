@@ -5,6 +5,7 @@ import {
   draftSchemaHref,
   fieldAtBinding,
   opensStudio,
+  schemaDraftReturn,
   schemaName,
   schemaReadingReturn,
 } from '@/domain/schemas/schemaReading';
@@ -45,6 +46,33 @@ describe('Reading a Schema binding', () => {
     expect(fieldAtBinding(sample, 'candidate/items')?.semanticPath).toBe('items');
     expect(fieldAtBinding(null, 'goal')).toBeUndefined();
     expect(schemaName(sample)).toBe('Weekly checklist');
+  });
+  it('opens an adopted field only against the exact draft on this branch', () => {
+    const link = draftSchemaHref('/org/repo', 'main', 'w', 5, 'sha256:binding', 'a/b');
+    const draft = { workspaceId: 'w', revision: 5, schemaHash: 'sha256:binding' };
+    expect(schemaDraftReturn('/org/repo', 'main', link, draft)).toEqual({
+      href: link,
+      matches: true,
+    });
+    for (const patch of [
+      { workspaceId: 'other' },
+      { revision: 6 },
+      { schemaHash: 'different' },
+      { schemaHash: null },
+    ])
+      expect(schemaDraftReturn('/org/repo', 'main', link, { ...draft, ...patch })?.matches).toBe(
+        false
+      );
+    expect(schemaDraftReturn('/org/repo', 'main', link)?.matches).toBe(false);
+    expect(schemaDraftReturn('/org/repo', 'different', link, draft)).toBeUndefined();
+    for (const bad of [
+      '//external.domain',
+      '/other/repo',
+      link + '&schemaCommit=5',
+      link + '&importSource=item',
+      link + '&candidate=u',
+    ])
+      expect(schemaDraftReturn('/org/repo', 'main', bad, draft)).toBeUndefined();
   });
   it('refuses ambiguous node/slot addresses', () => {
     expect(

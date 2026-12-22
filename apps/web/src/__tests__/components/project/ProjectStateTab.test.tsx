@@ -1841,7 +1841,7 @@ describe('ProjectStateTab', () => {
       (name) => new URL(trace.getByRole('link', { name }).getAttribute('href')!, 'http://localhost')
     );
     expect(links[0].pathname).toBe('/t3x-dev/test-project/history/45');
-    expect(links[1].searchParams.get('schemaCommit')).toBe(PRD_COMMIT.hash);
+    expect(links[1].searchParams.get('schemaCommit')).toBe('45');
     expect(links[1].searchParams.get('schemaField')).toBe('prd/summary');
     for (const destination of links) {
       expect(destination.searchParams.get('returnTo')).toBe(

@@ -1,6 +1,6 @@
 import type { WorkspaceSchemaDefinitionSnapshot as Binding } from '@t3x-dev/api-client';
 import { repositoryBranchHref, workspaceShellLocation } from '@/domain/project/repoPath';
-import { withReturnTo } from '@/utils/navigationReturn';
+import { safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import { type SchemaFieldRow, schemaFieldRows } from './schemaFieldEditing';
 import { schemaStateReturn } from './schemaNavigation';
 
@@ -32,9 +32,9 @@ export function schemaLink(base: string, branch: string, params: URLSearchParams
   return repositoryBranchHref(base, '', branch, query);
 }
 
-export function commitSchemaHref(href: string, digest: string, back: string, field?: string) {
+export function commitSchemaHref(href: string, version: string, back: string, field?: string) {
   const url = new URL(href, 'https://t3x.local');
-  url.searchParams.set('schemaCommit', digest);
+  url.searchParams.set('schemaCommit', version);
   if (field) url.searchParams.set('schemaField', field);
   return withReturnTo(url.pathname + url.search, back);
 }
@@ -86,24 +86,77 @@ export function fieldAtBinding(
   path: string
 ): SchemaFieldRow | undefined {
   if (binding?.status !== 'bound' || !binding.definition) return;
-  const parts = path.replace(/^\//, '').split('/');
-  if (parts.some((part) => !part)) return;
-  const rows = schemaFieldRows(binding.definition);
+  return bindingFields(binding).resolve(path);
+}
+
+export function bindingFields(binding: Binding) {
+  const rows = schemaFieldRows(binding.definition ?? {});
+  const children = new Map<string | null, Map<string, SchemaFieldRow | null>>();
+  for (const row of rows) {
+    const group = children.get(row.parentPath) ?? new Map<string, SchemaFieldRow | null>();
+    group.set(row.name, group.has(row.name) ? null : row);
+    children.set(row.parentPath, group);
+  }
   const roots = new Set(
     binding.bindings
       .map((b) => b.rootKey)
       .filter((key): key is string => typeof key === 'string' && !!key)
   );
-  if (roots.has(parts[0])) parts.shift();
-  let parent: string | null = null;
-  let current: SchemaFieldRow | undefined;
-  for (let i = 0; i < parts.length; i++) {
-    const matches = rows.filter((row) => row.parentPath === parent && row.name === parts[i]);
-    if (matches.length !== 1) return;
-    current = matches[0];
-    if (current.kind === 'node' && current.definition.repeated === true && i + 1 < parts.length)
-      i++;
-    parent = current.path;
+  function resolve(path: string): SchemaFieldRow | undefined {
+    const parts = path.replace(/^\//, '').split('/');
+    if (parts.some((part) => !part)) return;
+    if (roots.has(parts[0])) parts.shift();
+    let current: SchemaFieldRow | undefined;
+    for (let i = 0; i < parts.length; i++) {
+      const next: SchemaFieldRow | null | undefined = children
+        .get(current?.path ?? null)
+        ?.get(parts[i]);
+      if (!next) return;
+      current = next;
+      if (current.kind === 'node' && current.definition.repeated === true && i + 1 < parts.length)
+        i++;
+    }
+    return current;
   }
-  return current;
+  return { rows, resolve };
+}
+
+/** Validate a Schema source against the Shell's own branch-resolved draft.
+ * The return address must never select a private workspace or authorize a write. */
+export function schemaDraftReturn(
+  base: string,
+  branch: string,
+  href: string | null,
+  target?: {
+    workspaceId: string;
+    revision: number;
+    schemaHash?: string | null;
+  }
+) {
+  const safe = safeInternalReturnTo(href, '');
+  if (!safe) return;
+  const url = new URL(safe, 'https://t3x.local');
+  const expected = new URL(schemaLink(base, branch, new URLSearchParams()), 'https://t3x.local');
+  if (
+    url.pathname !== expected.pathname ||
+    url.searchParams.get('tab') !== expected.searchParams.get('tab') ||
+    url.searchParams.get('branch') !== expected.searchParams.get('branch')
+  )
+    return;
+  const q = url.searchParams;
+  if (
+    !q.has('schemaRevision') ||
+    q.has('schemaCommit') ||
+    q.has('schemaView') ||
+    q.has('candidate') ||
+    q.has('importSource')
+  )
+    return;
+  const matches =
+    target &&
+    !!target.schemaHash &&
+    q.get('workspace') === target.workspaceId &&
+    q.get('schemaRevision') === String(target.revision) &&
+    q.get('schemaHash') === target.schemaHash;
+  return { href: safe, matches: Boolean(matches) };
 }
