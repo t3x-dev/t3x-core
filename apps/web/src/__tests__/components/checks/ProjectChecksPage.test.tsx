@@ -330,7 +330,7 @@ describe('Repository Checks', () => {
       'href',
       expect.stringContaining('reviewSnapshot=r12')
     );
-    expect(screen.getByRole('link', { name: 'View checked commit in State' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'View result actual in State' })).toHaveAttribute(
       'href',
       expect.stringContaining('commit=sha256%3Aactual')
     );

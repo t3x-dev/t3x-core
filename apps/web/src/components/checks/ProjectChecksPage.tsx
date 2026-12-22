@@ -1,42 +1,27 @@
 'use client';
 
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  CircleDashed,
-  RefreshCw,
-  Search,
-  XCircle,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, RefreshCw, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { shortHash } from '@/domain/format/formatters';
 import {
   CHECK_KIND_LABELS,
-  type CheckRecord,
-  checkRecordView,
   checksHref,
   checksReturnTo,
   decodeCheckRecordId,
-  object,
-  textValue,
 } from '@/domain/project/checks';
 import {
   getCanonicalRepositoryPath,
-  getProjectIdHistoryPath,
   getProjectIdRepoPath,
   workspaceLocation,
 } from '@/domain/project/repoPath';
-import { RUN_RESULTS } from '@/domain/project/runRecords';
-import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
+import { RUN_RESULTS, recordLabel } from '@/domain/project/runRecords';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
-import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './ProjectChecksPage.module.css';
+import { RunDetails } from './RunDetails';
 import { RunRecords } from './RunRecords';
 
 export function ProjectChecksPage({
@@ -100,7 +85,7 @@ export function ProjectChecksPage({
   }
   return (
     <div className={styles.page}>
-      <header className={recordId ? styles.header : `${styles.header} ${styles.listHeader}`}>
+      <header className={`${styles.header} ${styles.listHeader}`}>
         <div>
           {sourceHref ? (
             <Link
@@ -115,8 +100,13 @@ export function ProjectChecksPage({
               <ArrowLeft size={15} /> {returnTo ? 'Back to source' : 'Run'}
             </Link>
           ) : null}
-          <h1>{recordId ? 'Run details' : 'Run'}</h1>
-          {recordId ? <p>Results and evidence for the selected record.</p> : null}
+          <h1>
+            {recordId
+              ? current?.records[0]
+                ? recordLabel(current.records[0])
+                : 'Run details'
+              : 'Run'}
+          </h1>
         </div>
         <div className={styles.headerActions}>
           {!recordId ? (
@@ -220,7 +210,7 @@ export function ProjectChecksPage({
           ) : null}
         </div>
       ) : recordId && current.records[0] ? (
-        <CheckDetails
+        <RunDetails
           record={current.records[0]}
           projectId={projectId}
           repositoryPath={repositoryPath}
@@ -282,255 +272,4 @@ export function ProjectChecksPage({
       )}
     </div>
   );
-}
-
-function CheckDetails({
-  record,
-  returnTo,
-  projectId,
-  repositoryPath,
-  selectedCheck,
-  onSelect,
-}: {
-  record: CheckRecord;
-  projectId: string;
-  repositoryPath?: string;
-  returnTo: string;
-  selectedCheck: string | null;
-  onSelect: (id: string) => void;
-}) {
-  const view = checkRecordView(record);
-  const p = record.payload;
-  const selected =
-    view.items.find((item) => item.id === selectedCheck) ??
-    view.items.find((item) => !['passed', 'skipped', 'not_applicable'].includes(item.status)) ??
-    view.items[0];
-  const base = repositoryPath ?? getProjectIdRepoPath(projectId);
-  const snapshot = object(p.snapshot);
-  const precondition = object(object(snapshot.review).precondition);
-  const snapshotNumber = /^review-([1-9][0-9]*)$/.exec(record.address ?? '')?.[1];
-  const reviewHref = workspaceReviewHref(projectId, view.workspace, {
-    repositoryPath,
-    snapshotId: view.snapshot || undefined,
-    snapshotNumber,
-    returnTo,
-    branch: view.branch,
-  });
-  const metadata =
-    record.kind === 'review'
-      ? {
-          Snapshot: p.snapshot_id,
-          Transition: p.transition_id,
-          Revision: precondition.workspaceRevision,
-          'Base head': precondition.refHead,
-          'Review digest': p.review_digest,
-          'Policy digest': precondition.policyDigest,
-          Decision: object(object(snapshot.transition).decision).outcome,
-          'Previous snapshot': p.supersedes_snapshot_id,
-        }
-      : record.kind === 'pull-request'
-        ? {
-            'Source head': p.source_commit_hash,
-            'Target head': p.target_base_commit_hash,
-            'PR status': p.status,
-          }
-        : {
-            Subject: p.subject_hash ?? p.commit_hash,
-            Input: p.input_hash,
-            Workflow: p.workflow_hash,
-            Validator: p.validator_hash ?? p.validator_version,
-            Environment: p.environment_hash,
-            Schema: p.schema_hash,
-          };
-  const workspaceQuery = new URLSearchParams();
-  if (!repositoryPath) workspaceQuery.set('tab', 'workspaces');
-  workspaceQuery.set('workspace', view.workspace);
-  if (view.branch) workspaceQuery.set('branch', view.branch);
-  return (
-    <>
-      <section className={styles.summary} aria-label="Checked target" data-design-card>
-        <div className={styles.title}>
-          <Status status={view.status} />
-          <h2>{view.title}</h2>
-          <span className={styles.kind}>{CHECK_KIND_LABELS[record.kind]}</span>
-        </div>
-        <p>{view.notice}</p>
-        <div className={styles.identifier}>
-          <code title={record.id}>{record.address ?? record.id}</code>
-          <time dateTime={record.created_at}>
-            {record.kind === 'pull-request' ? 'Updated ' : 'Recorded '}
-            {formatDate(record.created_at)}
-          </time>
-        </div>
-        <div className={styles.actions}>
-          {view.snapshot ? (
-            <Link href={reviewHref}>
-              Open Review snapshot <ArrowRight size={14} />
-            </Link>
-          ) : null}
-          {view.workspace ? (
-            <Link href={`${reviewHref}${reviewHref.includes('?') ? '&' : '?'}schemaDiagnostics=1`}>
-              Schema checks & impact <ArrowRight size={14} />
-            </Link>
-          ) : null}
-          {view.workspace ? (
-            <Link href={workspaceLocation(base, view.branch || null, workspaceQuery)}>
-              Open current Workspace <ArrowRight size={14} />
-            </Link>
-          ) : null}
-          {record.kind === 'pull-request' ? (
-            <Link
-              href={`${base}${repositoryPath ? '/pull-requests?' : '?tab=pull-requests&'}pr=${p.number}&prTab=checks`}
-            >
-              Open PR checks <ArrowRight size={14} />
-            </Link>
-          ) : null}
-          {view.commit ? (
-            <Link href={checksHref(projectId, { repositoryPath, commit: view.commit })}>
-              Commit runs <ArrowRight size={14} />
-            </Link>
-          ) : null}
-          {view.workspace ? (
-            <Link href={checksHref(projectId, { repositoryPath, workspace: view.workspace })}>
-              Workspace run history <ArrowRight size={14} />
-            </Link>
-          ) : null}
-          {view.commit ? (
-            <>
-              <Link
-                href={getProjectIdHistoryPath(projectId, {
-                  repositoryPath,
-                  branch: view.branch,
-                  commit: view.commit,
-                  returnTo,
-                })}
-                title={view.commit}
-              >
-                {view.snapshot ? 'Result commit' : 'View commit changes'}{' '}
-                <code>{shortHash(view.commit)}</code> <ArrowRight size={14} />
-              </Link>
-              <Link
-                href={withReturnTo(
-                  `${base}?${new URLSearchParams({ commit: view.commit })}`,
-                  returnTo
-                )}
-              >
-                View checked commit in State <ArrowRight size={14} />
-              </Link>
-            </>
-          ) : null}
-        </div>
-        <details>
-          <summary>Checked version and evidence identifiers</summary>
-          <dl className={styles.metadata}>
-            {Object.entries(metadata)
-              .filter(([, value]) => value !== undefined && value !== null)
-              .map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{textValue(value)}</dd>
-                </div>
-              ))}
-          </dl>
-        </details>
-      </section>
-      <div className={styles.workbench}>
-        <nav className={styles.items} aria-label="Checks in this record">
-          {view.items.map((item) => (
-            <button
-              aria-current={item.id === selected?.id ? 'true' : undefined}
-              key={item.id}
-              onClick={() => onSelect(item.id)}
-              type="button"
-            >
-              <span>{item.title}</span>
-              <Status status={item.status} />
-            </button>
-          ))}
-        </nav>
-        <section className={styles.detail} aria-label="Selected check" data-design-card>
-          {selected ? (
-            <>
-              <div className={styles.title}>
-                <h2>{selected.title}</h2>
-                <Status status={selected.status} />
-              </div>
-              <p>{selected.summary}</p>
-              {selected.findings.length ? (
-                <section>
-                  <h3>Findings ({selected.findings.length})</h3>
-                  {selected.findings.map((finding, index) => (
-                    <div
-                      className={styles.finding}
-                      key={`${finding.code}:${finding.path}:${index}`}
-                    >
-                      <strong>{finding.code}</strong>
-                      <code>{finding.path}</code>
-                      <p>{finding.message}</p>
-                    </div>
-                  ))}
-                  {view.workspace ? (
-                    <p>
-                      These paths belong to the recorded input. Open the current Workspace to make
-                      changes.
-                    </p>
-                  ) : null}
-                </section>
-              ) : null}
-              {selected.log ? (
-                <section>
-                  <h3>Log excerpt</h3>
-                  <pre>{selected.log}</pre>
-                  {selected.truncated ? <p>The stored log is truncated.</p> : null}
-                </section>
-              ) : null}
-              {selected.evidence !== undefined ? (
-                <details>
-                  <summary>Recorded evidence</summary>
-                  <pre>{JSON.stringify(selected.evidence, null, 2)}</pre>
-                </details>
-              ) : null}
-            </>
-          ) : (
-            <p>No check results have been recorded for this PR. Open the PR to run its checks.</p>
-          )}
-        </section>
-      </div>
-      {record.kind === 'review' ? (
-        <details>
-          <summary>Recorded review, decision and object references</summary>
-          {textValue(p.supersedes_snapshot_id) ? (
-            <Link
-              href={checksHref(projectId, {
-                repositoryPath,
-                recordId: `review:${textValue(p.supersedes_snapshot_id)}`,
-              })}
-            >
-              View previous snapshot
-            </Link>
-          ) : null}
-          <pre className="mt-2 max-h-96 overflow-auto rounded-md border border-[var(--stroke-divider)] p-3 text-xs">
-            {JSON.stringify(snapshot, null, 2)}
-          </pre>
-        </details>
-      ) : null}
-    </>
-  );
-}
-
-function Status({ status }: { status: string }) {
-  const passed = status === 'passed';
-  const failed = ['failed', 'blocked', 'timed_out', 'environment_required'].includes(status);
-  const Icon = passed ? CheckCircle2 : failed ? XCircle : CircleDashed;
-  return (
-    <span className={`${styles.status} ${passed ? styles.passed : failed ? styles.failed : ''}`}>
-      <Icon size={15} aria-hidden="true" />
-      {status.replaceAll('_', ' ') || 'Unknown'}
-    </span>
-  );
-}
-function formatDate(value: string, options?: Intl.DateTimeFormatOptions) {
-  return Number.isFinite(Date.parse(value))
-    ? new Date(value).toLocaleString(undefined, options)
-    : 'Time not recorded';
 }

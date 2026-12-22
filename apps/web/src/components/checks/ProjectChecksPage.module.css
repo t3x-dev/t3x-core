@@ -9,11 +9,8 @@
   line-height: 1.5;
 }
 .header,
-.title,
-.actions,
 .toolbar,
-.pagination,
-.identifier {
+.pagination {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -25,6 +22,10 @@
   padding: 12px 0 20px;
 }
 .header > div:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   flex: 1;
   min-width: 0;
 }
@@ -76,7 +77,6 @@
   text-decoration: underline;
 }
 .back,
-.actions a,
 .headerActions a {
   display: inline-flex;
   align-items: center;
@@ -85,7 +85,7 @@
 }
 .back {
   min-height: 32px;
-  margin-bottom: 8px;
+  color: var(--accent-commit);
 }
 .headerActions {
   display: flex;
@@ -168,28 +168,6 @@
   overflow-wrap: anywhere;
   text-align: left;
 }
-.identifier,
-.kind {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.status svg {
-  flex-shrink: 0;
-}
-.passed {
-  color: var(--status-success);
-}
-.failed {
-  color: var(--status-error);
-}
 .pagination {
   justify-content: space-between;
   margin-top: 16px;
@@ -200,102 +178,10 @@
   border-radius: 6px;
   padding: 28px;
 }
-.summary {
-  border-bottom: 1px solid var(--stroke-divider);
-  padding-bottom: 20px;
-  margin-bottom: 20px;
-}
-.identifier {
-  margin-top: 12px;
-  overflow-wrap: anywhere;
-}
-.identifier code {
-  max-width: 100%;
-}
-.actions {
-  margin: 16px 0;
-}
-.page :is(.summary, .detail) details {
-  margin-top: 16px;
-}
 .page summary {
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
-}
-.metadata {
-  display: grid;
-  gap: 10px;
-  margin-top: 12px;
-}
-.metadata > div {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: 12px;
-}
-.metadata dt {
-  color: var(--text-secondary);
-}
-.metadata dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-family: monospace;
-  font-size: 12px;
-}
-.workbench {
-  display: grid;
-  grid-template-columns: var(--repo-navigation-with-main);
-  gap: 24px;
-  align-items: start;
-}
-.items {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.items button {
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 12px;
-  cursor: pointer;
-}
-.items button:hover {
-  background: var(--surface-panel);
-}
-.items button[aria-current="true"] {
-  background: var(--surface-panel);
-  border-color: var(--stroke-divider);
-  font-weight: 600;
-}
-.detail {
-  min-width: 0;
-}
-.finding {
-  border-left: 3px solid var(--status-error);
-  padding: 10px 14px;
-  margin: 10px 0;
-  background: var(--surface-panel);
-  overflow-wrap: anywhere;
-}
-.finding code {
-  display: block;
-  font-size: 12px;
-  margin-top: 5px;
-}
-.page pre {
-  max-height: 520px;
-  overflow: auto;
-  font-size: 12px;
-  line-height: 1.6;
-  background: var(--surface-panel);
-  border: 1px solid var(--stroke-divider);
-  border-radius: 6px;
-  padding: 14px;
-  margin-top: 12px;
 }
 .page :is(a, button, select, summary):focus-visible {
   outline: 2px solid var(--text-primary);
@@ -306,27 +192,11 @@
     padding: 0 var(--design-panel-inset, 16px) 24px;
   }
 }
-@media (max-width: 760px) {
-  .workbench {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-  }
-  .items {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  .metadata > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-}
-
 :global(html[data-design="design2"]) .page {
   padding: var(--repo-page-space);
 }
 :global(html[data-design="design2"]) .header,
-:global(html[data-design="design2"]) .empty,
-:global(html[data-design="design2"]) .items {
+:global(html[data-design="design2"]) .empty {
   border: 1px solid var(--stroke-default);
   border-radius: var(--design-radius);
   background: var(--surface-card);
@@ -334,7 +204,4 @@
 :global(html[data-design="design2"]) .header {
   margin-bottom: 12px;
   padding: 14px 18px;
-}
-:global(html[data-design="design2"]) .page :is(.summary, .items, .detail) {
-  padding: 16px;
 }

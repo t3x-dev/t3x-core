@@ -47,6 +47,21 @@ test('find the exact workspace checks, separate a receipt and return to the same
     const href = await receipt.getAttribute('href');
     await receipt.click();
     await expect(page).toHaveURL((url) => url.pathname === new URL(href!, url).pathname);
+    const target = page.getByRole('region', { name: 'Checked target' });
+    await expect(target).toContainText('Snapshot saved');
+    await expect(target).toContainText('Accepted');
+    await expect(target).toContainText('This snapshot only');
+    await expect(target.getByRole('link', { name: /Result commit/ })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath('overview-receipt.png'),
+      animations: 'disabled',
+    });
+    await page.getByRole('button', { name: /Deterministic replay/ }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get('check') === 'replay');
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Selected check' })).toContainText(
+      'Deterministic replay'
+    );
     await page.getByRole('link', { name: 'Back to source' }).click();
     await expect(q).toHaveValue(fixture.workspaceId);
     await expect(result).toHaveValue('passed');
