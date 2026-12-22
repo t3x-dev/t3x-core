@@ -6,6 +6,7 @@ import { getCommitChanges } from '@/infrastructure/commits';
 
 export function useWorkspaceCommitChanges(projectId: string, hash: string, initialBefore?: number) {
   const scope = JSON.stringify([projectId, hash, initialBefore]);
+  const [attempt, setAttempt] = useState(0);
   const [cursor, setCursor] = useState<{ scope: string; before: number }>();
   const page = cursor?.scope === scope ? cursor.before : initialBefore;
   const [state, setState] = useState<{
@@ -49,9 +50,10 @@ export function useWorkspaceCommitChanges(projectId: string, hash: string, initi
       active = false;
       abort.abort();
     };
-  }, [projectId, hash, page, scope]);
+  }, [projectId, hash, page, scope, attempt]);
   return {
     ...(state.scope === scope ? state : { scope, loading: true }),
+    retry: () => setAttempt((n) => n + 1),
     loadMore: () => {
       if (!state.loading && state.data?.nextBeforeSequence)
         setCursor({ scope, before: state.data.nextBeforeSequence });

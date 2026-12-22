@@ -12,7 +12,7 @@ import styles from './Editing.module.css';
 import ui from './RichMessage.module.css';
 
 export const LiveEditing = createContext<
-  (ShellEdits & { saving: ShellSave; open: (id: string) => void }) | null
+  (ShellEdits & { saving: ShellSave; open: (id: string | Tool) => void }) | null
 >(null);
 export function editorId(path: string) {
   return 'edit:' + encodeURIComponent(path);

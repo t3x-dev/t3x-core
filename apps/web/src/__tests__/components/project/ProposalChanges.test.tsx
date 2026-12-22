@@ -71,6 +71,34 @@ describe('Shell proposal lists', () => {
     expect(screen.queryByRole('button', { name: /Show/ })).toBeNull();
   });
 
+  it('marks only the revised words and reads structured assertions without raw JSON', async () => {
+    const before = '请提取全部行动项，并在每条行动项旁标明负责人。';
+    const after = '请提取明确行动项，并在每条行动项旁标明负责人。';
+    const { container } = render(
+      <ProposalList
+        changes={proposalChanges([
+          { nodeId: 'a', path: 'rule/description', before, after },
+          {
+            nodeId: 'b',
+            path: 'case/assertions',
+            after: [{ matches: '检查投影设备' }, { excludes: '已打扫会议室' }],
+          },
+        ])}
+      />
+    );
+    expect(Array.from(container.querySelectorAll('mark'), (node) => node.textContent)).toEqual([
+      '全部',
+      '明确',
+    ]);
+    expect(container).toHaveTextContent(after);
+    fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
+    expect(screen.getByRole('cell', { name: '检查投影设备' })).toBeVisible();
+    expect(screen.getByRole('cell', { name: '已打扫会议室' })).toBeVisible();
+    expect(container.querySelector('pre')).toBeNull();
+    fireEvent.click(screen.getByText('Raw JSON'));
+    expect(await screen.findByText(/"excludes":/)).toBeVisible();
+  });
+
   it('keeps typed values distinct, including empty strings and null', () => {
     render(
       <ProposalList

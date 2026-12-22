@@ -14,26 +14,30 @@ import {
   ListChecks,
   ReceiptText,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
 import { shortHash } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { chatReference } from '@/domain/workspaces/chatReferences';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
+import { cardFromDraftOp } from '@/domain/workspaces/manualStaging';
 import {
   type ChatScope,
   type ProposalBlock,
   type Reply,
   sameDraft,
 } from '@/domain/workspaces/richMessages';
+import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { Tool, ToolEntry } from '../shell';
 import { ContentReader } from './ContentReader';
+import { LiveEditing } from './FieldEditor';
 import { DraftPreview, ProposalReceipt } from './ProposalCards';
 import { ProposalSummary } from './ProposalChanges';
 import {
   ActionDetails,
   actionRange,
   ChangeRows,
+  CommitChanges,
   FixedReview,
   ReadCard,
   ValueSummary,
@@ -49,6 +53,7 @@ interface CatalogInput {
   actions: WorkspaceAuthoringAction[];
   cards: Record<string, WorkspaceAuthoringCard[]>;
   revision: number;
+  local?: Pick<ShellEdits, 'items' | 'preview'>;
 }
 
 function reading(
@@ -81,9 +86,19 @@ function reading(
   return tool;
 }
 
+function CompareLink({ tool, children }: { tool: Tool; children: ReactNode }) {
+  const editing = useContext(LiveEditing);
+  if (!editing) return null;
+  return (
+    <button type="button" className={styles.link} onClick={() => editing.open(tool)}>
+      {children}
+    </button>
+  );
+}
+
 // Search, an assistant suggestion and a Markdown fragment all use these exact
 // targets. Only the picker follows a newer Draft. An open comparison stays pinned.
-export function liveTools({ scope, view, rows, actions, cards, revision }: CatalogInput) {
+export function liveTools({ scope, view, rows, actions, cards, revision, local }: CatalogInput) {
   const { projectId, workspaceId } = scope;
   const { baseDigest, refHead, refName, contentEpoch } = view.basis;
   const id = (...parts: unknown[]) =>
@@ -115,15 +130,28 @@ export function liveTools({ scope, view, rows, actions, cards, revision }: Catal
   const fields = new Map<string, ReadTool>();
   const activity = new Map<string, ReadTool>();
   const common = { section: 'common' as const };
+  const commit = (hash: string) =>
+    reading(
+      id('commit', hash),
+      'Commit changes',
+      FileDiff,
+      'blue',
+      'Commit base → ' + shortHash(hash),
+      null,
+      <CommitChanges projectId={projectId} hash={hash} />,
+      { section: 'search', keywords: hash },
+      shortHash(hash)
+    );
   const changes = reading(
     range('changes'),
     'View changes',
     FileDiff,
     'teal',
-    base + ' → ' + content,
+    base + ' → Saved draft · ' + content,
     <ChangeRows compact cards={diff} />,
     <>
       <ChangeRows cards={diff} />
+      {refHead && <CompareLink tool={commit(refHead)}>Changes in {shortHash(refHead)}</CompareLink>}
       {versionDetails}
     </>,
     common,
@@ -145,6 +173,49 @@ export function liveTools({ scope, view, rows, actions, cards, revision }: Catal
         );
   if (browse) tools.push(browse);
   tools.push(changes);
+  if (refHead) tools.push(commit(refHead));
+  if (local?.items.length) {
+    const { items, preview } = local;
+    // The Shell only stages field sets. A second edit to the same path replaces
+    // its endpoint, not its original value. A full reversal drops out of the diff.
+    const paths = new Map(items.map((item) => [item.card.path, item.operation]));
+    const cards =
+      preview.document === undefined
+        ? undefined
+        : composeDraftChangeCards(
+            [...paths.values()].map((op) => cardFromDraftOp(view.current, preview.document, op)),
+            view.current,
+            preview.document
+          );
+    const diffTool = reading(
+      id(
+        'local',
+        contentEpoch,
+        baseDigest,
+        refHead,
+        view.compositionRevision,
+        items.map((item) => item.id)
+      ),
+      'Local changes',
+      FileDiff,
+      'blue',
+      'Saved draft · ' +
+        content +
+        ' → Working copy · ' +
+        items.length +
+        (items.length === 1 ? ' edit' : ' edits'),
+      null,
+      <>
+        {cards ? <ChangeRows cards={cards} /> : <p role="alert">{preview.error}</p>}
+        <CompareLink tool={changes}>View saved changes</CompareLink>
+        {versionDetails}
+      </>,
+      { section: 'more' },
+      version + ' → Local · ' + items.length
+    );
+    diffTool.aliases = ['local-changes'];
+    tools.push(diffTool);
+  }
 
   const snapshot = (snapshotId: string) =>
     reading(
@@ -349,6 +420,7 @@ export function liveTools({ scope, view, rows, actions, cards, revision }: Catal
     const [project, workspace, kind, first, second] = parts;
     if (project !== projectId || workspace !== workspaceId || typeof first !== 'string' || !first)
       return;
+    if (kind === 'commit' && address === id(kind, first)) return commit(first);
     if (kind === 'snapshot' && address === id(kind, first)) return snapshot(first);
     if (typeof second !== 'string' || !second || address !== id(kind, first, second)) return;
     if (kind === 'receipt') return receipt(first, second);

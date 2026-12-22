@@ -18,7 +18,7 @@ import type { WorkspaceCandidate } from '@/types/workspaces';
 import { defaultAppearance, useAppearance } from '../appearance';
 import { useAppearanceTool } from '../cards/AppearanceSettings';
 import { usePaneSizing } from '../paneSizing';
-import type { Thread } from '../shell';
+import type { Thread, Tool } from '../shell';
 import { useShellNavigation } from '../useShellNavigation';
 import { WorkspaceShell, type WorkspaceShellHandle } from '../WorkspaceShell';
 import { type BranchControls, branchTool } from './BranchCard';
@@ -317,7 +317,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
     save: saving.save,
     discard: saving.discard,
   });
-  const open = (id: string) => workspace.current?.openTool(id);
+  const open = (id: string | Tool) => workspace.current?.openTool(id);
   const user = useSessionUserId();
   const { current, conversations, scope, revision, proposal, latest } = session;
   const { layout, rememberLayout, toolsPreference, sidebarPreference } = useContext(LiveLayout)!;
@@ -356,12 +356,22 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       liveTools({
         scope,
         view,
+        local: { items: edits.items, preview: edits.preview },
         rows: session.fields,
         actions: activity.actions,
         cards: activity.cards,
         revision,
       }),
-    [scope, view, session.fields, activity.actions, activity.cards, revision]
+    [
+      scope,
+      view,
+      session.fields,
+      activity.actions,
+      activity.cards,
+      revision,
+      edits.items,
+      edits.preview,
+    ]
   );
   const suggestion =
     session.active && latest?.block?.kind === 'display'

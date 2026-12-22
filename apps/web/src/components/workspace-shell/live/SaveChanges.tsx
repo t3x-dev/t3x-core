@@ -56,6 +56,11 @@ function SaveChanges() {
           <p className={ui.identity}>
             {view.basis.refName} · Working copy → Saved draft · Content r{view.compositionRevision}
           </p>
+          {items.length > 0 && (
+            <button type="button" className={ui.link} onClick={() => open('local-changes')}>
+              Compare local changes
+            </button>
+          )}
           {receipt && (
             <output className={styles.ok}>
               {receipt.outcome.kind === 'no_change' ? 'Already up to date' : 'Saved to draft'} ·

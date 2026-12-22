@@ -42,7 +42,7 @@ import { revealTab } from './tabStrip';
 const pickerId = 'shell:tool-picker';
 
 export interface WorkspaceShellHandle {
-  openTool: (id: string) => void;
+  openTool: (id: string | Tool) => void;
   showConversation: () => void;
 }
 

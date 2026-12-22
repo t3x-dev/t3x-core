@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
   branches: ['main', 'dev'],
   heads: {} as Record<string, string | null>,
   commit: vi.fn(),
+  commitChanges: vi.fn(),
   refreshBranches: vi.fn(),
   draft: vi.fn(),
   initialize: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock('@/hooks/shared/useBranches', () => ({
     create: api.create,
   }),
 }));
+vi.mock('@/infrastructure/commits', () => ({ getCommitChanges: api.commitChanges }));
 vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: api.commit }));
 vi.mock('@/hooks/workspaces/useWorkspaceFlow', () => ({
   useWorkspaceFlow: () => ({ saveDraft: api.draft }),
@@ -1424,6 +1426,55 @@ describe('live Workspace Shell replies', () => {
       expect(screen.getByRole('tabpanel')).not.toHaveTextContent('could not refresh')
     );
     expect(api.publish).toHaveBeenCalledTimes(2);
+  });
+  it('pins the local comparison separately from the saved range and checks the commit identity', async () => {
+    api.read.mockResolvedValue({ ...view, basis: { ...basis, refHead: 'head-main' } });
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Save changes');
+    click('Compare local changes');
+    const local = screen.getByRole('tabpanel');
+    expect(local).toHaveTextContent('Working copy');
+    expect(local).toHaveTextContent('120');
+    expect(local).toHaveTextContent('60');
+    expect(local).not.toHaveTextContent('30');
+    click('View saved changes');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('30');
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('120');
+    api.commitChanges
+      .mockResolvedValueOnce({ ...view, projectId: 'project', commitDigest: 'other' })
+      .mockResolvedValueOnce({
+        ...view,
+        projectId: 'project',
+        commitDigest: 'head-main',
+        netDiff: [{ ...changes[0], before: 10, after: 30 }],
+      });
+    fireEvent.click(screen.getByRole('button', { name: /Changes in head/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('do not match');
+    click('Retry lookup');
+    await within(screen.getByRole('tabpanel')).findByText('10');
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('120');
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+  it('keeps each local comparison pinned even when the field returns to its saved value', async () => {
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Save changes');
+    click('Compare local changes');
+    const select = (name: string) =>
+      fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
+    select('Edit content');
+    await stageNumber('network/timeout', '60');
+    click('Save changes');
+    click('Compare local changes');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('No content changes.');
+    select('Local changes · r2 → Local · 1');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('120');
+    expect(api.publish).not.toHaveBeenCalled();
   });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);

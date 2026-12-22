@@ -2,13 +2,17 @@ import type { WorkspaceAuthoringAction, WorkspaceAuthoringCard } from '@t3x-dev/
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { type ReplyTarget, replyRows } from '@/domain/workspaces/chatReferences';
+import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
+import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import type { ChatScope } from '@/domain/workspaces/richMessages';
+import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import { useWorkspaceReply } from '@/hooks/workspaces/useWorkspaceReply';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
+import { ProposalList } from './ProposalChanges';
 import styles from './RichMessage.module.css';
 
 function itemSummary(item: unknown) {
@@ -48,11 +52,12 @@ export function ChangeRows({
   cards: WorkspaceAuthoringCard[];
   compact?: boolean;
 }) {
+  if (!compact) return <ProposalList changes={proposalChanges(cards)} />;
   const rows = replyRows(cards);
   if (!rows.length) return <p>No content changes.</p>;
   return (
     <ul className={styles.rows}>
-      {(compact ? rows.slice(0, 2) : rows).map(({ label, path, title, before, after }) => (
+      {rows.slice(0, 2).map(({ label, path, title, before, after }) => (
         <li key={JSON.stringify([path, title, before, after])}>
           <span>
             {title ? title + ' · ' : ''}
@@ -65,11 +70,34 @@ export function ChangeRows({
             )}
             {after !== undefined && <ins>{after}</ins>}
           </div>
-          {!compact && label !== path && <code>{path}</code>}
         </li>
       ))}
-      {compact && rows.length > 2 && <li>+ {rows.length - 2} more</li>}
+      {rows.length > 2 && <li>+ {rows.length - 2} more</li>}
     </ul>
+  );
+}
+
+export function CommitChanges({ projectId, hash }: { projectId: string; hash: string }) {
+  const { data, error, loading, retry } = useWorkspaceCommitChanges(projectId, hash);
+  if (error)
+    return (
+      <p role="alert">
+        {error}{' '}
+        <button className={styles.link} type="button" onClick={retry}>
+          Retry lookup
+        </button>
+      </p>
+    );
+  if (loading || !data) return <output>Loading commit…</output>;
+  return (
+    <>
+      <ChangeRows cards={composeDraftChangeCards(data.netDiff, data.base, data.current)} />
+      <details>
+        <summary>Commit details</summary>
+        <code>{hash}</code>
+        <p>{data.committedAt}</p>
+      </details>
+    </>
   );
 }
 
