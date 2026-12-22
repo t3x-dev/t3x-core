@@ -1,5 +1,11 @@
 import { getProjectIdRepoPath } from './repoPath';
 
+export function isUnverifiedPullRequestCheck(message: string) {
+  return /No CommitV2 Statement constraint provider configured|node\(s\) in merge result|No nodes to verify/.test(
+    message
+  );
+}
+
 export type CheckRecordKind = 'review' | 'validation' | 'schema' | 'pull-request';
 export interface CheckRecord {
   id: string;
@@ -185,10 +191,7 @@ export function checkItems(record: CheckRecord): CheckItem[] {
   if (record.kind === 'pull-request') {
     return entries(p.checks).map((check) => {
       const message = textValue(check.message);
-      const unverified =
-        /No CommitV2 Statement constraint provider configured|node\(s\) in merge result|No nodes to verify/.test(
-          message
-        );
+      const unverified = isUnverifiedPullRequestCheck(message);
       return {
         id: textValue(check.checkId),
         title: textValue(check.title),

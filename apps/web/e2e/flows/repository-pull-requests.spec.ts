@@ -73,6 +73,28 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       path: testInfo.outputPath('prlist-checks.png'),
       animations: 'disabled',
     });
+    const overview = page.getByRole('tab', { name: 'Overview' });
+    const field = page.getByRole('button', { name: 'Inspect r.value', exact: true });
+    await overview.click();
+    await expect(page).toHaveURL(/prTab=overview/);
+    await page.getByRole('button', { name: 'Review r.value', exact: true }).click();
+    await expect(field).toHaveAttribute('aria-pressed', 'true');
+    await expect(field).toBeFocused();
+    await expect(page).toHaveURL(/prTab=structured-diff/);
+    await overview.click();
+    await expect(page).toHaveURL(/prTab=overview/);
+    await page.reload();
+    await expect(page.getByText('Last viewed', { exact: false })).toContainText('r.value');
+    await page.screenshot({
+      path: testInfo.outputPath('proverview-resume.png'),
+      animations: 'disabled',
+    });
+    await page.getByRole('button', { name: 'Continue review' }).click();
+    await expect(field).toBeFocused();
+    await page.screenshot({
+      path: testInfo.outputPath('proverview-field.png'),
+      animations: 'disabled',
+    });
   } finally {
     await cleanupProject(request, projectId);
   }

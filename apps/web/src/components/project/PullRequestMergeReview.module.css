@@ -396,3 +396,15 @@
     height: 14px;
   }
 }
+
+.fieldButton {
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.fieldButton:hover,
+.fieldButton[aria-pressed="true"] {
+  color: var(--accent-commit);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

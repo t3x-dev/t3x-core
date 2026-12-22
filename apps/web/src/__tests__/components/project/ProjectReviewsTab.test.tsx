@@ -87,6 +87,7 @@ const emptyBaseCompareCandidate = {
 beforeEach(() => {
   clearAllCache();
   localStorage.clear();
+  sessionStorage.clear();
   vi.clearAllMocks();
   changePreview.mockReturnValue({ changes: undefined, error: null, loading: false });
   pullRequestApi.fetchPullRequests.mockResolvedValue({
@@ -1412,6 +1413,77 @@ describe('ProjectReviewsTab', () => {
     const evidence = screen.getByText('View full evidence');
     fireEvent.click(evidence);
     expect(evidence.closest('details')).toHaveAttribute('open');
+  });
+
+  it('continues at a field and keeps navigation out of conflict decisions', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      steward_id: 'Lin',
+      review_owner_id: 'Kai',
+      linked_work: 'Delivery',
+    });
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    const Page = () => (
+      <ProjectReviewsTab
+        projectId="continue-pr"
+        initialPullRequestNumber={1}
+        initialDetailTab="overview"
+      />
+    );
+    const view = render(<Page />);
+    expect(await screen.findByText('Lin')).toBeVisible();
+    expect(screen.getByText('Kai')).toBeVisible();
+    const target = await screen.findByRole('button', { name: 'Review candidate.product.owner' });
+    fireEvent.click(target);
+    const field = screen.getByRole('button', { name: 'Inspect candidate.product.owner' });
+    expect(field).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    expect(screen.getByRole('button', { name: 'Continue review' })).toBeEnabled();
+    view.unmount();
+    render(<Page />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue review' }));
+    expect(screen.getByRole('button', { name: 'Inspect candidate.product.owner' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review conflicts' }));
+    expect(
+      screen.getByRole('button', { name: 'Inspect candidate.product.problem' })
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(pullRequestApi.saveMergeDecision).not.toHaveBeenCalled();
+    expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes missing observations from permission to merge and from checks in progress', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      status: 'ready',
+      readiness_current: true,
+      checks: [
+        {
+          ...blockedPullRequestDetail.checks[0],
+          status: 'passed',
+          title: 'Validation',
+          message: 'No CommitV2 Statement constraint provider configured.',
+        },
+      ],
+    });
+    pullRequestApi.fetchMergeReview.mockResolvedValue({
+      ...conflictReview,
+      nodes: [conflictReview.nodes[0]],
+    });
+    render(
+      <ProjectReviewsTab
+        projectId="not-verified-pr"
+        initialPullRequestNumber={1}
+        initialDetailTab="overview"
+      />
+    );
+    expect(await screen.findByText(/No verification was recorded for Validation/)).toBeVisible();
+    expect(screen.getByText('0 of 1 passed')).toBeVisible();
+    expect(screen.getByText('Not verified')).toBeVisible();
+    expect(screen.queryByText('Passed')).not.toBeInTheDocument();
   });
 
   it('preserves pending decisions across tabs and retries a failed save', async () => {

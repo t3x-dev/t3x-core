@@ -24,6 +24,7 @@ import {
   type MergeSlotChoice,
   summarizeMergeReview,
 } from '@/domain/project/pullRequestMergeReview';
+import type { PullRequestReading } from '@/hooks/projects/usePullRequestReading';
 import { cn } from '@/utils/cn';
 import { MergeSchemaEditor } from './MergeSchemaEditor';
 import detailStyles from './ProjectReviewsDetail.module.css';
@@ -33,6 +34,7 @@ export interface MergeResolutionProgress {
   total: number;
   unresolved: number;
   requiresRecheck?: boolean;
+  unresolvedPaths?: readonly string[];
 }
 
 export interface MergeReviewLoadState {
@@ -44,6 +46,8 @@ export interface MergeReviewLoadState {
 export type MergeDecisionSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 export interface PullRequestMergeReviewPanelProps {
+  reading?: PullRequestReading;
+  active?: boolean;
   projectId: string;
   pullRequest: {
     number: number;
@@ -83,6 +87,8 @@ function statusLabel(
 const displayPath = (path: string) => path.replaceAll('/', '.');
 
 export function PullRequestMergeReviewPanel({
+  reading,
+  active = true,
   projectId,
   pullRequest,
   fetchMergeReview,
@@ -120,6 +126,30 @@ export function PullRequestMergeReviewPanel({
   const revision = useRef(0);
   const dirty = useRef(false);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
+
+  const lastRead = reading?.position;
+  const returning = useRef(false);
+  useEffect(() => {
+    if (!active) {
+      returning.current = true;
+      return;
+    }
+    if (!review) return;
+    const restore = returning.current;
+    returning.current = false;
+    if (!lastRead) return;
+    setSelectedPath(lastRead.path);
+    if (!restore) return;
+    setConflictsOnly(false);
+    const frame = window.requestAnimationFrame?.(() => {
+      const focus = tableRef.current?.querySelector<HTMLButtonElement>('[data-reading-position]');
+      focus?.scrollIntoView?.({ block: 'nearest' });
+      focus?.focus({ preventScroll: true });
+    });
+    return () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+    };
+  }, [lastRead, active, review]);
 
   const draftId = pullRequest.mergeDraftId;
   useEffect(() => {
@@ -227,6 +257,7 @@ export function PullRequestMergeReviewPanel({
           needsRecheck ? 1 : 0
         ),
         unresolved: Math.max(outcome.unresolved.length + schemaOpen, needsRecheck ? 1 : 0),
+        ...(outcome.unresolved.length ? { unresolvedPaths: outcome.unresolved } : {}),
         ...(needsRecheck ? { requiresRecheck: true } : {}),
       }
     );
@@ -284,8 +315,9 @@ export function PullRequestMergeReviewPanel({
     setLocalChanges(true);
     setChoices(next);
   };
-  const selectNode = (path: string) => {
+  const selectNode = (path: string, field?: string) => {
     setSelectedPath(path);
+    reading?.select({ path, field });
     if (window.matchMedia?.('(max-width: 1050px)').matches) {
       window.requestAnimationFrame(() => {
         inspectorRef.current?.scrollIntoView({ block: 'start' });
@@ -366,6 +398,10 @@ export function PullRequestMergeReviewPanel({
   const visibleNodes = conflictsOnly ? conflicts : review.nodes;
   const selected = visibleNodes.find((node) => node.path === selectedPath) ?? visibleNodes[0];
   const unresolved = new Set(outcome.unresolved);
+  const selectedField = lastRead?.path === selected?.path ? lastRead?.field : undefined;
+  const selectedLabel = selected
+    ? displayPath(selected.path) + (selectedField !== undefined ? `.${selectedField}` : '')
+    : '';
   const conflictIndex = selected ? conflicts.findIndex((node) => node.path === selected.path) : -1;
   const summary = summarizeMergeReview(review);
 
@@ -536,7 +572,8 @@ export function PullRequestMergeReviewPanel({
                   choice={choices[node.path]}
                   key={node.path}
                   node={node}
-                  onSelect={() => selectNode(node.path)}
+                  onSelect={(field) => selectNode(node.path, field)}
+                  position={lastRead?.path === node.path ? lastRead : null}
                   selected={node.path === selected?.path}
                   sourceBranch={pullRequest.sourceBranch}
                   targetBranch={pullRequest.targetBranch}
@@ -579,7 +616,7 @@ export function PullRequestMergeReviewPanel({
               </h2>
               <button
                 onClick={() => {
-                  void navigator.clipboard?.writeText(displayPath(selected.path));
+                  void navigator.clipboard?.writeText(selectedLabel);
                   setCopied(true);
                   window.setTimeout(() => setCopied(false), 1200);
                 }}
@@ -590,7 +627,7 @@ export function PullRequestMergeReviewPanel({
               </button>
             </div>
             <div className={detailStyles.inspectorBody}>
-              <code className={detailStyles.selectedPath}>{displayPath(selected.path)}</code>
+              <code className={detailStyles.selectedPath}>{selectedLabel}</code>
               <span
                 className={
                   selected.status === 'conflict'
@@ -707,6 +744,7 @@ function MergeRelations({
 }
 
 function MergeNodeRows({
+  position,
   choice,
   node,
   onSelect,
@@ -717,7 +755,8 @@ function MergeNodeRows({
 }: {
   choice: MergeNodeChoice | undefined;
   node: ApiPullRequestMergeReviewNode;
-  onSelect: () => void;
+  onSelect: (field?: string) => void;
+  position: PullRequestReading['position'];
   selected: boolean;
   sourceBranch: string;
   targetBranch: string;
@@ -735,7 +774,7 @@ function MergeNodeRows({
           selected && detailStyles.treeSelected,
           unresolved && detailStyles.treeConflict
         )}
-        onClick={onSelect}
+        onClick={() => onSelect()}
       >
         <td>
           <span className={detailStyles.treeField}>
@@ -745,6 +784,7 @@ function MergeNodeRows({
             <button
               aria-label={`Inspect ${displayPath(node.path)}`}
               aria-pressed={selected}
+              data-reading-position={position && position.field === undefined ? true : undefined}
               className={styles.nodeButton}
               type="button"
             >
@@ -775,7 +815,7 @@ function MergeNodeRows({
           <tr
             className={cn(selected && detailStyles.treeSelected, open && detailStyles.treeConflict)}
             key={slot.key}
-            onClick={onSelect}
+            onClick={() => onSelect(slot.key)}
           >
             <td>
               <span className={detailStyles.treeField} style={{ paddingLeft: 22 }}>
@@ -786,7 +826,15 @@ function MergeNodeRows({
                       ? 'T/F'
                       : 'abc'}
                 </span>
-                <b>{slot.key}</b>
+                <button
+                  type="button"
+                  className={styles.fieldButton}
+                  aria-label={`Inspect ${displayPath(node.path)}.${slot.key}`}
+                  aria-pressed={selected && position?.field === slot.key}
+                  data-reading-position={position?.field === slot.key ? true : undefined}
+                >
+                  {slot.key}
+                </button>
               </span>
             </td>
             <ValueCell value={slot.target} />
