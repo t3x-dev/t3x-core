@@ -18,6 +18,11 @@ export interface ToolEntry {
   keywords?: string;
 }
 
+export interface TabCaption {
+  label: string;
+  detail: string;
+}
+
 export interface Tool {
   id: string;
   label: string;
@@ -38,6 +43,8 @@ export interface Tool {
   render: (actions: {
     openTool: (id: string) => void;
     onDirtyChange: (dirty: boolean) => void;
+    /** Derived after a verified read. Does not replace the tab's target or saved identifier. */
+    showCaption?: (caption?: TabCaption) => void;
   }) => ReactNode;
 }
 

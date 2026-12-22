@@ -1,6 +1,13 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { Check, ChevronDown, FileQuestion, Plus, Undo2, X } from 'lucide-react';
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import {
   DropdownMenu,
@@ -13,18 +20,23 @@ import { CardDecision, preventRepeatedActivation } from './CardDecision';
 import { useShellCopy } from './copy';
 import palette from './palette.module.css';
 import styles from './Shell.module.css';
-import type { Tool } from './shell';
+import type { TabCaption, Tool } from './shell';
 import { CardCloseAction, ToolCard } from './ToolCard';
 import { revealTab, watchTabStrip } from './tabStrip';
 
 interface ToolPanelProps {
   tool: Tool;
   actions: Parameters<Tool['render']>[0];
+  updateCaption: (id: string, caption?: TabCaption) => void;
 }
 
 // Invoke the renderer inside the boundary, including synchronous failures in the adapter.
-function ToolContent({ tool, actions }: ToolPanelProps) {
-  return tool.render(actions);
+function ToolContent({ tool, actions, updateCaption }: ToolPanelProps) {
+  const showCaption = useCallback(
+    (caption?: TabCaption) => updateCaption(tool.id, caption),
+    [tool.id, updateCaption]
+  );
+  return tool.render({ ...actions, showCaption });
 }
 
 function ToolPanel({ visible, ...props }: ToolPanelProps & { visible: boolean }) {
@@ -211,6 +223,15 @@ export function ToolTabs({
     hasInput: boolean;
   } | null>(null);
   const dirty = useRef(new Set<string>());
+  const [captions, setCaptions] = useState(new Map<string, TabCaption>());
+  const updateCaption = useCallback((id: string, caption?: TabCaption) => {
+    setCaptions((previous) => {
+      const next = new Map(previous);
+      if (caption) next.set(id, caption);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
   const opened = tabs.map(
     (id): Tool =>
       tools.find((tool) => tool.id === id) ?? {
@@ -221,6 +242,19 @@ export function ToolTabs({
         render: () => <output>{copy.missingObject}</output>,
       }
   );
+
+  function captioned(tool: Tool, detail = false) {
+    const caption = captions.get(tool.id);
+    if (!caption) return tool;
+    const key = detail ? 'detail' : 'label';
+    const duplicate = opened.some(
+      (other) => other.id !== tool.id && captions.get(other.id)?.[key] === caption[key]
+    );
+    return duplicate ? tool : { ...tool, tabLabel: caption[key] };
+  }
+
+  const strip = opened.map((tool) => captioned(tool));
+  const menu = opened.map((tool) => captioned(tool, true));
 
   useLayoutEffect(() => {
     if (visible && activeTab.current) return watchTabStrip(activeTab.current);
@@ -299,11 +333,14 @@ export function ToolTabs({
       <div className={styles.toolbar}>
         {back}
         <Tabs.List className={styles.tabList} aria-label={copy.openTabs}>
-          {opened.map((tool) => (
+          {strip.map((tool) => (
             <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
               <Tabs.Trigger
                 value={tool.id}
-                title={[tool.tabLabel ?? tool.label, pendingInput(tool)]
+                title={[
+                  captions.get(tool.id)?.detail ?? tool.tabLabel ?? tool.label,
+                  pendingInput(tool),
+                ]
                   .filter(Boolean)
                   .join(' · ')}
                 aria-label={tool.tabLabel ?? tool.label}
@@ -331,7 +368,7 @@ export function ToolTabs({
           ))}
         </Tabs.List>
         <div className={styles.spaceActions}>
-          <AllTabs tools={opened} active={active} onSelect={onSelect} />
+          <AllTabs tools={menu} active={active} onSelect={onSelect} />
           <button
             type="button"
             className={styles.iconButton}
@@ -359,6 +396,7 @@ export function ToolTabs({
         >
           <CardCloseAction.Provider value={tool.id === target?.id ? decision : null}>
             <ToolPanel
+              updateCaption={updateCaption}
               visible={visible && tool.id === active}
               tool={tool}
               actions={{

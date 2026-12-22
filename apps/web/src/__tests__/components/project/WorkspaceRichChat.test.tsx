@@ -679,7 +679,10 @@ describe('Workspace Shell view preferences', () => {
           ...proposal,
           actionId: saved.actionId,
           status: 'published',
-          changes: { action: saved, cards: preview.cards },
+          changes: {
+            action: { ...saved, publishedAt: '2026-12-16T06:27:42Z' },
+            cards: preview.cards,
+          },
         },
       });
     await open();
@@ -693,27 +696,33 @@ describe('Workspace Shell view preferences', () => {
     api.fetch.mockResolvedValueOnce(published());
     click('Check receipt');
     await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    expect(get('Check receipt')).toHaveAttribute('aria-current', 'true');
+    const label = (await screen.findByRole('tab', { name: /^Proposal receipt · Dec 1[56]/ }))
+      .textContent!;
+    expect(screen.getByRole('tab', { name: label })).toHaveAttribute(
+      'title',
+      expect.stringContaining('1 change')
+    );
     click('Add tool');
     click('Branches');
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proposal receipt' }), { button: 0 });
+    expect(get('Check receipt')).not.toHaveAttribute('aria-current');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: label }), { button: 0 });
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
     // Keep the picker alongside the exact read as in a chat link opened over it.
     click('Add tool');
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proposal receipt' }), { button: 0 });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: label }), { button: 0 });
     cleanup();
 
     api.fetch.mockResolvedValueOnce(published());
     await open();
     await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    await screen.findByRole('tab', { name: label });
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Branches',
-      'Proposal receipt',
+      label,
       'Choose a tool',
     ]);
-    expect(screen.getByRole('tab', { name: 'Proposal receipt' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
     expect(api.fetch.mock.calls.at(-1)?.[0]).toContain('/operations/operation');
     expect(api.save).toHaveBeenCalledTimes(2);
@@ -728,10 +737,10 @@ describe('Workspace Shell view preferences', () => {
     click('Open tools');
     expect(await screen.findByText(/original receipt could not be verified/)).toBeVisible();
     expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content r2 → r3');
-    click('Close Proposal receipt');
+    click('Close Proposal receipt · candida');
     cleanup();
     await open();
-    expect(screen.queryByRole('tab', { name: 'Proposal receipt' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /^Proposal receipt/ })).toBeNull();
   });
 
   it('never substitutes a newer Draft for a restored version or opens tabs in another workspace', async () => {
@@ -1568,6 +1577,7 @@ describe('live Workspace Shell replies', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('do not match');
     click('Retry lookup');
     await within(screen.getByRole('tabpanel')).findByText('10');
+    expect(screen.getByRole('heading', { name: 'Changes in head-ma' })).toBeVisible();
     expect(screen.getByRole('tabpanel')).not.toHaveTextContent('120');
     expect(api.publish).not.toHaveBeenCalled();
   });

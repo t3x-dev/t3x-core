@@ -141,7 +141,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
   const commit = (hash: string) =>
     reading(
       id('commit', hash),
-      'Commit changes',
+      'Changes in ' + shortHash(hash),
       FileDiff,
       'blue',
       'Commit base → ' + shortHash(hash),
@@ -150,8 +150,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
         <CommitChanges projectId={projectId} hash={hash} />
         <CompareLink tool={shareTool(projectId, refName, hash)}>Share this version</CompareLink>
       </>,
-      { section: 'search', keywords: hash },
-      shortHash(hash)
+      { section: 'search', keywords: 'commit changes ' + hash }
     );
   const changes = reading(
     range('changes'),
@@ -433,12 +432,15 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     return {
       id: id('receipt', operationId, transitionId),
       label: 'Proposal receipt',
+      tabLabel: 'Proposal receipt · ' + transitionId.replace(/^trn_/, '').slice(0, 7),
       icon: ReceiptText,
       tone: 'teal',
       pinnedRead: true,
       entries: [],
       summary: details && <ProposalSummary cards={details} />,
-      render: () => <ProposalReceipt scope={scope} block={block} />,
+      render: ({ showCaption }) => (
+        <ProposalReceipt scope={scope} block={block} showCaption={showCaption} />
+      ),
     };
   }
 

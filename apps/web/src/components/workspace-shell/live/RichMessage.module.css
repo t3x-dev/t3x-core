@@ -131,6 +131,16 @@ button.link {
   text-underline-offset: 3px;
 }
 
+.viewing {
+  margin-inline-start: 3px;
+  padding: 0 6px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  background: var(--surface-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 a.link,
 button.link {
   display: inline-flex;

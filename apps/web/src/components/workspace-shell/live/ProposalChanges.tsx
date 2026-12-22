@@ -201,6 +201,19 @@ function RawValues({ row }: { row: ProposalChange }) {
   );
 }
 
+// The last row may sit immediately above the fixed action bar. Reveal the
+// result of an explicit expansion without moving focus or scrolling on mount.
+function revealDetails(button: HTMLButtonElement) {
+  // Let the reader's ResizeObserver restore its previous anchor first.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (button.isConnected && button.getAttribute('aria-expanded') === 'true') {
+        button.closest('li, section')?.scrollIntoView?.({ block: 'nearest' });
+      }
+    })
+  );
+}
+
 function FieldRow({ row }: { row: ProposalChange }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -210,7 +223,10 @@ function FieldRow({ row }: { row: ProposalChange }) {
         className={styles.field}
         aria-expanded={expanded}
         aria-label={row.name + ' · ' + row.kind + ' · Details'}
-        onClick={() => setExpanded(!expanded)}
+        onClick={(event) => {
+          setExpanded(!expanded);
+          if (!expanded) revealDetails(event.currentTarget);
+        }}
       >
         <Mark kind={row.kind} />
         <span>{row.name}</span>
@@ -289,7 +305,10 @@ export function ProposalList({ changes }: { changes: ProposalChanges }) {
                 className={styles.groupTitle}
                 aria-label={groupLabel(group)}
                 aria-expanded={expanded}
-                onClick={() => toggle(group.key)}
+                onClick={(event) => {
+                  toggle(group.key);
+                  if (!expanded) revealDetails(event.currentTarget);
+                }}
               >
                 <ChevronRight size={15} aria-hidden="true" />
                 <GroupName group={group} />

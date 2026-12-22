@@ -204,16 +204,26 @@ export function FixedReview({ scope, id }: { scope: ChatScope; id: string }) {
 export function ToolLink({
   tool,
   open,
+  current,
   children,
 }: {
   tool: Tool;
+  current?: boolean;
   open: (tool: Tool, source: HTMLButtonElement) => void;
   children?: ReactNode;
 }) {
   return (
-    <button type="button" className={styles.link} onClick={(e) => open(tool, e.currentTarget)}>
-      {children ?? tool.label}
-      <ArrowUpRight size={15} aria-hidden="true" />
-    </button>
+    <>
+      <button
+        type="button"
+        className={styles.link}
+        aria-current={current || undefined}
+        onClick={(e) => open(tool, e.currentTarget)}
+      >
+        {children ?? tool.label}
+        {!current && <ArrowUpRight size={15} aria-hidden="true" />}
+      </button>
+      {current && <span className={styles.viewing}>Viewing</span>}
+    </>
   );
 }
