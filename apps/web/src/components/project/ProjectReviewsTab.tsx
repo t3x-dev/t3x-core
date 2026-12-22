@@ -107,6 +107,7 @@ interface ProjectPullRequest {
   sourceCommitId: string;
   targetBaseCommitId: string;
   mergeDraftId?: string;
+  checkedDecisionRevision?: number;
   mergeCommitId?: string;
   status: PullRequestStatus;
   readinessCurrent?: boolean;
@@ -126,6 +127,18 @@ interface ProjectPullRequest {
   checks?: PullRequestCheck[];
   activity?: PullRequestActivity[];
   diffSummary?: PullRequestDiffSummary;
+}
+
+function decisionsCanUnblock(pr: ProjectPullRequest) {
+  return (
+    pr.status === 'blocked' &&
+    Boolean(pr.checks?.length) &&
+    pr.checks?.every(
+      (check) =>
+        check.kind === 'conflict_resolution' ||
+        ['passed', 'warning', 'not_verified'].includes(check.status)
+    )
+  );
 }
 
 interface PullRequestActivity {
@@ -379,8 +392,21 @@ const ACTIVITY_LABELS: Record<ApiProjectPullRequestActivity['type'], string> = {
 };
 
 function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPullRequest {
+  const checked = [...api.activity]
+    .reverse()
+    .find((event) => event.type === 'checks_reran')?.details;
+  // A saved choice can change while both branch heads stay the same.
+  const checkedDecisionRevision =
+    api.merge_draft_id &&
+    checked?.merge_draft_id === api.merge_draft_id &&
+    checked.source_commit_id === api.source_commit_id &&
+    checked.target_commit_id === api.target_base_commit_id &&
+    typeof checked.decision_revision === 'number'
+      ? checked.decision_revision
+      : undefined;
   return {
     ...toProjectPullRequest(api),
+    checkedDecisionRevision,
     requiredAction: api.required_action,
     currentHeads: api.current_heads,
     activity: api.activity.map((item) => ({
@@ -1152,7 +1178,9 @@ export function ProjectReviewsTab({
     !pullRequest.requiredAction &&
     (conflictProgress?.unresolved ?? 0) === 0 &&
     (pullRequest.status === 'ready' ||
-      (pullRequest.status === 'blocked' && conflictDecision !== null));
+      (pullRequest.status === 'blocked' &&
+        conflictDecision !== null &&
+        (!projectId || decisionsCanUnblock(pullRequest))));
 
   /** Local fixture PRs have no merge draft; one side settles their single sample conflict. */
   const applyResolution = (side: PullRequestConflictSide | null) => {
@@ -2585,13 +2613,18 @@ function PullRequestDetailView({
                     : null
       : null;
   const busy = closing || merging || rerunning || detailLoading || saveState === 'saving';
+  const unblocked = conflictResolved && (!projectId || decisionsCanUnblock(pullRequest));
+  const mustFinishChanges =
+    conflictProgress?.incompleteObject ||
+    conflictProgress?.requiresRecheck ||
+    saveState === 'error';
   const ready =
     !comparisonBlocker &&
     !checksOutdated &&
     saveState !== 'saving' &&
     saveState !== 'error' &&
     (conflictProgress?.unresolved ?? 0) === 0 &&
-    (pullRequest.status === 'ready' || conflictResolved);
+    (pullRequest.status === 'ready' || unblocked);
   const readinessStatus =
     terminal || draft || awaitingResults || (pullRequest.status === 'open' && firstCheck)
       ? pullRequest.status
@@ -2617,27 +2650,37 @@ function PullRequestDetailView({
       : 'Closed without merging.'
     : comparisonBlocker
       ? comparisonBlocker
-      : conflictResolved
-        ? saveState === 'saving'
-          ? 'All conflicts decided. Saving decisions…'
-          : saveState === 'error'
-            ? 'Decisions could not be saved. Retry before merging.'
-            : 'All conflicts decided. Merge is ready.'
-        : progress && progress.unresolved > 0
-          ? progress.total === 1
-            ? 'One conflict still needs a decision.'
-            : `${progress.unresolved} of ${progress.total} conflicts still need a decision.`
-          : pullRequest.status === 'blocked'
-            ? 'Review the blocked checks and unresolved changes.'
-            : ready
-              ? unverified.length
-                ? `The server reports this PR as ready. No verification was recorded for ${unverified.map((c) => c.label).join(', ')}.`
-                : checks.length
-                  ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
-                  : 'No checks were recorded.'
-              : pullRequest.status === 'checking'
-                ? 'Checks are running.'
-                : 'Run checks to confirm merge readiness.';
+      : saveState === 'error'
+        ? 'Local decisions have not been saved. Review the problem in Changes.'
+        : progress?.schemaInvalid
+          ? 'Fix the invalid Schema or content value in Changes to save.'
+          : progress?.schemaAttention || progress?.requiresRecheck
+            ? progress.unresolvedPaths?.length
+              ? 'Resolve the remaining content conflicts, then recheck the combined result.'
+              : progress.requiresRecheck
+                ? 'Recheck the combined Schema and content in Changes.'
+                : 'Review the Schema and content issues in Changes.'
+            : progress?.incompleteObject
+              ? 'Finish all conflicting fields in this object to save its choices.'
+              : unblocked
+                ? saveState === 'saving'
+                  ? 'All conflicts decided. Saving decisions…'
+                  : 'All conflicts decided. Merge is ready.'
+                : progress && progress.unresolved > 0
+                  ? progress.total === 1
+                    ? 'One conflict still needs a decision.'
+                    : `${progress.unresolved} of ${progress.total} conflicts still need a decision.`
+                  : pullRequest.status === 'blocked'
+                    ? 'Review the blocked checks and unresolved changes.'
+                    : ready
+                      ? unverified.length
+                        ? `The server reports this PR as ready. No verification was recorded for ${unverified.map((c) => c.label).join(', ')}.`
+                        : checks.length
+                          ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
+                          : 'No checks were recorded.'
+                      : pullRequest.status === 'checking'
+                        ? 'Checks are running.'
+                        : 'Run checks to confirm merge readiness.';
   const error = closeError ?? readinessError ?? detailError ?? mergeError ?? resolutionError;
 
   return (
@@ -2808,7 +2851,7 @@ function PullRequestDetailView({
                       ? () => {
                           reading.select({
                             path: pendingConflict.path,
-                            field: changedSlots(pendingConflict).find((slot) => slot.conflict)?.key,
+                            field: conflictProgress?.pendingFields?.[pendingConflict.path],
                           });
                           onChangeTab('structured-diff');
                         }
@@ -2871,7 +2914,11 @@ function PullRequestDetailView({
               {saveState === 'saving'
                 ? 'Saving decisions…'
                 : saveState === 'saved'
-                  ? 'Decisions saved'
+                  ? progress?.incompleteObject
+                    ? 'Partial choices only on this page'
+                    : progress?.requiresRecheck
+                      ? 'Draft saved · recheck pending'
+                      : 'Decisions saved'
                   : 'Save failed'}
               {saveState === 'error' && detailTab !== 'structured-diff' ? (
                 <button onClick={() => onChangeTab('structured-diff')} type="button">
@@ -2880,9 +2927,11 @@ function PullRequestDetailView({
               ) : null}
             </small>
           ) : null}
-          {conflictProgress?.requiresRecheck
-            ? ' Save and recheck your Schema/content edits in Changes.'
-            : null}
+          {!terminal && conflictProgress?.requiresRecheck && detailTab !== 'structured-diff' ? (
+            <button type="button" onClick={() => onChangeTab('structured-diff')}>
+              Review Schema and content
+            </button>
+          ) : null}
         </div>
         {!terminal ? (
           <div className={detailStyles.footerActions}>
@@ -2898,7 +2947,7 @@ function PullRequestDetailView({
               <button
                 aria-label={draft || firstCheck ? checkAction : 'Rerun readiness'}
                 className={detailStyles.secondaryAction}
-                disabled={busy || conflictProgress?.requiresRecheck}
+                disabled={busy || mustFinishChanges}
                 onClick={onRerun}
                 type="button"
               >
@@ -3103,10 +3152,7 @@ function OverviewPanel({
               className={detailStyles.textButton}
               onClick={() =>
                 firstConflict
-                  ? openChange(
-                      firstConflict.path,
-                      changedSlots(firstConflict).find((slot) => slot.conflict)?.key
-                    )
+                  ? openChange(firstConflict.path, progress.pendingFields?.[firstConflict.path])
                   : onChangeTab('structured-diff')
               }
             >

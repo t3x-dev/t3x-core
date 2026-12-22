@@ -1659,6 +1659,173 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
   });
 
+  it.each([
+    2, 3,
+  ])('compares the recorded readiness revision with saved Schema revision %s', async (revision) => {
+    const path = 'properties/title/maxLength';
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      status: 'ready',
+      readiness_current: true,
+      activity: [
+        {
+          type: 'checks_reran',
+          id: 'check',
+          actor_id: 'me',
+          created_at: blockedPullRequest.updated_at,
+          message: 'Checked',
+          details: {
+            source_commit_id: conflictReview.source_commit_id,
+            target_commit_id: conflictReview.target_commit_id,
+            merge_draft_id: conflictReview.draft_id,
+            decision_revision: 2,
+          },
+        },
+      ],
+      checks: [
+        {
+          ...blockedPullRequestDetail.checks[0],
+          kind: 'schema_compatibility',
+          title: 'Combined Schema',
+          status: 'passed',
+          message: 'Valid',
+        },
+      ],
+    });
+    pullRequestApi.fetchMergeReview.mockResolvedValue({
+      ...conflictReview,
+      decision_revision: revision,
+      nodes: [],
+      decisions: {
+        conflictResolutions: {},
+        keepFromSource: [],
+        keepFromTarget: [],
+        keepRelationsFromSource: true,
+        keepRelationsFromTarget: true,
+        schemaResolution: { choices: { [path]: { value: 35 } }, commands: [] },
+      },
+      schema_merge: {
+        schema_hash: 'hash',
+        root_key: 'candidate',
+        changes: [],
+        conflicts: [{ path, base: 24, target: 32, source: 36 }],
+        unresolved: [],
+        issues: [],
+      },
+    });
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await screen.findByDisplayValue('35');
+    fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
+    const merge = screen.getByRole('button', { name: 'Merge PR' });
+    const recheck = () =>
+      screen.queryByRole('button', { name: 'Save & recheck Schema and content' });
+    if (revision === 2) {
+      expect(await screen.findByText(/Checks passed for this draft/)).toBeVisible();
+      expect(merge).toBeEnabled();
+      expect(recheck()).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Reset choice' }));
+      expect(recheck()).toBeDisabled();
+      expect(screen.getByText(/Choose 1 remaining Schema value/)).toBeVisible();
+    } else {
+      expect(recheck()).toBeEnabled();
+    }
+    expect(merge).toBeDisabled();
+    expect(screen.queryByText(/Checks passed for this draft/)).toBeNull();
+    expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  it('keeps partial object decisions local and points to the next unresolved field', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    pullRequestApi.saveMergeDecision.mockResolvedValue(1);
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Keep main for problem' }));
+    expect(
+      await screen.findByText('Finish all conflicting fields in this object to save its choices.')
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review conflicts' }));
+    expect(screen.getByRole('button', { name: 'Inspect candidate.product.title' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('radio', { name: 'Keep main for problem' })).toBeChecked();
+    expect(screen.queryByText('Decisions saved')).not.toBeInTheDocument();
+  });
+
+  it('compares a newer decision without overwriting it, then advances the new revision only after a fresh edit', async () => {
+    const latest = {
+      ...conflictReview,
+      decision_revision: 2,
+      decisions: {
+        conflictResolutions: { 'candidate/product': 'source', 'candidate/requirements': 'target' },
+        keepFromSource: ['candidate/extra'],
+        keepFromTarget: [],
+        keepRelationsFromSource: true,
+        keepRelationsFromTarget: true,
+      },
+    };
+    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchMergeReview
+      .mockResolvedValueOnce(conflictReview)
+      .mockResolvedValueOnce(latest);
+    pullRequestApi.saveMergeDecision
+      .mockRejectedValueOnce(new ApiError('DECISION_REVISION_CONFLICT', 'Changed elsewhere'))
+      .mockResolvedValue(3);
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep main' }));
+    const compare = await screen.findByRole('button', { name: 'Compare saved decisions' });
+    expect(screen.queryByRole('button', { name: 'Retry saving' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Keep main for problem' })).toBeDisabled();
+    fireEvent.click(compare);
+    const comparison = screen.getByRole('region', { name: 'Unsaved changes' });
+    expect(await within(comparison).findByText('"Main problem"')).toBeVisible();
+    expect(within(comparison).getByText('"Dev problem"')).toBeVisible();
+    fireEvent.click(within(comparison).getByRole('button', { name: 'Load saved choices' }));
+    fireEvent.click(screen.getByText('Previous local choices · reference only'));
+    expect(screen.getByText('"Main problem"')).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'Use review/pr-demo for problem' })).toBeChecked();
+    expect(pullRequestApi.saveMergeDecision).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('radio', { name: 'Keep main for problem' }));
+    await screen.findByText('Decisions saved');
+    expect(pullRequestApi.saveMergeDecision).toHaveBeenCalledTimes(2);
+    expect(pullRequestApi.saveMergeDecision).toHaveBeenLastCalledWith(
+      'proj_real',
+      1,
+      'mdraft_1',
+      expect.any(Object),
+      2
+    );
+    expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unrelated blocking check in force after resolving content', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      checks: [
+        ...blockedPullRequestDetail.checks,
+        {
+          ...blockedPullRequestDetail.checks[0],
+          id: 'perm',
+          kind: 'permission',
+          title: 'Permission',
+          status: 'failed',
+        },
+      ],
+    });
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    pullRequestApi.saveMergeDecision.mockResolvedValue(1);
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep main' }));
+    await screen.findByText('Decisions saved');
+    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+    expect(screen.queryByText('All conflicts decided. Merge is ready.')).toBeNull();
+  });
+
   it('keeps ended PR decisions read-only and shows the final outcome', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue({
       ...blockedPullRequestDetail,
