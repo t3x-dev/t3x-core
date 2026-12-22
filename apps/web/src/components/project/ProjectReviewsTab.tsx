@@ -70,6 +70,7 @@ import {
   type PullRequestCheck,
   PullRequestChecksPanel,
 } from './PullRequestChecksPanel';
+import { PullRequestFinishActions } from './PullRequestFinishActions';
 import {
   type MergeDecisionSaveState,
   type MergeResolutionProgress,
@@ -539,8 +540,45 @@ function toCompareCandidate(
   };
 }
 
+type CommandProblem = { message: string; denied?: boolean };
+function commandProblem(error: unknown, action: 'close' | 'merge'): CommandProblem {
+  const message = error instanceof Error ? error.message : `Unable to ${action} this pull request.`;
+  if (
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    ['FORBIDDEN', 'TRANSITION_SCOPE_DENIED', 'TRANSITION_PROJECT_SCOPE_DENIED'].includes(
+      String(error.code)
+    )
+  ) {
+    return {
+      denied: true,
+      message:
+        message +
+        ` Ask someone with ${action === 'merge' ? 'merge access on the target branch' : 'project edit access'} to finish, or refresh after permissions change.`,
+    };
+  }
+  return { message };
+}
+
+function resultCommitHref(pr: ProjectPullRequest, projectId?: string, repositoryPath?: string) {
+  if (!projectId || pr.status !== 'merged' || !pr.mergeCommitId) return undefined;
+  return getProjectIdHistoryPath(projectId, {
+    repositoryPath,
+    branch: pr.targetBranch,
+    commit: pr.mergeCommitId,
+    returnTo: pullRequestsHref(
+      projectId,
+      repositoryPath || getProjectIdRepoPath(projectId),
+      pr.number,
+      'overview'
+    ),
+  });
+}
+
 export function ProjectReviewsTab({
   projectId,
+  canEdit = true,
   repositoryPath,
   initialPullRequestNumber,
   runSource,
@@ -549,6 +587,7 @@ export function ProjectReviewsTab({
   onPullRequestNumberChange,
 }: {
   projectId?: string;
+  canEdit?: boolean;
   repositoryPath?: string;
   initialPullRequestNumber?: number;
   runSource?: string | null;
@@ -675,10 +714,11 @@ export function ProjectReviewsTab({
     setListVersion((version) => version + 1);
     setPath(undefined);
   }
-  const [closeConfirmId, setCloseConfirmId] = useState<string | null>(null);
-  const [closeError, setCloseError] = useState<string | null>(null);
+  const [completed, setCompleted] = useState<ProjectPullRequest | null>(null);
+  const [detailGeneration, refreshComparison] = useState(0);
+  const [closeError, setCloseError] = useState<CommandProblem | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
-  const [mergeError, setMergeError] = useState<string | null>(null);
+  const [mergeError, setMergeError] = useState<CommandProblem | null>(null);
   const [mergingId, setMergingId] = useState<string | null>(null);
   const [readinessError, setReadinessError] = useState<string | null>(null);
   const [rerunningId, setRerunningId] = useState<string | null>(null);
@@ -912,6 +952,7 @@ export function ProjectReviewsTab({
   const listUnavailable = listLoading || Boolean(listError);
   const filterUnavailable = Boolean(projectId && !everLoaded.current && listUnavailable);
   const changeListMode = (nextMode: PullRequestListMode) => {
+    setCompleted(null);
     setMode(nextMode);
     setStatusFilter('all');
   };
@@ -974,10 +1015,10 @@ export function ProjectReviewsTab({
     }));
   }, [createForm.sourceBranch, selectedCompareCandidate, view]);
 
-  const openPullRequest = (pullRequest: ProjectPullRequest) => {
+  const openPullRequest = (pullRequest: ProjectPullRequest, refresh = false) => {
+    setCompleted(null);
     setSelectedId(pullRequest.id);
     setHighlightedId(null);
-    setCloseConfirmId(null);
     setCloseError(null);
     setMergeError(null);
     setReadinessError(null);
@@ -985,10 +1026,10 @@ export function ProjectReviewsTab({
     setConflictDecision(null);
     setConflictProgress(null);
     setResolutionError(null);
-    setDetailTab(preferredDetailTab);
+    if (!refresh) setDetailTab(preferredDetailTab);
     setView('detail');
 
-    if (projectId && onPullRequestNumberChange) {
+    if (!refresh && projectId && onPullRequestNumberChange) {
       onPullRequestNumberChange(pullRequest.number);
       return;
     }
@@ -1008,6 +1049,7 @@ export function ProjectReviewsTab({
       .then((detail) => {
         const mapped = toProjectPullRequestDetail(detail);
         setPullRequests((items) => items.map((item) => (item.id === mapped.id ? mapped : item)));
+        if (refresh) refreshComparison((epoch) => epoch + 1);
       })
       .catch((err) => {
         setDetailError(err instanceof Error ? err.message : 'Could not load pull request details.');
@@ -1031,7 +1073,6 @@ export function ProjectReviewsTab({
 
     setSelectedId('');
     setHighlightedId(null);
-    setCloseConfirmId(null);
     setCloseError(null);
     setMergeError(null);
     setReadinessError(null);
@@ -1162,11 +1203,13 @@ export function ProjectReviewsTab({
         item.id === finished.id || item.number === finished.number ? finished : item
       )
     );
+    setCompleted(finished);
+    onPullRequestNumberChange?.(undefined);
     setSelectedId(finished.id);
     setHighlightedId(finished.id);
     setMode(finished.status === 'merged' ? 'merged' : 'closed');
+    setStatusFilter('all');
     setQuery('');
-    setCloseConfirmId(null);
     setCloseError(null);
     setMergeError(null);
     setReadinessError(null);
@@ -1198,8 +1241,15 @@ export function ProjectReviewsTab({
     );
   };
 
-  const mergePullRequest = (pullRequest: ProjectPullRequest) => {
-    if (!canMergePullRequest(pullRequest) || mergingId) return;
+  const mergePullRequest = (pullRequest: ProjectPullRequest, revision?: number) => {
+    if (
+      !canEdit ||
+      !canMergePullRequest(pullRequest) ||
+      mergingId ||
+      closingId ||
+      (projectId && (!pullRequest.mergeDraftId || revision === undefined))
+    )
+      return;
 
     setMergingId(pullRequest.id);
     setMergeError(null);
@@ -1217,6 +1267,11 @@ export function ProjectReviewsTab({
     }
 
     mergeProjectPullRequest(projectId, {
+      expected_review: {
+        draft_id: pullRequest.mergeDraftId!,
+        decision_revision: revision!,
+        check_ids: pullRequest.checks?.map((check) => check.id) ?? [],
+      },
       expected_source_commit_id: pullRequest.sourceCommitId,
       expected_target_commit_id: pullRequest.targetBaseCommitId,
       number: pullRequest.number,
@@ -1226,11 +1281,7 @@ export function ProjectReviewsTab({
         showFinishedPullRequest(toProjectPullRequestDetail(merged));
       })
       .catch((err) => {
-        setMergeError(
-          err instanceof Error
-            ? err.message
-            : 'Merge readiness changed. Rerun readiness before merging.'
-        );
+        setMergeError(commandProblem(err, 'merge'));
       })
       .finally(() => {
         setMergingId(null);
@@ -1238,13 +1289,8 @@ export function ProjectReviewsTab({
   };
 
   const closePullRequest = (pullRequest: ProjectPullRequest) => {
-    if (['merged', 'closed'].includes(pullRequest.status) || closingId) return;
-
-    if (closeConfirmId !== pullRequest.id) {
-      setCloseConfirmId(pullRequest.id);
-      setCloseError(null);
+    if (!canEdit || ['merged', 'closed'].includes(pullRequest.status) || closingId || mergingId)
       return;
-    }
 
     setClosingId(pullRequest.id);
     setCloseError(null);
@@ -1266,9 +1312,7 @@ export function ProjectReviewsTab({
         showFinishedPullRequest(toProjectPullRequest(closed));
       })
       .catch((err) => {
-        setCloseError(
-          err instanceof Error ? err.message : 'Could not close this pull request without merging.'
-        );
+        setCloseError(commandProblem(err, 'close'));
       })
       .finally(() => {
         setClosingId(null);
@@ -1276,7 +1320,14 @@ export function ProjectReviewsTab({
   };
 
   const rerunReadiness = (pullRequest: ProjectPullRequest) => {
-    if (!['draft', 'open', 'ready', 'blocked'].includes(pullRequest.status) || rerunningId) return;
+    if (
+      !canEdit ||
+      !['draft', 'open', 'ready', 'blocked'].includes(pullRequest.status) ||
+      rerunningId
+    )
+      return;
+    setMergeError(null);
+    setCloseError(null);
 
     setRerunningId(pullRequest.id);
     setReadinessError(null);
@@ -1403,7 +1454,31 @@ export function ProjectReviewsTab({
               )
             : undefined
         }
-        closeConfirmationActive={closeConfirmId === selectedPullRequest.id}
+        key={selectedPullRequest.id + '-' + detailGeneration}
+        canEdit={canEdit}
+        onRefresh={() => openPullRequest(selectedPullRequest, true)}
+        verifyVersions={
+          projectId
+            ? async () => {
+                const fresh = await fetchProjectPullRequest(projectId, selectedPullRequest.number);
+                const ids = new Set(selectedPullRequest.checks?.map((check) => check.id));
+                if (
+                  fresh.id !== selectedPullRequest.id ||
+                  fresh.status !== selectedPullRequest.status ||
+                  fresh.source_commit_id !== selectedPullRequest.sourceCommitId ||
+                  fresh.target_base_commit_id !== selectedPullRequest.targetBaseCommitId ||
+                  fresh.merge_draft_id !== selectedPullRequest.mergeDraftId ||
+                  fresh.readiness_current === false ||
+                  fresh.checks.length !== ids.size ||
+                  fresh.checks.some((check) => !ids.has(check.id))
+                ) {
+                  throw new Error(
+                    'The PR, branch versions or checks changed. Review the latest version before merging.'
+                  );
+                }
+              }
+            : undefined
+        }
         closeError={closeError}
         closing={closingId === selectedPullRequest.id}
         conflictProgress={conflictProgress}
@@ -1412,6 +1487,7 @@ export function ProjectReviewsTab({
         detailLoading={detailLoadingId === selectedPullRequest.id}
         detailTab={detailTab}
         mergeError={mergeError}
+        onVerifyError={(message) => setMergeError({ message })}
         fetchMergeReview={fetchMergeReview}
         merging={mergingId === selectedPullRequest.id}
         onApplyResolution={applyResolution}
@@ -1420,14 +1496,13 @@ export function ProjectReviewsTab({
           onPullRequestNumberChange?.(undefined);
           setView('list');
         }}
-        onCancelClose={() => setCloseConfirmId(null)}
         onClose={() => closePullRequest(selectedPullRequest)}
         onChangeTab={(tab) => {
           rememberDetailTab(tab);
           setDetailTab(tab);
           onDetailTabChange?.(tab);
         }}
-        onMerge={() => mergePullRequest(selectedPullRequest)}
+        onMerge={(revision) => mergePullRequest(selectedPullRequest, revision)}
         onRerun={() => rerunReadiness(selectedPullRequest)}
         projectId={projectId}
         pullRequest={selectedPullRequest}
@@ -1440,6 +1515,7 @@ export function ProjectReviewsTab({
     );
   }
 
+  const resultHref = completed ? resultCommitHref(completed, projectId, repositoryPath) : undefined;
   const preview = visiblePullRequests.find((pr) => pr.id === previewId) ?? visiblePullRequests[0];
 
   function renderChecks(pullRequest: ProjectPullRequest) {
@@ -1484,20 +1560,46 @@ export function ProjectReviewsTab({
         <div>
           <h1>Pull requests</h1>
         </div>
-        <Button
-          aria-label="Create PR"
-          className={listStyles.newButton}
-          onClick={() => {
-            setApiError(null);
-            setView('create');
-          }}
-          type="button"
-          variant="commit"
-        >
-          <Plus aria-hidden="true" />
-          New pull request
-        </Button>
+        {canEdit ? (
+          <Button
+            aria-label="Create PR"
+            className={listStyles.newButton}
+            onClick={() => {
+              setApiError(null);
+              setView('create');
+            }}
+            type="button"
+            variant="commit"
+          >
+            <Plus aria-hidden="true" />
+            New pull request
+          </Button>
+        ) : (
+          <span className={listStyles.resultCount}>Read-only access</span>
+        )}
       </header>
+      {completed &&
+        !hasListFilters &&
+        completed.id === highlightedId &&
+        mode === completed.status && (
+          <output aria-live="polite" className={listStyles.receipt}>
+            <span>
+              PR #{completed.number}{' '}
+              {completed.status === 'merged'
+                ? `merged into ${completed.targetBranch}.`
+                : `closed without merging. ${completed.targetBranch} was not changed by this PR.`}
+            </span>
+            {resultHref && completed.mergeCommitId && (
+              <Link href={resultHref} title={completed.mergeCommitId}>
+                Result commit <code>{shortHash(completed.mergeCommitId)}</code>{' '}
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            )}
+            <button onClick={() => openPullRequest(completed)} type="button">
+              View PR #{completed.number}
+            </button>
+          </output>
+        )}
 
       <div className={listStyles.controls}>
         <div
@@ -1799,6 +1901,7 @@ function describeCheckStates(pr: ProjectPullRequest) {
   for (const status of ['failed', 'blocked', 'running', 'pending', 'warning'] as const) {
     const matches = states.filter((check) => check.status === status);
     if (matches.length) {
+      if (pr.status === 'merged' || pr.status === 'closed') return `${states.length} recorded`;
       return `${matches.length} ${status}${status === 'warning' && matches.length !== 1 ? 's' : ''} · ${states.length} total`;
     }
   }
@@ -1843,7 +1946,15 @@ function PullRequestRow({
         <small>#{pullRequest.number}</small>
         <span>
           {pullRequest.title}
-          {highlighted ? <em>New</em> : null}
+          {highlighted ? (
+            <em>
+              {pullRequest.status === 'merged'
+                ? 'Just merged'
+                : pullRequest.status === 'closed'
+                  ? 'Just closed'
+                  : 'New'}
+            </em>
+          ) : null}
         </span>
       </span>
       <span className={listStyles.author} id={`${metaId}-by`}>
@@ -2475,7 +2586,9 @@ function CreateBranchSelect({
 
 function PullRequestDetailView({
   reportHref,
-  closeConfirmationActive,
+  canEdit,
+  verifyVersions,
+  onRefresh,
   closeError,
   closing,
   conflictProgress,
@@ -2485,10 +2598,10 @@ function PullRequestDetailView({
   detailTab,
   fetchMergeReview,
   mergeError,
+  onVerifyError,
   merging,
   onApplyResolution,
   onBack,
-  onCancelClose,
   onClose,
   onChangeTab,
   onMerge,
@@ -2502,8 +2615,10 @@ function PullRequestDetailView({
   rerunning,
   saveMergeDecision,
 }: {
-  closeConfirmationActive: boolean;
-  closeError: string | null;
+  canEdit: boolean;
+  verifyVersions?: () => Promise<void>;
+  onRefresh: () => void;
+  closeError: CommandProblem | null;
   closing: boolean;
   conflictProgress: MergeResolutionProgress | null;
   conflictResolved: boolean;
@@ -2512,14 +2627,14 @@ function PullRequestDetailView({
   reportHref?: string;
   detailTab: PullRequestDetailTab;
   fetchMergeReview: PullRequestMergeReviewPanelProps['fetchMergeReview'];
-  mergeError: string | null;
+  mergeError: CommandProblem | null;
+  onVerifyError: (message: string) => void;
   merging: boolean;
   onApplyResolution: (side: PullRequestConflictSide | null) => void;
   onBack: () => void;
-  onCancelClose: () => void;
   onClose: () => void;
   onChangeTab: (tab: PullRequestDetailTab) => void;
-  onMerge: () => void;
+  onMerge: (revision?: number) => void;
   onRerun: () => void;
   onResolutionChange: PullRequestMergeReviewPanelProps['onResolutionChange'];
   projectId?: string;
@@ -2548,6 +2663,7 @@ function PullRequestDetailView({
   const [savedDecision, setSavedDecision] = useState<{
     key: string;
     state: MergeDecisionSaveState;
+    revision: number;
   } | null>(null);
   const onReviewChange = useCallback(
     (state: MergeReviewLoadState) => {
@@ -2556,8 +2672,8 @@ function PullRequestDetailView({
     [reviewKey]
   );
   const onSaveStateChange = useCallback(
-    (state: MergeDecisionSaveState) => {
-      setSavedDecision({ state, key: reviewKey });
+    (state: MergeDecisionSaveState, revision: number) => {
+      setSavedDecision({ state, key: reviewKey, revision });
     },
     [reviewKey]
   );
@@ -2681,7 +2797,25 @@ function PullRequestDetailView({
                       : pullRequest.status === 'checking'
                         ? 'Checks are running.'
                         : 'Run checks to confirm merge readiness.';
-  const error = closeError ?? readinessError ?? detailError ?? mergeError ?? resolutionError;
+  const error = readinessError ?? detailError ?? resolutionError;
+  const revision =
+    savedDecision?.key === reviewKey && savedDecision.state === 'saved'
+      ? savedDecision.revision
+      : reviewState.review?.decision_revision;
+  const checkSummary = [
+    progress?.total
+      ? `${progress.total} of ${progress.total} conflicts decided`
+      : 'No unresolved conflicts',
+    checks.length ? `${passedChecks} of ${checks.length} checks passed` : 'No recorded checks',
+    unblocked &&
+    checks.some((item) => item.kind === 'conflict_resolution' && item.status === 'blocked')
+      ? 'Conflict check blocked earlier · decisions saved since then'
+      : '',
+    unverified.length ? `Not verified: ${unverified.map((item) => item.label).join(', ')}` : '',
+    ...checks.filter((item) => item.status === 'warning').map((item) => 'Warning: ' + item.label),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <section className={detailStyles.page}>
@@ -2691,12 +2825,23 @@ function PullRequestDetailView({
         </button>
         <div className={detailStyles.titleRow}>
           <h1>{pullRequest.title}</h1>
-          <ListReadinessBadge
-            pullRequest={{
-              ...pullRequest,
-              status: checksOutdated ? pullRequest.status : readinessStatus,
-            }}
-          />
+          {!terminal && (mergeError || closeError || detailError) ? (
+            <span className={cn(listStyles.readiness, listStyles.readinessWarning)}>
+              <CircleAlert aria-hidden="true" />
+              {closeError?.denied
+                ? 'Project edit permission required'
+                : mergeError?.denied
+                  ? 'Merge permission required'
+                  : 'Refresh required'}
+            </span>
+          ) : (
+            <ListReadinessBadge
+              pullRequest={{
+                ...pullRequest,
+                status: checksOutdated ? pullRequest.status : readinessStatus,
+              }}
+            />
+          )}
         </div>
         <fieldset className={detailStyles.refs} aria-label="Merge direction">
           <span>
@@ -2747,18 +2892,6 @@ function PullRequestDetailView({
           </span>
         </output>
       ) : null}
-      {closeConfirmationActive ? (
-        <output className={detailStyles.notice}>
-          <span>
-            Close without merging? This moves the PR to Closed and leaves the target branch
-            unchanged.
-          </span>
-          <button disabled={closing} onClick={onCancelClose} type="button">
-            Cancel
-          </button>
-        </output>
-      ) : null}
-
       <div aria-label="Pull request detail" className={detailStyles.tabs} role="tablist">
         {DETAIL_TABS.map((tab, index) => (
           <button
@@ -2814,25 +2947,17 @@ function PullRequestDetailView({
                   reading={reading}
                   progress={progress}
                   outdated={checksOutdated}
-                  resultHref={
-                    projectId && pullRequest.status === 'merged' && pullRequest.mergeCommitId
-                      ? getProjectIdHistoryPath(projectId, {
-                          repositoryPath,
-                          branch: pullRequest.targetBranch,
-                          commit: pullRequest.mergeCommitId,
-                          returnTo: pullRequestsHref(
-                            projectId,
-                            repositoryPath || getProjectIdRepoPath(projectId),
-                            pullRequest.number,
-                            'overview'
-                          ),
-                        })
-                      : undefined
-                  }
+                  resultHref={resultCommitHref(pullRequest, projectId, repositoryPath)}
                   onChangeTab={onChangeTab}
                   pullRequest={pullRequest}
                   reviewState={reviewState}
-                  readinessMessage={readinessMessage}
+                  readinessMessage={
+                    closeError?.denied || mergeError?.denied
+                      ? 'Permission is required to complete this action.'
+                      : mergeError || closeError || detailError
+                        ? 'Refresh this PR before relying on the previous checks.'
+                        : readinessMessage
+                  }
                 />
               ) : null
             ) : tab.id === 'checks' ? (
@@ -2875,7 +3000,8 @@ function PullRequestDetailView({
                 onSaveStateChange={onSaveStateChange}
                 projectId={projectId}
                 pullRequest={pullRequest}
-                readOnly={terminal}
+                readOnly={terminal || !canEdit}
+                finalizing={closing || merging}
                 rerunning={rerunning}
                 saveMergeDecision={saveMergeDecision}
               />
@@ -2901,72 +3027,90 @@ function PullRequestDetailView({
         className={detailStyles.footer}
         hidden={terminal && (detailTab === 'overview' || detailTab === 'checks')}
       >
-        <div className={detailStyles.footerSummary} aria-live="polite">
-          <span>
-            {detailLoading
-              ? 'Loading pull request details…'
-              : detailTab === 'overview' && !terminal && !busy && !error && !closeConfirmationActive
-                ? `${pullRequest.sourceBranch} → ${pullRequest.targetBranch}`
-                : readinessMessage}
-          </span>
-          {!terminal && saveState !== 'idle' ? (
-            <small data-state={saveState}>
-              {saveState === 'saving'
-                ? 'Saving decisions…'
-                : saveState === 'saved'
-                  ? progress?.incompleteObject
-                    ? 'Partial choices only on this page'
-                    : progress?.requiresRecheck
-                      ? 'Draft saved · recheck pending'
-                      : 'Decisions saved'
-                  : 'Save failed'}
-              {saveState === 'error' && detailTab !== 'structured-diff' ? (
-                <button onClick={() => onChangeTab('structured-diff')} type="button">
-                  Review save error
+        {terminal ? (
+          <div className={detailStyles.footerSummary}>{readinessMessage}</div>
+        ) : !canEdit ? (
+          <div className={detailStyles.footerSummary}>
+            Read-only access. Project edit permission is required to save choices, run checks, merge
+            or close.
+          </div>
+        ) : (
+          <PullRequestFinishActions
+            key={JSON.stringify([reviewKey, detailTab])}
+            number={pullRequest.number}
+            source={pullRequest.sourceBranch}
+            sourceId={pullRequest.sourceCommitId}
+            target={pullRequest.targetBranch}
+            targetId={pullRequest.targetBaseCommitId}
+            busy={busy}
+            closing={closing}
+            merging={merging}
+            error={closeError?.message ?? mergeError?.message ?? null}
+            onVerifyError={onVerifyError}
+            onRefresh={onRefresh}
+            mergeAllowed={
+              Boolean(ready) &&
+              !detailError &&
+              !mustFinishChanges &&
+              (!projectId || revision !== undefined)
+            }
+            checkSummary={checkSummary}
+            localOnly={Boolean(
+              progress?.incompleteObject || progress?.schemaInvalid || saveState === 'error'
+            )}
+            verify={verifyVersions}
+            onMerge={() => onMerge(revision)}
+            onClose={onClose}
+            recheck={
+              canRecheck ? (
+                <button
+                  aria-label={draft || firstCheck ? checkAction : 'Rerun readiness'}
+                  className={detailStyles.secondaryAction}
+                  disabled={busy || mustFinishChanges}
+                  onClick={onRerun}
+                  type="button"
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={rerunning ? 'animate-spin' : undefined}
+                  />
+                  {rerunning ? 'Checking…' : checkAction}
                 </button>
-              ) : null}
-            </small>
-          ) : null}
-          {!terminal && conflictProgress?.requiresRecheck && detailTab !== 'structured-diff' ? (
-            <button type="button" onClick={() => onChangeTab('structured-diff')}>
-              Review Schema and content
-            </button>
-          ) : null}
-        </div>
-        {!terminal ? (
-          <div className={detailStyles.footerActions}>
-            <button
-              className={detailStyles.secondaryAction}
-              disabled={busy}
-              onClick={onClose}
-              type="button"
-            >
-              {closing ? 'Closing…' : closeConfirmationActive ? 'Confirm close' : 'Close PR'}
-            </button>
-            {canRecheck ? (
-              <button
-                aria-label={draft || firstCheck ? checkAction : 'Rerun readiness'}
-                className={detailStyles.secondaryAction}
-                disabled={busy || mustFinishChanges}
-                onClick={onRerun}
-                type="button"
-              >
-                <RefreshCw aria-hidden="true" className={rerunning ? 'animate-spin' : undefined} />
-                {rerunning ? 'Checking…' : checkAction}
+              ) : null
+            }
+          >
+            <span>
+              {detailLoading
+                ? 'Loading pull request details…'
+                : detailTab === 'overview' && !terminal && !busy && !error
+                  ? `${pullRequest.sourceBranch} → ${pullRequest.targetBranch}`
+                  : readinessMessage}
+            </span>
+            {!terminal && saveState !== 'idle' ? (
+              <small data-state={saveState}>
+                {saveState === 'saving'
+                  ? 'Saving decisions…'
+                  : saveState === 'saved'
+                    ? progress?.incompleteObject
+                      ? 'Partial choices only on this page'
+                      : progress?.requiresRecheck
+                        ? 'Draft saved · recheck pending'
+                        : 'Decisions saved'
+                    : 'Save failed'}
+                {saveState === 'error' && detailTab !== 'structured-diff' ? (
+                  <button onClick={() => onChangeTab('structured-diff')} type="button">
+                    Review save error
+                  </button>
+                ) : null}
+              </small>
+            ) : null}
+            {!terminal && conflictProgress?.requiresRecheck && detailTab !== 'structured-diff' ? (
+              <button type="button" onClick={() => onChangeTab('structured-diff')}>
+                Review Schema and content
               </button>
             ) : null}
-            <button
-              aria-label="Merge PR"
-              className={detailStyles.mergeButton}
-              disabled={!ready || busy}
-              onClick={onMerge}
-              type="button"
-            >
-              <GitMerge aria-hidden="true" />
-              {merging ? 'Merging…' : `Merge into ${pullRequest.targetBranch}`}
-            </button>
-          </div>
-        ) : null}
+          </PullRequestFinishActions>
+        )}
       </footer>
     </section>
   );
@@ -3010,9 +3154,42 @@ function OverviewPanel({
   };
   const checks = pullRequest.checks ?? [];
   const passed = checks.filter((check) => check.status === 'passed').length;
+  const readiness = (
+    <section className={detailStyles.overviewSection}>
+      <h2>{['merged', 'closed'].includes(pullRequest.status) ? 'Outcome' : 'Merge readiness'}</h2>
+      <p>{readinessMessage}</p>
+      {pullRequest.status === 'closed' && (
+        <p className={detailStyles.muted}>This PR did not change {pullRequest.targetBranch}.</p>
+      )}
+      {!terminal && !outdated && progress && progress.unresolved > 0 ? (
+        <button
+          type="button"
+          className={detailStyles.textButton}
+          onClick={() =>
+            firstConflict
+              ? openChange(firstConflict.path, progress.pendingFields?.[firstConflict.path])
+              : onChangeTab('structured-diff')
+          }
+        >
+          {firstConflict ? 'Review conflicts' : 'Review changes'} <ArrowRight aria-hidden="true" />
+        </button>
+      ) : null}
+      {resultHref && pullRequest.mergeCommitId && (
+        <Link
+          href={resultHref}
+          title={pullRequest.mergeCommitId}
+          className={detailStyles.textButton}
+        >
+          Result commit <code>{shortHash(pullRequest.mergeCommitId)}</code>
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      )}
+    </section>
+  );
   return (
     <div className={detailStyles.overviewGrid}>
       <div className={detailStyles.overviewMain}>
+        {terminal && readiness}
         <section className={detailStyles.overviewSection}>
           <h2>Description</h2>
           <p className={!pullRequest.description ? detailStyles.muted : undefined}>
@@ -3021,14 +3198,17 @@ function OverviewPanel({
         </section>
         <section className={detailStyles.overviewSection}>
           <div className={detailStyles.sectionHeading}>
-            <h2>Change summary</h2>
-            <button
-              className={detailStyles.textButton}
-              onClick={() => onChangeTab('structured-diff')}
-              type="button"
-            >
-              {position ? 'Continue review' : 'View changes'} <ArrowRight aria-hidden="true" />
-            </button>
+            <h2>{terminal ? 'Reviewed changes' : 'Change summary'}</h2>
+            {(!terminal || review) && (
+              <button
+                className={detailStyles.textButton}
+                onClick={() => onChangeTab('structured-diff')}
+                type="button"
+              >
+                {terminal ? 'View recorded changes' : position ? 'Continue review' : 'View changes'}{' '}
+                <ArrowRight aria-hidden="true" />
+              </button>
+            )}
           </div>
           {summary && review ? (
             <>
@@ -3046,7 +3226,7 @@ function OverviewPanel({
                   <dd>{summary.autoMerged}</dd>
                 </div>
                 <div>
-                  <dt>Conflicts</dt>
+                  <dt>{terminal ? 'Original conflicts' : 'Conflicts'}</dt>
                   <dd>{summary.conflicts}</dd>
                 </div>
               </dl>
@@ -3094,20 +3274,30 @@ function OverviewPanel({
                             <button
                               type="button"
                               key={slot.key}
-                              data-conflict={slot.conflict || undefined}
+                              data-conflict={(!terminal && slot.conflict) || undefined}
                               aria-label={`Review ${path}.${slot.key}`}
-                              aria-description={slot.conflict ? 'Conflicting edits' : undefined}
+                              aria-description={
+                                slot.conflict
+                                  ? terminal
+                                    ? 'Original conflict'
+                                    : 'Conflicting edits'
+                                  : undefined
+                              }
                               onClick={() => openChange(node.path, slot.key)}
                             >
-                              {slot.conflict ? <CircleAlert size={13} aria-hidden="true" /> : null}
+                              {slot.conflict && !terminal ? (
+                                <CircleAlert size={13} aria-hidden="true" />
+                              ) : null}
                               {slot.key}
                             </button>
                           ))}
                           {fields.length > 3 ? <span>+{fields.length - 3}</span> : null}
                         </span>
-                        <span data-status={node.status}>
+                        <span data-status={terminal ? undefined : node.status}>
                           {node.status === 'conflict'
-                            ? 'Conflicting edits'
+                            ? terminal
+                              ? 'Original conflict'
+                              : 'Conflicting edits'
                             : node.status === 'source_only'
                               ? 'Source only'
                               : node.status === 'target_only'
@@ -3141,36 +3331,7 @@ function OverviewPanel({
             </p>
           )}
         </section>
-        <section className={detailStyles.overviewSection}>
-          <h2>
-            {['merged', 'closed'].includes(pullRequest.status) ? 'Outcome' : 'Merge readiness'}
-          </h2>
-          <p>{readinessMessage}</p>
-          {!terminal && !outdated && progress && progress.unresolved > 0 ? (
-            <button
-              type="button"
-              className={detailStyles.textButton}
-              onClick={() =>
-                firstConflict
-                  ? openChange(firstConflict.path, progress.pendingFields?.[firstConflict.path])
-                  : onChangeTab('structured-diff')
-              }
-            >
-              {firstConflict ? 'Review conflicts' : 'Review changes'}{' '}
-              <ArrowRight aria-hidden="true" />
-            </button>
-          ) : null}
-          {resultHref && pullRequest.mergeCommitId && (
-            <Link
-              href={resultHref}
-              title={pullRequest.mergeCommitId}
-              className={detailStyles.textButton}
-            >
-              Result commit <code>{shortHash(pullRequest.mergeCommitId)}</code>
-              <ArrowRight aria-hidden="true" />
-            </Link>
-          )}
-        </section>
+        {!terminal && readiness}
       </div>
       <aside className={detailStyles.overviewAside}>
         <section className={detailStyles.overviewSection}>
@@ -3195,13 +3356,31 @@ function OverviewPanel({
         </section>
         <section className={detailStyles.overviewSection}>
           <div className={detailStyles.sectionHeading}>
-            <h2>{outdated ? 'Previous checks' : 'Recorded checks'}</h2>
+            <h2>
+              {terminal
+                ? pullRequest.status === 'merged'
+                  ? 'Checks before merge'
+                  : 'Checks before closure'
+                : outdated
+                  ? 'Previous checks'
+                  : 'Recorded checks'}
+            </h2>
             {checks.length ? (
               <span>
                 {passed} of {checks.length} passed
               </span>
             ) : null}
           </div>
+          {terminal &&
+            checks.some(
+              (item) => item.kind === 'conflict_resolution' && item.status === 'blocked'
+            ) && (
+              <p className={detailStyles.muted}>
+                {pullRequest.status === 'merged'
+                  ? 'The recorded check predates the final merge decision.'
+                  : 'These results describe the comparison before this PR was closed.'}
+              </p>
+            )}
           {checks.length ? (
             <ul className={detailStyles.checkSummary}>
               {checks.map((check) => (

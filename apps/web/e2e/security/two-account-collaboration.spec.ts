@@ -315,6 +315,7 @@ test.describe('two-account browser collaboration', () => {
           ) && response.request().method() === 'POST'
       );
       await mergeButton.click();
+      await pageA.getByRole('button', { name: 'Confirm merge' }).click();
       expect((await mergePullRequest).ok()).toBe(true);
       await expect(pageA.getByText('Merged', { exact: true }).first()).toBeVisible();
       await pageA.getByRole('link', { name: 'State', exact: true }).click();

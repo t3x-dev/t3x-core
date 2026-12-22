@@ -2055,6 +2055,13 @@ const mergePullRequestRoute = createRoute({
           schema: z.object({
             expected_source_commit_id: z.string().min(1),
             expected_target_commit_id: z.string().min(1),
+            expected_review: z
+              .object({
+                draft_id: z.string().min(1),
+                decision_revision: z.number().int().nonnegative(),
+                check_ids: z.array(z.string().min(1)),
+              })
+              .optional(),
             strategy: z.literal('deterministic_merge').default('deterministic_merge'),
             message: z.string().trim().min(1).optional(),
             decisions: FrameMergeDecisionSchema.optional(),
@@ -2214,6 +2221,26 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
           'PULL_REQUEST_MERGE_NOT_PREPARED',
           'The merge draft does not match this pull request. Rerun readiness.'
         );
+      }
+
+      // The same two heads may have been rechecked, or another reviewer may
+      // have changed the shared choices since the confirmation was opened.
+      // Compare under the same PR lock as autosave and readiness replacement.
+      if (body.expected_review) {
+        const expected = body.expected_review;
+        const checks = new Set(expected.check_ids);
+        if (
+          expected.draft_id !== draft.draftId ||
+          expected.decision_revision !== draft.decisionRevision ||
+          checks.size !== recordedChecks.length ||
+          checks.size !== expected.check_ids.length ||
+          recordedChecks.some((check) => !checks.has(check.checkId))
+        ) {
+          throw new MergeError(
+            'PULL_REQUEST_EXPECTATION_MISMATCH',
+            'The checks or saved decisions changed. Refresh this PR and review the latest version before merging.'
+          );
+        }
       }
 
       const prepared = JSON.parse(draft.preparedJson) as MergeResult;

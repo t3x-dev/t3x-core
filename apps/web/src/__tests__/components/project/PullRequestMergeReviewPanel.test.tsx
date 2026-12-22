@@ -99,7 +99,7 @@ it('keeps Schema choices editable and blocks publication until the exact edits a
     />
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Use dev', exact: true }));
-  expect(saveState).toHaveBeenLastCalledWith('saving');
+  expect(saveState).toHaveBeenLastCalledWith('saving', 4);
   await waitFor(() => expect(resolution.mock.lastCall?.[1].unresolved).toBeGreaterThan(0));
   fireEvent.change(screen.getByRole('textbox', { name: `Custom Schema value ${path}` }), {
     target: { value: '{bad' },
@@ -116,7 +116,7 @@ it('keeps Schema choices editable and blocks publication until the exact edits a
   expect(screen.getByText('20', { selector: 'pre' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Save & recheck Schema and content' }));
   await waitFor(() => expect(rerun).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(saveState).toHaveBeenLastCalledWith('saved'));
+  await waitFor(() => expect(saveState).toHaveBeenLastCalledWith('saved', 5));
   expect(save.mock.calls.at(-1)).toEqual([
     'p',
     2,

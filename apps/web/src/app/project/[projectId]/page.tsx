@@ -483,6 +483,7 @@ export function ProjectDetailPageContent({
       case 'reviews':
         return (
           <ProjectReviewsTab
+            canEdit={(projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true}
             runSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
@@ -497,6 +498,7 @@ export function ProjectDetailPageContent({
               if (number) next.set('pr', String(number));
               else {
                 next.delete('pr');
+                next.delete('prTab');
                 next.delete('returnTo');
               }
               const query = next.toString();

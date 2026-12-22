@@ -294,6 +294,57 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
     expect((await (await request.get(api + '?limit=20')).json()).data.pull_requests).toHaveLength(
       1
     );
+    const close = page.getByRole('button', { name: 'Close PR' });
+    await expect(close).toBeEnabled();
+    const start = await close.boundingBox();
+    await close.click();
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+    await expect(cancel).toBeVisible();
+    expect(await cancel.boundingBox()).toEqual(start);
+    await expect(page.getByRole('button', { name: 'Merge PR' })).toHaveCount(0);
+    await page.screenshot({
+      path: testInfo.outputPath('prfinish-close-confirm.png'),
+      animations: 'disabled',
+    });
+    await cancel.click();
+    await expect(close).toBeEnabled();
+    expect((await (await request.get(api + '/' + number)).json()).data.status).toBe(record.status);
+    await close.click();
+    const [closed] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith('/pull-requests/' + number + '/close') && r.request().method() === 'POST'
+      ),
+      page.getByRole('button', { name: 'Confirm close' }).click(),
+    ]);
+    expect(closed.status()).toBe(200);
+    const after = (await (await request.get(api + '/' + number)).json()).data;
+    expect(after.status).toBe('closed');
+    expect(after.merge_commit_id).toBeNull();
+    expect(after.current_heads).toMatchObject({
+      source_commit_id: updated,
+      target_commit_id: target,
+    });
+    expect(after.activity.filter((item: { type: string }) => item.type === 'closed')).toHaveLength(
+      1
+    );
+    await expect(page.getByText(/closed without merging.*was not changed/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /Result commit/ })).toHaveCount(0);
+    await page.screenshot({
+      path: testInfo.outputPath('prfinish-close-receipt.png'),
+      animations: 'disabled',
+    });
+    await existing.click();
+    await page.getByRole('tab', { name: 'Overview' }).click();
+    await expect(page.getByText('Closed without merging.', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Result commit/ })).toHaveCount(0);
+    await expect(close).toHaveCount(0);
+    await expect(page.getByText(/Loading the merge comparison/)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Checks before closure' })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath('prfinish-closed.png'),
+      animations: 'disabled',
+    });
   } finally {
     await cleanupProject(request, projectId);
   }

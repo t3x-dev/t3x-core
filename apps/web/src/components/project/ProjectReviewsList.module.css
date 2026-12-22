@@ -1,4 +1,33 @@
 .page,
+.receipt {
+  display: flex;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-radius: 8px;
+  margin-bottom: 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.receipt span {
+  flex: 1;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+.receipt a,
+.receipt button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+.receipt svg {
+  width: 14px;
+  height: 14px;
+}
 .listPage {
   width: 100%;
   max-width: var(--project-page-max-width, 1264px);

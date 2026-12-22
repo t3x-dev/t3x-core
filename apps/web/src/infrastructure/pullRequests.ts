@@ -164,6 +164,7 @@ export interface CreateProjectPullRequestInput {
 }
 
 export interface MergeProjectPullRequestInput {
+  expected_review?: { draft_id: string; decision_revision: number; check_ids: string[] };
   expected_source_commit_id: string;
   expected_target_commit_id: string;
   strategy?: 'deterministic_merge';

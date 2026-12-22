@@ -179,7 +179,9 @@ export function PullRequestChecksPanel({
         ? 'The branch heads no longer match this comparison. Rerun checks before merging.'
         : terminal
           ? checks.length
-            ? 'These results refer to the recorded comparison.'
+            ? pr.status === 'merged'
+              ? 'These results describe the recorded comparison before merge.'
+              : 'These results describe the comparison before this PR was closed without merging.'
             : null
           : pr.status === 'draft'
             ? 'Run checks when this draft is ready. This also changes its status.'

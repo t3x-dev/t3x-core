@@ -183,13 +183,64 @@ for (const side of ['source', 'target'] as const) {
         await page.reload();
         await expect(choice).toBeChecked();
         expect(await mainHead()).toBe(target);
+        const merge = page.getByRole('button', { name: 'Merge PR' });
+        const confirm = page.getByRole('button', { name: 'Confirm merge' });
+        const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+        const capture = (label: string) =>
+          page.screenshot({
+            path: testInfo.outputPath('prfinish-' + side + '-' + label + '.png'),
+            animations: 'disabled',
+          });
+        await expect(merge).toBeEnabled();
+        const anchor = await merge.boundingBox();
+        await merge.click();
+        await expect(confirm).toBeEnabled();
+        expect(await cancel.boundingBox()).toEqual(anchor);
+        await capture('confirm');
+        await cancel.click();
+        await expect(merge).toBeEnabled();
+        expect(await mainHead()).toBe(target);
+        await merge.click();
+        await expect(confirm).toBeEnabled();
+        if (side === 'target') {
+          // The user is looking at the final summary when a peer changes a decision.
+          const review = (await (await request.get(prUrl + '/merge-review')).json()).data;
+          const changed = await request.patch(prUrl + '/merge-review', {
+            data: {
+              draft_id: review.draft_id,
+              expected_decision_revision: review.decision_revision,
+              decisions: { ...review.decisions, conflictResolutions: { r: 'source' } },
+            },
+          });
+          expect(changed.status()).toBe(200);
+          const [denied] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                r.url().endsWith('/pull-requests/' + number + '/merge') &&
+                r.request().method() === 'POST'
+            ),
+            confirm.click(),
+          ]);
+          expect(denied.status()).toBe(409);
+          expect((await denied.json()).error.code).toBe('PULL_REQUEST_EXPECTATION_MISMATCH');
+          await expect(page.getByRole('button', { name: 'Refresh PR' })).toBeVisible();
+          await expect(merge).toBeDisabled();
+          await capture('changed');
+          expect(await mainHead()).toBe(target);
+          await page.getByRole('button', { name: 'Refresh PR' }).click();
+          await expect(page.getByRole('radio', { name: 'Use feature for a' })).toBeChecked();
+          await choice.check();
+          await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
+          await merge.click();
+          await expect(confirm).toBeEnabled();
+        }
         const [response] = await Promise.all([
           page.waitForResponse(
             (r) =>
               r.url().endsWith('/pull-requests/' + number + '/merge') &&
               r.request().method() === 'POST'
           ),
-          page.getByRole('button', { name: 'Merge PR' }).click(),
+          confirm.click(),
         ]);
         expect(response.status()).toBe(200);
         const merged = (await (await request.get(prUrl)).json()).data;
@@ -199,6 +250,42 @@ for (const side of ['source', 'target'] as const) {
         const commit = await read(hash);
         expect(commit.parents).toEqual([target, source]);
         expect(commit.content.trees[0].slots).toEqual({ a: side === 'source' ? 2 : 3, b: 9 });
+        const resultLink = page.getByRole('link', { name: /Result commit/ });
+        await expect(resultLink).toHaveAttribute('title', hash);
+        await expect(page).toHaveURL((u) => !u.searchParams.has('pr'));
+        await expect(page.getByRole('button', { name: /^View PR #\d+:/ })).toBeVisible();
+        await capture('receipt');
+        await page.getByRole('button', { name: 'View PR #' + number, exact: true }).click();
+        await page.getByRole('tab', { name: 'Overview' }).click();
+        await expect(resultLink).toHaveAttribute('title', hash);
+        await expect(merge).toHaveCount(0);
+        await capture('merged');
+        const short = hash.replace('sha256:', '').slice(0, 7);
+        await resultLink.click();
+        await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible();
+        const pinned = page
+          .getByRole('region', { name: 'Selected commit' })
+          .getByRole('link', { name: 'View State at ' + short });
+        await expect(pinned).toBeVisible();
+        await capture('history');
+        await page.getByRole('button', { name: 'Back to pull request' }).click();
+        await expect(page).toHaveURL(
+          (u) =>
+            u.pathname === root + '/pull-requests' &&
+            u.searchParams.get('pr') === String(number) &&
+            u.searchParams.get('prTab') === 'overview'
+        );
+        await expect(resultLink).toHaveAttribute('title', hash);
+        await resultLink.click();
+        await expect(pinned).toBeVisible();
+        await pinned.click();
+        await expect(
+          page.getByRole('region', { name: 'State structure', exact: true })
+        ).toBeVisible();
+        await expect(
+          page.getByRole('link', { name: 'View commit ' + hash, exact: true })
+        ).toContainText(short);
+        await capture('state');
       } finally {
         await cleanupProject(request, projectId);
       }

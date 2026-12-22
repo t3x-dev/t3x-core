@@ -632,7 +632,7 @@
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px 24px;
   border-top: 1px solid var(--stroke-default);
@@ -640,6 +640,7 @@
   background: var(--surface-card);
 }
 .footerSummary {
+  align-self: center;
   overflow-wrap: anywhere;
   flex: 1;
   min-width: 180px;
@@ -660,12 +661,62 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.versionPair {
+  display: inline-block;
+  margin-inline-start: 12px;
+}
+.footerSummary strong,
+.versionPair code {
+  color: var(--text-primary);
+}
+.commandError {
+  margin-inline-end: 12px;
+  color: var(--status-error);
+}
+.actionSlot {
+  position: relative;
+}
+.footerActions[data-confirming="true"] > .recheckSlot,
+.footerActions[data-confirming="true"] > .actionSlot > button {
+  visibility: hidden;
+}
+.confirmation {
+  position: absolute;
+  inset: 0;
+}
+.confirmation > button:first-child {
+  width: 100%;
+  height: 100%;
+}
+.confirmation > button:last-child {
+  position: absolute;
+  bottom: 0;
+  white-space: nowrap;
+}
+.confirmation[data-action="merge"] > button:last-child {
+  right: calc(100% + 8px);
+}
+.confirmation[data-action="close"] > button:last-child {
+  left: calc(100% + 8px);
+}
+.closeButton {
+  color: var(--status-error);
+  border: 1px solid currentColor;
+  background: var(--surface-card);
+}
+.footerActions .mergeButton span {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .footerActions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 .secondaryAction,
+.closeButton,
 .mergeButton {
   display: inline-flex;
   align-items: center;

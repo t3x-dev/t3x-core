@@ -8,6 +8,7 @@ import {
   fetchProjectPullRequestComparisons,
   fetchProjectPullRequestMergeReview,
   fetchProjectPullRequests,
+  type MergeProjectPullRequestInput,
   openProjectPullRequest,
   type ProjectPullRequestListOptions,
   rerunPullRequestReadiness,
@@ -57,20 +58,9 @@ export function useProjectPullRequestsApi() {
   const mergePullRequest = useCallback(
     async (
       projectId: string,
-      input: {
-        expected_source_commit_id: string;
-        expected_target_commit_id: string;
-        number: number;
-        decisions?: MergeDecision;
-        message?: string;
-      }
+      { number, ...input }: MergeProjectPullRequestInput & { number: number }
     ) => {
-      const merged = await completeProjectPullRequest(projectId, input.number, {
-        expected_source_commit_id: input.expected_source_commit_id,
-        expected_target_commit_id: input.expected_target_commit_id,
-        decisions: input.decisions,
-        message: input.message,
-      });
+      const merged = await completeProjectPullRequest(projectId, number, input);
       if (merged.merge_commit_id) {
         dispatchCommitCreated({
           projectId,

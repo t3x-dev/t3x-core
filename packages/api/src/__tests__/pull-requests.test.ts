@@ -860,6 +860,92 @@ describe('Pull request routes', () => {
     );
   });
 
+  it('keeps both heads and the saved choice when a confirmed review is superseded', async () => {
+    const fixture = await createBranchFixture({ conflict: true });
+    const opened = await openPullRequest(fixture.projectId);
+    const url = `/v1/projects/${fixture.projectId}/pull-requests/${opened.data.data.number}`;
+    const ready = (
+      (await (await app.request(url + '/checks/rerun', { method: 'POST' })).json()) as ApiResponse
+    ).data;
+    const read = async () =>
+      ((await (await app.request(url + '/merge-review')).json()) as ApiResponse).data;
+    const reviewed = await read();
+    const pinned = {
+      draft_id: reviewed.draft_id,
+      decision_revision: reviewed.decision_revision,
+      check_ids: ready.checks.map((c: { id: string }) => c.id),
+    };
+    const headers = { 'Content-Type': 'application/json' };
+    const choose = (side: 'source' | 'target') => ({
+      conflictResolutions: { product: side },
+      keepFromSource: ['release'],
+      keepFromTarget: [],
+      keepRelationsFromSource: true,
+      keepRelationsFromTarget: true,
+    });
+    const merge = (expected_review: typeof pinned) =>
+      app.request(url + '/merge', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          expected_source_commit_id: fixture.source.hash,
+          expected_target_commit_id: fixture.target.hash,
+          decisions: choose('source'),
+          expected_review,
+        }),
+      });
+    const stale = async (snapshot: typeof pinned) => {
+      const response = await merge(snapshot);
+      expect(response.status).toBe(409);
+      expect(((await response.json()) as ApiResponse).error.code).toBe(
+        'PULL_REQUEST_EXPECTATION_MISMATCH'
+      );
+      expect((await findBranchByName(mockDB, fixture.projectId, 'main'))?.headCommitHash).toBe(
+        fixture.target.hash
+      );
+      expect(
+        (await findBranchByName(mockDB, fixture.projectId, 'feature/pr-flow'))?.headCommitHash
+      ).toBe(fixture.source.hash);
+      const current = ((await (await app.request(url)).json()) as ApiResponse).data;
+      expect(current.merge_commit_id).toBeNull();
+      expect(current.status).toBe('blocked');
+      expect(current.activity.some((item: { type: string }) => item.type === 'merged')).toBe(false);
+    };
+    await stale({ ...pinned, draft_id: 'earlier' });
+    await stale({ ...pinned, check_ids: ['old', ...pinned.check_ids.slice(1)] });
+    const saved = await app.request(url + '/merge-review', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({
+        draft_id: pinned.draft_id,
+        expected_decision_revision: pinned.decision_revision,
+        decisions: choose('target'),
+      }),
+    });
+    expect(saved.status).toBe(200);
+    await stale(pinned);
+    const peer = await read();
+    expect(peer.decision_revision).toBe(pinned.decision_revision + 1);
+    expect(peer.decisions.conflictResolutions).toEqual({ product: 'target' });
+    const recheck = (
+      (await (await app.request(url + '/checks/rerun', { method: 'POST' })).json()) as ApiResponse
+    ).data;
+    const after = await read();
+    const outdated = await merge({ ...pinned, decision_revision: peer.decision_revision });
+    expect(outdated.status).toBe(409);
+    expect((await findBranchByName(mockDB, fixture.projectId, 'main'))?.headCommitHash).toBe(
+      fixture.target.hash
+    );
+    const latest = {
+      draft_id: after.draft_id,
+      decision_revision: after.decision_revision,
+      check_ids: recheck.checks.map((c: { id: string }) => c.id),
+    };
+    const merged = await merge(latest);
+    expect(merged.status).toBe(200);
+    expect(((await merged.json()) as ApiResponse).data.status).toBe('merged');
+  });
+
   it('merges a blocked pull request after every structural conflict is resolved', async () => {
     const fixture = await createBranchFixture({ conflict: true });
     const opened = await openPullRequest(fixture.projectId);

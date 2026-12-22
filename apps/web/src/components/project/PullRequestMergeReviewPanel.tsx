@@ -77,7 +77,8 @@ export interface PullRequestMergeReviewPanelProps {
   ) => Promise<number>;
   onResolutionChange: (decision: MergeDecision | null, progress: MergeResolutionProgress) => void;
   onReviewChange?: (state: MergeReviewLoadState) => void;
-  onSaveStateChange?: (state: MergeDecisionSaveState) => void;
+  onSaveStateChange?: (state: MergeDecisionSaveState, decisionRevision: number) => void;
+  finalizing?: boolean;
   readOnly?: boolean;
   onRerun: () => void;
   rerunning: boolean;
@@ -114,6 +115,7 @@ export function PullRequestMergeReviewPanel({
   onReviewChange,
   onSaveStateChange,
   readOnly = false,
+  finalizing = false,
   onRerun,
   rerunning,
 }: PullRequestMergeReviewPanelProps) {
@@ -268,7 +270,7 @@ export function PullRequestMergeReviewPanel({
     });
   }, [draftId, review, loadError, requiredAction, onReviewChange]);
   useEffect(() => {
-    onSaveStateChange?.(saveState);
+    onSaveStateChange?.(saveState, revision.current);
   }, [saveState, onSaveStateChange]);
 
   const conflicts = useMemo(
@@ -527,7 +529,7 @@ export function PullRequestMergeReviewPanel({
   }
 
   const visibleNodes = conflictsOnly ? conflicts : review.nodes;
-  const locked = readOnly || checking || rerunning || Boolean(conflictReason);
+  const locked = readOnly || finalizing || checking || rerunning || Boolean(conflictReason);
   const unsaved = saveState === 'error' || saveState === 'saving' || !schemaInputValid;
   const selected = visibleNodes.find((node) => node.path === selectedPath) ?? visibleNodes[0];
   const unresolved = new Set(outcome.unresolved);

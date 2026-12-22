@@ -906,17 +906,92 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
   });
 
-  it('moves a merged PR into the closed list after merge succeeds', () => {
+  it('checks access before offering operations and still lets a reader inspect changes', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    render(
+      <ProjectReviewsTab canEdit={false} projectId="proj_real" initialPullRequestNumber={1} />
+    );
+    await screen.findByText(/Read-only access/);
+    fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
+    expect(
+      await screen.findByRole('button', { name: 'Inspect candidate.product.problem' })
+    ).toBeEnabled();
+    for (const name of ['Merge PR', 'Close PR', 'Rerun readiness', 'Keep main', 'Reset']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(pullRequestApi.saveMergeDecision).not.toHaveBeenCalled();
+    expect(pullRequestApi.closePullRequest).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Pull requests \/ #1/ }));
+    expect(screen.queryByRole('button', { name: 'Create PR' })).toBeNull();
+  });
+  it('checks the current heads on confirmation, discards stale approval, and keeps access errors local', async () => {
+    const current = {
+      ...blockedPullRequestDetail,
+      status: 'ready',
+      readiness_current: true,
+      checks: [
+        {
+          ...blockedPullRequestDetail.checks[0],
+          kind: 'merge_simulation',
+          status: 'passed',
+          title: 'Simulation',
+          message: 'No conflicts.',
+        },
+      ],
+    };
+    pullRequestApi.fetchPullRequest
+      .mockResolvedValueOnce(current)
+      .mockResolvedValueOnce({ ...current, readiness_current: false })
+      .mockResolvedValue(current);
+    pullRequestApi.fetchMergeReview.mockResolvedValue({ ...conflictReview, nodes: [] });
+    pullRequestApi.mergePullRequest.mockRejectedValueOnce(
+      new ApiError('FORBIDDEN', 'You cannot merge into main.')
+    );
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    const begin = async () => {
+      const merge = await screen.findByRole('button', { name: 'Merge PR' });
+      await waitFor(() => expect(merge).toBeEnabled());
+      fireEvent.click(merge);
+    };
+    await begin();
+    expect(await screen.findByText(/The PR, branch versions or checks changed/)).toBeVisible();
+    expect(screen.getByText('Refresh required')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Confirm merge' })).toBeNull();
+    expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh PR' }));
+    await waitFor(() => expect(pullRequestApi.fetchMergeReview).toHaveBeenCalledTimes(2));
+    await begin();
+    const confirm = await screen.findByRole('button', { name: 'Confirm merge' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(
+      await screen.findByText(/You cannot merge into main.*Ask someone with merge access/)
+    ).toBeVisible();
+    expect(screen.getByText('Merge permission required')).toBeVisible();
+    expect(screen.queryByText('Ready to merge')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Result commit/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+    expect(pullRequestApi.mergePullRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves a merged PR into the merged list only after confirmation', () => {
     render(<ProjectReviewsTab />);
 
     fireEvent.click(screen.getAllByRole('button', { name: /^View PR #/ })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
+    expect(screen.getByRole('button', { name: 'Confirm merge' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Close PR' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm merge' }));
+    expect(screen.queryByRole('link', { name: /Result commit/ })).toBeNull();
 
     expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '2 Open' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '2 Merged' })).toBeInTheDocument();
     expect(screen.getByText('Release note cleanup')).toBeInTheDocument();
-    expect(screen.getByText('New')).toBeInTheDocument();
+    expect(screen.getByText('Just merged')).toBeInTheDocument();
     expect(screen.getAllByText(/^Merged$/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByText('Release note cleanup').closest('button')!);
@@ -932,6 +1007,7 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close PR' }));
 
     expect(screen.getByText(/Close without merging/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Merge PR' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('button', { name: 'Confirm close' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close PR' }));
@@ -942,7 +1018,7 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('tab', { name: '2 Open' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '1 Closed' })).toBeInTheDocument();
     expect(screen.getByText('Release note cleanup')).toBeInTheDocument();
-    expect(screen.getByText('New')).toBeInTheDocument();
+    expect(screen.getByText('Just closed')).toBeInTheDocument();
     expect(screen.getAllByText(/^Closed$/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByText('Release note cleanup').closest('button')!);
@@ -1044,8 +1120,17 @@ describe('ProjectReviewsTab', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Merge PR' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
+    const confirm = await screen.findByRole('button', { name: 'Confirm merge' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
     await waitFor(() => {
       expect(pullRequestApi.mergePullRequest).toHaveBeenCalledWith('proj_real', {
+        expected_review: {
+          draft_id: 'mdraft_1',
+          decision_revision: 1,
+          check_ids: ['chk_conflict'],
+        },
         expected_source_commit_id: 'sha256:feature',
         expected_target_commit_id: 'sha256:main',
         number: 1,
@@ -1836,6 +1921,10 @@ describe('ProjectReviewsTab', () => {
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByText('3 changed nodes · 5 changed fields');
     expect(screen.getByRole('heading', { name: 'Outcome' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Checks before merge' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'View recorded changes' })).toBeVisible();
+    expect(screen.queryByText('Conflicting edits')).toBeNull();
+    expect(screen.getByText(/predates the final merge decision/)).toBeVisible();
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     expect(screen.getByText('Merged into main.')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Recorded decision' })).toBeInTheDocument();
