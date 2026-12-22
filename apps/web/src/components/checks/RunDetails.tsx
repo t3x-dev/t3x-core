@@ -1,6 +1,5 @@
 import { ArrowRight, CheckCircle2, CircleDashed, Clock3, XCircle } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -21,6 +20,8 @@ import { initialCheck, runOverview } from '@/domain/project/runOverview';
 import { resultLabel } from '@/domain/project/runRecords';
 import { validationTrace } from '@/domain/project/runTrace';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
+import { useRunFields } from '@/hooks/projects/useRunFields';
+import { useRunLogSearch } from '@/hooks/projects/useRunPagination';
 import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './RunDetails.module.css';
 import { FindingDetails, RunFindings } from './RunFindings';
@@ -46,14 +47,30 @@ export function RunDetails({
   const p = record.payload;
   const selected = initialCheck(view, params.get('check'));
   const findings = orderedFindings(view);
+  const linkField = useRunFields(
+    record,
+    projectId,
+    repositoryPath,
+    findings.some((row) => Boolean(row.finding.path))
+  );
+  function fieldHref(path: string, id: string) {
+    if (!linkField) return;
+    const report = new URL(returnTo, 'https://t3x.local');
+    report.searchParams.set('finding', id);
+    return linkField(path, report.pathname + report.search);
+  }
   const trace = validationTrace(record);
   const logs = runLogs(view, trace, findings);
-  const [search, setSearch] = useState('');
+  const selectedLog = selected ? logs.forCheck.get(selected.id) : undefined;
+  const [search, setSearch] = useRunLogSearch(
+    projectId,
+    record.id,
+    params.get('log') ?? selectedLog?.id ?? logs.sources[0]?.id
+  );
   const openLog = (source: LogSource) => {
     setSearch('');
     update(logTarget(source));
   };
-  const selectedLog = selected ? logs.forCheck.get(selected.id) : undefined;
   const findingLink = (id: string) => {
     const source = logs.forFinding.get(id);
     return source ? () => openLog(source) : undefined;
@@ -164,7 +181,9 @@ export function RunDetails({
               {record.kind === 'review'
                 ? (facts.duration ?? 'No overall duration recorded')
                 : record.kind === 'pull-request'
-                  ? 'Checks can be replaced'
+                  ? facts.archived
+                    ? 'Checks at the recorded revisions'
+                    : 'Checks can be replaced'
                   : textValue(p.provider ?? p.validator_version) || 'Saved validation'}
             </dd>
           </div>
@@ -237,7 +256,10 @@ export function RunDetails({
           ) : null}
           {record.kind === 'pull-request' ? (
             <Link
-              href={`${base}${repositoryPath ? '/pull-requests?' : '?tab=pull-requests&'}pr=${p.number}&prTab=checks`}
+              href={withReturnTo(
+                `${base}${repositoryPath ? '/pull-requests?' : '?tab=pull-requests&'}pr=${p.number}&prTab=checks`,
+                returnTo
+              )}
             >
               Open PR checks <ArrowRight size={14} />
             </Link>
@@ -355,6 +377,7 @@ export function RunDetails({
                           key={row.id}
                           finding={row.finding}
                           selected={row === chosen}
+                          fieldHref={fieldHref(row.finding.path, row.id)}
                           onLog={findingLink(row.id)}
                         />
                       ))}
@@ -387,7 +410,8 @@ export function RunDetails({
                 </>
               ) : (
                 <p>
-                  No check results have been recorded for this PR. Open the PR to run its checks.
+                  No check results have been recorded for this PR.
+                  {facts.archived ? null : ' Open the PR to run its checks.'}
                 </p>
               )}
             </section>
@@ -396,6 +420,8 @@ export function RunDetails({
         <TabsContent value="findings">
           <RunFindings
             rows={findings}
+            fieldHref={fieldHref}
+            selectedId={params.get('finding')}
             severity={params.get('severity')}
             update={update}
             openCheck={openCheck}

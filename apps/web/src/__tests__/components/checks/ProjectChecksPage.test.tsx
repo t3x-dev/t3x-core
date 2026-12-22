@@ -6,7 +6,7 @@ import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import type { CheckRecord } from '@/domain/project/checks';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import { prefetchProjectCheckList, useProjectChecks } from '@/hooks/projects/useProjectChecks';
-import { useRunPagination } from '@/hooks/projects/useRunPagination';
+import { useRunLogSearch, useRunPagination } from '@/hooks/projects/useRunPagination';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const mocks = vi.hoisted(() => ({
@@ -216,6 +216,21 @@ describe('Repository Checks', () => {
     expect(window.location.search).toBe('?check=evidence');
     expect(result.current.returnToPrevious).toBe(true);
   });
+  it('keeps a log search in this tab and only on the same project, run and excerpt', () => {
+    const open = (project = 'p', run = 'v1', excerpt = 'step:1') =>
+      renderHook(() => useRunLogSearch(project, run, excerpt));
+    const first = open();
+    act(() => first.result.current[1]('a private query'));
+    first.unmount();
+    expect(open('elsewhere').result.current[0]).toBe('');
+    expect(open('p', 'v2').result.current[0]).toBe('');
+    expect(open('p', 'v1', 'step:2').result.current[0]).toBe('');
+    const same = open();
+    expect(same.result.current[0]).toBe('a private query');
+    act(() => same.result.current[1](''));
+    expect(open().result.current[0]).toBe('');
+    expect(window.location.href).not.toContain('private');
+  });
   it('opens an unfiltered Run record without encoding the default return path', async () => {
     const { rerender } = render(<ProjectChecksPage projectId="p" />);
     const path = '/owner/repo/checks/review%3Ar12';
@@ -399,15 +414,17 @@ describe('Repository Checks', () => {
     expect(await screen.findByText(/Rerunning replaces these results/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open PR checks' })).toHaveAttribute(
       'href',
-      '/project/p?tab=pull-requests&pr=1&prTab=checks'
+      '/project/p?tab=pull-requests&pr=1&prTab=checks&returnTo=' +
+        encodeURIComponent(mocks.pathname)
     );
     const href = new URL(
       screen.getByRole('link', { name: 'Open PR checks' }).getAttribute('href') ?? '',
       'http://localhost'
     );
     expect(href.pathname).toBe('/project/p');
+    expect(href.searchParams.get('returnTo')).toBe(mocks.pathname);
     expect(repositoryLocation('/owner/repo', '', href.searchParams.toString())).toBe(
-      '/owner/repo/pull-requests?pr=1&prTab=checks'
+      '/owner/repo/pull-requests?pr=1&prTab=checks&returnTo=' + encodeURIComponent(mocks.pathname)
     );
   });
 });

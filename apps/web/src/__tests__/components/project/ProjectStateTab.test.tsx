@@ -600,6 +600,48 @@ function deferred<T>() {
 }
 
 describe('ProjectStateTab', () => {
+  it('does not take focus back from the toolbar when a linked field is revealed late', async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let serial = 0;
+    const request = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.set(++serial, cb);
+      return serial;
+    });
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      frames.delete(id);
+    });
+    try {
+      hookMocks.loadCommits.mockResolvedValue([{ ...PRD_COMMIT, address_number: '23' }]);
+      navigationMocks.search = 'view=structure&field=prd%2Fsummary';
+      render(
+        <ProjectStateTab
+          projectId="proj_test"
+          repositoryPath="/t3x-dev/test-project"
+          projectName="Test Project"
+          canEditRepository={false}
+        />
+      );
+      const trigger = await screen.findByRole('button', { name: 'Version actions' });
+      await waitFor(() =>
+        expect(screen.getByRole('table').querySelector('tr[aria-selected=true]')).toHaveTextContent(
+          'summary'
+        )
+      );
+      act(() => trigger.focus());
+      expect(trigger).toHaveFocus();
+      const queued = [...frames.values()];
+      expect(queued.length).toBeGreaterThan(0);
+      frames.clear();
+      act(() => {
+        for (const tick of queued) tick(performance.now());
+      });
+      expect(trigger).toHaveFocus();
+    } finally {
+      request.mockRestore();
+      cancel.mockRestore();
+    }
+  });
+
   it('shares the resolved version with readers without publishing it or leaking navigation state', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');

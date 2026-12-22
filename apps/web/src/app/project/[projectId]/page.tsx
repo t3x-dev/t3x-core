@@ -20,6 +20,7 @@ import {
 } from '@/components/project/projectTabModel';
 import { WorkspaceReviewHistory } from '@/components/workspaces/WorkspaceReviewHistory';
 import { isRefHeadIntegrityInvalid } from '@/domain/format/errors';
+import { checksReturnTo } from '@/domain/project/checks';
 import { repositoryObjectHref } from '@/domain/project/objectLocation';
 import {
   getCanonicalRepositoryPath,
@@ -482,6 +483,7 @@ export function ProjectDetailPageContent({
       case 'reviews':
         return (
           <ProjectReviewsTab
+            runSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
             onDetailTabChange={(tab) => {
@@ -493,7 +495,10 @@ export function ProjectDetailPageContent({
             onPullRequestNumberChange={(number) => {
               const next = new URLSearchParams(searchParams.toString());
               if (number) next.set('pr', String(number));
-              else next.delete('pr');
+              else {
+                next.delete('pr');
+                next.delete('returnTo');
+              }
               const query = next.toString();
               const href = query ? `${pathname}?${query}` : pathname;
               if (number) router.push(href, { scroll: false });

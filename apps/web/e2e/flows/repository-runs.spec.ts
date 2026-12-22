@@ -26,6 +26,31 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await page.getByRole('button', { name: 'Review changes', exact: true }).click();
     await page.getByRole('button', { name: 'Approve and commit', exact: true }).click();
     await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+    await page.goto(fixture.repoPath + '?view=overview');
+    const runs = page.getByRole('link', { name: /^Runs for / });
+    await runs.click();
+    await expect(page).toHaveURL(
+      (url) => url.pathname.endsWith('/checks') && url.searchParams.has('commit')
+    );
+    const commitFilter = new URL(page.url()).searchParams.get('commit');
+    expect(commitFilter).toBeTruthy();
+    await page
+      .getByRole('region', { name: 'Run records' })
+      .getByRole('link')
+      .filter({ hasText: 'Committed' })
+      .first()
+      .click();
+    await page.getByRole('link', { name: 'Open Review snapshot' }).click();
+    await page.getByRole('link', { name: 'Back to Run' }).click();
+    await expect(page.getByRole('region', { name: 'Checked target' })).toContainText('Accepted');
+    await page.getByRole('link', { name: 'Back to runs' }).click();
+    await expect(page).toHaveURL(
+      (url) => url.pathname.endsWith('/checks') && url.searchParams.get('commit') === commitFilter
+    );
+    await page.getByRole('link', { name: 'Back to State at #2' }).click();
+    await expect(runs).toBeVisible();
+    await expect(page).toHaveURL((url) => url.pathname.endsWith('/commits/2'));
+    await expect(page.getByRole('link', { name: /^View commit / }).first()).toContainText('#2');
     const path = fixture.repoPath + '/checks';
     await page.goto(path);
     const list = page.getByRole('region', { name: 'Run records' });
@@ -76,7 +101,7 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await expect(page.getByRole('region', { name: 'Selected check' })).toContainText(
       'Deterministic replay'
     );
-    await page.getByRole('link', { name: 'Back to source' }).click();
+    await page.getByRole('link', { name: 'Back to runs' }).click();
     await expect(q).toHaveValue(fixture.workspaceId);
     await expect(result).toHaveValue('passed');
     await expect(kind).toHaveValue('review');
@@ -132,6 +157,27 @@ test('schema findings use the exact failed validation report, keep field locatio
     await expect(page).toHaveURL((url) => url.searchParams.get('severity') === severity);
     await page.reload();
     await expect(findings.getByRole('combobox', { name: 'Severity' })).toHaveValue(severity);
+    const link = findings.getByRole('link', { name: 'outline in State' });
+    await expect(link).toBeVisible();
+    await expect(findings.getByRole('link', { name: 'manifest/summary in State' })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('nav-located.png'), animations: 'disabled' });
+    await link.click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('view') === 'structure' &&
+        url.searchParams.get('field') === 'outline' &&
+        (url.pathname.endsWith('/commits/1') || url.searchParams.get('commit') === commitHash)
+    );
+    await expect(page.getByRole('link', { name: 'Back to Run' })).toBeVisible();
+    await expect(page.getByText('outline', { exact: true }).first()).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('nav-state.png'), animations: 'disabled' });
+    await page.getByRole('link', { name: 'Back to Run' }).click();
+    await expect(findings.getByRole('combobox', { name: 'Severity' })).toHaveValue(severity);
+    await expect(findings.locator('article[aria-current=true]')).toContainText('outline');
+    await page.screenshot({
+      path: testInfo.outputPath('nav-restored.png'),
+      animations: 'disabled',
+    });
     await findings.getByRole('button', { name: 'View check · Schema validation' }).first().click();
     await expect(page.getByRole('region', { name: 'Selected check' })).toContainText(first.code);
     await page.getByRole('tab', { name: /Findings/ }).click();
@@ -249,6 +295,13 @@ test('saved excerpts retain step and original line, filtered view and download s
     ).toBeVisible();
     await page.getByRole('tab', { name: /Logs/ }).click();
     await expect(viewer.getByRole('searchbox')).toHaveValue('pin');
+    await page.getByRole('link', { name: 'Run', exact: true }).last().click();
+    await expect(page.getByRole('searchbox', { name: 'Search run records' })).toBeVisible();
+    await page.goBack();
+    await expect(viewer.getByRole('searchbox')).toHaveValue('pin');
+    await expect(viewer.getByRole('combobox', { name: 'Level' })).toHaveValue('error');
+    await expect(selected).toContainText('Unknown output pin');
+    await expect(page).not.toHaveURL(/pin/);
   } finally {
     await cleanupProject(request, fixture.projectId);
   }

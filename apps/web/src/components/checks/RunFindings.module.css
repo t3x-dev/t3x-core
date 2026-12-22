@@ -80,10 +80,13 @@
   color: var(--text-primary);
   font-weight: 550;
 }
+a.field,
+a.field code,
 .finding header button {
   color: var(--accent-commit);
   gap: 5px;
 }
+a.field:hover,
 .finding header button:hover {
   text-decoration: underline;
 }

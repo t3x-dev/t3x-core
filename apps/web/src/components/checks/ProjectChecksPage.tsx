@@ -5,17 +5,14 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  CHECK_KIND_LABELS,
-  checksHref,
-  checksReturnTo,
-  decodeCheckRecordId,
-} from '@/domain/project/checks';
+import { shortHash } from '@/domain/format/formatters';
+import { CHECK_KIND_LABELS, checksHref, decodeCheckRecordId } from '@/domain/project/checks';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
   workspaceLocation,
 } from '@/domain/project/repoPath';
+import { runLocations, runReturnLabel } from '@/domain/project/runNavigation';
 import { RUN_RESULTS, recordLabel } from '@/domain/project/runRecords';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
@@ -58,14 +55,11 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
   }, [projectId, query, recordAddress, recordId, repositoryPath, router]);
   const scopeKeys = ['kind', 'workspace', 'pr', 'commit', 'q', 'result'];
   const scoped = !recordId && (pagination.cursor || scopeKeys.some((key) => params.get(key)));
-  const returnTo = checksReturnTo(params.get('returnTo'), projectId, pathname);
-  const listParams = new URLSearchParams(pagination.cleanQuery);
-  for (const key of ['check', 'panel', 'severity', 'finding', 'step', 'log', 'logLevel', 'line'])
-    listParams.delete(key);
-  listParams.delete('returnTo');
-  const listHref = `${base}/checks${listParams.size ? `?${listParams}` : ''}`;
-  const detailParams = new URLSearchParams(query);
-  detailParams.delete('returnTo');
+  const {
+    source: returnTo,
+    listHref,
+    reportHref,
+  } = runLocations(base, projectId, pathname, params);
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
   function clearFilters() {
     const next = new URLSearchParams(pagination.cleanQuery);
@@ -106,7 +100,10 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
                 router.back();
               }}
             >
-              <ArrowLeft size={15} /> {returnTo ? 'Back to source' : 'Run'}
+              <ArrowLeft size={15} />{' '}
+              {returnTo
+                ? runReturnLabel(base, returnTo, recordId ? current?.records[0] : undefined)
+                : 'Run'}
             </Link>
           ) : null}
           <h1>
@@ -188,10 +185,12 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
               <button
                 key={name}
                 className={styles.scope}
+                title={params.get(name) || undefined}
                 onClick={() => filter(name, '')}
                 type="button"
               >
-                {name}: {params.get(name)} ×<span className="sr-only"> Clear {name} filter</span>
+                {name}: {name === 'commit' ? shortHash(params.get(name) || '') : params.get(name)} ×
+                <span className="sr-only"> Clear {name} filter</span>
               </button>
             ) : null
           )}
@@ -225,7 +224,7 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
           record={current.records[0]}
           projectId={projectId}
           repositoryPath={repositoryPath}
-          returnTo={pathname + (detailParams.size ? '?' + detailParams : '')}
+          returnTo={reportHref}
           params={params}
           update={(values) => {
             const next = new URLSearchParams(query);

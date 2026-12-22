@@ -43,6 +43,7 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
   const p = record.payload;
   const review = record.kind === 'review';
   const pr = record.kind === 'pull-request';
+  const archived = pr && (record.payload.status === 'merged' || record.payload.status === 'closed');
   const schema = record.kind === 'schema';
   const target = reviewTarget(record);
   const draft = object(object(p.result_json).draft_revision);
@@ -80,7 +81,9 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
   const execution = review
     ? 'Snapshot saved'
     : pr
-      ? 'Current summary'
+      ? archived
+        ? 'Saved summary'
+        : 'Current summary'
       : status === 'timed_out'
         ? 'Timed out'
         : status === 'environment_required'
@@ -116,14 +119,18 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
     : review
       ? 'This snapshot only'
       : pr
-        ? 'Current PR only'
+        ? archived
+          ? 'Recorded PR only'
+          : 'Current PR only'
         : schema
           ? 'Recorded commit only'
           : 'Recorded input only';
   const note = stale
     ? 'This evidence is stale. Check the current version before continuing.'
     : pr
-      ? view.notice
+      ? archived
+        ? 'Only the last recorded checks are available. Earlier executions are not retained.'
+        : view.notice
       : review
         ? 'Check the current Workspace separately.'
         : schema
@@ -141,6 +148,7 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
   const rationale = textValue(object(explanation).value) || textValue(explanation);
   return {
     subject,
+    archived,
     scope,
     execution,
     result,

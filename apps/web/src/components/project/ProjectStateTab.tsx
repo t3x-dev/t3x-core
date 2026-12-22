@@ -61,6 +61,7 @@ import {
   relativeTime,
   shortHash,
 } from '@/domain/format/formatters';
+import { checksHref } from '@/domain/project/checks';
 import {
   commitStructureHref,
   historyCommitHref,
@@ -868,7 +869,7 @@ export function ProjectStateTab({
               ? 'Native validation needs review'
               : nativeReview.error
                 ? 'Validation evidence unavailable'
-                : 'No validation recorded'
+                : 'No native validation recorded'
         : validationLoading
           ? 'Loading validation'
           : validationReady && (focusedCommitHash || availableHeadHash)
@@ -1082,6 +1083,15 @@ export function ProjectStateTab({
                       }
                       updateActiveView('structure', path);
                     }}
+                    runsHref={
+                      headCommit?.project_id === projectId
+                        ? checksHref(projectId, {
+                            repositoryPath,
+                            commit: headCommit.hash,
+                            returnTo: stateVersionHref(repositoryPath, headCommit, 'overview'),
+                          })
+                        : undefined
+                    }
                     validationLabel={readinessLabel}
                     validationPassed={validationPassed}
                     refName={inspectedBranch}
@@ -1572,10 +1582,14 @@ export function StateStructureView({
       addressedField !== selectedRowId
     )
       return;
+    const initialFocus = document.activeElement;
     const frame = requestAnimationFrame(() => {
       const selected = layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]');
       if (!selected) return;
       revealOnEntry.current = undefined;
+      // A reader may have focused a toolbar action or opened a popover before the frame ran.
+      if (document.activeElement !== initialFocus && document.activeElement !== document.body)
+        return;
       selected.scrollIntoView?.({ block: 'nearest' });
       selected.focus({ preventScroll: true });
     });

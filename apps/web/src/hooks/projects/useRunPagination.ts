@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 
 const PAGE_KEY = 't3xRunPage';
 const RETURN_KEY = 't3xRunReturn';
@@ -60,4 +61,20 @@ export function useRunPagination(pathname: string, query: string, detail: boolea
       setPage(position);
     },
   };
+}
+
+// Search text can contain log content. Keep just the last filter in this tab,
+// never in an address, browser storage or a cross-account preference.
+let lastSearch: { key: string; text: string } | undefined;
+
+export function useRunLogSearch(projectId: string, record: string, excerpt: string | undefined) {
+  const user = useSessionUserId();
+  const epoch = useSessionReadEpoch();
+  const key = JSON.stringify([epoch, user, projectId, record, excerpt]);
+  const [search, setSearch] = useState(() => (lastSearch?.key === key ? lastSearch : undefined));
+  function change(text: string) {
+    lastSearch = text ? { key, text } : undefined;
+    setSearch(lastSearch);
+  }
+  return [search?.key === key ? search.text : '', change] as const;
 }

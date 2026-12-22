@@ -120,6 +120,9 @@ export function StatePageToolbar({
                   title={headCommit.hash}
                 >
                   <GitCommit aria-hidden="true" />
+                  {historical && headCommit.address_number ? (
+                    <span>#{headCommit.address_number}</span>
+                  ) : null}
                   <code>{shortHash(headCommit.hash)}</code>
                 </Link>
                 <span>{versionStatus} · Read-only</span>

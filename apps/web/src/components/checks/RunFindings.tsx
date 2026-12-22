@@ -1,4 +1,6 @@
 import { ArrowRight, Braces, FileText } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 import type { CheckFinding } from '@/domain/project/checks';
 import { findingText, type LocatedFinding } from '@/domain/project/runFindings';
 import s from './RunFindings.module.css';
@@ -14,24 +16,46 @@ function label(value: string) {
 
 export function FindingDetails({
   finding,
+  fieldHref,
   source,
   onInspect,
   selected,
   onLog,
 }: {
   finding: CheckFinding;
+  fieldHref?: string;
   source?: string;
   onInspect?: () => void;
   selected?: boolean;
   onLog?: () => void;
 }) {
   const severity = severityOf(finding);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (source && selected) ref.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [source, selected]);
+
   return (
-    <article className={s.finding} data-severity={severity} aria-current={selected || undefined}>
+    <article
+      ref={ref}
+      className={s.finding}
+      data-severity={severity}
+      aria-current={selected || undefined}
+    >
       <header>
         <strong>{label(severity)}</strong>
         {selected ? <span className={s.selected}>Selected finding</span> : null}
-        {finding.path ? (
+        {fieldHref ? (
+          <Link
+            className={s.field}
+            prefetch={false}
+            href={fieldHref}
+            title="Open this field in the checked State"
+          >
+            <Braces size={13} aria-hidden="true" /> <code>{finding.path}</code> in State{' '}
+            <ArrowRight size={13} aria-hidden="true" />
+          </Link>
+        ) : finding.path ? (
           <span className={s.field}>
             <Braces size={13} aria-hidden="true" /> Field <code>{finding.path}</code>
           </span>
@@ -99,12 +123,16 @@ export function FindingDetails({
 
 export function RunFindings({
   rows,
+  fieldHref,
+  selectedId,
   severity,
   openCheck,
   logFor,
   update,
 }: {
   rows: LocatedFinding[];
+  fieldHref: (path: string, id: string) => string | undefined;
+  selectedId: string | null;
   severity: string | null;
   logFor?: (id: string) => (() => void) | undefined;
   openCheck: (id: string, finding: string) => void;
@@ -146,6 +174,8 @@ export function RunFindings({
             key={row.id}
             finding={row.finding}
             source={row.check}
+            fieldHref={fieldHref(row.finding.path, row.id)}
+            selected={row.id === selectedId}
             onLog={logFor?.(row.id)}
             onInspect={id ? () => openCheck(id, row.id) : undefined}
           />

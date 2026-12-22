@@ -50,6 +50,7 @@ import {
   getProjectIdRepoPath,
   pullRequestsHref,
 } from '@/domain/project/repoPath';
+import { prReportHref } from '@/domain/project/runNavigation';
 import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
 import type {
   ApiProjectPullRequest,
@@ -532,6 +533,7 @@ export function ProjectReviewsTab({
   projectId,
   repositoryPath,
   initialPullRequestNumber,
+  runSource,
   initialDetailTab,
   onDetailTabChange,
   onPullRequestNumberChange,
@@ -539,6 +541,7 @@ export function ProjectReviewsTab({
   projectId?: string;
   repositoryPath?: string;
   initialPullRequestNumber?: number;
+  runSource?: string | null;
   initialDetailTab?: string;
   onDetailTabChange?: (tab: PullRequestDetailTab) => void;
   onPullRequestNumberChange?: (number?: number) => void;
@@ -1358,6 +1361,16 @@ export function ProjectReviewsTab({
   if (view === 'detail' && selectedPullRequest) {
     return (
       <PullRequestDetailView
+        reportHref={
+          projectId
+            ? prReportHref(
+                repositoryPath ?? getProjectIdRepoPath(projectId),
+                selectedPullRequest.number,
+                selectedPullRequest.id,
+                runSource
+              )
+            : undefined
+        }
         closeConfirmationActive={closeConfirmId === selectedPullRequest.id}
         closeError={closeError}
         closing={closingId === selectedPullRequest.id}
@@ -2357,6 +2370,7 @@ function ChangeKindBadge({ kind }: { kind: string }) {
 }
 
 function PullRequestDetailView({
+  reportHref,
   closeConfirmationActive,
   closeError,
   closing,
@@ -2391,6 +2405,7 @@ function PullRequestDetailView({
   conflictResolved: boolean;
   detailError: string | null;
   detailLoading: boolean;
+  reportHref?: string;
   detailTab: PullRequestDetailTab;
   fetchMergeReview: PullRequestMergeReviewPanelProps['fetchMergeReview'];
   mergeError: string | null;
@@ -2445,6 +2460,7 @@ function PullRequestDetailView({
         };
   const saveState = savedDecision?.key === reviewKey ? savedDecision.state : 'idle';
   const terminal = ['merged', 'closed'].includes(pullRequest.status);
+  const canRecheck = ['open', 'ready', 'blocked'].includes(pullRequest.status);
   const checksOutdated =
     !terminal &&
     (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
@@ -2664,21 +2680,28 @@ function PullRequestDetailView({
                     <p className="mb-4 text-sm">
                       <Link
                         className="inline-flex items-center gap-2 underline"
-                        href={checksHref(projectId, {
-                          repositoryPath,
-                          recordId: `pull-request:${pullRequest.id}`,
-                          returnTo: `${repositoryPath ? `${repositoryPath}/pull-requests?` : `/project/${encodeURIComponent(projectId)}?tab=pull-requests&`}pr=${pullRequest.number}&prTab=checks`,
-                        })}
+                        href={
+                          reportHref ??
+                          checksHref(projectId, {
+                            repositoryPath,
+                            recordId: `pr-${pullRequest.number}`,
+                            returnTo: `${repositoryPath ? `${repositoryPath}/pull-requests?` : `/project/${encodeURIComponent(projectId)}?tab=pull-requests&`}pr=${pullRequest.number}&prTab=checks`,
+                          })
+                        }
                       >
-                        Open check details <ArrowRight size={14} />
+                        {reportHref ? 'Back to Run' : 'Open check details'} <ArrowRight size={14} />
                       </Link>
                     </p>
                   ) : null}
-                  <p className="mb-4 text-sm">
-                    Recorded checks for {shortHash(pullRequest.sourceCommitId)} →{' '}
-                    {shortHash(pullRequest.targetBaseCommitId)}. Rerun readiness to check the
-                    current branch heads.
-                  </p>
+                  {checks.length > 0 ? (
+                    <p className="mb-4 text-sm">
+                      Recorded checks for {shortHash(pullRequest.sourceCommitId)} →{' '}
+                      {shortHash(pullRequest.targetBaseCommitId)}.
+                      {canRecheck && !conflictProgress?.requiresRecheck
+                        ? ' Use Rerun checks to verify the current branch heads.'
+                        : null}
+                    </p>
+                  ) : null}
                   <ChecksPanel checks={checks} />
                 </>
               ) : null
@@ -2749,7 +2772,7 @@ function PullRequestDetailView({
             >
               {closing ? 'Closing…' : closeConfirmationActive ? 'Confirm close' : 'Close PR'}
             </button>
-            {['open', 'ready', 'blocked'].includes(pullRequest.status) ? (
+            {canRecheck ? (
               <button
                 aria-label="Rerun readiness"
                 className={detailStyles.secondaryAction}

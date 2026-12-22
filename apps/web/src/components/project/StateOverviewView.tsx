@@ -56,6 +56,7 @@ export function StateOverviewView({
   schemaHref,
   onViewStructure,
   reading,
+  runsHref,
   validationLabel,
   validationPassed,
   refName,
@@ -105,6 +106,7 @@ export function StateOverviewView({
   reading?: StateReading;
   onViewStructure?: (path?: string) => void;
   refName?: string;
+  runsHref?: string;
   validationLabel?: string;
   validationPassed?: boolean;
   onAuthorRevision?: (digest: string) => void;
@@ -180,7 +182,10 @@ export function StateOverviewView({
 
   const failed = stateError || (!hasCommittedContent && (error || (!empty && !loading && !data)));
   const showFacts =
-    !empty && !stateLoading && !failed && (roots.length > 0 || schemaName || validationLabel);
+    !empty &&
+    !stateLoading &&
+    !failed &&
+    (roots.length > 0 || schemaName || validationLabel || runsHref);
   const showSidebar = showAbout || showFacts || (historyHref && !embedded);
   const retryContent = stateError ? onRetryState : error ? retry : undefined;
   return (
@@ -551,6 +556,16 @@ export function StateOverviewView({
                       <dt>Validation</dt>
                       <dd className={validationPassed ? styles.validated : undefined}>
                         {validationLabel}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {runsHref && currentCommit ? (
+                    <div>
+                      <dt>Run</dt>
+                      <dd>
+                        <Link prefetch={false} href={runsHref}>
+                          Runs for <code>{shortHash(currentCommit.hash)}</code>
+                        </Link>
                       </dd>
                     </div>
                   ) : null}
