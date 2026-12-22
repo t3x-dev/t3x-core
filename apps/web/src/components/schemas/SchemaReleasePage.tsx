@@ -11,6 +11,7 @@ import { accountAccessHref } from '@/domain/authCallback';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import { exploreContentPath, exploreTagHref } from '@/domain/project/exploreLocation';
 import { useSchemaIntroduction } from '@/hooks/schemas/useSchemaCatalog';
+import { useLibraryProject } from '@/hooks/schemas/useSchemaLibrary';
 import styles from './SchemaReleasePage.module.css';
 
 export function SchemaReleasePage({
@@ -131,6 +132,7 @@ function ReleaseReading({
     destinationProjectId && workspaceId && branch
       ? { projectId: destinationProjectId, workspaceId, branch }
       : undefined;
+  const target = useLibraryProject(viewer === 'member' ? importTarget?.projectId : undefined);
   const reference = viewer === 'member' ? item.presentationRef : null;
   const intro = useSchemaIntroduction(reference);
   const readme = release.readme ? stripLeadingTitle(release.readme, name) : undefined;
@@ -146,7 +148,11 @@ function ReleaseReading({
     <div className={styles.layout} data-page-frame>
       <article className={styles.article}>
         <header className={styles.hero}>
-          <CatalogLogo item={item} size="hero" loadPresentation={viewer === 'member'} />
+          <CatalogLogo
+            item={item}
+            size={importTarget ? 'library' : 'hero'}
+            loadPresentation={viewer === 'member'}
+          />
           <div>
             <div className={styles.kicker}>
               <span className={`${styles.pill} ${styles.pillAccent}`}>
@@ -293,11 +299,19 @@ function ReleaseReading({
 
       <aside className={styles.aside}>
         <section className={styles.panel}>
-          <h2>Use this schema</h2>
+          <h2>{importTarget ? 'Import to Workspace' : 'Use this schema'}</h2>
           <p>
-            {importTarget
-              ? 'Import this version into your project’s Schema editor.'
-              : 'Save this exact release as a candidate. Compare it before applying to a Workspace.'}
+            {importTarget ? (
+              <>
+                Review {item.release.version} as a candidate for{' '}
+                <strong>
+                  {target.data?.name || 'this repository'} / {importTarget.branch}
+                </strong>
+                . Adoption is a separate step.
+              </>
+            ) : (
+              'Save this exact release as a candidate. Compare it before applying to a Workspace.'
+            )}
           </p>
           {viewer === 'guest' ? (
             <Button asChild>
@@ -321,6 +335,7 @@ function ReleaseReading({
               onAdded={onAdded}
               defaultProjectId={projectId ?? targetProjectId ?? ''}
               title={name}
+              kind={item.release.kind}
               source={{
                 ...(item.identity.ownerProjectId
                   ? { sourceProjectId: item.identity.ownerProjectId }

@@ -241,13 +241,16 @@ function openProjectImport(startup = destination) {
       defaultProjectId="target"
       importTarget={importTarget}
       source={source}
+      kind="module"
     />
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Use Schema' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review import' }));
 }
 it('confirms a checked project and opens its saved definition without choosing a destination', async () => {
   openProjectImport();
   await screen.findByText('team / Demo · feature');
+  expect(screen.getByRole('dialog')).toHaveTextContent('team/definition');
+  expect(screen.getByRole('dialog')).toHaveTextContent('Weekly goals · 2.0.0 · module');
   expect(mocks.pin).not.toHaveBeenCalled();
   expect(screen.queryByLabelText('Destination project')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Import schema' }));
@@ -279,7 +282,7 @@ it.each([
       schemaActivity: { ...destination.workspace.schemaActivity, [flag]: true },
     },
   });
-  fireEvent.click(await screen.findByRole('button', { name: 'Review combination' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save source and review' }));
   await waitFor(() =>
     expect(mocks.push).toHaveBeenCalledWith(
       '/team/Demo/branches/feature/schemas?workspace=draft&importSource=source-id'

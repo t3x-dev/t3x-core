@@ -28,6 +28,7 @@ const starterLogos = new Set(['t3x/product-brief', 't3x/care-checklist', 't3x/co
 
 const sizes = {
   card: { px: 40, box: 'size-10 rounded-xl', icon: 'size-5' },
+  library: { px: 48, box: 'size-12 rounded-[var(--radius-md)]', icon: 'size-6' },
   large: { px: 48, box: 'size-12 rounded-lg', icon: 'size-6' },
   hero: { px: 72, box: 'size-[72px] rounded-[18px]', icon: 'size-8' },
 } as const;
@@ -103,7 +104,9 @@ export function CatalogLogo({
       className={cn(
         'flex shrink-0 items-center justify-center text-[var(--on-status)] shadow-sm',
         dim.box,
-        logoTones[hash % logoTones.length]
+        size === 'library'
+          ? 'bg-[var(--accent-commit-soft)] text-[var(--accent-commit)] shadow-none'
+          : logoTones[hash % logoTones.length]
       )}
     >
       <Icon className={dim.icon} strokeWidth={1.8} />

@@ -107,7 +107,7 @@
   margin: 0;
   color: var(--text-primary);
   font:
-    750 36px / 1.1 "Inter",
+    650 26px / 1.25 "Inter",
     sans-serif;
   letter-spacing: -0.035em;
 }
@@ -125,7 +125,7 @@
   max-width: 42rem;
   color: var(--text-secondary);
   font:
-    400 16px / 1.65 "Inter",
+    400 14px / 1.6 "Inter",
     sans-serif;
 }
 
@@ -201,7 +201,7 @@
 .nodeCard {
   overflow: hidden;
   border: 1px solid var(--stroke-divider);
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--surface-card);
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
 }
@@ -333,7 +333,7 @@
 
 .exampleCard {
   border: 1px solid var(--stroke-divider);
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--surface-app);
   padding: 16px;
 }
@@ -387,7 +387,7 @@
 
 .source {
   border: 1px solid var(--stroke-divider);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   background: var(--surface-card);
 }
 
@@ -433,9 +433,8 @@
 
 .panel {
   border: 1px solid var(--stroke-divider);
-  border-radius: 18px;
+  border-radius: var(--radius-md);
   background: var(--surface-card);
-  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.05);
   padding: 18px;
 }
 

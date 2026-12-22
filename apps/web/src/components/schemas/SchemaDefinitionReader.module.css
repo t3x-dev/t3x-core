@@ -2,7 +2,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--stroke-divider);
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--surface-card);
 }
 .toolbar {

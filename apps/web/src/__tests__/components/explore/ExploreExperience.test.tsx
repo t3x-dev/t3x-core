@@ -534,3 +534,61 @@ it('opens fixed Content and project recommendations and scopes both tag links to
     scroll: false,
   });
 });
+
+it('keeps the source project and exact hash when changing a restricted release version', async () => {
+  mocks.query =
+    'type=schemas&studioTarget=destination&branch=main&scope=mine&catalogName=t3x%2Fcare-checklist&catalogVersion=1.0.0&catalogHash=sha256%3Aexact&sourceProjectId=owner';
+  const owned = {
+    ...item,
+    identity: {
+      ...item.identity,
+      ownerProjectId: 'owner',
+      artifactId: 'same',
+      visibility: 'private',
+    },
+  };
+  const older = { ...owned, release: { ...item.release, version: '0.9.0', hash: 'older' } };
+  const unrelated = {
+    ...older,
+    identity: { ...owned.identity, ownerProjectId: 'other' },
+    release: { ...older.release, version: '0.8.0' },
+  };
+  mocks.catalog.mockReturnValue({
+    loading: false,
+    data: { items: [owned, older, unrelated], has_more: false },
+    retry: vi.fn(),
+  });
+  mocks.release.mockResolvedValue({
+    item: owned,
+    manifest: { schema: {} },
+    artifactHash: item.release.hash,
+  });
+  render(<ExploreExperience viewer="member" pageView="browse" />);
+  const select = await screen.findByRole('combobox', { name: 'Version' });
+  expect(mocks.catalog).toHaveBeenCalledWith(
+    'owner',
+    'canonical_name=t3x%2Fcare-checklist&limit=100',
+    true,
+    'member'
+  );
+  expect(within(select).queryByText('0.8.0')).toBeNull();
+  fireEvent.change(select, { target: { value: '0.9.0' } });
+  const params = new URL(mocks.push.mock.calls[0][0], 'http://local').searchParams;
+  expect(Object.fromEntries(params)).toMatchObject({
+    scope: 'mine',
+    catalogVersion: '0.9.0',
+    catalogHash: 'older',
+    sourceProjectId: 'owner',
+    studioTarget: 'destination',
+  });
+});
+it('never opens a repository library for a guest following a saved member URL', () => {
+  mocks.query = 'type=schemas&studioTarget=private&scope=mine&branch=main&workspace=draft';
+  render(<ExploreExperience viewer="guest" pageView="browse" />);
+  expect(screen.queryByRole('heading', { name: 'Schema library' })).toBeNull();
+  expect(
+    mocks.catalog.mock.calls.every(
+      ([project, , , viewer]) => project === null && viewer === 'guest'
+    )
+  ).toBe(true);
+});

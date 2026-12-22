@@ -190,6 +190,19 @@ test('publish only the checked definition from Versions, leaving private draft v
     await open.click();
     await expect(dialog).toContainText('Schema candidate r' + saved.candidate.revision);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('link', { name: 'Schema library' }).click();
+    await page.getByRole('button', { name: 'My schemas', exact: true }).click();
+    const owned = page.getByRole('button', { name: 'Explore Team tasks', exact: true });
+    await expect(owned).toContainText(name);
+    await page.screenshot({
+      animations: 'disabled',
+      path: testInfo.outputPath('library-mine.png'),
+    });
+    await page.getByRole('link', { name: 'Back to definition' }).click();
+    await expect(page.getByRole('tab', { name: 'Versions', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
     await page.getByRole('link', { name: 'View public version ' + name + ' · 1.0.0' }).click();
     await expect(page).toHaveURL((url) => url.pathname === '/explore/schemas/' + name + '/1.0.0');
     await expect(page.getByRole('heading', { name: 'Team tasks' })).toBeVisible();

@@ -214,7 +214,10 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 {digest && pinned ? ' at ' + shortHash(digest) : ''}
               </Link>
             )}
-            <Link prefetch={false} href={schemaBrowseHref(projectId, workspace?.id, branch)}>
+            <Link
+              prefetch={false}
+              href={schemaBrowseHref(projectId, workspace?.id, branch, params)}
+            >
               {firstSetup ? 'Import schema' : 'Schema library'}
             </Link>
             {allowEdit && (
