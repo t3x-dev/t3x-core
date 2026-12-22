@@ -16,6 +16,7 @@ export type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,
   ApiProjectPullRequestCheck,
+  ApiProjectPullRequestCompareCandidate,
   ApiProjectPullRequestDetail,
   ApiPullRequestMergeReview,
   ProjectPullRequestListOptions,

@@ -559,6 +559,68 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('button', { name: 'Create pull request' })).toBeEnabled();
   });
 
+  it('rejects resubmission of moved tips until a new comparison is read', async () => {
+    pullRequestApi.createPullRequest.mockRejectedValueOnce(
+      new ApiError('PULL_REQUEST_BRANCH_HEAD_CHANGED', 'A branch moved.')
+    );
+    pullRequestApi.fetchCompareCandidates
+      .mockResolvedValueOnce({ base_branches: ['main'], compare_branches: [realCompareCandidate] })
+      .mockResolvedValue({
+        base_branches: ['main'],
+        compare_branches: [
+          { ...realCompareCandidate, head_commit_id: 'sha256:refreshed', head_commit_number: '21' },
+        ],
+      });
+    render(<ProjectReviewsTab projectId="check-refresh" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create PR' }));
+    await screen.findByDisplayValue('Real feature');
+    const create = screen.getByRole('button', { name: 'Create pull request' });
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Keep this draft' } });
+    fireEvent.click(create);
+    expect(await screen.findByRole('alert')).toHaveTextContent('A branch moved.');
+    expect(create).toBeDisabled();
+    expect(
+      within(screen.getByRole('complementary', { name: 'Creation summary' })).getByRole('button', {
+        name: 'Refresh branch comparisons',
+      })
+    ).toBeEnabled();
+    fireEvent.click(create);
+    expect(pullRequestApi.createPullRequest).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh branch comparisons' }));
+    await waitFor(() => expect(create).toBeEnabled());
+    expect(screen.getByLabelText('Title')).toHaveValue('Keep this draft');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(changePreview).toHaveBeenLastCalledWith(
+      'check-refresh',
+      'sha256:refreshed',
+      realCompareCandidate.base_commit_id
+    );
+  });
+
+  it('keeps uncomparable branches selectable without offering creation or a fictitious diff', async () => {
+    const unsupported = {
+      ...realCompareCandidate,
+      status: 'unavailable',
+      ahead_by: null,
+      behind_by: null,
+      changed_nodes: null,
+      yops_changes: null,
+      output_impacts: null,
+      source_refs: null,
+    };
+    pullRequestApi.fetchCompareCandidates.mockResolvedValue({
+      base_branches: ['main', 'release'],
+      compare_branches: [unsupported],
+    });
+    render(<ProjectReviewsTab projectId="unsupported-pr" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create PR' }));
+    await screen.findByText(/State format that pull requests cannot read/);
+    expect(screen.getByRole('combobox', { name: 'Base branch' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
+    expect(screen.queryByText(/0 changes|0 ahead|0 nodes/)).not.toBeInTheDocument();
+    expect(changePreview).toHaveBeenLastCalledWith('unsupported-pr', undefined, undefined);
+  });
+
   it('shows both sides of a field instead of a truncated one-line diff', () => {
     changePreview.mockReturnValue({
       changes: [

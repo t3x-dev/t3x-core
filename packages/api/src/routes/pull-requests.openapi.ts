@@ -28,6 +28,7 @@ import {
   listPullRequestChecks,
   listPullRequestPage,
   listPullRequestsByProject,
+  listRepositoryObjectAddresses,
   type PullRequestStatus,
   replacePullRequestChecks,
   type PullRequest as StoredPullRequest,
@@ -54,6 +55,7 @@ import {
   inspectRepositoryYOpsMergeSchema,
   RepositoryMergeCommitNotFoundError,
   RepositoryStateDecisionDeniedError,
+  RepositoryStateDomainUnsupportedError,
   reviewRepositoryYOpsMerge,
   TransitionReviewStaleError,
 } from '../lib/repository-state-transition';
@@ -177,7 +179,7 @@ const PullRequestDetailSchema = PullRequestSchema.extend({
   required_action: z.object({ kind: z.literal('schema_migration'), branch: z.string() }).nullable(),
 });
 
-const PullRequestCompareCandidateSchema = z.object({
+const ComparedBranchSchema = z.object({
   id: z.string(),
   branch: z.string(),
   base_branch: z.string(),
@@ -186,6 +188,9 @@ const PullRequestCompareCandidateSchema = z.object({
   head_commit_id: z.string(),
   base_commit_id: z.string().nullable(),
   merge_base_commit_id: z.string().nullable(),
+  head_commit_number: z.string().optional(),
+  base_commit_number: z.string().optional(),
+  merge_base_commit_number: z.string().optional(),
   updated_at: z.string(),
   ahead_by: z.number().int().nonnegative(),
   behind_by: z.number().int().nonnegative(),
@@ -198,6 +203,22 @@ const PullRequestCompareCandidateSchema = z.object({
   status_label: z.string(),
   open_pull_request_number: z.number().int().positive().nullable(),
 });
+
+// A branch may point at a verified State which this comparison codec cannot read.
+// Never describe a missing comparison as zero changes or hide other candidates.
+const PullRequestCompareCandidateSchema = z.union([
+  ComparedBranchSchema,
+  ComparedBranchSchema.extend({
+    status: z.literal('unavailable'),
+    ahead_by: z.null(),
+    behind_by: z.null(),
+    changed_nodes: z.null(),
+    yops_changes: z.null(),
+    output_impacts: z.null(),
+    source_refs: z.null(),
+    merge_base_commit_id: z.null(),
+  }),
+]);
 
 const PullRequestListResponseSchema = z.object({
   pull_requests: z.array(
@@ -496,13 +517,10 @@ async function buildCompareCandidates(
   const requiresSemanticComparison = comparisonBranches.some(
     (branch) => branch.headCommitHash !== baseBranch.headCommitHash
   );
-  const targetCommit =
+  const targetRead =
     baseBranch.headCommitHash && requiresSemanticComparison
-      ? await loadRepositoryCommit(db, projectId, baseBranch.headCommitHash)
+      ? loadRepositoryCommit(db, projectId, baseBranch.headCommitHash)
       : null;
-  if (baseBranch.headCommitHash && requiresSemanticComparison && !targetCommit) {
-    return [];
-  }
 
   const openByBranch = new Map(
     activePullRequests.map((pullRequest) => [
@@ -514,22 +532,24 @@ async function buildCompareCandidates(
   const candidates = await Promise.all(
     comparisonBranches.map(async (branch): Promise<PullRequestCompareCandidate | null> => {
       const openPullRequestNumber = openByBranch.get(`${baseBranch.name}:${branch.name}`) ?? null;
-      if (
-        baseBranch.headCommitHash !== null &&
-        branch.headCommitHash === baseBranch.headCommitHash
-      ) {
+      if (!branch.headCommitHash) return null;
+      const refs = {
+        id: `${projectId}:compare:${branch.branchId}`,
+        branch: branch.name,
+        base_branch: baseBranch.name,
+        title: branch.description?.trim() || `Merge ${branch.name}`,
+        description:
+          branch.description?.trim() ||
+          `Review ${branch.name} before merging into ${baseBranch.name}.`,
+        head_commit_id: branch.headCommitHash,
+        base_commit_id: baseBranch.headCommitHash,
+        updated_at: branch.updatedAt.toISOString(),
+        open_pull_request_number: openPullRequestNumber,
+      };
+      if (branch.headCommitHash === baseBranch.headCommitHash) {
         return {
-          id: `${projectId}:compare:${branch.branchId}`,
-          branch: branch.name,
-          base_branch: baseBranch.name,
-          title: branch.description?.trim() || `Merge ${branch.name}`,
-          description:
-            branch.description?.trim() ||
-            `Review ${branch.name} before merging into ${baseBranch.name}.`,
-          head_commit_id: branch.headCommitHash,
-          base_commit_id: baseBranch.headCommitHash,
+          ...refs,
           merge_base_commit_id: baseBranch.headCommitHash,
-          updated_at: branch.updatedAt.toISOString(),
           ahead_by: 0,
           behind_by: 0,
           yops_changes: 0,
@@ -541,76 +561,80 @@ async function buildCompareCandidates(
           status_label: openPullRequestNumber
             ? `PR #${openPullRequestNumber} already open`
             : 'No semantic changes',
-          open_pull_request_number: openPullRequestNumber,
         };
       }
-      const sourceCommit = await loadRepositoryCommit(
-        db,
-        projectId,
-        branch.headCommitHash as string
-      );
-      if (!sourceCommit) return null;
-      const distances = targetCommit
-        ? await commitDistances(db, projectId, sourceCommit.hash, targetCommit.hash)
-        : {
-            ahead: (await collectAncestorDistances(db, projectId, sourceCommit.hash)).size,
-            behind: 0,
-            mergeBase: null,
-          };
-      const { changedNodes, hasChanges: hasSemanticChanges } = targetCommit
-        ? await summarizeBranchChanges(
-            db,
-            projectId,
-            sourceCommit,
-            targetCommit,
-            distances.mergeBase
-          )
-        : summarizeCommitChanges(sourceCommit, {
-            ...sourceCommit,
-            content: { trees: [], relations: [] },
-          });
-      const hasChanges = distances.ahead > 0 && hasSemanticChanges;
-      const status = !targetCommit
-        ? 'base_empty'
-        : openPullRequestNumber
-          ? 'already_open'
-          : hasChanges
-            ? 'ready'
-            : 'no_changes';
-      return {
-        id: `${projectId}:compare:${branch.branchId}`,
-        branch: branch.name,
-        base_branch: baseBranch.name,
-        title: branch.description?.trim() || `Merge ${branch.name}`,
-        description:
-          branch.description?.trim() ||
-          `Review ${branch.name} before merging into ${baseBranch.name}.`,
-        head_commit_id: sourceCommit.hash,
-        base_commit_id: targetCommit?.hash ?? null,
-        merge_base_commit_id: distances.mergeBase,
-        updated_at: branch.updatedAt.toISOString(),
-        ahead_by: distances.ahead,
-        behind_by: distances.behind,
-        yops_changes: sourceCommit.yops_log_ids.length,
-        changed_nodes: changedNodes,
-        output_impacts: 0,
-        source_refs: sourceCommit.sources?.length ?? 0,
-        schema: sourceCommit.schema,
-        status,
-        status_label:
-          status === 'already_open'
-            ? `PR #${openPullRequestNumber} already open`
-            : status === 'ready'
-              ? 'Available'
-              : status === 'base_empty'
-                ? 'Base has no commit'
-                : distances.ahead === 0 && distances.behind > 0
-                  ? 'Behind base'
-                  : hasSemanticChanges
-                    ? 'No changes'
-                    : 'No semantic changes',
-        open_pull_request_number: openPullRequestNumber,
-      };
+      try {
+        const targetCommit = await targetRead;
+        if (baseBranch.headCommitHash && !targetCommit) return null;
+        const sourceCommit = await loadRepositoryCommit(db, projectId, branch.headCommitHash);
+        if (!sourceCommit) return null;
+        const distances = targetCommit
+          ? await commitDistances(db, projectId, sourceCommit.hash, targetCommit.hash)
+          : {
+              ahead: (await collectAncestorDistances(db, projectId, sourceCommit.hash)).size,
+              behind: 0,
+              mergeBase: null,
+            };
+        const { changedNodes, hasChanges: hasSemanticChanges } = targetCommit
+          ? await summarizeBranchChanges(
+              db,
+              projectId,
+              sourceCommit,
+              targetCommit,
+              distances.mergeBase
+            )
+          : summarizeCommitChanges(sourceCommit, {
+              ...sourceCommit,
+              content: { trees: [], relations: [] },
+            });
+        const hasChanges = distances.ahead > 0 && hasSemanticChanges;
+        const status = !targetCommit
+          ? 'base_empty'
+          : openPullRequestNumber
+            ? 'already_open'
+            : hasChanges
+              ? 'ready'
+              : 'no_changes';
+        return {
+          ...refs,
+          merge_base_commit_id: distances.mergeBase,
+          ahead_by: distances.ahead,
+          behind_by: distances.behind,
+          yops_changes: sourceCommit.yops_log_ids.length,
+          changed_nodes: changedNodes,
+          output_impacts: 0,
+          source_refs: sourceCommit.sources?.length ?? 0,
+          schema: sourceCommit.schema,
+          status,
+          status_label:
+            status === 'already_open'
+              ? `PR #${openPullRequestNumber} already open`
+              : status === 'ready'
+                ? 'Available'
+                : status === 'base_empty'
+                  ? 'Base has no commit'
+                  : distances.ahead === 0 && distances.behind > 0
+                    ? 'Behind base'
+                    : hasSemanticChanges
+                      ? 'No changes'
+                      : 'No semantic changes',
+        };
+      } catch (error) {
+        if (!(error instanceof RepositoryStateDomainUnsupportedError)) throw error;
+        return {
+          ...refs,
+          merge_base_commit_id: null,
+          ahead_by: null,
+          behind_by: null,
+          yops_changes: null,
+          changed_nodes: null,
+          output_impacts: null,
+          source_refs: null,
+          schema: 't3x/commit/v2',
+          status: 'unavailable',
+          status_label: 'State format unavailable for comparison',
+        };
+      }
     })
   );
   return candidates.filter(
@@ -795,12 +819,33 @@ pullRequestRoutes.openapi(comparePullRequestsRoute, async (c) => {
     return c.json(errorBody('BASE_BRANCH_NOT_FOUND', `Branch ${base} not found.`), 404);
   const active = await listPullRequestsByProject(db, projectId, ACTIVE_STATUSES);
   const candidates = await buildCompareCandidates(db, projectId, baseBranch, branches, active);
+  const addresses = await listRepositoryObjectAddresses(
+    db,
+    projectId,
+    'commit',
+    candidates
+      .flatMap((candidate) => [
+        candidate.head_commit_id,
+        candidate.base_commit_id,
+        candidate.merge_base_commit_id,
+      ])
+      .filter((id): id is string => id !== null)
+  );
   return c.json(
     {
       success: true as const,
       data: {
         base_branches: branches.map((branch) => branch.name),
-        compare_branches: candidates,
+        compare_branches: candidates.map((candidate) => ({
+          ...candidate,
+          head_commit_number: addresses.get(candidate.head_commit_id),
+          base_commit_number: candidate.base_commit_id
+            ? addresses.get(candidate.base_commit_id)
+            : undefined,
+          merge_base_commit_number: candidate.merge_base_commit_id
+            ? addresses.get(candidate.merge_base_commit_id)
+            : undefined,
+        })),
       },
     },
     200

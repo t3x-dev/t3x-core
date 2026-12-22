@@ -53,7 +53,9 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     for (const query of [author, '#' + number, 'review-checklist', 'Finish the delivery']) {
       await search.fill('unrelated-review');
       await expect(row).toHaveCount(0);
-      await expect(page.getByRole('heading', { name: 'No matching open pull requests' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'No matching open pull requests' })
+      ).toBeVisible();
       await search.fill(query);
       await expect(row).toBeVisible();
     }
@@ -71,6 +73,107 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       path: testInfo.outputPath('prlist-checks.png'),
       animations: 'disabled',
     });
+  } finally {
+    await cleanupProject(request, projectId);
+  }
+});
+
+test('create from the inspected revisions only and reopen the existing PR', async ({
+  page,
+  request,
+}, testInfo) => {
+  const { projectId, name } = await createTestProject(request, 'pr-preview-' + Date.now());
+  const url = `/${process.env.T3X_E2E_NAMESPACE || 't3x-dev'}/${name}/pull-requests`;
+  const api = API_BASE + '/projects/' + projectId + '/pull-requests';
+  const write = (branch: string, title: string, note: string, parent?: string) =>
+    createTestCommitFromTrees(
+      request,
+      projectId,
+      [{ key: 'checklist', slots: { title, note }, children: [] }],
+      { branch, message: 'Adjust checklist ' + branch, ...(parent ? { parents: [parent] } : {}) }
+    );
+  const projectPR = () =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname.endsWith('/projects/' + projectId + '/pull-requests')
+    );
+  const capture = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath('prnew-' + name + '.png'),
+      animations: 'disabled',
+    });
+  try {
+    const common = await write('main', 'Setup', 'Initial notes');
+    const source = await write('delivery', 'Review weekly delivery', 'Initial notes', common);
+    const target = await write('main', 'Setup', 'Only added on main', common);
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Create PR' }).click();
+    const pane = page.getByRole('region', { name: 'Change preview' });
+    await expect(pane).toContainText('Review weekly delivery');
+    await expect(pane).toContainText('Setup');
+    await expect(pane).not.toContainText('Only added on main');
+    await expect(page.getByRole('region', { name: 'Branch comparison' })).toContainText(
+      'Common ancestor'
+    );
+    await page.getByLabel('Title', { exact: true }).fill('Clarify the delivery checklist');
+    await page.getByLabel('Description', { exact: true }).fill('Make the weekly process explicit.');
+    await capture('compare');
+    const updated = await write(
+      'delivery',
+      'Review weekly delivery on Friday',
+      'Initial notes',
+      source
+    );
+    const create = page.getByRole('button', { name: 'Create pull request', exact: true });
+    const stale = projectPR();
+    await create.click();
+    const rejected = await stale;
+    expect(rejected.status()).toBe(409);
+    expect(rejected.request().postDataJSON()).toMatchObject({
+      expected_source_commit_id: source,
+      expected_target_commit_id: target,
+    });
+    await expect(page.getByText(/A branch moved after comparison/)).toBeVisible();
+    await expect(create).toBeDisabled();
+    expect((await (await request.get(api + '?limit=20')).json()).data.pull_requests).toEqual([]);
+    await capture('moved');
+    await page.getByRole('button', { name: 'Refresh branch comparisons' }).click();
+    await expect(pane).toContainText('Review weekly delivery on Friday');
+    await expect(page.getByLabel('Title', { exact: true })).toHaveValue(
+      'Clarify the delivery checklist'
+    );
+    await expect(page.getByLabel('Description', { exact: true })).toHaveValue(
+      'Make the weekly process explicit.'
+    );
+    await capture('refreshed');
+    const sending = projectPR();
+    await create.click();
+    const saved = await sending;
+    expect(saved.status()).toBe(201);
+    expect(saved.request().postDataJSON()).toMatchObject({
+      expected_source_commit_id: updated,
+      expected_target_commit_id: target,
+    });
+    const { number } = (await saved.json()).data;
+    const record = (await (await request.get(api + '/' + number)).json()).data;
+    expect(record).toMatchObject({
+      title: 'Clarify the delivery checklist',
+      description: 'Make the weekly process explicit.',
+      source_commit_id: updated,
+      target_base_commit_id: target,
+    });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Create PR' }).click();
+    const existing = page.getByRole('button', { name: 'View PR #' + number, exact: true });
+    await expect(existing).toBeVisible();
+    await expect(create).toBeDisabled();
+    await capture('existing');
+    await existing.click();
+    await expect(page.getByRole('heading', { name: record.title, exact: true })).toBeVisible();
+    expect((await (await request.get(api + '?limit=20')).json()).data.pull_requests).toHaveLength(
+      1
+    );
   } finally {
     await cleanupProject(request, projectId);
   }

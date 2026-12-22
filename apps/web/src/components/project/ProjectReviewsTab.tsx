@@ -5,8 +5,6 @@ import {
   CheckCircle as PhCheckCircle,
   FileText as PhFileText,
   GitBranch as PhGitBranch,
-  GitPullRequest as PhGitPullRequest,
-  Play as PhPlay,
   Tilde as PhTilde,
 } from '@phosphor-icons/react';
 import type { MergeDecision } from '@t3x-dev/core';
@@ -34,13 +32,7 @@ import {
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { shortHash } from '@/domain/format/formatters';
 import { checksHref } from '@/domain/project/checks';
 import { summarizeMergeReview } from '@/domain/project/pullRequestMergeReview';
@@ -55,6 +47,7 @@ import type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,
   ApiProjectPullRequestCheck,
+  ApiProjectPullRequestCompareCandidate,
   ApiProjectPullRequestDetail,
 } from '@/hooks/projects/useProjectPullRequestsApi';
 import { useProjectPullRequestsApi } from '@/hooks/projects/useProjectPullRequestsApi';
@@ -81,7 +74,7 @@ type PullRequestStatus = 'draft' | 'open' | 'checking' | 'ready' | 'blocked' | '
 type PullRequestListMode = 'open' | 'merged' | 'closed';
 type PullRequestView = 'list' | 'create' | 'detail';
 type PullRequestDetailTab = (typeof PR_DETAIL_TABS)[number];
-type PullRequestCompareStatus = 'ready' | 'already_open' | 'no_changes' | 'base_empty';
+type PullRequestCompareStatus = ApiProjectPullRequestCompareCandidate['status'];
 type PullRequestConflictSide = 'main' | 'feature';
 const PR_LIST_MODES = ['open', 'merged', 'closed'] as const;
 const PR_DETAIL_TABS = ['overview', 'structured-diff', 'checks', 'activity'] as const;
@@ -159,39 +152,20 @@ interface PullRequestCompareCandidate {
   headCommitId: string;
   baseCommitId: string | null;
   mergeBaseCommitId?: string | null;
+  sourceNumber?: string;
+  targetNumber?: string;
+  ancestorNumber?: string;
   updatedAt: string;
-  aheadBy: number;
-  behindBy: number;
-  yopsChanges: number;
-  changedNodes: number;
-  outputImpacts: number;
-  sourceRefs: number;
+  aheadBy: number | null;
+  behindBy: number | null;
+  yopsChanges: number | null;
+  changedNodes: number | null;
+  outputImpacts: number | null;
+  sourceRefs: number | null;
   schema: string;
   status: PullRequestCompareStatus;
   statusLabel: string;
   openPullRequestNumber: number | null;
-}
-
-interface ApiProjectPullRequestCompareCandidate {
-  id: string;
-  branch: string;
-  base_branch: string;
-  title: string;
-  description: string;
-  head_commit_id: string;
-  base_commit_id: string | null;
-  merge_base_commit_id?: string | null;
-  updated_at: string;
-  ahead_by: number;
-  behind_by: number;
-  yops_changes: number;
-  changed_nodes: number;
-  output_impacts: number;
-  source_refs: number;
-  schema: string;
-  status: PullRequestCompareStatus;
-  status_label: string;
-  open_pull_request_number: number | null;
 }
 
 const INITIAL_PULL_REQUESTS: ProjectPullRequest[] = [
@@ -512,6 +486,9 @@ function toCompareCandidate(
     baseBranch: api.base_branch,
     baseCommitId: api.base_commit_id,
     mergeBaseCommitId: api.merge_base_commit_id ?? null,
+    sourceNumber: api.head_commit_number,
+    targetNumber: api.base_commit_number,
+    ancestorNumber: api.merge_base_commit_number,
     behindBy: api.behind_by,
     branch: api.branch,
     changedNodes: api.changed_nodes,
@@ -674,6 +651,7 @@ export function ProjectReviewsTab({
   const [creating, setCreating] = useState(false);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
+  const [comparisonStale, setComparisonStale] = useState(false);
   const editedCreateFields = useRef({ title: false, description: false });
   const [compareRefreshKey, setCompareRefreshKey] = useState(0);
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
@@ -775,6 +753,7 @@ export function ProjectReviewsTab({
     fetchCompareCandidates(projectId, createForm.targetBranch)
       .then((data) => {
         if (cancelled) return;
+        setComparisonStale(false);
         setBaseBranches(data.base_branches);
         if (!data.base_branches.includes(createForm.targetBranch)) {
           const nextBaseBranch = data.base_branches[0];
@@ -920,7 +899,7 @@ export function ProjectReviewsTab({
   const availableCompareCandidates = useMemo(
     () =>
       visibleCompareCandidates.filter(
-        (candidate) => candidate.status === 'ready' && candidate.aheadBy > 0
+        (candidate) => candidate.status === 'ready' && (candidate.aheadBy ?? 0) > 0
       ),
     [visibleCompareCandidates]
   );
@@ -935,9 +914,11 @@ export function ProjectReviewsTab({
     null;
   const canCreatePullRequest = Boolean(
     !compareLoading &&
+      !compareError &&
+      !comparisonStale &&
       selectedCompareCandidate?.status === 'ready' &&
       Boolean(selectedCompareCandidate.baseCommitId) &&
-      selectedCompareCandidate.aheadBy > 0 &&
+      (selectedCompareCandidate.aheadBy ?? 0) > 0 &&
       selectedCompareCandidate.branch === createForm.sourceBranch &&
       selectedCompareCandidate.baseBranch === createForm.targetBranch
   );
@@ -1125,6 +1106,14 @@ export function ProjectReviewsTab({
         setApiError(null);
       })
       .catch((err) => {
+        if (
+          err instanceof Error &&
+          'code' in err &&
+          (err.code === 'PULL_REQUEST_BRANCH_HEAD_CHANGED' ||
+            err.code === 'PULL_REQUEST_ALREADY_EXISTS')
+        ) {
+          setComparisonStale(true);
+        }
         setApiError(err instanceof Error ? err.message : 'Could not create pull request');
       })
       .finally(() => {
@@ -1305,6 +1294,7 @@ export function ProjectReviewsTab({
   if (view === 'create') {
     return (
       <PullRequestCreateView
+        comparisonStale={comparisonStale}
         projectId={projectId}
         baseBranches={baseBranches}
         canCreate={canCreatePullRequest}
@@ -1899,17 +1889,10 @@ function ListReadinessBadge({ pullRequest }: { pullRequest: ProjectPullRequest }
   );
 }
 
-function compareCommitLabel(hash: string | null | undefined): string {
+function compareCommitLabel(hash: string | null | undefined, number?: string): string {
   if (!hash) return 'No commit';
   const normalized = hash.startsWith('sha:') ? `sha256:${hash.slice(4)}` : hash;
-  return shortHash(normalized);
-}
-
-function scrollToChangePreview() {
-  const preview = document.getElementById('change-preview');
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  preview?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
-  preview?.focus({ preventScroll: true });
+  return number ? `#${number} · ${shortHash(normalized)}` : shortHash(normalized);
 }
 
 function getCreateComparisonState({
@@ -1949,12 +1932,20 @@ function getCreateComparisonState({
       tone: 'muted',
     };
   }
-  if (selectedCandidate.status === 'already_open') {
+  if (selectedCandidate.openPullRequestNumber || selectedCandidate.status === 'already_open') {
     return {
       label: selectedCandidate.openPullRequestNumber
         ? `PR #${selectedCandidate.openPullRequestNumber} already open`
         : 'Pull request already open',
       detail: `This source branch already has an open pull request into ${selectedCandidate.baseBranch}.`,
+      tone: 'warning',
+    };
+  }
+  if (selectedCandidate.status === 'unavailable') {
+    return {
+      label: 'Comparison unavailable',
+      detail:
+        'This comparison includes a State format that pull requests cannot read. Choose a different source or base branch.',
       tone: 'warning',
     };
   }
@@ -1965,10 +1956,10 @@ function getCreateComparisonState({
       tone: 'warning',
     };
   }
-  if (selectedCandidate.aheadBy <= 0) {
+  if (selectedCandidate.aheadBy === null || selectedCandidate.aheadBy <= 0) {
     return {
-      label: selectedCandidate.statusLabel,
-      detail: 'The source branch has no commits ahead of this base.',
+      label: 'No new commits to propose',
+      detail: `${selectedCandidate.statusLabel}. The source branch has no commits ahead of this base.`,
       tone: 'muted',
     };
   }
@@ -1982,7 +1973,7 @@ function getCreateComparisonState({
   if (canCreate) {
     return {
       label: 'Ready to create',
-      detail: 'Review the description and changes before opening the pull request.',
+      detail: 'Review the changes before opening this pull request.',
       tone: 'ready',
     };
   }
@@ -1994,6 +1985,7 @@ function getCreateComparisonState({
 }
 
 function PullRequestCreateView({
+  comparisonStale,
   projectId,
   baseBranches,
   canCreate,
@@ -2013,6 +2005,7 @@ function PullRequestCreateView({
 }: {
   projectId?: string;
   baseBranches: string[];
+  comparisonStale: boolean;
   canCreate: boolean;
   candidates: PullRequestCompareCandidate[];
   compareError: string | null;
@@ -2039,11 +2032,17 @@ function PullRequestCreateView({
   selectedCandidate: PullRequestCompareCandidate | null;
 }) {
   const createId = useId();
-  const fieldPreview = usePullRequestChangePreview(
-    projectId,
-    selectedCandidate?.headCommitId,
-    selectedCandidate?.mergeBaseCommitId ?? selectedCandidate?.baseCommitId
-  );
+  const comparable =
+    selectedCandidate &&
+    selectedCandidate.status !== 'unavailable' &&
+    selectedCandidate.baseCommitId &&
+    !compareError &&
+    !compareLoading
+      ? selectedCandidate
+      : null;
+  const baseline = comparable?.mergeBaseCommitId ?? comparable?.baseCommitId;
+  const diverged = Boolean(baseline && baseline !== comparable?.baseCommitId);
+  const fieldPreview = usePullRequestChangePreview(projectId, comparable?.headCommitId, baseline);
   const update = (patch: Partial<typeof form>) => onChange({ ...form, ...patch });
   const sourceOptions =
     candidates.length > 0
@@ -2051,34 +2050,37 @@ function PullRequestCreateView({
       : form.sourceBranch
         ? [{ value: form.sourceBranch }]
         : [];
-  const state = getCreateComparisonState({
-    canCreate,
-    compareError,
-    compareLoading,
-    creating,
-    selectedCandidate,
-  });
+  const state =
+    comparisonStale && !compareLoading && !compareError
+      ? {
+          label: 'Refresh comparison',
+          detail: 'Refresh to check both branches again. Your text will be kept.',
+          tone: 'warning',
+        }
+      : getCreateComparisonState({
+          canCreate,
+          compareError,
+          compareLoading,
+          creating,
+          selectedCandidate,
+        });
   const existingNumber =
-    selectedCandidate?.status === 'already_open' && !compareLoading && !compareError
+    selectedCandidate?.openPullRequestNumber && !compareLoading && !compareError
       ? selectedCandidate.openPullRequestNumber
       : null;
-  const changedNodeCount = selectedCandidate?.changedNodes;
-  const previewRows = selectedCandidate
+  const previewRows = comparable
     ? [
         {
-          kind: selectedCandidate.changedNodes > 0 ? 'modified' : 'unchanged',
           label: 'Changed nodes',
-          value: selectedCandidate.changedNodes,
+          value: comparable.changedNodes,
         },
         {
-          kind: selectedCandidate.yopsChanges > 0 ? 'modified' : 'unchanged',
           label: 'YOps changes',
-          value: selectedCandidate.yopsChanges,
+          value: comparable.yopsChanges,
         },
         {
-          kind: selectedCandidate.outputImpacts > 0 ? 'modified' : 'unchanged',
-          label: 'Output impact',
-          value: selectedCandidate.outputImpacts,
+          label: 'Source references',
+          value: comparable.sourceRefs,
         },
       ]
     : [];
@@ -2102,7 +2104,6 @@ function PullRequestCreateView({
           <span aria-current="page">New</span>
         </nav>
         <h1>New pull request</h1>
-        <p>Propose committed changes for review before merging into the base branch.</p>
       </header>
 
       <section aria-label="Branch comparison" className={createStyles.comparison}>
@@ -2126,7 +2127,10 @@ function PullRequestCreateView({
                 {compareLoading
                   ? 'Comparing…'
                   : selectedCandidate
-                    ? compareCommitLabel(selectedCandidate.headCommitId)
+                    ? compareCommitLabel(
+                        selectedCandidate.headCommitId,
+                        selectedCandidate.sourceNumber ?? fieldPreview.headNumber
+                      )
                     : '—'}
               </code>
             </small>
@@ -2148,42 +2152,158 @@ function PullRequestCreateView({
                 {compareLoading
                   ? 'Comparing…'
                   : selectedCandidate
-                    ? compareCommitLabel(selectedCandidate.baseCommitId)
+                    ? compareCommitLabel(
+                        selectedCandidate.baseCommitId,
+                        selectedCandidate.targetNumber ??
+                          (diverged ? undefined : fieldPreview.baselineNumber)
+                      )
                     : '—'}
               </code>
             </small>
           </div>
-          <Button
-            aria-label="Refresh branch comparisons"
-            className={createStyles.refreshButton}
-            disabled={compareLoading || creating}
-            onClick={onRefresh}
-            type="button"
-            variant="canvas-ghost"
-          >
-            <RefreshCw
+          {!compareError && !comparisonStale && (
+            <Button
+              aria-label="Refresh branch comparisons"
+              className={createStyles.refreshButton}
+              disabled={compareLoading || creating}
+              onClick={onRefresh}
+              type="button"
+              variant="canvas-ghost"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={compareLoading ? createStyles.spinning : undefined}
+              />
+              Refresh
+            </Button>
+          )}
+        </div>
+        {comparable && baseline ? (
+          <div className={createStyles.baseline}>
+            <span>
+              {diverged ? 'Common ancestor' : 'Comparison baseline'}{' '}
+              <code title={baseline}>
+                {compareCommitLabel(
+                  baseline,
+                  comparable.ancestorNumber ?? fieldPreview.baselineNumber
+                )}
+              </code>
+            </span>
+            <span>
+              {comparable.aheadBy} ahead · {comparable.behindBy} behind
+            </span>
+            {diverged ? <span>Excludes changes made only on {comparable.baseBranch}.</span> : null}
+          </div>
+        ) : null}
+        {state.tone !== 'ready' && (
+          <div aria-live="polite" className={createStyles.comparisonMessage} data-tone={state.tone}>
+            <StateIcon
               aria-hidden="true"
-              className={compareLoading ? createStyles.spinning : undefined}
+              className={state.tone === 'pending' ? createStyles.spinning : undefined}
             />
-            Refresh
-          </Button>
-        </div>
-        <div aria-live="polite" className={createStyles.comparisonMessage} data-tone={state.tone}>
-          <StateIcon
-            aria-hidden="true"
-            className={state.tone === 'pending' ? createStyles.spinning : undefined}
-          />
-          <p id={`${createId}-reason`}>{state.detail}</p>
-          {compareError ? (
-            <button onClick={onRefresh} type="button">
-              Try again
-            </button>
-          ) : null}
-        </div>
+            <div id={`${createId}-reason`}>
+              {compareError?.includes('t3x.dev/semantic-content') ? (
+                <>
+                  <p>
+                    {form.sourceBranch
+                      ? 'The server cannot compare the State formats on these branches.'
+                      : 'Branch comparisons could not load because a State format is unsupported.'}{' '}
+                    You can’t create a pull request yet.
+                  </p>
+                  <details>
+                    <summary>Technical details</summary>
+                    {compareError}
+                  </details>
+                </>
+              ) : (
+                state.detail
+              )}
+            </div>
+            {compareError ? (
+              <button onClick={onRefresh} type="button">
+                Try again
+              </button>
+            ) : null}
+          </div>
+        )}
       </section>
 
       <div className={createStyles.columns}>
         <div className={createStyles.mainColumn}>
+          <section
+            aria-labelledby={`${createId}-preview-title`}
+            className={createStyles.preview}
+            id="change-preview"
+            tabIndex={-1}
+          >
+            <div className={createStyles.sectionHeading}>
+              <h2 id={`${createId}-preview-title`}>Change preview</h2>
+              <span>Read only</span>
+            </div>
+            <p>
+              {comparable
+                ? `What differs between ${diverged ? 'the common ancestor' : comparable.baseBranch} and ${comparable.branch}.`
+                : compareError
+                  ? 'Preview unavailable until branch comparisons load.'
+                  : selectedCandidate?.status === 'unavailable'
+                    ? 'Field changes cannot be determined for this comparison.'
+                    : 'Select branches with commits to preview their changes.'}
+            </p>
+            {fieldPreview.loading ? (
+              <output className={cn('block', createStyles.inlineMessage)}>
+                Loading field changes…
+              </output>
+            ) : null}
+            {fieldPreview.error ? (
+              <output className={cn('block', createStyles.inlineMessage)}>
+                {fieldPreview.error}
+              </output>
+            ) : null}
+            {fieldPreview.changes && !fieldPreview.error && comparable ? (
+              <PullRequestChangePreview
+                key={JSON.stringify([baseline, comparable.headCommitId])}
+                baseBranch={diverged ? 'Common ancestor' : comparable.baseBranch}
+                changes={fieldPreview.changes}
+                sourceBranch={comparable.branch}
+              />
+            ) : (
+              <div className={createStyles.previewList}>
+                {previewRows.length > 0
+                  ? previewRows.map((row) => (
+                      <div className={createStyles.previewRow} key={row.label}>
+                        <span className={createStyles.previewLabel}>{row.label}</span>
+                        <span className={createStyles.previewValue}>{row.value}</span>
+                      </div>
+                    ))
+                  : null}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside aria-label="Creation summary" className={createStyles.sidebar}>
+          <h2>Pull request details</h2>
+          <div
+            aria-live="polite"
+            className={createStyles.summaryStatus}
+            data-tone={state.tone}
+            id={`${createId}-status`}
+          >
+            <StateIcon
+              aria-hidden="true"
+              className={state.tone === 'pending' ? createStyles.spinning : undefined}
+            />
+            <strong>{state.label}</strong>
+          </div>
+          {existingNumber ? (
+            <div className={createStyles.existing}>
+              <Button variant="commit" onClick={() => onOpenExisting(existingNumber)} type="button">
+                View PR #{existingNumber}
+                <ArrowRight aria-hidden="true" />
+              </Button>
+              <p>The text below stays in this form. It won’t change PR #{existingNumber}.</p>
+            </div>
+          ) : null}
           <div className={createStyles.formFields}>
             <label>
               <span>Title</span>
@@ -2209,102 +2329,11 @@ function PullRequestCreateView({
             {!projectId ? <p className={createStyles.author}>Author · YOps (demo)</p> : null}
           </div>
 
-          <section
-            aria-labelledby={`${createId}-preview-title`}
-            className={createStyles.preview}
-            id="change-preview"
-            tabIndex={-1}
-          >
-            <div className={createStyles.sectionHeading}>
-              <h2 id={`${createId}-preview-title`}>Change preview</h2>
-              <span>Read only</span>
-            </div>
-            <p>
-              {selectedCandidate
-                ? `Review what differs between ${selectedCandidate.branch} and the comparison base.`
-                : 'Select a source branch to preview the structured comparison.'}
+          {canCreate && (
+            <p className={createStyles.checks}>
+              Checks run after opening. The server verifies both branch tips before creating the PR.
             </p>
-            {fieldPreview.loading ? (
-              <output className={cn('block', createStyles.inlineMessage)}>
-                Loading field changes…
-              </output>
-            ) : null}
-            {fieldPreview.error ? (
-              <output className={cn('block', createStyles.inlineMessage)}>
-                {fieldPreview.error}
-              </output>
-            ) : null}
-            {fieldPreview.changes && !fieldPreview.error && selectedCandidate ? (
-              <PullRequestChangePreview
-                baseBranch={selectedCandidate.baseBranch}
-                changes={fieldPreview.changes}
-                sourceBranch={selectedCandidate.branch}
-              />
-            ) : (
-              <div className={createStyles.previewList}>
-                {previewRows.length > 0 ? (
-                  previewRows.map((row) => (
-                    <div className={createStyles.previewRow} key={row.label}>
-                      <span className={createStyles.previewLabel}>{row.label}</span>
-                      <ChangeKindBadge kind={row.kind} />
-                      <span className={createStyles.previewValue}>{row.value}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className={createStyles.previewEmpty}>
-                    No structured comparison is ready yet.
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-        </div>
-
-        <aside aria-label="Creation summary" className={createStyles.sidebar}>
-          <h2>Creation summary</h2>
-          <div
-            aria-live="polite"
-            className={createStyles.summaryStatus}
-            data-tone={state.tone}
-            id={`${createId}-status`}
-          >
-            <StateIcon
-              aria-hidden="true"
-              className={state.tone === 'pending' ? createStyles.spinning : undefined}
-            />
-            <strong>{state.label}</strong>
-          </div>
-          {existingNumber ? (
-            <button
-              className={createStyles.textLink}
-              onClick={() => onOpenExisting(existingNumber)}
-              type="button"
-            >
-              View PR #{existingNumber}
-              <ArrowRight aria-hidden="true" />
-            </button>
-          ) : null}
-          <div className={createStyles.changesRow}>
-            <span>
-              {changedNodeCount === undefined
-                ? 'Changes not available'
-                : `${changedNodeCount} node${changedNodeCount === 1 ? '' : 's'} changed`}
-            </span>
-            {selectedCandidate ? (
-              <button onClick={scrollToChangePreview} type="button">
-                View changes
-              </button>
-            ) : null}
-          </div>
-          <div className={createStyles.checks}>
-            <h3>Checks run after opening</h3>
-            <p>
-              <CircleDashed aria-hidden="true" />
-              <span>
-                Schema validation<small>Results will appear on the pull request.</small>
-              </span>
-            </p>
-          </div>
+          )}
           <div className={createStyles.actionBar}>
             <p aria-hidden="true" className={createStyles.mobileStatus}>
               {state.label}
@@ -2314,10 +2343,30 @@ function PullRequestCreateView({
                 {error}
               </p>
             ) : null}
+            {comparisonStale && !compareError ? (
+              <Button
+                aria-label="Refresh branch comparisons"
+                variant="outline"
+                type="button"
+                className={createStyles.retry}
+                disabled={compareLoading || creating}
+                onClick={onRefresh}
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={compareLoading ? createStyles.spinning : undefined}
+                />
+                {compareLoading ? 'Refreshing…' : 'Refresh comparison'}
+              </Button>
+            ) : null}
             <Button
-              aria-describedby={`${createId}-status ${createId}-reason`}
+              aria-describedby={
+                state.tone === 'ready'
+                  ? `${createId}-status`
+                  : `${createId}-status ${createId}-reason`
+              }
               className={createStyles.createButton}
-              disabled={!canCreate || creating}
+              disabled={!canCreate || creating || fieldPreview.loading}
               onClick={onCreate}
               type="button"
               variant="commit"
@@ -2367,7 +2416,7 @@ function CreateBranchSelect({
         title={value || placeholder}
       >
         <GitBranch aria-hidden="true" />
-        <SelectValue placeholder={placeholder}>{value || undefined}</SelectValue>
+        <span>{value || placeholder}</span>
       </SelectTrigger>
       <SelectContent
         align="start"
@@ -2382,21 +2431,6 @@ function CreateBranchSelect({
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-function ChangeKindBadge({ kind }: { kind: string }) {
-  if (kind === 'unchanged') {
-    return (
-      <span className={cn(createStyles.changeBadge, createStyles.unchangedBadge)}>Unchanged</span>
-    );
-  }
-
-  return (
-    <span className={cn(createStyles.changeBadge, createStyles.modifiedBadge)}>
-      <PhTilde aria-hidden="true" size={14} weight="bold" />
-      Modified
-    </span>
   );
 }
 

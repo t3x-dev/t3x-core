@@ -127,15 +127,18 @@ export interface ApiProjectPullRequestCompareCandidate {
   head_commit_id: string;
   base_commit_id: string | null;
   merge_base_commit_id?: string | null;
+  head_commit_number?: string;
+  base_commit_number?: string;
+  merge_base_commit_number?: string;
   updated_at: string;
-  ahead_by: number;
-  behind_by: number;
-  yops_changes: number;
-  changed_nodes: number;
-  output_impacts: number;
-  source_refs: number;
+  ahead_by: number | null;
+  behind_by: number | null;
+  yops_changes: number | null;
+  changed_nodes: number | null;
+  output_impacts: number | null;
+  source_refs: number | null;
   schema: string;
-  status: 'ready' | 'already_open' | 'no_changes' | 'base_empty';
+  status: 'ready' | 'already_open' | 'no_changes' | 'base_empty' | 'unavailable';
   status_label: string;
   open_pull_request_number: number | null;
 }

@@ -335,6 +335,9 @@ describe('Pull request routes', () => {
         base_branch: 'main',
         head_commit_id: fixture.source.hash,
         base_commit_id: fixture.target.hash,
+        head_commit_number: expect.stringMatching(/^\d+$/),
+        base_commit_number: expect.stringMatching(/^\d+$/),
+        merge_base_commit_number: expect.stringMatching(/^\d+$/),
         ahead_by: 1,
         behind_by: 0,
         changed_nodes: 1,
@@ -524,6 +527,50 @@ describe('Pull request routes', () => {
       base_branches: ['main'],
       compare_branches: [],
     });
+  });
+
+  it('isolates an unsupported State without hiding other comparisons or inventing zero changes', async () => {
+    const { projectId, target } = await createBranchFixture();
+    await insertBranch(mockDB, { projectId, name: 'older' });
+    const older = await commitRepositoryYOpsState({
+      db: mockDB,
+      projectId,
+      refName: 'older',
+      expectedHead: null,
+      target: createYOpsState({ prd: { summary: { problem: 'Earlier State' } } }),
+      actor: { kind: 'human', id: 'human:legacy-workspace-fixture' },
+      intent: 'Unrelated non-semantic content',
+    });
+    const compare = async (base: string) => {
+      const response = await app.request(
+        `/v1/projects/${projectId}/pull-requests/compare?base=${base}`
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as ApiResponse).data.compare_branches;
+    };
+    expect(await compare('main')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ branch: 'feature/pr-flow', status: 'ready' }),
+        expect.objectContaining({
+          branch: 'older',
+          status: 'unavailable',
+          changed_nodes: null,
+          ahead_by: null,
+          head_commit_id: older.commitDigest,
+          base_commit_id: target.hash,
+        }),
+      ])
+    );
+    expect(await compare('older')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          branch: 'main',
+          status: 'unavailable',
+          changed_nodes: null,
+          base_commit_id: older.commitDigest,
+        }),
+      ])
+    );
   });
 
   it('lists an inherited branch with the same older non-semantic head as no changes', async () => {

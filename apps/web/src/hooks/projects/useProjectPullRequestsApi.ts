@@ -18,6 +18,7 @@ export type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,
   ApiProjectPullRequestCheck,
+  ApiProjectPullRequestCompareCandidate,
   ApiProjectPullRequestDetail,
 } from '@/queries/projectPullRequests';
 
