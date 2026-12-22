@@ -39,7 +39,7 @@ function kind(row: SchemaFieldRow) {
       : 'Value';
 }
 
-function DefinitionYaml({ definition }: { definition: Record<string, unknown> }) {
+export function DefinitionYaml({ definition }: { definition: Record<string, unknown> }) {
   const source = useMemo(
     () => dump(definition, { lineWidth: 100, noRefs: true, sortKeys: false }).trimEnd(),
     [definition]

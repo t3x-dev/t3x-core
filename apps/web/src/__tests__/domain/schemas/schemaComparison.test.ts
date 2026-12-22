@@ -5,6 +5,7 @@ import {
   publishedDefinitions,
   releasePair,
   type SchemaComparisonData,
+  workspaceRelease,
 } from '@/domain/schemas/schemaComparison';
 import type { PublishedSchemaVersionManifest } from '@/types/schemaModules';
 
@@ -167,4 +168,54 @@ it('keeps comparisons in one published family without substituting for missing v
   expect(releasePair(history, { target: 'x2', base: 'a1' }).base).toBeUndefined();
   expect(releasePair(history, { target: 'missing' }).target).toBeUndefined();
   expect(releasePair(history, { target: 'a1', base: 'a1' }).base).toBeUndefined();
+});
+
+it('identifies an adopted release by pinned origin, not just a matching contract or version text', () => {
+  const data = fixture();
+  const release = {
+    artifactId: 'a',
+    artifactVersionId: 'v1',
+    canonicalName: 'org/checks',
+    version: '1.0',
+    registry: { schemaHash: 'bound' },
+    schema: before,
+  };
+  const alternatives = publishedDefinitions([
+    release,
+    { ...release, version: '2.0', artifactVersionId: 'v2' },
+  ] as unknown as PublishedSchemaVersionManifest[]);
+  const source = {
+    projectId: 'p',
+    canonicalName: 'org/checks',
+    version: '1.0',
+    artifactVersionId: 'v1',
+    hash: 'artifact',
+  };
+  const pinned = {
+    ...bindings[0],
+    schemaName: 'org/checks',
+    version: '1.0',
+    mode: 'pinned' as const,
+    canonicalName: 'studio:sha256:identity',
+    studioSources: [source],
+  };
+  data.workspace!.schemaBindings = [pinned];
+  expect(workspaceRelease(alternatives, data, 'bound')).toBe(alternatives[0]);
+  expect(workspaceRelease(alternatives, data, 'missing')).toBeUndefined();
+  expect(workspaceRelease(alternatives, data, null)).toBeUndefined();
+  for (const replacement of [
+    { ...pinned, mode: 'draft_override' as const },
+    { ...pinned, studioSources: [{ ...source, projectId: 'other' }] },
+    { ...pinned, studioSources: [{ ...source, artifactVersionId: 'v2' }] },
+    { ...pinned, studioSources: [source, source] },
+    { ...pinned, studioSources: [] },
+  ]) {
+    data.workspace!.schemaBindings = [replacement];
+    expect(workspaceRelease(alternatives, data, 'bound')).toBeUndefined();
+  }
+  data.workspace!.schemaBindings = [
+    { ...pinned, studioSources: undefined, canonicalName: 'org/checks' },
+  ];
+  expect(workspaceRelease(alternatives, data, 'bound')).toBe(alternatives[0]);
+  expect(workspaceRelease([...alternatives, alternatives[0]], data, 'bound')).toBeUndefined();
 });

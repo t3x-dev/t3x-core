@@ -1781,9 +1781,7 @@ export function SchemaStudioExperience({
           },
           editing: !editorUnavailable || dataDirty,
           definition: studioDefinition,
-          hash: preview.loading || preview.error || editorInvalid ? undefined : data?.schemaHash,
           adopted,
-          candidate: candidateLabel,
           comparison: {
             projectId,
             workspace: persistedTarget ?? undefined,

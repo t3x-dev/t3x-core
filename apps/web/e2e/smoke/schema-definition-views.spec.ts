@@ -84,6 +84,25 @@ test('read a draft relationship, edit and resume its candidate without changing 
     await comparison.getByRole('button', { name: 'Draft impact' }).click();
     await expect(comparison.getByRole('region', { name: 'Draft assessment' })).toBeVisible();
     await capture('changes-relation-impact');
+    await page.getByRole('tab', { name: 'Versions', exact: true }).click();
+    const pending = page.getByRole('region', { name: 'Workspace and candidate' });
+    await expect(pending.getByText('Candidate r2', { exact: true })).toBeVisible();
+    const resume = pending.getByRole('link', { name: 'Continue editing' });
+    await expect(resume).toBeVisible();
+    await capture('versions-resume');
+    await resume.click();
+    await expect(page.getByRole('tab', { name: 'Structure', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'Relations' }).click();
+    if (!await cycles.isVisible()) await type.click();
+    await expect(cycles).toHaveValue('false');
+    await page.getByRole('tab', { name: 'Versions', exact: true }).click();
+    await expect(pending.getByRole('button', { name: 'Edit structure' })).toBeVisible();
+    await capture('versions-studio');
+    await pending.getByRole('button', { name: 'Edit structure' }).click();
+    await expect(page.getByRole('tab', { name: 'Structure' })).toHaveAttribute('aria-selected', 'true');
+    const resumed = await authoring();
+    expect(resumed.workspaceRevision).toBe(after.workspaceRevision);
+    expect(resumed.currentSchema).toEqual(original.currentSchema);
     expect(errors).toEqual([]);
   } finally {
     await cleanupProject(request, projectId);

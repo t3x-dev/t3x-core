@@ -114,7 +114,9 @@ export function SchemaReading({ projectId }: { projectId: string }) {
   const binding = waiting || issue ? null : fromDraft ? effective : committed.snapshot;
   const bound = binding?.status === 'bound' ? binding : null;
   const candidateTarget =
-    (fromDraft || section === 'Changes' || section === 'Versions') && bound ? workspace : undefined;
+    (fromDraft || section === 'Changes' || section === 'Versions') && !issue && !waiting
+      ? workspace
+      : undefined;
   const savedEdit = useStudioSchemaEditCandidate(
     projectId,
     candidateTarget?.id ?? '',
@@ -152,6 +154,8 @@ export function SchemaReading({ projectId }: { projectId: string }) {
   const allowEdit =
     !issue && !waiting && !workspaces.error && !workspaces.loading && (!pinned || digest === head);
   const empty = !fromDraft && pinned === null && !head;
+  const resume = new URLSearchParams(edit);
+  setSchemaSection(resume, 'Structure');
   return (
     <div className={s.scroll}>
       <div className={s.page}>
@@ -232,54 +236,39 @@ export function SchemaReading({ projectId }: { projectId: string }) {
               )}
             </div>
           </div>
-        ) : !bound?.definition || !fields ? (
-          <div className={s.feedback}>
-            <h2>
-              {empty
-                ? 'No committed State yet'
-                : binding?.status === 'unbound'
-                  ? 'No Schema bound'
-                  : 'Definition unavailable'}
-            </h2>
-            <p>
-              {empty
-                ? 'Choose a Schema or start a definition in Studio.'
-                : binding?.status === 'unbound'
-                  ? 'This version has no Schema binding.'
-                  : 'This version has no verifiable definition. Its stored values remain available in State.'}
-            </p>
-          </div>
         ) : (
           <>
-            <section className={s.identity} aria-label="Schema version">
-              <h2>{schemaName(bound)}</h2>
-              <span>{schemaVersion(bound)}</span>
-              {bound.schemaHash && (
-                <code title={bound.schemaHash}>Schema ID · {shortHash(bound.schemaHash)}</code>
-              )}
-              {fromDraft && (
-                <span className={s.applied}>
-                  In use by Workspace
-                  {candidate && resultHash && bound.schemaHash && resultHash !== bound.schemaHash
-                    ? ' · Candidate r' + candidate.revision + ' saved, not applied'
-                    : ''}
-                </span>
-              )}
-              {!fromDraft && workspace && (
-                <span className={s.applied}>
-                  Workspace ·{' '}
-                  {draft.loading
-                    ? 'Checking…'
-                    : effective?.status === 'bound'
-                      ? effective.schemaHash === bound.schemaHash
-                        ? 'Same definition'
-                        : 'Uses ' + shortHash(effective.schemaHash!)
-                      : effective?.status === 'unbound'
-                        ? 'Unbound'
-                        : 'Binding unavailable'}
-                </span>
-              )}
-            </section>
+            {bound && (
+              <section className={s.identity} aria-label="Schema version">
+                <h2>{schemaName(bound)}</h2>
+                <span>{schemaVersion(bound)}</span>
+                {bound.schemaHash && (
+                  <code title={bound.schemaHash}>Schema ID · {shortHash(bound.schemaHash)}</code>
+                )}
+                {fromDraft && (
+                  <span className={s.applied}>
+                    In use by Workspace
+                    {candidate && resultHash && bound.schemaHash && resultHash !== bound.schemaHash
+                      ? ' · Candidate r' + candidate.revision + ' saved, not applied'
+                      : ''}
+                  </span>
+                )}
+                {!fromDraft && workspace && (
+                  <span className={s.applied}>
+                    Workspace ·{' '}
+                    {draft.loading
+                      ? 'Checking…'
+                      : effective?.status === 'bound'
+                        ? effective.schemaHash === bound.schemaHash
+                          ? 'Same definition'
+                          : 'Uses ' + shortHash(effective.schemaHash!)
+                        : effective?.status === 'unbound'
+                          ? 'Unbound'
+                          : 'Binding unavailable'}
+                  </span>
+                )}
+              </section>
+            )}
             <SchemaSections
               active={section}
               onSelect={(value) => {
@@ -304,9 +293,11 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 pending: workspaces.loading || draft.loading || savedEdit.loading,
                 hasCandidate: !!candidate && (!resultHash || resultHash !== effective?.schemaHash),
               }}
-              name={schemaName(bound) + ' · ' + schemaVersion(bound)}
-              definition={bound.definition}
-              hash={bound.schemaHash}
+              definition={bound?.definition ?? undefined}
+              continueHref={
+                allowEdit && candidate && workspace ? schemaLink(base, branch, resume) : undefined
+              }
+              onContinue={allowEdit && candidate ? () => rememberStudio.current?.() : undefined}
               adopted={
                 effective?.status === 'bound'
                   ? effective.schemaHash
@@ -315,35 +306,54 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                     : undefined
               }
             >
-              <SchemaStructure
-                fields={fields}
-                shown={section === 'Structure'}
-                rememberStudio={rememberStudio}
-                inspectField={inspectField}
-                onShowRules={(path) => {
-                  setRuleField(path);
-                  selectSection('Rules', path);
-                }}
-                key={JSON.stringify([
-                  projectId,
-                  digest,
-                  fromDraft ? workspace?.id : null,
-                  fromDraft ? workspace?.revision : null,
-                  bound.schemaHash,
-                  field,
-                ])}
-                binding={bound}
-                content={snapshot}
-                pending={!fromDraft && content.isLoading}
-                commit={fromDraft ? null : content.data}
-                retry={content.error ? content.refetch : undefined}
-                branch={branch}
-                base={base}
-                field={field}
-                mapped={row?.semanticPath}
-                selected={selected}
-                draft={fromDraft}
-              />
+              {!bound?.definition || !fields ? (
+                <div className={s.feedback}>
+                  <h2>
+                    {empty
+                      ? 'No committed State yet'
+                      : binding?.status === 'unbound'
+                        ? 'No Schema bound'
+                        : 'Definition unavailable'}
+                  </h2>
+                  <p>
+                    {empty
+                      ? 'Choose a Schema or start a definition in Studio.'
+                      : binding?.status === 'unbound'
+                        ? 'This version has no Schema binding.'
+                        : 'This version has no verifiable definition. Its stored values remain available in State.'}
+                  </p>
+                </div>
+              ) : (
+                <SchemaStructure
+                  fields={fields}
+                  shown={section === 'Structure'}
+                  rememberStudio={rememberStudio}
+                  inspectField={inspectField}
+                  onShowRules={(path) => {
+                    setRuleField(path);
+                    selectSection('Rules', path);
+                  }}
+                  key={JSON.stringify([
+                    projectId,
+                    digest,
+                    fromDraft ? workspace?.id : null,
+                    fromDraft ? workspace?.revision : null,
+                    bound.schemaHash,
+                    field,
+                  ])}
+                  binding={bound}
+                  content={snapshot}
+                  pending={!fromDraft && content.isLoading}
+                  commit={fromDraft ? null : content.data}
+                  retry={content.error ? content.refetch : undefined}
+                  branch={branch}
+                  base={base}
+                  field={field}
+                  mapped={row?.semanticPath}
+                  selected={selected}
+                  draft={fromDraft}
+                />
+              )}
             </SchemaSections>
           </>
         )}

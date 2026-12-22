@@ -3,7 +3,6 @@
 import { FileDiff, GitFork, ListChecks, ListTree, Tags } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { shortHash } from '@/domain/format/formatters';
 import type { SchemaComparisonData } from '@/domain/schemas/schemaComparison';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSection, schemaSections } from '@/domain/schemas/schemaSections';
@@ -11,6 +10,7 @@ import { SchemaComparison, type SchemaComparisonChoice } from './SchemaCompariso
 import { SchemaRelations } from './SchemaRelations';
 import { type RuleNavigation, SchemaRules } from './SchemaRules';
 import s from './SchemaSections.module.css';
+import { SchemaVersions } from './SchemaVersions';
 
 const icons = {
   Structure: ListTree,
@@ -23,10 +23,9 @@ const icons = {
 export type SchemaViewContext = RuleNavigation & {
   definition?: SchemaDefinition;
   comparison?: SchemaComparisonData;
-  name?: string;
-  hash?: string | null;
+  continueHref?: string;
+  onContinue?: () => void;
   adopted?: string | null;
-  candidate?: string;
   editing?: boolean;
   invalid?: boolean;
   invalidArea?: SchemaSection;
@@ -45,6 +44,7 @@ export function SchemaSections({
   actions?: ReactNode;
 }) {
   const [choice, setChoice] = useState<SchemaComparisonChoice>({});
+  const [expanded, setExpanded] = useState<string>();
   const inEditor =
     active === 'Structure' || (context.editing && (active === 'Relations' || active === 'Rules'));
   return (
@@ -84,6 +84,37 @@ export function SchemaSections({
             ) : (
               <p>The comparison is unavailable.</p>
             )
+          ) : active === 'Versions' ? (
+            context.comparison ? (
+              <SchemaVersions
+                data={context.comparison}
+                adopted={context.adopted}
+                expanded={expanded}
+                onExpand={setExpanded}
+                continueHref={context.continueHref}
+                editAction={
+                  context.editing
+                    ? context.invalid && context.invalidArea
+                      ? 'Fix ' + context.invalidArea.toLowerCase()
+                      : 'Edit structure'
+                    : undefined
+                }
+                onContinue={
+                  context.editing
+                    ? () =>
+                        onSelect(
+                          context.invalidArea && context.invalid ? context.invalidArea : 'Structure'
+                        )
+                    : context.onContinue
+                }
+                onCompare={(pair) => {
+                  setChoice(pair);
+                  onSelect('Changes');
+                }}
+              />
+            ) : (
+              <p>Version history is unavailable.</p>
+            )
           ) : (
             <SchemaSectionView section={active} {...context} />
           )}
@@ -96,58 +127,24 @@ export function SchemaSections({
 function SchemaSectionView({
   section,
   definition,
-  name,
-  hash,
-  adopted,
-  candidate,
   ruleField,
   onInspectField,
   onRuleField,
-  editing,
-}: SchemaViewContext & { section: Exclude<SchemaSection, 'Structure' | 'Changes'> }) {
+}: SchemaViewContext & { section: 'Relations' | 'Rules' }) {
   if (section === 'Relations')
     return definition ? (
       <SchemaRelations definition={definition} />
     ) : (
       <p>The definition is unavailable.</p>
     );
-  if (section === 'Rules')
-    return definition ? (
-      <SchemaRules
-        definition={definition}
-        ruleField={ruleField}
-        onInspectField={onInspectField}
-        onRuleField={onRuleField}
-      />
-    ) : (
-      <p>The definition is unavailable.</p>
-    );
-  return (
-    <>
-      <header>
-        <h2>{section}</h2>
-      </header>
-      <dl>
-        <div>
-          <dt>{editing ? 'Editing' : 'Viewing'}</dt>
-          <dd>
-            {candidate ?? name ?? 'Definition'}{' '}
-            {hash && <code title={hash}>{shortHash(hash)}</code>}
-          </dd>
-        </div>
-        <div>
-          <dt>Workspace uses</dt>
-          <dd>
-            {adopted ? (
-              <code title={adopted}>{shortHash(adopted)}</code>
-            ) : adopted === null ? (
-              'Unbound'
-            ) : (
-              'Binding unavailable'
-            )}
-          </dd>
-        </div>
-      </dl>
-    </>
+  return definition ? (
+    <SchemaRules
+      definition={definition}
+      ruleField={ruleField}
+      onInspectField={onInspectField}
+      onRuleField={onRuleField}
+    />
+  ) : (
+    <p>The definition is unavailable.</p>
   );
 }

@@ -79,6 +79,39 @@ export function releasePair(items: PublishedDefinition[], selection: ReleaseSele
   return { base, target, available, compatible };
 }
 
+// A saved composition may match a public release byte for byte. That alone
+// does not mean this specific version was adopted by the Workspace.
+export function workspaceRelease(
+  items: PublishedDefinition[],
+  data: SchemaComparisonData,
+  adopted?: string | null
+) {
+  const { workspace, projectId, authoring } = data;
+  const binding = workspace?.schemaBindings?.[0];
+  if (
+    !workspace ||
+    workspace.projectId !== projectId ||
+    !adopted ||
+    binding?.mode !== 'pinned' ||
+    (binding.schemaHash && binding.schemaHash !== adopted) ||
+    (authoring && workspaceVersion(data)?.schemaHash !== adopted)
+  )
+    return;
+  const sources = binding.studioSources;
+  if (sources && sources.length > 1) return;
+  const source = sources?.[0];
+  const name = source?.canonicalName || binding.canonicalName || binding.schemaName;
+  if (source && (source.projectId !== projectId || source.version !== binding.version)) return;
+  const matches = items.filter(
+    (item) =>
+      item.name === name &&
+      item.version === binding.version &&
+      (!source?.artifactVersionId || item.id === source.artifactVersionId) &&
+      (!item.hash || item.hash === adopted)
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export function compareCandidate(data: SchemaComparisonData, fallback?: SchemaDefinition) {
   const { preview, workspace, authoring, expectedCandidate } = data;
   if (data.error) return { issue: data.error };

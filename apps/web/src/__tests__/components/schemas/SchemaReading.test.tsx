@@ -9,6 +9,7 @@ const data = vi.hoisted(() => ({
   commit: vi.fn(),
   draft: vi.fn(),
   savedEdit: vi.fn(),
+  versions: vi.fn(),
   uses: vi.fn(),
   head: 'sha256:head',
 }));
@@ -43,6 +44,9 @@ vi.mock('@/hooks/schemas/useSchemaDraftStatus', () => ({ useSchemaDraftStatus: d
 vi.mock('@/hooks/schemas/useStudioSchemaEditCandidate', () => ({
   useStudioSchemaEditCandidate: data.savedEdit,
 }));
+vi.mock('@/hooks/schemas/useProjectYSchemaVersions', () => ({
+  useProjectYSchemaVersions: data.versions,
+}));
 const snapshot = {
   status: 'bound',
   bindings: [{ rootKey: 'candidate', version: 'v1' }],
@@ -68,6 +72,7 @@ describe('Read a specific Schema version', () => {
     vi.clearAllMocks();
     data.uses.mockReturnValue({});
     data.savedEdit.mockReturnValue({});
+    data.versions.mockReturnValue({ versions: [] });
     data.head = 'sha256:head';
     data.query = '';
     data.commit.mockReturnValue({ snapshot, loading: false });
@@ -205,5 +210,56 @@ describe('Read a specific Schema version', () => {
     data.commit.mockReturnValue({ snapshot: { status: 'unbound' }, loading: false });
     ui.rerender(<SchemaReading projectId="p" />);
     expect(screen.getByText('No Schema bound')).toBeVisible();
+  });
+
+  it('allows browsing published definitions even without an applied binding or a current candidate', () => {
+    data.query = 'schemaTab=versions';
+    data.commit.mockReturnValue({ snapshot: { status: 'unbound' }, loading: false });
+    const version = {
+      canonicalName: 'team/tasks',
+      title: 'Shared tasks',
+      version: '1.0',
+      artifactVersionId: 'v1',
+      schema: { nodes: { tasks: {} } },
+    };
+    data.versions.mockReturnValue({
+      versions: [version, { ...version, status: 'draft', version: '2.0', artifactVersionId: 'v2' }],
+    });
+    render(<SchemaReading projectId="p" />);
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.queryByText('2.0')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'View team/tasks · 1.0' }));
+    expect(screen.getByRole('region', { name: 'Published definition 1.0' })).toHaveTextContent(
+      'tasks:'
+    );
+    expect(screen.queryByRole('button', { name: /Compare from/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Continue editing' })).toBeNull();
+  });
+  it('withholds stale records on failed refresh and allows retry without altering the binding', () => {
+    data.query = 'schemaTab=versions';
+    const refresh = vi.fn();
+    data.versions.mockReturnValue({
+      versions: [{ canonicalName: 'other', version: '2.0' }],
+      error: 'Unavailable',
+      refresh,
+    });
+    render(<SchemaReading projectId="p" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Unavailable');
+    expect(screen.queryByText('2.0')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+  it('does not allow editing a candidate from a historical commit', () => {
+    data.query = 'schemaTab=versions&schemaCommit=5';
+    data.savedEdit.mockReturnValue({
+      candidate: {
+        workspaceId: 'workspace:1',
+        revision: 2,
+        authoringDraft: { resultSchemaHash: 'other' },
+      },
+    });
+    render(<SchemaReading projectId="p" />);
+    expect(screen.queryByRole('link', { name: 'Continue editing' })).toBeNull();
+    expect(screen.getByText('Candidate r2')).toBeVisible();
   });
 });
