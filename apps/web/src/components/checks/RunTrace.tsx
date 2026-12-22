@@ -128,10 +128,12 @@ export function TraceRows<T extends { step_id?: unknown }>({
 }
 
 export function RunTrace({
+  logFor,
   trace,
   selected,
   onSelect,
 }: {
+  logFor?: (id: string) => (() => void) | undefined;
   trace: ReturnType<typeof validationTrace>;
   selected: string | null;
   onSelect: (id: string | null) => void;
@@ -144,6 +146,7 @@ export function RunTrace({
       details={(step) => {
         const { error, input, output } = stepSummary(step);
         const summary = textValue(step.summary);
+        const onLog = logFor?.(textValue(step.id));
         return (
           <>
             {summary ? <p>{summary}</p> : null}
@@ -162,7 +165,11 @@ export function RunTrace({
               <Value label="Input" value={input} />
               <Value label="Output" value={output} />
             </div>
-            {textValue(step.log_excerpt) ? (
+            {onLog ? (
+              <button type="button" className={styles.log} onClick={onLog}>
+                View in Logs{step.log_truncated ? ' · Truncated excerpt' : ''} →
+              </button>
+            ) : textValue(step.log_excerpt) ? (
               <details>
                 <summary>{step.log_truncated ? 'Log excerpt · truncated' : 'Log excerpt'}</summary>
                 <pre>{textValue(step.log_excerpt)}</pre>

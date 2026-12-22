@@ -153,3 +153,103 @@ test('schema findings use the exact failed validation report, keep field locatio
     await cleanupProject(request, fixture.projectId);
   }
 });
+
+test('saved excerpts retain step and original line, filtered view and download scope', async ({
+  page,
+  request,
+}, testInfo) => {
+  const fixture = await createRenewedWorkspaceFixture(request, 'run-log');
+  const body = [
+    '[INFO] Starting',
+    '[ERROR] Required pin missing',
+    '   at device.yaml:42',
+    '[INFO] Checking profile',
+    '[ERROR] Unknown output pin',
+    '[INFO] Stopped',
+  ].join('\r\n');
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // An excerpt is optional in the validation API. Exercise the log reader
+    // with a fixed response independently of the local validation provider.
+    await page.route('**/api/v1/projects/*/checks/validation-12', (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          data: {
+            id: 'validation:step-fixture',
+            address: 'validation-12',
+            kind: 'validation',
+            created_at: '2026-12-11T10:00:00Z',
+            payload: {
+              workflow_name: 'Validate device',
+              status: 'failed',
+              gate_status: 'blocked',
+              details: {
+                steps: [
+                  {
+                    id: 'verify',
+                    name: 'Validate configuration',
+                    status: 'failed',
+                    log_excerpt: body,
+                    log_truncated: true,
+                    duration_ms: 352,
+                  },
+                ],
+                findings: [
+                  {
+                    step_run_id: 'verify',
+                    state_path: 'device/pin',
+                    code: 'INVALID',
+                    message: 'Missing pin',
+                    severity: 'error',
+                    file: 'device.yaml',
+                    line: 42,
+                    log_excerpt: body,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      })
+    );
+    await page.goto(fixture.repoPath + '/checks/validation-12?panel=findings');
+    await page.getByRole('button', { name: 'View in Logs' }).click();
+    const viewer = page.getByRole('region', { name: 'Recorded logs' });
+    const selected = viewer.locator('li[aria-current=true]');
+    await expect(selected).toContainText('Required pin');
+    await viewer.getByRole('combobox', { name: 'Level' }).selectOption('error');
+    await expect(viewer.getByRole('listitem')).toHaveCount(2);
+    await expect(selected).toContainText('Required pin');
+    await viewer.getByRole('button', { name: 'Show context' }).click();
+    await expect(viewer.getByText(/at device.yaml:42/)).toBeVisible();
+    await viewer.getByRole('button', { name: 'Back to matches' }).click();
+    await viewer.getByRole('button', { name: 'Next error · L5' }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get('line') === '5');
+    await page.reload();
+    await expect(selected).toContainText('Unknown output');
+    await expect(viewer.getByRole('listitem')).toHaveCount(2);
+    await viewer.getByRole('searchbox', { name: 'Search log' }).fill('pin');
+    await expect(viewer.locator('mark')).toHaveCount(2);
+    await expect(page).not.toHaveURL(/pin/);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      viewer.getByRole('button', { name: 'Download excerpt' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/excerpt-truncated\.txt$/);
+    const { readFile } = await import('node:fs/promises');
+    expect(await readFile(await download.path(), 'utf8')).toBe(body);
+    await page.screenshot({
+      path: testInfo.outputPath('logs-excerpt.png'),
+      animations: 'disabled',
+    });
+    await viewer.getByRole('button', { name: 'View step' }).click();
+    await expect(
+      page.getByRole('button', { name: /Validate configuration/, expanded: true })
+    ).toBeVisible();
+    await page.getByRole('tab', { name: /Logs/ }).click();
+    await expect(viewer.getByRole('searchbox')).toHaveValue('pin');
+  } finally {
+    await cleanupProject(request, fixture.projectId);
+  }
+});

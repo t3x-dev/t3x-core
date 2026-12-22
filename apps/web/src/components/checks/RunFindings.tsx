@@ -17,11 +17,13 @@ export function FindingDetails({
   source,
   onInspect,
   selected,
+  onLog,
 }: {
   finding: CheckFinding;
   source?: string;
   onInspect?: () => void;
   selected?: boolean;
+  onLog?: () => void;
 }) {
   const severity = severityOf(finding);
   return (
@@ -80,6 +82,11 @@ export function FindingDetails({
           </div>
         </dl>
       ) : null}
+      {onLog ? (
+        <button type="button" className={s.logLink} onClick={onLog}>
+          View in Logs <ArrowRight size={13} />
+        </button>
+      ) : null}
       {finding.log ? (
         <details>
           <summary>Finding log excerpt</summary>
@@ -94,10 +101,12 @@ export function RunFindings({
   rows,
   severity,
   openCheck,
+  logFor,
   update,
 }: {
   rows: LocatedFinding[];
   severity: string | null;
+  logFor?: (id: string) => (() => void) | undefined;
   openCheck: (id: string, finding: string) => void;
   update: (values: Record<string, string | null>) => void;
 }) {
@@ -137,6 +146,7 @@ export function RunFindings({
             key={row.id}
             finding={row.finding}
             source={row.check}
+            onLog={logFor?.(row.id)}
             onInspect={id ? () => openCheck(id, row.id) : undefined}
           />
         );

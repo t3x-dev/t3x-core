@@ -1,5 +1,6 @@
 import { ArrowRight, CheckCircle2, CircleDashed, Clock3, XCircle } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -15,6 +16,7 @@ import {
   workspaceLocation,
 } from '@/domain/project/repoPath';
 import { orderedFindings } from '@/domain/project/runFindings';
+import { type LogSource, logTarget, runLogs } from '@/domain/project/runLogs';
 import { initialCheck, runOverview } from '@/domain/project/runOverview';
 import { resultLabel } from '@/domain/project/runRecords';
 import { validationTrace } from '@/domain/project/runTrace';
@@ -22,6 +24,7 @@ import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './RunDetails.module.css';
 import { FindingDetails, RunFindings } from './RunFindings';
+import { RunLogs } from './RunLogs';
 import { RunTrace } from './RunTrace';
 
 export function RunDetails({
@@ -44,6 +47,17 @@ export function RunDetails({
   const selected = initialCheck(view, params.get('check'));
   const findings = orderedFindings(view);
   const trace = validationTrace(record);
+  const logs = runLogs(view, trace, findings);
+  const [search, setSearch] = useState('');
+  const openLog = (source: LogSource) => {
+    setSearch('');
+    update(logTarget(source));
+  };
+  const selectedLog = selected ? logs.forCheck.get(selected.id) : undefined;
+  const findingLink = (id: string) => {
+    const source = logs.forFinding.get(id);
+    return source ? () => openLog(source) : undefined;
+  };
   const panel = params.get('panel');
   const openCheck = (id: string, finding: string | null = null) =>
     update({ panel: null, check: id, finding });
@@ -278,7 +292,7 @@ export function RunDetails({
         </details>
       </section>
       <Tabs
-        value={panel === 'trace' || panel === 'findings' ? panel : 'overview'}
+        value={panel === 'trace' || panel === 'findings' || panel === 'logs' ? panel : 'overview'}
         onValueChange={(value) => update({ panel: value === 'overview' ? null : value })}
         className={styles.panels}
       >
@@ -294,6 +308,9 @@ export function RunDetails({
           </TabsTrigger>
           <TabsTrigger value="trace">
             Trace <span>{trace.entries.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="logs">
+            Logs <span>{logs.sources.length}</span>
           </TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
@@ -338,13 +355,25 @@ export function RunDetails({
                           key={row.id}
                           finding={row.finding}
                           selected={row === chosen}
+                          onLog={findingLink(row.id)}
                         />
                       ))}
                     </section>
                   ) : null}
                   {selected.log ? (
                     <section>
-                      <h3>Log excerpt</h3>
+                      <div className={styles.previewHead}>
+                        <h3>Log excerpt</h3>
+                        {selectedLog ? (
+                          <button
+                            type="button"
+                            className={styles.showAll}
+                            onClick={() => openLog(selectedLog)}
+                          >
+                            View in Logs <ArrowRight size={13} />
+                          </button>
+                        ) : null}
+                      </div>
                       <pre>{selected.log}</pre>
                       {selected.truncated ? <p>The stored log is truncated.</p> : null}
                     </section>
@@ -370,13 +399,30 @@ export function RunDetails({
             severity={params.get('severity')}
             update={update}
             openCheck={openCheck}
+            logFor={findingLink}
           />
         </TabsContent>
         <TabsContent value="trace">
           <RunTrace
+            logFor={(id) => {
+              const source = logs.forCheck.get(id);
+              return source ? () => openLog(source) : undefined;
+            }}
             trace={trace}
             selected={params.get('step')}
             onSelect={(step) => update({ step })}
+          />
+        </TabsContent>
+        <TabsContent value="logs">
+          <RunLogs
+            recordId={record.address ?? record.id}
+            sources={logs.sources}
+            unavailable={logs.unavailable}
+            preferred={selectedLog?.id}
+            query={search}
+            setQuery={setSearch}
+            params={params}
+            update={update}
           />
         </TabsContent>
       </Tabs>

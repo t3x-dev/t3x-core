@@ -141,3 +141,13 @@
   border-radius: var(--radius-sm);
   color: var(--text-primary);
 }
+
+.log {
+  justify-self: start;
+  font-weight: 500;
+  color: var(--accent-commit);
+  cursor: pointer;
+}
+.log:hover {
+  text-decoration: underline;
+}

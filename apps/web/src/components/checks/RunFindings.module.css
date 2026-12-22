@@ -136,3 +136,15 @@ article.finding .reason {
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-sm);
 }
+
+.logLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--accent-commit);
+  cursor: pointer;
+}
+.logLink:hover {
+  text-decoration: underline;
+}
