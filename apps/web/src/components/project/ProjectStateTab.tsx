@@ -1356,6 +1356,7 @@ function StateStructureHeader({
   return (
     <header className={inspectionStyles.dataHeader}>
       <h2>Structure</h2>
+      {children}
       <fieldset aria-label="Structure format" className={inspectionStyles.dataModes}>
         {(['structure', 'code'] as const).map((mode) => (
           <button
@@ -1368,7 +1369,6 @@ function StateStructureHeader({
           </button>
         ))}
       </fieldset>
-      {children}
     </header>
   );
 }
@@ -1438,6 +1438,7 @@ export function StateStructureView({
   const [walkthroughStep, setWalkthroughStep] = useState<number | null>(null);
   const [walkthroughPlaying, setWalkthroughPlaying] = useState(false);
   const [detailsVisible, setDetailsVisible] = useState(false);
+  const layoutRef = useRef<HTMLDivElement>(null);
   const historyTreeRef = useRef<HTMLDivElement>(null);
   const historyClearingSearch = useRef(false);
   const structureRows = useMemo(() => {
@@ -1598,6 +1599,21 @@ export function StateStructureView({
   );
 
   if (!historyPresentation) {
+    const fieldCount = rows.filter((row) => row.type !== 'object' && row.type !== 'array').length;
+    const showDetails = () => {
+      setDetailsVisible(true);
+      if (window.matchMedia?.('(max-width: 800px)').matches) {
+        requestAnimationFrame(() => {
+          const panel = layoutRef.current?.querySelector('aside');
+          panel?.scrollIntoView?.({ block: 'start' });
+          panel?.querySelector('button')?.focus({ preventScroll: true });
+        });
+      }
+    };
+    const closeDetails = () => {
+      setDetailsVisible(false);
+      layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]')?.focus();
+    };
     const renderWorkspace = (content: ReactNode, details: ReactNode) => (
       <section
         aria-label="State structure"
@@ -1605,15 +1621,18 @@ export function StateStructureView({
       >
         <StateStructureHeader dataMode={dataMode} onDataModeChange={onDataModeChange}>
           <div className={inspectionStyles.stats}>
-            <span>{structureRows.length} fields</span>
-            <span>{structureRows.filter((row) => row.type === 'object').length} objects</span>
+            <span>
+              {fieldCount} {fieldCount === 1 ? 'field' : 'fields'}
+            </span>
             {contextLoading ? <output>Loading change details…</output> : null}
           </div>
           <label className={inspectionStyles.detailsControl}>
             <input
               type="checkbox"
               checked={detailsVisible}
-              onChange={(event) => setDetailsVisible(event.target.checked)}
+              onChange={(event) =>
+                event.target.checked ? showDetails() : setDetailsVisible(false)
+              }
             />
             Details
           </label>
@@ -1635,7 +1654,10 @@ export function StateStructureView({
             schemaHref={schemaHref}
           />
         ) : null}
-        <div className={cn(inspectionStyles.cols2, !detailsVisible && inspectionStyles.single)}>
+        <div
+          ref={layoutRef}
+          className={cn(inspectionStyles.cols2, !detailsVisible && inspectionStyles.single)}
+        >
           {content}
           {detailsVisible ? details : null}
         </div>
@@ -1670,9 +1692,9 @@ export function StateStructureView({
           }
           onSelectRow={(row) => {
             setSelectedRowId(row.id);
-            setDetailsVisible(true);
-            if (row.expandable) toggleRow(row);
+            showDetails();
           }}
+          onToggleRow={toggleRow}
           onExpandAll={() =>
             setExpansionOverrides(
               Object.fromEntries(
@@ -1694,7 +1716,7 @@ export function StateStructureView({
         changeReason={changeReason}
         headCommit={headCommit}
         parentCommit={parentCommit}
-        onClose={() => setDetailsVisible(false)}
+        onClose={closeDetails}
         row={selectedRow}
         committedSchema={committedSchema}
       />
@@ -1912,7 +1934,13 @@ function StateFieldTracePanel({
   const history = useWorkspaceCommitChanges(headCommit.project_id, headCommit.hash);
   if (!row) {
     return (
-      <aside className={inspectionStyles.trace}>
+      <aside aria-label="Field trace" className={inspectionStyles.trace}>
+        <header className={inspectionStyles.traceHeader}>
+          <h2>Details</h2>
+          <button aria-label="Hide details" onClick={onClose} type="button">
+            <X />
+          </button>
+        </header>
         <p className="text-[13px] text-[var(--text-secondary)]">Select a field to inspect it.</p>
       </aside>
     );

@@ -357,7 +357,8 @@
 }
 
 .embeddedCard {
-  border-radius: var(--repo-frame-radius);
+  border: 0;
+  border-radius: 0;
 }
 .embeddedCard .toolbar {
   background: var(--state-panel-bg, var(--surface-panel));
@@ -371,7 +372,7 @@
   min-height: 0;
 }
 .embeddedCard .noteRow {
-  display: none;
+  overflow-wrap: anywhere;
 }
 .embeddedSide {
   position: sticky;
@@ -388,9 +389,9 @@
 .embeddedSide .panel {
   border: 0;
   border-radius: 0;
-  padding: 0 0 0 12px;
+  padding: 12px 16px;
+  border-left: 1px solid var(--stroke-divider);
   background: var(--state-panel-bg, var(--surface-panel));
-  border-radius: var(--repo-frame-radius);
 }
 @media (max-width: 800px) {
   .embeddedSide {
@@ -399,6 +400,5 @@
   .embeddedSide .panel {
     border-left: 0;
     border-top: 1px solid var(--stroke-divider);
-    padding: 24px 0 0;
   }
 }

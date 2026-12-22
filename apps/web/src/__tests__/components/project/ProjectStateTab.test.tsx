@@ -1501,6 +1501,35 @@ describe('ProjectStateTab', () => {
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 
+  it('keeps tree expansion separate from inspection and restores it after searching', async () => {
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const toggle = tree.getByRole('button', { name: 'Collapse summary' });
+    fireEvent.keyDown(toggle, { key: 'Enter' });
+    fireEvent.click(toggle);
+    expect(tree.queryByTitle('prd/summary/problem')).toBeNull();
+    expect(tree.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
+    const search = tree.getByRole('textbox', { name: 'Find a field or value' });
+    fireEvent.change(search, { target: { value: 'problem' } });
+    expect(tree.getByTitle('prd/summary/problem')).toBeVisible();
+    expect(tree.getByRole('button', { name: 'Collapse summary' })).toBeDisabled();
+    fireEvent.click(tree.getByRole('button', { name: 'Clear search' }));
+    expect(search).toHaveFocus();
+    expect(tree.queryByTitle('prd/summary/problem')).toBeNull();
+    const summary = tree.getByTitle('prd/summary').closest('tr')!;
+    fireEvent.keyDown(summary, { key: 'Enter' });
+    expect(tree.getByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
+      'prd/summary'
+    );
+    expect(tree.getByRole('button', { name: 'Expand summary' })).toBeVisible();
+    fireEvent.click(tree.getByRole('button', { name: 'Hide details' }));
+    expect(summary).toHaveFocus();
+    fireEvent.change(search, { target: { value: 'abc-xyz-none' } });
+    expect(tree.getByText('No matching fields.')).toBeVisible();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search).toHaveValue('');
+  });
+
   it('leaves last modified unknown when the first parent is unavailable', async () => {
     hookMocks.loadCommit.mockRejectedValue(new Error('Parent unavailable'));
     renderStateTab();

@@ -6,7 +6,7 @@
 .page {
   min-width: 0;
   margin-block: 16px 24px;
-  padding: 0 clamp(12px, 2vw, 20px) 16px;
+  overflow: clip;
   border: 1px solid var(--state-divider, var(--stroke-default));
   border-radius: var(--radius-lg);
   background: var(--state-card-bg, var(--surface-card));
@@ -111,13 +111,10 @@
 .commitSummary {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  margin-top: 16px;
-  padding: 8px 12px;
-  border: 1px solid var(--state-divider, var(--stroke-divider));
-  border-radius: var(--radius-lg);
-  background: var(--state-panel-bg, var(--surface-panel));
+  gap: 4px 10px;
+  min-height: 28px;
+  margin: 10px 0 -8px;
+  overflow-wrap: anywhere;
   font-size: 12px;
   color: var(--text-secondary);
   flex-wrap: wrap;
@@ -128,7 +125,10 @@
   overflow-wrap: anywhere;
 }
 .commitSummary svg {
-  color: var(--identity-sky);
+  color: var(--text-secondary);
+}
+.commitSummary a:hover {
+  text-decoration: underline;
 }
 .commitSummary time {
   margin-left: auto;
@@ -143,33 +143,47 @@
 .dataHeader {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 6px 12px;
   flex-wrap: wrap;
-  padding-block: 14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--state-divider, var(--stroke-default));
 }
 .dataHeader h2 {
-  font-size: 20px;
+  font-size: 15px;
   font-weight: 600;
 }
 .dataModes {
   display: flex;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+  padding: 2px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-sm);
+  background: var(--state-panel-bg, var(--surface-panel));
+}
+.dataHeader h2 + .dataModes {
+  margin-left: auto;
 }
 .dataModes button {
-  min-height: 32px;
-  padding: 4px 12px;
-  font-size: 13px;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
-.dataModes button + button {
-  border-left: 1px solid var(--stroke-default);
+.dataModes button:hover {
+  background: var(--hover-bg);
 }
 .dataModes button[aria-pressed="true"] {
-  background: var(--state-panel-bg, var(--surface-panel));
+  background: var(--state-card-bg, var(--surface-card));
   color: var(--text-primary);
+  box-shadow: 0 0 0 1px var(--stroke-default);
   font-weight: 600;
+}
+.dataHeader > button {
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
 }
 .stats {
   display: flex;
@@ -193,8 +207,7 @@
 }
 .cols2 {
   display: grid;
-  grid-template-columns: var(--repo-main-with-inspector);
-  gap: var(--repo-frame-gap);
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 30%, 385px);
   align-items: start;
 }
 .cols2.single {
@@ -216,8 +229,17 @@
   background: var(--surface-panel);
 }
 .page .tb {
-  background: var(--state-panel-bg, var(--surface-panel));
-  border-color: var(--state-divider, var(--stroke-default));
+  background: var(--state-card-bg, var(--surface-card));
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--stroke-divider);
+  border-radius: 0;
+}
+.page .gb {
+  font-size: 12px;
+}
+.page .find {
+  border-radius: var(--radius-sm);
 }
 .page .find svg,
 .page .gb svg {
@@ -269,6 +291,7 @@
   overflow: auto;
 }
 .page .treeScroll {
+  overflow: visible;
   background: var(--state-card-bg, var(--surface-card));
 }
 .tree {
@@ -292,7 +315,13 @@
   color: var(--text-secondary);
   border-bottom: 1px solid var(--stroke-divider);
 }
+.page thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
 .page .th2 {
+  min-height: 36px;
   background: var(--state-panel-bg, var(--surface-panel));
 }
 .th2 th {
@@ -315,10 +344,34 @@
   background: var(--state-scroll-bg, var(--surface-panel));
 }
 .page .ti {
-  color: var(--identity-sky);
+  color: var(--text-tertiary);
 }
+.page .rw {
+  scroll-margin-block-start: 40px;
+  font-size: 13px;
+}
+.page .rw:last-child {
+  border-bottom: 0;
+}
+.page .rw[aria-selected="true"] {
+  box-shadow: inset 3px 0 var(--accent-commit);
+}
+.page .rw[aria-selected="true"] .nm,
 .page .containerRow .ti {
-  color: var(--identity-teal);
+  color: var(--state-tab-accent, var(--accent-commit));
+}
+.page .rw:not(.containerRow) .nm {
+  font-family: var(--font-mono);
+}
+.page .chev button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 28px;
+  outline-offset: -3px;
+}
+.page .chev button:disabled {
+  opacity: 0.5;
 }
 .containerRow .nm {
   font-weight: 600;
@@ -405,9 +458,16 @@
   position: sticky;
   top: 0;
   min-width: 0;
+  max-height: max(400px, calc(64dvh + 88px));
+  overflow: auto;
+  border-left: 1px solid var(--state-divider, var(--stroke-default));
+  overflow-wrap: anywhere;
   background: var(--state-panel-bg, var(--surface-panel));
 }
 .traceHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -416,6 +476,9 @@
   border-bottom: 1px solid var(--stroke-divider);
   background: var(--state-panel-bg, var(--surface-panel));
   color: var(--text-primary);
+}
+.trace > p {
+  padding: 16px;
 }
 .traceSupplement {
   padding: 0 20px 20px;
@@ -536,6 +599,39 @@
     gap: 4px;
   }
 }
+@container (max-width: 510px) {
+  .page .rw,
+  .page .th2 {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 6px 10px;
+  }
+  .page .rw .val {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-left: 22px;
+  }
+  .page .rw .val:empty {
+    display: none;
+  }
+  .page .rw .val > span {
+    display: block;
+  }
+  .page .th2 th:nth-child(2) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .page .th2 th:first-child::after {
+    content: " / Value";
+  }
+  .page .tb {
+    gap: 2px;
+  }
+  .page .find {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
 @container (max-width: 400px) {
   .find {
     flex-basis: 100%;
@@ -553,21 +649,27 @@
   }
   .trace {
     position: static;
-    padding: 24px 0 0;
+    max-height: none;
     border-left: 0;
     border-top: 1px solid var(--stroke-divider);
   }
   .dataHeader {
     gap: 8px;
   }
-  .stats {
+  .dataModes {
+    margin-left: auto;
+  }
+  .detailsControl {
     order: 1;
-    width: 100%;
+    margin-left: 0;
+  }
+  .dataHeader > button {
+    order: 2;
   }
 }
 
 .emptyContent {
-  padding: 8px 0 16px;
+  padding: 16px;
 }
 .emptyContent h3 {
   font-size: 26px;
@@ -679,7 +781,7 @@
 }
 
 .emptyStored {
-  padding: 12px 0;
+  padding: 12px 16px;
   border-top: 1px solid var(--stroke-divider);
   font-size: 13px;
   color: var(--text-secondary);
