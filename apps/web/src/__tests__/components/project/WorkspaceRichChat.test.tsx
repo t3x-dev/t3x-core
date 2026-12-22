@@ -1283,6 +1283,57 @@ describe('live Workspace Shell replies', () => {
     expect(load(panel.getByLabelText('Content YAML').textContent!)).toEqual(content);
   });
 
+  it('retains field input across tools, validates it, and applies to the local copy only', async () => {
+    await open();
+    click('Open tools');
+    click('Browse content');
+    click('Structure');
+    fireEvent.click(screen.getByTitle('network/timeout'));
+    click('Edit field');
+    const box = () => screen.getByRole('textbox', { name: 'New value · number' });
+    fireEvent.change(box(), { target: { value: 'not a number' } });
+    expect(get('Apply edit')).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('valid number');
+    fireEvent.change(box(), { target: { value: '120' } });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Browse content · r2' }), { button: 0 });
+    click('Close Edit network/timeout');
+    click('Keep editing');
+    expect(box()).toHaveValue('120');
+    click('Close Edit network/timeout');
+    click('Apply and close');
+    const panel = within(screen.getByRole('tabpanel'));
+    const selected = () => panel.getByRole('region', { name: 'Selected field' });
+    expect(selected()).toHaveTextContent('60');
+    fireEvent.change(panel.getByLabelText('Content version'), { target: { value: 'working' } });
+    expect(selected()).toHaveTextContent('120');
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+  it('applies a keyed tree slot with a typed control and leaves relation metadata read only', async () => {
+    api.read.mockResolvedValue({
+      ...view,
+      current: {
+        domain: 't3x.dev/semantic-content',
+        content: {
+          trees: [{ key: 'report', slots: { ok: false }, children: [] }],
+          relations: [{ to: 'b' }],
+        },
+      },
+    });
+    await open();
+    click('Open tools');
+    click('Edit content');
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.queryByText(/relations/)).toBeNull();
+    fireEvent.click(panel.getByText('report/ok'));
+    const select = screen.getByLabelText(/New value/);
+    fireEvent.change(select, { target: { value: 'true' } });
+    click('Apply edit');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Applied to the working copy');
+    click('Close Edit report/ok');
+    fireEvent.click(screen.getByText('report/ok'));
+    expect(screen.getByLabelText(/New value/)).toHaveValue('true');
+  });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('readonly');

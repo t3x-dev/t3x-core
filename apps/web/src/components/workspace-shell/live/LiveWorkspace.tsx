@@ -9,6 +9,7 @@ import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import { type LiveContext, useLiveWorkspaceChat } from '@/hooks/workspaces/useLiveWorkspaceChat';
+import { useShellEdits } from '@/hooks/workspaces/useShellEdits';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -20,6 +21,7 @@ import { useShellNavigation } from '../useShellNavigation';
 import { WorkspaceShell, type WorkspaceShellHandle } from '../WorkspaceShell';
 import { type BranchControls, branchTool } from './BranchCard';
 import { ConversationList } from './ConversationList';
+import { editTools, LiveEditing } from './FieldEditor';
 import { LiveConversation } from './LiveConversation';
 import { liveTools, withSuggestion } from './liveTools';
 import { LiveProposals } from './ProposalCards';
@@ -280,6 +282,12 @@ function Connected({
 function LiveShell({ context, controls }: { context: LiveContext; controls: BranchControls }) {
   const { activity, view } = context;
   const session = useLiveWorkspaceChat(context);
+  const edits = useShellEdits(
+    view,
+    context.canEdit,
+    session.blocked || session.proposal.busy || !!view.synchronization?.required
+  );
+  const open = (id: string) => workspace.current?.openTool(id);
   const user = useSessionUserId();
   const { current, conversations, scope, revision, proposal, latest } = session;
   const { layout, rememberLayout, toolsPreference, sidebarPreference } = useContext(LiveLayout)!;
@@ -296,7 +304,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
   });
   const threads: Thread[] = conversations.map((thread) => ({ ...thread, messages: [] }));
   const active = useMemo(() => ({ project: scope.projectId, thread: current }), [scope, current]);
-  const { forProject } = useShellNavigation({
+  const { workspace, forProject } = useShellNavigation({
     active,
     projects: [{ id: scope.projectId, name: controls.projectName, threads }],
     select: session.select,
@@ -347,7 +355,12 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       }}
       toolsPreference={toolsPreference}
       threads={threads}
-      tools={[...withSuggestion(catalog.tools, suggestion), branches, settings]}
+      tools={[
+        ...withSuggestion(catalog.tools, suggestion),
+        ...editTools(edits),
+        branches,
+        settings,
+      ]}
       renderConversation={(surface) => (
         <LiveConversation
           key={current}
@@ -370,7 +383,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         loading: activity.loading,
       }}
     >
-      {shell}
+      <LiveEditing.Provider value={{ ...edits, open }}>{shell}</LiveEditing.Provider>
     </LiveProposals.Provider>
   );
 }

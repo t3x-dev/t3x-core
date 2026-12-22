@@ -198,9 +198,9 @@ export function ToolTabs({
     if (active !== tool.id) onSelect(tool.id);
   }
 
-  function finish(action?: () => void) {
+  function finish(action?: () => void | boolean) {
     if (!closing || !prompt || closing.id !== active) return;
-    action?.();
+    if (action?.() === false) return;
     dirty.current.delete(closing.id);
     setClosing(null);
     onClose(closing.id);

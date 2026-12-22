@@ -1,7 +1,7 @@
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { dump } from 'js-yaml';
 import { BookOpen, Code2, ListTree } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { StateFieldTable } from '@/components/project/StateFieldTable';
 import { StateSemanticReader, StateValueReader } from '@/components/project/StateValueReader';
 import { shortHash } from '@/domain/format/formatters';
@@ -11,8 +11,10 @@ import {
 } from '@/domain/workspaces/authoringReview';
 import { contentRows, visibleContentRows } from '@/domain/workspaces/contentReader';
 import type { ChatScope } from '@/domain/workspaces/richMessages';
+import { sameDraft } from '@/domain/workspaces/richMessages';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import styles from './ContentReader.module.css';
+import { editorId, LiveEditing } from './FieldEditor';
 
 const modes = [
   ['Read', BookOpen],
@@ -30,6 +32,8 @@ export function ContentReader({
   view: WorkspaceAuthoringView;
   path?: string;
 }) {
+  const edits = useContext(LiveEditing);
+  const current = edits && sameDraft(view, edits.view);
   const [version, setVersion] = useState('draft');
   const [mode, setMode] = useState<Mode>(path ? 'Structure' : 'Read');
   const [selected, setSelected] = useState(path);
@@ -44,6 +48,11 @@ export function ContentReader({
           value={version}
           onChange={(e) => setVersion(e.target.value)}
         >
+          {(current || version === 'working') && (
+            <option value="working">
+              Working copy{edits?.items.length ? ' · ' + edits.items.length + ' unsaved' : ''}
+            </option>
+          )}
           <option value="draft">Saved draft · Content r{view.compositionRevision}</option>
           <option value="base">
             {head
@@ -68,7 +77,33 @@ export function ContentReader({
           ))}
         </fieldset>
       </div>
-      {version === 'fixed' && snapshot ? (
+      {current &&
+        edits.canEdit &&
+        selected &&
+        edits.fields.has(selected) &&
+        (version === 'draft' || version === 'working') && (
+          <button
+            className={styles.link}
+            type="button"
+            onClick={() => edits.open(editorId(selected))}
+          >
+            Edit field
+          </button>
+        )}
+      {version === 'working' ? (
+        current ? (
+          edits.preview.error ? (
+            <p role="alert">{edits.preview.error}</p>
+          ) : (
+            <ContentSurface key="working" {...surface} value={edits.preview.document} />
+          )
+        ) : (
+          <output>
+            This working copy has a different saved base. Open Browse content for the latest
+            version.
+          </output>
+        )
+      ) : version === 'fixed' && snapshot ? (
         <ReviewedContent scope={scope} id={snapshot} surface={surface} />
       ) : (
         <ContentSurface

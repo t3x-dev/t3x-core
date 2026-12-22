@@ -1,0 +1,195 @@
+import { Check, FilePenLine } from 'lucide-react';
+import { createContext, useContext, useState } from 'react';
+import { StateValueReader } from '@/components/project/StateValueReader';
+import { stateValueType } from '@/domain/project/stateFieldTable';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
+import type { Tool } from '../shell';
+import { ToolCard } from '../ToolCard';
+import { useReadingPosition } from '../useReadingPosition';
+import styles from './Editing.module.css';
+import ui from './RichMessage.module.css';
+
+export const LiveEditing = createContext<(ShellEdits & { open: (id: string) => void }) | null>(
+  null
+);
+export function editorId(path: string) {
+  return 'edit:' + encodeURIComponent(path);
+}
+function display(path: string) {
+  return authoringSemanticPath(path) ?? path;
+}
+
+export function editTools(edits: ShellEdits): Tool[] {
+  const tools: Tool[] = [];
+  if (edits.canEdit)
+    tools.push({
+      id: 'edit',
+      label: 'Edit content',
+      tone: 'blue',
+      icon: FilePenLine,
+      entries: [{ section: 'common' }],
+      render: () => <FieldList />,
+    });
+  const paths = new Set([...(edits.canEdit ? edits.fields.keys() : []), ...edits.inputs.keys()]);
+  for (const path of paths) {
+    tools.push({
+      id: editorId(path),
+      label: 'Edit ' + display(path),
+      tone: 'blue',
+      icon: FilePenLine,
+      closePrompt: () => {
+        const state = edits.field(path);
+        return state.dirty
+          ? {
+              description:
+                'This input has not been applied to your working copy. Saved content will not change.',
+              keepLabel: 'Keep editing',
+              discardLabel: 'Discard input',
+              onDiscard: () => edits.input(path),
+              confirm: { label: 'Apply and close', disabled: !state.valid, onConfirm: state.apply },
+            }
+          : undefined;
+      },
+      render: () => <EditField path={path} />,
+    });
+  }
+  return tools;
+}
+
+function FieldList() {
+  const edits = useContext(LiveEditing)!;
+  const [query, setQuery] = useState('');
+  const fields = Array.from(edits.fields).filter(([path]) =>
+    (display(path) + ' ' + path).toLowerCase().includes(query.trim().toLowerCase())
+  );
+  const position = useReadingPosition();
+  return (
+    <ToolCard>
+      <div ref={position} className={ui.reader}>
+        <div>
+          <h2>
+            <FilePenLine size={19} />
+            Edit content
+          </h2>
+          <p className={ui.identity}>
+            Working copy · {edits.view.basis.refName} · Based on Content r
+            {edits.view.compositionRevision}
+          </p>
+          <input
+            type="search"
+            className={styles.input}
+            aria-label="Find a field to edit"
+            placeholder="Find a field to edit"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <ul className={styles.fields}>
+            {fields.map(([path, value]) => (
+              <li key={path}>
+                <button type="button" onClick={() => edits.open(editorId(path))}>
+                  <span>{display(path)}</span>
+                  <small>{edits.inputs.has(path) ? 'Editing' : stateValueType(value)}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {fields.length === 0 && <p>{edits.preview.error ?? 'No editable fields match.'}</p>}
+        </div>
+      </div>
+    </ToolCard>
+  );
+}
+
+function EditField({ path }: { path: string }) {
+  const edits = useContext(LiveEditing)!;
+  const position = useReadingPosition();
+  const field = edits.field(path);
+  const [applied, setApplied] = useState(false);
+  const change = (raw: string) => {
+    setApplied(false);
+    edits.input(path, raw);
+  };
+  const complex = typeof field.value === 'object';
+  const format = complex ? 'JSON' : stateValueType(field.value);
+  return (
+    <ToolCard
+      action={
+        <div className={styles.actions}>
+          <span>
+            {field.dirty
+              ? 'Input only'
+              : edits.items.length
+                ? edits.items.length + ' unsaved'
+                : 'No local changes'}
+          </span>
+          <button
+            type="button"
+            disabled={!field.valid}
+            className={ui.primary}
+            onClick={() => setApplied(field.apply())}
+          >
+            Apply edit
+          </button>
+        </div>
+      }
+    >
+      <div ref={position} className={ui.reader}>
+        <div>
+          <h2>
+            <FilePenLine size={19} />
+            Edit field
+          </h2>
+          <p className={ui.identity}>
+            {edits.view.basis.refName} · Working copy · Content r{edits.view.compositionRevision}
+          </p>
+          <h3>{display(path)}</h3>
+          {display(path) !== path && <code>{path}</code>}
+          <div className={styles.preview}>
+            <span>Current value</span>
+            <StateValueReader value={field.value} compact />
+          </div>
+          <label className={styles.label}>
+            New value · {format}
+            {typeof field.value === 'boolean' ? (
+              <select
+                className={styles.input}
+                value={field.raw}
+                onChange={(e) => change(e.target.value)}
+              >
+                <option value="true">true</option>
+                <option value="false">false</option>
+              </select>
+            ) : typeof field.value === 'number' ? (
+              <input
+                className={styles.input}
+                inputMode="decimal"
+                value={field.raw}
+                onChange={(e) => change(e.target.value)}
+              />
+            ) : (
+              <textarea
+                className={styles.input}
+                rows={complex ? 10 : 4}
+                value={field.raw}
+                onChange={(e) => change(e.target.value)}
+              />
+            )}
+          </label>
+          {field.message || edits.error ? (
+            <p role="alert">{field.message ?? edits.error}</p>
+          ) : applied && edits.items.some((item) => item.card.path === path) ? (
+            <output className={styles.ok}>
+              <Check size={15} />
+              Applied to the working copy. The saved draft is unchanged.
+            </output>
+          ) : (
+            <p className={ui.identity}>
+              Apply locally, then choose which changes to save to the draft.
+            </p>
+          )}
+        </div>
+      </div>
+    </ToolCard>
+  );
+}

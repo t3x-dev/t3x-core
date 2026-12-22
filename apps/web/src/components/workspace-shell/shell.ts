@@ -8,7 +8,7 @@ export interface ClosePrompt {
   keepLabel: string;
   discardLabel: string;
   onDiscard?: () => void;
-  confirm?: { label: string; disabled?: boolean; onConfirm: () => void };
+  confirm?: { label: string; disabled?: boolean; onConfirm: () => void | boolean };
 }
 
 // A menu action may change its destination. A tab keeps the exact target it opened.
