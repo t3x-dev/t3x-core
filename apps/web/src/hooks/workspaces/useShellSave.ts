@@ -1,9 +1,10 @@
 import {
   type PublishWorkspaceAuthoringInput,
   T3xApiError,
+  type WorkspaceAuthoringCard,
   type WorkspaceAuthoringOutcome,
 } from '@t3x-dev/api-client';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { nextAuthoringRequestId } from '@/domain/workspaces/draftStructure';
 import {
   assertStagedEditsCurrent,
@@ -11,23 +12,44 @@ import {
   selectedStagedItems,
   stagedManualReason,
 } from '@/domain/workspaces/manualStaging';
+import type { ChatScope } from '@/domain/workspaces/richMessages';
+import {
+  manualSession,
+  manualSubject,
+  pendingManualSave,
+  readManualSave,
+  storeManualSave,
+} from '@/infrastructure/manualSaveRecovery';
 import type { LiveContext } from './useLiveWorkspaceChat';
 import type { ShellEdits } from './useShellEdits';
 
 interface Submission {
   input: PublishWorkspaceAuthoringInput;
   items: StagedManualCard[];
+  session?: string;
+  subject: string;
 }
-export interface ManualReceipt extends Submission {
+export interface ManualReceipt {
+  cards: WorkspaceAuthoringCard[];
+  input: PublishWorkspaceAuthoringInput;
   outcome: WorkspaceAuthoringOutcome;
+  subject: string;
 }
+
+const unknownSave = 'Save unconfirmed. Check the original save before making another one.';
 
 export function useShellSave(
   edits: ShellEdits,
   activity: LiveContext['activity'],
+  scope: ChatScope,
   revision: number,
   blocked: boolean
 ) {
+  const subject = manualSubject(scope.projectId, scope.workspaceId, edits.view.basis);
+  const [restoring, setRestoring] = useState(() => edits.canEdit && pendingManualSave(subject));
+  const [restoreError, setRestoreError] = useState<string>();
+  const [retry, setRetry] = useState(0);
+  const lifetime = useRef<AbortController | undefined>(undefined);
   const [attempt, setAttempt] = useState<Submission>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -37,10 +59,65 @@ export function useShellSave(
   latest.current = edits;
   const { view, items, setItems } = edits;
   const selected = selectedStagedItems(items);
-  const frozen = busy || !!attempt;
+  function acknowledge(batch: Submission, outcome: WorkspaceAuthoringOutcome) {
+    const ids = new Set(batch.items.map((item) => item.id));
+    storeManualSave(batch.session, batch.subject, batch.input, true);
+    setReceipt({
+      input: batch.input,
+      outcome,
+      subject: batch.subject,
+      cards: batch.items.map((item) => item.card),
+    });
+    setAttempt(undefined);
+    setError(undefined);
+    setItems((current) => current.filter((item) => !ids.has(item.id)));
+    return !latest.current.inputs.size && latest.current.items.every((item) => ids.has(item.id));
+  }
+  const recover = useEffectEvent(async (signal: AbortSignal) => {
+    if (!edits.canEdit || running.current || attempt || !pendingManualSave(subject)) {
+      setRestoring(false);
+      return;
+    }
+    setRestoring(true);
+    setRestoreError(undefined);
+    try {
+      const session = await manualSession(signal);
+      if (signal.aborted) return;
+      if (!session) {
+        setRestoreError('Unable to verify the session for a previous save.');
+        return;
+      }
+      const input = readManualSave(session, subject);
+      if (!input || input.expected_ref_head !== view.basis.refHead) {
+        if (pendingManualSave(subject))
+          setRestoreError('The previous save cannot be reconstructed. Check Activity.');
+        return;
+      }
+      const batch = { session, subject, input, items: [] };
+      const confirmed = await activity.lookupManualSave(input, signal);
+      if (signal.aborted) return;
+      if (confirmed) acknowledge(batch, confirmed);
+      else {
+        setAttempt(batch);
+        setError(unknownSave);
+      }
+    } finally {
+      if (!signal.aborted) setRestoring(false);
+    }
+  });
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    void recover(controller.signal);
+    return () => controller.abort();
+  }, [subject, retry, edits.canEdit]);
+  const frozen = busy || !!attempt || restoring || !!restoreError;
   const canSave =
     edits.canEdit &&
     !busy &&
+    !restoring &&
+    !restoreError &&
+    (!attempt || attempt.subject === subject) &&
     !blocked &&
     !activity.awaitingPublishRefresh &&
     (!!attempt ||
@@ -59,10 +136,34 @@ export function useShellSave(
     if (running.current) return;
     setItems([]);
     edits.setInputs(new Map());
+    if (!attempt) setError(undefined);
+  }
+  async function check() {
+    const signal = lifetime.current?.signal;
+    if (!attempt || attempt.subject !== subject || !signal || signal.aborted || running.current)
+      return;
+    running.current = true;
+    setBusy(true);
     setError(undefined);
+    try {
+      if (attempt.session && attempt.session !== (await manualSession(signal))) {
+        if (!signal.aborted) setError('Unable to verify the original save session.');
+        return;
+      }
+      if (signal.aborted) return;
+      const confirmed = await activity.lookupManualSave(attempt.input, signal);
+      if (signal.aborted) return;
+      if (confirmed) acknowledge(attempt, confirmed);
+      else setError(unknownSave);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
   }
   async function save() {
     if (!canSave || running.current) return false;
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return false;
     let batch = attempt;
     if (!batch) {
       try {
@@ -78,6 +179,7 @@ export function useShellSave(
       }
       batch = {
         items: selected,
+        subject,
         input: {
           request_id: nextAuthoringRequestId(),
           expected_workspace_revision: revision,
@@ -92,25 +194,38 @@ export function useShellSave(
     setBusy(true);
     setError(undefined);
     try {
-      const outcome = await activity.publish(batch.input);
-      const ids = new Set(batch.items.map((item) => item.id));
-      setReceipt({ ...batch, outcome });
-      setAttempt(undefined);
-      setItems((current) => current.filter((item) => !ids.has(item.id)));
-      return !latest.current.inputs.size && latest.current.items.every((item) => ids.has(item.id));
-    } catch (cause) {
-      const refused =
-        cause instanceof T3xApiError &&
-        cause.status >= 400 &&
-        cause.status < 500 &&
-        cause.status !== 408;
-      setAttempt(refused ? undefined : batch);
-      setError(
-        refused
-          ? cause.message
-          : 'Save unconfirmed. Check the original save before making another one.'
-      );
-      return false;
+      const session = await manualSession(signal);
+      if (signal.aborted) return false;
+      if (attempt?.session && attempt.session !== session) {
+        setError('Unable to verify the original save session. No retry was sent.');
+        return false;
+      }
+      batch = { ...batch, session };
+      storeManualSave(session, subject, batch.input);
+      try {
+        const outcome = await activity.publish(batch.input);
+        if (signal.aborted) return false;
+        return acknowledge(batch, outcome);
+      } catch (cause) {
+        if (signal.aborted) return false;
+        const refused =
+          cause instanceof T3xApiError &&
+          cause.status >= 400 &&
+          cause.status < 500 &&
+          cause.status !== 408;
+        if (refused) {
+          storeManualSave(session, subject, batch.input, true);
+          setAttempt(undefined);
+          setError(cause.message);
+          return false;
+        }
+        const confirmed = await activity.lookupManualSave(batch.input, signal);
+        if (signal.aborted) return false;
+        if (confirmed) return acknowledge(batch, confirmed);
+        setAttempt(batch);
+        setError(unknownSave);
+        return false;
+      }
     } finally {
       running.current = false;
       setBusy(false);
@@ -119,7 +234,8 @@ export function useShellSave(
   return {
     canSave,
     attempt,
-    receipt,
+    receipt: receipt?.subject === subject ? receipt : undefined,
+    check,
     save,
     frozen,
     error,
@@ -127,7 +243,15 @@ export function useShellSave(
     selected,
     toggle,
     discard,
-    refreshPending: activity.awaitingPublishRefresh,
+    restoring,
+    restoreError,
+    retryRestore: () => setRetry((n) => n + 1),
+    refreshPending:
+      receipt?.subject === subject &&
+      activity.awaitingPublishRefresh &&
+      (activity.savedRequestId
+        ? activity.savedRequestId === receipt.input.request_id
+        : activity.savedWorkspaceRevision === receipt.outcome.workspaceRevision),
     readError: activity.error,
     refresh: () => activity.refresh(),
   };

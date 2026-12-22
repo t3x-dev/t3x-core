@@ -294,6 +294,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
   const saving = useShellSave(
     edits,
     activity,
+    session.scope,
     session.revision,
     session.newer ||
       session.proposal.busy ||
@@ -351,6 +352,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         scope,
         view,
         local: { items: edits.items, preview: edits.preview },
+        savedManual: saving.receipt,
         rows: session.fields,
         actions: activity.actions,
         cards: activity.cards,
@@ -365,6 +367,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       revision,
       edits.items,
       edits.preview,
+      saving.receipt,
     ]
   );
   const suggestion =
@@ -395,7 +398,9 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       tools={[
         ...withSuggestion(catalog.tools, suggestion),
         ...editTools(edits),
-        ...(edits.canEdit ? [saveTool(edits.items.length)] : []),
+        ...(edits.canEdit
+          ? [saveTool(edits.items.length, !!saving.attempt || !!saving.restoreError)]
+          : []),
         branches,
         settings,
       ]}
@@ -416,7 +421,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       value={{
         proposal,
         actions: activity.actions,
-        refreshPending: activity.awaitingPublishRefresh,
+        refreshPending: activity.awaitingPublishRefresh ? activity.savedRequestId : undefined,
         loadLatest: () => activity.refresh(),
         loading: activity.loading,
       }}

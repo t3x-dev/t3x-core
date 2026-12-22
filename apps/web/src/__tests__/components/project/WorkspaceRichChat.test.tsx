@@ -29,6 +29,7 @@ const api = vi.hoisted(() => ({
   heads: {} as Record<string, string | null>,
   commit: vi.fn(),
   commitChanges: vi.fn(),
+  viewer: vi.fn(),
   refreshBranches: vi.fn(),
   draft: vi.fn(),
   initialize: vi.fn(),
@@ -48,6 +49,10 @@ const api = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
+vi.mock('@/infrastructure/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/auth')>()),
+  getExploreSession: api.viewer,
+}));
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
   useActorLabel: () => (id: string) => (id === 'human:local-user' ? 'You' : id),
 }));
@@ -260,6 +265,7 @@ function send(value = 'Check timeout') {
 beforeEach(() => {
   api.workspaceId = crypto.randomUUID();
   vi.resetAllMocks();
+  api.viewer.mockResolvedValue({ viewer: 'member', scope: 'local' });
   sessionStorage.clear();
   localStorage.clear();
   api.branches = ['main', 'dev'];
@@ -1571,6 +1577,167 @@ describe('live Workspace Shell replies', () => {
     click('View net changes');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('No content changes.');
     expect(api.publish).not.toHaveBeenCalled();
+  });
+  it('recovers a lost manual acknowledgement by its exact action and pins that original receipt', async () => {
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Save changes');
+    api.publish.mockImplementationOnce(async (_p, _w, input) => {
+      const action = {
+        ...saved,
+        actionId: input.request_id,
+        operations: input.operations,
+        channel: 'manual',
+        generation: undefined,
+      };
+      api.read.mockResolvedValue({
+        ...view,
+        workspaceRevision: 10,
+        compositionRevision: 5,
+        current: { network: { timeout: 180 } },
+        selected: { action, cards: [{ ...changes[0], before: 60, after: 120 }] },
+      });
+      throw new Error('Network offline');
+    });
+    click('Save selected to draft');
+    await screen.findByText('Saved to draft · Content r2 → r3');
+    expect(api.read).toHaveBeenCalledWith('project', api.workspaceId, {
+      action_id: api.publish.mock.calls[0][2].request_id,
+      limit: 1,
+    });
+    click('View save receipt');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content r2 → r5');
+    expect(api.publish).toHaveBeenCalledOnce();
+  });
+
+  it('restores only the original submitted command in the same verified session', async () => {
+    api.read.mockResolvedValue({
+      ...view,
+      current: { network: { timeout: 60, retry: 3, hidden: 'never stored' } },
+    });
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Edit content' }), { button: 0 });
+    await stageNumber('network/retry', '5');
+    click('Save changes');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'network/retry' }));
+    api.publish.mockRejectedValueOnce(new Error('Offline'));
+    click('Save selected to draft');
+    await screen.findByText(/Save unconfirmed/);
+    const [project, workspace, command] = api.publish.mock.calls[0];
+    const key = Object.keys(sessionStorage).find((key) =>
+      key.startsWith('t3x:workspace-manual-save:')
+    )!;
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual(command);
+    expect(sessionStorage.getItem(key)).not.toContain('never stored');
+    expect(sessionStorage.getItem(key)).not.toContain('network/retry');
+    cleanup();
+    api.read.mockClear();
+    await open();
+    await screen.findByRole('button', { name: 'Retry original save' });
+    expect(api.read).toHaveBeenCalledWith(project, workspace, {
+      action_id: command.request_id,
+      limit: 1,
+    });
+    expect(api.publish).toHaveBeenCalledOnce();
+    api.publish.mockResolvedValueOnce({
+      kind: 'reused',
+      compositionRevision: 3,
+      workspaceRevision: 8,
+    });
+    api.read.mockResolvedValue({ ...view, compositionRevision: 3, workspaceRevision: 8 });
+    click('Retry original save');
+    await screen.findByText('Saved to draft · Content r2 → r3');
+    expect(api.publish.mock.calls[1]).toEqual([project, workspace, command]);
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+  it('drops cross-session commands and never submits them under a new viewer', async () => {
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Save changes');
+    api.publish.mockRejectedValueOnce(new Error('Offline'));
+    click('Save selected to draft');
+    await screen.findByText(/Save unconfirmed/);
+    const key = Object.keys(sessionStorage).find((key) =>
+      key.startsWith('t3x:workspace-manual-save:')
+    )!;
+    expect(sessionStorage.getItem(key)).toBeTruthy();
+    cleanup();
+    api.viewer.mockResolvedValue({ viewer: 'member', scope: 'changed' });
+    localStorage.setItem('t3x-user', JSON.stringify({ id: 'another' }));
+    await open();
+    await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Retry original save' })).toBeNull();
+    expect(api.publish).toHaveBeenCalledOnce();
+  });
+  it('keeps a mismatched receipt unconfirmed and resolves it on a read without publishing twice', async () => {
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Save changes');
+    api.publish.mockResolvedValueOnce({
+      kind: 'published',
+      workspaceRevision: 8,
+      compositionRevision: 3,
+      action: saved,
+    });
+    click('Save selected to draft');
+    await screen.findByText(/Save unconfirmed/);
+    const command = api.publish.mock.calls[0][2];
+    const manual = {
+      ...saved,
+      actionId: command.request_id,
+      channel: 'manual',
+      generation: undefined,
+    };
+    api.read.mockResolvedValueOnce({
+      ...view,
+      selected: {
+        action: { ...manual, operations: [{ set: { path: 'network/timeout', value: 99 } }] },
+        cards: [],
+      },
+    });
+    click('Check save status');
+    await screen.findByText(/Save unconfirmed/);
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    api.read.mockResolvedValue({
+      ...view,
+      workspaceRevision: 8,
+      compositionRevision: 3,
+      selected: { action: { ...manual, operations: command.operations }, cards: [] },
+    });
+    click('Check save status');
+    await screen.findByText('Saved to draft · Content r2 → r3');
+    expect(api.publish).toHaveBeenCalledOnce();
+  });
+  it('erases pending retry data on invalidation and never restores unverified commands', async () => {
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Save changes');
+    api.publish.mockRejectedValueOnce(new Error('Offline'));
+    click('Save selected to draft');
+    await screen.findByText(/Save unconfirmed/);
+    const key = Object.keys(sessionStorage).find((key) =>
+      key.startsWith('t3x:workspace-manual-save:')
+    )!;
+    cleanup();
+    api.viewer.mockResolvedValue({ viewer: 'guest' });
+    await open();
+    await screen.findByText(/Unable to verify the session/);
+    expect(screen.queryByRole('button', { name: 'Retry original save' })).toBeNull();
+    act(() => invalidateSessionReads());
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(api.publish).toHaveBeenCalledOnce();
   });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);

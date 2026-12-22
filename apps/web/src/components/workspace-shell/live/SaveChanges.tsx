@@ -7,20 +7,23 @@ import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import styles from './Editing.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
+import { manualRange } from './ProposalCards';
 import ui from './RichMessage.module.css';
 
-export function saveTool(count: number): Tool {
+export function saveTool(count: number, unknown = false): Tool {
   return {
     id: 'save',
     label: 'Save changes',
     tone: 'blue',
     icon: Save,
-    entries: count
-      ? [
-          { section: 'current', label: 'Save changes · ' + count + ' unsaved' },
-          { section: 'common' },
-        ]
-      : [{ section: 'common' }],
+    entries: unknown
+      ? [{ section: 'current', label: 'Check previous save' }, { section: 'common' }]
+      : count
+        ? [
+            { section: 'current', label: 'Save changes · ' + count + ' unsaved' },
+            { section: 'common' },
+          ]
+        : [{ section: 'common' }],
     render: () => <SaveChanges />,
   };
 }
@@ -34,7 +37,9 @@ function SaveChanges() {
       action={
         <div className={styles.actions}>
           <span>
-            {selected.length} selected · {left} stay local
+            {attempt
+              ? 'Original save · ' + attempt.input.operations.length + ' selected'
+              : selected.length + ' selected · ' + left + ' stay local'}
           </span>
           <button
             className={ui.primary}
@@ -61,11 +66,16 @@ function SaveChanges() {
               Compare local changes
             </button>
           )}
-          {receipt && (
-            <output className={styles.ok}>
-              {receipt.outcome.kind === 'no_change' ? 'Already up to date' : 'Saved to draft'} ·
-              Content r{receipt.input.expected_revision} → r{receipt.outcome.compositionRevision}
-            </output>
+          {receipt && !attempt && !busy && !saving.error && (
+            <div>
+              <output className={styles.ok}>
+                {receipt.outcome.kind === 'no_change' ? 'Already up to date' : 'Saved to draft'} ·{' '}
+                {manualRange(receipt)}
+              </output>
+              <button type="button" className={ui.link} onClick={() => open('manual-receipt')}>
+                View save receipt
+              </button>
+            </div>
           )}
           {saving.refreshPending && (
             <p>
@@ -79,9 +89,39 @@ function SaveChanges() {
               )}
             </p>
           )}
+          {saving.restoring && <output>Checking the original save…</output>}
+          {saving.restoreError && (
+            <p role="alert">
+              {saving.restoreError}{' '}
+              <button className={ui.link} type="button" onClick={saving.retryRestore}>
+                Retry lookup
+              </button>
+            </p>
+          )}
+          {attempt && (
+            <details>
+              <summary>Original request · Content r{attempt.input.expected_revision}</summary>
+              <code>{attempt.input.request_id}</code>
+              <StateValueReader value={attempt.input.operations} compact />
+            </details>
+          )}
           {saving.error && <p role="alert">{saving.error}</p>}
+          {attempt && (
+            <button
+              type="button"
+              className={ui.link}
+              disabled={busy}
+              onClick={() => void saving.check()}
+            >
+              Check save status
+            </button>
+          )}
           {preview.error && <p role="alert">{preview.error}</p>}
-          {items.length === 0 && !receipt && <p>No local changes to save.</p>}
+          {items.length === 0 &&
+            !receipt &&
+            !attempt &&
+            !saving.restoring &&
+            !saving.restoreError && <p>No local changes to save.</p>}
           <ul className={styles.changes}>
             {items.map((item) => (
               <li key={item.id}>

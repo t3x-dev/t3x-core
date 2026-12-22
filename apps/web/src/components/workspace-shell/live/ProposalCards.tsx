@@ -11,6 +11,7 @@ import {
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { type ChatScope, type ProposalBlock, savedAction } from '@/domain/workspaces/richMessages';
+import type { ManualReceipt } from '@/hooks/workspaces/useShellSave';
 import { useReplyResult } from '@/hooks/workspaces/useWorkspaceReply';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
@@ -31,7 +32,7 @@ import ui from './RichMessage.module.css';
 export const LiveProposals = createContext<{
   proposal: Proposal;
   actions: WorkspaceAuthoringAction[];
-  refreshPending: boolean;
+  refreshPending?: string;
   loadLatest: () => void;
   loading: boolean;
 } | null>(null);
@@ -53,7 +54,7 @@ function Heading({
   saved,
   time,
 }: {
-  title: 'Draft preview' | 'Proposal receipt';
+  title: 'Draft preview' | 'Proposal receipt' | 'Save receipt';
   identity: string;
   saved?: boolean;
   time?: string;
@@ -152,7 +153,7 @@ export function DraftPreview({
   const footer = saved ? (
     <output className={styles.footer}>
       <span>{actionRange(saved)}</span>
-      {live?.refreshPending && (
+      {live?.refreshPending === saved.actionId && (
         <button type="button" className={ui.link} onClick={live.loadLatest} disabled={live.loading}>
           Load latest
         </button>
@@ -204,6 +205,54 @@ export function DraftPreview({
         action={saved}
         label={saved ? 'Recorded action' : 'Candidate details'}
       />
+    </Frame>
+  );
+}
+
+export function manualRange({ input, outcome }: ManualReceipt) {
+  return outcome.action
+    ? actionRange(outcome.action)
+    : 'Content r' +
+        input.expected_revision +
+        ' → r' +
+        (outcome.kind === 'no_change' ? input.expected_revision : outcome.compositionRevision);
+}
+export function SaveReceipt({ receipt }: { receipt: ManualReceipt }) {
+  const { input, outcome, cards } = receipt;
+  return (
+    <Frame>
+      <Heading
+        title="Save receipt"
+        identity={manualRange(receipt)}
+        saved={outcome.kind !== 'no_change'}
+        time={outcome.action?.publishedAt}
+      />
+      {outcome.kind === 'no_change' ? (
+        <p>Already up to date. No action was added.</p>
+      ) : cards.length > 0 ? (
+        <ProposalList changes={proposalChanges(cards)} />
+      ) : (
+        <p>Original save confirmed.</p>
+      )}
+      <details className={styles.evidence}>
+        <summary>
+          <ChevronRight size={15} aria-hidden="true" />
+          Recorded request
+        </summary>
+        <dl>
+          <dt>Request</dt>
+          <dd>
+            <code>{input.request_id}</code>
+          </dd>
+          <dt>From</dt>
+          <dd>Workspace r{input.expected_workspace_revision}</dd>
+          <dt>Operations</dt>
+          <dd>{input.operations.length}</dd>
+        </dl>
+        <pre className="whitespace-pre-wrap break-words">
+          {JSON.stringify(input.operations, null, 2)}
+        </pre>
+      </details>
     </Frame>
   );
 }

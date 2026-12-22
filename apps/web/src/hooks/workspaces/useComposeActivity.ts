@@ -16,7 +16,10 @@ import {
   groupComposeActivity,
 } from '@/domain/composeActivity';
 import { composeCardsAtPath } from '@/domain/workspaces/composeDraftChanges';
-import { composeObjectChangeCards } from '@/domain/workspaces/composeObjectChanges';
+import {
+  composeObjectChangeCards,
+  composeValuesEqual,
+} from '@/domain/workspaces/composeObjectChanges';
 import {
   composeActionOperationItems,
   type OperationStackItem,
@@ -748,6 +751,46 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     },
     [cache, cacheKey, load, scope]
   );
+  const lookupManualSave = useCallback(
+    async (
+      input: PublishWorkspaceAuthoringInput,
+      signal?: AbortSignal
+    ): Promise<WorkspaceAuthoringOutcome | undefined> => {
+      const isCurrent = captureScope();
+      const base = viewRef.current?.basis;
+      if (!enabled || !isCurrent() || !base || signal?.aborted) return;
+      const data = await getSharedApiClient()
+        .workspaces.authoring.read(candidate.projectId, candidate.id, {
+          action_id: input.request_id,
+          limit: 1,
+        })
+        .catch(() => null);
+      if (!isCurrent() || signal?.aborted || !data) return;
+      const action = data.selected?.action;
+      if (
+        !action ||
+        action.actionId !== input.request_id ||
+        action.channel !== 'manual' ||
+        action.beforeRevision !== input.expected_revision ||
+        data.basis.refName !== base.refName ||
+        data.basis.refHead !== input.expected_ref_head ||
+        data.basis.contentEpoch !== base.contentEpoch ||
+        data.basis.baseDigest !== base.baseDigest ||
+        !composeValuesEqual(action.operations, input.operations)
+      )
+        return;
+      const result: WorkspaceAuthoringOutcome = {
+        kind: 'reused',
+        workspaceRevision: data.workspaceRevision,
+        compositionRevision: data.compositionRevision,
+        action,
+      };
+      confirmPublish(result, base);
+      return result;
+    },
+    [candidate.projectId, candidate.id, enabled, captureScope, confirmPublish]
+  );
+
   const publish = useCallback(
     async (
       input:
@@ -773,6 +816,16 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
             }
       );
       if (!isCurrent()) throw new Error('Workspace changed. Refresh its Draft activity.');
+      if (
+        (outcome.action &&
+          (outcome.action.actionId !== input.request_id ||
+            ('expected_revision' in input &&
+              input.request_id.startsWith('manual-') &&
+              (outcome.action.beforeRevision !== input.expected_revision ||
+                !composeValuesEqual(outcome.action.operations, input.operations))))) ||
+        (outcome.receipt && outcome.receipt.actionId !== input.request_id)
+      )
+        throw new ApiError('UNCONFIRMED', 'This receipt belongs to another save.');
       confirmPublish(
         outcome,
         'expected_ref_head' in input
@@ -903,6 +956,9 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     nodeCursor: ownsState ? nodeCursor : null,
     notice: ownsState ? notice : null,
     clearDeniedAccess,
+    savedRequestId: ownsState
+      ? (publishReceipt?.outcome.action?.actionId ?? publishReceipt?.outcome.receipt?.actionId)
+      : undefined,
     savedWorkspaceRevision: ownsState ? publishReceipt?.outcome.workspaceRevision : undefined,
     awaitingPublishRefresh: ownsState && publishReceipt?.refreshed === false,
     newActivity: ownsState ? newActivity : null,
@@ -924,6 +980,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     selectActionNode,
     loadOlderNode,
     publish,
+    lookupManualSave,
     previewCandidate,
     publishCandidate,
   };

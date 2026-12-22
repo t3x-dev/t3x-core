@@ -28,11 +28,12 @@ import {
   sameDraft,
 } from '@/domain/workspaces/richMessages';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
+import type { ManualReceipt } from '@/hooks/workspaces/useShellSave';
 import type { Tool, ToolEntry } from '../shell';
 import { ActionRecord, ActivityCard, actionRange } from './ActivityCard';
 import { ContentReader } from './ContentReader';
 import { LiveEditing } from './FieldEditor';
-import { DraftPreview, ProposalReceipt } from './ProposalCards';
+import { DraftPreview, manualRange, ProposalReceipt, SaveReceipt } from './ProposalCards';
 import { ProposalSummary } from './ProposalChanges';
 import {
   ActionDetails,
@@ -53,6 +54,7 @@ interface CatalogInput {
   actions: WorkspaceAuthoringAction[];
   cards: Record<string, WorkspaceAuthoringCard[]>;
   revision: number;
+  savedManual?: ManualReceipt;
   local?: Pick<ShellEdits, 'items' | 'preview'>;
 }
 
@@ -98,7 +100,16 @@ function CompareLink({ tool, children }: { tool: Tool; children: ReactNode }) {
 
 // Search, an assistant suggestion and a Markdown fragment all use these exact
 // targets. Only the picker follows a newer Draft. An open comparison stays pinned.
-export function liveTools({ scope, view, rows, actions, cards, revision, local }: CatalogInput) {
+export function liveTools({
+  scope,
+  view,
+  rows,
+  actions,
+  cards,
+  revision,
+  local,
+  savedManual,
+}: CatalogInput) {
   const { projectId, workspaceId } = scope;
   const { baseDigest, refHead, refName, contentEpoch } = view.basis;
   const id = (...parts: unknown[]) =>
@@ -251,6 +262,20 @@ export function liveTools({ scope, view, rows, actions, cards, revision, local }
     common,
     'Workspace r' + revision
   );
+  if (savedManual) {
+    const request = savedManual.input.request_id;
+    tools.push({
+      id: id('manual', contentEpoch, request),
+      label: 'Save receipt',
+      tabLabel: 'Save receipt · ' + manualRange(savedManual),
+      aliases: ['manual-receipt'],
+      icon: ReceiptText,
+      tone: 'blue',
+      entries: [{ section: 'search', keywords: request }],
+      pinnedRead: true,
+      render: () => <SaveReceipt receipt={savedManual} />,
+    });
+  }
   const history = reading(
     range('activity'),
     'Activity',
@@ -417,6 +442,17 @@ export function liveTools({ scope, view, rows, actions, cards, revision, local }
     if (kind === 'snapshot' && address === id(kind, first)) return snapshot(first);
     if (typeof second !== 'string' || !second || address !== id(kind, first, second)) return;
     if (kind === 'receipt') return receipt(first, second);
+    if (kind === 'manual' && first === contentEpoch && second.startsWith('manual-')) {
+      return reading(
+        address,
+        'Save receipt',
+        ReceiptText,
+        'blue',
+        'Original request',
+        null,
+        <ActionDetails scope={scope} target={{ kind: 'turn', actionId: second }} />
+      );
+    }
     if (kind === 'action' && first === contentEpoch) {
       return reading(
         address,
