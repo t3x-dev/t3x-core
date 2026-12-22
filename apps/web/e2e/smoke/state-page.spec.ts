@@ -44,7 +44,7 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
   request,
 }, testInfo) => {
   test.setTimeout(90_000);
-  const { projectId, name } = await createTestProject(request, 'State page smoke PRD');
+  const { projectId } = await createTestProject(request, 'State page smoke PRD');
 
   try {
     const commitHash = await createTestCommitFromTrees(request, projectId, PRD_TREE, {
@@ -79,12 +79,19 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
     );
     expect(response?.status() ?? 200).toBeLessThan(400);
 
-    await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
+    // The repository header and the State page both show the canonical repository name.
+    const branches = page.getByRole('button', {
+      name: 'Switch branches/tags, current branch feature/prd-audience',
+    });
+    const header = page.locator('header').filter({ has: branches });
+    await expect(
+      header.getByRole('heading', { name: 'State-page-smoke-PRD', level: 1, exact: true })
+    ).toBeVisible();
     await expect(page.getByRole('tab', { name: /Structure/ })).toHaveAttribute(
       'aria-selected',
       'true'
     );
-    await expect(page.getByRole('button', { name: 'Switch branches/tags, current branch feature/prd-audience' })).toBeVisible();
+    await expect(branches).toBeVisible();
     await expect(
       page.getByRole('link', { name: `View commit ${commitHash}`, exact: true })
     ).toBeVisible();
@@ -93,7 +100,7 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
       .getByRole('row', { name: /Collapse prd/ });
     expect((await rootRow.boundingBox())!.height).toBeLessThanOrEqual(40);
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-structure-desktop.png') });
-    await page.getByRole('button', { name: 'Switch branches/tags, current branch feature/prd-audience' }).click();
+    await branches.click();
     await expect(page.getByRole('menuitemradio', { name: 'feature/prd-audience' })).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
 
