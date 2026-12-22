@@ -1,5 +1,5 @@
 import { ArrowUp, Square } from 'lucide-react';
-import { useRef } from 'react';
+import { useContext, useRef } from 'react';
 import { GenerationModelSelector } from '@/components/generation/GenerationModelSelector';
 import { providerSupports } from '@/domain/providerCapabilities';
 import { savedAction } from '@/domain/workspaces/richMessages';
@@ -12,6 +12,8 @@ import { ChatHistory } from '../ChatHistory';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
 import { AttachmentTray, SentAttachments, useChatAttachments } from './ChatAttachments';
+import { syncTool } from './Continuation';
+import { LiveDraft } from './LiveDraft';
 import type { LiveTools } from './liveTools';
 import { proposalWrite } from './ProposalControls';
 import { ProposalMode } from './ProposalMode';
@@ -35,6 +37,7 @@ export function LiveConversation({
 }) {
   const { chat, proposal, replies, model, setInput, active } = session;
   const { activity, view } = context;
+  const { reconciliation } = useContext(LiveDraft)!;
   const uploads = useChatAttachments(session, context.canEdit);
   const sendable = session.ready && !uploads.reading && (!!chat.input.trim() || uploads.hasFiles);
   const last = chat.messages.at(-1);
@@ -172,7 +175,31 @@ export function LiveConversation({
           </button>
         </div>
       )}
-      {session.blocked && (
+      {(activity.newActivity ?? view).synchronization?.required && (
+        <output className={styles.feedback}>
+          The branch has moved. Your draft is still on its original base.
+          <button type="button" onClick={(event) => open(syncTool(true), event.currentTarget)}>
+            View branch changes
+          </button>
+        </output>
+      )}
+      {context.unavailable && (
+        <div className={styles.feedback} role="alert">
+          {context.unavailable.message}{' '}
+          <button type="button" onClick={context.unavailable.retry}>
+            Retry
+          </button>
+        </div>
+      )}
+      {(reconciliation.pending || reconciliation.restoreError) && (
+        <output className={styles.feedback}>
+          Previous draft command unconfirmed.
+          <button type="button" onClick={(event) => open(syncTool(true), event.currentTarget)}>
+            Check original command
+          </button>
+        </output>
+      )}
+      {(session.newer || activity.awaitingPublishRefresh || activity.error) && (
         <output className={styles.feedback}>
           {activity.awaitingPublishRefresh
             ? 'Draft saved. Refresh to see the result.'

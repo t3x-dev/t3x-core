@@ -22,13 +22,22 @@ import { useWorkspaceChatSources } from './useWorkspaceChatSources';
 import { useWorkspaceConversations } from './useWorkspaceConversations';
 
 export interface LiveContext {
+  unavailable?: { message: string; retry: () => void };
+  commandPending?: boolean;
   candidate: WorkspaceCandidate;
   activity: ReturnType<typeof useComposeActivity>;
   view: WorkspaceAuthoringView;
   canEdit: boolean;
 }
 
-export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: LiveContext) {
+export function useLiveWorkspaceChat({
+  candidate,
+  activity,
+  view,
+  canEdit,
+  unavailable,
+  commandPending,
+}: LiveContext) {
   const { projectId, id: workspaceId } = candidate;
   const scope = useMemo<ChatScope>(() => ({ projectId, workspaceId }), [projectId, workspaceId]);
   const { fields, displayPaths } = useMemo(() => chatFields(view.current), [view.current]);
@@ -51,7 +60,12 @@ export function useLiveWorkspaceChat({ candidate, activity, view, canEdit }: Liv
       !sameDraft(view, activity.newActivity) ||
       activity.newActivity.synchronization?.currentRefHead !==
         view.synchronization?.currentRefHead);
-  const blocked = newer || activity.awaitingPublishRefresh || !!activity.error;
+  const blocked =
+    !!unavailable ||
+    !!commandPending ||
+    newer ||
+    activity.awaitingPublishRefresh ||
+    !!activity.error;
   const chat = useSourceThreadGeneration({
     projectId,
     conversationId,

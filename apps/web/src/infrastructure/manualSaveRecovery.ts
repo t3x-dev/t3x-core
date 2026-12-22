@@ -1,4 +1,5 @@
 import type {
+  WorkspaceReconciliationDecisionInput as Decision,
   PublishWorkspaceAuthoringInput as Input,
   WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
@@ -100,5 +101,64 @@ export function storeManualSave(
     } else sessionStorage.setItem(id, JSON.stringify(input));
   } catch {
     /* Keep the in-memory attempt if storage is unavailable. */
+  }
+}
+
+// Reconciliation supports replay by request id. Store only the exact decision
+// and its preconditions, never the preview or a working copy.
+export function readReconciliation(session: string, subject: string): Decision | undefined {
+  try {
+    const raw = sessionStorage.getItem(key(session, subject));
+    if (!raw) return;
+    const input = JSON.parse(raw);
+    if (
+      !input ||
+      typeof input.request_id !== 'string' ||
+      !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(input.request_id) ||
+      !Number.isSafeInteger(input.expected_workspace_revision) ||
+      input.expected_workspace_revision < 0 ||
+      !(input.expected_ref_head === null || typeof input.expected_ref_head === 'string') ||
+      typeof input.preparation_digest !== 'string' ||
+      !input.preparation_digest
+    )
+      return;
+    if (input.action === 'resolve') {
+      if (
+        Object.keys(input).length !== 6 ||
+        !Array.isArray(input.resolutions) ||
+        !input.resolutions.length ||
+        !input.resolutions.every(
+          (item: Record<string, unknown>) =>
+            item &&
+            Object.keys(item).length === 2 &&
+            typeof item.conflict_id === 'string' &&
+            (item.choice === 'ours' || item.choice === 'base' || item.choice === 'theirs')
+        )
+      )
+        return;
+    } else if (
+      (input.action !== 'adopt' && input.action !== 'reset_content') ||
+      Object.keys(input).length !== 5
+    )
+      return;
+    return input;
+  } catch {
+    return;
+  }
+}
+export function storeReconciliation(
+  session: string,
+  subject: string,
+  input: Decision,
+  confirmed = false
+) {
+  try {
+    const id = key(session, subject);
+    if (confirmed) {
+      if (readReconciliation(session, subject)?.request_id === input.request_id)
+        sessionStorage.removeItem(id);
+    } else sessionStorage.setItem(id, JSON.stringify(input));
+  } catch {
+    /* The mounted card keeps its original command. */
   }
 }

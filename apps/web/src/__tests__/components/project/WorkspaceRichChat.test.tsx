@@ -25,6 +25,10 @@ configure({ asyncUtilTimeout: 5000 });
 const api = vi.hoisted(() => ({
   workspaceId: '',
   prepareReview: vi.fn(),
+  completed: false,
+  listError: '',
+  prepareReconciliation: vi.fn(),
+  decideReconciliation: vi.fn(),
   snapshot: vi.fn(),
   decide: vi.fn(),
   create: vi.fn(),
@@ -94,6 +98,7 @@ vi.mock('@/hooks/workspaces/useWorkspaceFlow', () => ({
 }));
 vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
   useProjectWorkspaces: () => ({
+    error: api.listError,
     workspaces: [
       {
         id: 'other',
@@ -124,8 +129,9 @@ vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
         projectId: 'project',
         authoringLedger: {},
         title: 'Live notes',
+        lastCommitHash: 'branch-before',
         schemaBindings: [],
-        status: 'draft',
+        status: api.completed ? 'committed' : 'draft',
         targetBranch: 'main',
         revision: 7,
         sourceBundle: [],
@@ -281,6 +287,8 @@ function send(value = 'Check timeout') {
 }
 
 beforeEach(() => {
+  api.completed = false;
+  api.listError = '';
   api.workspaceId = crypto.randomUUID();
   vi.resetAllMocks();
   api.viewer.mockResolvedValue({ viewer: 'member', scope: 'local' });
@@ -1854,6 +1862,173 @@ describe('live Workspace Shell replies', () => {
     );
     expect(await screen.findByText(/Preparation unavailable/)).toBeVisible();
     expect(api.decide).not.toHaveBeenCalled();
+  });
+  const behind = {
+    ...view,
+    basis: { ...basis, refHead: 'branch-before' },
+    synchronization: { required: true, currentRefHead: 'branch-now' },
+  };
+  const branchDiff = {
+    workspaceRevision: 7,
+    refName: 'main',
+    baseHead: 'branch-before',
+    currentRefHead: 'branch-now',
+    preparationDigest: 'compare-1',
+    base: { label: 'First' },
+    ours: { label: 'First', timeout: 60 },
+    theirs: { label: 'Second' },
+    conflicts: [],
+  };
+  it('keeps the committed link pinned and resumes an existing managed draft without rewriting it', async () => {
+    api.completed = true;
+    api.heads.main = 'branch-now';
+    api.read.mockResolvedValue(behind);
+    render(
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        canEdit
+        onBranchChange={vi.fn()}
+      />
+    );
+    const link = await screen.findByRole('link', { name: /in State/ });
+    expect(link).toHaveAttribute('href', expect.stringContaining('commit=branch-before'));
+    click('Continue on main');
+    expect(await screen.findByText(/Your draft is still on its original base/)).toBeVisible();
+    expect(api.draft).not.toHaveBeenCalled();
+    expect(api.initialize).not.toHaveBeenCalled();
+    expect(api.decideReconciliation).not.toHaveBeenCalled();
+  });
+  it('shows branch changes from the draft base and syncs only a confirmed comparison', async () => {
+    api.heads.main = 'branch-now';
+    api.read.mockResolvedValue(behind);
+    api.prepareReconciliation.mockResolvedValue(branchDiff);
+    await open();
+    click('View branch changes');
+    click('Preview branch changes');
+    expect(await screen.findByText('Second')).toBeVisible();
+    expect(screen.getByText('First')).toBeVisible();
+    expect(api.decideReconciliation).not.toHaveBeenCalled();
+    api.decideReconciliation.mockImplementationOnce(async () => {
+      api.read.mockRejectedValueOnce(new Error('Read failed'));
+      return {
+        kind: 'reconciled',
+        workspaceRevision: 8,
+        preparationDigest: branchDiff.preparationDigest,
+      };
+    });
+    click('Keep my edits and sync');
+    expect(await screen.findByText(/Draft synced. Reload/)).toBeVisible();
+    expect(api.decideReconciliation).toHaveBeenCalledWith(
+      'project',
+      api.workspaceId,
+      expect.objectContaining({
+        action: 'adopt',
+        preparation_digest: 'compare-1',
+        expected_workspace_revision: 7,
+        expected_ref_head: 'branch-now',
+      })
+    );
+    api.read.mockResolvedValue({
+      ...view,
+      basis: { ...basis, refHead: 'branch-now' },
+      synchronization: { required: false, currentRefHead: 'branch-now' },
+      workspaceRevision: 8,
+    });
+    click('Reload draft');
+    expect(await screen.findByText(/based on the current branch head/)).toBeVisible();
+    expect(api.decideReconciliation).toHaveBeenCalledTimes(1);
+  });
+  it('blocks a comparison that came from a different base and preserves the draft', async () => {
+    api.read.mockResolvedValue(behind);
+    api.prepareReconciliation.mockResolvedValue({ ...branchDiff, baseHead: 'another' });
+    await open();
+    click('View branch changes');
+    click('Preview branch changes');
+    expect(await screen.findByText(/draft or branch changed. Load it again/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Keep my edits and sync' })).toBeNull();
+    expect(api.decideReconciliation).not.toHaveBeenCalled();
+  });
+  it('retains only the original sync request across remount and does not replay it automatically', async () => {
+    api.read.mockResolvedValue(behind);
+    api.prepareReconciliation.mockResolvedValue(branchDiff);
+    api.decideReconciliation.mockRejectedValueOnce(new Error('Lost response'));
+    await open();
+    click('View branch changes');
+    click('Preview branch changes');
+    click((await screen.findByRole('button', { name: 'Keep my edits and sync' })).textContent!);
+    expect(await screen.findByText(/Sync unconfirmed/)).toBeVisible();
+    const submitted = api.decideReconciliation.mock.calls[0][2];
+    expect(JSON.stringify(sessionStorage)).not.toContain('Second');
+    cleanup();
+    await open();
+    expect(await screen.findByText(/Previous draft command unconfirmed/)).toBeVisible();
+    click('Check original command');
+    expect(api.decideReconciliation).toHaveBeenCalledTimes(1);
+    api.decideReconciliation.mockResolvedValue({
+      kind: 'reused',
+      preparationDigest: branchDiff.preparationDigest,
+      workspaceRevision: 8,
+    });
+    api.read.mockResolvedValue({ ...view, workspaceRevision: 8 });
+    click('Retry original sync');
+    await waitFor(() => expect(api.decideReconciliation).toHaveBeenCalledTimes(2));
+    expect(api.decideReconciliation.mock.calls[1][2]).toEqual(submitted);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Retry original sync' })).toBeNull()
+    );
+  });
+  it('rejects a stale read after a successful sync and reloads without sending a new decision', async () => {
+    api.read.mockResolvedValue(behind);
+    api.prepareReconciliation.mockResolvedValue(branchDiff);
+    api.decideReconciliation.mockResolvedValue({
+      kind: 'reconciled',
+      workspaceRevision: 8,
+      preparationDigest: branchDiff.preparationDigest,
+    });
+    await open();
+    click('View branch changes');
+    click('Preview branch changes');
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep my edits and sync' }));
+    expect(await screen.findByText(/Draft synced. Reload/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Keep my edits and sync' })).toBeNull();
+    api.read.mockResolvedValue({
+      ...view,
+      workspaceRevision: 8,
+      basis: { ...basis, refHead: 'branch-now' },
+      synchronization: { currentRefHead: 'branch-now', required: false },
+    });
+    click('Reload draft');
+    expect(await screen.findByText(/based on the current branch head/)).toBeVisible();
+    expect(api.decideReconciliation).toHaveBeenCalledTimes(1);
+  });
+  it('keeps a working copy open when refreshing the workspace list fails', async () => {
+    const element = (
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        canEdit
+        onBranchChange={vi.fn()}
+      />
+    );
+    const ui = render(element);
+    await screen.findByRole('button', { name: 'Send message' });
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Save changes');
+    api.listError = 'Inventory offline';
+    ui.rerender(
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        canEdit
+        onBranchChange={vi.fn()}
+      />
+    );
+    expect(await screen.findByText(/Inventory offline/)).toBeVisible();
+    expect(get('Save selected to draft')).toBeDisabled();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('120');
   });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);

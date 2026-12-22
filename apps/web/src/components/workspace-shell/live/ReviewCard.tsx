@@ -1,5 +1,5 @@
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { type ReactNode, useContext, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import {
   type ReviewTarget,
@@ -8,25 +8,14 @@ import {
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
 import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
-import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import { useWorkspaceComposeReviewController } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
-import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
+import { CommitNext } from './Continuation';
 import styles from './Editing.module.css';
 import { LiveEditing } from './FieldEditor';
+import { LiveDraft } from './LiveDraft';
 import ui from './RichMessage.module.css';
-
-// An open tab keeps its inspected version. Only the controls follow the live session.
-export const LiveDraft = createContext<
-  | (LiveContext & {
-      revision: number;
-      working: boolean;
-      review: Tool;
-      browse?: Tool;
-    })
-  | null
->(null);
 
 export function ReviewCard({
   inspected,
@@ -116,6 +105,9 @@ export function ReviewCard({
           target: fixed,
           onScope: () => setFixed(undefined),
           canEdit,
+          renderCommit: (hash) => (
+            <CommitNext hash={hash} reviewedRevision={fixed.workspaceRevision} />
+          ),
           onEdit: () => open(canEdit ? 'edit' : (browse ?? review)),
           staleReason:
             blocked ||
@@ -159,6 +151,10 @@ export function ReviewCard({
           {pending && canEdit ? (
             <button type="button" className={ui.link} onClick={() => open('save')}>
               Open save changes
+            </button>
+          ) : branchChanged ? (
+            <button type="button" className={ui.link} onClick={() => open('sync')}>
+              View branch changes
             </button>
           ) : !pending && !branchChanged && (changed || failed || error) ? (
             <button type="button" className={ui.link} disabled={busy} onClick={refresh}>

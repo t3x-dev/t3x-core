@@ -5,6 +5,7 @@ import {
   type WorkspaceAuthoringCard,
   type WorkspaceAuthoringOutcome,
   type WorkspaceAuthoringView,
+  type WorkspaceReconciliationDecisionInput,
   type WorkspaceReconciliationPreparation,
   type WorkspaceReconciliationResolution,
 } from '@t3x-dev/api-client';
@@ -98,6 +99,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       reading: false,
       node: 0,
       reconciling: false,
+      confirmedRevision: 0,
     }),
     [scopeKey]
   );
@@ -223,6 +225,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
         markInteraction('review', 'request-start');
         const first = await api.read(candidate.projectId, candidate.id);
         if (!isCurrent()) return;
+        if (first.workspaceRevision < scope.confirmedRevision)
+          throw new Error('The refreshed draft is older than the confirmed workspace update.');
         const receipt = latestPublish.current?.scope === scope ? latestPublish.current : null;
         const receiptOrder = receipt ? compareDraftRevision(first, receipt) : undefined;
         if (receiptOrder !== undefined && receiptOrder < 0) {
@@ -519,71 +523,118 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
   const decideReconciliation = useCallback(
     async (
       action: 'adopt' | 'cancel' | 'discard' | 'resolve' | 'reset_content',
-      resolutions?: WorkspaceReconciliationResolution[]
+      resolutions?: WorkspaceReconciliationResolution[],
+      recovery?: {
+        input: WorkspaceReconciliationDecisionInput;
+        onSend: () => void;
+        onResult: (error?: unknown) => void;
+      }
     ) => {
       const isCurrent = captureScope();
-      if (!enabled || !isCurrent() || !reconciliationPreview || reconciliationDeciding)
+      if (
+        !enabled ||
+        !isCurrent() ||
+        (!reconciliationPreview && !recovery) ||
+        reconciliationDeciding ||
+        scope.reconciling
+      )
         return false;
+      scope.reconciling = true;
       setReconciliationDeciding(true);
       setReconciliationError(null);
       try {
-        const facts = JSON.stringify([
-          candidate.id,
-          candidate.projectId,
-          reconciliationPreview.workspaceRevision,
-          reconciliationPreview.currentRefHead,
-          reconciliationPreview.preparationDigest,
-          action,
-          resolutions,
-        ]);
-        const request =
-          reconciliationDecisionRequest.current?.facts === facts
-            ? reconciliationDecisionRequest.current
-            : { facts, id: crypto.randomUUID() };
-        reconciliationDecisionRequest.current = request;
+        const input =
+          recovery?.input ??
+          (() => {
+            const { workspaceRevision, currentRefHead, preparationDigest } = reconciliationPreview!;
+            const facts = JSON.stringify([
+              candidate.id,
+              candidate.projectId,
+              workspaceRevision,
+              currentRefHead,
+              preparationDigest,
+              action,
+              resolutions,
+            ]);
+            const request =
+              reconciliationDecisionRequest.current?.facts === facts
+                ? reconciliationDecisionRequest.current
+                : { facts, id: crypto.randomUUID() };
+            reconciliationDecisionRequest.current = request;
+            return {
+              request_id: request.id,
+              expected_workspace_revision: workspaceRevision,
+              expected_ref_head: currentRefHead,
+              preparation_digest: preparationDigest,
+              action,
+              ...(resolutions ? { resolutions } : {}),
+            };
+          })();
+        recovery?.onSend();
         const outcome = await getSharedApiClient().workspaces.authoring.decideReconciliation(
           candidate.projectId,
           candidate.id,
-          {
-            request_id: request.id,
-            expected_workspace_revision: reconciliationPreview.workspaceRevision,
-            expected_ref_head: reconciliationPreview.currentRefHead,
-            preparation_digest: reconciliationPreview.preparationDigest,
-            action,
-            ...(resolutions ? { resolutions } : {}),
-          }
+          input
         );
+        if (
+          recovery &&
+          (outcome.preparationDigest !== input.preparation_digest ||
+            !Number.isSafeInteger(outcome.workspaceRevision) ||
+            outcome.workspaceRevision < input.expected_workspace_revision ||
+            ![
+              'reused',
+              'no_change',
+              action === 'reset_content'
+                ? 'discarded'
+                : action === 'resolve'
+                  ? 'resolved'
+                  : 'reconciled',
+            ].includes(outcome.kind))
+        ) {
+          throw new Error('The result did not match the prepared command.');
+        }
+        recovery?.onResult();
         if (!isCurrent()) return false;
-        let resetRefreshFailed = false;
-        await load().catch((error: unknown) => {
-          if (action !== 'reset_content') throw error;
-          resetRefreshFailed = true;
+        if (recovery)
+          scope.confirmedRevision = Math.max(scope.confirmedRevision, outcome.workspaceRevision);
+        // An acknowledged command must never be sent again just because the follow-up read failed.
+        let refreshFailed = false;
+        await load().catch(() => {
+          refreshFailed = true;
         });
         if (!isCurrent()) return false;
         reconciliationDecisionRequest.current = null;
         setReconciliationPreview(null);
         setNotice(
-          action === 'reset_content'
-            ? resetRefreshFailed
-              ? 'Draft Content reset. Refresh the Workspace to see the result.'
-              : 'Draft Content reset to its Base.'
-            : action === 'adopt'
-              ? 'Workspace synced to the latest branch while preserving your non-conflicting edits.'
-              : action === 'resolve'
-                ? 'Every conflict was resolved and the complete result passed Schema validation.'
-                : action === 'discard'
-                  ? 'Workspace edits discarded. The Draft now matches the latest branch.'
-                  : 'Synchronization cancelled. Your Draft and its original Base are unchanged.'
+          outcome.kind === 'no_change'
+            ? 'No changes were needed.'
+            : refreshFailed && (action === 'adopt' || action === 'resolve')
+              ? 'Draft synced. Reload the draft to see the result.'
+              : action === 'reset_content'
+                ? refreshFailed
+                  ? 'Draft Content reset. Refresh the Workspace to see the result.'
+                  : 'Draft Content reset to its Base.'
+                : action === 'adopt'
+                  ? 'Workspace synced to the latest branch while preserving your non-conflicting edits.'
+                  : action === 'resolve'
+                    ? 'Every conflict was resolved and the complete result passed Schema validation.'
+                    : action === 'discard'
+                      ? 'Workspace edits discarded. The Draft now matches the latest branch.'
+                      : 'Synchronization cancelled. Your Draft and its original Base are unchanged.'
         );
-        return outcome.kind !== 'no_change' || action === 'cancel';
+        return !!recovery || outcome.kind !== 'no_change' || action === 'cancel';
       } catch (cause) {
         if (!isCurrent()) return false;
+        recovery?.onResult(cause ?? new Error('Unknown command outcome'));
         setReconciliationError(
           reconciliationFailure(cause, 'Could not apply synchronization decision')
         );
         return false;
       } finally {
-        if (isCurrent()) setReconciliationDeciding(false);
+        if (isCurrent()) {
+          scope.reconciling = false;
+          setReconciliationDeciding(false);
+        }
       }
     },
     [
@@ -592,6 +643,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       captureScope,
       enabled,
       load,
+      scope,
       reconciliationDeciding,
       reconciliationPreview,
     ]

@@ -1,0 +1,16 @@
+import { createContext } from 'react';
+import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
+import type { useShellReconciliation } from '@/hooks/workspaces/useShellReconciliation';
+import type { Tool } from '../shell';
+// An open tab keeps its inspected version. Only the controls follow the live session.
+export const LiveDraft = createContext<
+  | (LiveContext & {
+      revision: number;
+      reconciliation: ReturnType<typeof useShellReconciliation>;
+      working: boolean;
+      commit: (hash: string) => Tool;
+      review: Tool;
+      browse?: Tool;
+    })
+  | null
+>(null);

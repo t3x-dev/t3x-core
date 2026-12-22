@@ -1,7 +1,7 @@
 'use client';
 
 import { GitBranch } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useMemo, useRef } from 'react';
+import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from 'react';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorkspaceContentNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
@@ -11,6 +11,7 @@ import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import { type LiveContext, useLiveWorkspaceChat } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import { useShellEdits } from '@/hooks/workspaces/useShellEdits';
+import { useShellReconciliation } from '@/hooks/workspaces/useShellReconciliation';
 import { useShellSave } from '@/hooks/workspaces/useShellSave';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
@@ -23,12 +24,13 @@ import { useShellNavigation } from '../useShellNavigation';
 import { WorkspaceShell, type WorkspaceShellHandle } from '../WorkspaceShell';
 import { LiveActivity } from './ActivityCard';
 import { type BranchControls, branchTool } from './BranchCard';
+import { ContinueDraft, syncTool } from './Continuation';
 import { ConversationList } from './ConversationList';
 import { editTools, LiveEditing } from './FieldEditor';
 import { LiveConversation } from './LiveConversation';
+import { LiveDraft } from './LiveDraft';
 import { liveTools, withSuggestion } from './liveTools';
 import { LiveProposals } from './ProposalCards';
-import { LiveDraft } from './ReviewCard';
 import styles from './RichMessage.module.css';
 import { saveTool } from './SaveChanges';
 
@@ -91,6 +93,7 @@ function BranchWorkspace(props: LiveProps) {
   const user = useSessionUserId();
   const { branches: inventory, workspaces: list } = useRepositoryViewData(projectId, branch);
   const controls = { ...props, inventory };
+  const [continued, setContinued] = useState<WorkspaceCandidate>();
   const known = inventory.branches.includes(branch);
   const head = known ? (inventory.branchHeads[branch] ?? null) : null;
   const starter = useMemo(
@@ -103,6 +106,19 @@ function BranchWorkspace(props: LiveProps) {
   const active = candidates.filter((item) => item.status !== 'committed');
   const candidate =
     active.find((item) => item.id === starter.id) ?? selectWorkspaceForBranch(active, branch, head);
+  const completed =
+    selectWorkspaceForBranch(candidates, branch, head) ??
+    candidates.find((row) => row.id === starter.id) ??
+    candidates.find((row) => row.lastCommitHash && row.revision !== undefined) ??
+    candidates[0];
+  const resumed =
+    !candidate &&
+    continued &&
+    completed?.id === continued.id &&
+    (completed.revision ?? -1) <= (continued.revision ?? -1) &&
+    !list.error
+      ? continued
+      : undefined;
 
   if ((!known && inventory.loading) || (!candidate && list.loading))
     return (
@@ -110,7 +126,7 @@ function BranchWorkspace(props: LiveProps) {
         <output>Opening chat…</output>
       </ChatStart>
     );
-  if (inventory.error || list.error)
+  if ((inventory.error || list.error) && !(known && candidate?.authoringLedger))
     return (
       <ChatStart controls={controls} chooseBranch>
         <p role="alert">{inventory.error ?? list.error}</p>
@@ -132,17 +148,38 @@ function BranchWorkspace(props: LiveProps) {
         <p>Branch “{branch}” is unavailable.</p>
       </ChatStart>
     );
-  if (!candidate && candidates.length)
+  if (!candidate && !resumed && completed)
     return (
       <ChatStart controls={controls} chooseBranch>
-        <p>Start the next draft in Workspace to continue here.</p>
+        <ContinueDraft
+          key={JSON.stringify([completed.id, completed.revision, head])}
+          candidate={completed}
+          head={head}
+          canEdit={controls.canEdit}
+          onContinue={setContinued}
+          refresh={() => {
+            void inventory.refresh();
+            void list.refresh();
+          }}
+        />
       </ChatStart>
     );
 
   return (
     <Connected
-      key={candidate?.id ?? starter.id}
-      candidate={candidate ?? starter}
+      key={candidate?.id ?? resumed?.id ?? starter.id}
+      candidate={candidate ?? resumed ?? starter}
+      unavailable={
+        inventory.error || list.error
+          ? {
+              message: inventory.error || list.error || 'Could not refresh this workspace.',
+              retry: () => {
+                void list.refresh();
+                void inventory.refresh();
+              },
+            }
+          : undefined
+      }
       controls={controls}
     />
   );
@@ -202,11 +239,13 @@ function ChatStart({
 }
 
 function Connected({
+  unavailable,
   candidate,
   controls,
 }: {
   candidate: WorkspaceCandidate;
   controls: BranchControls;
+  unavailable?: LiveContext['unavailable'];
 }) {
   const { canEdit } = controls;
   const { saveDraft } = useWorkspaceFlow();
@@ -240,7 +279,7 @@ function Connected({
   if (activity.view)
     return (
       <LiveShell
-        context={{ candidate, canEdit, activity, view: activity.view }}
+        context={{ candidate, canEdit, activity, view: activity.view, unavailable }}
         controls={controls}
       />
     );
@@ -286,7 +325,8 @@ function Connected({
 
 function LiveShell({ context, controls }: { context: LiveContext; controls: BranchControls }) {
   const { activity, view } = context;
-  const session = useLiveWorkspaceChat(context);
+  const reconciliation = useShellReconciliation(context);
+  const session = useLiveWorkspaceChat({ ...context, commandPending: reconciliation.blocked });
   const edits = useShellEdits(
     view,
     context.canEdit,
@@ -297,7 +337,9 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
     activity,
     session.scope,
     session.revision,
-    session.newer ||
+    reconciliation.blocked ||
+      !!context.unavailable ||
+      session.newer ||
       session.proposal.busy ||
       session.sources.busy ||
       session.history.busy ||
@@ -323,7 +365,11 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
     ...controls,
     change: (next) => leave.requestNavigation(() => controls.change(next)),
     blocked:
-      saving.busy || proposal.busy || session.history.busy || session.sources.busy
+      reconciliation.busy ||
+      saving.busy ||
+      proposal.busy ||
+      session.history.busy ||
+      session.sources.busy
         ? 'Wait for the current save to finish.'
         : session.chat.isStreaming
           ? 'Wait for the reply to finish or stop it first.'
@@ -402,6 +448,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         ...(edits.canEdit
           ? [saveTool(edits.items.length, !!saving.attempt || !!saving.restoreError)]
           : []),
+        syncTool((activity.newActivity ?? view).synchronization?.required),
         branches,
         settings,
       ]}
@@ -432,9 +479,13 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
           value={{
             ...context,
             revision,
+            reconciliation,
+            commit: catalog.commit,
             review: catalog.review,
             browse: catalog.browse,
             working:
+              reconciliation.blocked ||
+              !!context.unavailable ||
               proposal.busy ||
               session.history.busy ||
               session.sources.busy ||

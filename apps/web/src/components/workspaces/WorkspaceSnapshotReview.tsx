@@ -60,6 +60,7 @@ export function WorkspaceSnapshotReview({
         target: ReviewTarget;
         onScope?: () => void;
         canEdit?: boolean;
+        renderCommit?: (hash: string) => ReactNode;
         staleReason?: string;
       };
   projectId: string;
@@ -394,6 +395,7 @@ export function WorkspaceSnapshotReview({
                 <Link className="underline" href={historyHref}>
                   View commit in History
                 </Link>
+                {tool?.target && tool.renderCommit?.(commit)}
               </div>
             ) : null}
           </>
@@ -589,7 +591,7 @@ export function WorkspaceSnapshotReview({
                 <Button size="sm" variant="canvas-outline" onClick={tool.onReturn}>
                   Back to chat
                 </Button>
-              ) : tool ? (
+              ) : tool?.target && commit && tool.renderCommit ? null : tool ? (
                 <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
                   {tool.canEdit === false ? 'Browse draft' : 'Edit draft'}
                 </Button>

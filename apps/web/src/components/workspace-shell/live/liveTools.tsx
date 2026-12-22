@@ -474,7 +474,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     }
   }
 
-  return { tools, display, proposal, reference, restoreRead, review, browse };
+  return { tools, display, proposal, reference, restoreRead, review, browse, commit };
 }
 
 export type LiveTools = ReturnType<typeof liveTools>;
