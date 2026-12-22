@@ -1977,6 +1977,12 @@ describe('live Workspace Shell replies', () => {
     );
     const link = await screen.findByRole('link', { name: /in State/ });
     expect(link).toHaveAttribute('href', expect.stringContaining('commit=branch-before'));
+    const result = new URL(
+      screen.getByRole('link', { name: /Result commit/ }).getAttribute('href')!,
+      location.href
+    );
+    expect(result.searchParams.get('commit')).toBe('branch-before');
+    expect(result.searchParams.get('returnTo')).toContain('workspace-shell');
     click('Continue on main');
     expect(await screen.findByText(/Your draft is still on its original base/)).toBeVisible();
     expect(api.draft).not.toHaveBeenCalled();
@@ -1989,6 +1995,14 @@ describe('live Workspace Shell replies', () => {
     api.prepareReconciliation.mockResolvedValue(branchDiff);
     await open();
     click('View branch changes');
+    const comparison = new URL(
+      screen.getByRole('link', { name: 'Compare committed versions' }).getAttribute('href')!,
+      location.href
+    );
+    expect(comparison.searchParams.get('base')).toBe('branch-before');
+    expect(comparison.searchParams.get('target')).toBe('branch-now');
+    expect(comparison.searchParams.get('returnTo')).toContain('workspace-shell');
+    expect(api.prepareReconciliation).not.toHaveBeenCalled();
     click('Preview branch changes');
     expect(await screen.findByText('Second')).toBeVisible();
     expect(screen.getByText('First')).toBeVisible();

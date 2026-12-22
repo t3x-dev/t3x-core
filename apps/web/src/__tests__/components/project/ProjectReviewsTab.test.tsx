@@ -146,6 +146,24 @@ describe('ProjectReviewsTab', () => {
     expect(await screen.findByText('Linked review')).toBeInTheDocument();
   });
 
+  it('links a merged outcome to its recorded result, never its former source or base', async () => {
+    const merged = {
+      ...blockedPullRequestDetail,
+      number: 7,
+      status: 'merged',
+      merge_commit_id: 'sha256:result',
+    };
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    pullRequestApi.fetchPullRequest.mockResolvedValue(merged);
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={7} />);
+    const link = await screen.findByRole('link', { name: /Result commit/ });
+    const href = new URL(link.getAttribute('href')!, location.href);
+    expect(href.searchParams.get('commit')).toBe('sha256:result');
+    expect(href.searchParams.get('branch')).toBe(merged.target_branch);
+    expect(href.searchParams.get('returnTo')).toBe(
+      '/project/proj_real?tab=pull-requests&pr=7&prTab=overview'
+    );
+  });
   it('shows exact actor and revision facts in the pull request audit trail', async () => {
     pullRequestApi.fetchMergeReview.mockReturnValue(new Promise(() => {}));
     pullRequestApi.fetchPullRequest.mockResolvedValue({

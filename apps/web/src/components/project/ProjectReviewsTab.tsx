@@ -45,6 +45,11 @@ import {
 import { shortHash } from '@/domain/format/formatters';
 import { checksHref } from '@/domain/project/checks';
 import { summarizeMergeReview } from '@/domain/project/pullRequestMergeReview';
+import {
+  getProjectIdHistoryPath,
+  getProjectIdRepoPath,
+  pullRequestsHref,
+} from '@/domain/project/repoPath';
 import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
 import type {
   ApiProjectPullRequest,
@@ -2631,6 +2636,21 @@ function PullRequestDetailView({
             ) : tab.id === 'overview' ? (
               detailTab === tab.id ? (
                 <OverviewPanel
+                  resultHref={
+                    projectId && pullRequest.status === 'merged' && pullRequest.mergeCommitId
+                      ? getProjectIdHistoryPath(projectId, {
+                          repositoryPath,
+                          branch: pullRequest.targetBranch,
+                          commit: pullRequest.mergeCommitId,
+                          returnTo: pullRequestsHref(
+                            projectId,
+                            repositoryPath || getProjectIdRepoPath(projectId),
+                            pullRequest.number,
+                            'overview'
+                          ),
+                        })
+                      : undefined
+                  }
                   onChangeTab={onChangeTab}
                   pullRequest={pullRequest}
                   reviewState={reviewState}
@@ -2759,6 +2779,7 @@ function PullRequestDetailView({
 }
 
 function OverviewPanel({
+  resultHref,
   onChangeTab,
   pullRequest,
   reviewState,
@@ -2767,6 +2788,7 @@ function OverviewPanel({
   onChangeTab: (tab: PullRequestDetailTab) => void;
   pullRequest: ProjectPullRequest;
   reviewState: MergeReviewLoadState;
+  resultHref?: string;
   readinessMessage: string;
 }) {
   const summary = reviewState.review ? summarizeMergeReview(reviewState.review) : null;
@@ -2828,6 +2850,16 @@ function OverviewPanel({
             {['merged', 'closed'].includes(pullRequest.status) ? 'Outcome' : 'Merge readiness'}
           </h2>
           <p>{readinessMessage}</p>
+          {resultHref && pullRequest.mergeCommitId && (
+            <Link
+              href={resultHref}
+              title={pullRequest.mergeCommitId}
+              className={detailStyles.textButton}
+            >
+              Result commit <code>{shortHash(pullRequest.mergeCommitId)}</code>
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          )}
         </section>
       </div>
       <aside className={detailStyles.overviewAside}>

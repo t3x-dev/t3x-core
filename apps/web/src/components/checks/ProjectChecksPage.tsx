@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import { shortHash } from '@/domain/format/formatters';
 import {
   CHECK_KIND_LABELS,
   type CheckRecord,
@@ -25,6 +26,7 @@ import {
 } from '@/domain/project/checks';
 import {
   getCanonicalRepositoryPath,
+  getProjectIdHistoryPath,
   getProjectIdRepoPath,
   workspaceLocation,
 } from '@/domain/project/repoPath';
@@ -32,6 +34,7 @@ import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
+import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './ProjectChecksPage.module.css';
 
 export function ProjectChecksPage({
@@ -485,9 +488,28 @@ function CheckDetails({
             </Link>
           ) : null}
           {view.commit ? (
-            <Link href={`${base}?${new URLSearchParams({ commit: view.commit })}`}>
-              View checked commit <ArrowRight size={14} />
-            </Link>
+            <>
+              <Link
+                href={getProjectIdHistoryPath(projectId, {
+                  repositoryPath,
+                  branch: view.branch,
+                  commit: view.commit,
+                  returnTo,
+                })}
+                title={view.commit}
+              >
+                {view.snapshot ? 'Result commit' : 'View commit changes'}{' '}
+                <code>{shortHash(view.commit)}</code> <ArrowRight size={14} />
+              </Link>
+              <Link
+                href={withReturnTo(
+                  `${base}?${new URLSearchParams({ commit: view.commit })}`,
+                  returnTo
+                )}
+              >
+                View checked commit in State <ArrowRight size={14} />
+              </Link>
+            </>
           ) : null}
         </div>
         <details>

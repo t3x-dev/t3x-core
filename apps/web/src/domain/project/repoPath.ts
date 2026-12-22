@@ -174,14 +174,15 @@ export function getProjectIdDiffPath(
 export function pullRequestsHref(
   projectId: string,
   pathname: string,
-  reviewNumber?: number
+  reviewNumber?: number,
+  tab: 'structured-diff' | 'overview' | 'checks' = 'structured-diff'
 ): string {
   const root = getCanonicalRepositoryPath(pathname);
   const query = new URLSearchParams();
   if (!root) query.set('tab', 'pull-requests');
   if (reviewNumber !== undefined) {
     query.set('pr', String(reviewNumber));
-    query.set('prTab', 'structured-diff');
+    query.set('prTab', tab);
   }
   const base = root ? `${root}/pull-requests` : getProjectIdRepoPath(projectId);
   return query.size ? `${base}?${query}` : base;

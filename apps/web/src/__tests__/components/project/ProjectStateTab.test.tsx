@@ -1547,14 +1547,16 @@ describe('ProjectStateTab', () => {
     expect(await screen.findByText(/Historical version/)).toBeInTheDocument();
     const commitLink = screen.getByRole('link', { name: `View commit ${PRD_COMMIT.hash}` });
     expect(commitLink).toHaveAttribute('title', PRD_COMMIT.hash);
-    expect(commitLink).toHaveAttribute(
-      'href',
-      screen.getByRole('link', { name: 'History' }).getAttribute('href')
+    const changeUrl = new URL(commitLink.getAttribute('href')!, location.href);
+    const listUrl = new URL(
+      screen.getByRole('link', { name: 'History' }).getAttribute('href')!,
+      location.href
     );
-    expect(screen.getByRole('link', { name: 'Back to previous page' })).toHaveAttribute(
-      'href',
-      returnTo
-    );
+    expect(changeUrl.searchParams.get('commit')).toBe(PRD_COMMIT.hash);
+    expect(listUrl.searchParams.has('commit')).toBe(false);
+    expect(listUrl.searchParams.get('returnTo')).toBe(changeUrl.searchParams.get('returnTo'));
+    expect(listUrl.searchParams.get('returnTo')).not.toContain('returnTo=');
+    expect(screen.getByRole('link', { name: 'Back to History' })).toHaveAttribute('href', returnTo);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Details', exact: true }));
     const traceLink = await screen.findByRole('link', { name: 'View in history' });
     const destination = new URL(traceLink.getAttribute('href')!, 'http://localhost');

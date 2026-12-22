@@ -9,8 +9,14 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { WorkspaceReconciliationResolver } from '@/components/workspaces/WorkspaceReconciliationResolver';
 import { shortHash } from '@/domain/format/formatters';
+import { comparisonHref } from '@/domain/project/historyLocation';
 import { stateVersionHref } from '@/domain/project/objectLocation';
-import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
+import {
+  getCanonicalRepositoryPath,
+  getProjectIdHistoryPath,
+  getProjectIdRepoPath,
+  workspaceShellLocation,
+} from '@/domain/project/repoPath';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -33,6 +39,23 @@ export function StateLink({ candidate, hash }: { candidate: WorkspaceCandidate; 
   return (
     <Link prefetch={false} href={href} className={ui.link} title={hash}>
       View {shortHash(hash)} in State <ArrowUpRight aria-hidden="true" size={14} />
+    </Link>
+  );
+}
+
+function CommitLink({ candidate, hash }: { candidate: WorkspaceCandidate; hash: string }) {
+  const repositoryPath = getCanonicalRepositoryPath(usePathname());
+  const { projectId, targetBranch: branch } = candidate;
+  const href = getProjectIdHistoryPath(projectId, {
+    repositoryPath,
+    branch,
+    commit: hash,
+    returnTo: workspaceShellLocation(repositoryPath ?? getProjectIdRepoPath(projectId), branch),
+  });
+  return (
+    <Link prefetch={false} href={href} title={hash} className={ui.link}>
+      Result commit <code>{shortHash(hash)}</code>
+      <ArrowUpRight aria-hidden="true" size={14} />
     </Link>
   );
 }
@@ -81,7 +104,10 @@ export function ContinueDraft({
   return (
     <>
       {candidate.lastCommitHash && (
-        <StateLink candidate={candidate} hash={candidate.lastCommitHash} />
+        <>
+          <CommitLink candidate={candidate} hash={candidate.lastCommitHash} />
+          <StateLink candidate={candidate} hash={candidate.lastCommitHash} />
+        </>
       )}
       <p>
         {head ? (
@@ -143,6 +169,7 @@ export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedR
   }
   return (
     <>
+      <CommitLink candidate={candidate} hash={hash} />
       <StateLink candidate={candidate} hash={hash} />
       <button type="button" className={ui.link} onClick={() => open(commit(hash))}>
         View commit changes
@@ -211,6 +238,7 @@ export function BranchComparison({ preview }: { preview: Preview }) {
 }
 
 function BranchChanges() {
+  const repositoryPath = getCanonicalRepositoryPath(usePathname());
   const { candidate, view, canEdit, working, activity, reconciliation } = useContext(LiveDraft)!;
   const { dirty, saving, open } = useContext(LiveEditing)!;
   const position = useReadingPosition();
@@ -359,6 +387,25 @@ function BranchChanges() {
               Previewing keeps your draft and its original base. Syncing updates the base and keeps
               your edits unless you choose a different value.
             </p>
+          )}
+          {moved && !stale && !newActivity && view.basis.refHead && sync?.currentRefHead && (
+            <Link
+              prefetch={false}
+              className={ui.link}
+              href={comparisonHref(
+                candidate.projectId,
+                repositoryPath,
+                view.basis.refHead,
+                sync.currentRefHead,
+                workspaceShellLocation(
+                  repositoryPath ?? getProjectIdRepoPath(candidate.projectId),
+                  candidate.targetBranch
+                ),
+                candidate.targetBranch
+              )}
+            >
+              Compare committed versions <ArrowUpRight aria-hidden="true" size={14} />
+            </Link>
           )}
           {sync?.currentRefHead && <StateLink candidate={candidate} hash={sync.currentRefHead} />}
           {selected && !stale && (

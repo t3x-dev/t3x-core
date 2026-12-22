@@ -267,6 +267,15 @@ export function WorkspaceShell({
         searchChanges={active === pickerId && toolsOpen ? searchChanges : undefined}
         select={(id) => open(id, undefined, pickerId)}
         cancel={() => close(pickerId, true)}
+        leave={() => {
+          if (sessionKey && previousTab.current && tabs.includes(previousTab.current))
+            rememberTabs(
+              sessionKey,
+              tabs.filter((id) => id !== pickerId),
+              previousTab.current,
+              null
+            );
+        }}
       />
     ),
   };

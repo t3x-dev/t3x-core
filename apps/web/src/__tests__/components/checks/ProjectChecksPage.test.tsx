@@ -256,6 +256,34 @@ describe('Repository Checks', () => {
     expect(group).not.toHaveTextContent('Snapshot other');
     expect(screen.getByText('ws:other · r12')).toBeVisible();
   });
+  it('returns from the recorded result to the same Run and keeps its fixed snapshot distinct', async () => {
+    mocks.pathname += '/review%3Ar12';
+    mocks.query = 'check=replay&returnTo=%2Fowner%2Frepo%2Fhistory';
+    mocks.detail.mockResolvedValue({
+      ...record,
+      payload: {
+        ...record.payload,
+        snapshot: {
+          ...(record.payload.snapshot as Record<string, unknown>),
+          objects: { commit: { digest: 'sha256:actual' } },
+        },
+      },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="review%3Ar12" />);
+    const result = await screen.findByRole('link', { name: /Result commit actual/ });
+    const target = new URL(result.getAttribute('href')!, location.href);
+    expect(target.pathname).toBe('/owner/repo/branches/main/history');
+    expect(target.searchParams.get('commit')).toBe('sha256:actual');
+    expect(target.searchParams.get('returnTo')).toBe(mocks.pathname + '?check=replay');
+    expect(screen.getByRole('link', { name: 'Open Review snapshot' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('reviewSnapshot=r12')
+    );
+    expect(screen.getByRole('link', { name: 'View checked commit in State' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('commit=sha256%3Aactual')
+    );
+  });
   it('reads immutable evidence, shows its gaps, and separates current editing from saved content', async () => {
     mocks.pathname += '/review%3Ar12';
     mocks.query = 'returnTo=%2Fowner%2Frepo%2Fworkspaces%3FworkspaceMode%3Dreview';

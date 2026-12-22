@@ -41,6 +41,7 @@ export function ToolPicker({
   search,
   select,
   cancel,
+  leave,
   searchChanges,
   links = [],
 }: {
@@ -51,6 +52,7 @@ export function ToolPicker({
   searchChanges?: SearchChanges;
   links?: PickerLink[];
   cancel: () => void;
+  leave: () => void;
 }) {
   const copy = useShellCopy();
   const [value, setValue] = useState('');
@@ -70,7 +72,7 @@ export function ToolPicker({
   const count = results.length + destinations.length;
   function destination({ href, icon: Icon, label }: PickerLink) {
     return (
-      <Link href={href} key={label} prefetch={false}>
+      <Link href={href} key={label} prefetch={false} onNavigate={leave}>
         <Icon size={17} />
         {label}
         <ArrowUpRight size={14} />

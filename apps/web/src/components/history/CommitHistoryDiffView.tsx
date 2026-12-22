@@ -2,7 +2,7 @@
 
 import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
 import { buildStructuredStateDiff } from '@/domain/diff/structuredStateDiff';
 import { commitByline, commitTitle, formatDate, shortHash } from '@/domain/format/formatters';
@@ -60,7 +60,7 @@ function YamlPane({
         <strong>{label}</strong>
         <code>{digest}</code>
       </header>
-      <div className={styles.codeScroller}>
+      <div className={styles.codeScroller} data-history-scroll>
         {lines.map((line, index) => {
           const path = paths[index] ?? null;
           const change = changes.find((candidate) =>
@@ -92,6 +92,8 @@ function YamlPane({
 export function CommitHistoryDiffCard({
   commit,
   structureHref,
+  mode,
+  onModeChange,
   parentCommit,
   parentError,
   onParentSelect,
@@ -99,12 +101,13 @@ export function CommitHistoryDiffCard({
 }: {
   commit: ApiCommit;
   structureHref: string;
+  mode: ViewMode;
+  onModeChange: (mode: ViewMode) => void;
   parentCommit: ApiCommit | null;
   parentError?: string;
   onParentSelect: (hash: string) => void;
   onListFocus: () => void;
 }) {
-  const [mode, setMode] = useState<ViewMode>('structure');
   const parentHash = commit.parents[0];
   const baseline = parentCommit?.content ?? (parentHash ? null : EMPTY_CONTENT);
   const changes = useMemo(
@@ -125,7 +128,7 @@ export function CommitHistoryDiffCard({
             <code>{commit.hash}</code>
           </details>
           <Link className={listStyles.textAction} href={structureHref}>
-            View Structure
+            View State at {shortHash(commit.hash)}
           </Link>
           <CommitReviewLink commit={commit} className={listStyles.textAction} />
           <button className={listStyles.mobileListLink} type="button" onClick={onListFocus}>
@@ -165,11 +168,15 @@ export function CommitHistoryDiffCard({
               <button
                 type="button"
                 aria-pressed={mode === 'structure'}
-                onClick={() => setMode('structure')}
+                onClick={() => onModeChange('structure')}
               >
                 Structure diff
               </button>
-              <button type="button" aria-pressed={mode === 'yaml'} onClick={() => setMode('yaml')}>
+              <button
+                type="button"
+                aria-pressed={mode === 'yaml'}
+                onClick={() => onModeChange('yaml')}
+              >
                 Structure YAML
               </button>
             </fieldset>
@@ -205,7 +212,12 @@ export function CommitHistoryDiffCard({
                   <p className={listStyles.scope}>No structural changes in this commit.</p>
                 )}
                 {changes.map((change, index) => (
-                  <details className={listStyles.changeCard} key={change.id} open={index === 0}>
+                  <details
+                    className={listStyles.changeCard}
+                    data-change-id={change.id}
+                    key={change.id}
+                    open={index === 0}
+                  >
                     <summary>
                       <span className={listStyles.changeKind} data-kind={change.kind}>
                         {change.kind}

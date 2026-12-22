@@ -67,7 +67,7 @@ export function StatePageToolbar({
             <span>{projectName}</span>
           </h1>
           <div className={overviewStyles.actions}>
-            <Link href={historical ? commitHref : historyHref}>
+            <Link href={historyHref}>
               <History aria-hidden="true" /> History
             </Link>
             {canManageAgentAccess && <AgentAccessLink href={agentAccessHref} />}

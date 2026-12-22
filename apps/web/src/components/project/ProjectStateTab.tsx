@@ -55,6 +55,7 @@ import {
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
 import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
+import { stateReturnLabel } from '@/domain/project/historyLocation';
 import {
   commitStructureHref,
   historyCommitHref,
@@ -699,10 +700,14 @@ export function ProjectStateTab({
     [committedWorkspace, headCommit, context?.parentCommit]
   );
   const stateWarning = joinWarnings(projectWorkspaces.error, validationError);
+  // The dedicated back link owns the caller. Reopening History while a
+  // numbered State is still loading must not nest the last return URL again.
+  const stateQuery = new URLSearchParams(routeQuery);
+  stateQuery.delete('returnTo');
   const currentStateReturnTo =
-    headCommit && !focusedCommitHash && repositoryPath && headCommit.address_number
+    headCommit && repositoryPath && headCommit.address_number
       ? stateVersionHref(repositoryPath, headCommit, activeView, addressedField)
-      : buildReturnTo(pathname, routeQuery);
+      : buildReturnTo(pathname, stateQuery);
   const historyHref = getProjectIdHistoryPath(projectId, {
     repositoryPath,
     branch: inspectedBranch,
@@ -984,7 +989,7 @@ export function ProjectStateTab({
                         </button>
                         {historicalReturnHref ? (
                           <Link href={historicalReturnHref} className="text-[var(--accent-commit)]">
-                            Back to previous page
+                            {stateReturnLabel(historicalReturnHref)}
                           </Link>
                         ) : null}
                       </div>

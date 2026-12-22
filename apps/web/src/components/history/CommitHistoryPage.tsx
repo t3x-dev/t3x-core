@@ -32,11 +32,11 @@ import {
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { commitByline, commitTitle } from '@/domain/format/formatters';
-import { commitStructureHref } from '@/domain/project/objectLocation';
+import { historyLocation } from '@/domain/project/historyLocation';
+import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
-  repositoryBranch,
   repositoryBranchHref,
 } from '@/domain/project/repoPath';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
@@ -47,10 +47,11 @@ import { useBranchesList } from '@/hooks/shared/useBranchesList';
 import { useDiffRaw } from '@/hooks/shared/useDiffRaw';
 import { useKeyboardNavigation } from '@/hooks/shared/useKeyboardNavigation';
 import type { ApiCommit, Branch } from '@/types/api';
-import { buildReturnTo, safeInternalReturnTo } from '@/utils/navigationReturn';
+import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import { CommitHistoryDiffCard } from './CommitHistoryDiffView';
 import { CommitHistoryRow } from './CommitHistoryRow';
 import styles from './HistoryList.module.css';
+import { useHistoryPosition } from './useHistoryPosition';
 
 // ============================================================================
 // Types
@@ -124,36 +125,13 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const query = searchParams.toString();
   const queryRef = useRef(query);
   queryRef.current = query;
-  const source = new URL(
-    safeInternalReturnTo(searchParams.get('returnTo'), basePath),
-    'https://t3x.local'
-  );
-  const sourceIsHistory =
-    source.pathname.startsWith(`${basePath}/branches/`) &&
-    /^\/branches\/[^/]+\/history$/.test(source.pathname.slice(basePath.length));
-  const listPath = commitHash
-    ? sourceIsHistory
-      ? source.pathname
-      : `${basePath}/history`
-    : pathname;
-  const branchFromUrl =
-    repositoryBranch(pathname, searchParams) ??
-    (commitHash && sourceIsHistory
-      ? repositoryBranch(source.pathname, source.searchParams)
-      : null) ??
-    'all';
-  const stateHref = repositoryBranchHref(
-    basePath,
-    '',
-    branchFromUrl === 'all' ? 'main' : branchFromUrl,
-    new URLSearchParams({ view: 'overview' })
-  );
-  const returnHref = safeInternalReturnTo(searchParams.get('returnTo'), stateHref);
-  const stateLocation = returnHref.split('?')[0];
-  const returnsToState =
-    returnHref === stateHref ||
-    (stateLocation === listPath.replace(/\/history\/?$/, '') &&
-      !new URL(returnHref, 'https://t3x.local').searchParams.has('tab'));
+  const {
+    branch: branchFromUrl,
+    listPath,
+    caller,
+    returnHref,
+    backLabel,
+  } = historyLocation(basePath, pathname, query, !!commitHash);
   const selectedCommitHash = commitHash ?? (searchParams.get('commit')?.trim() || null);
   const authorFilter = searchParams.get('author') || 'all';
   const searchQuery = searchParams.get('q') || '';
@@ -243,6 +221,10 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     selectedResult?.commit ??
     (!selectedCommitHash && !loading ? visibleCommits[0]?.commit : null);
   const selectedError = selectedResult?.error;
+  const historyHref =
+    selectedCommit && !selectedCommitHash
+      ? historyCommitHref(buildReturnTo(pathname, query), selectedCommit)
+      : buildReturnTo(pathname, query);
   const parentHash = selectedCommit?.parents[0];
   const listedParent = commits.find(
     ({ commit }) => commit.hash === parentHash && commit.project_id === projectId
@@ -252,6 +234,21 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const parentCommit = listedParent ?? resolvedParent?.commit ?? null;
   const parentError = !listedParent ? resolvedParent?.error : undefined;
 
+  const listPosition = useHistoryPosition(
+    loading || error ? null : JSON.stringify([projectId, selectedBranch, authorFilter, searchQuery])
+  );
+  const pagePosition = useHistoryPosition(
+    selectedCommit && (parentCommit || !parentHash)
+      ? JSON.stringify([
+          projectId,
+          selectedBranch,
+          selectedCommit.hash,
+          searchParams.get('field'),
+          searchParams.get('format'),
+        ])
+      : null
+  );
+
   const updateQuery = useCallback(
     (changes: Record<string, string | null>, push = false, addressNumber?: string) => {
       const params = new URLSearchParams(queryRef.current);
@@ -260,35 +257,36 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
         else params.set(key, value);
       }
       const changingCommit = Object.hasOwn(changes, 'commit');
-      if (addressNumber) {
-        params.delete('commit');
-        params.delete('branch');
-        if (!commitHash && /\/branches\/[^/]+\/history$/.test(pathname))
-          params.set('returnTo', buildReturnTo(pathname, queryRef.current));
+      const changingBranch = Object.hasOwn(changes, 'branch');
+      if (changingCommit) {
+        params.delete('field');
+        params.delete('format');
+        if (caller) params.set('returnTo', caller);
+        else params.delete('returnTo');
       }
-      queryRef.current = params.toString();
-      const target = addressNumber
-        ? `${basePath}/history/${addressNumber}`
-        : changingCommit
-          ? listPath
-          : pathname;
-      const href = Object.hasOwn(changes, 'branch')
+      if (changes.commit && push) params.set('view', 'list');
+      const target = changingCommit ? listPath : pathname;
+      let href = changingBranch
         ? repositoryBranchHref(basePath, '/history', changes.branch, params)
         : buildReturnTo(target, params);
+      if (addressNumber && changes.commit) {
+        params.delete('commit');
+        href = historyCommitHref(buildReturnTo(listPath, params), {
+          hash: changes.commit,
+          address_number: addressNumber,
+        });
+      }
       if (push) router.push(href, { scroll: false });
-      else if (target !== pathname || Object.hasOwn(changes, 'branch'))
-        router.replace(href, { scroll: false });
-      // These controls only change this client view. Native history updates keep
-      // Next's search params in sync without a server navigation on every key.
-      else window.history.replaceState(null, '', href);
+      else if (target !== pathname || changingBranch) router.replace(href, { scroll: false });
+      else {
+        // Keep rapid filter edits local and avoid losing a keystroke on a router round trip.
+        queryRef.current = params.toString();
+        window.history.replaceState(null, '', href);
+      }
     },
-    [basePath, commitHash, listPath, pathname, router]
+    [basePath, caller, listPath, pathname, router]
   );
-  const closeCommit = () => {
-    if (commitHash && sourceIsHistory)
-      router.replace(`${source.pathname}${source.search}${source.hash}`, { scroll: false });
-    else updateQuery({ commit: null });
-  };
+  const closeCommit = () => updateQuery({ commit: null });
 
   const handleBranchChange = useCallback(
     (branch: string) => {
@@ -512,7 +510,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   );
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} ref={pagePosition}>
       <header className={styles.header} data-intro-target="history-header">
         <h1
           className={styles.title}
@@ -528,7 +526,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
             type="button"
           >
             <ArrowLeft size={15} strokeWidth={2} />
-            <span>{returnsToState ? 'Back to State' : 'Back to previous page'}</span>
+            <span>{backLabel}</span>
           </button>
         ) : null}
       </header>
@@ -594,7 +592,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
               />
             </label>
           </div>
-          <div className={styles.content}>
+          <div className={styles.content} ref={listPosition}>
             {/* Loading */}
             {loading && (
               <div className={styles.feedback}>
@@ -683,10 +681,17 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
             <CommitHistoryDiffCard
               key={selectedCommit.hash}
               commit={selectedCommit}
-              structureHref={commitStructureHref(
-                getCanonicalRepositoryPath(pathname),
-                selectedCommit
+              structureHref={withReturnTo(
+                stateVersionHref(
+                  getCanonicalRepositoryPath(pathname),
+                  selectedCommit,
+                  'structure',
+                  searchParams.get('field') || undefined
+                ),
+                historyHref
               )}
+              mode={searchParams.get('format') === 'yaml' ? 'yaml' : 'structure'}
+              onModeChange={(format) => updateQuery({ format: format === 'yaml' ? format : null })}
               parentCommit={parentCommit}
               parentError={parentError}
               onParentSelect={handleNavOpen}
