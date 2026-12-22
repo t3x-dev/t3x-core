@@ -1,0 +1,166 @@
+.relations {
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.relations header,
+.relations button,
+.row strong,
+.formFooter,
+.to {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.relations header {
+  min-height: 52px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.relations h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.relations h3 {
+  font-weight: 600;
+}
+.relations header span,
+.formFooter span,
+.columns,
+.detail dt,
+.example p,
+.empty p {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.relations button {
+  margin-left: auto;
+  cursor: pointer;
+  padding: 5px 10px;
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  color: var(--accent-commit);
+  border-radius: var(--radius-sm);
+}
+.relations button:disabled {
+  cursor: default;
+  color: var(--text-tertiary);
+}
+.relations button:enabled:hover,
+.relations summary:hover {
+  background: var(--hover-bg);
+}
+.columns,
+.row summary,
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) repeat(2, minmax(0, 1fr)) minmax(0, 0.72fr);
+  gap: 18px;
+}
+.columns,
+.row summary {
+  padding: 10px 16px;
+  align-items: center;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.columns {
+  background: var(--surface-panel);
+}
+.columns span:nth-child(3) {
+  padding-left: 23px;
+}
+.row summary {
+  cursor: pointer;
+  min-height: 46px;
+  list-style: none;
+}
+.row summary::-webkit-details-marker {
+  display: none;
+}
+.row svg {
+  flex: none;
+}
+.row[open] summary {
+  background: var(--accent-commit-soft);
+}
+.row[open] strong svg {
+  transform: rotate(90deg);
+}
+.row strong {
+  font-weight: 500;
+  color: var(--accent-commit);
+}
+.detail {
+  padding: 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.detail dl > div {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  padding: 4px 0;
+}
+.detail dd {
+  white-space: pre-wrap;
+}
+.detail > p {
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+.detail [role="alert"],
+.formFooter button {
+  color: var(--status-error);
+}
+.form {
+  padding: 2px 0;
+  row-gap: 12px;
+}
+.form label,
+.form .name {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+.form input,
+.form select,
+.form textarea {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  padding: 6px 8px;
+  min-height: 32px;
+  font-weight: 400;
+}
+.form :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: 1px;
+}
+.long {
+  grid-column: span 2;
+}
+.formFooter {
+  grid-column: 1 / -1;
+}
+.example,
+.empty {
+  padding: 20px 18px;
+}
+.example {
+  background: var(--surface-panel);
+}
+.example p,
+.empty p {
+  line-height: 1.65;
+  max-width: 92ch;
+  margin-top: 6px;
+}
+.empty {
+  padding-block: 32px;
+}

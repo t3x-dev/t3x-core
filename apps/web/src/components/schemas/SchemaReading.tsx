@@ -26,6 +26,7 @@ import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
 import { useRepositoryObjectAddress } from '@/hooks/projects/useRepositoryObjectAddress';
 import { useSchemaContent } from '@/hooks/schemas/useSchemaContent';
 import { useSchemaDraftStatus } from '@/hooks/schemas/useSchemaDraftStatus';
+import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import s from './SchemaReading.module.css';
 import { SchemaSections } from './SchemaSections';
 import { SchemaStructure } from './SchemaStructure';
@@ -98,6 +99,18 @@ export function SchemaReading({ projectId }: { projectId: string }) {
       (!digest && head === undefined ? 'This branch is unavailable.' : committed.error);
   const binding = waiting || issue ? null : fromDraft ? effective : committed.snapshot;
   const bound = binding?.status === 'bound' ? binding : null;
+  const candidateTarget = fromDraft && bound ? workspace : undefined;
+  const savedEdit = useStudioSchemaEditCandidate(
+    projectId,
+    candidateTarget?.id ?? '',
+    candidateTarget?.revision,
+    false,
+    candidateTarget?.targetBranch
+  );
+  const candidate =
+    savedEdit.candidate?.workspaceId === candidateTarget?.id ? savedEdit.candidate : null;
+  const resultHash =
+    candidate?.authoringDraft?.resultSchemaHash ?? candidate?.draftPreview?.saved.schemaHash;
   const content = useSchemaContent(projectId, bound ? digest : null);
   const fields = useMemo(() => (bound?.definition ? bindingFields(bound) : undefined), [bound]);
   const row = field ? fields?.resolve(field) : undefined;
@@ -227,6 +240,14 @@ export function SchemaReading({ projectId }: { projectId: string }) {
               <span>{schemaVersion(bound)}</span>
               {bound.schemaHash && (
                 <code title={bound.schemaHash}>Schema ID · {shortHash(bound.schemaHash)}</code>
+              )}
+              {fromDraft && (
+                <span className={s.applied}>
+                  In use by Workspace
+                  {candidate && resultHash && bound.schemaHash && resultHash !== bound.schemaHash
+                    ? ' · Candidate r' + candidate.revision + ' saved, not applied'
+                    : ''}
+                </span>
               )}
               {!fromDraft && workspace && (
                 <span className={s.applied}>

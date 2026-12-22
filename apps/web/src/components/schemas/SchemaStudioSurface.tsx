@@ -157,7 +157,9 @@ export function SchemaStudioSurface({
                     size="sm"
                     onClick={onLocateError}
                   >
-                    Find field error
+                    {sections?.invalidArea === 'Relations'
+                      ? 'Find relationship error'
+                      : 'Find field error'}
                   </Button>
                 ) : null}
               </fieldset>

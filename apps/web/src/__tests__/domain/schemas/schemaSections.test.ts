@@ -81,6 +81,29 @@ describe('Schema view and mode handoffs', () => {
     expect(changed.pathname).toBe('/team/project/branches/test/schemas');
     expect([...changed.searchParams]).toEqual([['workspace', 'z']]);
   });
+  it('follows a saved candidate only while the draft and adopted definition still match', () => {
+    const current = { id: 'w', revision: 5, hash: 'adopted' };
+    const link = (draft: typeof current) => {
+      const source = new URLSearchParams({
+        workspace: 'w',
+        readRevision: '4',
+        readHash: 'adopted',
+      });
+      return new URL(
+        studioReaderHref(base, 'main', source, 'Relations', undefined, draft),
+        'https://local'
+      ).searchParams;
+    };
+    expect(link(current).get('schemaRevision')).toBe('5');
+    for (const other of [
+      { ...current, id: 'other' },
+      { ...current, hash: 'new' },
+      { ...current, revision: 3 },
+    ]) {
+      expect(link(other).get('schemaRevision')).toBe('4');
+      expect(link(other).get('schemaHash')).toBe('adopted');
+    }
+  });
   it('falls back to Structure for unknown views', () => {
     expect(schemaSection('relations')).toBe('Relations');
     expect(schemaSection('old')).toBe('Structure');

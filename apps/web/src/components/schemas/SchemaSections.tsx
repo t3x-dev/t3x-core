@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
 import { type SchemaDefinition, schemaRecord } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSection, schemaSections } from '@/domain/schemas/schemaSections';
+import { SchemaRelations } from './SchemaRelations';
 import s from './SchemaSections.module.css';
 
 const icons = {
@@ -26,6 +27,7 @@ export type SchemaViewContext = {
   onSettings?: () => void;
   editing?: boolean;
   invalid?: boolean;
+  invalidArea?: SchemaSection;
 };
 
 export function SchemaSections({
@@ -40,6 +42,7 @@ export function SchemaSections({
   children: ReactNode;
   actions?: ReactNode;
 }) {
+  const inEditor = active === 'Structure' || (context.editing && active === 'Relations');
   return (
     <Tabs
       className={s.sections}
@@ -62,14 +65,14 @@ export function SchemaSections({
       </div>
       {/* Keep the editor, its validation state, undo history and the read position alive. */}
       <TabsContent
-        value="Structure"
+        value={inEditor ? active : 'Structure'}
         forceMount
-        hidden={active !== 'Structure'}
+        hidden={!inEditor}
         className={s.structure}
       >
         {children}
       </TabsContent>
-      {active !== 'Structure' && (
+      {!inEditor && (
         <TabsContent value={active} className={s.panel} key={active}>
           <SchemaSectionView section={active} {...context} />
         </TabsContent>
@@ -88,16 +91,20 @@ function SchemaSectionView({
   onSettings,
   editing,
   invalid,
+  invalidArea,
 }: SchemaViewContext & { section: Exclude<SchemaSection, 'Structure'> }) {
-  if (section === 'Relations' || section === 'Rules') {
-    const relations = section === 'Relations';
-    const entries = relations
-      ? Object.entries(schemaRecord(definition?.relationTypes))
-      : Array.isArray(definition?.rules)
-        ? definition.rules.map(
-            (rule, index) => [String(schemaRecord(rule).id ?? index + 1), rule] as const
-          )
-        : [];
+  if (section === 'Relations')
+    return definition ? (
+      <SchemaRelations definition={definition} />
+    ) : (
+      <p>The definition is unavailable.</p>
+    );
+  if (section === 'Rules') {
+    const entries = Array.isArray(definition?.rules)
+      ? definition.rules.map(
+          (rule, index) => [String(schemaRecord(rule).id ?? index + 1), rule] as const
+        )
+      : [];
     return (
       <>
         <header>
@@ -112,7 +119,7 @@ function SchemaSectionView({
         {!definition ? (
           <p>The definition is unavailable.</p>
         ) : !entries.length ? (
-          <p>This definition has no {relations ? 'relationship types' : 'shared rules'}.</p>
+          <p>This definition has no shared rules.</p>
         ) : (
           <ul>
             {entries.map(([key, value]) => (
@@ -156,7 +163,7 @@ function SchemaSectionView({
       {section === 'Changes' && (
         <p>
           {invalid
-            ? 'Resolve field errors in Structure to check the candidate.'
+            ? 'Resolve errors in ' + (invalidArea ?? 'Structure') + ' to check the candidate.'
             : matches
               ? 'The definitions match.'
               : hash && adopted

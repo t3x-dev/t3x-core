@@ -2607,6 +2607,22 @@ it('keeps the selected field, undo history and unsaved edits while comparing Sch
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
 });
 
+it('retains a malformed relationship and returns to its input from another section', async () => {
+  mocks.query = 'workspace=workspace_branch%3Amain&schemaTab=relations';
+  setupYamlDraft();
+  fireEvent.click(screen.getByRole('button', { name: 'Add relationship type' }));
+  const name = screen.getByLabelText('Relationship type name new_relation');
+  fireEvent.change(name, { target: { value: 'bad-name' } });
+  fireEvent.blur(name);
+  expect(screen.getByText('Use _ instead of -.')).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Versions' }), { button: 0, ctrlKey: false });
+  expect(name).not.toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Find relationship error' }));
+  await waitFor(() => expect(name).toHaveFocus());
+  expect(name).toHaveValue('bad-name');
+  expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
+});
+
 it('continues saving Fields edited while its previous Schema save is in flight', async () => {
   mocks.query = 'workspace=workspace_branch%3Amain';
   const { rerender } = setupYamlDraft();

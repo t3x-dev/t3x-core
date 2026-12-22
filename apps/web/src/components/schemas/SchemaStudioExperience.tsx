@@ -297,6 +297,7 @@ export function SchemaStudioExperience({
   const [editorReset, setEditorReset] = useState(0);
   const [blankWorkspace, setBlankWorkspace] = useState<string>();
   const [editorInvalid, setEditorInvalid] = useState(false);
+  const [invalidArea, setInvalidArea] = useState<SchemaSection>('Structure');
   const [dataDirty, setDataDirty] = useState(false);
   const [dataCanSave, setDataCanSave] = useState(false);
   const [saveState, setSaveState] = useState<SchemaSaveState>({ status: 'idle' });
@@ -1399,7 +1400,17 @@ export function SchemaStudioExperience({
     readingBranch,
     new URLSearchParams(query),
     section,
-    activeField
+    activeField,
+    persistedTarget &&
+      draftView?.currentSchema?.status === 'bound' &&
+      draftView.basis?.refName === readingBranch &&
+      draftView.workspaceRevision === persistedTarget.revision
+      ? {
+          id: persistedTarget.id,
+          revision: draftView.workspaceRevision,
+          hash: draftView.currentSchema.schemaHash,
+        }
+      : undefined
   );
   const saved = savedCandidateRef ?? activeCandidate;
   const candidateLabel = saved
@@ -1420,9 +1431,9 @@ export function SchemaStudioExperience({
       : data?.schema);
   const canOpenSettings = !editorUnavailable && editorActions.rules && !definitionOpen && !applying;
   function revealError() {
-    if (section === 'Structure') navigationRef.current?.focusError?.();
+    if (section === invalidArea) navigationRef.current?.focusError?.();
     else {
-      setSection('Structure');
+      setSection(invalidArea);
       requestAnimationFrame(() => navigationRef.current?.focusError?.());
     }
   }
@@ -1762,12 +1773,13 @@ export function SchemaStudioExperience({
         sections={{
           active: section,
           onSelect: setSection,
-          editing: true,
+          editing: !editorUnavailable || dataDirty,
           definition: studioDefinition,
           hash: preview.loading || preview.error || editorInvalid ? undefined : data?.schemaHash,
           adopted,
           candidate: candidateLabel,
           invalid: editorInvalid,
+          invalidArea,
           onSettings: canOpenSettings ? showSettings : undefined,
           actions: (
             <>
@@ -1796,6 +1808,8 @@ export function SchemaStudioExperience({
               focusSemanticPath={initialField}
               onActiveField={setActiveField}
               onRevealError={revealError}
+              studioSection={section}
+              onInvalidArea={setInvalidArea}
               showSaveAction={false}
               externalActions
               workbenchFooter
@@ -1998,7 +2012,9 @@ export function SchemaStudioExperience({
                 : saveState.status === 'failed'
                   ? 'Save failed · edits kept'
                   : editorInvalid
-                    ? 'Not saved' + (activeField ? ' · ' + activeField : ' · Invalid input')
+                    ? invalidArea !== 'Structure'
+                      ? 'Not saved · ' + invalidArea
+                      : 'Not saved' + (activeField ? ' · ' + activeField : ' · Invalid input')
                     : dataDirty && preview.error
                       ? 'Autosave paused · preview unavailable'
                       : dataDirty

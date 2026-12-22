@@ -18,7 +18,8 @@ export function studioReaderHref(
   branch: string,
   source: URLSearchParams,
   section: SchemaSection,
-  field?: string
+  field?: string,
+  verifiedDraft?: { id: string; revision: number; hash?: string | null }
 ) {
   const result = new URLSearchParams({ schemaMode: 'read' });
   const commit = source.get('readCommit');
@@ -28,7 +29,14 @@ export function studioReaderHref(
   if (commit) result.set('schemaCommit', commit);
   else if (revision && target && hash) {
     result.set('workspace', target);
-    result.set('schemaRevision', revision);
+    // Saving the candidate advances Workspace revision without adopting the candidate.
+    // Follow only this verified draft and binding. A stale direct reader link still fails closed.
+    const unchanged =
+      verifiedDraft?.id === target &&
+      verifiedDraft.hash === hash &&
+      /^(0|[1-9]\d*)$/.test(revision) &&
+      verifiedDraft.revision >= Number(revision);
+    result.set('schemaRevision', unchanged ? String(verifiedDraft.revision) : revision);
     result.set('schemaHash', hash);
   }
   const origin = source.get('schemaField');

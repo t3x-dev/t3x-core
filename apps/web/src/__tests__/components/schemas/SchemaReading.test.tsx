@@ -8,6 +8,7 @@ const data = vi.hoisted(() => ({
   query: '',
   commit: vi.fn(),
   draft: vi.fn(),
+  savedEdit: vi.fn(),
   uses: vi.fn(),
   head: 'sha256:head',
 }));
@@ -39,6 +40,9 @@ vi.mock('@/components/project/RepositoryRouteContext', () => ({
 }));
 vi.mock('@/hooks/commits/useCommittedSchema', () => ({ useCommittedSchema: data.commit }));
 vi.mock('@/hooks/schemas/useSchemaDraftStatus', () => ({ useSchemaDraftStatus: data.draft }));
+vi.mock('@/hooks/schemas/useStudioSchemaEditCandidate', () => ({
+  useStudioSchemaEditCandidate: data.savedEdit,
+}));
 const snapshot = {
   status: 'bound',
   bindings: [{ rootKey: 'candidate', version: 'v1' }],
@@ -63,10 +67,32 @@ describe('Read a specific Schema version', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     data.uses.mockReturnValue({});
+    data.savedEdit.mockReturnValue({});
     data.head = 'sha256:head';
     data.query = '';
     data.commit.mockReturnValue({ snapshot, loading: false });
     data.draft.mockReturnValue({ view, loading: false });
+  });
+  it('distinguishes an unapplied saved candidate only for the verified Workspace and binding', () => {
+    data.query = new URLSearchParams(query).toString();
+    const candidate = {
+      workspaceId: 'workspace:1',
+      revision: 2,
+      authoringDraft: { resultSchemaHash: 'other' },
+    };
+    data.savedEdit.mockReturnValue({ candidate });
+    const { rerender } = render(<SchemaReading projectId="p" />);
+    expect(screen.getByText(/Candidate r2 saved, not applied/)).toBeVisible();
+    for (const other of [
+      null,
+      { ...candidate, workspaceId: 'another' },
+      { ...candidate, authoringDraft: { resultSchemaHash: snapshot.schemaHash } },
+      { ...candidate, authoringDraft: {} },
+    ]) {
+      data.savedEdit.mockReturnValue({ candidate: other });
+      rerender(<SchemaReading projectId="p" />);
+      expect(screen.queryByText(/not applied/)).not.toBeInTheDocument();
+    }
   });
   it('pins the requested version even after the branch advanced, then returns to the same field', () => {
     const back = '/org/repo/commits/5?view=structure&field=' + encodeURIComponent(field);

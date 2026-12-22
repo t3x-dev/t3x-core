@@ -1,50 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import type { APIResponse, Response } from '@playwright/test';
+import { bindSchemaFixture, data } from '../fixtures/schema-definition';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
-
-async function data(response: APIResponse | Response) {
-  expect(response.ok(), await response.text()).toBe(true);
-  return (await response.json()).data;
-}
 
 test('saved snapshot → edit → Review → commit → edit again, including empty content and required fields', async ({ page, request }, testInfo) => {
   test.setTimeout(180000);
   page.setDefaultTimeout(15000);
   const { projectId } = await createTestProject(request, `Schema loop ${randomUUID().slice(0, 8)}`);
   const workspaceId = 'schema-loop';
-  const endpoint = `${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`;
-  const studio = `${API_BASE}/projects/${projectId}/schema-studio`;
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     // API setup reproduces a saved snapshot without studioSources. All subsequent
     // edits, content repair, reviews and commits use the actual browser controls.
-    const saved = await data(await request.patch(endpoint, { data: { workspace: {
-      id: workspaceId, projectId, title: 'Schema loop', targetBranch: 'main', status: 'draft',
-      summary: '', updatedAt: new Date().toISOString(), baseCommitHash: null, sourceBundle: [],
-      schemaBindings: [], schemaCandidate: { summary: '', fields: [] },
-      schemaReview: { verdict: 'ready', summary: '', gaps: [] },
-      yopsDraft: { id: 'schema-loop-draft', operations: [] }, outputTargets: [],
-    } } }));
-    await data(await request.post(`${endpoint}/authoring`, { data: {
-      request_id: randomUUID(), expected_workspace_revision: saved.workspace.revision, expected_ref_head: null,
-    } }));
-    const source = await data(await request.post(`${studio}/candidates`, { data: { canonicalName: 't3x/prd-core', version: '1.1.0' } }));
-    const candidateIds = [source.id];
-    const base = await data(await request.post(`${studio}/preview`, { data: { candidateIds, workspaceId } }));
-    const edit = await data(await request.put(`${studio}/edit-candidates/${workspaceId}`, { data: {
-      workspaceId, candidateIds, ifRevision: 0, retryKey: randomUUID(), intent: 'Isolated empty-content fixture', origin: 'studio', localContribution: {},
-      baseSchemaHash: base.schemaHash,
-      schemaDefinition: { ...base.schema, relationTypes: {}, rules: [], nodes: { item: { slots: { title: { type: 'string' } } } } },
-    } }));
-    const schemaEditCandidate = { candidateId: edit.candidate.candidateId, revision: edit.candidate.revision };
-    const preview = await data(await request.post(`${studio}/preview`, { data: { candidateIds, workspaceId, schemaEditCandidate } }));
-    const input = { target: { kind: 'studio', candidateIds, schemaEditCandidate, reviewHash: preview.reviewHash }, ifRevision: preview.workspace.revision, commands: [], confirmedChanges: [] };
-    const checked = await data(await request.post(`${studio}/preparation/${workspaceId}/preview`, { data: input }));
-    expect(checked.canPrepare).toBe(true);
-    await data(await request.post(`${studio}/preparation/${workspaceId}`, { data: { ...input, previewHash: checked.previewHash, requestId: randomUUID() } }));
+    const { endpoint } = await bindSchemaFixture(request, projectId, workspaceId, {
+      nodes: { item: { slots: { title: { type: 'string' } } } },
+    });
     const bound = (await data(await request.get(endpoint))).workspace;
     expect(bound.schemaBindings[0].studioSources).toBeUndefined();
     expect(bound.baseCommitHash).toBeNull();

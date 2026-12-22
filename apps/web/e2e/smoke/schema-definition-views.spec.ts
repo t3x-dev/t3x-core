@@ -1,0 +1,81 @@
+import { randomUUID } from 'node:crypto';
+import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
+import { bindSchemaFixture, data } from '../fixtures/schema-definition';
+import { expect, test } from '../fixtures/test';
+
+const definition = {
+  nodes: {
+    tasks: { repeated: true, slots: { title: { type: 'string', minLength: 1 }, owner: { type: 'string' } } },
+    project: { slots: { name: { type: 'string' } } },
+  },
+  relationTypes: {
+    depends_on: { from: 'tasks/*', to: 'tasks/*', acyclic: true, description: 'Wait for the other task before starting.' },
+    belongs_to: { from: 'tasks/*', to: 'project', acyclic: false },
+  },
+  rules: [
+    { id: 'task_project', kind: 'required_relation', relationType: 'belongs_to', from: 'tasks/*', to: 'project' },
+    { id: 'check_owner', description: 'When tasks/title is filled in, review tasks/owner.' },
+  ],
+};
+
+test('read a draft relationship, edit and resume its candidate without changing the adopted definition', async ({ page, request }, testInfo) => {
+  test.setTimeout(90000);
+  page.setDefaultTimeout(15000);
+  const { projectId } = await createTestProject(request, `Schema views ${randomUUID().slice(0, 8)}`);
+  const workspaceId = 'schema-views';
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  try {
+    const { endpoint } = await bindSchemaFixture(request, projectId, workspaceId, definition);
+    const authoring = async () => data(await request.get(`${endpoint}/authoring`));
+    const original = await authoring();
+    const repo = (await data(await request.get(`${API_BASE}/projects/${projectId}`))).canonical_path;
+    const query = new URLSearchParams({
+      workspace: workspaceId, schemaRevision: String(original.workspaceRevision),
+      schemaHash: original.currentSchema.schemaHash, schemaTab: 'relations',
+    });
+    const capture = (name: string) => page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`${name}.png`) });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${repo}/branches/main/schemas?${query}`);
+    const relations = page.getByRole('region', { name: 'Relationship types' });
+    const type = relations.getByText('depends_on', { exact: true });
+    await type.click();
+    await expect(relations.getByText('Wait for the other task before starting.')).toBeVisible();
+    await expect(relations.getByRole('combobox')).toHaveCount(0);
+    await capture('rel-read');
+    await page.getByRole('link', { name: 'Edit in Studio' }).click();
+    const cycles = relations.getByLabel('acyclic for relation depends_on');
+    await expect(relations.getByText('belongs_to', { exact: true })).toBeVisible();
+    if (!await cycles.isVisible()) await type.click();
+    await expect(cycles).toHaveValue('true');
+    await capture('rel-edit');
+    const saving = page.waitForResponse((res) => res.url().endsWith(`/edit-candidates/${workspaceId}`) && res.request().method() === 'PUT');
+    await cycles.selectOption('false');
+    await page.getByRole('tab', { name: 'Structure' }).click();
+    const saved = await data(await saving);
+    expect(saved.candidate.revision).toBeGreaterThan(0);
+    await page.getByRole('tab', { name: 'Relations' }).click();
+    await expect(cycles).toHaveValue('false');
+    await page.reload();
+    await expect(type).toBeVisible();
+    if (!await cycles.isVisible()) await type.click();
+    await expect(cycles).toHaveValue('false');
+    await capture('rel-recovered');
+    const after = await authoring();
+    expect(after.currentSchema).toEqual(original.currentSchema);
+    expect(after.current).toEqual(original.current);
+    expect(after.workspaceRevision).toBe(saved.workspaceRevision);
+    expect(after.workspaceRevision).toBeGreaterThan(original.workspaceRevision);
+    const read = page.getByRole('link', { name: 'Read definition' });
+    await expect(read).toHaveAttribute('href', new RegExp('schemaRevision=' + after.workspaceRevision + '(&|$)'));
+    await read.click();
+    await expect(page.getByText('Read-only', { exact: true })).toBeVisible();
+    await expect(relations.getByText('Prevent cycles', { exact: true })).toBeVisible();
+    await expect(relations.getByRole('combobox')).toHaveCount(0);
+    await expect(page.getByText(/Candidate r2 saved, not applied/)).toBeVisible();
+    await capture('rel-returned');
+    expect(errors).toEqual([]);
+  } finally {
+    await cleanupProject(request, projectId);
+  }
+});

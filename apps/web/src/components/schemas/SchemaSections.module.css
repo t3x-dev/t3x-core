@@ -10,7 +10,7 @@
 .actions,
 .nav .list,
 .nav .tab,
-.panel header {
+.panel > header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -90,43 +90,43 @@
   color: var(--text-primary);
   font-size: 13px;
 }
-.panel header,
-.panel p,
-.panel li,
-.panel dl > div {
+.panel > header,
+.panel > p,
+.panel > ul > li,
+.panel > dl > div {
   padding: 14px 18px;
 }
-.panel header,
-.panel li + li,
-.panel dl > div {
+.panel > header,
+.panel > ul > li + li,
+.panel > dl > div {
   border-bottom: 1px solid var(--stroke-divider);
 }
-.panel header {
+.panel > header {
   min-height: 51px;
 }
-.panel h2 {
+.panel > header h2 {
   font-weight: 600;
   font-size: 14px;
 }
-.panel header span,
-.panel dt,
+.panel > header span,
+.panel > dl dt,
 .panel > p {
   color: var(--text-secondary);
 }
-.panel dl > div {
+.panel > dl > div {
   display: grid;
   grid-template-columns: minmax(132px, 20%) minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
-.panel button,
+.panel > header button,
 .actions button {
   cursor: pointer;
 }
-.panel button {
+.panel > header button {
   color: var(--accent-commit);
   margin-left: auto;
 }
-.panel button:disabled,
+.panel > header button:disabled,
 .actions button:disabled {
   cursor: default;
   color: var(--text-tertiary);

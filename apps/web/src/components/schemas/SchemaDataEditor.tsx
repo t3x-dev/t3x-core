@@ -52,6 +52,7 @@ import {
   schemaFieldRows,
 } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSourcePin, schemaNodeProvenance } from '@/domain/schemas/schemaProvenance';
+import type { SchemaSection } from '@/domain/schemas/schemaSections';
 import {
   pruneSchemaMappings,
   type SchemaSourceMappings,
@@ -74,6 +75,7 @@ import overlay from './SchemaEditorOverlay.module.css';
 import { SchemaEditorSelect } from './SchemaEditorSelect';
 import { SchemaFieldTree } from './SchemaFieldTree';
 import { SchemaFieldValueTest } from './SchemaFieldValueTest';
+import { SchemaRelations } from './SchemaRelations';
 import { SchemaSourceBadge } from './SchemaSourceBadge';
 import { type ParentLineMode, SchemaVisualEditor } from './SchemaVisualEditor';
 import type { SchemaSourceItem } from './SchemaVisualSources';
@@ -118,6 +120,8 @@ export function SchemaDataEditor({
   focusSemanticPath,
   onActiveField,
   onRevealError,
+  studioSection,
+  onInvalidArea,
   showSaveAction = true,
   externalActions = false,
   workbenchFooter = false,
@@ -158,6 +162,8 @@ export function SchemaDataEditor({
   navigationRef?: RefObject<SchemaEditorNavigation | null>;
   focusSemanticPath?: string;
   onRevealError?: () => void;
+  studioSection?: SchemaSection;
+  onInvalidArea?: (area: SchemaSection) => void;
   onActiveField?: (field: string | undefined) => void;
   showSaveAction?: boolean;
   externalActions?: boolean;
@@ -214,6 +220,8 @@ export function SchemaDataEditor({
   const [panel, setPanel] = useState<'properties' | 'rules'>('properties');
   const [fieldError, setFieldError] = useState<string>();
   const [rulesError, setRulesError] = useState<string>();
+  const [relationError, setRelationError] = useState<string>();
+  const inRelations = studioSection === 'Relations';
   const editorRoot = useRef<HTMLElement>(null);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState('');
@@ -243,7 +251,10 @@ export function SchemaDataEditor({
   const loaded = useRef<string | undefined>(undefined);
   const acknowledgedFrom = useRef<string | undefined>(undefined);
   const savedValue = useRef<{ key: string; needsInitialSave: boolean } | undefined>(undefined);
-  const validationError = fieldError || rulesError;
+  const validationError = fieldError || rulesError || relationError;
+  useEffect(() => {
+    onInvalidArea?.(relationError ? 'Relations' : 'Structure');
+  }, [relationError, onInvalidArea]);
   const busy = pending || (!autoSave && saving) || !definition;
   const stale = dirty && !(autoSave && loading) && loaded.current !== revisionKey;
   const saveConflict = stale || saveFailure?.status === 'conflict';
@@ -583,6 +594,7 @@ export function SchemaDataEditor({
     setDirty(false);
     setFieldError(undefined);
     setRulesError(undefined);
+    setRelationError(undefined);
     setError(undefined);
     setSaveFailure(undefined);
     setNotice('');
@@ -1044,7 +1056,30 @@ export function SchemaDataEditor({
           </details>
         </Alert>
       ) : null}
-      <fieldset className={styles.content} disabled={pending || (!autoSave && saving)}>
+      {studioSection && (
+        <fieldset
+          hidden={!inRelations}
+          className={styles.schemaSettings}
+          disabled={busy || Boolean(fieldError || rulesError || disabledReason) || stale}
+        >
+          {definition ? (
+            <SchemaFieldValidation key={resetKey} onValidationChange={setRelationError}>
+              <SchemaRelations definition={definition} onChange={change} />
+            </SchemaFieldValidation>
+          ) : (
+            <output>
+              {loading
+                ? 'Loading definition…'
+                : 'Choose or create a definition in Structure to edit relationships.'}
+            </output>
+          )}
+        </fieldset>
+      )}
+      <fieldset
+        hidden={inRelations}
+        className={styles.content}
+        disabled={pending || (!autoSave && saving) || !!relationError}
+      >
         <SchemaFieldValidation key={resetKey} onValidationChange={setFieldError}>
           <div className={styles.list} hidden={view !== 'data'}>
             <SchemaFieldTree
@@ -1562,7 +1597,7 @@ export function SchemaDataEditor({
               )}
             </div>
             <div hidden={panel !== 'rules'}>
-              {definition ? (
+              {definition && (!studioSection || panel === 'rules') ? (
                 <SchemaDefinitionStructure
                   value={definition}
                   onChange={change}
@@ -1576,7 +1611,7 @@ export function SchemaDataEditor({
           </SchemaDetailsPanel>
         </SchemaFieldValidation>
       </fieldset>
-      {workbenchFooter && !schemaUnavailable ? (
+      {workbenchFooter && !schemaUnavailable && !inRelations ? (
         <footer className={styles.workbenchFooter}>
           <span>
             {nodeCount} {nodeCount === 1 ? 'node' : 'nodes'} · {fieldCount}{' '}
