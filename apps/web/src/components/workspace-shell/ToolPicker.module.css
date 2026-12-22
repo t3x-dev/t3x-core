@@ -68,8 +68,8 @@
   margin-top: 20px;
 }
 
-.list > button,
-.grid button {
+.list > :is(button, a),
+.grid :is(button, a) {
   display: flex;
   width: 100%;
   min-height: 44px;
@@ -82,18 +82,18 @@
   overflow-wrap: anywhere;
 }
 
-.menu button:hover {
+.menu :is(button, a):hover {
   background: var(--surface-soft);
 }
 
-.list > button > svg:last-child,
-.grid button > svg:last-child {
+.list > :is(button, a) > svg:last-child,
+.grid :is(button, a) > svg:last-child {
   margin-inline-start: auto;
   color: var(--text-tertiary);
 }
 
-.list > button > svg[aria-label],
-.grid button > svg[aria-label] {
+.list > :is(button, a) > svg[aria-label],
+.grid :is(button, a) > svg[aria-label] {
   color: var(--accent-commit);
 }
 
@@ -114,14 +114,14 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(11rem, 50% - 3px)), 1fr));
 }
 
-.list section .grid button {
+.list section .grid :is(button, a) {
   min-height: 56px;
   gap: 12px;
   padding: 10px 14px;
   border: 1px solid var(--stroke-divider);
   border-radius: 7px;
 }
-.list section .grid button:hover {
+.list section .grid :is(button, a):hover {
   border-color: var(--stroke-default);
 }
 
@@ -132,7 +132,7 @@
   border-top: 1px solid var(--stroke-divider);
 }
 
-.footer button {
+.footer :is(button, a) {
   font-size: 0.8125rem;
   color: var(--text-secondary);
 }
@@ -142,7 +142,7 @@
     gap: 10px;
     padding-block: 12px 4px;
   }
-  .list section .grid button {
+  .list section .grid :is(button, a) {
     min-height: 44px;
     padding: 7px 10px;
   }

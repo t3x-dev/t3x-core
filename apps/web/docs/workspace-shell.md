@@ -1,8 +1,22 @@
 # Workspace Shell
 
-Open **Workspace Shell** beside **Workspace** in repository navigation.
-Chat opens on the current project's `main` branch unless you selected another
-branch. On other branches, the status bar shows the branch name.
+Open **Workspace** in repository navigation. Chat opens on `main` unless
+you selected another branch. On other branches, select the branch name
+in the status bar to switch.
+
+## Start from State
+
+- **Propose change** opens your private draft on the inspected branch.
+  Check the draft base next to **Back to State**. It can differ from the
+  version you were reading. A selected field opens when it has one match
+  in the draft. **Back to State** returns to the original commit and field.
+- **Version actions → Open share card** opens the committed version, even
+  without a draft. Use **Copy card link** to send the preview to someone
+  with access. **Download card** offers an HTML file with full data or a
+  PNG of the card. Use **Export full State** in State for YAML or JSON.
+- Choose **Classic workspace** in the tool picker for Schema settings,
+  delivery or the earlier editor. Existing review links open their original
+  snapshots. The optional sample uses local data.
 
 ## Switch or create a branch
 
@@ -34,9 +48,12 @@ Check any existing edits before confirming an import.
   the tool picker. Open tools stay on the versions you inspected.
 - For a missing decision, select an option or type an answer. You can edit
   the composer or choose **Undo answer** before sending.
-- Request a content change. Chat summarizes the first two changes. Choose
-  **View diff** to inspect the full proposal alongside the conversation.
-  Use **Workspace** for manual editing, Schema changes, Decisions and Commits.
+- Request a content change. Check the totals for the whole proposal, then
+  choose **View diff** to inspect its details alongside the conversation.
+- **Edit content** opens the field editor. Apply changes to your working
+  copy and use **Save changes** to choose which edits to save to the draft.
+  **Review scope** starts from the saved draft. Preparing a fixed review
+  and deciding that review are separate steps.
 
 ### Preview and apply a proposal
 
@@ -85,8 +102,7 @@ reuses the request and uploaded files. **Return to input** is available only
 when the message is known to be unsent or rejected.
 
 Select the model name to search models or change the provider, reasoning
-effort, context or speed. **Workspace** and **Workspace Shell** share the
-model selection. The proposal mode icon selects **Source only**, **Guided**
+effort, context or speed. The classic workspace shares the model selection. The proposal mode icon selects **Source only**, **Guided**
 or **Recommend** for this workspace.
 
 ### Organize conversations
@@ -107,7 +123,10 @@ A folder can be pinned, renamed or removed. Removing it keeps its chats.
 
 Start in chat. A message reference opens the object it names. **Open tools**
 restores the last tool or opens **Choose a tool** if there are no tabs.
-Use **+** to return to the picker. Search by object, field or version.
+Use **+** to return to the picker. Search by object, field, value or version.
+Compare local changes, saved changes and matching commits on this branch.
+Choose a commit to see its full comparison, or a card for the selected
+action. **Share this version** opens a share card for that commit.
 Selecting a result opens it in place or returns to its existing tab.
 Escape cancels the picker.
 

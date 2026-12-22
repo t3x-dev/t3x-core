@@ -587,7 +587,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
       'href',
-      '/project/proj_test?tab=workspaces'
+      '/project/proj_test?tab=workspace-shell'
     );
   });
 
@@ -608,14 +608,11 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
-  it('mounts the English shell independently of the live Workspace on a project ID link', async () => {
+  it('mounts the live Workspace on its project ID link without opening an example', async () => {
     searchParamsValue = new URLSearchParams('tab=workspace-shell');
     renderProjectContent();
-    expect(screen.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    );
-    expect(screen.getByRole('link', { name: 'Workspace' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('link', { name: 'Workspace Shell' })).toBeNull();
     await act(() => vi.dynamicImportSettled());
     const shell = await screen.findByRole('region', { name: 'Workspace' });
     expect(shell.closest('main')).toHaveClass('overflow-hidden');

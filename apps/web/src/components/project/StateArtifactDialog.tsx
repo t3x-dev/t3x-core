@@ -1,6 +1,6 @@
 'use client';
 
-import { PanelTop, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -8,7 +8,6 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { shortHash } from '@/domain/format/formatters';
 import { type ArtifactProps, StateArtifactContent } from './StateArtifactContent';
@@ -20,11 +19,6 @@ export function StateArtifactDialog({
 }: ArtifactProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline">
-          <PanelTop aria-hidden="true" /> View share card
-        </Button>
-      </DialogTrigger>
       <DialogContent
         className="flex max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] max-w-[48rem] flex-col gap-0 overflow-hidden rounded-xl bg-background/85 p-0 backdrop-blur-md data-[state=closed]:animate-none! data-[state=open]:animate-none! sm:max-h-[calc(100dvh_-_3rem)] sm:max-w-[48rem] dark:bg-background/85 dark:backdrop-blur-md"
         overlayClassName="backdrop-blur-[2px]"

@@ -52,6 +52,7 @@ import {
   getProjectIdHistoryPath,
   getProjectRepoPath,
   workspaceLocation,
+  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import {
@@ -249,7 +250,7 @@ function repositoryTasks(project: ProjectSummary) {
       {
         label: 'Compose',
         icon: Pencil,
-        href: workspaceLocation(base, 'main', new URLSearchParams({ workspaceMode: 'compose' })),
+        href: workspaceShellLocation(base),
       },
       { label: 'Schema', icon: Braces, href: section('schemas') },
     ],

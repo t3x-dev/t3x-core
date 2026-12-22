@@ -25,6 +25,7 @@ export function StatePageToolbar({
   branchOptions,
   headCommit,
   versionHref,
+  shareHref,
   headCommitHash,
   sourceCommitHash,
   historyHref,
@@ -45,6 +46,7 @@ export function StatePageToolbar({
   branchOptions: string[];
   headCommit: ApiCommit | null;
   versionHref?: string;
+  shareHref?: string;
   headCommitHash: string | null;
   sourceCommitHash?: string;
   historyHref: string;
@@ -70,7 +72,15 @@ export function StatePageToolbar({
             </Link>
             {canManageAgentAccess && <AgentAccessLink href={agentAccessHref} />}
             {canProposeChanges ? (
-              <Link href={workspaceHref} className={overviewStyles.primary}>
+              <Link
+                href={workspaceHref}
+                title={
+                  historical
+                    ? 'Open your draft on ' + branch + '. This commit stays unchanged.'
+                    : undefined
+                }
+                className={overviewStyles.primary}
+              >
                 <Pencil aria-hidden="true" />
                 Propose change
               </Link>
@@ -116,6 +126,7 @@ export function StatePageToolbar({
               <StateVersionActions
                 key={`${headCommit.hash}:${versionHref}`}
                 href={versionHref}
+                shareHref={shareHref}
                 projectId={projectId}
                 commitDigest={headCommit.hash}
               />

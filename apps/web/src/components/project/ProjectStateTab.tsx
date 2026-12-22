@@ -64,11 +64,10 @@ import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
-  getProjectIdWorkspacePath,
   repositoryAgentAccessHref,
   repositoryBranch,
   repositoryBranchHref,
-  workspaceLocation,
+  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import {
   buildStoredStateRows,
@@ -88,6 +87,7 @@ import {
   selectSkillRenderModel,
   workspaceDraftOperationsToStateOperations,
 } from '@/domain/project/stateViewModel';
+import { stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
@@ -724,11 +724,19 @@ export function ProjectStateTab({
         stateVersionHref(repositoryPath, headCommit, activeView, addressedField)
       )
     : schemaHref;
-  const workspaceHref = workspaceLocation(
-    repositoryPath ?? getProjectIdRepoPath(projectId),
+  const workspaceBase = repositoryPath ?? getProjectIdRepoPath(projectId);
+  const workspaceEntry =
+    headCommit && headCommit.project_id === projectId && activeView !== 'canvas'
+      ? { commit: headCommit.hash, view: activeView, field: addressedField }
+      : undefined;
+  const workspaceHref = stateWorkspaceHref(
+    workspaceBase,
     inspectedBranch,
-    new URLSearchParams({ workspaceMode: 'compose' })
+    workspaceEntry && { ...workspaceEntry, intent: 'propose' }
   );
+  const shareHref = workspaceEntry
+    ? stateWorkspaceHref(workspaceBase, inspectedBranch, { ...workspaceEntry, intent: 'share' })
+    : undefined;
   const latestBranchHeadHash = branchHeads[inspectedBranch] ?? null;
   const availableHeadHash =
     latestBranchHeadHash &&
@@ -751,7 +759,7 @@ export function ProjectStateTab({
       // Branch creation also persists the owner's inherited Workspace.
       await refreshWorkspaces();
       if (!isCurrent()) return;
-      pushRoute(getProjectIdWorkspacePath(projectId, { branch: name, repositoryPath }));
+      pushRoute(workspaceShellLocation(repositoryPath ?? getProjectIdRepoPath(projectId), name));
     },
     [
       branchCreationScope,
@@ -948,6 +956,7 @@ export function ProjectStateTab({
                 onBranchChange={updateBranchFocus}
                 onCreateBranch={handleCreateBranch}
                 workspaceHref={workspaceHref}
+                shareHref={shareHref}
                 canProposeChanges={canEditRepository}
                 canManageAgentAccess={canManageAgentAccess}
               />

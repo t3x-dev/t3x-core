@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { WorkspaceShareCard } from '@/components/workspaces/WorkspaceShareCard';
+import { PinnedShareCard, WorkspaceShareCard } from '@/components/workspaces/WorkspaceShareCard';
 
 const mocks = vi.hoisted(() => ({
   commit: vi.fn(),
@@ -110,4 +110,33 @@ it('keeps actions disabled on denied access', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load');
   expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Copy version link' })).toBeDisabled();
+});
+
+it.each([
+  'html',
+  'png',
+])('exports the requested %s card from Shell without an active draft', async (format) => {
+  render(
+    <PinnedShareCard
+      projectId="p"
+      branch="main"
+      digest={h1}
+      source="Committed"
+      hidden={false}
+      cardLabels
+    />
+  );
+  await screen.findByText('Earlier');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy card link' }));
+  expect(mocks.copy).toHaveBeenCalledWith(
+    location.origin + '/team/settings/commits/1?view=structure&artifact=1'
+  );
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Download card' }), { key: 'Enter' });
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: format === 'html' ? /HTML/ : /PNG/ })
+  );
+  await waitFor(() =>
+    expect(mocks.download).toHaveBeenCalledWith(expect.any(Blob), 'state-111111111111.' + format)
+  );
+  expect(mocks.export.mock.calls[0][0]).toHaveTextContent(h1);
 });

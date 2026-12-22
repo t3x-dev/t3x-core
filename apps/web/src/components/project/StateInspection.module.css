@@ -1003,7 +1003,7 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
-.versionMenu button {
+.versionMenu :is(button, a) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1013,10 +1013,10 @@
   border-radius: var(--radius-sm);
   font-weight: 500;
 }
-.versionMenu button:enabled:is(:hover, :focus-visible) {
+.versionMenu :is(button:enabled, a):is(:hover, :focus-visible) {
   background: var(--hover-bg);
 }
-.versionMenu :is(input, button):focus-visible {
+.versionMenu :is(input, button, a):focus-visible {
   outline: 2px solid var(--accent-commit);
 }
 .versionMenu svg {

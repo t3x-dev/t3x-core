@@ -693,7 +693,7 @@ describe('ProjectStateTab', () => {
     expect(hookMocks.downloadStateExport).toHaveBeenCalledWith(artifact);
   });
 
-  it('navigates to the share card of the inspected revision and restores the Structure selection', async () => {
+  it('opens the inspected share card in Workspace and still restores legacy preview links', async () => {
     const commit = { ...PRD_COMMIT, hash: `sha256:${'a'.repeat(64)}`, parents: [] };
     hookMocks.branchHeads = { main: commit.hash };
     hookMocks.loadCommit.mockResolvedValue(commit);
@@ -722,16 +722,20 @@ describe('ProjectStateTab', () => {
     const structure = await screen.findByRole('region', { name: 'State structure' });
     const row = within(structure).getByText('problem').closest('tr')!;
     fireEvent.click(row);
-    const trigger = within(structure).getByRole('button', { name: 'View share card' });
-    const pushState = vi.spyOn(window.history, 'pushState').mockImplementationOnce(() => {});
+    expect(within(structure).queryByRole('button', { name: 'View share card' })).toBeNull();
+    const trigger = screen.getByRole('button', { name: 'Version actions' });
     fireEvent.click(trigger);
+    const card = await screen.findByRole('link', { name: 'Open share card' });
+    const destination = new URL(card.getAttribute('href')!, location.origin);
+    expect(destination.searchParams.get('tab')).toBe('workspace-shell');
+    expect(destination.searchParams.get('tool')).toBe('share');
+    expect(destination.searchParams.get('fromCommit')).toBe(commit.hash);
+    fireEvent.keyDown(card, { key: 'Escape' });
     const previewQuery = new URLSearchParams({
       view: 'structure',
       artifact: commit.hash,
     }).toString();
     const previewHref = `${navigationMocks.pathname}?${previewQuery}`;
-    expect(pushState).toHaveBeenCalledWith({ t3xStateArtifact: previewHref }, '', previewHref);
-    pushState.mockRestore();
     updateSearch(previewQuery);
     const dialog = screen.getByRole('dialog', { name: 'Share card' });
     const summary = await within(dialog).findByRole('region', { name: 'Content summary' });
@@ -934,7 +938,7 @@ describe('ProjectStateTab', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      expect.stringContaining('tab=workspaces')
+      expect.stringContaining('tab=workspace-shell')
     );
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
     const code = await screen.findByRole('region', { name: 'Canonical YAML content' });
@@ -1271,7 +1275,7 @@ describe('ProjectStateTab', () => {
     await act(async () => inventory.resolve());
     expect(hookMocks.saveDraft).not.toHaveBeenCalled();
     expect(navigationMocks.router.push).toHaveBeenCalledWith(
-      '/project/proj_test?branch=feature%2Fnew-schema&tab=workspaces'
+      '/project/proj_test?tab=workspace-shell&branch=feature%2Fnew-schema'
     );
   });
   it.each([
@@ -1580,7 +1584,9 @@ describe('ProjectStateTab', () => {
     );
     expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
       'href',
-      '/project/proj_test?workspaceMode=compose&tab=workspaces&branch=main'
+      '/project/proj_test?tool=propose&fromCommit=' +
+        encodeURIComponent(PRD_COMMIT.hash) +
+        '&fromView=structure&tab=workspace-shell'
     );
     const tree = screen.getByRole('region', { name: 'State structure' });
     expect(within(tree).getByRole('region', { name: 'State structure rows' })).toHaveAttribute(
@@ -1889,7 +1895,7 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('checkbox', { name: 'Details', exact: true })).toBeChecked();
     const loads = hookMocks.loadCommits.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
-    expect(screen.getByRole('button', { name: 'View share card' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Version actions' })).toBeVisible();
     expect(screen.getByRole('complementary', { name: 'Source information' })).toBeVisible();
     expect(screen.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
     expect(new URLSearchParams(navigationMocks.search).get('commit')).toBe(PRD_COMMIT.hash);
@@ -2456,14 +2462,14 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('tablist', { name: 'State views' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
       'href',
-      '/project/proj_test?workspaceMode=compose&tab=workspaces&branch=main'
+      '/project/proj_test?tab=workspace-shell'
     );
     expect(screen.queryByRole('button', { name: 'New branch' })).not.toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Overview/ }), { button: 0 });
     expect(await screen.findByText('No commits yet')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      '/project/proj_test?workspaceMode=compose&tab=workspaces&branch=main'
+      '/project/proj_test?tab=workspace-shell'
     );
   });
 
@@ -2843,7 +2849,9 @@ describe('ProjectStateTab', () => {
     ).toBeVisible();
     expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
       'href',
-      '/t3x-dev/test-project/branches/feature%2Fprd-audience/workspaces?workspaceMode=compose'
+      '/t3x-dev/test-project/branches/feature%2Fprd-audience/workspace-shell?tool=propose&fromCommit=' +
+        encodeURIComponent(committed.hash) +
+        '&fromView=structure'
     );
     view.unmount();
     navigationMocks.pathname = '/t3x-dev/test-project/branches/feature%2Fprd-audience';

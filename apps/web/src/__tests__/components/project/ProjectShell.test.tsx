@@ -90,9 +90,10 @@ describe('ProjectShell', () => {
     expect(screen.getByText('Public')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Global' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
-    const shell = screen.getByRole('link', { name: 'Workspace Shell' });
+    expect(screen.queryByRole('link', { name: 'Workspace Shell' })).toBeNull();
+    const shell = screen.getByRole('link', { name: 'Workspace' });
     expect(shell).toHaveAttribute('href', '/t3x-dev/Test-Project/workspace-shell');
-    expect(shell).not.toHaveAttribute('aria-current');
+    expect(shell).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       '/t3x-dev/Test-Project/settings'

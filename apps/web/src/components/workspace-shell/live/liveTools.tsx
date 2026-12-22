@@ -47,6 +47,7 @@ import {
   ReadCard,
   ValueSummary,
 } from './ReadCards';
+import { restoreShare, shareTool } from './RepositoryTools';
 import { ReviewCard } from './ReviewCard';
 import styles from './RichMessage.module.css';
 
@@ -145,7 +146,10 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       'blue',
       'Commit base → ' + shortHash(hash),
       null,
-      <CommitChanges projectId={projectId} hash={hash} />,
+      <>
+        <CommitChanges projectId={projectId} hash={hash} />
+        <CompareLink tool={shareTool(projectId, refName, hash)}>Share this version</CompareLink>
+      </>,
       { section: 'search', keywords: hash },
       shortHash(hash)
     );
@@ -505,6 +509,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
   // Direct links can open reads that are absent from the current picker.
   // Never map an old comparison or preview to the latest Draft.
   function restoreRead(address: string) {
+    if (address.startsWith('share:')) return restoreShare(projectId, refName, address);
     let parts: unknown;
     try {
       parts = JSON.parse(decodeURIComponent(address));
@@ -569,6 +574,12 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     browse,
     commit,
     history,
+    fromState(address: string) {
+      const matches = rows.filter(
+        (row) => (authoringSemanticPath(row.path) ?? row.path) === address
+      );
+      return matches.length === 1 ? fields.get(matches[0].path) : undefined;
+    },
     committedCard,
     comparisons,
     change,

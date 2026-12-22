@@ -1,6 +1,7 @@
 'use client';
 
-import { Check, Download, Ellipsis, Link2 } from 'lucide-react';
+import { Check, Download, Ellipsis, Link2, PanelTop } from 'lucide-react';
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { StateExportButton } from '@/components/shared/StateExportButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -10,10 +11,12 @@ import styles from './StateInspection.module.css';
 
 export function StateVersionActions({
   href,
+  shareHref,
   projectId,
   commitDigest,
 }: {
   href: string;
+  shareHref?: string;
   projectId: string;
   commitDigest: string;
 }) {
@@ -50,6 +53,14 @@ export function StateVersionActions({
               Version <code title={commitDigest}>{shortHash(commitDigest)}</code>
             </h2>
             <CopyVersionLink href={href} />
+            {shareHref && (
+              <div>
+                <Link href={shareHref} prefetch={false}>
+                  <PanelTop aria-hidden="true" /> Open share card
+                </Link>
+                <p>Preview this version in Workspace and download the card as HTML or PNG.</p>
+              </div>
+            )}
             <div>
               <button
                 type="button"

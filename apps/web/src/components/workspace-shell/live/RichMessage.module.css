@@ -309,3 +309,24 @@ button.primary:hover:not(:disabled) {
   color: var(--accent-commit);
   font-size: 0.75rem;
 }
+
+.origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.origin a {
+  color: var(--accent-commit);
+}
+.origin a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.origin [role="alert"] {
+  color: var(--status-error);
+}

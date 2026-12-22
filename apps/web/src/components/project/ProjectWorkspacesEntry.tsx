@@ -8,10 +8,6 @@ const Workspaces = lazy(() =>
   loadWorkspaces().then(({ ProjectWorkspacesTab }) => ({ default: ProjectWorkspacesTab }))
 );
 
-export function preloadProjectWorkspaces() {
-  void loadWorkspaces().catch(() => {});
-}
-
 export function ProjectWorkspacesEntry(props: ComponentProps<typeof Workspaces>) {
   return (
     <Suspense fallback={<LoadingSpinner message="Loading Workspace…" />}>

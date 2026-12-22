@@ -1,4 +1,5 @@
-import { Check, Grid2X2, Search, X } from 'lucide-react';
+import { ArrowUpRight, Check, Grid2X2, Search, X } from 'lucide-react';
+import Link from 'next/link';
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { useShellCopy } from './copy';
 import type { Tool } from './shell';
@@ -31,6 +32,7 @@ function menuItems(tools: Tool[]) {
 
 type Item = ReturnType<typeof menuItems>[number];
 
+export type PickerLink = { href: string; label: string; icon: Tool['icon']; keywords: string };
 export type SearchChanges = (query: string, select: (tool: Tool) => void) => ReactNode;
 
 export function ToolPicker({
@@ -40,12 +42,14 @@ export function ToolPicker({
   select,
   cancel,
   searchChanges,
+  links = [],
 }: {
   tools: Tool[];
   tabs: string[];
   search: RefObject<HTMLInputElement | null>;
   select: (id: string | Tool) => void;
   searchChanges?: SearchChanges;
+  links?: PickerLink[];
   cancel: () => void;
 }) {
   const copy = useShellCopy();
@@ -60,9 +64,24 @@ export function ToolPicker({
         ).values()
       )
     : [];
+  const destinations = links.filter((link) =>
+    matches(normalize(link.label + ' ' + link.keywords), terms)
+  );
+  const count = results.length + destinations.length;
+  function destination({ href, icon: Icon, label }: PickerLink) {
+    return (
+      <Link href={href} key={label} prefetch={false}>
+        <Icon size={17} />
+        {label}
+        <ArrowUpRight size={14} />
+      </Link>
+    );
+  }
   function choices() {
     return Array.from(
-      list.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
+      list.current?.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>(
+        'button:not(:disabled), a[href]'
+      ) ?? []
     );
   }
 
@@ -103,7 +122,11 @@ export function ToolPicker({
           if (!terms.length || event.defaultPrevented || event.nativeEvent.isComposing) return;
           if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
           const hits = choices();
-          if (!(event.target instanceof HTMLButtonElement)) return;
+          if (
+            !(event.target instanceof HTMLButtonElement) &&
+            !(event.target instanceof HTMLAnchorElement)
+          )
+            return;
           const index = hits.indexOf(event.target);
           if (index < 0) return;
           event.preventDefault();
@@ -151,16 +174,17 @@ export function ToolPicker({
         <div ref={list} className={picker.list}>
           {terms.length ? (
             <>
-              {(results.length > 0 || !searchChanges) && (
+              {(count > 0 || !searchChanges) && (
                 <h3 aria-live="polite">
                   {searchChanges
-                    ? 'Tools and current content · ' + results.length
-                    : results.length
-                      ? copy.resultCount(results.length)
+                    ? 'Tools and current content · ' + count
+                    : count
+                      ? copy.resultCount(count)
                       : copy.noTools}
                 </h3>
               )}
               {results.map(choice)}
+              {destinations.map(destination)}
               {searchChanges?.(value.trim(), select)}
             </>
           ) : (
@@ -170,6 +194,7 @@ export function ToolPicker({
               {group('more', copy.more)}
               <div className={[picker.grid, picker.footer].join(' ')}>
                 {items.filter((item) => item.section === 'settings').map(choice)}
+                {destinations.map(destination)}
               </div>
             </>
           )}

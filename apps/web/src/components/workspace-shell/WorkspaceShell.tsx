@@ -36,7 +36,7 @@ import {
   type Thread,
   type Tool,
 } from './shell';
-import { type SearchChanges, ToolPicker } from './ToolPicker';
+import { type PickerLink, type SearchChanges, ToolPicker } from './ToolPicker';
 import { ToolTabs } from './ToolTabs';
 import { revealTab } from './tabStrip';
 import { focusSource, useResultTrail } from './useResultTrail';
@@ -45,6 +45,7 @@ const pickerId = 'shell:tool-picker';
 
 export interface WorkspaceShellHandle {
   openTool: (id: string | Tool) => void;
+  openEntry: (tool: Tool) => void;
   showConversation: () => void;
 }
 
@@ -72,6 +73,7 @@ interface ShellProps {
   };
   onMessage?: (text: string) => void;
   searchChanges?: SearchChanges;
+  links?: PickerLink[];
   renderConversation?: (surface: ConversationSurface) => ReactNode;
 }
 
@@ -90,6 +92,7 @@ export function WorkspaceShell({
   onMessage,
   renderConversation,
   searchChanges,
+  links,
 }: ShellProps) {
   const copy = useShellCopy();
   // The live shell remounts on a change of user, branch or workspace.
@@ -211,6 +214,7 @@ export function WorkspaceShell({
 
   useImperativeHandle(ref, () => ({
     openTool: detail,
+    openEntry: (tool) => open(tool, undefined, active === pickerId ? pickerId : undefined),
     showConversation() {
       setMissing(undefined);
       focus.current = 'composer';
@@ -258,6 +262,7 @@ export function WorkspaceShell({
         tools={tools}
         tabs={tabs}
         search={search}
+        links={links}
         searchChanges={active === pickerId && toolsOpen ? searchChanges : undefined}
         select={(id) => open(id, undefined, pickerId)}
         cancel={() => close(pickerId, true)}

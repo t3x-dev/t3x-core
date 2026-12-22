@@ -24,6 +24,7 @@ configure({ asyncUtilTimeout: 5000 });
 // and tab reducer. Only external reads, writes and provider responses are fixtures.
 const api = vi.hoisted(() => ({
   workspaceId: '',
+  search: '',
   prepareReview: vi.fn(),
   completed: false,
   listError: '',
@@ -61,7 +62,7 @@ const api = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   usePathname: () => '/project/project/workspace-shell',
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(api.search),
 }));
 vi.mock('@/infrastructure/schemaStudio', async (original) => ({
   ...(await original<typeof import('@/infrastructure/schemaStudio')>()),
@@ -296,6 +297,7 @@ function send(value = 'Check timeout') {
 }
 
 beforeEach(() => {
+  api.search = '';
   api.completed = false;
   api.listError = '';
   api.workspaceId = crypto.randomUUID();
@@ -2359,6 +2361,73 @@ describe('live Workspace Shell replies', () => {
     const panel = screen.getByRole('tabpanel');
     expect(panel).toHaveTextContent('Saved draft · main · Content r2 → Working copy · 1 edit');
     expect(panel).toHaveTextContent('120');
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+  it('opens the selected State field on the private draft and links back to the pinned source', async () => {
+    api.search =
+      'tool=propose&fromCommit=old-commit&fromView=structure&field=network%2Ftimeout&workspace=other';
+    api.read.mockResolvedValue({ ...view, basis: { ...basis, refHead: 'new-base' } });
+    await open();
+    expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent(
+      'network/timeout'
+    );
+    expect(screen.getByText(/Private draft on main/)).toHaveTextContent('Base new-bas');
+    const back = screen.getByRole('link', { name: /Back to State/ });
+    const url = new URL(back.getAttribute('href')!, location.origin);
+    expect(url.searchParams.get('field')).toBe('network/timeout');
+    expect(url.searchParams.get('commit')).toBe('old-commit');
+    expect(url.searchParams.has('workspace')).toBe(false);
+    click('Edit field');
+    expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('60');
+    click('Add tool');
+    const classic = screen.getByRole('link', { name: 'Classic workspace' });
+    expect(
+      new URL(classic.getAttribute('href')!, location.origin).searchParams.get('workspace')
+    ).toBe(api.workspaceId);
+    expect(api.draft).not.toHaveBeenCalled();
+    expect(api.publish).not.toHaveBeenCalled();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects a share link with conflicting commits rather than opening either version', async () => {
+    api.search = 'tool=share&fromCommit=first&fromCommit=second&fromView=overview';
+    await open();
+    expect(screen.getByText('Invalid State link.')).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Share card' })).toBeNull();
+    expect(api.commit).not.toHaveBeenCalled();
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('does not replace a missing State field with another draft value', async () => {
+    api.search = 'tool=propose&fromCommit=old&fromView=code&field=removed';
+    await open(false);
+    expect(screen.getByText(/Field missing or ambiguous/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit field' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Selected field' })).toBeNull();
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('opens a share link before draft preparation and never replaces an unreadable commit with HEAD', async () => {
+    api.search = 'tool=share&fromCommit=historic&fromView=overview';
+    api.completed = true;
+    api.commit.mockResolvedValue({
+      hash: 'head-main',
+      project_id: 'project',
+      content: { trees: [], relations: [] },
+    });
+    api.commitChanges.mockResolvedValue({ projectId: 'project', commitDigest: 'historic' });
+    render(
+      <RepositoryWorkspaceShell projectId="project" name="Flight notes" onBranchChange={vi.fn()} />
+    );
+    expect(await screen.findByText(/Commit does not match/)).toBeVisible();
+    expect(api.commit.mock.calls.map((args) => args.slice(0, 2))).toContainEqual([
+      'historic',
+      'project',
+    ]);
+    expect(get('Download card')).toBeDisabled();
+    expect(get('Copy card link')).toBeDisabled();
+    expect(api.draft).not.toHaveBeenCalled();
+    expect(api.initialize).not.toHaveBeenCalled();
     expect(api.publish).not.toHaveBeenCalled();
   });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {

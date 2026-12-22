@@ -23,8 +23,7 @@ export interface ProjectTabDefinition {
 export const PROJECT_TABS: ProjectTabDefinition[] = [
   { id: 'state', label: 'State' },
   { id: 'schemas', label: 'Schema' },
-  { id: 'workspaces', label: 'Workspace' },
-  { id: 'workspace-shell', label: 'Workspace Shell' },
+  { id: 'workspace-shell', label: 'Workspace' },
   { id: 'checks', label: 'Run' },
   { id: 'reviews', label: 'Pull requests', segment: 'pull-requests' },
   { id: 'community', label: 'Community' },
@@ -34,6 +33,7 @@ export const PROJECT_TABS: ProjectTabDefinition[] = [
 // Discover and Browse remain routable for migration to global Explore; historical routes stay valid.
 const ROUTABLE_PROJECT_TABS: ProjectTabDefinition[] = [
   ...PROJECT_TABS,
+  { id: 'workspaces', label: 'Classic workspace' },
   { id: 'history', label: 'History' },
   { id: 'discover', label: 'Discover' },
   { id: 'browse', label: 'Browse' },

@@ -8,7 +8,6 @@ import { prefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequest
 import { prefetchProjectCheckList } from '@/hooks/projects/useProjectChecks';
 import { useSettingsStore } from '@/store/settingsStore';
 import { beginNavigationTiming } from '@/utils/navigationTiming';
-import { preloadProjectWorkspaces } from './ProjectWorkspacesEntry';
 import { tabIcons } from './projectTabIcons';
 import { PROJECT_TABS, type ProjectTabId, projectTabHref } from './projectTabModel';
 import { usePrefetchRepositorySchema } from './RepositoryRouteContext';
@@ -38,7 +37,10 @@ export function RepositoryNavigation({
 
   function renderTab(tab: (typeof PROJECT_TABS)[number]) {
     const Icon = tabIcons[tab.id];
-    const selected = tab.id === activeTab || (tab.id === 'discover' && activeTab === 'browse');
+    const selected =
+      tab.id === activeTab ||
+      (tab.id === 'workspace-shell' && activeTab === 'workspaces') ||
+      (tab.id === 'discover' && activeTab === 'browse');
     const href = projectTabHref(tab.id, {
       repoPath,
       settingsHref,
@@ -48,7 +50,7 @@ export function RepositoryNavigation({
     });
     const canPrefetch = !selected && !projectIdNavigation;
     const prefetchOnIntent =
-      canPrefetch && (tab.id === 'workspaces' || tab.id === 'reviews' || tab.id === 'checks');
+      canPrefetch && (tab.id === 'workspace-shell' || tab.id === 'reviews' || tab.id === 'checks');
     const prefetch =
       canPrefetch &&
       (tab.id === 'state' || tab.id === 'schemas' || (prefetchOnIntent && prefetchHref === href));
@@ -71,7 +73,6 @@ export function RepositoryNavigation({
             );
           if (tab.id === 'reviews' && projectId) prefetchPullRequestList(projectId);
           if (tab.id === 'checks' && projectId) prefetchProjectCheckList(projectId);
-          if (tab.id === 'workspaces') preloadProjectWorkspaces();
         }}
         scroll={false}
         className={styles.tab}
@@ -87,7 +88,7 @@ export function RepositoryNavigation({
 
   const phases = [
     { label: 'Explore', tabs: ['state'] },
-    { label: 'Edit', tabs: ['workspaces', 'workspace-shell', 'schemas'] },
+    { label: 'Edit', tabs: ['workspace-shell', 'schemas'] },
     { label: 'Review', tabs: ['checks', 'reviews'] },
   ];
   return (

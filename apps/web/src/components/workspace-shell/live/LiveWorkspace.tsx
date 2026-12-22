@@ -23,7 +23,7 @@ import type { Thread, Tool } from '../shell';
 import { useShellNavigation } from '../useShellNavigation';
 import { WorkspaceShell, type WorkspaceShellHandle } from '../WorkspaceShell';
 import { LiveActivity } from './ActivityCard';
-import { type BranchControls, branchTool } from './BranchCard';
+import { branchTool } from './BranchCard';
 import { ContinueDraft, syncTool } from './Continuation';
 import { ConversationList } from './ConversationList';
 import { editTools, LiveEditing } from './FieldEditor';
@@ -33,10 +33,11 @@ import { LiveSearch } from './LiveSearch';
 import { liveTools, withSuggestion } from './liveTools';
 import { manageTool } from './ManageChanges';
 import { LiveProposals } from './ProposalCards';
+import { type EntryControls, useRepositoryTools } from './RepositoryTools';
 import styles from './RichMessage.module.css';
 import { saveTool } from './SaveChanges';
 
-type LiveProps = Omit<BranchControls, 'inventory' | 'blocked'>;
+type LiveProps = Omit<EntryControls, 'inventory' | 'blocked'>;
 
 const layouts = ['inset', 'cards', 'continuous'] as const;
 const visibility = ['closed', 'open'] as const;
@@ -206,7 +207,7 @@ function ChatStart({
   chooseBranch,
   children,
 }: {
-  controls: BranchControls;
+  controls: EntryControls;
   chooseBranch?: boolean;
   children: ReactNode;
 }) {
@@ -214,18 +215,25 @@ function ChatStart({
   const sizing = usePaneSizing(true);
   const workspace = useRef<WorkspaceShellHandle>(null);
   const branches = branchTool(controls);
+  const repository = useRepositoryTools(workspace, controls);
   const open = () => workspace.current?.openTool(branches.id);
   return (
     <WorkspaceShell
       ref={workspace}
       title="Workspace Shell"
-      status={<BranchStatus branch={controls.branch} open={open} />}
+      status={
+        <>
+          <BranchStatus branch={controls.branch} open={open} />
+          {repository.status}
+        </>
+      }
+      links={repository.links}
       appearance={layout}
       sizing={sizing}
       toolsPreference={toolsPreference}
       threads={[{ id: 'new', name: 'Workspace chat', messages: [] }]}
       current="new"
-      tools={[branches]}
+      tools={[...(repository.share ? [repository.share] : []), branches]}
       renderConversation={() => (
         <div className={styles.start}>
           {children}
@@ -246,7 +254,7 @@ function Connected({
   controls,
 }: {
   candidate: WorkspaceCandidate;
-  controls: BranchControls;
+  controls: EntryControls;
   unavailable?: LiveContext['unavailable'];
 }) {
   const { canEdit } = controls;
@@ -325,7 +333,7 @@ function Connected({
   );
 }
 
-function LiveShell({ context, controls }: { context: LiveContext; controls: BranchControls }) {
+function LiveShell({ context, controls }: { context: LiveContext; controls: EntryControls }) {
   const { activity, view } = context;
   const reconciliation = useShellReconciliation(context);
   const session = useLiveWorkspaceChat({ ...context, commandPending: reconciliation.blocked });
@@ -419,6 +427,11 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       saving.receipt,
     ]
   );
+  const repository = useRepositoryTools(workspace, controls, {
+    catalog,
+    base: view.basis.refHead,
+    workspaceId: scope.workspaceId,
+  });
   const suggestion =
     session.active && latest?.block?.kind === 'display'
       ? catalog.display(latest.block.target, latest)
@@ -435,7 +448,13 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
     <WorkspaceShell
       {...forProject(scope.projectId)}
       title="Workspace Shell"
-      status={<BranchStatus branch={controls.branch} open={() => open(branches.id)} />}
+      status={
+        <>
+          <BranchStatus branch={controls.branch} open={() => open(branches.id)} />
+          {repository.status}
+        </>
+      }
+      links={repository.links}
       searchChanges={(query, select) => (
         <LiveSearch
           key={JSON.stringify([current, view.workspaceRevision])}
@@ -459,6 +478,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         ...(edits.canEdit
           ? [saveTool(edits.items.length, !!saving.attempt || !!saving.restoreError)]
           : []),
+        ...(repository.share ? [repository.share] : []),
         ...(context.canEdit ? [manageTool()] : []),
         syncTool((activity.newActivity ?? view).synchronization?.required),
         branches,

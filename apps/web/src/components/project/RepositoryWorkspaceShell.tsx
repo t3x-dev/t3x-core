@@ -1,8 +1,10 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { lazy, Suspense, useState } from 'react';
 import LiveWorkspace from '@/components/workspace-shell/live/LiveWorkspace';
 import palette from '@/components/workspace-shell/palette.module.css';
+import { parseStateEntry } from '@/domain/project/workspaceEntry';
 import styles from './RepositoryWorkspaceShell.module.css';
 
 const SampleWorkspace = lazy(() => import('./RepositoryWorkspaceSample'));
@@ -22,12 +24,14 @@ export default function RepositoryWorkspaceShell({
   branch = 'main',
   onBranchChange,
 }: ShellProps) {
+  const entry = parseStateEntry(useSearchParams());
   const [sample, setSample] = useState(false);
   return (
     <div lang="en" className={`${palette.scope} ${styles.page}`}>
       <div className={styles.live} hidden={sample}>
         <LiveWorkspace
           projectId={projectId}
+          entry={entry}
           projectName={name}
           branch={branch}
           canEdit={canEdit}
