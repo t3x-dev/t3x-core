@@ -48,6 +48,9 @@ const api = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
+vi.mock('@/hooks/accounts/useActorLabel', () => ({
+  useActorLabel: () => (id: string) => (id === 'human:local-user' ? 'You' : id),
+}));
 vi.mock('@/hooks/shared/useBranches', () => ({
   useBranches: () => ({
     branches: api.branches,
@@ -1507,6 +1510,67 @@ describe('live Workspace Shell replies', () => {
     expect(panel.getByText('90')).toBeVisible();
     fireEvent.click(panel.getByRole('button', { name: 'Review local changes' }));
     expect(screen.getByRole('tabpanel')).toHaveTextContent('120');
+  });
+  it('pages through two opposite actions and opens the original action when the net diff is empty', async () => {
+    const earlier = {
+      ...saved,
+      actionId: 'a1',
+      sequence: 1,
+      reason: 'Raise timeout',
+      actor: { id: 'human:local-user', kind: 'human' },
+      channel: 'manual',
+      beforeRevision: 0,
+      afterRevision: 1,
+      operations: [{ set: { path: 'network/timeout', value: 90 } }],
+      publishedAt: '2026-12-18T02:00:00.000Z',
+    };
+    const later = {
+      ...earlier,
+      sequence: 2,
+      reason: 'Restore timeout',
+      actionId: 'a2',
+      beforeRevision: 1,
+      afterRevision: 2,
+      operations: [{ set: { path: 'network/timeout', value: 60 } }],
+      publishedAt: '2026-12-18T02:10:00.000Z',
+    };
+    const data = {
+      ...view,
+      netDiff: [],
+      base: view.current,
+      actions: [later],
+      nextBeforeSequence: 2,
+      selected: { action: later, cards: [{ ...changes[0], before: 90, after: 60 }] },
+    };
+    api.read.mockImplementation(async (_project, _workspace, query) => {
+      if (query?.before_sequence === 2)
+        return { ...data, actions: [earlier], nextBeforeSequence: null };
+      if (query?.action_id === 'a1')
+        return {
+          ...data,
+          selected: { action: earlier, cards: [{ ...changes[0], before: 60, after: 90 }] },
+        };
+      return data;
+    });
+    await open(false);
+    click('Open tools');
+    click('Activity');
+    expect(screen.getByText('Restore timeout')).toBeVisible();
+    click('Load older actions');
+    const older = await screen.findByRole('button', { name: /Raise timeout/ });
+    expect(older).toHaveTextContent('You · Manual');
+    expect(older).toHaveTextContent('Content r0 → r1');
+    expect(older).toHaveTextContent('1 field');
+    fireEvent.click(older);
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByText('90')).toBeVisible();
+    expect(panel.getByText('60')).toBeVisible();
+    fireEvent.click(panel.getByText('Recorded operations · 1'));
+    expect(panel.getByText(/1. set network\/timeout/)).toBeVisible();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Activity · r2' }), { button: 0 });
+    click('View net changes');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('No content changes.');
+    expect(api.publish).not.toHaveBeenCalled();
   });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);

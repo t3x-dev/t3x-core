@@ -21,6 +21,7 @@ import { usePaneSizing } from '../paneSizing';
 import type { Thread, Tool } from '../shell';
 import { useShellNavigation } from '../useShellNavigation';
 import { WorkspaceShell, type WorkspaceShellHandle } from '../WorkspaceShell';
+import { LiveActivity } from './ActivityCard';
 import { type BranchControls, branchTool } from './BranchCard';
 import { ConversationList } from './ConversationList';
 import { editTools, LiveEditing } from './FieldEditor';
@@ -421,7 +422,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       }}
     >
       <LiveEditing.Provider value={{ ...edits, open, saving }}>
-        {shell}
+        <LiveActivity.Provider value={activity}>{shell}</LiveActivity.Provider>
         {leave.dialog}
       </LiveEditing.Provider>
     </LiveProposals.Provider>

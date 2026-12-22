@@ -1,4 +1,4 @@
-import type { WorkspaceAuthoringAction, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
+import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { type ReplyTarget, replyRows } from '@/domain/workspaces/chatReferences';
@@ -12,7 +12,8 @@ import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceRevie
 import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
-import { ActionSources } from './ActionSources';
+import { ActionRecord, actionRange } from './ActivityCard';
+
 import { ProposalList } from './ProposalChanges';
 import styles from './RichMessage.module.css';
 
@@ -128,10 +129,6 @@ export function ReadCard({
   );
 }
 
-export function actionRange(action: WorkspaceAuthoringAction) {
-  return 'Content r' + action.beforeRevision + ' → r' + action.afterRevision;
-}
-
 export function ActionDetails({
   scope,
   target,
@@ -153,12 +150,7 @@ export function ActionDetails({
   return (
     <>
       <p>{actionRange(changes.action)}</p>
-      <ChangeRows cards={changes.cards} />
-      <ActionSources projectId={scope.projectId} action={changes.action} />
-      <details>
-        <summary>Recorded action</summary>
-        <code>{changes.action.actionId}</code>
-      </details>
+      <ActionRecord projectId={scope.projectId} action={changes.action} cards={changes.cards} />
     </>
   );
 }

@@ -4,6 +4,7 @@ import { lazy, type ReactNode, Suspense, useState } from 'react';
 import type { ProposalBlock, Reply } from '@/domain/workspaces/richMessages';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
+import { actionRange } from './ActivityCard';
 import type { LiveTools, ReadTool } from './liveTools';
 import {
   applyButton,
@@ -13,7 +14,7 @@ import {
   ProposalWarnings,
   proposalWrite,
 } from './ProposalControls';
-import { actionRange, ToolLink } from './ReadCards';
+import { ToolLink } from './ReadCards';
 import styles from './RichMessage.module.css';
 
 const Markdown = lazy(() =>

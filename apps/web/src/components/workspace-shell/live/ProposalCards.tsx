@@ -9,13 +9,13 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
-import { formatDate } from '@/domain/format/formatters';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { type ChatScope, type ProposalBlock, savedAction } from '@/domain/workspaces/richMessages';
 import { useReplyResult } from '@/hooks/workspaces/useWorkspaceReply';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import { ActionSources } from './ActionSources';
+import { ActionTime, actionRange } from './ActivityCard';
 import styles from './ProposalCards.module.css';
 import { ProposalList } from './ProposalChanges';
 import {
@@ -26,7 +26,6 @@ import {
   ProposalWarnings,
   proposalWrite,
 } from './ProposalControls';
-import { actionRange } from './ReadCards';
 import ui from './RichMessage.module.css';
 
 export const LiveProposals = createContext<{
@@ -71,10 +70,10 @@ function Heading({
         <div className={styles.byline}>
           <p>{identity}</p>
           {time && (
-            <time className={styles.timestamp} dateTime={time}>
+            <span className={styles.timestamp}>
               <Clock3 size={13} aria-hidden="true" />
-              {formatDate(time)}
-            </time>
+              <ActionTime value={time} />
+            </span>
           )}
         </div>
       </div>

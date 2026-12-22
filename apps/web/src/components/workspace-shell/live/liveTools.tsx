@@ -29,14 +29,13 @@ import {
 } from '@/domain/workspaces/richMessages';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { Tool, ToolEntry } from '../shell';
-import { ActionSources } from './ActionSources';
+import { ActionRecord, ActivityCard, actionRange } from './ActivityCard';
 import { ContentReader } from './ContentReader';
 import { LiveEditing } from './FieldEditor';
 import { DraftPreview, ProposalReceipt } from './ProposalCards';
 import { ProposalSummary } from './ProposalChanges';
 import {
   ActionDetails,
-  actionRange,
   ChangeRows,
   CommitChanges,
   FixedReview,
@@ -259,23 +258,13 @@ export function liveTools({ scope, view, rows, actions, cards, revision, local }
     'orange',
     content,
     <p>{actions.length} recent actions</p>,
-    <ul className={styles.rows}>
-      {actions.map((action) => (
-        <li key={action.actionId}>
-          <strong>{actionRange(action)}</strong>
-          <p>{action.reason || action.channel}</p>
-          <details>
-            <summary>View change</summary>
-            {cards[action.actionId] ? (
-              <ChangeRows cards={cards[action.actionId]} />
-            ) : (
-              <ActionDetails scope={scope} target={{ kind: 'turn', actionId: action.actionId }} />
-            )}
-          </details>
-        </li>
-      ))}
-      {!actions.length && <li>No recorded actions.</li>}
-    </ul>,
+    <ActivityCard
+      view={view}
+      actions={actions}
+      cards={cards}
+      targets={activity}
+      changes={changes}
+    />,
     common,
     version
   );
@@ -310,17 +299,19 @@ export function liveTools({ scope, view, rows, actions, cards, revision, local }
       actionRange(action),
       details ? <ChangeRows cards={details} compact /> : <p>{action.reason ?? action.channel}</p>,
       details ? (
-        <>
-          <ChangeRows cards={details} />
-          <ActionSources projectId={projectId} action={action} />
-          <code>{action.actionId}</code>
-        </>
+        <ActionRecord projectId={projectId} action={action} cards={details} />
       ) : (
         <ActionDetails scope={scope} target={target} />
       ),
       {
         section: 'search',
-        keywords: [action.actionId, action.reason, actionRange(action)].join(' '),
+        keywords: [
+          action.actionId,
+          action.actor?.id,
+          action.reason,
+          actionRange(action),
+          ...(details ?? []).map((card) => card.path),
+        ].join(' '),
       }
     );
   }
