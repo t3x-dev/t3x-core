@@ -1615,6 +1615,10 @@ const saveReviewRoute = createRoute({
         },
       },
     },
+    403: {
+      description: 'Project access denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
     404: {
       description: 'Pull request not found',
       content: { 'application/json': { schema: ErrorResponseSchema } },
@@ -1697,6 +1701,10 @@ const mergeReviewRoute = createRoute({
     200: {
       description: 'Per-node merge review for the prepared draft',
       content: { 'application/json': { schema: SuccessResponseSchema(MergeReviewSchema) } },
+    },
+    403: {
+      description: 'Project access denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
     },
     404: {
       description: 'Project, pull request, or commit not found',
