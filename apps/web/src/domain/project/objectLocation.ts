@@ -74,3 +74,16 @@ export function commitStructureHref(
     query
   );
 }
+
+/** A share or return address carries no transient tools, filters, or access credentials. */
+export function stateVersionHref(
+  repositoryPath: string | undefined,
+  commit: Parameters<typeof commitStructureHref>[1],
+  view: 'overview' | 'structure' | 'code' | 'canvas',
+  field?: string
+) {
+  const url = new URL(commitStructureHref(repositoryPath, commit), 'https://t3x.local');
+  url.searchParams.set('view', view === 'canvas' ? 'structure' : view);
+  if (field && (view === 'structure' || view === 'code')) url.searchParams.set('field', field);
+  return url.pathname + url.search;
+}

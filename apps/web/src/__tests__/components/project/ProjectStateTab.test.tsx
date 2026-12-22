@@ -598,6 +598,67 @@ function deferred<T>() {
 }
 
 describe('ProjectStateTab', () => {
+  it('shares the resolved version with readers without publishing it or leaking navigation state', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const commit = { ...PRD_COMMIT, address_number: '23' };
+      hookMocks.loadCommits.mockResolvedValue([commit]);
+      navigationMocks.search =
+        'view=structure&field=prd%2Fsummary&returnTo=%2Fteam%2Fprivate&token=private';
+      render(
+        <ProjectStateTab
+          projectId="proj_test"
+          repositoryPath="/t3x-dev/test-project"
+          projectName="Test Project"
+          canEditRepository={false}
+        />
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Version actions' }));
+      const menu = within(screen.getByRole('dialog', { name: 'Version actions' }));
+      expect(menu.getByText(/Recipients need repository access/)).toBeVisible();
+      fireEvent.click(menu.getByRole('button', { name: 'Copy version link' }));
+      expect(await menu.findByText('Version link copied.')).toBeVisible();
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/t3x-dev/test-project/commits/23?view=structure`
+      );
+      expect(screen.queryByRole('button', { name: 'Publish Content' })).toBeNull();
+      expect(hookMocks.fetchStateExport).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('shares the inspected historical number even when the branch is ahead', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+      navigationMocks.search = 'view=code';
+      navigationMocks.pathname = '/team/repo/commits/7';
+      render(
+        <ProjectStateTab
+          projectId="proj_test"
+          projectName="Test Project"
+          repositoryPath="/team/repo"
+          commitAddress={{ id: PARENT_COMMIT.hash, number: '7' }}
+        />
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Version actions' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy version link' }));
+      expect(await screen.findByText('Version link copied.')).toBeVisible();
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/team/repo/commits/7?view=code`
+      );
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('navigates to the share card of the inspected revision and restores the Structure selection', async () => {
     const commit = { ...PRD_COMMIT, hash: `sha256:${'a'.repeat(64)}`, parents: [] };
     hookMocks.branchHeads = { main: commit.hash };

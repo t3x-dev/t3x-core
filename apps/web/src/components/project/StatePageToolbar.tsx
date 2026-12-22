@@ -15,6 +15,7 @@ import { StateBranchControls } from './StateBranchControls';
 import inspectionStyles from './StateInspection.module.css';
 import overviewStyles from './StateOverviewView.module.css';
 import frameStyles from './StatePageFrame.module.css';
+import { StateVersionActions } from './StateVersionActions';
 
 export function StatePageToolbar({
   projectId,
@@ -24,6 +25,7 @@ export function StatePageToolbar({
   branch,
   branchOptions,
   headCommit,
+  versionHref,
   headCommitHash,
   sourceCommitHash,
   historyHref,
@@ -43,6 +45,7 @@ export function StatePageToolbar({
   branch: string;
   branchOptions: string[];
   headCommit: ApiCommit | null;
+  versionHref?: string;
   headCommitHash: string | null;
   sourceCommitHash?: string;
   historyHref: string;
@@ -110,7 +113,14 @@ export function StatePageToolbar({
                 commitDigest={headCommit.hash}
               />
             ) : null}
-            {headCommit ? (
+            {headCommit?.project_id === projectId && versionHref ? (
+              <StateVersionActions
+                key={`${headCommit.hash}:${versionHref}`}
+                href={versionHref}
+                commitDigest={headCommit.hash}
+              />
+            ) : null}
+            {headCommit?.project_id === projectId ? (
               <StateExportButton
                 key={headCommit.hash}
                 projectId={headCommit.project_id}

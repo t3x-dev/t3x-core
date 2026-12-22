@@ -866,3 +866,71 @@
   max-height: 22rem;
   overflow: auto;
 }
+
+.versionMenu.versionMenu {
+  width: min(300px, calc(100vw - 24px));
+  padding: 0;
+  border: 1px solid var(--stroke-default);
+  border-radius: 8px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  overflow: auto;
+  max-height: var(--radix-popover-content-available-height);
+}
+.versionMenu h2 {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--stroke-divider);
+  font-weight: 600;
+}
+.versionMenu code {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.versionMenu > div {
+  padding: 6px 8px 12px;
+}
+.versionMenu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-weight: 500;
+}
+.versionMenu button:is(:hover, :focus-visible) {
+  background: var(--hover-bg);
+}
+.versionMenu :is(input, button):focus-visible {
+  outline: 2px solid var(--ring);
+}
+.versionMenu svg {
+  width: 15px;
+  height: 15px;
+  color: var(--text-secondary);
+}
+.versionMenu p,
+.versionMenu output {
+  display: block;
+  padding-inline: 29px 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.versionMenu output {
+  color: var(--accent-commit);
+}
+.versionMenu [role="alert"] {
+  margin-top: 6px;
+  color: var(--status-error);
+}
+.versionMenu input {
+  display: block;
+  margin: 8px auto 0;
+  width: calc(100% - 12px);
+  border: 1px solid var(--stroke-default);
+  border-radius: 4px;
+  padding: 5px 7px;
+}

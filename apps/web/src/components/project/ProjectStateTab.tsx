@@ -55,7 +55,11 @@ import {
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
 import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
-import { commitStructureHref, historyCommitHref } from '@/domain/project/objectLocation';
+import {
+  commitStructureHref,
+  historyCommitHref,
+  stateVersionHref,
+} from '@/domain/project/objectLocation';
 import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
@@ -697,7 +701,7 @@ export function ProjectStateTab({
   const stateWarning = joinWarnings(projectWorkspaces.error, validationError);
   const currentStateReturnTo =
     headCommit && !focusedCommitHash && repositoryPath && headCommit.address_number
-      ? stateVersionReturn(repositoryPath, headCommit, activeView, addressedField)
+      ? stateVersionHref(repositoryPath, headCommit, activeView, addressedField)
       : buildReturnTo(pathname, routeQuery);
   const historyHref = getProjectIdHistoryPath(projectId, {
     repositoryPath,
@@ -717,7 +721,7 @@ export function ProjectStateTab({
   const schemaFromState = headCommit
     ? withReturnTo(
         schemaHref,
-        stateVersionReturn(repositoryPath, headCommit, activeView, addressedField)
+        stateVersionHref(repositoryPath, headCommit, activeView, addressedField)
       )
     : schemaHref;
   const workspaceHref = workspaceLocation(
@@ -924,6 +928,9 @@ export function ProjectStateTab({
                 branch={inspectedBranch || 'main'}
                 branchOptions={branchOptions}
                 headCommit={headCommit}
+                versionHref={
+                  headCommit ? stateVersionHref(repositoryPath, headCommit, activeView) : undefined
+                }
                 headCommitHash={branchHeads[inspectedBranch] ?? null}
                 sourceCommitHash={focusedCommitHash}
                 historyHref={historyHref}
@@ -1408,18 +1415,6 @@ function StateStructureHeader({
       </fieldset>
     </header>
   );
-}
-
-function stateVersionReturn(
-  repositoryPath: string | undefined,
-  commit: ApiCommit,
-  view: ProjectStateView,
-  field?: string
-) {
-  const url = new URL(commitStructureHref(repositoryPath, commit), 'https://t3x.local');
-  url.searchParams.set('view', view);
-  if (field && (view === 'structure' || view === 'code')) url.searchParams.set('field', field);
-  return url.pathname + url.search;
 }
 
 export function StateStructureView({
@@ -2101,7 +2096,7 @@ function StateFieldTracePanel({
   }
 
   const repositoryPath = getCanonicalRepositoryPath(pathname);
-  const versionReturn = stateVersionReturn(repositoryPath, headCommit, 'structure', row.path);
+  const versionReturn = stateVersionHref(repositoryPath, headCommit, 'structure', row.path);
   const returnTo =
     explicitSelection || headCommit.address_number || !searchParams.has('commit')
       ? versionReturn
