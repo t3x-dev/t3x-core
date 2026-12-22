@@ -11,11 +11,6 @@ import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import styles from './RichMessage.module.css';
 
-// Serialize a subtree only when its card opens. The picker indexes lightweight previews.
-export function DocumentValue({ value }: { value: unknown }) {
-  return <pre>{JSON.stringify(value, null, 2)}</pre>;
-}
-
 function itemSummary(item: unknown) {
   if (item && typeof item === 'object') {
     for (const [key, value] of Object.entries(item))

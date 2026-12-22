@@ -1,0 +1,85 @@
+.controls,
+.modes,
+.selected > div:first-child,
+.selected > div:nth-of-type(2) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+}
+.controls {
+  margin: 12px 0;
+  gap: 10px;
+}
+.controls select {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-primary);
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.modes {
+  padding: 3px;
+  gap: 2px;
+  font-size: 12px;
+  background: var(--surface-soft);
+  border-radius: 7px;
+}
+.modes button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+}
+.modes button[aria-pressed="true"] {
+  color: var(--accent-commit);
+  background: var(--surface-card);
+  box-shadow: 0 0 0 1px var(--stroke-divider);
+}
+.modes button:hover {
+  color: var(--accent-commit);
+}
+.surface {
+  font-size: 14px;
+  line-height: 1.6;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.surface pre {
+  font-size: 13px;
+  line-height: 1.65;
+}
+.selected {
+  padding: 10px 12px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 8px;
+  margin-bottom: 12px;
+  background: var(--surface-panel);
+  min-width: 0;
+}
+.selected > div:first-child strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.selected > div:nth-of-type(2),
+.hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin: 4px 0 8px;
+}
+.selected > code {
+  font-size: 12px;
+}
+.link {
+  color: var(--accent-commit);
+  font-size: 13px;
+}
+.link:hover {
+  text-decoration: underline;
+}

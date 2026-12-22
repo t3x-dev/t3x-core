@@ -32,6 +32,7 @@ export function StateFieldTable<Row extends StatePointRow>({
   isExpanded,
   onSelectRow,
   onToggleRow,
+  note,
 }: {
   rows: Row[];
   getModifiedAt?: (row: Row) => string | undefined;
@@ -43,6 +44,7 @@ export function StateFieldTable<Row extends StatePointRow>({
   isExpanded: (row: Row) => boolean;
   onSelectRow: (row: Row) => void;
   onToggleRow?: (row: Row) => void;
+  note?: string;
 }) {
   const searchInput = useRef<HTMLInputElement>(null);
   const filtering = Boolean(onToggleRow && query.trim());
@@ -215,9 +217,10 @@ export function StateFieldTable<Row extends StatePointRow>({
       </section>
       <footer className={inspectionStyles.tnote}>
         <Eye />
-        {onToggleRow
-          ? 'Field tree only. For relations, use Version actions → Export full State.'
-          : 'Values are shown as stored. Schema details explain their meaning.'}
+        {note ??
+          (onToggleRow
+            ? 'Field tree only. For relations, use Version actions → Export full State.'
+            : 'Values are shown as stored. Schema details explain their meaning.')}
       </footer>
     </div>
   );

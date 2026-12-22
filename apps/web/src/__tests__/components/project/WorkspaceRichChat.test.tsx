@@ -1219,6 +1219,70 @@ describe('live Workspace Shell replies', () => {
     expect(screen.queryByText('Reading…')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+  it('keeps the selected field through a change of format and only reads the requested version', async () => {
+    api.read.mockResolvedValue({
+      ...view,
+      basis: { ...basis, refHead: 'abc0123456789' },
+      current: {
+        network: { timeout: 60, retry: 0 },
+        empty: '',
+        flag: 'false',
+        rules: [null, false],
+      },
+    });
+    await open(false);
+    click('Open tools');
+    click('Browse content');
+    const panel = within(screen.getByRole('tabpanel'));
+    click('Structure');
+    fireEvent.click(panel.getByTitle('network/timeout'));
+    const selected = () => panel.getByRole('region', { name: 'Selected field' });
+    expect(selected()).toHaveTextContent('60');
+    click('YAML');
+    expect(panel.getByLabelText('Content YAML')).toHaveTextContent('timeout: 60');
+    expect(selected()).toHaveTextContent('network/timeout');
+    const stage = panel.getByRole('combobox', { name: 'Content version' });
+    fireEvent.change(stage, { target: { value: 'base' } });
+    expect(panel.getByLabelText('Content YAML')).toHaveTextContent('timeout: 30');
+    click('Structure');
+    expect(selected()).toHaveTextContent('30');
+    fireEvent.change(stage, { target: { value: 'draft' } });
+    fireEvent.click(panel.getByTitle('network/retry'));
+    expect(selected()).toHaveTextContent('0');
+    fireEvent.change(stage, { target: { value: 'base' } });
+    expect(selected()).toHaveTextContent('missing or ambiguous');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('includes relations in the complete YAML without discarding empty or falsy values', async () => {
+    const content = {
+      trees: [
+        {
+          key: 'report',
+          slots: { value: 'false', empty: '', limit: 0, arr: [null, false] },
+          children: [],
+        },
+      ],
+      relations: [{ from: 'a', to: 'b' }],
+    };
+    api.read.mockResolvedValue({
+      ...view,
+      current: { domain: 't3x.dev/semantic-content', version: 1, content },
+    });
+    await open(false);
+    click('Open tools');
+    click('Browse content');
+    click('Structure');
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(
+      panel.getByTitle('content/trees/[key=report]/slots/value').closest('tr')
+    ).toHaveTextContent('"false"');
+    expect(panel.getByTitle('content/relations')).toBeVisible();
+    click('YAML');
+    const { load } = await import('js-yaml');
+    expect(load(panel.getByLabelText('Content YAML').textContent!)).toEqual(content);
+  });
+
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('readonly');

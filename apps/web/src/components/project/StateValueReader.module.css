@@ -40,6 +40,10 @@
   overflow-wrap: anywhere;
   max-width: 420px;
 }
+.table .scalar[data-type="boolean"],
+.table .scalar[data-type="null"] {
+  white-space: nowrap;
+}
 .table th {
   font-size: 12px;
   color: var(--text-secondary);

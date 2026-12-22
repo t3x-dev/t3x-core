@@ -27,13 +27,13 @@ import {
   sameDraft,
 } from '@/domain/workspaces/richMessages';
 import type { Tool, ToolEntry } from '../shell';
+import { ContentReader } from './ContentReader';
 import { DraftPreview, ProposalReceipt } from './ProposalCards';
 import { ProposalSummary } from './ProposalChanges';
 import {
   ActionDetails,
   actionRange,
   ChangeRows,
-  DocumentValue,
   FixedReview,
   ReadCard,
   ValueSummary,
@@ -137,12 +137,9 @@ export function liveTools({ scope, view, rows, actions, cards, revision }: Catal
           'Browse content',
           Layers,
           'blue',
-          content,
+          refName,
           <ValueSummary value={view.current} />,
-          <>
-            <DocumentValue value={view.current} />
-            {versionDetails}
-          </>,
+          <ContentReader scope={scope} view={view} />,
           common,
           version
         );
@@ -220,13 +217,9 @@ export function liveTools({ scope, view, rows, actions, cards, revision }: Catal
       label,
       FileSearch,
       'blue',
-      content,
+      refName,
       <ValueSummary value={row.value} />,
-      <>
-        <code>{row.path}</code>
-        <DocumentValue value={row.value} />
-        {versionDetails}
-      </>,
+      <ContentReader scope={scope} view={view} path={row.path} />,
       { section: 'search', keywords: row.path + ' ' + row.key + ' ' + row.preview.slice(0, 180) },
       version
     );
