@@ -9,387 +9,91 @@
   line-height: 1.5;
 }
 
-.intro {
+.page h2 {
   padding: 16px 0;
-}
-
-.intro h2 {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
   font-size: 22px;
   font-weight: 600;
   line-height: 32px;
 }
 
-.intro p {
-  margin-top: 2px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.destinationList,
-.layout {
-  max-width: var(--design-panel-width, 960px);
-}
-
-.destinationList {
-  overflow: hidden;
+.collaborators {
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
-}
-
-.destination {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) 16px;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
+  border-radius: 8px;
   background: var(--surface-card);
-}
-
-.destination + .destination {
-  border-top: 1px solid var(--stroke-divider);
-}
-
-.destination:hover,
-.destination:focus-visible {
-  background: var(--surface-hover);
-}
-
-.destinationIcon {
-  width: 18px;
-  height: 18px;
-  color: var(--text-secondary);
-}
-
-.destinationCopy {
-  display: grid;
-  grid-template-columns: 148px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 4px 16px;
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.destinationCopy strong {
-  color: var(--accent-commit);
-  font-weight: 600;
-}
-
-.destinationCopy small {
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.chevron {
-  width: 16px;
-  height: 16px;
-  color: var(--text-secondary);
-}
-
-.layout {
-  display: grid;
-  gap: 28px;
-  margin-top: 28px;
-}
-
-.objects,
-.collaborators {
-  min-width: 0;
-}
-
-.sectionHeading {
-  margin-bottom: 12px;
-}
-
-.objects > .sectionHeading {
-  margin-bottom: 8px;
-}
-
-.sectionHeading h3 {
-  font-size: 16px;
-  font-weight: 600;
+.headingRow,
+.collaboratorRow,
+.openObject {
+  display: flex;
+  align-items: center;
 }
 
 .headingRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
-}
-
-.caption {
-  margin-top: 4px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-width: 0;
-  margin: 0 0 12px;
-  padding: 0;
-  border: 0;
-}
-
-.filters button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-workbench-control);
-  background: var(--surface-card);
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.filters button:hover {
-  background: var(--surface-hover);
-}
-
-.filters button[aria-pressed="true"] {
-  border-color: var(--accent-commit);
-  background: var(--accent-commit-soft);
-  color: var(--accent-commit);
-}
-
-.filters button span,
-.groupHeading span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  padding-inline: 6px;
-  border-radius: var(--radius-full);
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.groupHeading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 8px 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.objectList,
-.collaboratorList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--stroke-divider);
-}
-
-.objectRow {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--stroke-divider);
+  padding: 12px 16px;
+  background: var(--surface-panel);
+  border-radius: 8px 8px 0 0;
 }
 
-.objectIcon {
-  display: flex;
-  align-items: center;
-  color: var(--text-secondary);
-}
-
-.objectIcon svg,
-.collaboratorRow > svg {
-  width: 18px;
-  height: 18px;
-  color: var(--text-secondary);
-}
-
-.objectCopy {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.objectCopy strong {
-  display: block;
-  font-size: 14px;
+.headingRow h3 {
   font-weight: 600;
-}
-
-.number {
-  margin-right: 6px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.objectCopy p {
-  margin-top: 4px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.openObject,
-.expandButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  color: var(--accent-commit);
-  font-size: 13px;
-  font-weight: 500;
 }
 
 .openObject {
-  white-space: nowrap;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent-commit);
 }
 
 .openObject:hover {
   text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
-.openObject svg,
-.expandButton svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
-
-.expandButton {
-  margin-top: 8px;
-  padding: 4px 8px;
-  border-radius: var(--radius-workbench-control);
-  cursor: pointer;
-}
-
-.expandButton:hover {
-  background: var(--surface-hover);
-}
-
-.message {
-  display: block;
-  padding: 14px 16px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
-  background: var(--surface-panel);
-  color: var(--text-secondary);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.message + .message {
-  margin-top: 8px;
-}
-
-.collaboratorRow {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--stroke-divider);
-}
-
-.future {
-  padding-top: 20px;
-  border-top: 1px solid var(--stroke-divider);
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.future h3 {
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.future p {
-  margin-top: 4px;
-}
-
-.page a:focus-visible,
-.page button:focus-visible {
+.openObject:focus-visible {
   outline: 2px solid var(--accent-commit);
   outline-offset: 3px;
 }
 
-.destination:focus-visible {
-  outline-offset: -3px;
+.openObject svg,
+.collaboratorRow > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
 }
 
-@media (max-width: 800px) {
-  .page {
-    padding: 0 var(--design-panel-inset, 16px) 32px;
-  }
+.message,
+.collaboratorRow {
+  padding: 12px 16px;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--stroke-divider);
+  font-size: 13px;
 }
 
-@media (max-width: 600px) {
-  .destinationCopy {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .objectRow {
-    grid-template-columns: 20px minmax(0, 1fr);
-    gap: 4px 12px;
-  }
-
-  .openObject {
-    grid-column: 2;
-  }
+.message {
+  display: block;
 }
 
-:global(html[data-design="design2"]) .page {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  padding: var(--repo-page-space);
-}
-:global(html[data-design="design2"])
-  .page
-  :is(.intro, .destination, .objects, .collaborators, .future) {
-  padding: 16px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--design-radius);
-  background: var(--surface-card);
-}
-:global(html[data-design="design2"]) .destinationList {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 12px;
-  border: 0;
-  overflow: visible;
-}
-:global(html[data-design="design2"]) .destinationCopy {
-  grid-template-columns: minmax(0, 1fr);
-}
-:global(html[data-design="design2"]) .page .destination:is(:hover, :focus-visible) {
-  border-color: var(--design-link);
-  background: var(--management-control-hover);
-}
-:global(html[data-design="design2"]) .layout {
-  align-items: start;
-  gap: 12px;
+.collaboratorList {
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
-@media (min-width: 900px) {
-  :global(html[data-design="design2"]) .layout {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-  :global(html[data-design="design2"]) .future {
-    grid-column: 1 / -1;
-  }
+
+.collaboratorRow {
+  gap: 12px;
+}
+
+.objectCopy strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
 }

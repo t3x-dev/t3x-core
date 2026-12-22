@@ -513,7 +513,6 @@ export function ProjectDetailPageContent({
       case 'community':
         return (
           <ProjectCommunityTab
-            branch={searchParams.get('branch')}
             projectId={projectId}
             namespaceId={
               fetchedProject?.namespaceId === undefined

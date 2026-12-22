@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectCommunityTab } from '@/components/project/ProjectCommunityTab';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/team/repo/community',
-  useSearchParams: () => new URLSearchParams('branch=feature%2Frelease'),
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -45,56 +44,29 @@ beforeEach(() => {
 });
 
 describe('ProjectCommunityTab', () => {
-  it('shows real empty states without inventing handoff notes', async () => {
+  it('focuses Community on collaborators without loading unrelated records', () => {
     render(<ProjectCommunityTab projectId="project one" />);
-
-    expect(screen.getByRole('heading', { name: 'Community' })).toBeInTheDocument();
-    expect(await screen.findByText(/No pull requests or workspaces yet/)).toBeInTheDocument();
-    expect(screen.getByText('No collaborators visible.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Community' })).toBeVisible();
+    expect(screen.getByText('No collaborators visible.')).toBeVisible();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Handoff notes and shared references are not available yet/)
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Workspaces' })).toHaveAttribute(
-      'href',
-      '/project/project%20one?tab=workspaces'
-    );
+      screen.queryByText(/Recent work|Handoff notes|shared references|More collaboration tools/)
+    ).not.toBeInTheDocument();
+    expect(mocks.prs).not.toHaveBeenCalled();
+    expect(mocks.workspaces).not.toHaveBeenCalled();
   });
 
-  it('keeps the selected branch when navigating to Workspace or commit history', () => {
-    render(<ProjectCommunityTab branch="feature/release" projectId="project one" />);
-
-    expect(screen.getByRole('link', { name: 'Workspaces' })).toHaveAttribute(
-      'href',
-      '/project/project%20one?tab=workspaces&branch=feature%2Frelease'
-    );
-    expect(screen.getByRole('link', { name: 'Commit history' })).toHaveAttribute(
-      'href',
-      '/project/project%20one/history?view=list&returnTo=%2Fteam%2Frepo%2Fcommunity%3Fbranch%3Dfeature%252Frelease&branch=feature%2Frelease'
-    );
-  });
-
-  it('deduplicates namespace members and project guests while retaining both scopes', async () => {
+  it('deduplicates namespace members and project guests while retaining both scopes', () => {
     const principal = { kind: 'human', principal_id: 'user-1', display_name: 'Jordan' };
     mocks.members.data = { members: [{ principal, status: 'active', role: 'viewer' }] };
     mocks.guests.data = {
       namespace_id: 'team-1',
       guests: [{ principal, status: 'active', role: 'editor' }],
     };
-    mocks.prs.mockResolvedValue({
-      pull_requests: [
-        { id: 'pr-1', number: 7, title: 'Update', updated_at: '2026-09-01T00:00:00Z' },
-      ],
-    });
-
     render(<ProjectCommunityTab projectId="project one" />);
-
-    expect(await screen.findByText('Update', { exact: false })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open pull request' })).toHaveAttribute(
-      'href',
-      '/project/project%20one?tab=pull-requests&pr=7'
-    );
     expect(screen.getAllByText('Jordan')).toHaveLength(1);
-    expect(screen.getByText('Namespace · viewer · Project guest · editor')).toBeInTheDocument();
+    expect(screen.getByText('Namespace · viewer')).toBeVisible();
+    expect(screen.getByText('Project guest · editor')).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Manage access' })).not.toBeInTheDocument();
   });
 
@@ -116,6 +88,11 @@ describe('ProjectCommunityTab', () => {
 
     mocks.guests.isLoading = false;
     mocks.guests.error = new Error('Access denied');
+    mocks.guests.data = {
+      namespace_id: 'team-1',
+      guests: [{ principal, status: 'active', role: 'editor' }],
+    };
+    mocks.canManageGuests = true;
     rerender(<ProjectCommunityTab projectId="project one" namespaceId="team-1" />);
     expect(mocks.namespaceCollaboration).toHaveBeenLastCalledWith({
       namespaceId: null,
@@ -123,6 +100,7 @@ describe('ProjectCommunityTab', () => {
       canManageInvitations: false,
     });
     expect(screen.getByRole('alert')).toHaveTextContent('Project collaborators unavailable');
+    expect(screen.queryByRole('link', { name: 'Manage access' })).not.toBeInTheDocument();
     expect(screen.queryByText('Jordan')).not.toBeInTheDocument();
   });
 
@@ -136,89 +114,24 @@ describe('ProjectCommunityTab', () => {
     );
   });
 
-  it('keeps destinations and available records visible when a source fails', async () => {
-    mocks.prs.mockRejectedValue(new Error('Unavailable'));
-    mocks.guests.error = new Error('Access denied');
-    mocks.workspaces.mockResolvedValue([
-      {
-        id: 'workspace_7',
-        title: 'Release draft',
-        targetBranch: 'feature/release',
-        updatedAt: '2026-09-01T00:00:00Z',
-      },
-    ]);
+  it('keeps accessible guests when member data fails, hiding a cached member', () => {
+    const principal = { kind: 'human', principal_id: 'user-1', display_name: 'Jordan' };
+    mocks.members.data = { members: [{ principal, status: 'active', role: 'viewer' }] };
+    mocks.members.error = new Error('Read failed');
+    mocks.guests.data = {
+      namespace_id: 'team-1',
+      guests: [
+        {
+          principal: { ...principal, principal_id: 'user-2', display_name: 'Taylor' },
+          status: 'active',
+          role: 'editor',
+        },
+      ],
+    };
     render(<ProjectCommunityTab projectId="project one" />);
-
-    expect(
-      await screen.findByText('Some project objects could not be loaded.')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Project collaborators unavailable or access denied.')
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open workspace' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Pull requests' })).toHaveAttribute(
-      'href',
-      '/project/project%20one?tab=pull-requests'
-    );
-    expect(screen.queryByText(/No pull requests or workspaces yet/)).not.toBeInTheDocument();
+    expect(screen.getByText('Taylor')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Namespace members unavailable');
+    expect(screen.queryByText('Jordan')).not.toBeInTheDocument();
     expect(screen.queryByText('No collaborators visible.')).not.toBeInTheDocument();
-  });
-
-  it('keeps pull requests usable while Workspaces are still loading', async () => {
-    mocks.prs.mockResolvedValue({
-      pull_requests: [
-        { id: 'pr-1', number: 7, title: 'Available now', updated_at: '2026-09-01T00:00:00Z' },
-      ],
-    });
-    mocks.workspaces.mockReturnValue(new Promise(() => {}));
-    render(<ProjectCommunityTab projectId="project one" />);
-
-    expect(await screen.findByRole('link', { name: 'Open pull request' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Pull requests 1' }));
-    expect(screen.queryByText('Loading recent work…')).not.toBeInTheDocument();
-  });
-
-  it('opens a recent Workspace on its actual branch', async () => {
-    mocks.workspaces.mockResolvedValue([
-      {
-        id: 'workspace_7',
-        title: 'Release draft',
-        targetBranch: 'feature/release',
-        updatedAt: '2026-09-01T00:00:00Z',
-      },
-    ]);
-    render(<ProjectCommunityTab projectId="project one" />);
-
-    expect(await screen.findByRole('link', { name: 'Open workspace' })).toHaveAttribute(
-      'href',
-      '/project/project%20one?tab=workspaces&branch=feature%2Frelease&workspace=workspace_7'
-    );
-  });
-  it('filters all records with real counts, including beyond the sixth workspace', async () => {
-    mocks.prs.mockResolvedValue({
-      pull_requests: [
-        { id: 'pr-1', number: 7, title: 'Release change', updated_at: '2026-09-01T00:00:00Z' },
-      ],
-    });
-    mocks.workspaces.mockResolvedValue(
-      Array.from({ length: 7 }, (_, index) => ({
-        id: `ws-${index}`,
-        title: `Draft ${index + 1}`,
-        targetBranch: 'main',
-        updatedAt: '2026-09-01T00:00:00Z',
-      }))
-    );
-    render(<ProjectCommunityTab projectId="project one" />);
-    expect(await screen.findByText('Draft 3')).toBeInTheDocument();
-    expect(screen.queryByText('Draft 7')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show more (4)' }));
-    expect(screen.getByText('Draft 7')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'All 8' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Pull requests 1' }));
-    expect(screen.queryByText('Draft 7')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open pull request' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Workspaces 7' }));
-    expect(screen.getAllByRole('link', { name: 'Open workspace' })).toHaveLength(7);
-    expect(screen.queryByRole('link', { name: 'Open pull request' })).not.toBeInTheDocument();
   });
 });
