@@ -16,7 +16,8 @@ export function useWorkspaceContentNavigation({
   busy,
   canSave,
   retryOriginal,
-  selective = false,
+  selection,
+  dialogClassName,
   recoveryRequired,
   inspectRecoveredDraft,
   error,
@@ -28,13 +29,16 @@ export function useWorkspaceContentNavigation({
   busy: boolean;
   canSave: boolean;
   retryOriginal: boolean;
-  selective?: boolean;
+  dialogClassName?: string;
+  selection?: { branch: string; paths: string[]; total: number };
   recoveryRequired: boolean;
   inspectRecoveredDraft: () => void;
   error?: string | null;
   save: () => Promise<boolean>;
   discard: () => boolean;
 }) {
+  const partial =
+    selection && selection.paths.length > 0 && selection.paths.length < selection.total;
   const pending = useRef<{ navigate: () => void; afterSave: () => void } | null>(null);
   const [open, setOpen] = useState(false);
   const [saveIncomplete, setSaveIncomplete] = useState(false);
@@ -132,23 +136,34 @@ export function useWorkspaceContentNavigation({
           setOpen(next);
         }}
       >
-        <DialogContent>
+        <DialogContent className={dialogClassName}>
           <DialogHeader>
             <DialogTitle>{dirty || busy ? 'Unsaved Content changes' : 'Content saved'}</DialogTitle>
             <DialogDescription>
-              {!dirty && !busy
-                ? 'Your Draft has been saved.'
-                : selective && recoveryRequired
-                  ? 'Check the original save before leaving. Your remaining edits stay local.'
-                  : recoveryRequired
-                    ? retryOriginal
-                      ? 'The original save may have completed. Check its receipt before continuing. If missing, the same save will be retried. Inspect the updated Draft before Review.'
-                      : (error ?? 'Checking the previous save…')
-                    : unapplied
-                      ? 'Return to the editor to apply your input, or discard it with any other local changes.'
-                      : selective
-                        ? 'Save selected changes, discard local changes, or keep editing.'
-                        : 'Save all applied changes, discard local changes, or keep editing.'}
+              {!dirty && !busy ? (
+                'Your Draft has been saved.'
+              ) : selection && recoveryRequired ? (
+                'Check the original save before leaving. Your remaining edits stay local.'
+              ) : recoveryRequired ? (
+                retryOriginal ? (
+                  'The original save may have completed. Check its receipt before continuing. If missing, the same save will be retried. Inspect the updated Draft before Review.'
+                ) : (
+                  (error ?? 'Checking the previous save…')
+                )
+              ) : unapplied ? (
+                'Return to the editor to apply your input, or discard it with any other local changes.'
+              ) : selection ? (
+                <>
+                  {selection.paths.length} of {selection.total} selected for your private draft on{' '}
+                  <bdi className="wrap-anywhere">{selection.branch}</bdi>.
+                  {selection.paths.length === 1 && (
+                    <bdi className="block wrap-anywhere">{selection.paths[0]}</bdi>
+                  )}
+                  {partial && ' Unselected changes stay local. You’ll stay in Workspace.'}
+                </>
+              ) : (
+                'Save all applied changes, discard local changes, or keep editing.'
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="sm:flex-wrap">
@@ -164,7 +179,7 @@ export function useWorkspaceContentNavigation({
             </Button>
             {!dirty && !busy ? (
               <Button onClick={() => continueNavigation(true)}>Continue</Button>
-            ) : selective && recoveryRequired ? (
+            ) : selection && recoveryRequired ? (
               <Button
                 disabled={busy}
                 onClick={() => {
@@ -203,8 +218,10 @@ export function useWorkspaceContentNavigation({
                   >
                     {retryOriginal
                       ? 'Check and retry original save'
-                      : selective
-                        ? 'Save selected and continue'
+                      : selection
+                        ? partial
+                          ? 'Save selected changes'
+                          : 'Save selected and continue'
                         : 'Save and continue'}
                   </Button>
                 ) : null}

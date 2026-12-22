@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   Clock3,
   FileDiff,
+  FileQuestion,
   FileSearch,
   Layers,
   ListChecks,
@@ -36,7 +37,7 @@ import type { ManualReceipt } from '@/hooks/workspaces/useShellSave';
 import type { Tool, ToolEntry } from '../shell';
 import { ActionRecord, ActivityCard, actionRange } from './ActivityCard';
 import { ContentReader } from './ContentReader';
-import { LiveEditing } from './FieldEditor';
+import { editorId, LiveEditing } from './FieldEditor';
 import { DraftPreview, manualRange, ProposalReceipt, SaveReceipt } from './ProposalCards';
 import { ProposalSummary } from './ProposalChanges';
 import {
@@ -523,6 +524,38 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     const [project, workspace, kind, first, second] = parts;
     if (project !== projectId || workspace !== workspaceId || typeof first !== 'string' || !first)
       return;
+    if (kind === 'field') {
+      // Never restore a value from session storage. A matching live path and
+      // base identify the expired tab, not permission to substitute its value.
+      const revision = parts[6];
+      const path = parts[7];
+      const current = fields.get(path);
+      if (
+        !current ||
+        !Number.isSafeInteger(revision) ||
+        revision < 0 ||
+        revision >= view.compositionRevision ||
+        address !== id('field', contentEpoch, baseDigest, refHead, revision, path)
+      )
+        return;
+      const previous = 'r' + revision;
+      const unavailable = reading(
+        address,
+        current.label,
+        FileQuestion,
+        'orange',
+        refName + ' · ' + current.label + ' · Content r' + revision,
+        null,
+        <>
+          <p>This draft revision is no longer available.</p>
+          <CompareLink tool={current}>Open the field at {version}</CompareLink>
+        </>,
+        undefined,
+        previous + ' unavailable'
+      );
+      unavailable.fieldTab = { mode: 'read', path: current.label, version: previous };
+      return unavailable;
+    }
     if (kind === 'committed-card') {
       const location = commitCardLocation(second, parts[5]);
       if (!location) return;
@@ -581,7 +614,10 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       const matches = rows.filter(
         (row) => (authoringSemanticPath(row.path) ?? row.path) === address
       );
-      return matches.length === 1 ? fields.get(matches[0].path) : undefined;
+      if (matches.length !== 1) return;
+      const path = matches[0].path;
+      const tool = fields.get(path);
+      if (tool) return { tool, editor: editorId(path) };
     },
     committedCard,
     comparisons,

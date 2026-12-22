@@ -421,8 +421,7 @@
   flex: none;
   max-width: min(100%, 24rem);
   align-items: center;
-  gap: 3px;
-  padding: 0 6px 0 8px;
+  padding: 0 4px 0 3px;
   color: var(--text-secondary);
   border-bottom: 2px solid transparent;
 }
@@ -460,6 +459,7 @@
 .tab [role="tab"] {
   display: flex;
   min-width: 0;
+  padding-inline: 5px;
   align-items: center;
   gap: 8px;
   align-self: stretch;
@@ -699,7 +699,7 @@
 }
 
 .shell[data-appearance="inset"] .tab {
-  padding-inline: 13px 7px;
+  padding-inline: 8px 5px;
   border: 1px solid transparent;
   border-radius: var(--tab-corner) var(--tab-corner) 0 0;
 }

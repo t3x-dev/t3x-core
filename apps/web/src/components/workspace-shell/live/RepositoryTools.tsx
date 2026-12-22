@@ -10,9 +10,8 @@ import {
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
   workspaceLocation,
-  workspaceShellLocation,
 } from '@/domain/project/repoPath';
-import type { StateEntry } from '@/domain/project/workspaceEntry';
+import { type StateEntry, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import { schemaDraftReturn } from '@/domain/schemas/schemaReading';
 import type { Tool } from '../shell';
 import type { WorkspaceShellHandle } from '../WorkspaceShell';
@@ -75,7 +74,9 @@ export function useRepositoryTools(
     ? schemaDraftReturn(base, branch, params.get('returnTo'), draft)
     : undefined;
   const inspection =
-    inspect && schema?.matches ? draft?.catalog.fromState(params.get('field') ?? '') : undefined;
+    inspect && schema?.matches
+      ? draft?.catalog.fromState(params.get('field') ?? '')?.tool
+      : undefined;
   const source = entry && entry !== 'invalid' ? entry : undefined;
   const digest = source?.intent === 'share' ? source.commit : draft?.base;
   const share = digest ? shareTool(projectId, branch, digest) : undefined;
@@ -83,16 +84,18 @@ export function useRepositoryTools(
     source?.intent === 'propose' && source.field
       ? draft?.catalog.fromState(source.field)
       : undefined;
+  const resume = params.getAll('resume').length === 1 && params.get('resume') === 'history';
   const target =
     source?.intent === 'share'
       ? share
       : source?.intent === 'propose'
-        ? (field ?? draft?.catalog.browse)
+        ? (field?.tool ?? draft?.catalog.browse)
         : inspection;
   const address = JSON.stringify([
     projectId,
     branch,
     entry,
+    resume,
     schema?.href,
     inspect ? params.get('field') : null,
   ]);
@@ -106,8 +109,8 @@ export function useRepositoryTools(
     }
     if (!target || !ref.current || opened.current === address) return;
     opened.current = address;
-    ref.current.openEntry(target);
-  }, [ref, source, target, address, inspect]);
+    ref.current.openEntry(target, resume ? field?.editor : undefined);
+  }, [ref, source, target, address, inspect, resume, field?.editor]);
   const classic = new URLSearchParams();
   if (draft) classic.set('workspace', draft.workspaceId);
   const links = [
@@ -118,7 +121,8 @@ export function useRepositoryTools(
       href: getProjectIdHistoryPath(projectId, {
         repositoryPath: repository,
         branch,
-        returnTo: workspaceShellLocation(base, branch),
+        field: field ? source?.field : undefined,
+        returnTo: stateWorkspaceHref(base, branch, source, 'history'),
       }),
     },
     {
@@ -167,6 +171,7 @@ export function useRepositoryTools(
             : draft.base === null
               ? 'Empty base'
               : 'Base unavailable'}
+          {draft.base && draft.base !== source.commit && ' · Different from linked State'}
         </span>
       )}
       {draft && source.intent === 'propose' && source.field && !field && (

@@ -275,7 +275,11 @@ export function ContentSurface({
           rows={visible}
           query={query}
           onQueryChange={setQuery}
-          note="Select a field to inspect it. YAML shows the complete content."
+          note={
+            row
+              ? 'YAML shows the complete content.'
+              : 'Select a field to inspect it. YAML shows the complete content.'
+          }
           onExpandAll={() => setFolded(new Set())}
           onCollapseAll={() =>
             setFolded(new Set(rows.filter((r) => r.expandable).map((r) => r.id)))

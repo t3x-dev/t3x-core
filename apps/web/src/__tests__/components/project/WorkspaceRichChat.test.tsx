@@ -1513,6 +1513,9 @@ describe('live Workspace Shell replies', () => {
     try {
       expect(fireEvent.click(link)).toBe(false);
       expect(screen.getByRole('dialog')).toHaveTextContent('Unsaved Content changes');
+      expect(screen.getByRole('dialog')).toHaveTextContent(
+        '0 of 1 selected for your private draft on main'
+      );
       expect(get('Save selected and continue')).toBeDisabled();
       click('Keep editing');
       expect(screen.getByRole('checkbox', { name: 'network/retry' })).not.toBeChecked();
@@ -1520,6 +1523,28 @@ describe('live Workspace Shell replies', () => {
       link.remove();
     }
   });
+  it('names the selected draft destination and keeps unselected edits local on exit', async () => {
+    api.read.mockResolvedValue({ ...view, current: { network: { timeout: 60, retry: 3 } } });
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Edit content' }), { button: 0 });
+    await stageNumber('network/retry', '5');
+    click('Save changes');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'network/retry' }));
+    click('Add tool');
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Version history' }))).toBe(false);
+    const guard = screen.getByRole('dialog');
+    expect(guard).toHaveTextContent('1 of 2 selected for your private draft on main');
+    expect(guard).toHaveTextContent('network/timeout');
+    expect(guard).toHaveTextContent('Unselected changes stay local');
+    expect(within(guard).getByRole('button', { name: 'Save selected changes' })).toBeEnabled();
+    expect(within(guard).queryByText(/Save selected and continue/)).toBeNull();
+    click('Keep editing');
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
   it('uses the original manual command after a lost response and separates failed refresh', async () => {
     await open();
     click('Open tools');
@@ -2467,7 +2492,10 @@ describe('live Workspace Shell replies', () => {
     expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent(
       'network/timeout'
     );
-    expect(screen.getByText(/Private draft on main/)).toHaveTextContent('Base new-bas');
+    expect(screen.getByText(/Private draft on main/)).toHaveTextContent(
+      'Base new-bas · Different from linked State'
+    );
+    expect(screen.queryByText(/Select a field to inspect it/)).toBeNull();
     const back = screen.getByRole('link', { name: /Back to State/ });
     const url = new URL(back.getAttribute('href')!, location.origin);
     expect(url.searchParams.get('field')).toBe('network/timeout');
@@ -2480,9 +2508,96 @@ describe('live Workspace Shell replies', () => {
     expect(
       new URL(classic.getAttribute('href')!, location.origin).searchParams.get('workspace')
     ).toBe(api.workspaceId);
+    const history = screen.getByRole('link', { name: 'Version history' });
+    const target = new URL(history.getAttribute('href')!, location.origin).searchParams;
+    expect(target.get('field')).toBe('network/timeout');
+    const resume = new URL(target.get('returnTo')!, location.origin);
+    expect(Object.fromEntries(resume.searchParams)).toEqual({
+      tab: 'workspace-shell',
+      tool: 'propose',
+      fromView: 'structure',
+      fromCommit: 'old-commit',
+      field: 'network/timeout',
+      resume: 'history',
+    });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Edit network/timeout' }), { button: 0 });
+    cleanup();
+    api.search = resume.searchParams.toString();
+    await open();
+    expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('60');
+    expect(screen.getByRole('link', { name: /Back to State/ })).toHaveAttribute(
+      'href',
+      url.pathname + url.search
+    );
+    cleanup();
+    api.workspaceId = crypto.randomUUID();
+    await open();
+    expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent(
+      'network/timeout'
+    );
+    expect(screen.queryByRole('tab', { name: 'Edit network/timeout' })).toBeNull();
     expect(api.draft).not.toHaveBeenCalled();
     expect(api.publish).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('identifies an expired field tab without substituting the current draft or guessing across bases', async () => {
+    api.search = 'tool=propose&fromCommit=old&fromView=structure&field=network%2Ftimeout';
+    await open();
+    cleanup();
+    api.search = '';
+    api.read.mockResolvedValue({
+      ...view,
+      compositionRevision: 3,
+      current: { network: { timeout: 120 } },
+    });
+    await open();
+    expect(screen.getByRole('tab', { name: 'network/timeout · r2 unavailable' })).toBeVisible();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(
+      'This draft revision is no longer available.'
+    );
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('120');
+    click('Open the field at r3');
+    expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent('120');
+    cleanup();
+    api.read.mockResolvedValue({
+      ...view,
+      compositionRevision: 4,
+      basis: { ...basis, contentEpoch: 'fresh' },
+    });
+    await open();
+    expect(screen.queryByRole('tab', { name: /network/ })).toBeNull();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(
+      'The original object or version is unavailable.'
+    );
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('never opens a different restored editor or resumes one on a new State visit', async () => {
+    const entry = 'tool=propose&fromCommit=head-main&fromView=structure&field=network%2F';
+    api.read.mockResolvedValue({
+      ...view,
+      current: { network: { timeout: 60, retry: 3 } },
+      basis: { ...basis, refHead: 'head-main' },
+    });
+    api.search = entry + 'timeout';
+    await open();
+    expect(screen.queryByText(/Different from linked State/)).toBeNull();
+    click('Edit field');
+    cleanup();
+    await open();
+    expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent(
+      'network/timeout'
+    );
+    click('Edit field');
+    cleanup();
+    api.search = entry + 'retry&resume=history';
+    await open();
+    expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent(
+      'network/retry'
+    );
+    expect(screen.queryByRole('textbox', { name: 'New value · number' })).toBeNull();
+    expect(api.publish).not.toHaveBeenCalled();
   });
 
   it('rejects a share link with conflicting commits rather than opening either version', async () => {

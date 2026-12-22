@@ -5,6 +5,7 @@ import { createContext, type ReactNode, useContext, useMemo, useRef, useState } 
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorkspaceContentNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { selectWorkspaceForBranch } from '@/domain/workspaces/navigation';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -18,6 +19,7 @@ import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { defaultAppearance, useAppearance } from '../appearance';
 import { useAppearanceTool } from '../cards/AppearanceSettings';
+import palette from '../palette.module.css';
 import { usePaneSizing } from '../paneSizing';
 import type { Thread, Tool } from '../shell';
 import { useShellNavigation } from '../useShellNavigation';
@@ -356,8 +358,13 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Entr
       session.chat.isStreaming
   );
   const leave = useWorkspaceContentNavigation({
+    dialogClassName: palette.scope + ' sm:max-w-2xl',
     dirty: edits.dirty || !!saving.attempt || saving.restoring || !!saving.restoreError,
-    selective: true,
+    selection: {
+      branch: view.basis.refName,
+      paths: saving.selected.map(({ card }) => authoringSemanticPath(card.path) ?? card.path),
+      total: edits.items.length,
+    },
     recoveryRequired: !!saving.attempt || saving.restoring || !!saving.restoreError,
     inspectRecoveredDraft: () => open('save'),
     unapplied: !!edits.inputs.size,
