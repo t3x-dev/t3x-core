@@ -20,17 +20,25 @@ import { RUN_RESULTS, recordLabel } from '@/domain/project/runRecords';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
+import { EvaluationRecords, RunSections } from './EvaluationRecords';
 import styles from './ProjectChecksPage.module.css';
 import { RunDetails } from './RunDetails';
 import { RunRecords } from './RunRecords';
 
-export function ProjectChecksPage({
-  projectId,
-  recordId: routeRecordId,
-}: {
+interface ProjectChecksProps {
   projectId: string;
   recordId?: string;
-}) {
+}
+
+export function ProjectChecksPage(props: ProjectChecksProps) {
+  const search = useSearchParams();
+  if (!props.recordId && search.get('view') === 'evaluations') {
+    return <EvaluationRecords projectId={props.projectId} />;
+  }
+  return <CheckRecordsPage {...props} />;
+}
+
+function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksProps) {
   const recordId = decodeCheckRecordId(routeRecordId);
   const pathname = usePathname();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
@@ -108,6 +116,7 @@ export function ProjectChecksPage({
                 : 'Run details'
               : 'Run'}
           </h1>
+          {!recordId ? <RunSections base={base} /> : null}
         </div>
         <div className={styles.headerActions}>
           {!recordId ? (

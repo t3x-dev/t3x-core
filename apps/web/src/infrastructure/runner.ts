@@ -1,3 +1,7 @@
+import type { EngineRun } from '@/domain/project/evaluation';
+
+export type { EngineRun } from '@/domain/project/evaluation';
+
 /**
  * Runner API + Engine Runs + A/B Test + Saved Comparisons
  */
@@ -310,60 +314,6 @@ export async function runAgentWithEval(
 // Engine Run API (Engine -> Runner -> n8n flow)
 // ============================================================================
 
-// Run record from Engine
-export interface EngineRun {
-  run_id: string;
-  project_id: string | null;
-  runner_run_id: string | null;
-  commit_ref: string | null;
-  leaf: {
-    id: string;
-    type: 'deploy_agent' | 'eval'; // Runner execution type (not LeafType)
-    content?: string;
-    title?: string;
-  } | null;
-  inputs: Record<string, unknown> | null;
-  workflow: {
-    type: string;
-    webhook_id?: string;
-  } | null;
-  status: 'queued' | 'running' | 'completed' | 'failed';
-  result: {
-    run_report?: Record<string, unknown>;
-    assertions?: unknown[];
-    evidence_pack?: Record<string, unknown>;
-    // Add trace_summary to result for backwards compatibility
-    trace_summary?: {
-      trajectory?: {
-        total_steps: number;
-        llm_calls: number;
-        tool_calls: number;
-        retrieval_calls: number;
-        failed_steps: number;
-      };
-      tokens?: {
-        prompt_tokens: number;
-        completion_tokens: number;
-        total_tokens: number;
-      };
-      latency_ms?: number;
-    };
-  } | null;
-  // v2.1: Metadata for A/B test filtering
-  metadata: {
-    model?: string;
-    prompt_version?: string;
-    workflow_id?: string;
-    test_case?: string;
-  } | null;
-  // v2.3: Report asset fields
-  title: string | null;
-  description: string | null;
-  tags: string[];
-  created_at: string;
-  updated_at: string;
-}
-
 export interface CreateEngineRunInput {
   project_id?: string;
   commit_ref?: string;
@@ -447,13 +397,16 @@ function parseEngineRun(raw: EngineRunRaw): EngineRun {
   const result = safeJsonParse(raw.resultJson, null) as Record<string, unknown> | null;
   const traceSummary = safeJsonParse(raw.traceSummaryJson, null);
 
-  // Merge trace_summary into result for UI compatibility
-  const mergedResult = result
-    ? {
-        ...result,
-        trace_summary: traceSummary,
-      }
-    : null;
+  const fullTrace = safeJsonParse(raw.fullTraceJson, null);
+  // Older records can store the trace separately from the evaluation.
+  const mergedResult =
+    result || fullTrace || traceSummary
+      ? {
+          ...result,
+          trace_summary: traceSummary ?? result?.trace_summary,
+          full_trace: fullTrace ?? result?.full_trace,
+        }
+      : null;
 
   return {
     run_id: raw.runId,
