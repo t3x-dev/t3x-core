@@ -195,12 +195,18 @@ describe('History node navigation', () => {
 
   it('does not infer additions from unavailable parent content', async () => {
     mocks.search = '';
+    const revision = { ...selected, hash: 'sha256:interrupted' };
     mocks.loadCommit
-      .mockResolvedValueOnce(selected)
-      .mockResolvedValueOnce({ ...root, contentUnavailable: true });
-    render(<CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />);
+      .mockResolvedValueOnce(revision)
+      .mockResolvedValueOnce({ ...root, contentUnavailable: true })
+      .mockResolvedValueOnce(revision);
+    const first = render(<CommitHistoryPage projectId="proj_test" commitHash={revision.hash} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('State content is missing');
     expect(screen.queryByText('added')).not.toBeInTheDocument();
+    first.unmount();
+    // A missing comparison has no rows. It must not record a user collapse.
+    render(<CommitHistoryPage projectId="proj_test" commitHash={revision.hash} />);
+    expect(await screen.findByText('"Revised"')).toBeVisible();
   });
 
   it('returns to the selected Commit, retaining filters without nesting the previous return link', async () => {
@@ -373,6 +379,37 @@ describe('History node navigation', () => {
     );
     expect(screen.queryByLabelText('Structured state tree')).not.toBeInTheDocument();
     expect(screen.queryByText(/Empty state →/)).not.toBeInTheDocument();
+  });
+
+  it('retries only the unavailable commit and then only the first parent without leaving the revision', async () => {
+    mocks.search = 'field=prd%2Ftitle';
+    mocks.loadCommit
+      .mockRejectedValueOnce(new Error('Commit read interrupted'))
+      .mockResolvedValueOnce(selected)
+      .mockRejectedValueOnce(new Error('Parent read interrupted'))
+      .mockResolvedValueOnce({ ...root, project_id: 'wrong' })
+      .mockResolvedValueOnce(root);
+    render(<CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Commit read interrupted');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load commit second.');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading commit' }));
+    expect(await screen.findByText(/Parent read interrupted/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Update title' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry comparison' }));
+    expect(await screen.findByText(/does not match this historical revision/)).toBeVisible();
+    expect(screen.queryByText('"Revised"')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry comparison' }));
+    expect(await screen.findByText('"Revised"')).toBeVisible();
+    expect(screen.getByText('"Original"')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mocks.loadCommit.mock.calls.map(([hash]) => hash)).toEqual([
+      selected.hash,
+      selected.hash,
+      root.hash,
+      root.hash,
+      root.hash,
+    ]);
+    expect(mocks.routerPush).not.toHaveBeenCalled();
   });
 
   it('searches across pages, keeps filters and shares a verified boundary commit', async () => {

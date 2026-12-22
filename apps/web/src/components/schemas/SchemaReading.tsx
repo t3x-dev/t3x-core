@@ -59,7 +59,12 @@ export function SchemaReading({ projectId }: { projectId: string }) {
   const fromDraft = params.has('schemaRevision');
   const pinned = params.get('schemaCommit');
   const field = params.get('schemaField');
-  const back = schemaReadingReturn(base, branch, params.get('returnTo'));
+  const back = schemaReadingReturn(
+    base,
+    branch,
+    params.get('returnTo'),
+    fromDraft && pinned === null ? field : null
+  );
   const id = resolveStudioWorkspaceId(workspaces.workspaces, requested ?? '', branch);
   const workspace = workspaces.workspaces.find(
     (w) =>

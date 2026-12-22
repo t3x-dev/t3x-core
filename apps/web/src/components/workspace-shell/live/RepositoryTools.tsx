@@ -84,7 +84,8 @@ export function useRepositoryTools(
     source?.intent === 'propose' && source.field
       ? draft?.catalog.fromState(source.field)
       : undefined;
-  const resume = params.getAll('resume').length === 1 && params.get('resume') === 'history';
+  const via = params.get('resume');
+  const resume = params.getAll('resume').length === 1 && (via === 'history' || via === 'schema');
   const target =
     source?.intent === 'share'
       ? share

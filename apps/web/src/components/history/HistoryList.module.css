@@ -234,7 +234,9 @@
 }
 
 .message {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   font-size: 14px;
   font-weight: 650;
   line-height: 1.35;
@@ -271,9 +273,20 @@
   flex: none;
 }
 
+.number,
+.hash {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.number {
+  flex: none;
+  color: var(--text-secondary);
+}
+
 .hash {
   color: var(--accent-commit);
-  font-family: var(--font-mono);
+  font-weight: 500;
 }
 
 .rootBadge {
@@ -313,6 +326,20 @@
 .detailHeader,
 .detailBody {
   padding: 14px 16px;
+}
+
+.readError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.feedback .readError {
+  justify-content: center;
+  margin-bottom: 8px;
 }
 
 .detailHeader {

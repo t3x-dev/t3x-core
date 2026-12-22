@@ -156,7 +156,8 @@ function FieldDefinition({ path }: { path: string }) {
           candidate.id,
           view.workspaceRevision,
           binding.schemaHash,
-          field
+          field,
+          draft.stateEntry
         )}
       >
         View draft Schema

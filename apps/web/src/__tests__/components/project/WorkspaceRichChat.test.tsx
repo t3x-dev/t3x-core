@@ -2541,6 +2541,32 @@ describe('live Workspace Shell replies', () => {
     expect(api.save).not.toHaveBeenCalled();
   });
 
+  it('returns from the draft definition to the original field editor with the State base still visible', async () => {
+    api.search = 'tool=propose&fromCommit=old&fromView=code&field=network%2Ftimeout';
+    api.read.mockResolvedValue({ ...inspected, basis: { ...basis, refHead: 'new-base' } });
+    await open();
+    click('Edit field');
+    const back = () => screen.getByRole('link', { name: /Back to State/ }).getAttribute('href');
+    const original = back();
+    const href = screen.getByRole('link', { name: 'View draft Schema' }).getAttribute('href')!;
+    const reader = new URL(href, location.origin).searchParams;
+    expect(reader.get('workspace')).toBe(api.workspaceId);
+    expect(reader.get('schemaField')).toBe('network/timeout');
+    const resume = new URL(reader.get('returnTo')!, location.origin).searchParams;
+    expect(resume.get('resume')).toBe('schema');
+    expect(resume.has('workspace')).toBe(false);
+    cleanup();
+    api.search = resume.toString();
+    await open();
+    expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('60');
+    expect(screen.getByText(/Private draft on main/)).toHaveTextContent(
+      'Different from linked State'
+    );
+    expect(back()).toBe(original);
+    expect(api.publish).not.toHaveBeenCalled();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it('identifies an expired field tab without substituting the current draft or guessing across bases', async () => {
     api.search = 'tool=propose&fromCommit=old&fromView=structure&field=network%2Ftimeout';
     await open();

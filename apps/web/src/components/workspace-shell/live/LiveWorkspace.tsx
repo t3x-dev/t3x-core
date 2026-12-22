@@ -525,6 +525,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Entr
         <LiveDraft.Provider
           value={{
             ...context,
+            stateEntry: controls.entry === 'invalid' ? undefined : controls.entry,
             revision,
             reconciliation,
             commit: catalog.commit,

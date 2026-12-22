@@ -11,7 +11,7 @@ export function stateWorkspaceHref(
   base: string,
   branch: string,
   entry?: StateEntry,
-  resume?: 'history'
+  resume?: 'history' | 'schema'
 ) {
   if (!entry) return workspaceShellLocation(base, branch);
   const query = new URLSearchParams({

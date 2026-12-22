@@ -92,7 +92,7 @@ describe('Community evidence', () => {
       [],
       [{ ...commit, committed_by: null, decided_by: commit.committed_by }]
     );
-    expect(entries.get('human:one')?.[0].label).toBe('Decision on #14');
+    expect(entries.get('human:one')?.[0].label).toBe('Decision on commit #14');
   });
 
   it('attributes an API key action to its agent, never to a same-named human', () => {

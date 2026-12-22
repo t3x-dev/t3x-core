@@ -25,6 +25,7 @@ export function CommitHistoryDiffCard({
   onModeChange,
   parentCommit,
   parentError,
+  onRetryParent,
   onParentSelect,
   onListFocus,
 }: {
@@ -37,6 +38,7 @@ export function CommitHistoryDiffCard({
   onModeChange: (mode: ViewMode) => void;
   parentCommit: ApiCommit | null;
   parentError?: string;
+  onRetryParent: () => void;
   onParentSelect: (hash: string) => void;
   onListFocus: () => void;
 }) {
@@ -170,7 +172,12 @@ export function CommitHistoryDiffCard({
       </header>
       <div className={styles.detailBody}>
         {parentError ? (
-          <p role="alert">Comparison unavailable. {parentError}</p>
+          <div className={styles.readError}>
+            <p role="alert">Comparison unavailable. {parentError}</p>
+            <button type="button" className={styles.textAction} onClick={onRetryParent}>
+              Retry comparison
+            </button>
+          </div>
         ) : incomplete ? (
           <p role="alert">
             Comparison unavailable. State content is missing for{' '}

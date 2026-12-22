@@ -82,9 +82,11 @@ export function CommitHistoryRow({
       </span>
 
       <span className={styles.commit}>
-        <span className={styles.message}>{commitTitle(message, operationCount)}</span>
+        <span className={styles.message}>
+          {addressNumber && <span className={styles.number}>#{addressNumber}</span>}
+          <span>{commitTitle(message, operationCount)}</span>
+        </span>
         <span className={styles.meta}>
-          {addressNumber && <span>#{addressNumber}</span>}
           <span className={styles.hash} title={hash}>
             {shortHash(hash)}
           </span>

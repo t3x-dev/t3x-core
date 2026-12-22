@@ -47,6 +47,46 @@ describe('Reading a Schema binding', () => {
     expect(fieldAtBinding(null, 'goal')).toBeUndefined();
     expect(schemaName(sample)).toBe('Weekly checklist');
   });
+  it.each([
+    '/org/repo',
+    '/project/id',
+  ])('resumes only the same State field through a draft reader at %s', (base) => {
+    const entry = {
+      intent: 'propose',
+      commit: 'sha256:abcd',
+      view: 'structure',
+      field: 'a/b',
+    } as const;
+    const branch = 'feature/ref';
+    const reader = (path: string) =>
+      new URL(
+        draftSchemaHref(base, branch, 'private', 5, 'binding', path, entry),
+        'https://local'
+      ).searchParams.get('returnTo')!;
+    const back = reader('a/b');
+    expect(back).toContain('resume=schema');
+    expect(back).toContain('fromCommit=sha256%3Aabcd');
+    expect(back).not.toContain('private');
+    expect(schemaReadingReturn(base, branch, back, 'a/b')).toEqual({
+      href: back,
+      label: 'Back to Workspace',
+    });
+    expect(reader('a/c')).not.toContain('fromCommit');
+    expect(schemaReadingReturn(base, 'main', back, 'a/b')).toBeUndefined();
+    expect(schemaReadingReturn(base, branch, back, 'a/c')).toBeUndefined();
+    expect(schemaReadingReturn(base, branch, back)).toBeUndefined();
+    for (const invalid of [
+      back + '&field=a%2Fb',
+      back + '&workspace=other',
+      back + '&returnTo=other',
+      back.replace('propose', 'share'),
+      back.replace('resume=schema', 'resume=history'),
+      back.replace('sha256%3Aabcd', 'not%2Fa%2Fcommit'),
+      '/outside' + back,
+      '//remote' + back,
+    ])
+      expect(schemaReadingReturn(base, branch, invalid, 'a/b')).toBeUndefined();
+  });
   it('opens an adopted field only against the exact draft on this branch', () => {
     const link = draftSchemaHref('/org/repo', 'main', 'w', 5, 'sha256:binding', 'a/b');
     const draft = { workspaceId: 'w', revision: 5, schemaHash: 'sha256:binding' };

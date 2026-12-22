@@ -42,7 +42,12 @@ export function studioReaderHref(
   const origin = source.get('schemaField');
   if (origin) result.set('schemaField', origin);
   if (field) result.set('definitionField', field);
-  const back = schemaReadingReturn(base, branch, source.get('returnTo'));
+  const back = schemaReadingReturn(
+    base,
+    branch,
+    source.get('returnTo'),
+    result.has('schemaRevision') ? origin : null
+  );
   if (back) result.set('returnTo', back.href);
   setSchemaSection(result, section);
   return schemaLink(base, branch, result);

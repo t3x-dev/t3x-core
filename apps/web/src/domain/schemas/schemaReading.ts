@@ -1,5 +1,10 @@
 import type { WorkspaceSchemaDefinitionSnapshot as Binding } from '@t3x-dev/api-client';
 import { repositoryBranchHref, workspaceShellLocation } from '@/domain/project/repoPath';
+import {
+  parseStateEntry,
+  type StateEntry,
+  stateWorkspaceHref,
+} from '@/domain/project/workspaceEntry';
 import { safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import { type SchemaFieldRow, schemaFieldRows } from './schemaFieldEditing';
 import { schemaStateReturn } from './schemaNavigation';
@@ -45,7 +50,8 @@ export function draftSchemaHref(
   workspace: string,
   revision: number,
   hash: string,
-  field?: string
+  field?: string,
+  entry?: StateEntry
 ) {
   const params = new URLSearchParams({
     workspace,
@@ -53,14 +59,31 @@ export function draftSchemaHref(
     schemaHash: hash,
   });
   if (field) params.set('schemaField', field);
-  return withReturnTo(schemaLink(base, branch, params), workspaceShellLocation(base, branch));
+  const source = field && entry?.intent === 'propose' && entry.field === field ? entry : undefined;
+  return withReturnTo(
+    schemaLink(base, branch, params),
+    stateWorkspaceHref(base, branch, source, 'schema')
+  );
 }
 
-export function schemaReadingReturn(base: string, branch: string, value: string | null) {
+export function schemaReadingReturn(
+  base: string,
+  branch: string,
+  value: string | null,
+  draftField?: string | null
+) {
   const state = schemaStateReturn(value, base);
   if (state) return { href: state, label: 'Back to State' };
   if (value === workspaceShellLocation(base, branch))
     return { href: value, label: 'Back to Workspace' };
+  // Round-trip only the original State field. Rebuild the entire Shell address
+  // to exclude private draft selectors, alternate branches and nested actions.
+  if (!draftField || !value || safeInternalReturnTo(value, '') !== value) return;
+  const entry = parseStateEntry(new URL(value, 'https://t3x.local').searchParams);
+  if (!entry || entry === 'invalid' || entry.intent !== 'propose' || entry.field !== draftField)
+    return;
+  const href = stateWorkspaceHref(base, branch, entry, 'schema');
+  if (value === href) return { href, label: 'Back to Workspace' };
 }
 
 export function schemaVersion(binding: Binding) {

@@ -119,7 +119,7 @@ export function recentContributions(
     add(principalKey(actor.kind, actor.id), {
       id,
       label:
-        (commit.committed_by ? 'Commit ' : 'Decision on ') +
+        (commit.committed_by ? 'Commit ' : 'Decision on commit ') +
         (commit.address_number ? '#' + commit.address_number : shortHash(commit.hash)),
       title: commitTitle(commit.message, commit.operation_count),
       time: commit.committed_at,

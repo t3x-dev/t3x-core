@@ -524,6 +524,56 @@ test.describe('two-account browser collaboration', () => {
       await expect(revision).toBeFocused();
       await expect(fromB).toContainText('viewer');
       await captureCommunity('contribution-return');
+      // The merge title contains a PR number. The decision itself points to a
+      // different object, the resulting commit, and is not an authorship claim.
+      const merged = results.find((row: { id: string }) => row.id === reviewed.merge_commit_id);
+      expect(merged?.address_number).toBeTruthy();
+      const decision = table
+        .getByRole('row')
+        .filter({ hasText: accountA.displayName })
+        .getByRole('link', {
+          name: new RegExp('^Decision on commit #' + merged.address_number + ' '),
+        });
+      // The browser and the default server-side probe have separate request windows.
+      await waitForRequestBudget(contextA.request, 25);
+      // Fail exactly one parent read, then let the retry use the real first parent.
+      await pageA.route(
+        (url) => decodeURIComponent(url.pathname) === '/api/v1/commits/' + merged.parents[0],
+        (route) =>
+          route.fulfill({
+            status: 429,
+            json: {
+              error: {
+                code: 'RATE_LIMITED',
+                message: 'Too many requests. Please try again later.',
+              },
+            },
+          }),
+        { times: 1 }
+      );
+      await decision.click();
+      const selected = pageA.getByRole('region', { name: 'Selected commit' });
+      await expect(
+        selected.getByRole('link', {
+          name: 'View State at ' + merged.id.replace('sha256:', '').slice(0, 7),
+        })
+      ).toBeVisible();
+      await expect(selected).toContainText('Decided by ' + accountA.displayName);
+      const retry = selected.getByRole('button', { name: 'Retry comparison' });
+      await expect(retry).toBeVisible();
+      await expect(selected.getByRole('button', { name: 'Structure diff' })).toHaveCount(0);
+      await captureCommunity('decision-retry');
+      await retry.click();
+      await expect(
+        selected.getByText(
+          'Account B authored and account A merged this browser-tested collaboration change.'
+        )
+      ).toBeVisible();
+      await expect(selected.getByRole('alert')).toHaveCount(0);
+      await captureCommunity('decision');
+      await historyBack.click();
+      await expect(decision).toBeFocused();
+      await captureCommunity('decision-return');
     } finally {
       await contextA.close();
       await contextB.close();

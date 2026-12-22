@@ -21,7 +21,7 @@ import {
 } from '@/components/onboarding/FeatureTourOverlay';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { commitByline } from '@/domain/format/formatters';
+import { commitByline, shortHash } from '@/domain/format/formatters';
 import { matchesHistory } from '@/domain/history/historySearch';
 import { comparisonHref, historyLocation } from '@/domain/project/historyLocation';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
@@ -148,6 +148,8 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     commit?: ApiCommit;
     error?: string;
   } | null>(null);
+  const [commitRetry, setCommitRetry] = useState(0);
+  const [parentRetry, setParentRetry] = useState(0);
   const [parentResult, setParentResult] = useState<{
     projectId: string;
     hash: string;
@@ -225,7 +227,10 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
       : JSON.stringify([projectId, selectedBranch, authorFilter, searchQuery, from, to])
   );
   const pagePosition = useHistoryPosition(
-    selectedCommit && (parentCommit || !parentHash)
+    selectedCommit &&
+      !selectedCommit.contentUnavailable &&
+      !parentCommit?.contentUnavailable &&
+      (parentCommit || !parentHash)
       ? JSON.stringify([
           projectId,
           selectedBranch,
@@ -337,7 +342,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     return () => {
       cancelled = true;
     };
-  }, [listedCommit, loadCommit, loading, projectId, targetHash]);
+  }, [listedCommit, loadCommit, loading, projectId, targetHash, commitRetry]);
 
   // A non-root comparison requires the exact first parent, even across branches.
   useEffect(() => {
@@ -362,7 +367,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     return () => {
       cancelled = true;
     };
-  }, [listedParent, loadCommit, parentHash, projectId]);
+  }, [listedParent, loadCommit, parentHash, projectId, parentRetry]);
 
   // Narrow layouts stack the panes. Move focus after the new selection renders.
   useEffect(() => {
@@ -718,7 +723,18 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
             <div className={styles.feedback}>
               <div>
                 {selectedError ? (
-                  <p role="alert">{selectedError}</p>
+                  <div className={styles.readError}>
+                    <p role="alert">
+                      Could not load commit <code>{shortHash(targetHash)}</code>. {selectedError}
+                    </p>
+                    <button
+                      type="button"
+                      className={styles.textAction}
+                      onClick={() => setCommitRetry((attempt) => attempt + 1)}
+                    >
+                      Retry loading commit
+                    </button>
+                  </div>
                 ) : (
                   <output>Loading historical revision…</output>
                 )}
@@ -749,6 +765,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
               onModeChange={(format) => updateQuery({ format: format === 'yaml' ? format : null })}
               parentCommit={parentCommit}
               parentError={parentError}
+              onRetryParent={() => setParentRetry((attempt) => attempt + 1)}
               onParentSelect={handleNavOpen}
               onListFocus={() => {
                 const row =
