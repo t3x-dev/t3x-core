@@ -31,7 +31,7 @@ export function StateArtifactDialog({
         showCloseButton={false}
       >
         {open ? (
-          <StateArtifactContent key={props.commitDigest} {...props}>
+          <StateArtifactContent cardLabels key={props.commitDigest} {...props}>
             {({ copy, exportMenu, feedback, preview }) => (
               <>
                 <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-background/65 px-4 py-3 sm:px-6">

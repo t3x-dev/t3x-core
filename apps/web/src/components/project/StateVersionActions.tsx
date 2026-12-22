@@ -1,7 +1,8 @@
 'use client';
 
-import { Check, Ellipsis, Link2 } from 'lucide-react';
-import { useState } from 'react';
+import { Check, Download, Ellipsis, Link2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { StateExportButton } from '@/components/shared/StateExportButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { shortHash } from '@/domain/format/formatters';
 import { useClipboard } from '@/hooks/shared/useClipboard';
@@ -9,30 +10,62 @@ import styles from './StateInspection.module.css';
 
 export function StateVersionActions({
   href,
+  projectId,
   commitDigest,
 }: {
   href: string;
+  projectId: string;
   commitDigest: string;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" title="Version actions">
-          <Ellipsis aria-hidden="true" /> Version actions
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        aria-label="Version actions"
-        align="end"
-        collisionPadding={12}
-        className={styles.versionMenu}
-      >
-        <h2>
-          Version <code title={commitDigest}>{shortHash(commitDigest)}</code>
-        </h2>
-        <CopyVersionLink href={href} />
-      </PopoverContent>
-    </Popover>
+    <StateExportButton
+      projectId={projectId}
+      commitDigest={commitDigest}
+      restoreFocus={() => trigger.current?.focus()}
+      renderTrigger={({ open, supported, show }) => (
+        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+          <PopoverTrigger asChild>
+            <button ref={trigger} type="button" title="Version actions">
+              <Ellipsis aria-hidden="true" /> Version actions
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            aria-label="Version actions"
+            align="end"
+            collisionPadding={12}
+            className={styles.versionMenu}
+            onCloseAutoFocus={(event) => {
+              if (open) event.preventDefault();
+            }}
+          >
+            <h2>
+              Version <code title={commitDigest}>{shortHash(commitDigest)}</code>
+            </h2>
+            <CopyVersionLink href={href} />
+            <div>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                disabled={!supported}
+                onClick={() => {
+                  setMenuOpen(false);
+                  show();
+                }}
+              >
+                <Download aria-hidden="true" /> Export full State
+              </button>
+              <p>
+                {supported
+                  ? 'All fields and relations as YAML or JSON.'
+                  : 'Full export is unavailable for this revision.'}
+              </p>
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
+    />
   );
 }
 

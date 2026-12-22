@@ -5,7 +5,6 @@ import { Eye, GitCommit, History, Pencil, TableProperties } from 'lucide-react';
 import Link from 'next/link';
 import { PublishContentButton } from '@/components/content/PublishContentButton';
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
-import { StateExportButton } from '@/components/shared/StateExportButton';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
 import { historyCommitHref } from '@/domain/project/objectLocation';
@@ -117,13 +116,7 @@ export function StatePageToolbar({
               <StateVersionActions
                 key={`${headCommit.hash}:${versionHref}`}
                 href={versionHref}
-                commitDigest={headCommit.hash}
-              />
-            ) : null}
-            {headCommit?.project_id === projectId ? (
-              <StateExportButton
-                key={headCommit.hash}
-                projectId={headCommit.project_id}
+                projectId={projectId}
                 commitDigest={headCommit.hash}
               />
             ) : null}

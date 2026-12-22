@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { StateFieldDetails } from '@/components/project/StateFieldDetails';
 import { StateVersionActions } from '@/components/project/StateVersionActions';
 import { stateVersionHref } from '@/domain/project/objectLocation';
 
@@ -24,7 +25,14 @@ afterEach(() => {
 });
 function actions(target = commit) {
   const href = stateVersionHref(undefined, target, 'overview');
-  return <StateVersionActions href={href} commitDigest={target.hash} key={target.hash} />;
+  return (
+    <StateVersionActions
+      projectId={target.project_id}
+      href={href}
+      commitDigest={target.hash}
+      key={target.hash}
+    />
+  );
 }
 function open() {
   fireEvent.click(screen.getByRole('button', { name: 'Version actions' }));
@@ -74,4 +82,49 @@ it('ignores a late success after the commit changes', async () => {
   await act(async () => complete());
   expect(screen.queryByText('Version link copied.')).toBeNull();
   expect(screen.getByRole('button', { name: 'Copy version link' })).toBeEnabled();
+});
+
+it('retains link access but explains why an unsupported revision cannot be exported', () => {
+  render(actions());
+  expect(open()).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Export full State' })).toBeDisabled();
+  expect(screen.getByText('Full export is unavailable for this revision.')).toBeVisible();
+});
+it('opens the full State dialog, then restores focus to Version actions', async () => {
+  const hash = 'sha256:' + 'b'.repeat(64);
+  render(actions({ ...commit, hash }));
+  const trigger = screen.getByRole('button', { name: 'Version actions' });
+  open();
+  fireEvent.click(screen.getByRole('button', { name: 'Export full State' }));
+  const dialog = screen.getByRole('dialog', { name: 'Export State' });
+  expect(dialog).toHaveTextContent(hash);
+  expect(dialog).toHaveTextContent('including all fields and relations');
+  expect(screen.queryByRole('dialog', { name: 'Version actions' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+it.each([
+  ['false'],
+  [''],
+  [null],
+  [false],
+  [0],
+  [[true, 'true', null]],
+  [{ answer: 'x'.repeat(1000) }],
+])('copies only the selected typed value as JSON', async (current) => {
+  writeText.mockResolvedValue(undefined);
+  render(
+    <StateFieldDetails
+      name="field"
+      path="root/field"
+      revision="abc"
+      genesis
+      current={current}
+      previous={undefined}
+      comparisonUnavailable={false}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Copy field value as JSON' }));
+  expect(await screen.findByText('Field value copied as JSON.')).toBeVisible();
+  expect(JSON.parse(writeText.mock.calls[0][0])).toEqual(current);
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { Download, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -16,7 +16,11 @@ import { useStateExport } from '@/hooks/commits/useStateExport';
 export function StateExportButton({
   projectId,
   commitDigest,
+  renderTrigger,
+  restoreFocus,
 }: {
+  renderTrigger?: (control: { open: boolean; supported: boolean; show: () => void }) => ReactNode;
+  restoreFocus?: () => void;
   projectId: string;
   commitDigest: string;
 }) {
@@ -37,23 +41,43 @@ export function StateExportButton({
         }
       }}
     >
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          variant="canvas-outline"
-          className="h-7 px-2.5 text-xs"
-          disabled={!supported}
-        >
-          <Download className="size-3.5" /> Export
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      {renderTrigger ? (
+        renderTrigger({
+          open,
+          supported,
+          show: () => {
+            if (!supported) return;
+            reset();
+            setOpen(true);
+          },
+        })
+      ) : (
+        <DialogTrigger asChild>
+          <Button
+            type="button"
+            size="sm"
+            variant="canvas-outline"
+            className="h-7 px-2.5 text-xs"
+            disabled={!supported}
+          >
+            <Download className="size-3.5" /> Export
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          if (restoreFocus) {
+            event.preventDefault();
+            restoreFocus();
+          }
+        }}
+        className="max-h-[calc(100dvh-2rem)] overflow-auto sm:max-w-md"
+      >
         <DialogHeader>
           <DialogTitle>Export State</DialogTitle>
           <DialogDescription>
-            Download the complete stored State, including its structure. Code and render views may
-            show a different representation.
+            Download the full State at this commit, including all fields and relations. Tree filters
+            and collapsed rows do not change the file.
           </DialogDescription>
         </DialogHeader>
         <p className="break-all font-mono text-xs text-[var(--text-secondary)]">{commitDigest}</p>
@@ -80,7 +104,7 @@ export function StateExportButton({
         </fieldset>
         <p className="text-xs text-[var(--text-tertiary)]">
           {format === 'yaml'
-            ? 'Normalized YAML; original comments and formatting are not preserved.'
+            ? 'Normalized YAML omits the original comments and formatting.'
             : 'JSON State value.'}
         </p>
         {error && (

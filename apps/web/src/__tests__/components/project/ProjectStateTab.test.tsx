@@ -29,6 +29,7 @@ const hookMocks = vi.hoisted(() => ({
   committedSchema: { loading: false, snapshot: null, retry: vi.fn() } as CommittedSchemaState,
   createBranch: vi.fn(),
   fetchStateExport: vi.fn(),
+  downloadStateExport: vi.fn(),
   loadCanvas: vi.fn(),
   loadCommit: vi.fn(),
   loadCommits: vi.fn(),
@@ -44,6 +45,7 @@ const hookMocks = vi.hoisted(() => ({
 vi.mock('@/infrastructure/stateExport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/stateExport')>()),
   fetchStateExport: hookMocks.fetchStateExport,
+  downloadStateExport: hookMocks.downloadStateExport,
 }));
 
 vi.mock('@/hooks/commits/useCommittedSchema', () => ({
@@ -659,6 +661,38 @@ describe('ProjectStateTab', () => {
     }
   });
 
+  it.each([
+    'yaml',
+    'json',
+  ] as const)('exports the inspected historical State as %s irrespective of the tree filter', async (format) => {
+    const historical = { ...PARENT_COMMIT, hash: `sha256:${'d'.repeat(64)}` };
+    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
+    hookMocks.loadCommit.mockResolvedValue(historical);
+    const artifact = { format, content: 'complete response' };
+    hookMocks.fetchStateExport.mockResolvedValue(artifact);
+    navigationMocks.search = new URLSearchParams({
+      view: 'structure',
+      commit: historical.hash,
+    }).toString();
+    renderStateTab();
+    const field = await screen.findByRole('textbox', { name: 'Find a field or value' });
+    fireEvent.change(field, { target: { value: 'no fields matching' } });
+    expect(screen.getByText('No matching fields.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Version actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export full State' }));
+    expect(screen.getByRole('dialog', { name: 'Export State' })).toHaveTextContent(historical.hash);
+    fireEvent.click(screen.getByRole('radio', { name: format.toUpperCase() }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await screen.findByText('Download started.');
+    expect(hookMocks.fetchStateExport).toHaveBeenCalledWith(
+      'proj_test',
+      historical.hash,
+      format,
+      expect.any(AbortSignal)
+    );
+    expect(hookMocks.downloadStateExport).toHaveBeenCalledWith(artifact);
+  });
+
   it('navigates to the share card of the inspected revision and restores the Structure selection', async () => {
     const commit = { ...PRD_COMMIT, hash: `sha256:${'a'.repeat(64)}`, parents: [] };
     hookMocks.branchHeads = { main: commit.hash };
@@ -790,7 +824,9 @@ describe('ProjectStateTab', () => {
     expect(await within(dialog).findByText(/Content summary is unavailable/)).toBeVisible();
     expect(dialog.querySelector('.t3x-artifact-description')).toBeNull();
     expect(dialog.querySelector('.t3x-artifact-tag-schema')).toBeNull();
-    expect(within(dialog).getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+    expect(
+      within(dialog).getByRole('button', { name: 'Download card', exact: true })
+    ).toBeEnabled();
     fireEvent.click(within(dialog).getByText('Full data (YAML)'));
     const rawYaml = within(dialog).getByText(/next: present/);
     expect(rawYaml).toBeVisible();
@@ -2438,7 +2474,8 @@ describe('ProjectStateTab', () => {
     expect(codeView.querySelector('code')).toBeInTheDocument();
     expect(within(codeView).getByText('problem:').parentElement).toHaveClass('whitespace-pre');
     expect(within(codeView).getByRole('heading', { name: 'State tree projection' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Export', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Version actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export full State' }));
     expect(screen.getByRole('dialog', { name: 'Export State' })).toHaveTextContent(PRD_COMMIT.hash);
   });
 

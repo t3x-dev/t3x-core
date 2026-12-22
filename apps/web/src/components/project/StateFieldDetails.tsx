@@ -2,7 +2,7 @@
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { Copy } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { useClipboard } from '@/hooks/shared/useClipboard';
@@ -64,10 +64,17 @@ export function StateFieldDetails({
 }) {
   const { copy } = useClipboard();
   const [notice, setNotice] = useState('');
-  const copyPath = async () => {
-    setNotice(
-      (await copy(path)) ? 'Field path copied.' : 'Could not copy. Select the path to copy it.'
-    );
+  const copySequence = useRef(0);
+  const copyField = async (part: 'value' | 'path') => {
+    const sequence = ++copySequence.current;
+    setNotice('');
+    const success = await copy(part === 'value' ? JSON.stringify(current, null, 2) : path);
+    if (sequence !== copySequence.current) return;
+    if (part === 'value') {
+      setNotice(success ? 'Field value copied as JSON.' : 'Could not copy the value.');
+    } else {
+      setNotice(success ? 'Field path copied.' : 'Could not copy. Select the path to copy it.');
+    }
   };
   const unchanged =
     !comparisonUnavailable &&
@@ -83,7 +90,7 @@ export function StateFieldDetails({
       </div>
       <div className={styles.crumb}>
         <span title={path}>{path}</span>
-        <button type="button" onClick={copyPath} aria-label="Copy field path">
+        <button type="button" onClick={() => copyField('path')} aria-label="Copy field path">
           <Copy aria-hidden="true" />
         </button>
       </div>
@@ -92,6 +99,15 @@ export function StateFieldDetails({
         <div className={styles.fieldLine}>
           <h4>Value at this Commit</h4>
           <code>{stateValueType(current)}</code>
+          <button
+            type="button"
+            className={styles.copyValue}
+            onClick={() => copyField('value')}
+            aria-label="Copy field value as JSON"
+            title="Copy field value as JSON"
+          >
+            <Copy aria-hidden="true" /> Copy JSON
+          </button>
         </div>
         <FieldValue value={current} />
       </section>

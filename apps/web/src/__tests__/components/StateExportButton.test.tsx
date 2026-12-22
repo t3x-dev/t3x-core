@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StateExportButton } from '@/components/shared/StateExportButton';
 
@@ -22,7 +22,7 @@ it('downloads the displayed exact revision without creating an output', async ()
   fireEvent.click(screen.getByRole('radio', { name: 'JSON' }));
   fireEvent.click(screen.getByRole('button', { name: 'Download' }));
   await waitFor(() => expect(mocks.download).toHaveBeenCalledWith(artifact));
-  expect(mocks.fetch).toHaveBeenCalledWith('project', digest, 'json');
+  expect(mocks.fetch).toHaveBeenCalledWith('project', digest, 'json', expect.any(AbortSignal));
   expect(screen.getByText('Download started.')).toBeInTheDocument();
 });
 
@@ -43,4 +43,25 @@ it('suppresses repeated requests while a download is being prepared', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Download' }));
   expect(screen.getByRole('button', { name: 'Preparing…' })).toBeDisabled();
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
+});
+
+it('cancels an abandoned export even when its transport resolves after switching commits', async () => {
+  let finish!: () => void;
+  mocks.fetch.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = () => resolve({ content: 'stale' });
+    })
+  );
+  const view = render(<StateExportButton projectId="project" commitDigest={digest} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+  const signal = mocks.fetch.mock.calls[0][3];
+  expect(signal.aborted).toBe(false);
+  view.rerender(
+    <StateExportButton projectId="project" commitDigest={`sha256:${'b'.repeat(64)}`} />
+  );
+  expect(signal.aborted).toBe(true);
+  await act(async () => finish());
+  expect(mocks.download).not.toHaveBeenCalled();
+  expect(screen.queryByText('Download started.')).toBeNull();
 });

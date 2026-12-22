@@ -891,6 +891,13 @@
 .versionMenu > div {
   padding: 6px 8px 12px;
 }
+.versionMenu > div + div {
+  border-top: 1px solid var(--stroke-divider);
+}
+.versionMenu button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 .versionMenu button {
   display: flex;
   align-items: center;
@@ -901,7 +908,7 @@
   border-radius: 6px;
   font-weight: 500;
 }
-.versionMenu button:is(:hover, :focus-visible) {
+.versionMenu button:enabled:is(:hover, :focus-visible) {
   background: var(--hover-bg);
 }
 .versionMenu :is(input, button):focus-visible {
@@ -933,4 +940,19 @@
   border: 1px solid var(--stroke-default);
   border-radius: 4px;
   padding: 5px 7px;
+}
+
+.copyValue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  color: var(--accent-commit);
+}
+.copyValue:hover {
+  text-decoration: underline;
+}
+.copyValue svg {
+  width: 13px;
+  height: 13px;
 }

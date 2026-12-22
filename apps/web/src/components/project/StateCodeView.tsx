@@ -320,8 +320,10 @@ export function StateCodeView({
           <Info aria-hidden="true" />
         </span>
         <span>
-          This view and its copies show the field tree for <code>{commitHash}</code>. Use Export for
-          the complete State, including relations.
+          This view and its copies show the field tree for <code>{commitHash}</code>.
+          {renderLayout
+            ? ' For relations, use Version actions → Export full State.'
+            : ' Use Export for the complete State, including relations.'}
         </span>
       </div>
     </div>
