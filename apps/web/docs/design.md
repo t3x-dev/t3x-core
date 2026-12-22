@@ -318,8 +318,11 @@ to adjust density before reducing type size.
    recovery does not imply an unsupported server capability. In grayscale,
    check page and card boundaries and object and status recognition. With
    optional disclosure closed, check that the user can still complete the main
-   task. Check that layout and alignment survive longer content, narrower
-   widths, and larger text.
+   task. Check that layout and alignment survive longer content and larger text.
+   Match visual verification to the affected behavior. Use a representative
+   desktop viewport by default. Check additional widths only when the change
+   affects responsive behavior, addresses a known layout defect, or has explicit
+   acceptance requirements. Avoid routine device and viewport sweeps.
 3. Check affected interactions such as focus, keyboard navigation, and
    recovery. Follow the
    [repository verification policy](../../../AGENTS.md#verification) for code
