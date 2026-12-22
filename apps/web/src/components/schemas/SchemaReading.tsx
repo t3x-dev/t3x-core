@@ -3,7 +3,7 @@
 import { ArrowLeft, Braces, GitBranch, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -19,7 +19,11 @@ import {
   schemaReadingReturn,
   schemaVersion,
 } from '@/domain/schemas/schemaReading';
-import { schemaSection, setSchemaSection } from '@/domain/schemas/schemaSections';
+import {
+  type SchemaSection,
+  schemaSection,
+  setSchemaSection,
+} from '@/domain/schemas/schemaSections';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { resolveStudioWorkspaceId } from '@/domain/workspaces/studioTargets';
 import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
@@ -34,6 +38,16 @@ import { SchemaStructure } from './SchemaStructure';
 export function SchemaReading({ projectId }: { projectId: string }) {
   const params = useSearchParams();
   const section = schemaSection(params.get('schemaTab'));
+  const [ruleField, setRuleField] = useState<string | undefined>(
+    params.get('ruleField') ?? undefined
+  );
+  const inspectField = useRef<((path: string) => void) | null>(null);
+  function selectSection(nextSection: SchemaSection, path?: string) {
+    const next = new URLSearchParams(params);
+    setSchemaSection(next, nextSection);
+    if (path) next.set('definitionField', path);
+    window.history.replaceState(null, '', pathname + (next.size ? '?' + next : ''));
+  }
   const rememberStudio = useRef<(() => void) | null>(null);
   const pathname = usePathname();
   const base = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId);
@@ -131,6 +145,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
     edit.set('readRevision', String(workspace.revision));
     edit.set('readHash', bound.schemaHash);
   }
+  if (section === 'Rules' && ruleField) edit.set('ruleField', ruleField);
   if (selected) edit.set('definitionField', selected);
   if (back) edit.set('returnTo', back.href);
   const allowEdit =
@@ -267,9 +282,15 @@ export function SchemaReading({ projectId }: { projectId: string }) {
             <SchemaSections
               active={section}
               onSelect={(value) => {
-                const next = new URLSearchParams(params);
-                setSchemaSection(next, value);
-                window.history.replaceState(null, '', pathname + (next.size ? '?' + next : ''));
+                setRuleField(undefined);
+                selectSection(value);
+              }}
+              ruleField={ruleField}
+              onRuleField={setRuleField}
+              onInspectField={(path) => {
+                inspectField.current?.(path);
+                setRuleField(undefined);
+                selectSection('Structure', path);
               }}
               name={schemaName(bound) + ' · ' + schemaVersion(bound)}
               definition={bound.definition}
@@ -286,6 +307,11 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 fields={fields}
                 shown={section === 'Structure'}
                 rememberStudio={rememberStudio}
+                inspectField={inspectField}
+                onShowRules={(path) => {
+                  setRuleField(path);
+                  selectSection('Rules', path);
+                }}
                 key={JSON.stringify([
                   projectId,
                   digest,

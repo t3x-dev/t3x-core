@@ -79,3 +79,62 @@ test('read a draft relationship, edit and resume its candidate without changing 
     await cleanupProject(request, projectId);
   }
 });
+
+test('trace a guideline to its fields, save a candidate rule and resume it', async ({ page, request }, testInfo) => {
+  test.setTimeout(90000);
+  page.setDefaultTimeout(15000);
+  const { projectId } = await createTestProject(request, `Schema views ${randomUUID().slice(0, 8)}`);
+  const workspaceId = 'schema-views';
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  try {
+    const { endpoint } = await bindSchemaFixture(request, projectId, workspaceId, definition);
+    const authoring = async () => data(await request.get(`${endpoint}/authoring`));
+    const original = await authoring();
+    const repo = (await data(await request.get(`${API_BASE}/projects/${projectId}`))).canonical_path;
+    const query = new URLSearchParams({
+      workspace: workspaceId, schemaRevision: String(original.workspaceRevision),
+      schemaHash: original.currentSchema.schemaHash, schemaTab: 'rules',
+    });
+    const capture = (name: string) => page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`${name}.png`) });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${repo}/branches/main/schemas?${query}`);
+    const shared = page.getByRole('region', { name: 'Shared rules' });
+    await expect(shared.getByText('Across all matching items, require at least one belongs_to connection from tasks/* to project.')).toBeVisible();
+    await expect(shared.getByText('Guideline · manual review')).toBeVisible();
+    await capture('rules-reader');
+    await shared.getByRole('button', { name: 'Open tasks/owner in Structure' }).click();
+    await expect(page.getByRole('heading', { name: 'owner', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'View related rules' }).click();
+    await expect(shared.getByText('check_owner')).toBeVisible();
+    await expect(shared.getByText('task_project')).toHaveCount(0);
+    await capture('rules-field');
+    await page.getByRole('link', { name: 'Edit in Studio' }).click();
+    await page.getByRole('button', { name: 'Show all rules' }).click();
+    await shared.getByRole('button', { name: 'Edit rule task_project' }).click();
+    await expect(page.getByLabel('From node for rule task_project')).toHaveValue('tasks/*');
+    await capture('rules-connection');
+    await shared.getByRole('button', { name: 'Edit rule check_owner' }).click();
+    await expect(page.getByLabel('Description for rule check_owner')).toBeVisible();
+    await capture('rules-guideline');
+    const saving = page.waitForResponse((res) => res.url().endsWith(`/edit-candidates/${workspaceId}`) && res.request().method() === 'PUT');
+    const additional = 'Confirm tasks/title with tasks/owner.';
+    await page.getByLabel('Description for rule check_owner').fill(additional);
+    await shared.getByRole('button', { name: 'Open tasks/title in Structure' }).click();
+    await expect(page.getByLabel('Length ≥ for slot tasks/title')).toHaveValue('1');
+    await capture('rules-in-structure');
+    const saved = await data(await saving);
+    expect(saved.candidate.revision).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'View related rules' }).click();
+    await expect(shared.getByText(additional, { exact: true }).first()).toBeVisible();
+    await page.reload();
+    await expect(shared.getByText(additional, { exact: true }).first()).toBeVisible();
+    await capture('rules-saved');
+    const after = await authoring();
+    expect(after.currentSchema).toEqual(original.currentSchema);
+    expect(after.current).toEqual(original.current);
+    expect(errors).toEqual([]);
+  } finally {
+    await cleanupProject(request, projectId);
+  }
+});

@@ -85,9 +85,13 @@ export function SchemaStructure({
   retry,
   draft,
   rememberStudio,
+  onShowRules,
+  inspectField,
   shown,
 }: {
   shown: boolean;
+  onShowRules?: (path: string) => void;
+  inspectField?: RefObject<((path: string) => void) | null>;
   rememberStudio?: RefObject<(() => void) | null>;
   binding: WorkspaceSchemaDefinitionSnapshot;
   fields: ReturnType<typeof bindingFields>;
@@ -151,10 +155,10 @@ export function SchemaStructure({
     lastShown.current = current;
   }, [current, yaml, restored, pending, shown]);
   useLayoutEffect(() => {
-    if (!reveal.current || !active || !visible.includes(active)) return;
+    if (!shown || !reveal.current || !active || !visible.includes(active)) return;
     reveal.current = false;
     viewport.current?.querySelector<HTMLElement>('tr[aria-selected=true] button[title]')?.focus();
-  }, [active, visible]);
+  }, [active, visible, shown]);
   useEffect(() => {
     returning = undefined;
   }, []);
@@ -207,6 +211,20 @@ export function SchemaStructure({
     setCollapsed(next);
     setQuery('');
   }
+  useLayoutEffect(() => {
+    if (!inspectField) return;
+    inspectField.current = (path) => {
+      const row = rows.find((item) => item.semanticPath === path);
+      if (!row) return;
+      setYaml(false);
+      reveal.current = true;
+      lastShown.current = undefined;
+      if (!visible.includes(row)) showField(row);
+    };
+    return () => {
+      inspectField.current = null;
+    };
+  });
   const properties = Object.entries(active?.definition ?? {}).filter(
     ([key, v]) =>
       !['slots', 'requiredSlots', 'required', 'type', 'repeated'].includes(key) &&
@@ -370,6 +388,15 @@ export function SchemaStructure({
                   <p>
                     {kind(active)} · {active.required ? 'Required' : 'Optional'}
                   </p>
+                  {onShowRules && (
+                    <button
+                      className={s.reveal}
+                      type="button"
+                      onClick={() => onShowRules(active.semanticPath)}
+                    >
+                      View related rules
+                    </button>
+                  )}
                   {properties.length > 0 && (
                     <dl>
                       {properties.map(([key, value]) => (

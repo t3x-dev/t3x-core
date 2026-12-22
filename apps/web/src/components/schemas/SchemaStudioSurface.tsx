@@ -159,7 +159,9 @@ export function SchemaStudioSurface({
                   >
                     {sections?.invalidArea === 'Relations'
                       ? 'Find relationship error'
-                      : 'Find field error'}
+                      : sections?.invalidArea === 'Rules'
+                        ? 'Find rule error'
+                        : 'Find field error'}
                   </Button>
                 ) : null}
               </fieldset>
@@ -234,7 +236,7 @@ export function SchemaStudioSurface({
                     <DropdownMenuGroup aria-label="Schema settings">
                       <DropdownMenuLabel className={s.menuLabel}>Schema settings</DropdownMenuLabel>
                       <DropdownMenuItem disabled={!canOpenRules} onSelect={onRules}>
-                        Relationships & rules…
+                        {sections ? 'Rules…' : 'Relationships & rules…'}
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
                   ) : null}

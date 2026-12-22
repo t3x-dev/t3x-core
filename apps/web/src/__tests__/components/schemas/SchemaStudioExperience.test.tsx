@@ -2339,11 +2339,15 @@ it('groups editing tools separately from next steps and opens global rules from 
     target: { value: 'Edited title' },
   });
   expect(undo).toBeEnabled();
-  selectSchemaAction('Relationships & rules…');
-  expect(screen.getByRole('complementary', { name: 'Schema relations and rules' })).toBeVisible();
+  selectSchemaAction('Rules…');
+  expect(screen.getByRole('region', { name: 'Shared rules' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add rule' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Properties', exact: true })).not.toBeInTheDocument();
-  expect(screen.getByText('These settings apply to the entire schema.')).toBeVisible();
   fireEvent.click(undo);
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Structure' }), {
+    button: 0,
+    ctrlKey: false,
+  });
   fireEvent.focus(screen.getByLabelText('Name task/title'));
   expect(screen.getByLabelText('Description for slot task/title')).toHaveValue('');
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
@@ -2604,6 +2608,25 @@ it('keeps the selected field, undo history and unsaved edits while comparing Sch
   expect(input).toHaveValue('Keep these changes');
   fireEvent.click(screen.getByRole('button', { name: 'Undo last change' }));
   expect(screen.getByLabelText('Description for slot checklist/title')).toHaveValue('');
+  expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
+});
+
+it('returns to a pending rule ID and blocks autosave across section changes', async () => {
+  mocks.query = 'workspace=workspace_branch%3Amain&schemaTab=rules';
+  setupYamlDraft();
+  fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+  const id = screen.getByLabelText('Rule id new_rule');
+  fireEvent.change(id, { target: { value: '  ' } });
+  fireEvent.blur(id);
+  expect(screen.getByText('Name is required.')).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Structure' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  expect(id).not.toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Find rule error' }));
+  await waitFor(() => expect(id).toHaveFocus());
+  expect(id).toHaveValue('  ');
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
 });
 

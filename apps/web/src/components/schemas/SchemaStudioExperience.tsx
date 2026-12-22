@@ -254,6 +254,9 @@ export function SchemaStudioExperience({
   const [section, setSection] = useState<SchemaSection>(() =>
     schemaSection(params?.get('schemaTab'))
   );
+  const [ruleField, setRuleField] = useState<string | undefined>(
+    params?.get('ruleField') ?? undefined
+  );
   const initialField = params?.get('definitionField') ?? undefined;
   const [activeField, setActiveField] = useState(initialField);
   const [implicitTarget, setImplicitTarget] = useState<{
@@ -1437,9 +1440,9 @@ export function SchemaStudioExperience({
       requestAnimationFrame(() => navigationRef.current?.focusError?.());
     }
   }
-  function showSettings() {
-    setSection('Structure');
-    navigationRef.current?.openRules?.();
+  function showSettings(path?: string) {
+    setRuleField(path);
+    setSection('Rules');
   }
   const sourceHref =
     schemaSourceHref(
@@ -1772,7 +1775,10 @@ export function SchemaStudioExperience({
         editorInvalid={editorInvalid}
         sections={{
           active: section,
-          onSelect: setSection,
+          onSelect: (value) => {
+            setRuleField(undefined);
+            setSection(value);
+          },
           editing: !editorUnavailable || dataDirty,
           definition: studioDefinition,
           hash: preview.loading || preview.error || editorInvalid ? undefined : data?.schemaHash,
@@ -1780,7 +1786,6 @@ export function SchemaStudioExperience({
           candidate: candidateLabel,
           invalid: editorInvalid,
           invalidArea,
-          onSettings: canOpenSettings ? showSettings : undefined,
           actions: (
             <>
               {persistedTarget && (
@@ -1809,6 +1814,12 @@ export function SchemaStudioExperience({
               onActiveField={setActiveField}
               onRevealError={revealError}
               studioSection={section}
+              ruleField={ruleField}
+              onShowRules={showSettings}
+              onShowStructure={() => {
+                setRuleField(undefined);
+                setSection('Structure');
+              }}
               onInvalidArea={setInvalidArea}
               showSaveAction={false}
               externalActions
@@ -2097,7 +2108,7 @@ export function SchemaStudioExperience({
           if (data) setPublishReview(data);
         }}
         publishBlocker={publishBlocker}
-        onRules={showSettings}
+        onRules={() => showSettings()}
         canOpenRules={canOpenSettings}
         onUndo={() => navigationRef.current?.undo?.()}
         canUndo={!editorUnavailable && editorActions.undo && !definitionOpen && !applying}

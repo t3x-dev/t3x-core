@@ -2,12 +2,12 @@
 
 import { FileDiff, GitFork, ListChecks, ListTree, Tags } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { StateValueReader } from '@/components/project/StateValueReader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
-import { type SchemaDefinition, schemaRecord } from '@/domain/schemas/schemaFieldEditing';
+import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSection, schemaSections } from '@/domain/schemas/schemaSections';
 import { SchemaRelations } from './SchemaRelations';
+import { type RuleNavigation, SchemaRules } from './SchemaRules';
 import s from './SchemaSections.module.css';
 
 const icons = {
@@ -18,13 +18,12 @@ const icons = {
   Versions: Tags,
 };
 
-export type SchemaViewContext = {
+export type SchemaViewContext = RuleNavigation & {
   definition?: SchemaDefinition;
   name?: string;
   hash?: string | null;
   adopted?: string | null;
   candidate?: string;
-  onSettings?: () => void;
   editing?: boolean;
   invalid?: boolean;
   invalidArea?: SchemaSection;
@@ -42,7 +41,8 @@ export function SchemaSections({
   children: ReactNode;
   actions?: ReactNode;
 }) {
-  const inEditor = active === 'Structure' || (context.editing && active === 'Relations');
+  const inEditor =
+    active === 'Structure' || (context.editing && (active === 'Relations' || active === 'Rules'));
   return (
     <Tabs
       className={s.sections}
@@ -88,7 +88,9 @@ function SchemaSectionView({
   hash,
   adopted,
   candidate,
-  onSettings,
+  ruleField,
+  onInspectField,
+  onRuleField,
   editing,
   invalid,
   invalidArea,
@@ -99,40 +101,17 @@ function SchemaSectionView({
     ) : (
       <p>The definition is unavailable.</p>
     );
-  if (section === 'Rules') {
-    const entries = Array.isArray(definition?.rules)
-      ? definition.rules.map(
-          (rule, index) => [String(schemaRecord(rule).id ?? index + 1), rule] as const
-        )
-      : [];
-    return (
-      <>
-        <header>
-          <h2>{section}</h2>
-          <span>{entries.length}</span>
-          {editing && (
-            <button type="button" disabled={!onSettings} onClick={onSettings}>
-              Edit {section.toLowerCase()}
-            </button>
-          )}
-        </header>
-        {!definition ? (
-          <p>The definition is unavailable.</p>
-        ) : !entries.length ? (
-          <p>This definition has no shared rules.</p>
-        ) : (
-          <ul>
-            {entries.map(([key, value]) => (
-              <li key={key}>
-                <strong>{key}</strong>
-                <StateValueReader compact value={value} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </>
+  if (section === 'Rules')
+    return definition ? (
+      <SchemaRules
+        definition={definition}
+        ruleField={ruleField}
+        onInspectField={onInspectField}
+        onRuleField={onRuleField}
+      />
+    ) : (
+      <p>The definition is unavailable.</p>
     );
-  }
   const matches = adopted && hash && hash === adopted;
   return (
     <>
