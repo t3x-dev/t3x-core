@@ -52,7 +52,7 @@ export function ProjectChecksPage({
   const scoped = !recordId && (pagination.cursor || scopeKeys.some((key) => params.get(key)));
   const returnTo = checksReturnTo(params.get('returnTo'), projectId, pathname);
   const listParams = new URLSearchParams(pagination.cleanQuery);
-  for (const key of ['check', 'panel', 'severity', 'finding']) listParams.delete(key);
+  for (const key of ['check', 'panel', 'severity', 'finding', 'step']) listParams.delete(key);
   listParams.delete('returnTo');
   const listHref = `${base}/checks${listParams.size ? `?${listParams}` : ''}`;
   const detailParams = new URLSearchParams(query);

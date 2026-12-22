@@ -67,6 +67,15 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await expect(page.getByRole('region', { name: 'Selected check' })).toContainText(
       'Deterministic replay'
     );
+    await page.getByRole('tab', { name: /Trace/ }).click();
+    await expect(page.getByText(/No execution steps recorded/)).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('tab', { name: /Trace/, selected: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('trace-empty.png'), animations: 'disabled' });
+    await page.getByRole('tab', { name: /Overview/ }).click();
+    await expect(page.getByRole('region', { name: 'Selected check' })).toContainText(
+      'Deterministic replay'
+    );
     await page.getByRole('link', { name: 'Back to source' }).click();
     await expect(q).toHaveValue(fixture.workspaceId);
     await expect(result).toHaveValue('passed');

@@ -17,10 +17,12 @@ import {
 import { orderedFindings } from '@/domain/project/runFindings';
 import { initialCheck, runOverview } from '@/domain/project/runOverview';
 import { resultLabel } from '@/domain/project/runRecords';
+import { validationTrace } from '@/domain/project/runTrace';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './RunDetails.module.css';
 import { FindingDetails, RunFindings } from './RunFindings';
+import { RunTrace } from './RunTrace';
 
 export function RunDetails({
   record,
@@ -41,7 +43,8 @@ export function RunDetails({
   const p = record.payload;
   const selected = initialCheck(view, params.get('check'));
   const findings = orderedFindings(view);
-  const panel = params.get('panel') === 'findings' ? 'findings' : 'overview';
+  const trace = validationTrace(record);
+  const panel = params.get('panel');
   const openCheck = (id: string, finding: string | null = null) =>
     update({ panel: null, check: id, finding });
   const currentFindings = findings.filter((row) => row.checkId === selected?.id);
@@ -275,7 +278,7 @@ export function RunDetails({
         </details>
       </section>
       <Tabs
-        value={panel}
+        value={panel === 'trace' || panel === 'findings' ? panel : 'overview'}
         onValueChange={(value) => update({ panel: value === 'overview' ? null : value })}
         className={styles.panels}
       >
@@ -288,6 +291,9 @@ export function RunDetails({
           </TabsTrigger>
           <TabsTrigger value="findings">
             Findings <span>{findings.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="trace">
+            Trace <span>{trace.entries.length}</span>
           </TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
@@ -364,6 +370,13 @@ export function RunDetails({
             severity={params.get('severity')}
             update={update}
             openCheck={openCheck}
+          />
+        </TabsContent>
+        <TabsContent value="trace">
+          <RunTrace
+            trace={trace}
+            selected={params.get('step')}
+            onSelect={(step) => update({ step })}
           />
         </TabsContent>
       </Tabs>

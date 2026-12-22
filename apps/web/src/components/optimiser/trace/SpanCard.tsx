@@ -24,44 +24,63 @@ function JsonViewer({
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [copied, setCopied] = useState(false);
 
-  const jsonString = JSON.stringify(data, null, 2);
+  const jsonString = JSON.stringify(data, null, 2) ?? 'Not recorded';
+  const [copyError, setCopyError] = useState(false);
   const isLarge = jsonString.length > 500;
 
   const handleCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    await navigator.clipboard.writeText(jsonString);
+    try {
+      await navigator.clipboard.writeText(jsonString);
+    } catch {
+      setCopyError(true);
+      return;
+    }
+    setCopyError(false);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   return (
     <div className="rounded-lg border bg-muted/30">
-      <button
-        type="button"
-        className="flex w-full items-center justify-between p-3 text-left hover:bg-muted/50"
-        onClick={() => setIsOpen(!isOpen)}
-      >
-        <div className="flex items-center gap-2">
-          {isOpen ? (
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          )}
-          <span className="text-sm font-medium">{label}</span>
-          {!isOpen && (
-            <span className="text-xs text-muted-foreground">
-              {isLarge ? `${Math.round(jsonString.length / 1024)}KB` : `${jsonString.length} chars`}
-            </span>
-          )}
-        </div>
-        <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={handleCopy}>
+      <div className="flex items-center pr-3">
+        <button
+          aria-expanded={isOpen}
+          type="button"
+          className="flex w-full items-center justify-between p-3 text-left hover:bg-muted/50"
+          onClick={() => setIsOpen(!isOpen)}
+        >
+          <div className="flex items-center gap-2">
+            {isOpen ? (
+              <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            ) : (
+              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+            )}
+            <span className="text-sm font-medium">{label}</span>
+            {!isOpen && (
+              <span className="text-xs text-muted-foreground">
+                {isLarge
+                  ? `${Math.round(jsonString.length / 1024)}KB`
+                  : `${jsonString.length} chars`}
+              </span>
+            )}
+          </div>
+        </button>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`Copy ${label}`}
+          className="h-6 w-6 p-0"
+          onClick={handleCopy}
+        >
           {copied ? (
             <Check className="h-3.5 w-3.5 text-[var(--status-success)]" />
           ) : (
             <Copy className="h-3.5 w-3.5" />
           )}
         </Button>
-      </button>
+      </div>
+      {copyError ? <output>Could not copy. Select the text to copy it manually.</output> : null}
       {isOpen && (
         <div className="border-t p-3">
           <pre className="overflow-auto text-xs font-mono whitespace-pre-wrap break-all max-h-64">
@@ -234,11 +253,12 @@ export function SpanCard({ step, className }: SpanCardProps) {
       {/* Retrieval Details */}
       {step.retrieval && <RetrievalDetails retrieval={step.retrieval} />}
 
-      {/* Generic Input/Output for chain/workflow types */}
-      {!step.llm && !step.tool && !step.retrieval && (
+      {(step.input !== undefined || step.output !== undefined) && (
         <div className="space-y-3">
-          {step.input !== undefined && <JsonViewer data={step.input} label="Input" />}
-          {step.output !== undefined && <JsonViewer data={step.output} label="Output" />}
+          {step.input !== undefined && <JsonViewer data={step.input} label="Input" defaultOpen />}
+          {step.output !== undefined && (
+            <JsonViewer data={step.output} label="Output" defaultOpen />
+          )}
         </div>
       )}
 
