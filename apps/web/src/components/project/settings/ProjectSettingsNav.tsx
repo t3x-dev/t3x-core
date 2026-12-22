@@ -54,11 +54,49 @@ export const PROJECT_SETTINGS_GROUPS: Array<{
 
 const SECTION_IDS = PROJECT_SETTINGS_GROUPS.flatMap((group) => group.items.map((item) => item.id));
 
-function usePresentSections(): Set<string> {
+/** Lazy sections above a fragment may grow after the addressed section has
+ * mounted. Follow their layout only until the first user interaction. */
+function keepSectionInView(target: HTMLElement) {
+  if (typeof ResizeObserver === 'undefined') return;
+  const events = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const;
+  const observer = new ResizeObserver(() => {
+    if (document.activeElement === target)
+      target.scrollIntoView({ behavior: 'instant', block: 'start' });
+    else stop();
+  });
+  function stop() {
+    observer.disconnect();
+    for (const name of events) document.removeEventListener(name, stop, true);
+    target.removeEventListener('blur', stop);
+  }
+  for (let node = target.previousElementSibling; node; node = node.previousElementSibling)
+    observer.observe(node);
+  for (const name of events)
+    document.addEventListener(name, stop, { capture: true, passive: true });
+  target.addEventListener('blur', stop);
+  return stop;
+}
+
+function usePresentSections() {
+  const restoredSection = useRef(false);
   const [present, setPresent] = useState(() => new Set(SECTION_IDS));
   useEffect(() => {
+    let stopTracking: (() => void) | undefined;
     const sync = () => {
       const next = SECTION_IDS.filter((id) => document.getElementById(id));
+      // Fragments may point to a temporary section. Its lazy replacement has
+      // the same id but a new DOM node, so wait for the actual destination.
+      if (!restoredSection.current) {
+        const id = window.location.hash.slice(1);
+        const target = next.includes(id) ? document.getElementById(id) : null;
+        if (target && !target.querySelector('[data-settings-deferred]')) {
+          restoredSection.current = true;
+          target.scrollIntoView({ behavior: 'instant', block: 'start' });
+          target.focus({ preventScroll: true });
+          stopTracking?.();
+          stopTracking = keepSectionInView(target);
+        }
+      }
       setPresent((prev) =>
         prev.size === next.length && next.every((id) => prev.has(id)) ? prev : new Set(next)
       );
@@ -66,9 +104,12 @@ function usePresentSections(): Set<string> {
     sync();
     const observer = new MutationObserver(sync);
     observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      stopTracking?.();
+    };
   }, []);
-  return present;
+  return { present, restoredSection };
 }
 
 function useActiveSection(present: Set<string>): string {
@@ -107,21 +148,8 @@ function useActiveSection(present: Set<string>): string {
 }
 
 export function ProjectSettingsNav() {
-  const present = usePresentSections();
+  const { present, restoredSection } = usePresentSections();
   const active = useActiveSection(present);
-  const restoredSection = useRef(false);
-  useEffect(() => {
-    if (restoredSection.current) return;
-    const id = window.location.hash.slice(1);
-    if (!present.has(id)) return;
-    const target = document.getElementById(id);
-    if (!target) return;
-
-    // Direct links can load the Settings sections after the browser handles the fragment.
-    restoredSection.current = true;
-    target.scrollIntoView({ behavior: 'instant', block: 'start' });
-    target.focus({ preventScroll: true });
-  }, [present]);
   const groups = PROJECT_SETTINGS_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => present.has(item.id)),
@@ -130,7 +158,7 @@ export function ProjectSettingsNav() {
   function navigateToSection(id: string) {
     const target = document.getElementById(id);
     if (!target) return;
-    restoredSection.current = true;
+    restoredSection.current = !target.querySelector('[data-settings-deferred]');
     const reducedMotion =
       document.documentElement.dataset.reducedMotion === 'true' ||
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

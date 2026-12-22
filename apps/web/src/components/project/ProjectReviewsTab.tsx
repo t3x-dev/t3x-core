@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { shortHash } from '@/domain/format/formatters';
 import { describePullRequestCheck, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
+import { communityLocation } from '@/domain/project/community';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
 import { changedSlots, summarizeMergeReview } from '@/domain/project/pullRequestMergeReview';
 import {
@@ -42,6 +43,7 @@ import {
   pullRequestsHref,
 } from '@/domain/project/repoPath';
 import { prReportHref } from '@/domain/project/runNavigation';
+import { useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
 import type {
   ApiProjectPullRequest,
@@ -118,6 +120,7 @@ interface ProjectPullRequest {
   checkStates?: ApiProjectPullRequest['check_states'];
   requiredAction?: { kind: 'schema_migration'; branch: string } | null;
   author: string;
+  authorKind?: 'human' | 'agent' | 'service';
   steward?: string;
   reviewOwner?: string;
   workspace?: string;
@@ -349,6 +352,7 @@ function toProjectPullRequest(api: ApiProjectPullRequest): ProjectPullRequest {
 
   return {
     author: api.author_id,
+    authorKind: api.author_kind,
     checkStates: api.check_states,
     description: api.description,
     id: api.id,
@@ -576,7 +580,7 @@ export function ProjectReviewsTab({
   canEdit = true,
   repositoryPath,
   initialPullRequestNumber,
-  runSource,
+  reviewSource,
   initialDetailTab,
   onDetailTabChange,
   onPullRequestNumberChange,
@@ -585,7 +589,7 @@ export function ProjectReviewsTab({
   canEdit?: boolean;
   repositoryPath?: string;
   initialPullRequestNumber?: number;
-  runSource?: string | null;
+  reviewSource?: string | null;
   initialDetailTab?: string;
   onDetailTabChange?: (tab: PullRequestDetailTab) => void;
   onPullRequestNumberChange?: (number?: number) => void;
@@ -1439,13 +1443,24 @@ export function ProjectReviewsTab({
   if (view === 'detail' && selectedPullRequest) {
     return (
       <PullRequestDetailView
+        communityHref={
+          projectId &&
+          reviewSource ===
+            communityLocation(
+              projectId,
+              repositoryPath ?? getProjectIdRepoPath(projectId),
+              'pr-' + selectedPullRequest.number
+            )
+            ? reviewSource
+            : undefined
+        }
         reportHref={
           projectId
             ? prReportHref(
                 repositoryPath ?? getProjectIdRepoPath(projectId),
                 selectedPullRequest.number,
                 selectedPullRequest.id,
-                runSource
+                reviewSource
               )
             : undefined
         }
@@ -2581,6 +2596,7 @@ function CreateBranchSelect({
 
 function PullRequestDetailView({
   reportHref,
+  communityHref,
   canEdit,
   verifyVersions,
   onRefresh,
@@ -2612,6 +2628,7 @@ function PullRequestDetailView({
 }: {
   canEdit: boolean;
   verifyVersions?: () => Promise<void>;
+  communityHref?: string;
   onRefresh: () => void;
   closeError: CommandProblem | null;
   closing: boolean;
@@ -2643,6 +2660,9 @@ function PullRequestDetailView({
   const [copied, setCopied] = useState(false);
   const tabsId = useId();
   // Keep one review session across tabs so pending decision saves are not discarded.
+  const authorLabel = useRecordedUser(
+    pullRequest.authorKind === 'human' ? pullRequest.author : undefined
+  );
   // A rerun replaces check IDs even when the heads and the displayed time stay the same.
   const reviewKey = JSON.stringify([
     pullRequest.number,
@@ -2815,6 +2835,12 @@ function PullRequestDetailView({
   return (
     <section className={detailStyles.page}>
       <header className={detailStyles.header}>
+        {communityHref && !busy && (
+          <Link className={detailStyles.breadcrumb} href={communityHref}>
+            <ArrowLeft aria-hidden="true" />
+            Back to Community
+          </Link>
+        )}
         <button className={detailStyles.breadcrumb} disabled={busy} onClick={onBack} type="button">
           <ArrowLeft aria-hidden="true" /> Pull requests / <strong>#{pullRequest.number}</strong>
         </button>
@@ -2852,7 +2878,7 @@ function PullRequestDetailView({
           </span>
         </fieldset>
         <div className={detailStyles.metadata}>
-          <span>Opened by {pullRequest.author}</span>
+          <span title={pullRequest.author}>Opened by {authorLabel ?? pullRequest.author}</span>
           <span>
             Updated <time dateTime={pullRequest.updatedAtIso}>{pullRequest.updatedAt}</time>
           </span>
@@ -2939,6 +2965,7 @@ function PullRequestDetailView({
             ) : tab.id === 'overview' ? (
               detailTab === tab.id ? (
                 <OverviewPanel
+                  authorLabel={authorLabel}
                   reading={reading}
                   progress={progress}
                   outdated={checksOutdated}
@@ -3114,6 +3141,7 @@ function PullRequestDetailView({
 }
 
 function OverviewPanel({
+  authorLabel,
   reading,
   progress,
   outdated,
@@ -3127,6 +3155,7 @@ function OverviewPanel({
   pullRequest: ProjectPullRequest;
   reviewState: MergeReviewLoadState;
   reading: PullRequestReading;
+  authorLabel?: string;
   progress: MergeResolutionProgress | null;
   outdated: boolean;
   resultHref?: string;
@@ -3136,7 +3165,7 @@ function OverviewPanel({
   const summary = review ? summarizeMergeReview(review) : null;
   const terminal = pullRequest.status === 'closed' || pullRequest.status === 'merged';
   const participants = [
-    ['Author', pullRequest.author],
+    ['Author', authorLabel ?? pullRequest.author],
     ['Review owner', pullRequest.reviewOwner],
     ['Steward', pullRequest.steward],
     ['Linked work', pullRequest.linkedWork],
@@ -3346,7 +3375,7 @@ function OverviewPanel({
             {participants.map(([name, value]) => (
               <div key={name}>
                 <dt>{name}</dt>
-                <dd>{value}</dd>
+                <dd title={name === 'Author' ? pullRequest.author : undefined}>{value}</dd>
               </div>
             ))}
           </dl>

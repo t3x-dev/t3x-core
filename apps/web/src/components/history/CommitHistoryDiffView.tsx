@@ -7,6 +7,7 @@ import { CommittedChanges } from '@/components/diff/CommittedChanges';
 import { committedStateDiff } from '@/domain/diff/committedStateDiff';
 import { commitByline, commitTitle, historyTime, shortHash } from '@/domain/format/formatters';
 import { checksHref } from '@/domain/project/checks';
+import { useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import type { ApiCommit } from '@/types/api';
 import { CommitReviewLink } from './CommitReviewLink';
 import styles from './HistoryList.module.css';
@@ -39,6 +40,8 @@ export function CommitHistoryDiffCard({
   onParentSelect: (hash: string) => void;
   onListFocus: () => void;
 }) {
+  const actor = commit.committed_by ?? commit.decided_by;
+  const account = useRecordedUser(actor?.kind === 'human' ? actor.id : undefined);
   const [parent, ...others] = commit.parents;
   const baseline = parent ? parentCommit?.content : EMPTY_CONTENT;
   const incomplete = commit.contentUnavailable || parentCommit?.contentUnavailable;
@@ -67,7 +70,11 @@ export function CommitHistoryDiffCard({
         <h2>{commitTitle(commit.message, commit.operation_count)}</h2>
         <div className={styles.commitMeta}>
           {commit.address_number && <span>#{commit.address_number}</span>}
-          <span>{commitByline(commit)}</span>
+          <span title={commitByline(commit)}>
+            {account
+              ? (commit.committed_by ? 'Committed by ' : 'Decided by ') + account
+              : commitByline(commit)}
+          </span>
           <time dateTime={commit.committed_at} title={commit.committed_at}>
             {historyTime(commit.committed_at)}
           </time>

@@ -21,6 +21,7 @@ function callerLabel(suffix: string | null, tab: string | null) {
     return 'Back to Workspace';
   if (/^\/reviews\/\d+$/.test(suffix)) return 'Back to review';
   if (/^\/checks(\/|$)/.test(suffix) || tab === 'checks') return 'Back to Run';
+  if (suffix === '/community' || tab === 'community') return 'Back to Community';
   if (suffix === '/pull-requests' || tab === 'pull-requests') return 'Back to pull request';
   if (suffix === '/diff') return 'Back to comparison';
   if (!tab && /^(?:\/branches\/[^/]+|\/commits\/\d+)?\/?$/.test(suffix)) return 'Back to State';

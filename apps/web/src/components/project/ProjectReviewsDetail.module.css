@@ -40,6 +40,9 @@
   color: var(--text-secondary);
   font-size: 13px;
 }
+.breadcrumb + .breadcrumb {
+  margin-left: 18px;
+}
 .breadcrumb:hover {
   color: var(--accent-commit);
 }

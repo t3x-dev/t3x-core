@@ -1,12 +1,14 @@
 'use client';
 
-import { ArrowRight, Users } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { collaborators } from '@/domain/project/community';
 import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { useNamespaceCollaboration } from '@/hooks/accounts/useNamespaceCollaboration';
 import { useProjectCollaboration } from '@/hooks/accounts/useProjectCollaboration';
 import { rememberRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
+import { CollaboratorList } from './CollaboratorList';
 import styles from './ProjectCommunityTab.module.css';
 
 interface ProjectCommunityTabProps {
@@ -21,8 +23,10 @@ export function ProjectCommunityTab({
   const pathname = usePathname();
   const { guestsQuery, canManageGuests } = useProjectCollaboration(projectId, {
     includeInvitations: false,
+    guestsStaleTime: 0,
   });
-  const guests = guestsQuery.error ? null : guestsQuery.data;
+  const guests =
+    !guestsQuery.error && guestsQuery.data?.project_id === projectId ? guestsQuery.data : null;
   const confirmedNamespaceId = guests?.namespace_id;
   const namespaceId =
     confirmedNamespaceId ?? (guestsQuery.error ? null : (resolvedNamespaceId ?? null));
@@ -30,29 +34,16 @@ export function ProjectCommunityTab({
     namespaceId,
     canReadMembers: !!namespaceId,
     canManageInvitations: false,
+    membersStaleTime: 0,
   });
-  const collaborators = new Map<string, { name: string; scopes: string[] }>();
-  // Wait for the project response to confirm the namespace before showing members.
+  // Only join an independently loaded namespace to a confirmed project.
   const members =
-    confirmedNamespaceId && !membersQuery.error ? (membersQuery.data?.members ?? []) : [];
-  for (const member of members) {
-    if (member.status !== 'active') continue;
-    collaborators.set(`${member.principal.kind}:${member.principal.principal_id}`, {
-      name: member.principal.display_name ?? member.principal.principal_id,
-      scopes: [`Namespace · ${member.role}`],
-    });
-  }
-  for (const guest of guests?.guests ?? []) {
-    if (guest.status !== 'active') continue;
-    const key = `${guest.principal.kind}:${guest.principal.principal_id}`;
-    const existing = collaborators.get(key);
-    if (existing) existing.scopes.push(`Project guest · ${guest.role}`);
-    else
-      collaborators.set(key, {
-        name: guest.principal.display_name ?? guest.principal.principal_id,
-        scopes: [`Project guest · ${guest.role}`],
-      });
-  }
+    confirmedNamespaceId &&
+    !membersQuery.error &&
+    membersQuery.data?.namespace_id === confirmedNamespaceId
+      ? membersQuery.data.members
+      : [];
+  const people = collaborators(members, guests?.guests ?? []);
   const projectPath = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId);
   const settingsPath = `${projectPath}/settings`;
   return (
@@ -61,13 +52,13 @@ export function ProjectCommunityTab({
       <section aria-labelledby="community-collaborators-title" className={styles.collaborators}>
         <div className={styles.headingRow}>
           <h3 id="community-collaborators-title">Collaborators</h3>
-          {canManageGuests && !guestsQuery.error ? (
+          {canManageGuests && guests ? (
             <Link
               className={styles.openObject}
               href={`${settingsPath}#access`}
               onNavigate={() => rememberRepositorySettingsReturn(projectId, settingsPath)}
             >
-              Manage access <ArrowRight aria-hidden="true" />
+              Manage project access <ArrowRight aria-hidden="true" />
             </Link>
           ) : null}
         </div>
@@ -88,28 +79,20 @@ export function ProjectCommunityTab({
         ) : null}
         {!guestsQuery.isLoading &&
         !membersQuery.isLoading &&
-        collaborators.size === 0 &&
+        people.size === 0 &&
         !guestsQuery.error &&
         !membersQuery.error ? (
           <p className={styles.message}>No collaborators visible.</p>
         ) : null}
-        {collaborators.size > 0 ? (
-          <ul className={styles.collaboratorList}>
-            {[...collaborators.entries()].map(([id, person]) => (
-              <li className={styles.collaboratorRow} key={id}>
-                <Users aria-hidden="true" />
-                <div className={styles.objectCopy}>
-                  <strong>{person.name}</strong>
-                  <div className={styles.scopes}>
-                    {person.scopes.map((scope) => (
-                      <span key={scope}>{scope}</span>
-                    ))}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        {people.size > 0 && (
+          <CollaboratorList
+            people={people}
+            projectId={projectId}
+            pathname={pathname}
+            membersPending={membersQuery.isLoading}
+            membersFailed={!!membersQuery.error}
+          />
+        )}
       </section>
     </section>
   );

@@ -9,13 +9,14 @@ export function useNamespaceCollaboration(input: {
   namespaceId: string | null;
   canReadMembers: boolean;
   canManageInvitations: boolean;
+  membersStaleTime?: number;
 }) {
   const client = getSharedApiClient();
   const membersQuery = useQuery({
     queryKey: namespaceQueryKey(input.namespaceId ?? 'none', 'members'),
     queryFn: () => client.listNamespaceMembers(input.namespaceId as string),
     enabled: Boolean(input.namespaceId && input.canReadMembers),
-    staleTime: 30_000,
+    staleTime: input.membersStaleTime ?? 30_000,
   });
   const invitationsQuery = useQuery({
     queryKey: namespaceQueryKey(input.namespaceId ?? 'none', 'invitations'),

@@ -4,7 +4,7 @@ import { composeActorLabel } from '@/domain/composePresentation';
 import { useQuery } from '@/hooks/shared/useQuery';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 
-export function useActorLabel(actorIds: readonly (string | undefined)[] = []) {
+function useActorProfiles(actorIds: readonly (string | undefined)[]) {
   const userIds = [
     ...new Set(actorIds.flatMap((id) => (id?.startsWith('user:') ? [id.slice(5)] : []))),
   ].sort();
@@ -21,8 +21,23 @@ export function useActorLabel(actorIds: readonly (string | undefined)[] = []) {
     },
     enabled: userIds.length > 0 && process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() !== 'true',
     staleTime: 60_000,
-  }).data;
+  });
+  return profiles.error ? undefined : profiles.data;
+}
 
+/** Use only resolved public profiles. Keep the stored actor as the fallback. */
+export function useRecordedUser(id?: string) {
+  const profiles = useActorProfiles([id]);
+  const profile = profiles?.find((user) => id === `user:${user.user_id}`);
+  if (!profile) return;
+  const name = profile.display_name?.trim();
+  return name && name !== profile.username
+    ? `${name} (@${profile.username})`
+    : `@${profile.username}`;
+}
+
+export function useActorLabel(actorIds: readonly (string | undefined)[] = []) {
+  const profiles = useActorProfiles(actorIds);
   return (id: string) => {
     if (id === 'human:local-user') return 'You';
     const profile = profiles?.find((user) => id === `user:${user.user_id}`);

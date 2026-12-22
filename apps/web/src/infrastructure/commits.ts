@@ -237,9 +237,10 @@ export async function listCommits(
   branch?: string,
   limit = 50,
   offset = 0,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  projection?: 'summary'
 ): Promise<ApiCommit[]> {
-  const query = buildQueryString({ branch, limit, offset });
+  const query = buildQueryString({ branch, limit, offset, projection });
   const res = await fetchWithTimeout(
     `${API_V1}/projects/${projectId}/commits?${query}`,
     undefined,

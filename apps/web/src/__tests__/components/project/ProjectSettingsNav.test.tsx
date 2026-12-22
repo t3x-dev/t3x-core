@@ -52,6 +52,37 @@ it('restores a Settings fragment when the addressed section loads', async () => 
   expect(window.location.hash).toBe('#autopilot');
 });
 
+it('focuses the real section after a placeholder with the same id has been replaced', async () => {
+  window.history.replaceState(null, '', '/owner/repo/settings#access');
+  const scroll = vi.fn();
+  const view = render(
+    <>
+      <ProjectSettingsNav />
+      <section key="loading" id="access">
+        <output data-settings-deferred>Loading…</output>
+      </section>
+    </>
+  );
+  expect(document.getElementById('access')).not.toHaveFocus();
+  view.rerender(
+    <>
+      <ProjectSettingsNav />
+      <section
+        key="ready"
+        id="access"
+        tabIndex={-1}
+        ref={(node) => {
+          if (node) node.scrollIntoView = scroll;
+        }}
+      >
+        Project access
+      </section>
+    </>
+  );
+  await waitFor(() => expect(document.getElementById('access')).toHaveFocus());
+  expect(scroll).toHaveBeenCalledWith({ behavior: 'instant', block: 'start' });
+});
+
 it('mobile section navigation preserves the route, focuses the destination, and respects reduced motion', async () => {
   window.history.replaceState(null, '', '/owner/repo/settings?returnTo=%2Fowner%2Frepo');
   document.documentElement.dataset.reducedMotion = 'true';

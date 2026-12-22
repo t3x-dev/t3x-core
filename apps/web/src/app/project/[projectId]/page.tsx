@@ -484,7 +484,7 @@ export function ProjectDetailPageContent({
         return (
           <ProjectReviewsTab
             canEdit={(projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true}
-            runSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
+            reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
             onDetailTabChange={(tab) => {

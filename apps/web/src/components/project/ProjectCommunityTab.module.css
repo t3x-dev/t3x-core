@@ -24,7 +24,6 @@
 }
 
 .headingRow,
-.collaboratorRow,
 .openObject {
   display: flex;
   align-items: center;
@@ -59,41 +58,125 @@
 }
 
 .openObject svg,
-.collaboratorRow > svg {
+.identity > svg {
   flex: none;
   width: 15px;
   height: 15px;
 }
 
-.message,
-.collaboratorRow {
+.message {
+  display: block;
   padding: 12px 16px;
   color: var(--text-secondary);
   border-top: 1px solid var(--stroke-divider);
   font-size: 13px;
 }
 
-.message {
-  display: block;
+.people {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
-
-.collaboratorList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.people th,
+.people td {
+  padding: 11px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  text-align: left;
+  font-weight: 400;
+  vertical-align: top;
 }
-
-.collaboratorRow {
-  gap: 12px;
+.people thead th {
+  padding-block: 9px;
+  font-weight: 500;
+  font-size: 12px;
 }
-
-.objectCopy strong {
-  color: var(--text-primary);
-  font-weight: 600;
+.people thead th:first-child {
+  width: 25%;
 }
-
-.scopes {
+.people thead th:nth-child(2),
+.people thead th:nth-child(3) {
+  width: 16%;
+}
+.people small {
+  display: inline-block;
+  margin-left: 12px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.identity {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
+  align-items: flex-start;
+  gap: 10px;
+}
+.identity svg {
+  margin-top: 2px;
+}
+.identity strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.identity span {
+  font-size: 12px;
+  margin-left: 8px;
+}
+.identity code {
+  display: block;
+  font-size: 12px;
+}
+.contribution {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  scroll-margin-block: 128px;
+}
+.contribution + .contribution,
+.extra {
+  margin-top: 4px;
+}
+.contribution span:first-child {
+  flex: none;
+  font-weight: 500;
+  color: var(--accent-commit);
+}
+.contribution span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.contribution:hover span:last-child {
+  color: var(--accent-commit);
+}
+.contribution:hover span:first-child {
+  text-decoration: underline;
+}
+.extra summary {
+  width: max-content;
+  cursor: pointer;
+  font-size: 12px;
+}
+.extra[open] summary {
+  margin-bottom: 6px;
+}
+.contribution:focus-visible,
+.extra summary:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: 2px;
+}
+
+.extra:not([open]) summary span:last-child,
+.extra[open] summary span:first-child {
+  display: none;
+}
+
+.contribution:focus {
+  border-radius: 4px;
+  background: var(--accent-commit-soft);
+  box-shadow: -3px 0 var(--accent-commit);
+}
+.contribution:focus span:last-child {
+  white-space: normal;
 }
