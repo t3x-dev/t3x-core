@@ -4,9 +4,9 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  ChevronRight,
   CircleDashed,
   RefreshCw,
+  Search,
   XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -30,12 +30,14 @@ import {
   getProjectIdRepoPath,
   workspaceLocation,
 } from '@/domain/project/repoPath';
+import { RUN_RESULTS } from '@/domain/project/runRecords';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './ProjectChecksPage.module.css';
+import { RunRecords } from './RunRecords';
 
 export function ProjectChecksPage({
   projectId,
@@ -61,7 +63,7 @@ export function ProjectChecksPage({
     const href = checksHref(projectId, { repositoryPath, recordId: recordAddress });
     router.replace(`${href}${query ? `?${query}` : ''}${window.location.hash}`, { scroll: false });
   }, [projectId, query, recordAddress, recordId, repositoryPath, router]);
-  const scopeKeys = ['kind', 'workspace', 'pr', 'commit', 'q'];
+  const scopeKeys = ['kind', 'workspace', 'pr', 'commit', 'q', 'result'];
   const scoped = !recordId && (pagination.cursor || scopeKeys.some((key) => params.get(key)));
   const returnTo = checksReturnTo(params.get('returnTo'), projectId, pathname);
   const listParams = new URLSearchParams(pagination.cleanQuery);
@@ -71,6 +73,19 @@ export function ProjectChecksPage({
   const detailParams = new URLSearchParams(query);
   detailParams.delete('returnTo');
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
+  function clearFilters() {
+    const next = new URLSearchParams(pagination.cleanQuery);
+    for (const key of scopeKeys) next.delete(key);
+    if (pagination.cursor && next.toString() === pagination.cleanQuery) {
+      pagination.openPage(null);
+      return;
+    }
+    window.history.pushState(
+      null,
+      '',
+      `${pathname}${next.size ? `?${next}` : ''}${window.location.hash}`
+    );
+  }
   function filter(name: string, value: string) {
     const next = new URLSearchParams(query);
     next.delete('cursor');
@@ -101,18 +116,21 @@ export function ProjectChecksPage({
             </Link>
           ) : null}
           <h1>{recordId ? 'Run details' : 'Run'}</h1>
-          <p>
-            {recordId
-              ? 'Results and evidence for the selected record.'
-              : 'Review evidence, validation runs, and current pull request checks.'}
-          </p>
+          {recordId ? <p>Results and evidence for the selected record.</p> : null}
         </div>
-        <Button variant="outline" size="sm" disabled={!current} onClick={() => refresh()}>
-          <RefreshCw size={14} /> Refresh
-        </Button>
+        <div className={styles.headerActions}>
+          {!recordId ? (
+            <Link href={workspacesHref}>
+              Open Workspaces <ArrowRight size={14} />
+            </Link>
+          ) : null}
+          <Button variant="outline" size="sm" disabled={!current} onClick={() => refresh()}>
+            <RefreshCw size={14} /> Refresh
+          </Button>
+        </div>
       </header>
       {!recordId ? (
-        <div className={styles.toolbar} data-design-tools>
+        <div className={styles.toolbar}>
           <form
             className={styles.search}
             onSubmit={(event) => {
@@ -120,15 +138,19 @@ export function ProjectChecksPage({
               filter('q', String(new FormData(event.currentTarget).get('q') ?? '').trim());
             }}
           >
-            <input
-              key={params.get('q') ?? ''}
-              name="q"
-              type="search"
-              aria-label="Search run records"
-              placeholder="Search names, Workspace, PR or record IDs…"
-              defaultValue={params.get('q') ?? ''}
-              maxLength={200}
-            />
+            <label className={styles.searchField}>
+              <Search size={15} aria-hidden="true" />
+              <input
+                key={params.get('q') ?? ''}
+                name="q"
+                type="search"
+                aria-label="Search run records"
+                placeholder="Search name, Workspace, review #, commit or PR…"
+                title="Try main · r31, Review #20, Commit #10, a hash or PR #2"
+                defaultValue={params.get('q') ?? ''}
+                maxLength={200}
+              />
+            </label>
             <Button type="submit" variant="outline" size="sm">
               Search
             </Button>
@@ -147,6 +169,20 @@ export function ProjectChecksPage({
               ))}
             </select>
           </label>
+          <label>
+            Check result
+            <select
+              value={params.get('result') ?? ''}
+              onChange={(event) => filter('result', event.target.value)}
+            >
+              <option value="">All results</option>
+              {Object.entries(RUN_RESULTS).map(([value, label]) => (
+                <option value={value} key={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           {['workspace', 'pr', 'commit'].map((name) =>
             params.get(name) ? (
               <button
@@ -159,9 +195,13 @@ export function ProjectChecksPage({
               </button>
             ) : null
           )}
-          <Link href={workspacesHref}>
-            Open Workspaces <ArrowRight size={14} />
-          </Link>
+          <span className={styles.clearSlot}>
+            {scoped ? (
+              <button type="button" className={styles.clear} onClick={clearFilters}>
+                Clear filters
+              </button>
+            ) : null}
+          </span>
         </div>
       ) : null}
       {!current ? (
@@ -196,6 +236,8 @@ export function ProjectChecksPage({
         <>
           <RunRecords
             records={current.records}
+            filtered={scopeKeys.some((key) => Boolean(params.get(key)))}
+            matchedCommit={current.matchedCommit}
             projectId={projectId}
             repositoryPath={repositoryPath}
             returnTo={listHref}
@@ -218,26 +260,17 @@ export function ProjectChecksPage({
         </>
       ) : scoped ? (
         <div className={styles.empty}>
-          <h2>No runs match this scope</h2>
+          <h2>
+            {pagination.cursor && params.has('result')
+              ? 'No older matches'
+              : 'No runs match this scope'}
+          </h2>
+          {pagination.cursor && params.has('result') ? (
+            <Button variant="outline" onClick={() => pagination.openPage(null)}>
+              Newest records
+            </Button>
+          ) : null}
           <p>Clear the search and filters to see the newest run records.</p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              const next = new URLSearchParams(pagination.cleanQuery);
-              for (const key of scopeKeys) next.delete(key);
-              if (pagination.cursor && next.toString() === pagination.cleanQuery) {
-                pagination.openPage(null);
-                return;
-              }
-              window.history.pushState(
-                null,
-                '',
-                `${pathname}${next.size ? `?${next}` : ''}${window.location.hash}`
-              );
-            }}
-          >
-            Clear filters
-          </Button>
         </div>
       ) : (
         <div className={styles.empty}>
@@ -245,134 +278,9 @@ export function ProjectChecksPage({
           <p>
             Prepare a review in a Workspace or run checks from a pull request to record evidence.
           </p>
-          <Link href={workspacesHref}>Open Workspaces</Link>
         </div>
       )}
     </div>
-  );
-}
-
-function RunRecords({
-  records,
-  projectId,
-  repositoryPath,
-  returnTo,
-  onNavigate,
-}: {
-  records: CheckRecord[];
-  projectId: string;
-  repositoryPath?: string;
-  returnTo: string;
-  onNavigate: (href: string) => void;
-}) {
-  const groups = new Map<string, { heading?: string; records: CheckRecord[] }>();
-  for (const record of records) {
-    const workspace = textValue(record.payload.workspace_id);
-    const snapshot = object(record.payload.snapshot);
-    const precondition = object(object(snapshot.review).precondition);
-    const revision = precondition.workspaceRevision;
-    if (record.kind === 'review' && workspace && Number.isSafeInteger(revision)) {
-      const key = JSON.stringify([workspace, revision]);
-      const branch = textValue(precondition.refName);
-      const heading = `${workspace === `workspace_branch:${branch}` ? branch : workspace} · r${revision}`;
-      const group = groups.get(key);
-      if (group) group.records.push(record);
-      else groups.set(key, { heading, records: [record] });
-    } else {
-      groups.set(record.id, { records: [record] });
-    }
-  }
-
-  return (
-    <section className={styles.list} aria-label="Run records">
-      {Array.from(groups, ([key, group]) => {
-        const showTransition =
-          new Set(group.records.map((record) => record.payload.transition_id)).size > 1;
-        const rows = group.records.map((record) => {
-          const view = checkRecordView(record);
-          const snapshot = object(record.payload.snapshot);
-          const decision = textValue(object(object(snapshot.transition).decision).outcome);
-          const snapshotId = view.snapshot || record.id.replace(/^review:/, '');
-          const transition = textValue(record.payload.transition_id);
-          const href = checksHref(projectId, {
-            repositoryPath,
-            recordId: record.address ?? record.id,
-            returnTo,
-          });
-          return (
-            <Link
-              className={styles.row}
-              key={record.id}
-              href={href}
-              onNavigate={() => onNavigate(href)}
-            >
-              <Status status={view.status} />
-              <div className={styles.rowMain}>
-                {group.heading ? (
-                  <>
-                    <strong title={snapshotId}>
-                      Snapshot {snapshotId.replace(/^rvs_/, '').slice(0, 8)}
-                    </strong>
-                    <span>
-                      {view.commit
-                        ? 'Committed'
-                        : decision
-                          ? `Decision: ${decision}`
-                          : 'No decision recorded'}
-                    </span>
-                    {showTransition && transition ? (
-                      <span title={transition}>
-                        Transition {transition.replace(/^trn_/, '').slice(0, 8)}
-                      </span>
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                    <strong>{view.title}</strong>
-                    <span>{view.target}</span>
-                  </>
-                )}
-              </div>
-              <div className={styles.rowMeta}>
-                {!group.heading ? <span>{CHECK_KIND_LABELS[record.kind]}</span> : null}
-                <time dateTime={record.created_at}>
-                  {formatDate(
-                    record.created_at,
-                    group.heading
-                      ? {
-                          year: 'numeric',
-                          month: 'numeric',
-                          day: 'numeric',
-                          hour: 'numeric',
-                          minute: '2-digit',
-                          second: '2-digit',
-                          fractionalSecondDigits: 3,
-                        }
-                      : undefined
-                  )}
-                </time>
-              </div>
-              <ArrowRight size={16} />
-            </Link>
-          );
-        });
-        return group.heading ? (
-          <details key={key} className={styles.runGroup} open>
-            <summary>
-              <ChevronRight size={15} aria-hidden="true" />
-              <strong>{group.heading}</strong>
-              <span>
-                {group.records.length} {group.records.length === 1 ? 'snapshot' : 'snapshots'} on
-                this page
-              </span>
-            </summary>
-            {rows}
-          </details>
-        ) : (
-          rows
-        );
-      })}
-    </section>
   );
 }
 

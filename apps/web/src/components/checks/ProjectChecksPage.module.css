@@ -24,7 +24,7 @@
   align-items: flex-start;
   padding: 12px 0 20px;
 }
-.header > div {
+.header > div:first-child {
   flex: 1;
   min-width: 0;
 }
@@ -77,7 +77,7 @@
 }
 .back,
 .actions a,
-.toolbar > a {
+.headerActions a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -87,89 +87,91 @@
   min-height: 32px;
   margin-bottom: 8px;
 }
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.headerActions a,
+.page .clear {
+  color: var(--accent-commit);
+  font-size: 13px;
+}
+.clearSlot {
+  width: 78px;
+}
+.clear {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.clear:hover {
+  text-decoration: underline;
+}
 .toolbar {
-  row-gap: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+  gap: 10px 14px;
 }
 .search {
   display: flex;
-  flex: 1 1 100%;
-  gap: 8px;
-}
-.search input {
-  flex: 1;
+  align-items: center;
+  flex: 1 1 380px;
   min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--stroke-divider);
-  border-radius: 6px;
-  background: var(--surface-card);
-  color: var(--text-primary);
+  gap: 8px;
 }
 .toolbar label {
   display: flex;
   align-items: center;
   gap: 8px;
+  color: var(--text-secondary);
   font-size: 13px;
+}
+.searchField,
+.toolbar select,
+.scope {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  height: 32px;
+  padding: 0 10px;
+  color: var(--text-primary);
+}
+.searchField {
+  flex: 1;
+  min-width: 0;
+}
+.searchField input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  background: none;
+  color: var(--text-primary);
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  padding: 0;
+}
+.searchField:focus-within {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: 1px;
 }
 .toolbar select,
 .scope {
-  border: 1px solid var(--stroke-divider);
-  border-radius: 6px;
-  background: var(--surface-card);
-  padding: 7px 10px;
-  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
 }
 .scope {
   max-width: 100%;
+  height: auto;
+  min-height: 28px;
   overflow-wrap: anywhere;
   text-align: left;
 }
-.toolbar > a {
-  margin-left: auto;
-}
-.list {
-  border: 1px solid var(--stroke-divider);
-  border-radius: 6px;
-  overflow: hidden;
-}
-.row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 16px;
-  border-bottom: 1px solid var(--stroke-divider);
-}
-.row:last-child {
-  border-bottom: 0;
-}
-.page .row:hover {
-  background: var(--surface-panel);
-  text-decoration: none;
-}
-.rowMain,
-.rowMeta {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-.rowMain {
-  flex: 1;
-  gap: 4px;
-  overflow-wrap: anywhere;
-}
-.rowMain strong {
-  font-weight: 600;
-}
-.rowMain span,
-.rowMeta,
 .identifier,
 .kind {
   font-size: 12px;
   color: var(--text-secondary);
-}
-.rowMeta {
-  text-align: right;
 }
 .status {
   display: inline-flex;
@@ -213,7 +215,7 @@
 .actions {
   margin: 16px 0;
 }
-.page details:not(.runGroup) {
+.page :is(.summary, .detail) details {
   margin-top: 16px;
 }
 .page summary {
@@ -313,68 +315,10 @@
     flex-direction: row;
     flex-wrap: wrap;
   }
-  .row {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .rowMain {
-    flex-basis: 65%;
-  }
-  .rowMeta {
-    text-align: left;
-  }
-  .row > svg {
-    margin-left: auto;
-  }
   .metadata > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
-}
-
-.runGroup {
-  border-bottom: 1px solid var(--stroke-divider);
-}
-.runGroup ~ .runGroup {
-  margin-top: 8px;
-}
-.runGroup:last-child {
-  border-bottom: 0;
-}
-.runGroup > summary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 16px;
-  background: var(--surface-panel);
-  cursor: pointer;
-  overflow-wrap: anywhere;
-  list-style: none;
-}
-.runGroup > summary::-webkit-details-marker {
-  display: none;
-}
-.runGroup[open] > summary svg {
-  transform: rotate(90deg);
-}
-.runGroup > summary span {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-:global(html[data-design]) .list {
-  display: grid;
-  gap: 10px;
-}
-:global(html[data-design]) .row {
-  padding: 12px;
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--design-radius);
-}
-:global([data-design="design1"]) .list {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
 }
 
 :global(html[data-design="design2"]) .page {
@@ -382,8 +326,7 @@
 }
 :global(html[data-design="design2"]) .header,
 :global(html[data-design="design2"]) .empty,
-:global(html[data-design="design2"]) .items,
-:global(html[data-design="design2"]) .runGroup {
+:global(html[data-design="design2"]) .items {
   border: 1px solid var(--stroke-default);
   border-radius: var(--design-radius);
   background: var(--surface-card);
@@ -391,22 +334,6 @@
 :global(html[data-design="design2"]) .header {
   margin-bottom: 12px;
   padding: 14px 18px;
-}
-:global(html[data-design="design2"]) .list {
-  overflow: visible;
-  border: 0;
-}
-:global(html[data-design="design2"]) .runGroup {
-  min-width: 0;
-  margin: 0;
-  padding: 8px;
-  background: var(--surface-panel);
-}
-:global(html[data-design="design2"]) .runGroup > summary {
-  padding: 5px 8px;
-}
-:global(html[data-design="design2"]) .runGroup > .row {
-  margin-top: 6px;
 }
 :global(html[data-design="design2"]) .page :is(.summary, .items, .detail) {
   padding: 16px;

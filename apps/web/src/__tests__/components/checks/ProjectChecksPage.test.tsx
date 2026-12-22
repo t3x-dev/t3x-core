@@ -10,6 +10,7 @@ import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const mocks = vi.hoisted(() => ({
+  address: vi.fn(),
   list: vi.fn(),
   detail: vi.fn(),
   push: vi.fn(),
@@ -21,6 +22,9 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
   useSearchParams: () => new URLSearchParams(mocks.query),
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
+}));
+vi.mock('@/queries/repositoryObjectAddresses', () => ({
+  getRepositoryObjectAddress: mocks.address,
 }));
 vi.mock('@/queries/checks', () => ({
   fetchProjectChecks: mocks.list,
@@ -223,6 +227,53 @@ describe('Repository Checks', () => {
       'href',
       '/owner/repo/checks'
     );
+  });
+  it('finds a matching outcome after an empty server page and preserves filters on return', async () => {
+    mocks.query = 'kind=review&result=failed';
+    const other = {
+      ...record,
+      id: 'review:passed',
+      payload: { ...record.payload, snapshot: { transition: { checks: {} } } },
+    };
+    mocks.list
+      .mockResolvedValueOnce({ records: [other], next_cursor: 'second' })
+      .mockResolvedValueOnce({ records: [record], next_cursor: 'more' });
+    render(<ProjectChecksPage projectId="p" />);
+    const row = await screen.findByRole('link', { name: /Snapshot r12/ });
+    expect(mocks.list.mock.calls.map(([, query]) => query)).toEqual([
+      'kind=review',
+      'kind=review&cursor=second',
+    ]);
+    expect(mocks.detail).not.toHaveBeenCalled();
+    expect(
+      new URL(row.getAttribute('href')!, 'http://localhost').searchParams.get('returnTo')
+    ).toBe('/owner/repo/checks?kind=review&result=failed');
+    expect(screen.getByRole('combobox', { name: 'Check result' })).toHaveValue('failed');
+    expect(screen.getByRole('button', { name: 'Older records' })).toBeEnabled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Check result' }), {
+      target: { value: 'passed' },
+    });
+    expect(window.location.search).toBe('?kind=review&result=passed');
+  });
+  it('resolves a repository commit number after access and never drops an existing scope', async () => {
+    mocks.query = 'q=Commit+%2310&workspace=ws%3Amain';
+    mocks.address.mockResolvedValue({ id: 'sha256:recorded', number: '10' });
+    render(<ProjectChecksPage projectId="p" />);
+    await screen.findByRole('link', { name: /Snapshot r12/ });
+    expect(mocks.address).toHaveBeenCalledWith('p', 'commit', '10');
+    expect(mocks.list).toHaveBeenCalledWith(
+      'p',
+      'workspace=ws%3Amain&commit=sha256%3Arecorded',
+      expect.any(AbortSignal)
+    );
+  });
+  it('does not mistake an unsuccessful page read or a repeated cursor for no matches', async () => {
+    mocks.query = 'result=passed';
+    mocks.list.mockResolvedValue({ records: [record], next_cursor: 'loop' });
+    render(<ProjectChecksPage projectId="p" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Runs unavailable');
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('No runs match this scope')).not.toBeInTheDocument();
   });
   it('groups only review snapshots with the same Workspace and revision on the page', async () => {
     const committed = {

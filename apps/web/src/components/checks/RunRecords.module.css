@@ -1,0 +1,154 @@
+.list {
+  --run-columns: minmax(280px, 1.9fr) minmax(152px, 1.12fr) minmax(210px, 1.34fr)
+    minmax(180px, 0.95fr) 16px;
+  border: 1px solid var(--stroke-default);
+  background: var(--surface-card);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  font-size: 13px;
+}
+.table {
+  min-width: 944px;
+}
+.labels,
+.table .row {
+  display: grid;
+  grid-template-columns: var(--run-columns);
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+}
+.labels,
+.count {
+  min-height: 36px;
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.count {
+  display: flex;
+  align-items: center;
+  padding-inline: 16px;
+  border-top: 1px solid var(--stroke-divider);
+  font-weight: 400;
+}
+.table .group {
+  margin: 0;
+}
+.table .group > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--stroke-default);
+  background: var(--surface-panel);
+  list-style: none;
+  cursor: pointer;
+  font-size: 13px;
+}
+.group > summary::-webkit-details-marker {
+  display: none;
+}
+.group[open] > summary svg {
+  transform: rotate(90deg);
+}
+.group strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.group summary > span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.table .row {
+  min-height: 45px;
+  padding-block: 9px;
+  border-top: 1px solid var(--stroke-divider);
+  color: var(--text-primary);
+}
+.table .row:hover,
+.table .group > summary:hover {
+  background: var(--surface-hover);
+  text-decoration: none;
+}
+.table .row:hover strong,
+.table .row:hover > svg {
+  color: var(--accent-commit);
+}
+.table .row:focus-visible,
+.table summary:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
+}
+.identity,
+.description,
+.status,
+.decision,
+.decision code,
+.row time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.description,
+.decision {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  overflow-wrap: anywhere;
+}
+.description strong {
+  font-weight: 550;
+}
+.identity > svg,
+.row > svg,
+.description span,
+.decision,
+.row time {
+  color: var(--text-secondary);
+}
+.identity > svg,
+.status > svg {
+  flex-shrink: 0;
+}
+.description span,
+.decision,
+.row time {
+  font-size: 12px;
+}
+.description span,
+.decision code {
+  font-family: var(--font-mono, monospace);
+}
+.decision code {
+  gap: 5px;
+  color: var(--text-primary);
+}
+.row time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  gap: 10px;
+}
+.reason {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.status {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.status[data-outcome="passed"] {
+  color: var(--status-success);
+}
+.status[data-outcome="failed"] {
+  color: var(--status-error);
+}
+.status[data-outcome="running"] {
+  color: var(--accent-commit);
+}
