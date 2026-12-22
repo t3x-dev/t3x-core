@@ -396,6 +396,26 @@ describe('Repository Checks', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Record unavailable'));
     expect(screen.queryByText('EVIDENCE_MISSING')).not.toBeInTheDocument();
   });
+  it('never substitutes a new check for a replaced PR check ID', async () => {
+    mocks.query = 'check=old';
+    mocks.pathname = '/owner/repo/checks/pr-1';
+    mocks.detail.mockResolvedValue({
+      id: 'pull-request:pr1',
+      kind: 'pull-request',
+      created_at: record.created_at,
+      payload: {
+        number: 1,
+        title: 'Change',
+        source_branch: 'dev',
+        target_branch: 'main',
+        checks: [{ checkId: 'new', title: 'New check', status: 'passed', message: 'New result' }],
+      },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="pr-1" repositoryPath="/owner/repo" />);
+    expect(await screen.findByText(/no longer in the saved PR summary/)).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'New check' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New check/ })).not.toHaveAttribute('aria-current');
+  });
   it('labels PR data as replaceable current readiness', async () => {
     mocks.detail.mockResolvedValue({
       id: 'pull-request:pr1',

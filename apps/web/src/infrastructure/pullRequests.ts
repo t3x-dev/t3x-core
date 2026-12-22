@@ -85,6 +85,7 @@ export interface ApiProjectPullRequestActivity {
 }
 
 export interface ApiProjectPullRequestDetail extends ApiProjectPullRequest {
+  current_heads?: { source_commit_id: string | null; target_commit_id: string | null };
   required_action?: { kind: 'schema_migration'; branch: string } | null;
   diff_summary: {
     changed_nodes: number;

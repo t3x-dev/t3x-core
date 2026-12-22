@@ -1415,6 +1415,86 @@ describe('ProjectReviewsTab', () => {
     expect(evidence.closest('details')).toHaveAttribute('open');
   });
 
+  it('separates the saved versions from current heads and opens a specific check in Run', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      readiness_current: false,
+      current_heads: { source_commit_id: 'sha256:feature', target_commit_id: 'sha256:deadbeef12' },
+    });
+    pullRequestApi.fetchMergeReview.mockRejectedValue(Error('Needs refresh'));
+    render(
+      <ProjectReviewsTab
+        projectId="proj_real"
+        initialPullRequestNumber={1}
+        repositoryPath="/owner/repo"
+      />
+    );
+    await screen.findByRole('heading', { name: blockedPullRequest.title });
+    fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
+    expect(await screen.findByRole('heading', { name: 'Previous checks' })).toBeVisible();
+    expect(screen.getByText('Unchanged')).toBeVisible();
+    expect(screen.getByTitle('sha256:deadbeef12')).toHaveTextContent('deadbee');
+    expect(screen.queryByRole('button', { name: 'Review conflicts' })).not.toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Inspect Conflict resolution in Run' });
+    const to = new URL(link.getAttribute('href')!, 'https://t3x.local');
+    expect(to.pathname).toBe('/owner/repo/checks/pr-1');
+    expect(to.searchParams.get('check')).toBe('chk_conflict');
+    expect(to.searchParams.get('returnTo')).toBe('/owner/repo/pull-requests?pr=1&prTab=checks');
+    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
+  });
+
+  it('locates the unresolved field from Checks and keeps a blocked rerun on the same tab', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    pullRequestApi.rerunReadiness.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      checks: [
+        {
+          ...blockedPullRequestDetail.checks[0],
+          id: 'latest',
+          message: 'Both conflicts still need attention.',
+        },
+      ],
+    });
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await screen.findByRole('heading', { name: 'Resolve conflict' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rerun readiness' }));
+    expect(await screen.findByText('Both conflicts still need attention.')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(await screen.findByRole('button', { name: 'Review conflicts' }));
+    expect(
+      screen.getByRole('button', { name: 'Inspect candidate.product.problem' })
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(pullRequestApi.saveMergeDecision).not.toHaveBeenCalled();
+  });
+
+  it('explains the first check before leaving draft and never links to an empty report', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      status: 'draft',
+      merge_draft_id: null,
+      checks: [],
+    });
+    pullRequestApi.rerunReadiness.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await screen.findByRole('heading', { name: blockedPullRequest.title });
+    fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
+    expect(screen.getByText('Draft')).toBeVisible();
+    expect(screen.getByText(/Running checks moves this PR out of draft/)).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'View details in Run' })).not.toBeInTheDocument();
+    expect(pullRequestApi.rerunReadiness).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Run checks & leave draft' }));
+    expect(
+      await screen.findByRole('link', { name: 'Inspect Conflict resolution in Run' })
+    ).toBeVisible();
+    expect(pullRequestApi.rerunReadiness).toHaveBeenCalledExactlyOnceWith('proj_real', {
+      number: 1,
+    });
+  });
+
   it('continues at a field and keeps navigation out of conflict decisions', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue({
       ...blockedPullRequestDetail,

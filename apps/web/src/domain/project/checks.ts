@@ -1,4 +1,11 @@
+import { shortHash } from '@/domain/format/formatters';
 import { getProjectIdRepoPath } from './repoPath';
+
+/** A saved observation cannot say where a branch points today. Keep its raw evidence intact. */
+export function describePullRequestCheck(message: string) {
+  const match = /^(sha256:[a-f0-9]{64}) is the current head of (.+)\.$/i.exec(message);
+  return match ? `${shortHash(match[1])} was the head of ${match[2]} when checked.` : message;
+}
 
 export function isUnverifiedPullRequestCheck(message: string) {
   return /No CommitV2 Statement constraint provider configured|node\(s\) in merge result|No nodes to verify/.test(
@@ -191,12 +198,12 @@ export function checkItems(record: CheckRecord): CheckItem[] {
   if (record.kind === 'pull-request') {
     return entries(p.checks).map((check) => {
       const message = textValue(check.message);
-      const unverified = isUnverifiedPullRequestCheck(message);
+      const unverified = check.status === 'passed' && isUnverifiedPullRequestCheck(message);
       return {
         id: textValue(check.checkId),
         title: textValue(check.title),
         status: unverified ? 'not_verified' : textValue(check.status),
-        summary: message,
+        summary: describePullRequestCheck(message),
         findings:
           !unverified &&
           ['blocked', 'failed', 'warning'].includes(textValue(check.status)) &&

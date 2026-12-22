@@ -105,6 +105,94 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await page.reload();
     await expect(field).toBeFocused();
     await expect(mark).not.toBeChecked();
+
+    await page.getByRole('tab', { name: 'Checks', exact: true }).click();
+    const openCheck = page.getByRole('link', {
+      name: 'Inspect ' + checks[0].title + ' in Run',
+      exact: true,
+    });
+    await openCheck.click();
+    await expect(page.getByRole('heading', { name: checks[0].title, exact: true })).toBeVisible();
+    const original = page.url();
+    expect(new URL(original).searchParams.get('check')).toBe(checks[0].id);
+    await page.screenshot({
+      path: testInfo.outputPath('prchecks-report.png'),
+      animations: 'disabled',
+    });
+    await page.getByRole('link', { name: 'Back to PR #' + number + ' checks' }).click();
+    await expect(openCheck).toBeVisible();
+
+    const advanced = await commit('review-checklist', 3, source);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Previous checks' })).toBeVisible();
+    await expect(page.getByTitle(advanced, { exact: true })).toBeVisible();
+    await expect(page.getByText(/was the head of review-checklist when checked\./)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+    await page.screenshot({
+      path: testInfo.outputPath('prchecks-old.png'),
+      animations: 'disabled',
+    });
+    const updated = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/checks/rerun') && response.request().method() === 'POST'
+    );
+    await page.getByRole('button', { name: 'Rerun readiness' }).click();
+    expect((await updated).ok()).toBeTruthy();
+    await expect(page.getByRole('heading', { name: 'Readiness checks' })).toBeVisible();
+    await expect(
+      page
+        .getByRole('complementary', { name: 'Check context' })
+        .getByTitle(advanced, { exact: true })
+    ).toBeVisible();
+    await expect(openCheck).not.toHaveAttribute('href', new RegExp(checks[0].id));
+    await page.screenshot({
+      path: testInfo.outputPath('prchecks-refreshed.png'),
+      animations: 'disabled',
+    });
+    await page.goto(original);
+    await expect(page.getByText(/no longer in the saved PR summary/)).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath('prchecks-replaced.png'),
+      animations: 'disabled',
+    });
+    const draftHead = await commit('draft-checklist', 4, main);
+    const draftResponse = await request.post(api, {
+      data: {
+        source_branch: 'draft-checklist',
+        target_branch: 'main',
+        title: 'Draft checklist',
+        draft: true,
+        expected_source_commit_id: draftHead,
+        expected_target_commit_id: main,
+      },
+    });
+    expect(draftResponse.ok()).toBeTruthy();
+    const draft = (await draftResponse.json()).data;
+    expect(draft.status).toBe('draft');
+    await page.goto(url + '?pr=' + draft.number + '&prTab=checks');
+    const startChecks = page.getByRole('button', { name: 'Run checks & leave draft' });
+    await expect(startChecks).toBeEnabled();
+    // The server already records both heads and a pending simulation for a new draft.
+    expect(draft.checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'merge_simulation', status: 'pending' }),
+      ])
+    );
+    await expect(page.getByRole('link', { name: 'View details in Run' })).toBeVisible();
+    await expect(page.getByText('Pending', { exact: true })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath('prchecks-draft.png'),
+      animations: 'disabled',
+    });
+    await startChecks.click();
+    await expect(page.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
+    await expect(page.getByText('Pending', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'View details in Run' })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath('prchecks-started.png'),
+      animations: 'disabled',
+    });
+    expect((await (await request.get(api + '/' + draft.number)).json()).data.status).toBe('ready');
   } finally {
     await cleanupProject(request, projectId);
   }

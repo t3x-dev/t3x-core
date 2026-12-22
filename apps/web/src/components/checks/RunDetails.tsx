@@ -45,7 +45,12 @@ export function RunDetails({
 }) {
   const view = checkRecordView(record);
   const p = record.payload;
-  const selected = initialCheck(view, params.get('check'));
+  const requested = params.get('check');
+  const missingCheck =
+    record.kind === 'pull-request' &&
+    Boolean(requested) &&
+    !view.items.some((item) => item.id === requested);
+  const selected = missingCheck ? undefined : initialCheck(view, requested);
   const findings = orderedFindings(view);
   const linkField = useRunFields(
     record,
@@ -351,7 +356,12 @@ export function RunDetails({
               ))}
             </nav>
             <section className={styles.detail} aria-label="Selected check">
-              {selected ? (
+              {missingCheck ? (
+                <p role="alert">
+                  This check is no longer in the saved PR summary. A rerun replaces the previous
+                  results. Select a current check to inspect it.
+                </p>
+              ) : selected ? (
                 <>
                   <div className={styles.title}>
                     <h2>{selected.title}</h2>

@@ -173,6 +173,10 @@ const PullRequestDiffSummarySchema = z.object({
 });
 
 const PullRequestDetailSchema = PullRequestSchema.extend({
+  current_heads: z.object({
+    source_commit_id: z.string().nullable(),
+    target_commit_id: z.string().nullable(),
+  }),
   diff_summary: PullRequestDiffSummarySchema,
   checks: z.array(PullRequestCheckSchema),
   activity: z.array(PullRequestActivitySchema),
@@ -324,6 +328,10 @@ async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest) {
   return {
     ...toApiPullRequest(pullRequest),
     readiness_current: readinessCurrent,
+    current_heads: {
+      source_commit_id: source?.headCommitHash ?? null,
+      target_commit_id: target?.headCommitHash ?? null,
+    },
     diff_summary: pullRequest.diffSummary,
     checks: checks.map(toApiCheck),
     activity: activity.map(toApiActivity),
@@ -1117,10 +1125,17 @@ pullRequestRoutes.openapi(getPullRequestRoute, async (c) => {
   const { number, projectId } = c.req.valid('param');
   const { access, db } = await requireProject(c, projectId);
   if (access instanceof Response) return access;
-  const pullRequest = await findPullRequestByNumber(db, projectId, number);
-  if (!pullRequest)
-    return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
-  return c.json({ success: true as const, data: await toApiDetail(db, pullRequest) }, 200);
+  // The checks are replaced by a rerun. Read their inputs and both heads from one snapshot.
+  const detail = await db.transaction(
+    async (tx) => {
+      const reader = tx as AnyDB;
+      const pullRequest = await findPullRequestByNumber(reader, projectId, number);
+      return pullRequest ? toApiDetail(reader, pullRequest) : null;
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' }
+  );
+  if (!detail) return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
+  return c.json({ success: true as const, data: detail }, 200);
 });
 
 const listChecksRoute = createRoute({

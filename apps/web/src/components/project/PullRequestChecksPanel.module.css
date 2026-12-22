@@ -1,0 +1,111 @@
+.heading,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+.heading {
+  border-radius: var(--radius-workbench-group) var(--radius-workbench-group) 0 0;
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.heading h2 {
+  margin-right: auto;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.heading strong,
+.guidance[data-outdated],
+.versions p[data-changed] {
+  color: var(--diff-modified-text);
+}
+.row {
+  align-items: flex-start;
+  border-top: 1px solid var(--stroke-divider);
+  padding-block: 10px;
+}
+.row > svg {
+  width: 16px;
+  height: 16px;
+}
+.rows[data-previous] .row > svg {
+  color: var(--text-secondary);
+}
+
+.row h3 a,
+.run {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-commit);
+}
+
+.row h3 a:hover,
+.run:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.row h3,
+.row h3 a {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.row p {
+  margin-top: 3px;
+}
+.versions {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.versions > div {
+  display: grid;
+  grid-template-columns: 55px minmax(0, 1fr);
+  gap: 8px;
+}
+.versions dd div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.versions strong {
+  font-weight: 500;
+}
+.versions dt,
+.versions p,
+.versions code,
+.timestamp {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.versions p {
+  margin-top: 4px;
+}
+.versions p code {
+  color: inherit;
+}
+.timestamp,
+.guidance,
+.run {
+  margin-top: 10px;
+}
+.guidance,
+.run,
+.empty {
+  font-size: 13px;
+}
+.guidance,
+.empty {
+  color: var(--text-secondary);
+}
+.empty {
+  padding: 16px;
+}

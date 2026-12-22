@@ -26,7 +26,6 @@ import {
   RefreshCw,
   Search,
   SearchX,
-  ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -34,7 +33,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { shortHash } from '@/domain/format/formatters';
-import { checksHref, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
+import { describePullRequestCheck, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
 import { changedSlots, summarizeMergeReview } from '@/domain/project/pullRequestMergeReview';
 import {
   getProjectIdHistoryPath,
@@ -46,7 +45,6 @@ import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefet
 import type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,
-  ApiProjectPullRequestCheck,
   ApiProjectPullRequestCompareCandidate,
   ApiProjectPullRequestDetail,
 } from '@/hooks/projects/useProjectPullRequestsApi';
@@ -66,6 +64,12 @@ import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
 import { PullRequestChangePreview } from './PullRequestChangePreview';
+import {
+  CHECK_STATUS_LABELS,
+  CheckIcon,
+  type PullRequestCheck,
+  PullRequestChecksPanel,
+} from './PullRequestChecksPanel';
 import {
   type MergeDecisionSaveState,
   type MergeResolutionProgress,
@@ -106,6 +110,7 @@ interface ProjectPullRequest {
   mergeCommitId?: string;
   status: PullRequestStatus;
   readinessCurrent?: boolean;
+  currentHeads?: ApiProjectPullRequestDetail['current_heads'];
   checkStates?: ApiProjectPullRequest['check_states'];
   requiredAction?: { kind: 'schema_migration'; branch: string } | null;
   author: string;
@@ -121,14 +126,6 @@ interface ProjectPullRequest {
   checks?: PullRequestCheck[];
   activity?: PullRequestActivity[];
   diffSummary?: PullRequestDiffSummary;
-}
-
-interface PullRequestCheck {
-  kind?: ApiProjectPullRequestCheck['kind'];
-  id: string;
-  label: string;
-  status: ApiProjectPullRequestCheck['status'] | 'not_verified';
-  detail: string;
 }
 
 interface PullRequestActivity {
@@ -385,6 +382,7 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
   return {
     ...toProjectPullRequest(api),
     requiredAction: api.required_action,
+    currentHeads: api.current_heads,
     activity: api.activity.map((item) => ({
       actor: item.actor_id,
       ...(item.details ? { audit: item.details } : {}),
@@ -395,7 +393,8 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
     })),
     checks: api.checks.map((check) => ({
       kind: check.kind,
-      detail: check.message ?? 'No additional details.',
+      completedAt: check.completed_at,
+      detail: describePullRequestCheck(check.message ?? 'No additional details.'),
       id: check.id,
       label: check.title,
       status:
@@ -1249,13 +1248,15 @@ export function ProjectReviewsTab({
   };
 
   const rerunReadiness = (pullRequest: ProjectPullRequest) => {
-    if (!['open', 'ready', 'blocked'].includes(pullRequest.status) || rerunningId) return;
+    if (!['draft', 'open', 'ready', 'blocked'].includes(pullRequest.status) || rerunningId) return;
 
     setRerunningId(pullRequest.id);
     setReadinessError(null);
 
     if (!projectId) {
-      const nextStatus = pullRequest.status === 'open' ? 'ready' : pullRequest.status;
+      const nextStatus = ['open', 'draft'].includes(pullRequest.status)
+        ? 'ready'
+        : pullRequest.status;
       const next: ProjectPullRequest = {
         ...pullRequest,
         readinessLabel: nextStatus === 'ready' ? 'ready to merge' : pullRequest.readinessLabel,
@@ -1288,7 +1289,8 @@ export function ProjectReviewsTab({
         setPullRequests((items) => items.map((item) => (item.id === mapped.id ? mapped : item)));
         setConflictDecision(null);
         setConflictProgress(null);
-        if (mapped.status === 'blocked') setDetailTab('structured-diff');
+        if (mapped.status === 'blocked')
+          setDetailTab((tab) => (tab === 'checks' ? tab : 'structured-diff'));
       })
       .catch((err) => {
         setReadinessError(
@@ -2503,7 +2505,15 @@ function PullRequestDetailView({
   const [copied, setCopied] = useState(false);
   const tabsId = useId();
   // Keep one review session across tabs so pending decision saves are not discarded.
-  const reviewKey = `${pullRequest.number}:${pullRequest.mergeDraftId ?? 'none'}:${pullRequest.sourceCommitId}:${pullRequest.targetBaseCommitId}:${pullRequest.updatedAtIso ?? ''}`;
+  // A rerun replaces check IDs even when the heads and the displayed time stay the same.
+  const reviewKey = JSON.stringify([
+    pullRequest.number,
+    pullRequest.mergeDraftId,
+    pullRequest.sourceCommitId,
+    pullRequest.targetBaseCommitId,
+    pullRequest.updatedAtIso,
+    pullRequest.checks?.map((check) => check.id),
+  ]);
   const [loadedReview, setLoadedReview] = useState<(MergeReviewLoadState & { key: string }) | null>(
     null
   );
@@ -2535,7 +2545,15 @@ function PullRequestDetailView({
   const reading = usePullRequestReading(projectId, pullRequest.number, reviewState.review);
   const saveState = savedDecision?.key === reviewKey ? savedDecision.state : 'idle';
   const terminal = ['merged', 'closed'].includes(pullRequest.status);
-  const canRecheck = ['open', 'ready', 'blocked'].includes(pullRequest.status);
+  const canRecheck = ['draft', 'open', 'ready', 'blocked'].includes(pullRequest.status);
+  const draft = pullRequest.status === 'draft';
+  const awaitingResults = pullRequest.status === 'checking';
+  const firstCheck = canRecheck && !pullRequest.checks?.length;
+  const checkAction = draft
+    ? 'Run checks & leave draft'
+    : firstCheck
+      ? 'Run checks'
+      : 'Rerun checks';
   const checksOutdated =
     !terminal &&
     (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
@@ -2545,19 +2563,26 @@ function PullRequestDetailView({
     : (pullRequest.requiredAction ?? reviewState.requiredAction);
   const comparisonBlocker =
     projectId && !terminal
-      ? checksOutdated
-        ? 'Recorded checks apply to old branch versions. Rerun checks for the current heads.'
-        : migrationAction
-          ? `Schema migration required on ${migrationAction.branch}. Commit a validated Schema on that branch, then rerun checks.`
-          : reviewState.error
-            ? 'Merge is blocked until the comparison is available. Retry comparison in Changes or rerun readiness.'
-            : reviewState.loading
-              ? 'Loading the reviewed comparison before merging…'
-              : !reviewState.review
-                ? (pullRequest.checks?.find(
-                    (check) => check.kind === 'merge_simulation' && check.status === 'failed'
-                  )?.detail ?? 'Prepare a merge comparison by rerunning readiness.')
-                : null
+      ? draft
+        ? 'Running checks moves this PR out of draft. It will be ready or blocked.'
+        : awaitingResults
+          ? 'Checks are running. Refresh this PR to see the latest results.'
+          : checksOutdated
+            ? 'Recorded checks apply to old branch versions. Rerun checks for the current heads.'
+            : migrationAction
+              ? `Schema migration required on ${migrationAction.branch}. Commit a validated Schema on that branch, then rerun checks.`
+              : reviewState.error
+                ? 'Merge is blocked until the comparison is available. Retry comparison in Changes or rerun readiness.'
+                : reviewState.loading
+                  ? 'Loading the reviewed comparison before merging…'
+                  : !reviewState.review
+                    ? (pullRequest.checks?.find(
+                        (check) => check.kind === 'merge_simulation' && check.status === 'failed'
+                      )?.detail ??
+                      (firstCheck
+                        ? 'Run checks to prepare the merge comparison.'
+                        : 'Prepare a merge comparison by rerunning readiness.'))
+                    : null
       : null;
   const busy = closing || merging || rerunning || detailLoading || saveState === 'saving';
   const ready =
@@ -2567,18 +2592,22 @@ function PullRequestDetailView({
     saveState !== 'error' &&
     (conflictProgress?.unresolved ?? 0) === 0 &&
     (pullRequest.status === 'ready' || conflictResolved);
-  const readinessStatus = terminal
-    ? pullRequest.status
-    : reviewState.loading
-      ? 'checking'
-      : comparisonBlocker || (conflictProgress?.unresolved ?? 0) > 0 || saveState === 'error'
-        ? 'blocked'
-        : saveState === 'saving'
-          ? 'checking'
-          : ready
-            ? 'ready'
-            : pullRequest.status;
+  const readinessStatus =
+    terminal || draft || awaitingResults || (pullRequest.status === 'open' && firstCheck)
+      ? pullRequest.status
+      : reviewState.loading
+        ? 'checking'
+        : comparisonBlocker || (conflictProgress?.unresolved ?? 0) > 0 || saveState === 'error'
+          ? 'blocked'
+          : saveState === 'saving'
+            ? 'checking'
+            : ready
+              ? 'ready'
+              : pullRequest.status;
   const checks = pullRequest.checks ?? [];
+  const pendingConflict = reviewState.review?.nodes.find((node) =>
+    conflictProgress?.unresolvedPaths?.includes(node.path)
+  );
   const passedChecks = checks.filter((check) => check.status === 'passed').length;
   const unverified = checks.filter((check) => check.status === 'not_verified');
   const progress = projectId && !reviewState.review ? null : conflictProgress;
@@ -2765,35 +2794,27 @@ function PullRequestDetailView({
               ) : null
             ) : tab.id === 'checks' ? (
               detailTab === tab.id ? (
-                <>
-                  {projectId ? (
-                    <p className="mb-4 text-sm">
-                      <Link
-                        className="inline-flex items-center gap-2 underline"
-                        href={
-                          reportHref ??
-                          checksHref(projectId, {
-                            repositoryPath,
-                            recordId: `pr-${pullRequest.number}`,
-                            returnTo: `${repositoryPath ? `${repositoryPath}/pull-requests?` : `/project/${encodeURIComponent(projectId)}?tab=pull-requests&`}pr=${pullRequest.number}&prTab=checks`,
-                          })
+                <PullRequestChecksPanel
+                  pr={pullRequest}
+                  projectId={projectId}
+                  repositoryPath={repositoryPath}
+                  reportHref={reportHref}
+                  outdated={checksOutdated}
+                  canRecheck={canRecheck}
+                  rerunning={rerunning}
+                  requiresRecheck={Boolean(conflictProgress?.requiresRecheck)}
+                  onConflict={
+                    pendingConflict && !terminal && !checksOutdated
+                      ? () => {
+                          reading.select({
+                            path: pendingConflict.path,
+                            field: changedSlots(pendingConflict).find((slot) => slot.conflict)?.key,
+                          });
+                          onChangeTab('structured-diff');
                         }
-                      >
-                        {reportHref ? 'Back to Run' : 'Open check details'} <ArrowRight size={14} />
-                      </Link>
-                    </p>
-                  ) : null}
-                  {checks.length > 0 ? (
-                    <p className="mb-4 text-sm">
-                      Recorded checks for {shortHash(pullRequest.sourceCommitId)} →{' '}
-                      {shortHash(pullRequest.targetBaseCommitId)}.
-                      {canRecheck && !conflictProgress?.requiresRecheck
-                        ? ' Use Rerun checks to verify the current branch heads.'
-                        : null}
-                    </p>
-                  ) : null}
-                  <ChecksPanel checks={checks} />
-                </>
+                      : undefined
+                  }
+                />
               ) : null
             ) : tab.id === 'activity' ? (
               detailTab === tab.id ? (
@@ -2833,7 +2854,10 @@ function PullRequestDetailView({
         ))}
       </div>
 
-      <footer className={detailStyles.footer} hidden={terminal && detailTab === 'overview'}>
+      <footer
+        className={detailStyles.footer}
+        hidden={terminal && (detailTab === 'overview' || detailTab === 'checks')}
+      >
         <div className={detailStyles.footerSummary} aria-live="polite">
           <span>
             {detailLoading
@@ -2872,14 +2896,14 @@ function PullRequestDetailView({
             </button>
             {canRecheck ? (
               <button
-                aria-label="Rerun readiness"
+                aria-label={draft || firstCheck ? checkAction : 'Rerun readiness'}
                 className={detailStyles.secondaryAction}
                 disabled={busy || conflictProgress?.requiresRecheck}
                 onClick={onRerun}
                 type="button"
               >
                 <RefreshCw aria-hidden="true" className={rerunning ? 'animate-spin' : undefined} />
-                {rerunning ? 'Rerunning…' : 'Rerun checks'}
+                {rerunning ? 'Checking…' : checkAction}
               </button>
             ) : null}
             <button
@@ -3562,59 +3586,6 @@ function StructuredDiffPanel({
   );
 }
 
-const CHECK_STATUS_LABELS: Record<PullRequestCheck['status'], string> = {
-  passed: 'Passed',
-  not_verified: 'Not verified',
-  failed: 'Failed',
-  blocked: 'Blocked',
-  warning: 'Warning',
-  pending: 'Pending',
-  running: 'Running',
-};
-
-function ChecksPanel({ checks }: { checks: PullRequestCheck[] }) {
-  if (checks.length === 0) {
-    return <DetailEmptyState message="No readiness checks have been recorded for this PR." />;
-  }
-  return (
-    <section className={detailStyles.checksPanel} aria-label="Readiness checks">
-      <div className={detailStyles.sectionHeading}>
-        <h2>Readiness checks</h2>
-        <span>
-          {checks.filter((check) => check.status === 'passed').length} of {checks.length} passed
-        </span>
-      </div>
-      <p className={detailStyles.checksIntro}>
-        Results and supporting evidence for the reviewed commits.
-      </p>
-      <div className={detailStyles.checkRows}>
-        {checks.map((check) => (
-          <article className={detailStyles.checkRow} key={check.id}>
-            <CheckIcon status={check.status} />
-            <div className={detailStyles.checkContent}>
-              <h3>{check.label}</h3>
-              {check.detail.length > 180 ? (
-                <>
-                  <p>{check.detail.slice(0, 180)}…</p>
-                  <details className={detailStyles.checkEvidence}>
-                    <summary>View full evidence</summary>
-                    <p>{check.detail}</p>
-                  </details>
-                </>
-              ) : (
-                <p>{check.detail || 'No additional evidence recorded.'}</p>
-              )}
-            </div>
-            <span className={detailStyles.checkStatus} data-status={check.status}>
-              {CHECK_STATUS_LABELS[check.status]}
-            </span>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function ActivityPanel({ activity }: { activity: PullRequestActivity[] }) {
   if (activity.length === 0) {
     return <DetailEmptyState message="No pull request activity has been recorded." />;
@@ -3658,39 +3629,5 @@ function DetailEmptyState({ message }: { message: string }) {
     <div className="rounded-md border border-dashed border-[var(--stroke-divider)] bg-[var(--surface-card)] px-5 py-8 text-center text-sm text-[var(--text-secondary)]">
       {message}
     </div>
-  );
-}
-
-function CheckIcon({ status }: { status: PullRequestCheck['status'] }) {
-  if (status === 'passed') {
-    return (
-      <ShieldCheck aria-hidden="true" className="mt-0.5 h-5 w-5 text-[var(--status-success)]" />
-    );
-  }
-
-  if (status === 'blocked') {
-    return <XCircle aria-hidden="true" className="mt-0.5 h-5 w-5 text-[var(--status-warning)]" />;
-  }
-
-  if (status === 'failed') {
-    return <XCircle aria-hidden="true" className="mt-0.5 h-5 w-5 text-[var(--status-error)]" />;
-  }
-
-  if (status === 'not_verified') {
-    return <CircleDashed aria-hidden="true" className="h-4 w-4 text-[var(--text-secondary)]" />;
-  }
-
-  if (status === 'warning') {
-    return <RefreshCw aria-hidden="true" className="mt-0.5 h-5 w-5 text-[var(--status-warning)]" />;
-  }
-
-  return (
-    <RefreshCw
-      aria-hidden="true"
-      className={cn(
-        'mt-0.5 h-5 w-5 text-[var(--accent-commit)]',
-        status === 'running' && 'animate-spin'
-      )}
-    />
   );
 }

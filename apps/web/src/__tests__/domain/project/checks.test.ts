@@ -6,6 +6,19 @@ import {
 } from '@/domain/project/repositoryLocation';
 
 describe('Checks identity and navigation', () => {
+  it('treats a recorded branch tip as a dated observation while preserving raw evidence', () => {
+    const message = 'sha256:' + 'a'.repeat(64) + ' is the current head of topic/test.';
+    const [record] = checkItems({
+      id: 'pull-request:p',
+      kind: 'pull-request',
+      created_at: '',
+      payload: {
+        checks: [{ checkId: 'source', title: 'Source commit', status: 'passed', message }],
+      },
+    });
+    expect(record.summary).toBe('aaaaaaa was the head of topic/test when checked.');
+    expect(record.evidence).toMatchObject({ message });
+  });
   it('preserves encoded snapshot identity and return context through canonical routing', () => {
     const url = new URL(
       checksHref('p', {
@@ -185,10 +198,17 @@ describe('Checks identity and navigation', () => {
             status: 'passed',
             message: 'No CommitV2 Statement constraint provider configured',
           },
+          {
+            checkId: 'f',
+            title: 'Failed check',
+            status: 'failed',
+            message: 'No CommitV2 Statement constraint provider configured',
+          },
         ],
       },
     });
     expect(items[0].status).toBe('not_verified');
+    expect(items[1].status).toBe('failed');
     expect(items[0].evidence).toMatchObject({ status: 'passed' });
   });
 });

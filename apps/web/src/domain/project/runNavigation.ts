@@ -56,6 +56,14 @@ function isRunPath(pathname: string, base: string) {
 export function runReturnLabel(base: string, href: string, record?: CheckRecord) {
   const { pathname, searchParams } = new URL(href, 'https://t3x.local');
   if (pathname === base + '/checks') return 'Back to runs';
+  if (
+    (pathname === base + '/pull-requests' ||
+      (pathname === base && searchParams.get('tab') === 'pull-requests')) &&
+    searchParams.get('prTab') === 'checks' &&
+    /^[1-9]\d*$/.test(searchParams.get('pr') ?? '')
+  ) {
+    return 'Back to PR #' + searchParams.get('pr') + ' checks';
+  }
   const state = pathname.match(/\/commits\/(\d+)\/?$/);
   if (state) return `Back to State at #${state[1]}`;
   const review = pathname.match(/\/reviews\/(\d+)\/?$/);

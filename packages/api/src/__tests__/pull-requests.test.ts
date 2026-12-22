@@ -1582,6 +1582,7 @@ describe('Pull request routes', () => {
       status: 'ready',
       source_commit_id: source.hash,
       target_base_commit_id: oldMain,
+      current_heads: { source_commit_id: source.hash, target_commit_id: newMain },
       readiness_current: false,
     });
     expect(detail.data.checks).toHaveLength(6);

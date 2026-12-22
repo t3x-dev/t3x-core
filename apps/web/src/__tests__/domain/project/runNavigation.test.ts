@@ -12,6 +12,15 @@ const base = '/owner/repo';
 const list = base + '/checks';
 const report = list + '/schema-4';
 const read = (url: string) => new URL(url, 'https://t3x.local');
+it('returns from a single Run check to the Checks tab on the precise PR', () => {
+  expect(runReturnLabel(base, base + '/pull-requests?pr=17&prTab=checks')).toBe(
+    'Back to PR #17 checks'
+  );
+  expect(runReturnLabel('/project/p', '/project/p?tab=pull-requests&pr=17&prTab=checks')).toBe(
+    'Back to PR #17 checks'
+  );
+  expect(runReturnLabel(base, base + '/pull-requests?pr=1x&prTab=checks')).not.toContain('#1');
+});
 const version = {
   project_id: 'p',
   branch: 'main',
