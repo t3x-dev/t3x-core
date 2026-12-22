@@ -90,6 +90,9 @@
   gap: 10px 20px;
   padding: 11px 16px;
 }
+.actions:empty {
+  display: none;
+}
 .summary :is(.facts, .actions) a,
 details.raw a {
   display: inline-flex;
@@ -189,6 +192,14 @@ details.raw a {
   border-radius: var(--radius-sm);
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+.items[data-pr] button {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  scroll-margin-block: 10px;
 }
 .items button:hover {
   background: var(--surface-hover);

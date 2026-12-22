@@ -2,8 +2,9 @@
 
 import { ArrowRight, CircleDashed, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
 import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 import { shortHash } from '@/domain/format/formatters';
-import { checksHref } from '@/domain/project/checks';
+import { checksHref, orderedPrChecks, passedCheckCount } from '@/domain/project/checks';
 import { pullRequestsHref } from '@/domain/project/repoPath';
 import type {
   ApiProjectPullRequestCheck,
@@ -78,16 +79,6 @@ interface CheckedPullRequest {
   currentHeads?: ApiProjectPullRequestDetail['current_heads'];
 }
 
-const priority = {
-  failed: 0,
-  blocked: 0,
-  running: 1,
-  pending: 1,
-  warning: 2,
-  not_verified: 3,
-  passed: 4,
-};
-
 function Version({
   label,
   branch,
@@ -128,6 +119,7 @@ function Version({
 }
 
 export function PullRequestChecksPanel({
+  initialCheckId,
   pr,
   projectId,
   repositoryPath,
@@ -139,6 +131,7 @@ export function PullRequestChecksPanel({
   onConflict,
 }: {
   pr: CheckedPullRequest;
+  initialCheckId?: string;
   projectId?: string;
   repositoryPath?: string;
   reportHref?: string;
@@ -148,22 +141,33 @@ export function PullRequestChecksPanel({
   requiresRecheck: boolean;
   onConflict?: () => void;
 }) {
-  const checks = [...(pr.checks ?? [])].sort((a, b) => priority[a.status] - priority[b.status]);
+  const checks = orderedPrChecks(pr.checks ?? [], (check) => check.label);
   const terminal = pr.status === 'merged' || pr.status === 'closed';
-  const run = projectId
-    ? checksHref(projectId, {
-        repositoryPath,
-        recordId: `pr-${pr.number}`,
-        returnTo: pullRequestsHref(
-          projectId,
-          repositoryPath ?? `/project/${encodeURIComponent(projectId)}`,
-          pr.number,
-          'checks'
-        ),
-      })
-    : undefined;
-  const summaryHref = reportHref ?? (checks.length ? run : undefined);
-  const passed = checks.filter((check) => check.status === 'passed').length;
+  const current =
+    initialCheckId && checks.some((check) => check.id === initialCheckId)
+      ? initialCheckId
+      : undefined;
+  const target = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!current || !target.current) return;
+    target.current.focus({ preventScroll: true });
+    target.current.scrollIntoView?.({ block: 'nearest' });
+  }, [current]);
+  function inRun(projectId: string, checkId?: string) {
+    return checksHref(projectId, {
+      repositoryPath,
+      recordId: `pr-${pr.number}`,
+      checkId,
+      returnTo: pullRequestsHref(
+        projectId,
+        repositoryPath ?? `/project/${encodeURIComponent(projectId)}`,
+        pr.number,
+        'checks',
+        checkId
+      ),
+    });
+  }
+  const summaryHref = reportHref ?? (projectId && checks.length ? inRun(projectId) : undefined);
   const checkedAt = checks.reduce((latest, check) => {
     const date = Date.parse(check.completedAt ?? '');
     return Number.isFinite(date) && date > latest ? date : latest;
@@ -199,26 +203,33 @@ export function PullRequestChecksPanel({
           <h2>
             {outdated ? 'Previous checks' : terminal ? 'Recorded checks' : 'Readiness checks'}
           </h2>
-          {checks.length > 0 && (
-            <span>
-              {passed} of {checks.length} passed
-            </span>
-          )}
+          {checks.length > 0 && <span>{passedCheckCount(checks)}</span>}
           {outdated && <strong>Outdated</strong>}
         </header>
+        {initialCheckId && !current && (
+          <output className={styles.empty}>
+            The linked result is no longer in this PR summary.{' '}
+            {checks.length > 0 && 'Select a current check below.'}
+          </output>
+        )}
         {checks.length === 0 && (
           <p className={styles.empty}>No readiness checks have been recorded for this PR.</p>
         )}
         <div data-previous={outdated || undefined} className={styles.rows}>
           {checks.map((check) => (
-            <article className={styles.row} key={check.id}>
+            <article
+              className={styles.row}
+              key={check.id}
+              aria-current={current === check.id ? 'location' : undefined}
+            >
               <CheckIcon status={check.status} />
               <div className={detailStyles.checkContent}>
                 <h3>
-                  {run && check.id ? (
+                  {projectId && check.id ? (
                     <Link
                       prefetch={false}
-                      href={run + '&check=' + encodeURIComponent(check.id)}
+                      ref={current === check.id ? target : undefined}
+                      href={inRun(projectId, check.id)}
                       aria-label={`Inspect ${check.label} in Run`}
                     >
                       {check.label} <ArrowRight size={13} aria-hidden="true" />

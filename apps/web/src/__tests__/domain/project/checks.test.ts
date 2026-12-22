@@ -1,11 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { checkItems, checkRecordView, checksHref, checksReturnTo } from '@/domain/project/checks';
+import {
+  checkItems,
+  checkRecordView,
+  checksHref,
+  checksReturnTo,
+  orderedPrChecks,
+} from '@/domain/project/checks';
 import {
   isSupportedRepositorySuffix,
   repositoryLocation,
 } from '@/domain/project/repositoryLocation';
 
 describe('Checks identity and navigation', () => {
+  it('orders readiness by status then name without reordering the recorded evidence', () => {
+    const raw = [
+      { status: 'passed', title: 'Target', id: 't' },
+      { status: 'not_verified', title: 'Evidence', id: 'e' },
+      { status: 'blocked', title: 'Conflict', id: 'c' },
+      { status: 'passed', title: 'Source', id: 's' },
+    ];
+    const ids = (items: typeof raw) =>
+      orderedPrChecks(items, (item) => item.title).map((item) => item.id);
+    expect(ids(raw)).toEqual(['c', 'e', 's', 't']);
+    expect(ids([...raw].reverse())).toEqual(ids(raw));
+    expect(raw[0].id).toBe('t');
+  });
   it('treats a recorded branch tip as a dated observation while preserving raw evidence', () => {
     const message = 'sha256:' + 'a'.repeat(64) + ' is the current head of topic/test.';
     const [record] = checkItems({

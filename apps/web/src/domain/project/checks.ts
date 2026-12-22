@@ -286,9 +286,37 @@ export function checkRecordView(record: CheckRecord) {
       record.kind === 'review'
         ? 'Saved review evidence. This snapshot does not confirm the current Workspace revision.'
         : record.kind === 'pull-request'
-          ? 'Current PR readiness only. Rerunning replaces these results; execution history is not retained yet.'
+          ? 'Rerunning replaces these results. Earlier runs are not retained.'
           : 'Saved validation result for the recorded input. Current commit or merge eligibility is evaluated separately.',
   };
+}
+
+const priority: Record<string, number> = {
+  failed: 0,
+  blocked: 0,
+  running: 1,
+  pending: 1,
+  warning: 2,
+  not_verified: 3,
+  passed: 4,
+};
+
+// PR readiness is a replaceable summary. Preserve the recorded order of
+// execution steps and raw evidence elsewhere.
+export function orderedPrChecks<T extends { status: string; id: string }>(
+  items: readonly T[],
+  name: (item: T) => string
+) {
+  return [...items].sort(
+    (a, b) =>
+      (priority[a.status] ?? 3) - (priority[b.status] ?? 3) ||
+      name(a).localeCompare(name(b), 'en') ||
+      a.id.localeCompare(b.id, 'en')
+  );
+}
+
+export function passedCheckCount(checks: readonly { status: string }[]) {
+  return `${checks.filter((item) => item.status === 'passed').length} of ${checks.length} passed`;
 }
 
 export function checksHref(
@@ -296,6 +324,7 @@ export function checksHref(
   options: {
     repositoryPath?: string;
     recordId?: string;
+    checkId?: string;
     workspace?: string;
     pr?: number;
     commit?: string;
@@ -304,6 +333,7 @@ export function checksHref(
 ): string {
   const listPath = `${options.repositoryPath ?? getProjectIdRepoPath(projectId)}/checks`;
   const params = new URLSearchParams();
+  if (options.recordId && options.checkId) params.set('check', options.checkId);
   if (options.workspace) params.set('workspace', options.workspace);
   if (options.pr) params.set('pr', String(options.pr));
   if (options.commit) params.set('commit', options.commit);

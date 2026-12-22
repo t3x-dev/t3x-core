@@ -1,5 +1,6 @@
 import { ArrowRight, CheckCircle2, CircleDashed, Clock3, XCircle } from 'lucide-react';
 import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -7,11 +8,14 @@ import {
   checkRecordView,
   checksHref,
   object,
+  orderedPrChecks,
+  passedCheckCount,
   textValue,
 } from '@/domain/project/checks';
 import {
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
+  pullRequestsHref,
   workspaceLocation,
 } from '@/domain/project/repoPath';
 import { orderedFindings } from '@/domain/project/runFindings';
@@ -30,6 +34,7 @@ import { RunTrace } from './RunTrace';
 
 export function RunDetails({
   record,
+  fromPr,
   returnTo,
   projectId,
   repositoryPath,
@@ -37,6 +42,7 @@ export function RunDetails({
   update,
 }: {
   record: CheckRecord;
+  fromPr?: number;
   projectId: string;
   repositoryPath?: string;
   returnTo: string;
@@ -45,12 +51,14 @@ export function RunDetails({
 }) {
   const view = checkRecordView(record);
   const p = record.payload;
+  const items =
+    record.kind === 'pull-request' ? orderedPrChecks(view.items, (item) => item.title) : view.items;
   const requested = params.get('check');
   const missingCheck =
     record.kind === 'pull-request' &&
     Boolean(requested) &&
     !view.items.some((item) => item.id === requested);
-  const selected = missingCheck ? undefined : initialCheck(view, requested);
+  const selected = missingCheck ? undefined : initialCheck({ ...view, items }, requested);
   const findings = orderedFindings(view);
   const linkField = useRunFields(
     record,
@@ -81,6 +89,17 @@ export function RunDetails({
     return source ? () => openLog(source) : undefined;
   };
   const panel = params.get('panel');
+  const selectedButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (
+      record.kind === 'pull-request' &&
+      requested &&
+      selected?.id === requested &&
+      (!panel || panel === 'overview')
+    ) {
+      selectedButton.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [panel, record.kind, requested, selected?.id]);
   const openCheck = (id: string, finding: string | null = null) =>
     update({ panel: null, check: id, finding });
   const currentFindings = findings.filter((row) => row.checkId === selected?.id);
@@ -188,19 +207,25 @@ export function RunDetails({
                 : record.kind === 'pull-request'
                   ? facts.archived
                     ? 'Checks at the recorded revisions'
-                    : 'Checks can be replaced'
+                    : view.items.length
+                      ? passedCheckCount(view.items)
+                      : 'No checks recorded'
                   : textValue(p.provider ?? p.validator_version) || 'Saved validation'}
             </dd>
           </div>
           <div>
-            <dt>Check result</dt>
+            <dt>{record.kind === 'pull-request' ? 'Overall check result' : 'Check result'}</dt>
             <dd>
               <Status
                 status={facts.result}
                 label={facts.inProgress ? 'Pending result' : resultLabel(facts.result)}
               />
             </dd>
-            <dd className={styles.fine}>{facts.checkDetail}</dd>
+            {record.kind !== 'pull-request' ||
+            facts.result === 'failed' ||
+            facts.result === 'blocked' ? (
+              <dd className={styles.fine}>{facts.checkDetail}</dd>
+            ) : null}
           </div>
           <div>
             <dt>Applies to</dt>
@@ -259,10 +284,16 @@ export function RunDetails({
               Open current Workspace <ArrowRight size={14} />
             </Link>
           ) : null}
-          {record.kind === 'pull-request' ? (
+          {record.kind === 'pull-request' && fromPr !== Number(p.number) ? (
             <Link
               href={withReturnTo(
-                `${base}${repositoryPath ? '/pull-requests?' : '?tab=pull-requests&'}pr=${p.number}&prTab=checks`,
+                pullRequestsHref(
+                  projectId,
+                  base,
+                  Number(p.number),
+                  'checks',
+                  requested || undefined
+                ),
                 returnTo
               )}
             >
@@ -342,9 +373,14 @@ export function RunDetails({
         </TabsList>
         <TabsContent value="overview">
           <div className={styles.workbench}>
-            <nav className={styles.items} aria-label="Checks in this record">
-              {view.items.map((item) => (
+            <nav
+              className={styles.items}
+              data-pr={record.kind === 'pull-request' || undefined}
+              aria-label="Checks in this record"
+            >
+              {items.map((item) => (
                 <button
+                  ref={item.id === selected?.id ? selectedButton : undefined}
                   aria-current={item.id === selected?.id ? 'true' : undefined}
                   key={item.id}
                   onClick={() => openCheck(item.id)}
@@ -358,8 +394,14 @@ export function RunDetails({
             <section className={styles.detail} aria-label="Selected check">
               {missingCheck ? (
                 <p role="alert">
-                  This check is no longer in the saved PR summary. A rerun replaces the previous
-                  results. Select a current check to inspect it.
+                  The linked result is no longer in the saved PR summary. Select a current check
+                  {facts.identity ? (
+                    <>
+                      {' '}
+                      for source <code title={facts.identity}>{shortHash(facts.identity)}</code>
+                    </>
+                  ) : null}
+                  {'.'}
                 </p>
               ) : selected ? (
                 <>

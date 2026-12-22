@@ -12,7 +12,7 @@ import {
   getProjectIdRepoPath,
   workspaceLocation,
 } from '@/domain/project/repoPath';
-import { runLocations, runReturnLabel } from '@/domain/project/runNavigation';
+import { prChecksNumber, runLocations, runReturnLabel } from '@/domain/project/runNavigation';
 import { RUN_RESULTS, recordLabel } from '@/domain/project/runRecords';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
@@ -225,6 +225,7 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
           projectId={projectId}
           repositoryPath={repositoryPath}
           returnTo={reportHref}
+          fromPr={prChecksNumber(base, returnTo)}
           params={params}
           update={(values) => {
             const next = new URLSearchParams(query);

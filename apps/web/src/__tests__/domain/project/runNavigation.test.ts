@@ -20,6 +20,7 @@ it('returns from a single Run check to the Checks tab on the precise PR', () => 
     'Back to PR #17 checks'
   );
   expect(runReturnLabel(base, base + '/pull-requests?pr=1x&prTab=checks')).not.toContain('#1');
+  expect(runReturnLabel(base, base + '/pull-requests?pr=1&pr=2&prTab=checks')).not.toContain('#1');
 });
 const version = {
   project_id: 'p',

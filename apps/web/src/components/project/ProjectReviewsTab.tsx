@@ -582,6 +582,7 @@ export function ProjectReviewsTab({
   initialPullRequestNumber,
   reviewSource,
   initialDetailTab,
+  initialCheckId,
   onDetailTabChange,
   onPullRequestNumberChange,
 }: {
@@ -591,6 +592,7 @@ export function ProjectReviewsTab({
   initialPullRequestNumber?: number;
   reviewSource?: string | null;
   initialDetailTab?: string;
+  initialCheckId?: string;
   onDetailTabChange?: (tab: PullRequestDetailTab) => void;
   onPullRequestNumberChange?: (number?: number) => void;
 } = {}) {
@@ -1016,7 +1018,6 @@ export function ProjectReviewsTab({
 
   const openPullRequest = (pullRequest: ProjectPullRequest, refresh = false) => {
     setCompleted(null);
-    setSelectedId(pullRequest.id);
     setHighlightedId(null);
     setCloseError(null);
     setMergeError(null);
@@ -1026,12 +1027,14 @@ export function ProjectReviewsTab({
     setConflictProgress(null);
     setResolutionError(null);
     if (!refresh) setDetailTab(preferredDetailTab);
-    setView('detail');
 
     if (!refresh && projectId && onPullRequestNumberChange) {
+      // The route loads the full record. A list row cannot authorize detail actions.
       onPullRequestNumberChange(pullRequest.number);
       return;
     }
+    setSelectedId(pullRequest.id);
+    setView('detail');
 
     if (!projectId) {
       const candidate = compareCandidates.find(
@@ -1443,6 +1446,9 @@ export function ProjectReviewsTab({
   if (view === 'detail' && selectedPullRequest) {
     return (
       <PullRequestDetailView
+        initialCheckId={
+          initialPullRequestNumber === selectedPullRequest.number ? initialCheckId : undefined
+        }
         communityHref={
           projectId &&
           reviewSource ===
@@ -2001,7 +2007,13 @@ function PullRequestRow({
   );
 }
 
-function ListReadinessBadge({ pullRequest }: { pullRequest: ProjectPullRequest }) {
+function ListReadinessBadge({
+  pullRequest,
+  checkingLabel,
+}: {
+  pullRequest: ProjectPullRequest;
+  checkingLabel?: string;
+}) {
   const icons = {
     ready: CheckCircle2,
     blocked: CircleAlert,
@@ -2042,6 +2054,8 @@ function ListReadinessBadge({ pullRequest }: { pullRequest: ProjectPullRequest }
         </>
       ) : pullRequest.status === 'open' && pullRequest.readinessLabel === 'checks queued' ? (
         'Checks queued'
+      ) : pullRequest.status === 'checking' && checkingLabel ? (
+        checkingLabel
       ) : (
         LIST_STATUS_LABELS[pullRequest.status]
       )}
@@ -2595,6 +2609,7 @@ function CreateBranchSelect({
 }
 
 function PullRequestDetailView({
+  initialCheckId,
   reportHref,
   communityHref,
   canEdit,
@@ -2629,6 +2644,7 @@ function PullRequestDetailView({
   canEdit: boolean;
   verifyVersions?: () => Promise<void>;
   communityHref?: string;
+  initialCheckId?: string;
   onRefresh: () => void;
   closeError: CommandProblem | null;
   closing: boolean;
@@ -2857,6 +2873,15 @@ function PullRequestDetailView({
             </span>
           ) : (
             <ListReadinessBadge
+              checkingLabel={
+                awaitingResults || rerunning
+                  ? undefined
+                  : reviewState.loading
+                    ? 'Loading comparison'
+                    : saveState === 'saving'
+                      ? 'Saving choices'
+                      : undefined
+              }
               pullRequest={{
                 ...pullRequest,
                 status: checksOutdated ? pullRequest.status : readinessStatus,
@@ -2985,6 +3010,7 @@ function PullRequestDetailView({
             ) : tab.id === 'checks' ? (
               detailTab === tab.id ? (
                 <PullRequestChecksPanel
+                  initialCheckId={initialCheckId}
                   pr={pullRequest}
                   projectId={projectId}
                   repositoryPath={repositoryPath}

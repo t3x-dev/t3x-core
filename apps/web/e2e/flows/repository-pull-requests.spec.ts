@@ -1,3 +1,4 @@
+import { deferred } from '../../src/__tests__/hooks/deferred';
 import {
   API_BASE,
   cleanupProject,
@@ -105,21 +106,74 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await page.reload();
     await expect(field).toBeFocused();
     await expect(mark).not.toBeChecked();
+    await mark.check();
 
     await page.getByRole('tab', { name: 'Checks', exact: true }).click();
+    const inspected = checks.find(
+      (item: { title: string }) => item.title === 'Target branch freshness'
+    );
+    expect(inspected).toBeDefined();
     const openCheck = page.getByRole('link', {
-      name: 'Inspect ' + checks[0].title + ' in Run',
+      name: 'Inspect ' + inspected.title + ' in Run',
       exact: true,
     });
+    await expect(openCheck).toBeVisible();
+    const titles = (
+      await page.getByRole('link', { name: /^Inspect .* in Run$/ }).allTextContents()
+    ).map((title) => title.trim());
+    await openCheck.focus();
+    await openCheck.evaluate((link) => link.scrollIntoView({ block: 'center' }));
+    await page.screenshot({
+      path: testInfo.outputPath('prjourney-origin.png'),
+      animations: 'disabled',
+    });
     await openCheck.click();
-    await expect(page.getByRole('heading', { name: checks[0].title, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: inspected.title, exact: true })).toBeVisible();
+    const activeCheck = page
+      .getByRole('navigation', { name: 'Checks in this record' })
+      .locator('button[aria-current="true"]');
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Checks in this record' })
+        .locator('button > span:first-child')
+    ).toHaveText(titles);
+    await expect(activeCheck).toContainText(inspected.title);
+    await expect(activeCheck).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('link', { name: 'Open PR checks' })).toHaveCount(0);
     const original = page.url();
-    expect(new URL(original).searchParams.get('check')).toBe(checks[0].id);
+    expect(new URL(original).searchParams.get('check')).toBe(inspected.id);
     await page.screenshot({
       path: testInfo.outputPath('prchecks-report.png'),
       animations: 'disabled',
     });
     await page.getByRole('link', { name: 'Back to PR #' + number + ' checks' }).click();
+    await expect(openCheck).toBeVisible();
+    await expect(openCheck).toBeFocused();
+    expect(new URL(page.url()).searchParams.get('prCheck')).toBe(inspected.id);
+    await expect
+      .poll(() =>
+        openCheck.evaluate((link) => {
+          const box = link.getBoundingClientRect();
+          return link.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+          );
+        })
+      )
+      .toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath('prjourney-return.png'),
+      animations: 'disabled',
+    });
+    await page.getByRole('tab', { name: 'Changes', exact: true }).click();
+    await expect(field).toBeVisible();
+    await expect(field).toBeFocused();
+    await expect(mark).toBeChecked();
+    await expect(page).toHaveURL((address) => !address.searchParams.has('prCheck'));
+    await page.screenshot({
+      path: testInfo.outputPath('prjourney-field.png'),
+      animations: 'disabled',
+    });
+    await page.getByRole('tab', { name: 'Checks', exact: true }).click();
     await expect(openCheck).toBeVisible();
 
     const advanced = await commit('review-checklist', 3, source);
@@ -144,7 +198,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
         .getByRole('complementary', { name: 'Check context' })
         .getByTitle(advanced, { exact: true })
     ).toBeVisible();
-    await expect(openCheck).not.toHaveAttribute('href', new RegExp(checks[0].id));
+    await expect(openCheck).not.toHaveAttribute('href', new RegExp(inspected.id));
     await page.screenshot({
       path: testInfo.outputPath('prchecks-refreshed.png'),
       animations: 'disabled',
@@ -153,6 +207,34 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(page.getByText(/no longer in the saved PR summary/)).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prchecks-replaced.png'),
+      animations: 'disabled',
+    });
+    const loading = deferred<void>();
+    await page.route(
+      '**/pull-requests/' + number + '/merge-review',
+      async (route) => {
+        await loading.promise;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+    try {
+      await page.getByRole('link', { name: 'Back to PR #' + number + ' checks' }).click();
+      await expect(page.getByText('Loading comparison', { exact: true })).toBeVisible();
+      await expect(page.getByText('Checks running', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+      await page.screenshot({
+        path: testInfo.outputPath('prjourney-loading.png'),
+        animations: 'disabled',
+      });
+    } finally {
+      loading.resolve();
+    }
+    await expect(page.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
+    await expect(page.getByText(/linked result is no longer in this PR summary/)).toBeVisible();
+    await expect(page.locator('article[aria-current="location"]')).toHaveCount(0);
+    await page.screenshot({
+      path: testInfo.outputPath('prjourney-replaced.png'),
       animations: 'disabled',
     });
     const draftHead = await commit('draft-checklist', 4, main);
@@ -297,6 +379,7 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
     const close = page.getByRole('button', { name: 'Close PR' });
     await expect(close).toBeEnabled();
     const start = await close.boundingBox();
+    expect(start).not.toBeNull();
     await close.click();
     const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
     await expect(cancel).toBeVisible();

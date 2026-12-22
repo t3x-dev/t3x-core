@@ -396,6 +396,36 @@ describe('Repository Checks', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Record unavailable'));
     expect(screen.queryByText('EVIDENCE_MISSING')).not.toBeInTheDocument();
   });
+  it('returns to the originating PR check with one link and separates overall and item status', async () => {
+    const source = '/owner/repo/pull-requests?pr=1&prTab=checks&prCheck=test';
+    mocks.pathname = '/owner/repo/checks/pr-1';
+    mocks.query = new URLSearchParams({ check: 'test', returnTo: source }).toString();
+    mocks.detail.mockResolvedValue({
+      id: 'pull-request:pr1',
+      kind: 'pull-request',
+      created_at: record.created_at,
+      payload: {
+        number: 1,
+        title: 'Change',
+        source_branch: 'dev',
+        target_branch: 'main',
+        checks: [
+          { checkId: 'test', title: 'Source commit', status: 'passed', message: 'Matches' },
+          { checkId: 'other', title: 'Other check', status: 'failed', message: 'Needs attention' },
+        ],
+      },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="pr-1" repositoryPath="/owner/repo" />);
+    expect(await screen.findByText('1 of 2 passed')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Back to PR #1 checks' })).toHaveAttribute(
+      'href',
+      source
+    );
+    expect(screen.queryByRole('link', { name: 'Open PR checks' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Source commit' })).toBeVisible();
+    expect(screen.getByText('Overall check result')).toBeVisible();
+  });
+
   it('never substitutes a new check for a replaced PR check ID', async () => {
     mocks.query = 'check=old';
     mocks.pathname = '/owner/repo/checks/pr-1';

@@ -177,7 +177,8 @@ export function pullRequestsHref(
   projectId: string,
   pathname: string,
   reviewNumber?: number,
-  tab: 'structured-diff' | 'overview' | 'checks' | 'activity' = 'structured-diff'
+  tab: 'structured-diff' | 'overview' | 'checks' | 'activity' = 'structured-diff',
+  checkId?: string
 ): string {
   const root = getCanonicalRepositoryPath(pathname);
   const query = new URLSearchParams();
@@ -185,6 +186,7 @@ export function pullRequestsHref(
   if (reviewNumber !== undefined) {
     query.set('pr', String(reviewNumber));
     query.set('prTab', tab);
+    if (tab === 'checks' && checkId) query.set('prCheck', checkId);
   }
   const base = root ? `${root}/pull-requests` : getProjectIdRepoPath(projectId);
   return query.size ? `${base}?${query}` : base;

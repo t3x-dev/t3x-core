@@ -487,14 +487,21 @@ export function ProjectDetailPageContent({
             reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
+            initialCheckId={
+              searchParams.get('prTab') === 'checks' && searchParams.getAll('prCheck').length === 1
+                ? searchParams.get('prCheck') || undefined
+                : undefined
+            }
             onDetailTabChange={(tab) => {
               const next = new URLSearchParams(searchParams.toString());
               next.set('prTab', tab);
+              if (tab !== 'checks') next.delete('prCheck');
               router.replace(`${pathname}?${next}`, { scroll: false });
             }}
             key={projectId}
             onPullRequestNumberChange={(number) => {
               const next = new URLSearchParams(searchParams.toString());
+              next.delete('prCheck');
               if (number) next.set('pr', String(number));
               else {
                 next.delete('pr');

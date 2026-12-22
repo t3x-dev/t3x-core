@@ -53,17 +53,27 @@ function isRunPath(pathname: string, base: string) {
   return pathname === base + '/checks' || pathname.startsWith(base + '/checks/');
 }
 
-export function runReturnLabel(base: string, href: string, record?: CheckRecord) {
+export function prChecksNumber(base: string, href: string | null) {
+  if (!href) return;
   const { pathname, searchParams } = new URL(href, 'https://t3x.local');
-  if (pathname === base + '/checks') return 'Back to runs';
   if (
     (pathname === base + '/pull-requests' ||
       (pathname === base && searchParams.get('tab') === 'pull-requests')) &&
+    searchParams.getAll('pr').length === 1 &&
+    searchParams.getAll('prTab').length === 1 &&
     searchParams.get('prTab') === 'checks' &&
+    Number.isSafeInteger(Number(searchParams.get('pr'))) &&
     /^[1-9]\d*$/.test(searchParams.get('pr') ?? '')
   ) {
-    return 'Back to PR #' + searchParams.get('pr') + ' checks';
+    return Number(searchParams.get('pr'));
   }
+}
+
+export function runReturnLabel(base: string, href: string, record?: CheckRecord) {
+  const { pathname, searchParams } = new URL(href, 'https://t3x.local');
+  if (pathname === base + '/checks') return 'Back to runs';
+  const pr = prChecksNumber(base, href);
+  if (pr) return 'Back to PR #' + pr + ' checks';
   const state = pathname.match(/\/commits\/(\d+)\/?$/);
   if (state) return `Back to State at #${state[1]}`;
   const review = pathname.match(/\/reviews\/(\d+)\/?$/);

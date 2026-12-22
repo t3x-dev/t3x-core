@@ -29,6 +29,14 @@
   border-top: 1px solid var(--stroke-divider);
   padding-block: 10px;
 }
+.row[aria-current="location"] {
+  background: var(--accent-commit-soft);
+  box-shadow: inset 3px 0 var(--accent-commit);
+}
+
+.row h3 a {
+  scroll-margin-block: 36px 108px;
+}
 .row > svg {
   width: 16px;
   height: 16px;
@@ -107,5 +115,6 @@
   color: var(--text-secondary);
 }
 .empty {
-  padding: 16px;
+  display: block;
+  padding: 12px 16px;
 }

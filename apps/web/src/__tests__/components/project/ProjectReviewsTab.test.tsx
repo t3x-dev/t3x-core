@@ -1488,7 +1488,8 @@ describe('ProjectReviewsTab', () => {
     const header = within(
       screen.getByRole('heading', { name: blockedPullRequest.title }).closest('header')!
     );
-    expect(header.getByText('Checks running')).toBeVisible();
+    expect(header.getByText('Loading comparison')).toBeVisible();
+    expect(header.queryByText('Checks running')).toBeNull();
     expect(mergeButton()).toBeDisabled();
 
     await act(async () => finishComparison());
@@ -1503,7 +1504,8 @@ describe('ProjectReviewsTab', () => {
       expect(header.queryByText('Ready to merge')).not.toBeInTheDocument();
       expect(header.getByText('Needs decision')).toBeVisible();
       fireEvent.click(screen.getByRole('button', { name: 'Keep main', exact: true }));
-      expect(header.getByText('Checks running')).toBeVisible();
+      expect(header.getByText('Saving choices')).toBeVisible();
+      expect(header.queryByText('Checks running')).toBeNull();
       expect(mergeButton()).toBeDisabled();
 
       await act(async () => vi.runOnlyPendingTimersAsync());
@@ -1580,6 +1582,41 @@ describe('ProjectReviewsTab', () => {
     expect(evidence.closest('details')).toHaveAttribute('open');
   });
 
+  it('waits for a route-owned detail before offering actions on a list row', async () => {
+    pullRequestApi.fetchPullRequests.mockResolvedValue({
+      pull_requests: [blockedPullRequest],
+      counts: { active: 1, merged: 0 },
+    });
+    const navigate = vi.fn();
+    render(<ProjectReviewsTab projectId="proj_real" onPullRequestNumberChange={navigate} />);
+    fireEvent.click(await screen.findByRole('button', { name: /View PR #1:/ }));
+    expect(navigate).toHaveBeenCalledWith(1);
+    expect(screen.queryByRole('button', { name: 'Close PR' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Merge PR' })).toBeNull();
+    expect(pullRequestApi.fetchPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('returns to one PR check by ID and never transfers focus to a replacement', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    const detail = (id: string) => (
+      <ProjectReviewsTab
+        projectId="proj_real"
+        initialPullRequestNumber={1}
+        initialDetailTab="checks"
+        initialCheckId={id}
+        repositoryPath="/owner/repo"
+      />
+    );
+    const { rerender } = render(detail('chk_conflict'));
+    const row = await screen.findByRole('link', { name: 'Inspect Conflict resolution in Run' });
+    expect(row).toHaveFocus();
+    expect(row.closest('article')).toHaveAttribute('aria-current', 'location');
+    rerender(detail('replaced'));
+    expect(screen.getByText(/linked result is no longer in this PR summary/)).toBeVisible();
+    expect(row.closest('article')).not.toHaveAttribute('aria-current');
+  });
+
   it('separates the saved versions from current heads and opens a specific check in Run', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue({
       ...blockedPullRequestDetail,
@@ -1604,7 +1641,9 @@ describe('ProjectReviewsTab', () => {
     const to = new URL(link.getAttribute('href')!, 'https://t3x.local');
     expect(to.pathname).toBe('/owner/repo/checks/pr-1');
     expect(to.searchParams.get('check')).toBe('chk_conflict');
-    expect(to.searchParams.get('returnTo')).toBe('/owner/repo/pull-requests?pr=1&prTab=checks');
+    expect(to.searchParams.get('returnTo')).toBe(
+      '/owner/repo/pull-requests?pr=1&prTab=checks&prCheck=chk_conflict'
+    );
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
   });
