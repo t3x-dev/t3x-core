@@ -15,6 +15,7 @@ import { type ChatScope, type ProposalBlock, savedAction } from '@/domain/worksp
 import { useReplyResult } from '@/hooks/workspaces/useWorkspaceReply';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
+import { ActionSources } from './ActionSources';
 import styles from './ProposalCards.module.css';
 import { ProposalList } from './ProposalChanges';
 import {
@@ -127,10 +128,12 @@ function Evidence({
 // A tab retains only the inspected values. Resolve authority on every render,
 // including when a different chat is open or the picker has dropped this tool.
 export function DraftPreview({
+  projectId,
   block,
   preview,
 }: {
   block: ProposalBlock;
+  projectId: string;
   preview: WorkspaceGenerationPreview;
 }) {
   const live = useContext(LiveProposals);
@@ -196,6 +199,7 @@ export function DraftPreview({
         </>
       )}
       <ProposalList changes={changes} />
+      {saved && <ActionSources projectId={projectId} action={saved} />}
       <Evidence
         block={block}
         action={saved}
@@ -269,6 +273,7 @@ export function ProposalReceipt({ scope, block }: { scope: ChatScope; block: Pro
       ) : (
         <output className={styles.progress}>Checking receipt…</output>
       )}
+      {action && <ActionSources projectId={scope.projectId} action={action} />}
       <Evidence
         block={block}
         action={action}

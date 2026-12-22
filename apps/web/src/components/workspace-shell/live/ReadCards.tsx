@@ -12,6 +12,7 @@ import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceRevie
 import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
+import { ActionSources } from './ActionSources';
 import { ProposalList } from './ProposalChanges';
 import styles from './RichMessage.module.css';
 
@@ -153,6 +154,7 @@ export function ActionDetails({
     <>
       <p>{actionRange(changes.action)}</p>
       <ChangeRows cards={changes.cards} />
+      <ActionSources projectId={scope.projectId} action={changes.action} />
       <details>
         <summary>Recorded action</summary>
         <code>{changes.action.actionId}</code>

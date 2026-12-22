@@ -29,6 +29,7 @@ import {
 } from '@/domain/workspaces/richMessages';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { Tool, ToolEntry } from '../shell';
+import { ActionSources } from './ActionSources';
 import { ContentReader } from './ContentReader';
 import { LiveEditing } from './FieldEditor';
 import { DraftPreview, ProposalReceipt } from './ProposalCards';
@@ -311,6 +312,7 @@ export function liveTools({ scope, view, rows, actions, cards, revision, local }
       details ? (
         <>
           <ChangeRows cards={details} />
+          <ActionSources projectId={projectId} action={action} />
           <code>{action.actionId}</code>
         </>
       ) : (
@@ -374,7 +376,7 @@ export function liveTools({ scope, view, rows, actions, cards, revision, local }
       entries: [],
       identity: 'Content r' + preview.compositionRevision + ' → Candidate',
       summary: <ProposalSummary cards={preview.cards} />,
-      render: () => <DraftPreview block={block} preview={preview} />,
+      render: () => <DraftPreview block={block} preview={preview} projectId={projectId} />,
     } satisfies ReadTool;
   }
 

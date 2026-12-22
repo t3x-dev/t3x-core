@@ -160,6 +160,7 @@ export function AttachmentTray({ uploads }: { uploads: Uploads }) {
   const { files, images } = uploads.options;
   return (
     <section aria-label="Attachments" className={styles.tray}>
+      {uploads.hasFiles && <small>This message only</small>}
       {files.map((file, index) => (
         <div className={styles.file} key={`${file.name}-${index}`} title={file.name}>
           <FileText size={16} data-tone="blue" />

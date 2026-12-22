@@ -41,7 +41,9 @@ export function useWorkspaceChatSources(
   const documents = new Map<string, { title: string; tokens?: number }>();
   for (const material of inventory.materials)
     documents.set(material.id, { title: material.title, tokens: material.token_estimate });
+  const attached = new Set<string>();
   for (const source of view.sources ?? candidate.sourceBundle) {
+    if (source.materialId) attached.add(source.materialId);
     if (source.materialId)
       documents.set(source.materialId, {
         title: source.title || source.materialId,
@@ -53,6 +55,7 @@ export function useWorkspaceChatSources(
     ...info,
     id,
     included: included.has(id),
+    attached: attached.has(id),
   }));
 
   function ownsProject() {

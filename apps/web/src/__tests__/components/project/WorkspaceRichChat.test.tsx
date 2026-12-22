@@ -363,6 +363,8 @@ describe('Workspace Shell sources', () => {
     const attachment = vi.spyOn(screen.getByLabelText('Select files'), 'click');
     const source = vi.spyOn(screen.getByLabelText('Upload source material'), 'click');
     await picker();
+    expect(screen.getByText('This message only')).toBeVisible();
+    expect(screen.getByText('Reusable sources')).toBeVisible();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Attach to message' }));
     expect(attachment).toHaveBeenCalledOnce();
     expect(source).not.toHaveBeenCalled();
@@ -393,6 +395,9 @@ describe('Workspace Shell sources', () => {
     await waitFor(() => expect(api.pin).toHaveBeenCalledWith('project', 'import', 'm1'));
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     await screen.findByRole('button', { name: 'Files and sources · 1 workspace source' });
+    fireEvent.click(screen.getByText(/Included in this message/));
+    expect(screen.getByText('Notes')).toBeVisible();
+    expect(screen.queryByText('Deferred')).toBeNull();
     api.fetch.mockResolvedValueOnce(turn('Read source'));
     send();
     await screen.findByText('Read source');

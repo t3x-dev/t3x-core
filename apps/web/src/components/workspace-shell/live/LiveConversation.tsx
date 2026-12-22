@@ -18,7 +18,7 @@ import { ProposalMode } from './ProposalMode';
 import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
 import styles from './RichMessage.module.css';
-import { ComposerFiles } from './SourcePicker';
+import { ComposerFiles, IncludedSources } from './SourcePicker';
 
 export function LiveConversation({
   session,
@@ -254,6 +254,7 @@ export function LiveConversation({
           send();
         }}
       >
+        {context.canEdit && <IncludedSources sources={session.sources} />}
         <AttachmentTray uploads={uploads} />
         <textarea
           ref={inputRef}
