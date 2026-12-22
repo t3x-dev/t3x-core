@@ -1438,6 +1438,12 @@ describe('ProjectStateTab', () => {
     }).toString();
     renderStateTab();
     expect(await screen.findByText(/Historical version/)).toBeInTheDocument();
+    const commitLink = screen.getByRole('link', { name: `View commit ${PRD_COMMIT.hash}` });
+    expect(commitLink).toHaveAttribute('title', PRD_COMMIT.hash);
+    expect(commitLink).toHaveAttribute(
+      'href',
+      screen.getByRole('link', { name: 'History' }).getAttribute('href')
+    );
     expect(screen.getByRole('link', { name: 'Back to previous page' })).toHaveAttribute(
       'href',
       returnTo

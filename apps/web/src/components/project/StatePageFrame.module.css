@@ -1,4 +1,5 @@
 .palette {
+  --state-button-radius: 7px;
   --state-scroll-bg: var(--surface-app);
   --state-panel-bg: var(--surface-panel);
   --state-card-bg: var(--surface-elevated);

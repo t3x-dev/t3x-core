@@ -11,85 +11,90 @@
   border-radius: var(--radius-lg);
   background: var(--state-card-bg, var(--surface-card));
 }
-.repositoryTitle {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 16px;
-  font-size: 1.5rem;
-  font-weight: 650;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-.sub2 {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding-block: 10px 6px;
-}
+.headingRow,
+.versionRow,
 .headerContext {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   min-width: 0;
 }
-@media (max-width: 760px) {
-  .sub2 {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-  .sub2 .headerActions {
-    margin-inline-start: 0;
-  }
+.headingRow {
+  margin-block: 16px 8px;
 }
-@media (max-width: 480px) {
-  .repositoryTitle {
-    font-size: 1.3125rem;
-  }
-  .headerContext {
-    display: grid;
-    grid-template-rows: 32px minmax(18px, auto);
-    gap: 4px;
-  }
+.repositoryTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 1.375rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
 }
-@media (max-width: 400px) {
-  .headerActions > :is(a, button) > svg {
-    display: none;
-  }
+.repositoryTitle > [aria-hidden] {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+}
+.repositoryTitle svg {
+  width: 16px;
+  height: 16px;
+}
+.versionRow {
+  min-height: 30px;
+  margin-bottom: 4px;
+}
+.versionActions.versionActions > button {
+  min-height: 28px;
+  height: auto;
+  padding: 3px 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: transparent;
 }
 .viewNavigation {
+  display: flex;
   border-bottom: 1px solid var(--state-divider, var(--stroke-divider));
 }
-:global(html[data-workspace-panel="content"]) .repositoryTitle,
-:global(html[data-workspace-panel="content"]) .sub2 {
+:global(html[data-workspace-panel="content"]) .headingRow,
+:global(html[data-workspace-panel="content"]) .versionRow {
   display: none;
 }
 .viewNavigation > div {
   border-bottom: 0;
 }
-.revisionContext {
+.revisionContext,
+.revisionContext a {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 2px 6px;
-  padding-inline-start: 10px;
-  border-inline-start: 1px solid var(--state-control-border, var(--stroke-divider));
-  color: var(--text-secondary);
+  gap: 4px 8px;
   font-size: 12px;
 }
-.revisionContext code {
+.revisionContext {
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+}
+.revisionContext a {
+  gap: 5px;
+  min-height: 26px;
   color: var(--text-primary);
   font-weight: 500;
 }
-.revisionContext svg {
-  color: var(--text-tertiary);
+.revisionContext a:is(:hover, :focus-visible) {
+  color: var(--state-tab-accent, var(--accent-commit));
+  text-decoration: underline;
 }
-@media (max-width: 480px) {
-  .revisionContext {
-    padding-inline-start: 0;
-    border-inline-start: 0;
+@media (max-width: 600px) {
+  .headingRow > div,
+  .versionRow > .versionActions {
+    margin-inline-start: 0;
+  }
+  .repositoryTitle {
+    font-size: 1.25rem;
   }
 }
 .stateNotices {

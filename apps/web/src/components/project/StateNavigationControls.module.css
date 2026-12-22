@@ -67,6 +67,12 @@
   color: var(--accent-branch);
 }
 [data-state-view]:not([data-state-view="canvas"]) .branch.branch.branch {
+  min-width: 0;
+  height: 28px;
+  padding-inline: 8px;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
   border: 1px solid var(--state-control-border, var(--stroke-default));
   background: var(--state-control-bg, var(--surface-card));
   color: var(--text-primary);
@@ -80,7 +86,7 @@
   outline-offset: 2px;
 }
 [data-state-view]:not([data-state-view="canvas"]) .branchIcon {
-  color: var(--state-tab-accent, var(--accent-commit));
+  color: currentColor;
 }
 .branch.branch.branch.subtle {
   background: transparent;

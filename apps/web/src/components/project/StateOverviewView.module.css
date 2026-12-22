@@ -63,7 +63,7 @@
   min-height: 32px;
   padding: 4px 10px;
   border: 1px solid var(--state-control-border, var(--stroke-default));
-  border-radius: var(--radius-md);
+  border-radius: var(--state-button-radius, var(--radius-md));
   background: var(--state-control-bg, var(--surface-card));
   box-shadow: none;
   color: var(--text-secondary);
@@ -118,7 +118,7 @@
   background: transparent;
   display: inline-flex;
   align-items: center;
-  gap: 0;
+  gap: 16px;
   border-bottom: 1px solid var(--stroke-divider);
 }
 .viewTabs button {
@@ -126,7 +126,7 @@
   align-items: center;
   gap: 6px;
   min-height: 36px;
-  padding: 6px 12px;
+  padding: 8px 4px;
   font-size: 13px;
   font-weight: 500;
   flex: none;
@@ -143,9 +143,10 @@
   color: var(--text-primary);
 }
 .viewTabs button[aria-selected="true"] {
-  background: color-mix(in srgb, var(--state-tab-accent, var(--accent-commit)) 6%, transparent);
+  background: transparent;
   border-bottom-color: var(--state-tab-accent, var(--accent-commit));
-  color: var(--state-tab-accent, var(--accent-commit));
+  color: var(--text-primary);
+  font-weight: 600;
 }
 .viewTabs button:focus-visible {
   outline: 2px solid var(--state-tab-accent, var(--ring));
