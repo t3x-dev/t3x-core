@@ -4,15 +4,16 @@ import { StateValueReader } from '@/components/project/StateValueReader';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
+import type { ShellSave } from '@/hooks/workspaces/useShellSave';
 import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import styles from './Editing.module.css';
 import ui from './RichMessage.module.css';
 
-export const LiveEditing = createContext<(ShellEdits & { open: (id: string) => void }) | null>(
-  null
-);
+export const LiveEditing = createContext<
+  (ShellEdits & { saving: ShellSave; open: (id: string) => void }) | null
+>(null);
 export function editorId(path: string) {
   return 'edit:' + encodeURIComponent(path);
 }
@@ -123,6 +124,11 @@ function EditField({ path }: { path: string }) {
                 ? edits.items.length + ' unsaved'
                 : 'No local changes'}
           </span>
+          {edits.items.length > 0 && (
+            <button type="button" className={ui.link} onClick={() => edits.open('save')}>
+              Save changes
+            </button>
+          )}
           <button
             type="button"
             disabled={!field.valid}

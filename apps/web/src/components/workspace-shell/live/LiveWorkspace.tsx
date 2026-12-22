@@ -3,6 +3,7 @@
 import { GitBranch } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useMemo, useRef } from 'react';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
+import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorkspaceContentNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import { selectWorkspaceForBranch } from '@/domain/workspaces/navigation';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
@@ -10,6 +11,7 @@ import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import { type LiveContext, useLiveWorkspaceChat } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import { useShellEdits } from '@/hooks/workspaces/useShellEdits';
+import { useShellSave } from '@/hooks/workspaces/useShellSave';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -26,6 +28,7 @@ import { LiveConversation } from './LiveConversation';
 import { liveTools, withSuggestion } from './liveTools';
 import { LiveProposals } from './ProposalCards';
 import styles from './RichMessage.module.css';
+import { saveTool } from './SaveChanges';
 
 type LiveProps = Omit<BranchControls, 'inventory' | 'blocked'>;
 
@@ -281,12 +284,39 @@ function Connected({
 
 function LiveShell({ context, controls }: { context: LiveContext; controls: BranchControls }) {
   const { activity, view } = context;
-  const session = useLiveWorkspaceChat(context);
+  const chatSession = useLiveWorkspaceChat(context);
   const edits = useShellEdits(
     view,
     context.canEdit,
-    session.blocked || session.proposal.busy || !!view.synchronization?.required
+    chatSession.blocked || chatSession.proposal.busy || !!view.synchronization?.required
   );
+  const saving = useShellSave(
+    edits,
+    activity,
+    chatSession.revision,
+    chatSession.newer ||
+      chatSession.proposal.busy ||
+      chatSession.sources.busy ||
+      chatSession.history.busy ||
+      chatSession.chat.isStreaming
+  );
+  const session =
+    edits.dirty || saving.frozen
+      ? {
+          ...chatSession,
+          proposal: { ...chatSession.proposal, canApply: false, apply: async () => {} },
+        }
+      : chatSession;
+  const leave = useWorkspaceContentNavigation({
+    dirty: edits.dirty || !!saving.attempt,
+    unapplied: !!edits.inputs.size,
+    busy: saving.busy,
+    canSave: saving.canSave,
+    retryOriginal: !!saving.attempt,
+    error: saving.error,
+    save: saving.save,
+    discard: saving.discard,
+  });
   const open = (id: string) => workspace.current?.openTool(id);
   const user = useSessionUserId();
   const { current, conversations, scope, revision, proposal, latest } = session;
@@ -295,8 +325,9 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
   const settings = useAppearanceTool(appearance);
   const branches = branchTool({
     ...controls,
+    change: (next) => leave.requestNavigation(() => controls.change(next)),
     blocked:
-      proposal.busy || session.history.busy || session.sources.busy
+      saving.busy || proposal.busy || session.history.busy || session.sources.busy
         ? 'Wait for the current save to finish.'
         : session.chat.isStreaming
           ? 'Wait for the reply to finish or stop it first.'
@@ -358,6 +389,7 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       tools={[
         ...withSuggestion(catalog.tools, suggestion),
         ...editTools(edits),
+        ...(edits.canEdit ? [saveTool(edits.items.length)] : []),
         branches,
         settings,
       ]}
@@ -383,7 +415,10 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
         loading: activity.loading,
       }}
     >
-      <LiveEditing.Provider value={{ ...edits, open }}>{shell}</LiveEditing.Provider>
+      <LiveEditing.Provider value={{ ...edits, open, saving }}>
+        {shell}
+        {leave.dialog}
+      </LiveEditing.Provider>
     </LiveProposals.Provider>
   );
 }

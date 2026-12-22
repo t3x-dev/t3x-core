@@ -40,6 +40,7 @@ const api = vi.hoisted(() => ({
   unpin: vi.fn(),
   workspace: vi.fn(),
   previewCandidate: vi.fn(),
+  publish: vi.fn(),
   publishCandidate: vi.fn(),
   history: vi.fn(),
   listTurns: vi.fn(),
@@ -1333,6 +1334,96 @@ describe('live Workspace Shell replies', () => {
     click('Close Edit report/ok');
     fireEvent.click(screen.getByText('report/ok'));
     expect(screen.getByLabelText(/New value/)).toHaveValue('true');
+  });
+  async function stageNumber(path: string, value: string) {
+    const panel = within(screen.getByRole('tabpanel'));
+    fireEvent.click(panel.getByText(path));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
+      target: { value },
+    });
+    click('Apply edit');
+  }
+  it('saves only the selected edit, keeps the other local and guards leaving the workspace', async () => {
+    const current = { network: { timeout: 60, retry: 3 } };
+    api.read.mockResolvedValue({ ...view, current });
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Edit content' }), { button: 0 });
+    await stageNumber('network/retry', '5');
+    click('Save changes');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'network/retry' }));
+    api.publish.mockResolvedValue({
+      kind: 'published',
+      workspaceRevision: 8,
+      compositionRevision: 3,
+    });
+    api.read.mockResolvedValue({
+      ...view,
+      workspaceRevision: 8,
+      compositionRevision: 3,
+      current: { network: { timeout: 120, retry: 3 } },
+    });
+    click('Save selected to draft');
+    await waitFor(() =>
+      expect(screen.getByRole('tabpanel')).toHaveTextContent('Saved to draft · Content r2 → r3')
+    );
+    expect(api.publish).toHaveBeenCalledWith(
+      'project',
+      api.workspaceId,
+      expect.objectContaining({
+        request_id: expect.any(String),
+        expected_revision: 2,
+        expected_workspace_revision: 7,
+        expected_ref_head: null,
+        operations: [{ set: { path: 'network/timeout', value: 120 } }],
+      })
+    );
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'network/retry' })).not.toBeChecked();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('After5');
+    const link = document.createElement('a');
+    link.href = '/another';
+    document.body.appendChild(link);
+    try {
+      expect(fireEvent.click(link)).toBe(false);
+      expect(screen.getByRole('dialog')).toHaveTextContent('Unsaved Content changes');
+      click('Keep editing');
+      expect(screen.getByRole('checkbox', { name: 'network/retry' })).not.toBeChecked();
+    } finally {
+      link.remove();
+    }
+  });
+  it('uses the original manual command after a lost response and separates failed refresh', async () => {
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    click('Save changes');
+    api.publish
+      .mockRejectedValueOnce(new Error('Lost response'))
+      .mockResolvedValueOnce({ kind: 'reused', workspaceRevision: 8, compositionRevision: 3 });
+    click('Save selected to draft');
+    await screen.findByText(/Save unconfirmed/);
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    api.read.mockRejectedValueOnce(new Error('Unavailable'));
+    click('Retry original save');
+    await screen.findByText(/Saved, but the draft could not refresh/);
+    expect(api.publish.mock.calls[0]).toEqual(api.publish.mock.calls[1]);
+    expect(get('Save selected to draft')).toBeDisabled();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    api.read.mockResolvedValue({
+      ...view,
+      current: { network: { timeout: 120 } },
+      workspaceRevision: 8,
+      compositionRevision: 3,
+    });
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('Refresh draft'));
+    await waitFor(() =>
+      expect(screen.getByRole('tabpanel')).not.toHaveTextContent('could not refresh')
+    );
+    expect(api.publish).toHaveBeenCalledTimes(2);
   });
   it('allows reading without dispatching chat writes for a read-only workspace', async () => {
     await open(false);
