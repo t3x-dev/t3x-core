@@ -117,6 +117,7 @@
 
 .markdown button[data-workspace-reference],
 .feedback button,
+a.link,
 button.link {
   color: var(--accent-commit);
   font-weight: 500;
@@ -130,6 +131,7 @@ button.link {
   text-underline-offset: 3px;
 }
 
+a.link,
 button.link {
   display: inline-flex;
   gap: 4px;

@@ -273,7 +273,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     render: () => (
       <ReviewCard inspected={view} identity={identity}>
         <p>{base} → Saved draft</p>
-        <ChangeRows cards={diff} />
+        {diff.length ? <ChangeRows cards={diff} /> : <p>No saved content changes.</p>}
         {versionDetails}
       </ReviewCard>
     ),

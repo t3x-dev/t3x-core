@@ -2,7 +2,7 @@ import type {
   WorkspaceReconciliationPreparation as Preview,
   WorkspaceReconciliationResolution,
 } from '@t3x-dev/api-client';
-import { GitCompareArrows } from 'lucide-react';
+import { ArrowUpRight, GitCompareArrows } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -32,7 +32,7 @@ export function StateLink({ candidate, hash }: { candidate: WorkspaceCandidate; 
   );
   return (
     <Link prefetch={false} href={href} className={ui.link} title={hash}>
-      View {shortHash(hash)} in State
+      View {shortHash(hash)} in State <ArrowUpRight aria-hidden="true" size={14} />
     </Link>
   );
 }
@@ -341,7 +341,6 @@ function BranchChanges() {
             {candidate.targetBranch}{' '}
             {label(selected ? selected.currentRefHead : sync?.currentRefHead)}
           </p>
-          {sync?.currentRefHead && <StateLink candidate={candidate} hash={sync.currentRefHead} />}
           {done && <output>{activity.notice}</output>}
           {reconciliation.error && <p role="alert">{reconciliation.error}</p>}
           {(activity.error || activity.reconciliationError) && (
@@ -361,6 +360,7 @@ function BranchChanges() {
               your edits unless you choose a different value.
             </p>
           )}
+          {sync?.currentRefHead && <StateLink candidate={candidate} hash={sync.currentRefHead} />}
           {selected && !stale && (
             <>
               <BranchComparison preview={selected} />

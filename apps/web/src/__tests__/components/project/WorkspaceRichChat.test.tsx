@@ -1469,6 +1469,7 @@ describe('live Workspace Shell replies', () => {
     await stageNumber('network/retry', '5');
     click('Save changes');
     fireEvent.click(screen.getByRole('checkbox', { name: 'network/retry' }));
+    expect(screen.getByText('1 selected for draft · 1 kept local')).toBeVisible();
     api.publish.mockImplementationOnce(manualReceipt('published'));
     api.read.mockResolvedValue({
       ...view,
@@ -1893,6 +1894,8 @@ describe('live Workspace Shell replies', () => {
     await stageNumber('network/timeout', '120');
     click('Add tool');
     click('Review scope');
+    expect(screen.getByText('Local edits are outside this review.')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Saved content' })).toBeVisible();
     expect(screen.getByText('Save or discard local edits before review.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Prepare fixed review' })).toBeNull();
     click('Review local changes');
@@ -2143,7 +2146,7 @@ describe('live Workspace Shell replies', () => {
     click('Discard or reset');
     expect(screen.getByText(/Sources, Schema edits and recorded reviews stay/)).toBeVisible();
     expect(screen.getByText(/can’t undo a single saved action here/)).toBeVisible();
-    click('Reset draft…');
+    click('Reset draft content…');
     await waitFor(() => expect(get('Reset content')).toBeEnabled());
     expect(get('Back')).toHaveFocus();
     click('Back');
@@ -2156,7 +2159,7 @@ describe('live Workspace Shell replies', () => {
         preparationDigest: branchDiff.preparationDigest,
       };
     });
-    click('Reset draft…');
+    click('Reset draft content…');
     await waitFor(() => expect(get('Reset content')).toBeEnabled());
     click('Reset content');
     expect(await screen.findByText(/Draft content reset. Refresh/)).toBeVisible();
@@ -2179,7 +2182,9 @@ describe('live Workspace Shell replies', () => {
       basis: { ...basis, contentEpoch: 'new' },
     });
     click('Refresh draft');
-    expect(await screen.findByText('No saved content edits to reset.')).toBeVisible();
+    const empty = await screen.findByText('No saved content edits to reset.');
+    expect(empty.previousElementSibling).toHaveTextContent('Saved draft content');
+    expect(screen.queryByRole('button', { name: 'Reset draft content…' })).toBeNull();
     expect(api.decideReconciliation).toHaveBeenCalledTimes(1);
   });
   it('cannot reset when the prepared values do not match the inspected draft', async () => {
@@ -2191,7 +2196,7 @@ describe('live Workspace Shell replies', () => {
     click('Open tools');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reset' } });
     click('Discard or reset');
-    click('Reset draft…');
+    click('Reset draft content…');
     await screen.findByText(/target changed/);
     expect(get('Reset content')).toBeDisabled();
     click('Back');
@@ -2204,7 +2209,7 @@ describe('live Workspace Shell replies', () => {
     click('Open tools');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reset' } });
     click('Discard or reset');
-    click('Reset draft…');
+    click('Reset draft content…');
     await waitFor(() => expect(get('Reset content')).toBeEnabled());
     click('Reset content');
     expect(await screen.findByText(/Reset unconfirmed/)).toBeVisible();

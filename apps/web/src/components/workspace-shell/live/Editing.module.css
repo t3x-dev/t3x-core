@@ -11,6 +11,10 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
+.manageActions {
+  composes: actions;
+  --decision-action-width: 11rem;
+}
 .actions > span:first-child {
   margin-inline-end: auto;
 }
@@ -93,6 +97,14 @@
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.5;
+}
+.localNotice {
+  margin-block: 12px;
+  padding: 8px 12px;
+  border-inline-start: 2px solid var(--accent-commit);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-size: 13px;
 }
 .ok svg {
   color: var(--status-success);
