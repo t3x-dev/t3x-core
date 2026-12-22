@@ -154,7 +154,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     expect(upgradeCandidateResponse.ok(), await upgradeCandidateResponse.text()).toBe(true);
     const upgradeCandidate = (await upgradeCandidateResponse.json()).data;
     expect(await selectRelease(upgradeCandidate.id)).toBe('pending_preparation');
-    await page.setViewportSize({ width: 1480, height: 960 });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(
       `/project/${projectId}?tab=schemas&schemaView=studio&candidate=${upgradeCandidate.id}&workspace=${encodeURIComponent(targetWorkspaceId)}`,
       {
@@ -167,6 +167,37 @@ test('reviews a real published upgrade and retains the exact target Workspace th
       path: testInfo.outputPath('upgrade-active.png'),
       animations: 'disabled',
     });
+    const capture = (name: string) => page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
+    const beforeChanges = await workspace(targetWorkspaceId);
+    await page.getByRole('tab', { name: 'Changes', exact: true }).click();
+    const changes = page.getByRole('region', { name: 'Schema comparison' });
+    await changes.getByRole('button', { name: 'Published versions' }).click();
+    await expect(changes.getByLabel('Before release').locator('option:checked')).toHaveText(canonicalName + ' · 1.0.0');
+    await expect(changes.getByLabel('After release').locator('option:checked')).toHaveText(canonicalName + ' · 2.0.0');
+    const filter = changes.getByRole('searchbox', { name: 'Filter changed paths' });
+    await filter.fill('system_architecture');
+    const addedField = changes.getByRole('button', { name: /^Inspect nodes\/system_architecture\// }).first();
+    const path = await addedField.getAttribute('aria-label');
+    await expect(addedField).toContainText('Added');
+    await addedField.click();
+    await capture('changes-published');
+    await changes.getByRole('button', { name: 'Swap versions' }).click();
+    await expect(changes.getByLabel('Before release').locator('option:checked')).toHaveText(canonicalName + ' · 2.0.0');
+    await expect(filter).toHaveValue('system_architecture');
+    await expect(changes.getByRole('button', { name: path!, exact: true })).toContainText('Removed');
+    await capture('changes-reversed');
+    await changes.getByRole('button', { name: 'Draft impact', exact: true }).click();
+    await expect(changes.getByRole('region', { name: 'Draft assessment' })).toBeVisible();
+    await capture('changes-impact');
+    await changes.getByRole('button', { name: 'Candidate', exact: true }).click();
+    await expect(filter).toBeVisible();
+    await filter.fill('system_architecture');
+    await expect(addedField).toContainText('Added');
+    await capture('changes-candidate');
+    const afterChanges = await workspace(targetWorkspaceId);
+    expect(afterChanges.revision).toBe(beforeChanges.revision);
+    expect(afterChanges.schemaBindings).toEqual(beforeChanges.schemaBindings);
+    await page.getByRole('tab', { name: 'Structure', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Apply schema and review', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
     await expectFixedSchemaReview(page);

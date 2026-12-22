@@ -1,11 +1,13 @@
 'use client';
 
 import { FileDiff, GitFork, ListChecks, ListTree, Tags } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
+import type { SchemaComparisonData } from '@/domain/schemas/schemaComparison';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSection, schemaSections } from '@/domain/schemas/schemaSections';
+import { SchemaComparison, type SchemaComparisonChoice } from './SchemaComparison';
 import { SchemaRelations } from './SchemaRelations';
 import { type RuleNavigation, SchemaRules } from './SchemaRules';
 import s from './SchemaSections.module.css';
@@ -20,6 +22,7 @@ const icons = {
 
 export type SchemaViewContext = RuleNavigation & {
   definition?: SchemaDefinition;
+  comparison?: SchemaComparisonData;
   name?: string;
   hash?: string | null;
   adopted?: string | null;
@@ -41,6 +44,7 @@ export function SchemaSections({
   children: ReactNode;
   actions?: ReactNode;
 }) {
+  const [choice, setChoice] = useState<SchemaComparisonChoice>({});
   const inEditor =
     active === 'Structure' || (context.editing && (active === 'Relations' || active === 'Rules'));
   return (
@@ -74,7 +78,15 @@ export function SchemaSections({
       </TabsContent>
       {!inEditor && (
         <TabsContent value={active} className={s.panel} key={active}>
-          <SchemaSectionView section={active} {...context} />
+          {active === 'Changes' ? (
+            context.comparison ? (
+              <SchemaComparison choice={choice} onSelect={setChoice} data={context.comparison} />
+            ) : (
+              <p>The comparison is unavailable.</p>
+            )
+          ) : (
+            <SchemaSectionView section={active} {...context} />
+          )}
         </TabsContent>
       )}
     </Tabs>
@@ -92,9 +104,7 @@ function SchemaSectionView({
   onInspectField,
   onRuleField,
   editing,
-  invalid,
-  invalidArea,
-}: SchemaViewContext & { section: Exclude<SchemaSection, 'Structure'> }) {
+}: SchemaViewContext & { section: Exclude<SchemaSection, 'Structure' | 'Changes'> }) {
   if (section === 'Relations')
     return definition ? (
       <SchemaRelations definition={definition} />
@@ -112,7 +122,6 @@ function SchemaSectionView({
     ) : (
       <p>The definition is unavailable.</p>
     );
-  const matches = adopted && hash && hash === adopted;
   return (
     <>
       <header>
@@ -139,17 +148,6 @@ function SchemaSectionView({
           </dd>
         </div>
       </dl>
-      {section === 'Changes' && (
-        <p>
-          {invalid
-            ? 'Resolve errors in ' + (invalidArea ?? 'Structure') + ' to check the candidate.'
-            : matches
-              ? 'The definitions match.'
-              : hash && adopted
-                ? 'The definitions differ. Viewing or saving a candidate does not apply it.'
-                : 'Two verified definitions are needed to compare changes.'}
-        </p>
-      )}
     </>
   );
 }

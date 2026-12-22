@@ -113,7 +113,8 @@ export function SchemaReading({ projectId }: { projectId: string }) {
       (!digest && head === undefined ? 'This branch is unavailable.' : committed.error);
   const binding = waiting || issue ? null : fromDraft ? effective : committed.snapshot;
   const bound = binding?.status === 'bound' ? binding : null;
-  const candidateTarget = fromDraft && bound ? workspace : undefined;
+  const candidateTarget =
+    (fromDraft || section === 'Changes' || section === 'Versions') && bound ? workspace : undefined;
   const savedEdit = useStudioSchemaEditCandidate(
     projectId,
     candidateTarget?.id ?? '',
@@ -291,6 +292,17 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 inspectField.current?.(path);
                 setRuleField(undefined);
                 selectSection('Structure', path);
+              }}
+              comparison={{
+                projectId,
+                workspace,
+                authoring: draft.view,
+                preview: candidate?.draftPreview?.saved,
+                expectedCandidate: candidate ?? undefined,
+                label: candidate ? 'Candidate r' + candidate.revision : undefined,
+                error: workspaces.error || draft.error || savedEdit.error,
+                pending: workspaces.loading || draft.loading || savedEdit.loading,
+                hasCandidate: !!candidate && (!resultHash || resultHash !== effective?.schemaHash),
               }}
               name={schemaName(bound) + ' · ' + schemaVersion(bound)}
               definition={bound.definition}

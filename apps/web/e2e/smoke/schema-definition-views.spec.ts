@@ -74,6 +74,16 @@ test('read a draft relationship, edit and resume its candidate without changing 
     await expect(relations.getByRole('combobox')).toHaveCount(0);
     await expect(page.getByText(/Candidate r2 saved, not applied/)).toBeVisible();
     await capture('rel-returned');
+    await page.getByRole('tab', { name: 'Changes' }).click();
+    const comparison = page.getByRole('region', { name: 'Schema comparison' });
+    const cyclesChange = comparison.getByRole('button', { name: 'Inspect relationTypes/depends_on/acyclic' });
+    await expect(cyclesChange).toHaveAccessibleDescription(/Modified.*Before true.*After false/);
+    await cyclesChange.click();
+    await expect(comparison.getByRole('button', { name: 'Copy path' })).toBeVisible();
+    await capture('changes-relationship');
+    await comparison.getByRole('button', { name: 'Draft impact' }).click();
+    await expect(comparison.getByRole('region', { name: 'Draft assessment' })).toBeVisible();
+    await capture('changes-relation-impact');
     expect(errors).toEqual([]);
   } finally {
     await cleanupProject(request, projectId);
@@ -134,6 +144,48 @@ test('trace a guideline to its fields, save a candidate rule and resume it', asy
     expect(after.currentSchema).toEqual(original.currentSchema);
     expect(after.current).toEqual(original.current);
     expect(errors).toEqual([]);
+  } finally {
+    await cleanupProject(request, projectId);
+  }
+});
+
+test('count stored values separately from the paths that need a new required field', async ({ page, request }, testInfo) => {
+  test.setTimeout(90000);
+  page.setDefaultTimeout(15000);
+  const { projectId } = await createTestProject(request, `Schema impact ${randomUUID().slice(0, 8)}`);
+  const workspaceId = 'schema-impact';
+  try {
+    const { endpoint } = await bindSchemaFixture(request, projectId, workspaceId, {
+      nodes: { tasks: { repeated: true, slots: { title: { type: 'string' }, owner: { type: 'string' } } } },
+    });
+    const draft = async () => data(await request.get(`${endpoint}/authoring`));
+    const base = await draft();
+    await data(await request.post(`${endpoint}/authoring/actions`, { data: {
+      request_id: randomUUID(), expected_workspace_revision: base.workspaceRevision,
+      expected_revision: base.compositionRevision, expected_ref_head: base.basis.refHead,
+      operations: [{ set: { path: 'candidate', value: {
+        tasks: { first: { title: 'First', owner: 'Tina' }, second: { title: 'Second' } },
+      } } }],
+    } }));
+    const initial = await draft();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/project/${projectId}?tab=schemas&schemaView=studio&workspace=${workspaceId}&branch=main`);
+    await page.getByRole('textbox', { name: 'Name tasks/owner', exact: true }).click();
+    const saving = page.waitForResponse((res) => res.url().endsWith(`/edit-candidates/${workspaceId}`) && res.request().method() === 'PUT');
+    await page.getByLabel('Required tasks/owner', { exact: true }).check();
+    await data(await saving);
+    await page.getByRole('tab', { name: 'Changes' }).click();
+    const comparison = page.getByRole('region', { name: 'Schema comparison' });
+    await comparison.getByRole('button', { name: 'Draft impact' }).click();
+    const assessment = comparison.getByRole('region', { name: 'Draft assessment' });
+    await expect(assessment).toBeVisible();
+    await assessment.getByText('Existing values on changed fields · 1', { exact: true }).click();
+    await expect(assessment.getByText('candidate/tasks/first/owner', { exact: true })).toBeVisible();
+    await expect(assessment).toContainText('second');
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('changes-usage.png') });
+    const current = await draft();
+    expect(current.currentSchema).toEqual(initial.currentSchema);
+    expect(current.current).toEqual(initial.current);
   } finally {
     await cleanupProject(request, projectId);
   }

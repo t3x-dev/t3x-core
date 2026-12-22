@@ -1784,6 +1784,26 @@ export function SchemaStudioExperience({
           hash: preview.loading || preview.error || editorInvalid ? undefined : data?.schemaHash,
           adopted,
           candidate: candidateLabel,
+          comparison: {
+            projectId,
+            workspace: persistedTarget ?? undefined,
+            authoring: draftView,
+            preview: data,
+            label: dataDirty
+              ? 'Unsaved edits'
+              : saved
+                ? 'Candidate r' + saved.revision
+                : selection.length
+                  ? 'Selected sources'
+                  : 'Working definition',
+            expectedCandidate: savedCandidateRef,
+            hasCandidate: Boolean(hasSchemaEdit || dataDirty || selection.length || creatingBlank),
+            error: editorInvalid
+              ? 'Resolve errors in ' + invalidArea + ' to check the candidate.'
+              : draftState.error || preview.error || schemaEdit.error,
+            pending:
+              draftState.loading || preview.loading || recoveringDraft || waitingForLocalBase,
+          },
           invalid: editorInvalid,
           invalidArea,
           actions: (
