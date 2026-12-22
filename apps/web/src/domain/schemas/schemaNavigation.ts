@@ -1,6 +1,12 @@
 import { exploreListHref, safeExploreReturn } from '@/domain/project/exploreLocation';
-import { getCanonicalRepositoryPath, repositoryBranchHref } from '@/domain/project/repoPath';
+import { numberedRepositoryObject } from '@/domain/project/objectLocation';
+import {
+  getCanonicalRepositoryPath,
+  repositoryBranchHref,
+  repositoryBranchRoute,
+} from '@/domain/project/repoPath';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
+import { safeInternalReturnTo } from '@/utils/navigationReturn';
 
 export function schemaBrowseHref(projectId: string, workspace?: string, branch?: string) {
   const params = new URLSearchParams({ type: 'schemas', studioTarget: projectId });
@@ -62,4 +68,22 @@ export function schemaReviewHref(
   repositoryPath?: string
 ) {
   return workspaceReviewHref(projectId, workspaceId, { snapshotId, branch, repositoryPath });
+}
+
+/** A State return opens the original commit; it never changes the Schema editing target. */
+export function schemaStateReturn(returnTo: string | null, repository: string) {
+  const safe = safeInternalReturnTo(returnTo, '');
+  if (!safe) return undefined;
+  const { pathname, searchParams } = new URL(safe, 'https://t3x.local');
+  if (pathname !== repository && !pathname.startsWith(repository + '/')) return undefined;
+  if (!['overview', 'structure', 'code'].includes(searchParams.get('view') ?? '')) return undefined;
+  if ([...searchParams.keys()].some((key) => !['commit', 'branch', 'view', 'field'].includes(key)))
+    return undefined;
+  const suffix = pathname.slice(repository.length);
+  const numbered = numberedRepositoryObject(suffix);
+  if (numbered?.section === 'commits') return searchParams.has('commit') ? undefined : safe;
+  if (!suffix || repositoryBranchRoute(suffix)?.suffix === '') {
+    return searchParams.get('commit')?.trim() ? safe : undefined;
+  }
+  return undefined;
 }

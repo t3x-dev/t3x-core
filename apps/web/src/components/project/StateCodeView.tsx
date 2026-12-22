@@ -2,9 +2,10 @@
 
 import { JSON_SCHEMA, load } from 'js-yaml';
 import { Check, ChevronDown, ChevronUp, Copy, FileText, Info, Search, X } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import styles from '@/components/project/StateCodeView.module.css';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
+import type { StateReading } from '@/hooks/commits/useStateReading';
 import { cn } from '@/utils/cn';
 
 type CodeMode = 'yaml' | 'json' | 'raw';
@@ -15,7 +16,13 @@ export function StateCodeView({
   commitHash,
   schemaName,
   renderLayout,
+  reading,
+  selectedPath,
+  onReturnToField,
 }: {
+  reading?: StateReading;
+  selectedPath?: string;
+  onReturnToField?: () => void;
   renderLayout?: (content: ReactNode, details: ReactNode) => ReactNode;
   schemaName?: string;
   workspaceHref?: string;
@@ -24,11 +31,40 @@ export function StateCodeView({
   rootKey: string;
   commitHash: string;
 }) {
-  const [mode, setMode] = useState<CodeMode>('yaml');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [activeMatch, setActiveMatch] = useState(0);
-  const [wrapLines, setWrapLines] = useState(false);
+  const initial = reading?.state.code;
+  const [mode, setMode] = useState<CodeMode>(initial?.mode ?? 'yaml');
+  const [searchOpen, setSearchOpen] = useState(initial?.searchOpen ?? false);
+  const [query, setQuery] = useState(initial?.query ?? '');
+  const [activeMatch, setActiveMatch] = useState(initial?.activeMatch ?? 0);
+  const [wrapLines, setWrapLines] = useState(initial?.wrapLines ?? false);
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el || !reading) return;
+    el.scrollTop = reading.state.code?.top ?? 0;
+    el.scrollLeft = reading.state.code?.left ?? 0;
+    const remember = () => {
+      if (reading.state.code) {
+        reading.state.code.top = el.scrollTop;
+        reading.state.code.left = el.scrollLeft;
+      }
+    };
+    el.addEventListener('scroll', remember);
+    return () => el.removeEventListener('scroll', remember);
+  }, [reading]);
+  useLayoutEffect(() => {
+    if (!reading) return;
+    reading.state.code = {
+      mode,
+      searchOpen,
+      query,
+      activeMatch,
+      wrapLines,
+      top: viewport.current?.scrollTop ?? 0,
+      left: viewport.current?.scrollLeft ?? 0,
+    };
+    reading.save();
+  }, [reading, mode, searchOpen, query, activeMatch, wrapLines]);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -49,7 +85,7 @@ export function StateCodeView({
   }, [yamlText]);
   const text = mode === 'json' ? json.text : yamlText;
   const error = mode === 'json' ? json.error : null;
-  const lines = text.split('\n');
+  const lines = useMemo(() => text.split('\n'), [text]);
   const search = searchOpen ? query.trim().toLowerCase() : '';
   const matchingLines = useMemo(
     () =>
@@ -70,9 +106,15 @@ export function StateCodeView({
   }, [activeMatch, matches, matchingLines, search]);
 
   useEffect(() => {
-    if (searchOpen) input.current?.focus();
+    if (searchOpen) input.current?.focus({ preventScroll: true });
   }, [searchOpen]);
-  useEffect(() => setActiveMatch(0), [mode, query, yamlText]);
+  const matchScope = useRef({ mode, query, yamlText });
+  useEffect(() => {
+    const prior = matchScope.current;
+    if (prior.mode !== mode || prior.query !== query || prior.yamlText !== yamlText)
+      setActiveMatch(0);
+    matchScope.current = { mode, query, yamlText };
+  }, [mode, query, yamlText]);
   useEffect(() => {
     copySequence.current += 1;
     setCopied(false);
@@ -159,6 +201,17 @@ export function StateCodeView({
         </div>
       </header>
 
+      {selectedPath && onReturnToField ? (
+        <button
+          type="button"
+          className={styles.selectedPath}
+          aria-label={`Back to field ${selectedPath}`}
+          onClick={onReturnToField}
+        >
+          <span>Back to field</span>
+          <code>{selectedPath}</code>
+        </button>
+      ) : null}
       {searchOpen ? (
         <div className={styles.searchRow}>
           <div className={styles.searchField}>
@@ -214,6 +267,7 @@ export function StateCodeView({
 
       <div className={styles.sourcePanel}>
         <StateScrollArea
+          ref={viewport}
           label={
             mode === 'json'
               ? 'JSON content'

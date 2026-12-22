@@ -63,6 +63,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest,
     reader,
     schemaHref,
+    onViewStructure,
     historyHref,
     workspaceHref,
     commit,
@@ -70,6 +71,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest: string | null;
     reader?: (expanded: boolean, expand: () => void) => import('react').ReactNode;
     schemaHref?: string;
+    onViewStructure?: (path: string) => void;
     historyHref?: string;
     workspaceHref?: string;
     commit?: ApiCommit | null;
@@ -82,6 +84,9 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     ) : (
       <section aria-label="Overview">
         {schemaHref ? <a href={schemaHref}>View schemas</a> : null}
+        <button type="button" onClick={() => onViewStructure?.('prd/summary')}>
+          Inspect prd/summary
+        </button>
         {commit?.hash === commitDigest ? (
           <a href={`${historyHref}&commit=${encodeURIComponent(commit.hash)}`}>{commit.message}</a>
         ) : null}
@@ -1349,6 +1354,7 @@ describe('ProjectStateTab', () => {
   });
 
   beforeEach(() => {
+    window.history.replaceState(null, '', '/');
     vi.clearAllMocks();
     navigationMocks.pathname = '/t3x-dev/test-project';
     navigationMocks.search = '';
@@ -1644,6 +1650,102 @@ describe('ProjectStateTab', () => {
     fireEvent.click(within(table()).getByTitle('prd/summary/audience').closest('tr')!);
     expect(trace).toHaveTextContent('prd/summary/audience');
     expect(trace).toHaveTextContent('Matches Base · no change');
+  });
+
+  it('opens a directory at its field without using search and keeps the exact version on return', async () => {
+    const head = { ...PRD_COMMIT, address_number: '45' };
+    hookMocks.loadCommits.mockResolvedValue([head]);
+    navigationMocks.search = 'view=overview';
+    const view = renderStateTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect prd/summary' }));
+    const [destination] = navigationMocks.router.push.mock.calls.at(-1)!;
+    const params = new URL(destination, 'http://localhost').searchParams;
+    expect(params.get('field')).toBe('prd/summary');
+    expect(params.get('view')).toBe('structure');
+    view.updateSearch(params.toString());
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    expect(tree.getByRole('textbox', { name: 'Find a field or value' })).toHaveValue('');
+    expect(within(tree.getByRole('table')).getByTitle('prd/summary').closest('tr')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(tree.getByTitle('prd/title')).toBeVisible();
+    const trace = within(tree.getByRole('complementary', { name: 'Field trace' }));
+    const links = ['View in history', 'Open branch Schema'].map(
+      (name) => new URL(trace.getByRole('link', { name }).getAttribute('href')!, 'http://localhost')
+    );
+    expect(links[0].pathname).toBe('/t3x-dev/test-project/history/45');
+    for (const destination of links) {
+      expect(destination.searchParams.get('returnTo')).toBe(
+        '/t3x-dev/test-project/commits/45?view=structure&field=prd%2Fsummary'
+      );
+    }
+    fireEvent.click(tree.getByTitle('prd/summary/problem').closest('tr')!);
+    expect(trace.getByRole('region', { name: 'Value at this Commit' })).toHaveTextContent(
+      'You: i need food and drink'
+    );
+    expect(new URLSearchParams(navigationMocks.search).get('field')).toBe('prd/summary/problem');
+  });
+
+  it('restores tree search, selection, scroll and code controls only on the same State', async () => {
+    const view = renderStateTab();
+    const find = () => screen.getByRole('textbox', { name: 'Find a field or value' });
+    await screen.findByRole('region', { name: 'State structure' });
+    fireEvent.change(find(), { target: { value: 'audience' } });
+    fireEvent.click(screen.getByTitle('prd/summary/audience').closest('tr')!);
+    const viewport = screen.getByTestId('state-page-scroll');
+    fireEvent.scroll(viewport, { target: { scrollTop: 235 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
+    expect(viewport.scrollTop).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'JSON', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wrap lines' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to field prd/summary/audience' }));
+    expect(find()).toHaveValue('audience');
+    expect(viewport.scrollTop).toBe(235);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Overview/ }), { button: 0 });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Structure/ }), { button: 0 });
+    expect(find()).toHaveValue('audience');
+    expect(screen.getByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
+      'prd/summary/audience'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
+    expect(screen.getByRole('button', { name: 'JSON', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    view.updateSearch(
+      new URLSearchParams({ view: 'structure', commit: PARENT_COMMIT.hash }).toString()
+    );
+    await screen.findByRole('region', { name: 'State structure' });
+    expect(find()).toHaveValue('');
+    expect(screen.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
+    expect(screen.getByTestId('state-page-scroll').scrollTop).toBe(0);
+  });
+
+  it('uses history state for re-entry and reports unknown field links without guessing', async () => {
+    const view = renderStateTab();
+    await screen.findByRole('region', { name: 'State structure' });
+    fireEvent.click(screen.getByTitle('prd/summary/outcome').closest('tr')!);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find a field or value' }), {
+      target: { value: 'outcome' },
+    });
+    expect(
+      screen.getByRole('link', { name: 'Open branch Schema' }).getAttribute('href')
+    ).not.toContain('query=');
+    view.unmount();
+    const reopened = renderStateTab();
+    expect(await screen.findByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
+      'prd/summary/outcome'
+    );
+    expect(screen.getByRole('textbox', { name: 'Find a field or value' })).toHaveValue('outcome');
+    reopened.updateSearch('view=structure&field=unknown');
+    expect(screen.getByText(/requested field is unavailable/)).toBeVisible();
+    expect(screen.getByRole('table').querySelector('tr[aria-selected=true]')).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
   });
 
   it('shares Structure details across formats without changing the pinned revision or selected field', async () => {
@@ -2046,10 +2148,17 @@ describe('ProjectStateTab', () => {
     await screen.findByRole('region', { name: 'State structure' });
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Overview/ }), { button: 0 });
 
-    expect(screen.getByRole('link', { name: 'View schemas' })).toHaveAttribute(
-      'href',
-      '/project/proj_test?tab=schemas&branch=main'
+    const schemas = new URL(
+      screen.getByRole('link', { name: 'View schemas' }).getAttribute('href')!,
+      'http://localhost'
     );
+    expect(schemas.pathname).toBe('/project/proj_test');
+    expect(schemas.searchParams.get('tab')).toBe('schemas');
+    expect(schemas.searchParams.get('branch')).toBe('main');
+    const back = new URL(schemas.searchParams.get('returnTo')!, 'http://localhost');
+    expect(back.pathname).toBe('/project/proj_test');
+    expect(back.searchParams.get('commit')).toBe(PRD_COMMIT.hash);
+    expect(back.searchParams.get('view')).toBe('overview');
     expect(screen.getByRole('tablist', { name: 'PRD navigation view' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'modules' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('1 Module used')).toBeInTheDocument();

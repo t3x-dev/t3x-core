@@ -3,6 +3,7 @@
 import { ChevronRight, FileText, Folder, FolderOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
+import type { StateReading } from '@/hooks/commits/useStateReading';
 import styles from './StateOverviewView.module.css';
 
 // Count immediate children in the same pre-order traversal as Structure.
@@ -26,11 +27,13 @@ function summarizeChildren(rows: StatePointRow[]) {
 export function StateStructureSummary({
   rows,
   onInspect,
+  reading,
 }: {
+  reading?: StateReading;
   rows: StatePointRow[];
   onInspect?: (path?: string) => void;
 }) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(reading?.state.overview ?? {});
   const children = useMemo(() => summarizeChildren(rows), [rows]);
   const visible: StatePointRow[] = [];
   let hiddenBelow: number | undefined;
@@ -83,7 +86,14 @@ export function StateStructureSummary({
                 className={styles.structureToggle}
                 aria-label={`${open ? 'Collapse' : 'Expand'} ${row.path}`}
                 aria-expanded={open}
-                onClick={() => setExpanded((current) => ({ ...current, [row.id]: !open }))}
+                onClick={() => {
+                  const next = { ...expanded, [row.id]: !open };
+                  setExpanded(next);
+                  if (reading) {
+                    reading.state.overview = next;
+                    reading.save();
+                  }
+                }}
               >
                 <ChevronRight aria-hidden="true" />
               </button>

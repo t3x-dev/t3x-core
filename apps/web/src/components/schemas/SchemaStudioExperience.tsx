@@ -33,6 +33,7 @@ import {
   schemaBrowseHref,
   schemaReviewHref,
   schemaSourceHref,
+  schemaStateReturn,
   schemaWorkspaceHref,
 } from '@/domain/schemas/schemaNavigation';
 import { type SchemaSourcePin, schemaSourceKey } from '@/domain/schemas/schemaProvenance';
@@ -1380,12 +1381,17 @@ export function SchemaStudioExperience({
       if (isCurrent()) setApplying(false);
     }
   }
-  const sourceHref = schemaSourceHref(
-    params?.get('returnTo') ?? null,
-    projectId,
-    workspaceId,
-    target?.targetBranch ?? requestedBranch ?? undefined
-  );
+  const sourceHref =
+    schemaSourceHref(
+      params?.get('returnTo') ?? null,
+      projectId,
+      workspaceId,
+      target?.targetBranch ?? requestedBranch ?? undefined
+    ) ??
+    schemaStateReturn(
+      params?.get('returnTo') ?? null,
+      repositoryPath ?? getProjectIdRepoPath(projectId)
+    );
 
   const usedSourceIds = new Set([
     ...selection,

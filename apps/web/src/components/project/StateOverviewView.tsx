@@ -23,8 +23,9 @@ import { StateValueReader } from '@/components/project/StateValueReader';
 import { Button } from '@/components/ui/button';
 import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
 import { historyCommitHref } from '@/domain/project/objectLocation';
-import { buildStatePointRows } from '@/domain/project/stateViewModel';
+import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
+import type { StateReading } from '@/hooks/commits/useStateReading';
 import type { ApiCommit } from '@/types/api';
 import { RepositoryDescriptionEditor } from './RepositoryDescriptionEditor';
 import { RepositoryTag } from './RepositoryIdentity';
@@ -54,6 +55,7 @@ export function StateOverviewView({
   schemaName,
   schemaHref,
   onViewStructure,
+  reading,
   validationLabel,
   refName,
   reader,
@@ -99,6 +101,7 @@ export function StateOverviewView({
   projectVisibility?: string;
   schemaName?: string;
   schemaHref?: string;
+  reading?: StateReading;
   onViewStructure?: (path?: string) => void;
   refName?: string;
   validationLabel?: string;
@@ -152,7 +155,7 @@ export function StateOverviewView({
   const value = data?.render.model.value;
   const semantic =
     committedContent ?? (data?.reading?.kind === 'semantic-content' ? data.reading.value : null);
-  const structureRows = useMemo(() => (semantic ? buildStatePointRows(semantic) : []), [semantic]);
+  const structureRows = useMemo(() => (semantic ? buildStoredStateRows(semantic) : []), [semantic]);
   const roots = structureRows.filter((row) => row.depth === 0);
   const commitHref =
     historyHref && currentCommit ? historyCommitHref(historyHref, currentCommit) : undefined;
@@ -331,6 +334,7 @@ export function StateOverviewView({
                 <StateStructureSummary
                   key={commitDigest}
                   rows={structureRows}
+                  reading={reading}
                   onInspect={onViewStructure}
                 />
               ) : value !== undefined ? (

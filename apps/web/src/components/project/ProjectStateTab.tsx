@@ -23,6 +23,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -94,6 +95,7 @@ import { useCommitOperations } from '@/hooks/commits/useCommitOperations';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
 import { type CommittedSchemaState, useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
 import { useStateFieldModifiedTimes } from '@/hooks/commits/useStateFieldModifiedTimes';
+import { type StateReading, useStateReading } from '@/hooks/commits/useStateReading';
 import {
   useRepositoryDescription,
   useRepositoryProfile,
@@ -107,7 +109,7 @@ import { useCanvasStore } from '@/store/canvasStore';
 import type { ApiCommit } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { cn } from '@/utils/cn';
-import { buildReturnTo, safeInternalReturnTo } from '@/utils/navigationReturn';
+import { buildReturnTo, safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import { markNavigationTiming } from '@/utils/navigationTiming';
 import { BranchLoadError } from './BranchLoadError';
 import { StateArtifactDialog } from './StateArtifactDialog';
@@ -261,7 +263,6 @@ export function ProjectStateTab({
   // A direct preview address can still select its Commit independently of HEAD.
   const focusedCommitHash =
     addressedCommit ?? (artifactCommit === inspectedHead.hash ? undefined : artifactCommit);
-  const [pathQuery, setPathQuery] = useState('');
   const [snapshotRefreshVersion, setSnapshotRefreshVersion] = useState(0);
   const [dismissedHeadHash, setDismissedHeadHash] = useState<string | null>(null);
   const [freshnessChecking, setFreshnessChecking] = useState(false);
@@ -315,17 +316,19 @@ export function ProjectStateTab({
   }, [routeView]);
 
   const updateActiveView = useCallback(
-    (view: ProjectStateView) => {
+    (view: ProjectStateView, field?: string) => {
       ++branchCreationScope.request;
       setActiveView(view);
       if (view !== 'canvas') setLastSnapshotView(view);
       const params = new URLSearchParams(routeQueryRef.current);
       params.set('view', view);
+      if (field) params.set('field', field);
+      if (view === 'overview' || view === 'canvas') params.delete('field');
       if (view !== 'canvas') remember(view);
-      const query = params.toString();
-      replaceRoute(`${pathname}${query ? `?${query}` : ''}`, { scroll: false });
+      const navigate = field ? pushRoute : replaceRoute;
+      navigate(`${pathname}?${params}${window.location.hash}`, { scroll: false });
     },
-    [branchCreationScope, pathname, replaceRoute, remember]
+    [branchCreationScope, pathname, pushRoute, replaceRoute, remember]
   );
 
   const branchOptions = useMemo(
@@ -344,6 +347,8 @@ export function ProjectStateTab({
       ++branchCreationScope.request;
       const params = new URLSearchParams(routeQueryRef.current);
       params.delete('commit');
+      params.delete('field');
+      params.delete('artifact');
       replaceRoute(
         repositoryBranchHref(repositoryPath ?? getProjectIdRepoPath(projectId), '', focus, params),
         { scroll: false }
@@ -504,8 +509,14 @@ export function ProjectStateTab({
     snapshotRefreshVersion,
   ]);
 
-  const headCommit = snapshot.headCommit;
+  const headCommit = useMemo(() => {
+    const commit = snapshot.headCommit;
+    if (!commit || commit.address_number || commitAddress?.id !== commit.hash) return commit;
+    return { ...commit, address_number: commitAddress.number };
+  }, [snapshot.headCommit, commitAddress?.id, commitAddress?.number]);
   const inspectedBranch = focusedCommitHash && headCommit ? headCommit.branch : branchFocus;
+  const reading = useStateReading(projectId, inspectedBranch, headCommit?.hash);
+  const addressedField = searchParams.get('field') || undefined;
   function changeArtifactVisibility(open: boolean) {
     if (!headCommit) return;
     const params = new URLSearchParams(routeQueryRef.current);
@@ -684,7 +695,10 @@ export function ProjectStateTab({
     [committedWorkspace, headCommit, context?.parentCommit]
   );
   const stateWarning = joinWarnings(projectWorkspaces.error, validationError);
-  const currentStateReturnTo = buildReturnTo(pathname, routeQuery);
+  const currentStateReturnTo =
+    headCommit && !focusedCommitHash && repositoryPath && headCommit.address_number
+      ? stateVersionReturn(repositoryPath, headCommit, activeView, addressedField)
+      : buildReturnTo(pathname, routeQuery);
   const historyHref = getProjectIdHistoryPath(projectId, {
     repositoryPath,
     branch: inspectedBranch,
@@ -700,6 +714,12 @@ export function ProjectStateTab({
     inspectedBranch,
     new URLSearchParams(repositoryPath ? '' : 'tab=schemas')
   );
+  const schemaFromState = headCommit
+    ? withReturnTo(
+        schemaHref,
+        stateVersionReturn(repositoryPath, headCommit, activeView, addressedField)
+      )
+    : schemaHref;
   const workspaceHref = workspaceLocation(
     repositoryPath ?? getProjectIdRepoPath(projectId),
     inspectedBranch,
@@ -781,6 +801,8 @@ export function ProjectStateTab({
     if (focusedCommitHash) {
       const params = new URLSearchParams(routeQueryRef.current);
       params.delete('commit');
+      params.delete('field');
+      params.delete('artifact');
       params.set('view', activeView);
       replaceRoute(
         repositoryBranchHref(
@@ -846,6 +868,11 @@ export function ProjectStateTab({
     <section
       className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface-card)]"
       data-state-view={activeView}
+      onClickCapture={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target instanceof Element ? event.target.closest('a') : null;
+        if (link && link.target !== '_blank') reading?.rememberReturn(link.href);
+      }}
     >
       <div className="hidden min-h-10 shrink-0 flex-wrap items-center border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-1">
         <StateModeTabs
@@ -914,7 +941,8 @@ export function ProjectStateTab({
               <StatePageFrame
                 projectName={projectName}
                 branch={inspectedBranch || 'main'}
-                view={statePanel}
+                view={activeView}
+                reading={reading}
               >
                 {branchesError || focusedCommitHash || availableHeadHash ? (
                   <div className={inspectionStyles.stateNotices}>
@@ -1035,10 +1063,14 @@ export function ProjectStateTab({
                     onSaveDescription={saveRepositoryDescription}
                     introductionSource={focusedCommitHash ? 'version' : 'repository'}
                     schemaName={schemaName}
-                    schemaHref={schemaHref}
+                    schemaHref={schemaFromState}
+                    reading={reading}
                     onViewStructure={(path) => {
-                      setPathQuery(path ?? '');
-                      updateActiveView('structure');
+                      if (reading && path) {
+                        delete reading.state.tree;
+                        delete reading.state.positions.structure;
+                      }
+                      updateActiveView('structure', path);
                     }}
                     validationLabel={readinessLabel}
                     refName={inspectedBranch}
@@ -1123,6 +1155,17 @@ export function ProjectStateTab({
                       </time>
                     </div>
                     <StateStructureView
+                      key={reading?.state.scope}
+                      reading={reading}
+                      addressedField={addressedField}
+                      onAddressChange={(path) => {
+                        const params = new URLSearchParams(routeQueryRef.current);
+                        if (path) params.set('field', path);
+                        else params.delete('field');
+                        replaceRoute(`${pathname}?${params}${window.location.hash}`, {
+                          scroll: false,
+                        });
+                      }}
                       artifactAction={
                         <StateArtifactDialog
                           key={`${projectId}:${headCommit.hash}`}
@@ -1152,8 +1195,6 @@ export function ProjectStateTab({
                       parentCommit={context?.parentCommit ?? null}
                       modifiedLabel={relativeTime(headCommit.committed_at)}
                       modifiedTimes={modifiedTimes}
-                      pathQuery={pathQuery}
-                      onPathQueryChange={setPathQuery}
                       rows={pointRows}
                       schemaName={schemaName}
                       validationIssues={currentValidation?.issues ?? validationGaps}
@@ -1369,8 +1410,23 @@ function StateStructureHeader({
   );
 }
 
+function stateVersionReturn(
+  repositoryPath: string | undefined,
+  commit: ApiCommit,
+  view: ProjectStateView,
+  field?: string
+) {
+  const url = new URL(commitStructureHref(repositoryPath, commit), 'https://t3x.local');
+  url.searchParams.set('view', view);
+  if (field && (view === 'structure' || view === 'code')) url.searchParams.set('field', field);
+  return url.pathname + url.search;
+}
+
 export function StateStructureView({
   artifactAction,
+  addressedField,
+  onAddressChange,
+  reading,
   branch,
   changeReason,
   diffChanges,
@@ -1378,8 +1434,8 @@ export function StateStructureView({
   parentCommit,
   modifiedLabel,
   modifiedTimes,
-  onPathQueryChange,
-  pathQuery,
+  onPathQueryChange: onHistoryQueryChange,
+  pathQuery: historyQuery = '',
   rows,
   schemaName,
   validationIssues,
@@ -1400,6 +1456,9 @@ export function StateStructureView({
   schemaHref,
 }: {
   artifactAction?: ReactNode;
+  addressedField?: string;
+  onAddressChange?: (field?: string) => void;
+  reading?: StateReading;
   committedSchema?: CommittedSchemaState;
   workspaceHref?: string;
   schemaHref?: string;
@@ -1416,7 +1475,7 @@ export function StateStructureView({
   modifiedLabel: string;
   modifiedTimes: ReadonlyMap<string, string>;
   onPathQueryChange?: (query: string) => void;
-  pathQuery: string;
+  pathQuery?: string;
   rows: StatePointRow[];
   schemaName: string;
   validationIssues: StateInspectorValidationIssue[];
@@ -1428,12 +1487,18 @@ export function StateStructureView({
   historyToolbar?: (visibleRowCount: number) => ReactNode;
   onHistoryReveal?: () => void;
 }) {
-  const [expansionOverrides, setExpansionOverrides] = useState<Record<string, boolean>>({});
-  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const initial = reading?.state.tree;
+  const [treeQuery, setTreeQuery] = useState(initial?.query ?? '');
+  const pathQuery = reading ? treeQuery : historyQuery;
+  const onPathQueryChange = reading ? setTreeQuery : onHistoryQueryChange;
+  const [expansionOverrides, setExpansionOverrides] = useState<Record<string, boolean>>(
+    initial?.expanded ?? {}
+  );
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(initial?.selected ?? null);
   const [nodeHistoryOpen, setNodeHistoryOpen] = useState(false);
   const [walkthroughStep, setWalkthroughStep] = useState<number | null>(null);
   const [walkthroughPlaying, setWalkthroughPlaying] = useState(false);
-  const [detailsVisible, setDetailsVisible] = useState(false);
+  const [detailsVisible, setDetailsVisible] = useState(initial?.details ?? false);
   const layoutRef = useRef<HTMLDivElement>(null);
   const historyTreeRef = useRef<HTMLDivElement>(null);
   const historyClearingSearch = useRef(false);
@@ -1441,6 +1506,55 @@ export function StateStructureView({
     const built = buildStateStructureRows(rows, diffChanges);
     return historyPresentation ? built : built.filter((row) => !row.removedFromParent);
   }, [diffChanges, rows, historyPresentation]);
+
+  const lastAddress = useRef<string | undefined>(undefined);
+  const [unavailableField, setUnavailableField] = useState(false);
+  useLayoutEffect(() => {
+    if (!addressedField) {
+      lastAddress.current = undefined;
+      setUnavailableField(false);
+      return;
+    }
+    if (addressedField === lastAddress.current) return;
+    lastAddress.current = addressedField;
+    const byId = new Map(structureRows.map((row) => [row.id, row]));
+    const target = byId.get(addressedField);
+    if (!target || target.virtualGroup) {
+      setUnavailableField(true);
+      setDetailsVisible(false);
+      setSelectedRowId(null);
+      setTreeQuery('');
+      return;
+    }
+    setUnavailableField(false);
+    if (reading?.state.tree?.selected === target.id) return;
+    const reveal: Record<string, boolean> = {};
+    let row: StateStructureRow | undefined = target;
+    while (row) {
+      if (row.expandable) reveal[row.id] = true;
+      row = row.parentPath ? byId.get(row.parentPath) : undefined;
+    }
+    setExpansionOverrides((current) => ({ ...current, ...reveal }));
+    setTreeQuery('');
+    setSelectedRowId(target.id);
+    setDetailsVisible(true);
+    const frame = requestAnimationFrame(() => {
+      const selected = layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]');
+      selected?.scrollIntoView?.({ block: 'nearest' });
+      selected?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [addressedField, reading, structureRows]);
+  useLayoutEffect(() => {
+    if (!reading) return;
+    reading.state.tree = {
+      selected: selectedRowId,
+      query: treeQuery,
+      details: detailsVisible,
+      expanded: expansionOverrides,
+    };
+    reading.save();
+  }, [detailsVisible, expansionOverrides, reading, selectedRowId, treeQuery]);
 
   const expandedChanges = useMemo(() => {
     const expanded = new Set<string>();
@@ -1498,13 +1612,15 @@ export function StateStructureView({
   );
   const selectedRow = useMemo(
     () =>
-      (selectedRowId ? visibleRows.find((row) => row.id === selectedRowId) : null) ??
-      visibleRows.find((row) => row.diff?.exact) ??
-      (historyPresentation ? visibleRows.find((row) => row.diff) : null) ??
-      visibleRows.find((row) => !row.expandable) ??
-      visibleRows[0] ??
-      null,
-    [historyPresentation, selectedRowId, visibleRows]
+      unavailableField
+        ? null
+        : ((selectedRowId ? visibleRows.find((row) => row.id === selectedRowId) : null) ??
+          visibleRows.find((row) => row.diff?.exact) ??
+          (historyPresentation ? visibleRows.find((row) => row.diff) : null) ??
+          visibleRows.find((row) => !row.expandable) ??
+          visibleRows[0] ??
+          null),
+    [historyPresentation, selectedRowId, visibleRows, unavailableField]
   );
   const changedRows = useMemo(() => visibleRows.filter((row) => row.diff), [visibleRows]);
   const selectedPositionLabel = useMemo(() => {
@@ -1634,6 +1750,11 @@ export function StateStructureView({
           </label>
           {artifactAction}
         </StateStructureHeader>
+        {unavailableField ? (
+          <output className={inspectionStyles.pending}>
+            The requested field is unavailable in this version.
+          </output>
+        ) : null}
         {contextError ? (
           <div className="mb-3">
             <Alert title="Some State details are unavailable" tone="warning">
@@ -1668,6 +1789,9 @@ export function StateStructureView({
           commitHash={headCommit.hash}
           schemaName={schemaName}
           renderLayout={renderWorkspace}
+          reading={reading}
+          selectedPath={selectedRowId && !selectedRow?.virtualGroup ? selectedRow?.path : undefined}
+          onReturnToField={() => onDataModeChange?.('structure')}
         />
       );
     return renderWorkspace(
@@ -1687,6 +1811,12 @@ export function StateStructureView({
             isStateStructureRowExpanded(row, expansionOverrides, expandedChanges.has(row.id))
           }
           onSelectRow={(row) => {
+            if (addressedField && row.path !== addressedField) {
+              lastAddress.current =
+                row.virtualGroup || row.type === 'unknown' ? undefined : row.path;
+              onAddressChange?.(lastAddress.current);
+            }
+            setUnavailableField(false);
             setSelectedRowId(row.id);
             showDetails();
           }}
@@ -1713,6 +1843,8 @@ export function StateStructureView({
         headCommit={headCommit}
         parentCommit={parentCommit}
         onClose={closeDetails}
+        schemaHref={schemaHref}
+        explicitSelection={Boolean(selectedRowId)}
         row={selectedRow}
         committedSchema={committedSchema}
       />
@@ -1916,7 +2048,11 @@ function StateFieldTracePanel({
   onClose,
   row,
   committedSchema,
+  schemaHref,
+  explicitSelection,
 }: {
+  schemaHref?: string;
+  explicitSelection: boolean;
   committedSchema?: CommittedSchemaState;
   branch: string;
   changeReason: string;
@@ -1964,6 +2100,12 @@ function StateFieldTracePanel({
     );
   }
 
+  const repositoryPath = getCanonicalRepositoryPath(pathname);
+  const versionReturn = stateVersionReturn(repositoryPath, headCommit, 'structure', row.path);
+  const returnTo =
+    explicitSelection || headCommit.address_number || !searchParams.has('commit')
+      ? versionReturn
+      : buildReturnTo(pathname, searchParams);
   const definition = committedSchema?.snapshot?.definition;
   const rootKey = committedSchema?.snapshot?.bindings.find(
     (binding) => typeof binding.rootKey === 'string'
@@ -2065,6 +2207,11 @@ function StateFieldTracePanel({
                   : 'No field definition available for this version.'}
             </p>
           )}
+          {schemaHref ? (
+            <Link href={withReturnTo(schemaHref, versionReturn)} className={inspectionStyles.lnk}>
+              Open branch Schema <ExternalLink aria-hidden="true" />
+            </Link>
+          ) : null}
         </section>
         {sourceHref || sourceLabel ? (
           <div className={inspectionStyles.hint}>
@@ -2080,9 +2227,9 @@ function StateFieldTracePanel({
           className={inspectionStyles.lnk}
           href={historyCommitHref(
             getProjectIdHistoryPath(headCommit.project_id, {
-              branch,
-              repositoryPath: getCanonicalRepositoryPath(pathname),
-              returnTo: buildReturnTo(pathname, searchParams),
+              branch: headCommit.address_number && repositoryPath ? undefined : branch,
+              repositoryPath,
+              returnTo,
             }),
             headCommit
           )}
