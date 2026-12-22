@@ -151,7 +151,7 @@ describe('Application header navigation', () => {
     expect(screen.queryByRole('link', { name: 'Invitations' })).not.toBeInTheDocument();
     expect(listReceivedCollaborationInvitations).not.toHaveBeenCalled();
   });
-  it('preserves the current branch and Workspace on canonical repository tabs', () => {
+  it('preserves the branch in Workspace and the exact draft in Schema from a classic tab', () => {
     const settingsHref = '/orbit/release/settings';
     render(
       <ProjectShell
@@ -169,26 +169,24 @@ describe('Application header navigation', () => {
       'State',
       'Schema',
       'Workspace',
-      'Workspace Shell',
       'Run',
       'Pull requests',
       'Community',
       'Settings',
     ]);
     expect(tabs.queryByRole('link', { name: 'Browse' })).not.toBeInTheDocument();
-    expect(tabs.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
+    expect(tabs.queryByRole('link', { name: 'Workspace Shell' })).toBeNull();
+    expect(tabs.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
       'href',
       '/orbit/release/branches/feature%2Frelease/workspace-shell'
     );
-    for (const label of ['Schema', 'Workspace']) {
-      const link = tabs.getByRole('link', { name: label });
-      const target = new URL(link.getAttribute('href')!, 'http://localhost');
-      expect(target.pathname).toBe(
-        `/orbit/release/branches/feature%2Frelease/${label === 'Workspace' ? 'workspaces' : 'schemas'}`
-      );
-      expect(target.searchParams.get('branch')).toBe(null);
-      expect(target.searchParams.get('workspace')).toBe('workspace_branch:feature/release');
-    }
+    const schema = new URL(
+      tabs.getByRole('link', { name: 'Schema' }).getAttribute('href')!,
+      'http://localhost'
+    );
+    expect(schema.pathname).toBe('/orbit/release/branches/feature%2Frelease/schemas');
+    expect(schema.searchParams.has('branch')).toBe(false);
+    expect(schema.searchParams.get('workspace')).toBe('workspace_branch:feature/release');
     const pullRequests = new URL(
       tabs.getByRole('link', { name: 'Pull requests' }).getAttribute('href')!,
       'http://localhost'

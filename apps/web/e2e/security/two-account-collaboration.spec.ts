@@ -18,6 +18,21 @@ const accountB = {
   namespace: `collab-b-${runId}`,
 };
 
+// Source upload and the authoring dialog still live in Classic workspace.
+async function openClassicWorkspace(page: Page, branch: string) {
+  const open = page.getByRole('button', { name: 'Open tools', exact: true });
+  const add = page.getByRole('button', { name: 'Add tool', exact: true });
+  const classic = page.getByRole('link', { name: 'Classic workspace', exact: true });
+  await open.or(add).first().waitFor();
+  if (await open.isVisible()) await open.click();
+  await add.waitFor();
+  if (!(await classic.isVisible())) await add.click();
+  await classic.click();
+  await expect(page).toHaveURL(
+    (url) => url.pathname.endsWith(`/branches/${encodeURIComponent(branch)}/workspaces`)
+  );
+}
+
 test.describe('two-account browser collaboration', () => {
   test.skip(!authEnabled, 'Run through pnpm e2e:auth with authentication enabled.');
 
@@ -58,6 +73,8 @@ test.describe('two-account browser collaboration', () => {
       expect((await createRepository).status()).toBe(201);
       await expect(pageA).toHaveURL(`/${accountA.namespace}/${repositoryName}?view=overview`);
       await pageA.getByRole('link', { name: 'Workspace', exact: true }).click();
+      await expect(pageA).toHaveURL((url) => url.pathname.endsWith('/workspace-shell'));
+      await openClassicWorkspace(pageA, 'main');
       await pageA.screenshot({
         path: testInfo.outputPath('01-account-a-created-repository.png'),
         fullPage: true,
@@ -163,8 +180,9 @@ test.describe('two-account browser collaboration', () => {
       expect((await createBranch).status()).toBe(201);
       await expect(pageB).toHaveURL(
         (url) =>
-          url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspaces`)
+          url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspace-shell`)
       );
+      await openClassicWorkspace(pageB, branchName);
 
       const evidenceFileName = `browser-collaboration-${runId}.txt`;
       const sourcesButton = pageB.getByRole('button', { name: /Workspace sources/ });
