@@ -1,8 +1,7 @@
 'use client';
 
-import { ArrowLeftRight, ArrowRight, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { WorkspaceReviewComparison } from '@/components/workspaces/WorkspaceReviewComparison';
+import { ArrowLeftRight, ArrowRight } from 'lucide-react';
+import { useMemo } from 'react';
 import { shortHash } from '@/domain/format/formatters';
 import {
   compareCandidate,
@@ -12,68 +11,13 @@ import {
   type SchemaComparisonData,
   type SchemaComparisonMode,
 } from '@/domain/schemas/schemaComparison';
-import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
-import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useWorkspaceDraftSchema } from '@/hooks/schemas/useWorkspaceDraftSchema';
 import { useSessionReadEpoch } from '@/hooks/shared/useSession';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import s from './SchemaComparison.module.css';
+import { SchemaDefinitionChanges } from './SchemaDefinitionChanges';
 import { SchemaDraftImpact } from './SchemaDraftImpact';
-
-function Changes({
-  before,
-  after,
-  label,
-}: {
-  before: SchemaDefinition;
-  after: SchemaDefinition;
-  label: string;
-}) {
-  const [search, setSearch] = useState('');
-  const rows = useMemo(() => reviewChangedFields(before, after), [before, after]);
-  const query = search.trim().toLowerCase();
-  const visible = query ? rows.filter((r) => r.node.path.toLowerCase().includes(query)) : rows;
-  if (!rows.length) return <p className={s.empty}>No changes between these definitions.</p>;
-  return (
-    <div className={s.results}>
-      <div className={s.filters}>
-        <span>
-          {visible.length}
-          {query ? ' of ' + rows.length : ''} {rows.length === 1 ? 'changed path' : 'changed paths'}
-        </span>
-        <label>
-          <Search size={14} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Filter changed paths"
-            placeholder="Filter paths…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-      </div>
-      {visible.length ? (
-        <WorkspaceReviewComparison
-          key={label}
-          subject="Schema"
-          showEvidence={false}
-          before={before}
-          after={after}
-          changedFields={visible}
-          versionLabel={label}
-        />
-      ) : (
-        <p className={s.empty}>
-          No matching paths.{' '}
-          <button type="button" onClick={() => setSearch('')}>
-            Clear filter
-          </button>
-        </p>
-      )}
-    </div>
-  );
-}
 
 function PublishedChanges({
   projectId,
@@ -156,7 +100,7 @@ function PublishedChanges({
         </label>
       </div>
       {base?.definition && target?.definition ? (
-        <Changes
+        <SchemaDefinitionChanges
           key={JSON.stringify([base.id, target.id].sort())}
           before={base.definition}
           after={target.definition}
@@ -238,7 +182,7 @@ function CandidateChanges({
       {impact ? (
         <SchemaDraftImpact data={data} impact={result.impact} />
       ) : result.before ? (
-        <Changes
+        <SchemaDefinitionChanges
           key={JSON.stringify([workspace.id, result.beforeHash, result.afterHash])}
           before={result.before}
           after={result.after}

@@ -113,3 +113,21 @@ it('returns from the library to the same pinned field without replaying arbitrar
     libraryReturnParams(new URLSearchParams('workspace=w&catalogName=untrusted')).toString()
   ).toBe('schemaMode=edit&workspace=w');
 });
+
+it('can leave the editor for a release without losing its section or rule', () => {
+  const from = new URL(
+    schemaBrowseHref('p', 'draft', 'main', undefined, {
+      section: 'Rules',
+      field: 'task/title',
+      rule: 'due',
+    }),
+    'http://local'
+  );
+  expect(Object.fromEntries(libraryReturnParams(from.searchParams))).toEqual({
+    schemaMode: 'edit',
+    schemaTab: 'rules',
+    definitionField: 'task/title',
+    ruleField: 'due',
+    workspace: 'draft',
+  });
+});

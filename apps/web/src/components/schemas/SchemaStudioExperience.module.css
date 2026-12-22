@@ -84,6 +84,19 @@
   margin-left: auto;
   gap: 12px;
 }
+.sourceTools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding-right: 10px;
+  border-right: 1px solid var(--stroke-divider);
+}
+.sourceTools :is(a, button) {
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 13px;
+}
 .editingTools {
   border: 0;
   padding: 0;

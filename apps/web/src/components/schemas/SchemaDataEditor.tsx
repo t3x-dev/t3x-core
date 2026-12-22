@@ -139,6 +139,7 @@ export function SchemaDataEditor({
   sources,
   browseHref,
   sourceManagement,
+  sourceFeedback,
   provenance,
   sourceIdentities = {},
   wholeSchemaSource,
@@ -190,6 +191,7 @@ export function SchemaDataEditor({
   sources?: StudioCandidate[];
   browseHref?: string;
   sourceManagement?: ReactNode;
+  sourceFeedback?: string;
   provenance?: Pick<StudioPreview, 'schema' | 'origins' | 'sources' | 'nodeProvenance'>;
   sourceIdentities?: Record<string, SchemaSourceIdentity>;
   wholeSchemaSource?: SchemaSourcePin;
@@ -1192,8 +1194,9 @@ export function SchemaDataEditor({
               disabled={busy || !!disabledReason || !!validationError || stale}
               projectId={projectId}
               sources={view === 'data' ? sources : undefined}
+              sourceFeedback={sourceFeedback}
               sourceManagement={
-                view === 'data' && (browseHref || sourceManagement) ? (
+                view === 'data' && ((!workbenchFooter && browseHref) || sourceManagement) ? (
                   <>
                     {browseHref ? (
                       <Button variant="canvas-ghost" size="sm" asChild>

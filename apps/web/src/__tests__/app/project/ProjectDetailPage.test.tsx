@@ -336,13 +336,14 @@ describe('ProjectDetailPage — project-first shell states', () => {
     );
 
     expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('region', { name: 'Schema Studio' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Schema experience' })).toBeInTheDocument();
 
     view.rerender(
       <ProjectDetailPageContent initialTabOverride="workspaces" projectIdOverride="proj_test" />
     );
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('region', { name: 'Schema experience' })).not.toBeInTheDocument();
     await act(() => vi.dynamicImportSettled());
     expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
   });
@@ -642,13 +643,28 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('opens Studio directly from the Schemas project tab', () => {
+  it('opens the Schema reader with five views and explicit setup when there is no commit', () => {
     searchParamsValue = new URLSearchParams('tab=schemas');
     renderProjectContent();
     expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute('aria-current', 'page');
-    const studio = screen.getByRole('region', { name: 'Schema Studio' });
-    expect(studio.closest('main')).toHaveClass('overflow-hidden');
-    expect(screen.queryByRole('navigation', { name: 'Schema views' })).not.toBeInTheDocument();
+    const reader = screen.getByRole('region', { name: 'Schema experience' });
+    expect(reader.closest('main')).toHaveClass('overflow-hidden');
+    const views = within(reader).getByRole('tablist', { name: 'Schema views' });
+    expect(
+      within(views)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent)
+    ).toEqual(['Structure', 'Relations', 'Rules', 'Changes', 'Versions']);
+    expect(within(views).getByRole('tab', { name: 'Structure', selected: true })).toBeVisible();
+    expect(within(reader).getByRole('heading', { name: 'No committed State yet' })).toBeVisible();
+    expect(within(reader).getByRole('link', { name: 'Set up Schema' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('schemaMode=edit')
+    );
+    expect(within(reader).getByRole('link', { name: 'Import schema' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('studioTarget=proj_test')
+    );
     expect(screen.queryByRole('heading', { name: 'Curated schemas' })).not.toBeInTheDocument();
   });
 
@@ -663,7 +679,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     const destination = `${view === 'browse' ? '/explore/browse' : '/explore'}?type=schemas&studioTarget=proj_test`;
     expect(replaceMock).toHaveBeenCalledWith(destination);
     expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute('href', destination);
-    expect(screen.queryByRole('region', { name: 'Schema Studio' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Schema experience' })).not.toBeInTheDocument();
   });
 
   it('keeps repository State visible while Canvas is loading', async () => {

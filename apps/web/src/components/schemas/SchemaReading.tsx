@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Braces, GitBranch, Pencil } from 'lucide-react';
+import { ArrowLeft, Blocks, Braces, GitBranch, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
@@ -153,6 +153,8 @@ export function SchemaReading({ projectId }: { projectId: string }) {
   if (section === 'Rules' && ruleField) edit.set('ruleField', ruleField);
   if (selected) edit.set('definitionField', selected);
   if (back) edit.set('returnTo', back.href);
+  const modules = new URLSearchParams(edit);
+  modules.set('schemaTools', 'modules');
   const allowEdit =
     !issue && !waiting && !workspaces.error && !workspaces.loading && (!pinned || digest === head);
   const comparison: SchemaComparisonData = {
@@ -220,6 +222,15 @@ export function SchemaReading({ projectId }: { projectId: string }) {
             >
               {firstSetup ? 'Import schema' : 'Schema library'}
             </Link>
+            {allowEdit && workspace && (
+              <Link
+                prefetch={false}
+                href={schemaLink(base, branch, modules)}
+                onClick={() => rememberStudio.current?.()}
+              >
+                <Blocks size={14} aria-hidden="true" /> Compose with modules
+              </Link>
+            )}
             {allowEdit && (
               <Link
                 className={s.primary}

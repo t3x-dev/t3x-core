@@ -22,7 +22,8 @@ export function schemaBrowseHref(
   projectId: string,
   workspace?: string,
   branch?: string,
-  reading?: Pick<URLSearchParams, 'get'>
+  reading?: Pick<URLSearchParams, 'get'>,
+  editor?: { section: string; field?: string; rule?: string }
 ) {
   const params = new URLSearchParams({ type: 'schemas', studioTarget: projectId });
   if (branch) params.set('branch', branch);
@@ -33,6 +34,11 @@ export function schemaBrowseHref(
       const value = reading.get(key);
       if (value) params.set(key, value);
     }
+  }
+  if (editor && !reading) {
+    if (editor.section !== 'Structure') params.set('schemaTab', editor.section.toLowerCase());
+    if (editor.field) params.set('definitionField', editor.field);
+    if (editor.rule) params.set('ruleField', editor.rule);
   }
   return exploreListHref('browse', params);
 }
@@ -46,7 +52,13 @@ export function libraryReturnParams(params: URLSearchParams) {
       const value = params.get(key);
       if (value) next.set(key, value);
     }
-  } else next.set('schemaMode', 'edit');
+  } else {
+    next.set('schemaMode', 'edit');
+    for (const key of ['schemaTab', 'definitionField', 'ruleField']) {
+      const value = params.get(key);
+      if (value) next.set(key, value);
+    }
+  }
   const workspace = params.get('workspace');
   if (workspace) next.set('workspace', workspace);
   return next;

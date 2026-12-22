@@ -20,6 +20,7 @@ import { SchemaToolbarSlot } from './SchemaToolbarSlot';
 
 export function SchemaStudioSurface({
   navigation,
+  sourceTools,
   hidden = false,
   dataEditor,
   sections,
@@ -54,6 +55,7 @@ export function SchemaStudioSurface({
   canDiscardSaved = false,
 }: {
   navigation?: ReactNode;
+  sourceTools?: ReactNode;
   hidden?: boolean;
   editorInvalid?: boolean;
   onLocateError?: () => void;
@@ -133,6 +135,11 @@ export function SchemaStudioSurface({
               </div>
             </div>
             <div className={s.toolbarActions}>
+              {sourceTools && (
+                <fieldset className={s.sourceTools} aria-label="Schema sources">
+                  {sourceTools}
+                </fieldset>
+              )}
               <fieldset className={s.editingTools} aria-label="Schema editing tools">
                 {onUndo ? (
                   <Button
@@ -175,7 +182,7 @@ export function SchemaStudioSurface({
                       disabled={!onCompose || pending}
                       onClick={onCompose}
                     >
-                      Compose <ArrowUpRight size={14} aria-hidden="true" />
+                      Workspace <ArrowUpRight size={14} aria-hidden="true" />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>Continue editing content in Compose.</TooltipContent>

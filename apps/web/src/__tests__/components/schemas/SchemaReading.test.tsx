@@ -189,6 +189,14 @@ describe('Read a specific Schema version', () => {
     );
     expect(edit.searchParams.get('workspace')).toBe('workspace:1');
     expect(edit.searchParams.get('definitionField')).toBe('items/goal');
+    const modules = new URL(
+      screen.getByRole('link', { name: 'Compose with modules' }).getAttribute('href')!,
+      'http://local'
+    );
+    expect(modules.searchParams.get('schemaTools')).toBe('modules');
+    expect(modules.searchParams.get('workspace')).toBe('workspace:1');
+    expect(modules.searchParams.get('definitionField')).toBe('items/goal');
+    expect(modules.searchParams.get('schemaMode')).toBe('edit');
   });
   it.each([
     { workspace: 'other' },
@@ -201,6 +209,7 @@ describe('Read a specific Schema version', () => {
     expect(screen.getByRole('alert')).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Schema version' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Edit in Studio' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Compose with modules' })).toBeNull();
   });
   it('keeps a missing or unbound snapshot distinct from a known draft', () => {
     data.commit.mockReturnValue({ snapshot: null, loading: false });

@@ -595,7 +595,7 @@ it.each([
     mocks.saveSchemaEdit.mockRejectedValue(new Error('Workspace changed. Check the draft again.'));
     refreshed.rerender(<SchemaStudioExperience projectId="p" />);
   }
-  fireEvent.click(await reopened.findByRole('button', { name: 'Save combined draft' }));
+  fireEvent.click(await reopened.findByRole('button', { name: 'Save combined candidate' }));
   await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1));
   expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -643,7 +643,7 @@ it('does not review another Workspace when the deep-linked target is missing', (
     screen.getByRole('complementary', { name: 'Schema editing unavailable' })
   ).toHaveTextContent('Workspace missing was not found in this project');
   expect(studioReviewAction()).toBeDisabled();
-  expect(screen.queryByRole('button', { name: 'Manage sources' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Compose with modules' })).not.toBeInTheDocument();
   expect(mocks.apply).not.toHaveBeenCalled();
 });
 it('protects an in-use source without treating checkbox selection as an applied draft', () => {
@@ -900,6 +900,49 @@ it('does not offer the selected candidate as its own comparison', () => {
   expect(screen.getByRole('button', { name: 'Combine selected…' })).toBeDisabled();
 });
 
+it('compares against the exact original module so a removed requirement stays removed after combination', async () => {
+  const workspace = boundWorkspace();
+  const pin = workspace.schemaBindings[0]!.studioSources![0]!;
+  mocks.workspaces = [workspace];
+  const current = { nodes: { list: { slots: { title: { type: 'string' } } } } };
+  const base = { nodes: { list: { ...current.nodes.list, required: true } } };
+  mocks.previewResult = (input) => {
+    const targeted = (input as { workspaceId?: string }).workspaceId;
+    return {
+      ...(mocks.data as object),
+      schema: targeted ? current : base,
+      sources: [pin],
+      report: { valid: true, issues: [] },
+      ...(targeted
+        ? {
+            workspace: {
+              id: workspace.id,
+              revision: workspace.revision,
+              boundSchema: current,
+              changes: [],
+            },
+          }
+        : {}),
+    };
+  };
+  render(<SchemaStudioExperience projectId="p" />);
+  openSources();
+  const dialog = within(screen.getByRole('dialog', { name: 'Schema sources' }));
+  expect(
+    dialog.getByRole('checkbox', { name: 'Select Shared foundation for combination' })
+  ).toBeChecked();
+  fireEvent.click(dialog.getByRole('button', { name: 'Combine selected…' }));
+  await dialog.findByText(/No changes to the definition/);
+  expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole('button', { name: 'Save combined candidate' }));
+  await waitFor(() =>
+    expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
+      expect.objectContaining({ schemaDefinition: current, ifWorkspaceRevision: 2 })
+    )
+  );
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+
 it('preserves a prepared definition with no source pins when combining sources', async () => {
   const workspace = boundWorkspace();
   workspace.schemaBindings = [
@@ -932,7 +975,7 @@ it('preserves a prepared definition with no source pins when combining sources',
   fireEvent.click(dialog.getByRole('button', { name: 'Combine selected…' }));
   expect(await dialog.findByText(/nodes\/items\/slots\/task\/minLength/)).toBeVisible();
   fireEvent.click(dialog.getByRole('button', { name: 'Keep my changes' }));
-  fireEvent.click(dialog.getByRole('button', { name: 'Save combined draft' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Save combined candidate' }));
   await waitFor(() =>
     expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
       expect.objectContaining({ schemaDefinition: boundSchema })
@@ -1655,8 +1698,8 @@ it('opens an exact saved branch Workspace while branch options and unused source
     'href',
     '/explore/browse?type=schemas&studioTarget=p&branch=main&workspace=workspace_branch%3Amain'
   );
-  expect(screen.queryByRole('link', { name: 'Browse schemas' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Manage sources' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Schema library' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Compose with modules' })).toBeVisible();
   expect(screen.queryByText('Loading Schema definition…')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Switch branches\/tags/ })).toBeDisabled();
 });
@@ -1809,7 +1852,7 @@ function selectSchemaAction(name: string) {
 
 function openSources() {
   if (screen.queryByRole('dialog', { name: 'Schema sources' })) return;
-  const trigger = screen.getByRole('button', { name: 'Manage sources' });
+  const trigger = screen.getByRole('button', { name: 'Compose with modules' });
   if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
 }
 function closeSources() {
@@ -3217,7 +3260,7 @@ it.each([
     schema: { yschema: '0.1', nodes: { task: { slots: { title: { type: 'string' } } } } },
   };
   render(<SchemaStudioExperience projectId="p" />);
-  const browse = screen.getByRole('link', { name: 'Browse schemas' });
+  const browse = screen.getByRole('link', { name: 'Schema library' });
   expect(browse).toHaveAttribute(
     'href',
     '/explore/browse?type=schemas&studioTarget=p&branch=feature&workspace=feature-draft'
