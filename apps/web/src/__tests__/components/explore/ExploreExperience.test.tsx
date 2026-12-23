@@ -149,6 +149,41 @@ it('takes Discover category choices to typed Browse results', () => {
   );
   expect(mocks.push).toHaveBeenCalledWith('/explore/browse?type=content', { scroll: false });
 });
+it.each([
+  'discover',
+  'browse',
+] as const)('uses the current search text for type and view changes in %s, including an explicit clear', (pageView) => {
+  mocks.query = 'type=projects&q=old&projectTag=plants&layout=list';
+  const view = render(<ExploreExperience viewer="member" pageView={pageView} />);
+  const input = screen.getByRole('searchbox', { name: 'Search the public catalog' });
+  const types = within(screen.getByRole('group', { name: 'Catalog type' }));
+  const other = pageView === 'discover' ? 'Browse' : 'Discover';
+  const destination = pageView === 'discover' ? '/explore/browse' : '/explore';
+  fireEvent.change(input, { target: { value: '  A+B & 花  ' } });
+  expect(mocks.push).not.toHaveBeenCalled();
+  const link = screen.getByRole('link', { name: other });
+  const next = new URL(link.getAttribute('href')!, 'http://local');
+  expect(next.pathname).toBe(destination);
+  expect(next.searchParams.get('q')).toBe('A+B & 花');
+  fireEvent.click(types.getByRole('button', { name: 'All' }));
+  const all = new URL(mocks.push.mock.lastCall![0], 'http://local');
+  expect(all.pathname).toBe('/explore/browse');
+  expect(Object.fromEntries(all.searchParams)).toEqual({
+    q: 'A+B & 花',
+    projectTag: 'plants',
+    layout: 'list',
+  });
+  fireEvent.change(input, { target: { value: '' } });
+  fireEvent.click(types.getByRole('button', { name: 'Schemas' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/explore/browse?type=schemas&projectTag=plants&layout=list',
+    { scroll: false }
+  );
+  expect(link.getAttribute('href')).not.toContain('q=');
+  mocks.query = 'q=restored';
+  view.rerender(<ExploreExperience viewer="member" pageView={pageView} />);
+  expect(input).toHaveValue('restored');
+});
 it('sends filters to the schema server while keeping public project paging independent', async () => {
   mocks.query = 'view=browse&type=all&q=garden&publisher=alice&projectTag=plants';
   render(<ExploreExperience viewer="member" />);

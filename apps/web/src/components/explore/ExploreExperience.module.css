@@ -44,9 +44,13 @@
 }
 .types button[aria-pressed="true"],
 .viewSwitch button[aria-pressed="true"] {
-  background: var(--surface-card);
+  background: var(--accent-commit-soft);
   color: var(--text-primary);
-  box-shadow: 0 1px 3px #00000014;
+  box-shadow: inset 0 0 0 1px var(--accent-commit);
+}
+.page :is(button, a, select):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .search {
   display: flex;
@@ -86,6 +90,7 @@
 .viewSwitch {
   display: flex;
   flex: none;
+  min-width: 0;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--stroke-default);

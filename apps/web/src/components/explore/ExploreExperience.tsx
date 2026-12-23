@@ -116,9 +116,10 @@ export function ExploreExperience({
   }, [legacyListHref, replace]);
   const project = !snapshotId && params.get('project');
   const listing = !release && !project && !snapshotId;
-  const [searchText, setSearchText] = useState(params.get('q') ?? '');
   const routeSearch = params.get('q') ?? '';
+  const [searchText, setSearchText] = useState(routeSearch);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filterReset, setFilterReset] = useState(0);
   useEffect(() => setSearchText(routeSearch), [routeSearch]);
   const browseQuery = new URLSearchParams({ limit: view === 'discover' ? '8' : '24' });
   const library =
@@ -186,13 +187,22 @@ export function ExploreExperience({
   function viewHref(nextView: ExploreView) {
     const next = new URLSearchParams(query);
     for (const key of [...releaseKeys, 'project']) next.delete(key);
+    if (listing) {
+      if (searchText.trim()) next.set('q', searchText.trim());
+      else next.delete('q');
+    }
     return exploreListHref(nextView, next);
+  }
+  function applyFilters(updates: Record<string, string | undefined>) {
+    navigate({ q: searchText.trim() || undefined, ...updates });
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    navigate({ view: 'browse', q: searchText.trim() || undefined });
+    applyFilters({ view: 'browse' });
   }
   function reset() {
+    setSearchText('');
+    setFilterReset((value) => value + 1);
     navigate(
       Object.fromEntries(
         [...schemaFilters, 'projectTag', 'contentTag', 'q'].map((key) => [key, undefined])
@@ -263,7 +273,7 @@ export function ExploreExperience({
                       type="button"
                       aria-pressed={type === value}
                       onClick={() =>
-                        navigate({ view: 'browse', type: value === 'all' ? undefined : value })
+                        applyFilters({ view: 'browse', type: value === 'all' ? undefined : value })
                       }
                     >
                       {value[0].toUpperCase() + value.slice(1)}
@@ -329,7 +339,7 @@ export function ExploreExperience({
                         <SectionHeading
                           title="Recently published"
                           note="Schemas"
-                          action={() => navigate({ view: 'browse', type: 'schemas' })}
+                          action={() => applyFilters({ view: 'browse', type: 'schemas' })}
                         />
                         <Feedback data={catalog} empty="No schemas match this search." />
                         <div className={styles.rows}>
@@ -350,7 +360,7 @@ export function ExploreExperience({
                         <SectionHeading
                           title="Content snapshots"
                           note="Recently published"
-                          action={() => navigate({ view: 'browse', type: 'content' })}
+                          action={() => applyFilters({ view: 'browse', type: 'content' })}
                         />
                         <Feedback data={content} empty="No public snapshots yet." />
                         <div className={styles.rows}>
@@ -369,7 +379,7 @@ export function ExploreExperience({
                       <section aria-label="Public projects">
                         <SectionHeading
                           title="Public projects"
-                          action={() => navigate({ view: 'browse', type: 'projects' })}
+                          action={() => applyFilters({ view: 'browse', type: 'projects' })}
                         />
                         <Feedback
                           data={projects}
@@ -391,7 +401,7 @@ export function ExploreExperience({
                     schemas={showSchemas ? collections.items : []}
                     content={showContent ? content.data?.items : undefined}
                     projects={showProjects ? projects.data?.items : undefined}
-                    onSelect={navigate}
+                    onSelect={applyFilters}
                   />
                   {showSchemas && collections.error && (
                     <div role="alert" className={styles.feedback}>
@@ -425,6 +435,7 @@ export function ExploreExperience({
                     {filtersOpen ? 'Hide filters' : 'Show filters'}
                   </button>
                   <div
+                    key={filterReset}
                     id="browse-filter-options"
                     className={styles.filterOptions}
                     data-expanded={filtersOpen}
@@ -443,7 +454,7 @@ export function ExploreExperience({
                             className={styles.filterOption}
                             type="button"
                             aria-pressed={!params.has('collection')}
-                            onClick={() => navigate({ collection: undefined })}
+                            onClick={() => applyFilters({ collection: undefined })}
                           >
                             All topics {!params.has('collection') && <Check size={14} />}
                           </button>
@@ -464,7 +475,7 @@ export function ExploreExperience({
                               key={item.id}
                               type="button"
                               aria-pressed={params.get('collection') === item.id}
-                              onClick={() => navigate({ collection: item.id })}
+                              onClick={() => applyFilters({ collection: item.id })}
                             >
                               {item.title}
                               {params.get('collection') === item.id && <Check size={14} />}
@@ -476,7 +487,7 @@ export function ExploreExperience({
                           <select
                             value={params.get('kind') ?? ''}
                             onChange={(event) =>
-                              navigate({ kind: event.target.value || undefined })
+                              applyFilters({ kind: event.target.value || undefined })
                             }
                           >
                             <option value="">All definitions</option>
@@ -489,12 +500,12 @@ export function ExploreExperience({
                           label="Tag · schemas"
                           value={params.get('tags') ?? ''}
                           suggestionType="schemas"
-                          onApply={(value) => navigate({ tags: value || undefined })}
+                          onApply={(value) => applyFilters({ tags: value || undefined })}
                         />
                         <FilterInput
                           label="Publisher · schemas"
                           value={params.get('publisher') ?? ''}
-                          onApply={(value) => navigate({ publisher: value || undefined })}
+                          onApply={(value) => applyFilters({ publisher: value || undefined })}
                         />
                       </>
                     ) : null}
@@ -503,7 +514,7 @@ export function ExploreExperience({
                         label="Tag · projects"
                         value={params.get('projectTag') ?? ''}
                         suggestionType="projects"
-                        onApply={(value) => navigate({ projectTag: value || undefined })}
+                        onApply={(value) => applyFilters({ projectTag: value || undefined })}
                       />
                     ) : null}
                     {showContent && (
@@ -511,7 +522,7 @@ export function ExploreExperience({
                         label="Tag · content"
                         value={params.get('contentTag') ?? ''}
                         suggestionType="content"
-                        onApply={(value) => navigate({ contentTag: value || undefined })}
+                        onApply={(value) => applyFilters({ contentTag: value || undefined })}
                       />
                     )}
                   </div>
