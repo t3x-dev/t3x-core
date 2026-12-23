@@ -484,7 +484,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   );
 
   return (
-    <div className={styles.page} ref={pagePosition}>
+    <div data-page-scroll className={styles.page} ref={pagePosition}>
       <header className={styles.header} data-intro-target="history-header">
         <div className={styles.heading}>
           <h1

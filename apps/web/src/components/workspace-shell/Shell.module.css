@@ -1,6 +1,6 @@
 .shell {
   position: relative;
-  --gutter: 28px;
+  --gutter: var(--workspace-inline-gutter);
   --edge: 24px;
   --space: clamp(18px, 2vw, 32px);
   --chat-width: 800px;
@@ -16,8 +16,6 @@
   flex: 1;
   min-height: 420px;
   min-width: 0;
-  max-width: 1760px;
-  margin-inline: auto;
   padding: 0 var(--gutter) var(--edge);
   background: var(--surface-app);
 }
@@ -644,7 +642,6 @@
 .shell[data-appearance="continuous"] {
   --gap: 0px;
   --dock-row: 1 / -1;
-  max-width: none;
   padding: 0;
   background: var(--surface-card);
 }
@@ -769,7 +766,6 @@
 
 @media (max-width: 960px) {
   .shell {
-    --gutter: 16px;
     --space: 18px;
     --gap: 12px;
   }

@@ -10,7 +10,7 @@
 }
 
 html[data-design="design1"] {
-  --design-page-inset: max(12px, 3%);
+  --design-page-inset: var(--page-inline-gutter);
   --design-ground: var(--workbench-ground);
   --design-paper: var(--workbench-paper);
   --design-panel: var(--workbench-panel);
@@ -54,7 +54,7 @@ html[data-design="design2"] {
   --design-on-solid: #142c1e;
 }
 html[data-design="design3"] {
-  --design-page-inset: clamp(10px, 1.5%, 32px);
+  --design-page-inset: var(--page-inline-gutter);
   --design-sky: url("./twilight.webp");
   --sky-position: 65% center;
   --design-ground: light-dark(#dde7fb, #111d37);
@@ -235,21 +235,4 @@ html[data-design] [data-design-banner] [data-slot="button"] {
   background: var(--design-paper);
   color: var(--design-ink);
   border: 1px solid var(--design-line);
-}
-
-/* The frame measures its containing pane, including when repository navigation is a grid rail. */
-html:is([data-design="design1"], [data-design="design2"])
-[data-page-frame]:not([data-page-frame="workbench"]) {
-  --design-panel-width: 100%;
-  --project-page-max-width: 100%;
-  --repo-page-max-width: 100%;
-  width: calc(100% - 2 * var(--design-page-inset));
-  min-width: 0;
-  max-width: none;
-  margin-inline: auto;
-  box-sizing: border-box;
-}
-
-html[data-design="design1"] [data-page-frame="directory"] {
-  padding-inline: 0;
 }

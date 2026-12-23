@@ -1,7 +1,5 @@
 .page {
   height: 100%;
-  min-height: 0;
-  overflow: auto;
   background: var(--surface-app);
   color: var(--text-primary);
 }
@@ -27,7 +25,7 @@
 
 .header {
   justify-content: space-between;
-  padding-block: 20px 16px;
+  padding-block: var(--page-top-space) var(--page-section-gap);
 }
 
 .title {
@@ -115,7 +113,7 @@
   display: grid;
   grid-template-columns: minmax(260px, 4fr) minmax(0, 7fr);
   align-items: start;
-  gap: 20px;
+  gap: var(--page-section-gap);
   padding-bottom: 28px;
 }
 

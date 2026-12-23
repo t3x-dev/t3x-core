@@ -1,6 +1,5 @@
 .shell {
-  --explore-page-width: 1440px;
-  --explore-page-gutter: 28px;
+  container-type: inline-size;
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -10,15 +9,9 @@
 }
 .scroll {
   flex: 1;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
 }
 .page {
-  width: 100%;
-  max-width: var(--explore-page-width);
-  margin: 0 auto;
-  padding: 24px var(--explore-page-gutter) 64px;
+  padding-block: var(--page-top-space) 64px;
 }
 .toolbar {
   display: grid;
@@ -758,9 +751,7 @@
   min-height: 0;
 }
 .projectDetail {
-  max-width: 950px;
-  margin: 0 auto;
-  padding: 30px 32px 64px;
+  padding-block: var(--page-top-space) 64px;
 }
 .projectHero {
   margin: 24px 0 32px;
@@ -913,14 +904,9 @@
     grid-template-columns: 1fr;
   }
 }
-@media (max-width: 760px) {
-  .shell {
-    --explore-page-gutter: 16px;
-  }
-}
 @media (max-width: 560px) {
   .page {
-    padding-block: 20px 40px;
+    padding-bottom: 40px;
   }
   .toolbar {
     grid-template-columns: minmax(0, 1fr);
@@ -959,7 +945,7 @@
     display: none;
   }
   .projectDetail {
-    padding: 22px 18px;
+    padding-bottom: 22px;
   }
 }
 
@@ -984,7 +970,7 @@
 }
 
 .page {
-  --catalog-gap: clamp(12px, 1.4vw, 22px);
+  --catalog-gap: var(--page-section-gap);
 }
 .page .toolbar {
   margin-bottom: var(--catalog-gap);
@@ -1110,9 +1096,6 @@
 }
 :global([data-design="design2"]) .cardGrid .card {
   border-top: 3px solid var(--design-link);
-}
-:global([data-design="design3"]) .page {
-  max-width: 1600px;
 }
 :global([data-design="design3"]) .featured .cover {
   height: clamp(140px, 14vw, 215px);

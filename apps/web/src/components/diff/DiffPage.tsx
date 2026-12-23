@@ -333,7 +333,7 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
     });
   const Yaml = unified ? DiffYAMLUnifiedView : DiffYAMLSplitView;
   return (
-    <div className={styles.page} ref={position}>
+    <div className={styles.page} ref={position} data-diff-view="">
       <header className={styles.header} data-intro-target="diff-header">
         <h1>Compare versions</h1>
         <div className={styles.line}>

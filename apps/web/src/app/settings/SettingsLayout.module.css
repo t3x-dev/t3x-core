@@ -1,4 +1,5 @@
 .accountLayout {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -9,10 +10,6 @@
 
 .shell {
   display: flex;
-  width: 100%;
-  max-width: 1280px;
-  margin-inline: auto;
-  padding-inline: 32px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -175,10 +172,6 @@
     margin-block: 12px;
   }
 
-  .shell {
-    padding-inline: 0;
-  }
-
   .sidebar {
     display: none;
   }
@@ -188,7 +181,7 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 12px;
-    padding: 12px 20px;
+    padding: 12px var(--page-inline-gutter);
     border-bottom: 1px solid var(--stroke-divider);
   }
 
@@ -254,7 +247,6 @@
 @media (min-width: 761px) {
   :global([data-design="design1"]) .shell {
     gap: var(--settings-gap);
-    padding-inline: var(--settings-gap);
   }
   :global([data-design="design1"]) .sidebar {
     flex-basis: clamp(206px, 16vw, 240px);
@@ -316,9 +308,6 @@
   :global([data-design="design1"]) .sidebar .signOut {
     margin-bottom: 8px;
   }
-  :global([data-design="design2"]) .shell {
-    padding-inline: 0;
-  }
   :global([data-design="design2"]) .sidebar {
     flex-basis: clamp(190px, 17vw, 252px);
     gap: 18px;
@@ -343,7 +332,6 @@
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     gap: 14px;
-    max-width: 1560px;
     padding-block: 16px;
   }
   :global([data-design="design3"]) .sidebar {

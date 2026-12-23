@@ -104,6 +104,13 @@ export function ProjectShell({
   // Route content still owns its exact object title when the layout owns navigation.
   if (hasLayoutShell) return children;
 
+  const scrollsInternally =
+    immersive ||
+    activeTab === 'state' ||
+    activeTab === 'workspaces' ||
+    activeTab === 'workspace-shell' ||
+    activeTab === 'history';
+
   return (
     <div
       className={`${workbench.shell} flex h-dvh ${activeTab === 'schemas' ? '' : 'min-h-[680px]'} flex-col overflow-hidden bg-[var(--surface-app)] text-[var(--text-primary)] [--text-base:14px] [--text-lg:16px] [--text-sm:13px] [--text-xs:12px]`}
@@ -156,26 +163,20 @@ export function ProjectShell({
           available.
         </output>
       )}
-      <main
-        data-page-frame="workbench"
-        data-project-view={activeTab}
-        className={
-          immersive ||
-          activeTab === 'state' ||
-          activeTab === 'workspaces' ||
-          activeTab === 'workspace-shell' ||
-          activeTab === 'history'
-            ? 'relative min-h-0 flex-1 overflow-hidden'
-            : activeTab === 'reviews' ||
-                activeTab === 'checks' ||
-                activeTab === 'community' ||
-                activeTab === 'settings'
-              ? 'relative min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable_both-edges] bg-[var(--surface-card)]'
-              : 'relative min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable_both-edges]'
-        }
-      >
-        {children}
-      </main>
+      <div className={workbench.pane}>
+        <main
+          data-page-frame="workbench"
+          data-project-view={activeTab}
+          data-page-scroll={scrollsInternally ? undefined : true}
+          className={
+            scrollsInternally
+              ? 'relative min-h-0 flex-1 overflow-hidden'
+              : 'relative min-h-0 flex-1'
+          }
+        >
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

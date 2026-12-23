@@ -60,6 +60,7 @@ function ProjectSchemas({
 }) {
   const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null);
   const params = useSearchParams();
+  const studio = opensStudio(params);
   if (params.get('schemaView') === 'review')
     return <LegacySchemaReviewRedirect projectId={projectId} />;
   return (
@@ -67,11 +68,12 @@ function ProjectSchemas({
       <section
         className={`${headerStyles.page} flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-[var(--text-primary)]`}
         aria-label="Schema experience"
+        data-schema-studio={studio || undefined}
       >
         <header className={headerStyles.header}>
           <div className={headerStyles.slot} ref={setToolbarTarget} />
         </header>
-        {opensStudio(params) ? (
+        {studio ? (
           <SchemaStudioExperience
             key={projectId}
             projectId={projectId}

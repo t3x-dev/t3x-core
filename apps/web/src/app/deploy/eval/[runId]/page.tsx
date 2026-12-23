@@ -330,8 +330,8 @@ export default function RunDetailPage() {
     <ErrorBoundary>
       <div className="flex h-full flex-col">
         {/* Fixed Header */}
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4">
-          <div className="flex items-center gap-3">
+        <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-[var(--page-reading-inset)] py-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
             <Button
               variant="ghost"
               size="sm"
@@ -362,7 +362,7 @@ export default function RunDetailPage() {
               ]}
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm">
@@ -430,8 +430,11 @@ export default function RunDetailPage() {
         </header>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-auto p-[var(--space-page)]">
-          <div className="flex flex-col gap-[var(--space-group)]">
+        <div data-page-scroll className="flex-1">
+          <div
+            data-page-frame
+            className="flex flex-col gap-[var(--page-section-gap)] py-[var(--page-top-space)]"
+          >
             <ReportHeader
               key={runId}
               runId={runId}

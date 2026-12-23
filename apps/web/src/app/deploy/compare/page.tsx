@@ -157,17 +157,19 @@ function ComparePageContent() {
   const router = useRouter();
   if (params.has('runA') || params.has('runB'))
     return (
-      <EvaluationComparison
-        project={projectId}
-        a={params.get('runA')}
-        b={params.get('runB')}
-        page={evaluationPage(params.get('page'))}
-      />
+      <div data-page-scroll className="h-full">
+        <EvaluationComparison
+          project={projectId}
+          a={params.get('runA')}
+          b={params.get('runB')}
+          page={evaluationPage(params.get('page'))}
+        />
+      </div>
     );
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b px-[var(--page-reading-inset)] py-3">
         <RepositoryProjectPicker
           id="comparison-project"
           label="Project"
@@ -181,7 +183,7 @@ function ComparePageContent() {
         {projectId ? (
           <ProjectComparison key={projectId} projectId={projectId} />
         ) : (
-          <div className="space-y-2 p-6">
+          <div data-page-frame className="space-y-2 py-[var(--page-top-space)]">
             <h1 className="text-lg font-medium">Configuration comparison</h1>
             <p className="text-sm text-muted-foreground">
               Choose a project to see its configurations and saved comparisons.
@@ -469,8 +471,8 @@ function ProjectComparison({ projectId }: { projectId: string }) {
   return (
     <div className="flex h-full flex-col">
       {/* Fixed Header */}
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4 py-2">
-        <div className="flex items-center gap-3">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-[var(--page-reading-inset)] py-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <Button
             variant="ghost"
             size="sm"
@@ -490,7 +492,7 @@ function ProjectComparison({ projectId }: { projectId: string }) {
             </Badge>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Save button — only when comparing live data */}
           {canSave && (
             <Button
@@ -593,8 +595,11 @@ function ProjectComparison({ projectId }: { projectId: string }) {
       </header>
 
       {/* Scrollable Content */}
-      <div className="flex-1 overflow-auto p-[var(--space-page)]">
-        <div className="flex flex-col gap-[var(--space-section)]">
+      <div data-page-scroll className="flex-1">
+        <div
+          data-page-frame
+          className="flex flex-col gap-[var(--page-section-gap)] py-[var(--page-top-space)]"
+        >
           {/* Save Dialog */}
           <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
             <DialogContent>

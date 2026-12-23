@@ -11,6 +11,10 @@
   align-items: center;
   font-size: 13px;
 }
+.page {
+  max-width: var(--project-page-max-width, 1264px);
+  margin-inline: auto;
+}
 .receipt span {
   flex: 1;
   min-width: 180px;
@@ -47,7 +51,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 0;
+  padding: var(--page-top-space) 0 var(--page-section-gap);
 }
 
 .pageHeader > div {
@@ -689,7 +693,7 @@
 
 :global(html[data-design="design2"]) .listPage {
   --design-banner: var(--repo-banner);
-  padding: var(--repo-page-space);
+  padding-block: var(--repo-page-space);
 }
 :global(html[data-design="design2"]) .controls {
   margin: 12px 0;

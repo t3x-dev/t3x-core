@@ -292,9 +292,9 @@ export function ConversationSourceEvidencePage({
   const hasMore = data.turns.items.length < data.turns.total;
 
   return (
-    <div className="min-h-full bg-[var(--surface-app)]">
-      <header className="sticky top-0 z-20 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)]/95 px-[var(--space-page)] py-3 backdrop-blur">
-        <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-4">
+    <div data-page-scroll className="h-full bg-[var(--surface-app)]">
+      <header className="sticky top-0 z-20 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)]/95 py-3 backdrop-blur">
+        <div data-page-frame className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href={backHref}
@@ -304,6 +304,7 @@ export function ConversationSourceEvidencePage({
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <Breadcrumb
+              className="min-w-0 flex-wrap"
               segments={[
                 { label: 'Repository', href: `/project/${encodeURIComponent(projectId)}` },
                 ...(commitId
@@ -326,7 +327,10 @@ export function ConversationSourceEvidencePage({
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1240px] space-y-5 px-[var(--space-page)] py-6">
+      <main
+        data-page-frame
+        className="space-y-[var(--page-section-gap)] py-[var(--page-top-space)] [overflow-wrap:anywhere]"
+      >
         <section className="rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-5 shadow-[var(--fx-shadow-sm)]">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div className="min-w-0">
