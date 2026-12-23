@@ -1,122 +1,100 @@
 'use client';
 
-import { ChevronRight, FileText, Folder, FolderOpen } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowRight, ChevronRight, Folder } from 'lucide-react';
+import { useMemo } from 'react';
+import { formatDate } from '@/domain/format/formatters';
+import { isOverviewFolder } from '@/domain/project/stateFieldTable';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
-import type { StateReading } from '@/hooks/commits/useStateReading';
 import styles from './StateOverviewView.module.css';
 
-// Count immediate children in the same pre-order traversal as Structure.
-// Paths can include user keys, so do not split them to infer ancestry.
-function summarizeChildren(rows: StatePointRow[]) {
-  const groups = new Map<string, { count: number; keys: string[] }>();
-  const ancestors: StatePointRow[] = [];
+const folderDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
+// Structure supplies pre-order rows. Keep the full path only for navigation;
+// keys can contain separators, so use depth to group the preview labels.
+function directoryEntries(rows: StatePointRow[]) {
+  const entries: { row: StatePointRow; keys: string[] }[] = [];
+  let current: string[] | undefined;
   for (const row of rows) {
-    const parent = ancestors[row.depth - 1];
-    if (parent) {
-      const summary = groups.get(parent.id) ?? { count: 0, keys: [] };
-      summary.count++;
-      if (summary.keys.length < 3) summary.keys.push(row.key || '(empty key)');
-      groups.set(parent.id, summary);
+    if (row.depth <= 1) {
+      current = undefined;
+      if (isOverviewFolder(row)) {
+        current = [];
+        entries.push({ row, keys: current });
+      }
+    } else if (row.depth === 2 && current && current.length < 4) {
+      current.push(row.key || '(empty key)');
     }
-    ancestors[row.depth] = row;
   }
-  return groups;
+  return entries;
 }
 
 export function StateStructureSummary({
   rows,
   onInspect,
-  reading,
+  modifiedTimes,
 }: {
-  reading?: StateReading;
-  rows: StatePointRow[];
+  rows: StatePointRow[] | null;
   onInspect?: (path?: string) => void;
+  modifiedTimes?: ReadonlyMap<string, string>;
 }) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(reading?.state.overview ?? {});
-  const children = useMemo(() => summarizeChildren(rows), [rows]);
-  const visible: StatePointRow[] = [];
-  let hiddenBelow: number | undefined;
-  for (const row of rows) {
-    if (hiddenBelow !== undefined && row.depth > hiddenBelow) continue;
-    hiddenBelow = undefined;
-    visible.push(row);
-    if (row.expandable && !(expanded[row.id] ?? row.depth === 0)) hiddenBelow = row.depth;
+  const entries = useMemo(() => (rows ? directoryEntries(rows) : []), [rows]);
+  if (!entries.length) {
+    return (
+      <div className={styles.directoryEmpty}>
+        <span>{rows ? 'No top-level folders' : 'Directory unavailable'}</span>
+        {onInspect && (
+          <button type="button" className={styles.sidebarLink} onClick={() => onInspect()}>
+            View in Structure <ArrowRight aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    );
   }
   return (
-    <div className={styles.structureTree}>
-      {visible.map((row) => {
-        const group = children.get(row.id);
-        const open = expanded[row.id] ?? row.depth === 0;
-        const Icon = group ? (open ? FolderOpen : Folder) : FileText;
-        const label = row.type === 'array' ? 'item' : 'field';
-        const description = group
-          ? row.type === 'array'
+    <div className={styles.directory}>
+      {entries.map(({ row, keys }) => {
+        const name = row.key || '(empty key)';
+        const modified = modifiedTimes?.get(row.path);
+        const preview =
+          row.type === 'array'
             ? 'Array'
-            : group.keys.join(', ') + (group.count > group.keys.length ? '…' : '')
-          : row.expandable
-            ? row.type === 'array'
-              ? 'Empty list'
-              : 'Empty object'
-            : row.value;
+            : keys.slice(0, 3).join(', ') + (keys.length > 3 ? '…' : '');
         const content = (
           <>
             <span className={styles.entryName}>
-              <Icon aria-hidden="true" />
-              {row.key || '(empty key)'}
+              <Folder aria-hidden="true" />
+              {name}
             </span>
-            <span className={styles.entryPreview} title={description}>
-              {description}
+            <span className={styles.entryPreview} title={preview}>
+              {preview}
             </span>
-            <span className={styles.entryCount}>
-              {group ? `${group.count} ${label}${group.count === 1 ? '' : 's'}` : row.type}
+            <span className={styles.entryCount}>{row.value}</span>
+            <span className={styles.entryDate}>
+              {modified && (
+                <time dateTime={modified} title={`Last modified ${formatDate(modified)}`}>
+                  {folderDate.format(new Date(modified))}
+                </time>
+              )}
             </span>
-            {onInspect ? <ChevronRight aria-hidden="true" /> : null}
+            {onInspect && <ChevronRight aria-hidden="true" />}
           </>
         );
-        return (
-          <div
+        return onInspect ? (
+          <button
             key={row.id}
+            type="button"
             className={styles.structureRow}
-            style={{ paddingInlineStart: 8 + Math.min(row.depth, 5) * 14 }}
+            aria-label={`Open ${name} in Structure`}
+            onClick={() => onInspect(row.path)}
           >
-            {group ? (
-              <button
-                type="button"
-                className={styles.structureToggle}
-                aria-label={`${open ? 'Collapse' : 'Expand'} ${row.path}`}
-                aria-expanded={open}
-                onClick={() => {
-                  const next = { ...expanded, [row.id]: !open };
-                  setExpanded(next);
-                  if (reading) {
-                    reading.state.overview = next;
-                    reading.save();
-                  }
-                }}
-              >
-                <ChevronRight aria-hidden="true" />
-              </button>
-            ) : (
-              <span className={styles.structureSpacer} />
-            )}
-            {onInspect ? (
-              <button
-                type="button"
-                className={styles.structureKey}
-                title={row.path}
-                aria-label={`Inspect ${row.path}`}
-                onClick={() => onInspect(row.path)}
-              >
-                {content}
-              </button>
-            ) : (
-              <div className={styles.structureKey}>{content}</div>
-            )}
+            {content}
+          </button>
+        ) : (
+          <div key={row.id} className={styles.structureRow}>
+            {content}
           </div>
         );
       })}
-      {!rows.length ? <p className={styles.feedback}>This State has no nodes.</p> : null}
     </div>
   );
 }

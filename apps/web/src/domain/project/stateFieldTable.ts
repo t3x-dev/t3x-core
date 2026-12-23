@@ -66,6 +66,10 @@ export function buildStoredStateRows(
   });
 }
 
+export function isOverviewFolder(row: StatePointRow): boolean {
+  return row.depth === 1 && (row.type === 'object' || row.type === 'array');
+}
+
 export interface StateFieldTreeRow extends StatePointRow {
   parentPath: string | null;
   collapseByDefault?: boolean;

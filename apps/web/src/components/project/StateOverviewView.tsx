@@ -19,13 +19,11 @@ import {
 import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
-import { StateValueReader } from '@/components/project/StateValueReader';
 import { Button } from '@/components/ui/button';
 import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
-import type { StateReading } from '@/hooks/commits/useStateReading';
 import type { ApiCommit } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { RepositoryDescriptionEditor } from './RepositoryDescriptionEditor';
@@ -56,8 +54,8 @@ export function StateOverviewView({
   projectVisibility = 'private',
   schemaName,
   schemaHref,
+  modifiedTimes,
   onViewStructure,
-  reading,
   runsHref,
   validationLabel,
   validationPassed,
@@ -107,7 +105,7 @@ export function StateOverviewView({
   projectVisibility?: string;
   schemaName?: string;
   schemaHref?: string;
-  reading?: StateReading;
+  modifiedTimes?: ReadonlyMap<string, string>;
   onViewStructure?: (path?: string) => void;
   refName?: string;
   runsHref?: string;
@@ -160,11 +158,12 @@ export function StateOverviewView({
   const canEditDescription = !version && canEditRepository && onSaveDescription;
   const showTags = shownTags.length > 0 || canEdit;
   const showAbout = shownDescription || canEditDescription || showTags;
-  const value = data?.render.model.value;
   const semantic =
     committedContent ?? (data?.reading?.kind === 'semantic-content' ? data.reading.value : null);
-  const structureRows = useMemo(() => (semantic ? buildStoredStateRows(semantic) : []), [semantic]);
-  const roots = structureRows.filter((row) => row.depth === 0);
+  const structureRows = useMemo(
+    () => (semantic ? buildStoredStateRows(semantic) : null),
+    [semantic]
+  );
   const commitHref =
     historyHref && currentCommit ? historyCommitHref(historyHref, currentCommit) : undefined;
 
@@ -189,9 +188,10 @@ export function StateOverviewView({
     !empty &&
     !stateLoading &&
     !failed &&
-    (roots.length > 0 || schemaName || validationLabel || runsHref);
+    (schemaName || validationLabel || (runsHref && currentCommit));
   const firstChange = empty && !stateLoading && !failed && !version;
-  const compactReadme = firstChange && !hasReadme && !editing;
+  const compactReadme =
+    !hasReadme && !(editing && canEdit) && !(version && (introductionLoading || introductionError));
   const showSidebar = showAbout || showFacts || firstChange || (historyHref && !embedded);
   const retryContent = stateError ? onRetryState : error ? retry : undefined;
   return (
@@ -284,37 +284,33 @@ export function StateOverviewView({
                   schemaHref={schemaHref}
                   workspaceHref={workspaceHref}
                 />
-              ) : semantic ? (
-                <StateStructureSummary
-                  key={commitDigest}
-                  rows={structureRows}
-                  reading={reading}
-                  onInspect={onViewStructure}
-                />
-              ) : value !== undefined ? (
-                <div className={styles.fallbackValue}>
-                  <StateValueReader compact value={value} />
-                </div>
               ) : (
-                <p className={styles.sidebarHint}>Open the full view to inspect this State.</p>
+                <StateStructureSummary
+                  rows={structureRows}
+                  onInspect={onViewStructure}
+                  modifiedTimes={currentCommit ? modifiedTimes : undefined}
+                />
               )}
             </section>
             <section
               aria-label={version ? 'Version introduction' : 'Repository information'}
-              className={compactReadme ? styles.firstReadme : styles.readmeContent}
+              className={compactReadme ? styles.compactReadme : styles.readmeContent}
               data-design-card
             >
               {compactReadme ? (
                 <header ref={readmeHeaderRef} tabIndex={-1} className={styles.readmeHeader}>
                   <h2>
-                    <BookOpen aria-hidden="true" /> README
+                    <BookOpen aria-hidden="true" />
+                    {version ? 'Version introduction' : 'README'}
                   </h2>
                   {canEdit ? (
                     <Button size="sm" variant="canvas-outline" onClick={() => setEditing(true)}>
                       <Plus aria-hidden="true" /> Add README
                     </Button>
                   ) : (
-                    <span>No README added yet.</span>
+                    <span>
+                      {version ? 'No README published for this revision.' : 'No README added yet.'}
+                    </span>
                   )}
                 </header>
               ) : editing && canEdit ? (
@@ -422,7 +418,7 @@ export function StateOverviewView({
                         embedded
                         markdownClassName={styles.markdown}
                       />
-                    ) : hasReadme ? (
+                    ) : (
                       <StateAuthorReadme
                         author={{ readme: repositoryProfile.readme, resources: [] }}
                         label="Repository README"
@@ -431,21 +427,6 @@ export function StateOverviewView({
                         embedded
                         markdownClassName={styles.markdown}
                       />
-                    ) : (
-                      <div className={styles.emptyReadme}>
-                        <h3>
-                          {canEdit ? 'Introduce your repository' : 'No repository introduction'}
-                        </h3>
-                        <p>No README added yet.</p>
-                        {canEdit ? (
-                          <>
-                            <p>Describe its purpose, how to use it, and where to start.</p>
-                            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                              Add README
-                            </Button>
-                          </>
-                        ) : null}
-                      </div>
                     )}
                   </div>
                 </>
@@ -496,18 +477,6 @@ export function StateOverviewView({
               ) : null}
               {showFacts ? (
                 <dl className={styles.metadata}>
-                  {roots.length > 0 ? (
-                    <div>
-                      <dt>{roots.length === 1 ? 'Root' : 'Root nodes'}</dt>
-                      <dd>
-                        {roots.length === 1 ? (
-                          <code>{roots[0].key || '(empty key)'}</code>
-                        ) : (
-                          roots.length
-                        )}
-                      </dd>
-                    </div>
-                  ) : null}
                   {schemaName ? (
                     <div>
                       <dt>Schema</dt>

@@ -82,6 +82,7 @@ import {
   buildStoredStateRows,
   filterCollapsedStateRows,
   filterStateStructureRows,
+  isOverviewFolder,
   isStateStructureRowExpanded,
 } from '@/domain/project/stateFieldTable';
 import {
@@ -346,8 +347,12 @@ export function ProjectStateTab({
   const updateActiveView = useCallback(
     (view: ProjectStateView, field?: string, rememberSnapshot = true) => {
       ++branchCreationScope.request;
-      setActiveView(view);
-      if (view !== 'canvas') setLastSnapshotView(view);
+      // A directory link must mount Structure with its field, before the
+      // default selection can briefly show a different value.
+      if (!field) {
+        setActiveView(view);
+        if (view !== 'canvas') setLastSnapshotView(view);
+      }
       const params = new URLSearchParams(routeQueryRef.current);
       params.set('view', view);
       if (field) params.set('field', field);
@@ -566,10 +571,6 @@ export function ProjectStateTab({
   }
   const context = loadedContext?.commit === headCommit ? loadedContext : null;
   const contextLoading = Boolean(headCommit) && (!context || context.loading);
-  const { times: modifiedTimes, readParent } = useStateFieldModifiedTimes(
-    activeView === 'structure' ? headCommit : null,
-    context?.parentCommit ?? null
-  );
   useEffect(() => {
     if (!headCommit) return;
     let cancelled = false;
@@ -645,6 +646,18 @@ export function ProjectStateTab({
           })
         : [],
     [effectiveOperations, headCommit, validationGaps]
+  );
+  const overviewPaths = useMemo(
+    () =>
+      activeView === 'overview'
+        ? pointRows.filter(isOverviewFolder).map((row) => row.path)
+        : undefined,
+    [activeView, pointRows]
+  );
+  const { times: modifiedTimes, readParent } = useStateFieldModifiedTimes(
+    activeView === 'structure' || overviewPaths?.length ? headCommit : null,
+    context?.parentCommit ?? null,
+    overviewPaths
   );
   const yamlText = useMemo(
     () => (headCommit ? buildCanonicalStateYaml(headCommit.content) : ''),
@@ -1108,7 +1121,7 @@ export function ProjectStateTab({
                     introductionSource={focusedCommitHash ? 'version' : 'repository'}
                     schemaName={schemaName}
                     schemaHref={schemaFromState}
-                    reading={reading}
+                    modifiedTimes={modifiedTimes}
                     onViewStructure={(path) => {
                       if (reading && path) {
                         delete reading.state.tree;

@@ -284,8 +284,7 @@
 .stateContent {
   overflow: clip;
 }
-.stateContent > :is(.feedback, .sidebarHint),
-.fallbackValue {
+.stateContent > .feedback {
   padding: 16px;
 }
 .version {
@@ -345,87 +344,75 @@
   color: var(--accent-commit);
   padding-inline: 6px;
 }
-.structureTree {
-  max-height: 340px;
-  overflow: auto;
-}
-.structureRow {
+.directoryEmpty {
   display: flex;
   align-items: center;
-  padding-inline-end: 12px;
-  gap: 4px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 6px 16px;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.structureRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(137px, 20%) minmax(0, 1fr) auto 56px 15px;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  text-align: left;
   color: var(--text-primary);
   font-size: 13px;
 }
 .structureRow + .structureRow {
   border-top: 1px solid var(--state-divider, var(--stroke-divider));
 }
-.structureToggle,
-.structureSpacer {
-  width: 26px;
-  height: 30px;
-  flex: none;
-}
-.structureToggle {
-  display: grid;
-  place-items: center;
-  color: var(--text-secondary);
-  border-radius: var(--radius-sm);
-}
-.structureTree button:focus-visible {
+.directory button.structureRow:focus-visible {
   outline: 2px solid var(--state-tab-accent, var(--ring));
   outline-offset: -2px;
 }
-.structureToggle:hover {
-  background: var(--hover-bg);
-}
-.structureRow:has(.structureKey:is(button):hover) {
+button.structureRow:hover {
   background: var(--state-control-hover, var(--hover-bg));
 }
-.structureRow svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
+.structureRow > svg {
+  width: 15px;
+  height: 15px;
   color: var(--text-secondary);
-}
-.structureToggle[aria-expanded="true"] svg {
-  transform: rotate(90deg);
-}
-.structureKey {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding-block: 7px;
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 32%) minmax(0, 1fr) auto auto;
-  column-gap: 12px;
-  text-align: left;
 }
 .entryName {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
+  min-width: 0;
   overflow-wrap: anywhere;
   font-weight: 500;
 }
 .entryName svg {
   color: var(--accent-commit);
-  fill: color-mix(in srgb, currentColor 12%, transparent);
+  flex: none;
+  fill: color-mix(in srgb, currentColor 50%, var(--surface-card));
+  stroke-width: 1.2;
   width: 16px;
   height: 16px;
 }
 .entryPreview,
+.entryDate,
 .entryCount {
   color: var(--text-secondary);
   font-size: 12px;
+}
+.entryDate {
+  text-align: right;
 }
 .entryPreview {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.structureKey:is(button):hover .entryName {
+button.structureRow:hover .entryName {
   color: var(--accent-commit);
 }
 .sidebarHint {
@@ -751,31 +738,6 @@
 .feedback p {
   margin: 8px 0;
 }
-.emptyReadme {
-  padding: 16px 0 24px;
-}
-.emptyReadme h3 {
-  margin: 0 0 12px;
-  font-size: var(--text-2xl);
-  line-height: 1.35;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-.emptyReadme p {
-  max-width: 46ch;
-  margin: 6px 0;
-  font-size: 15px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-}
-.emptyReadme button {
-  margin-top: 18px;
-  padding: 8px 12px;
-  height: 36px;
-  border: 1px solid var(--stroke-default);
-  font-size: 14px;
-  color: var(--accent-commit);
-}
 .firstHeading {
   display: flex;
   align-items: center;
@@ -804,12 +766,12 @@
 .stateContent {
   --start-action-width: 134px;
 }
-.firstReadme {
+.compactReadme {
   border: 1px solid var(--stroke-default);
   border-radius: var(--repo-frame-radius);
   background: var(--surface-card);
 }
-.firstReadme header.readmeHeader {
+.compactReadme header.readmeHeader {
   min-height: 64px;
   margin: 0;
   border: 0;
@@ -819,10 +781,10 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
-.firstReadme h2 {
+.compactReadme h2 {
   color: var(--text-primary);
 }
-.firstReadme button {
+.compactReadme button {
   min-width: 134px;
   border-radius: var(--radius-sm);
   box-shadow: none;
@@ -871,14 +833,17 @@
   .version .commitMessage {
     flex-basis: 100%;
   }
-  .structureKey {
+  .structureRow {
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 3px 6px;
+  }
+  .entryDate {
+    display: none;
   }
   .entryPreview {
     grid-row: 2;
     grid-column: 1 / -1;
-    padding-inline-start: 25px;
+    padding-inline-start: 26px;
   }
 }
 

@@ -65,6 +65,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest,
     reader,
     schemaHref,
+    modifiedTimes,
     onViewStructure,
     historyHref,
     workspaceHref,
@@ -73,6 +74,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest: string | null;
     reader?: (expanded: boolean, expand: () => void) => import('react').ReactNode;
     schemaHref?: string;
+    modifiedTimes?: ReadonlyMap<string, string>;
     onViewStructure?: (path: string) => void;
     historyHref?: string;
     workspaceHref?: string;
@@ -87,8 +89,10 @@ vi.mock('@/components/project/StateOverviewView', () => ({
       <section aria-label="Overview">
         {schemaHref ? <a href={schemaHref}>View schemas</a> : null}
         <button type="button" onClick={() => onViewStructure?.('prd/summary')}>
-          Inspect prd/summary
+          Open summary in Structure
         </button>
+        {modifiedTimes?.get('prd/summary')}
+        {modifiedTimes?.get('prd/requirements')}
         {commit?.hash === commitDigest ? (
           <a href={`${historyHref}&commit=${encodeURIComponent(commit.hash)}`}>{commit.message}</a>
         ) : null}
@@ -1885,12 +1889,23 @@ describe('ProjectStateTab', () => {
     expect(trace).toHaveTextContent('Matches Base · no change');
   });
 
+  it('dates changed folders without fetching older history or guessing unchanged dates', async () => {
+    navigationMocks.search = 'view=overview';
+    hookMocks.loadCommit.mockResolvedValue({ ...PARENT_COMMIT, parents: ['older'] });
+    renderStateTab();
+    const index = await screen.findByRole('region', { name: 'Overview' });
+    await waitFor(() => expect(index).toHaveTextContent(PRD_COMMIT.committed_at));
+    expect(index).not.toHaveTextContent(PARENT_COMMIT.committed_at);
+    expect(hookMocks.loadCommit).toHaveBeenCalledExactlyOnceWith(PARENT_COMMIT.hash, 'proj_test');
+  });
+
   it('opens a directory at its field without using search and keeps the exact version on return', async () => {
     const head = { ...PRD_COMMIT, address_number: '45' };
     hookMocks.loadCommits.mockResolvedValue([head]);
     navigationMocks.search = 'view=overview';
     const view = renderStateTab();
-    fireEvent.click(await screen.findByRole('button', { name: 'Inspect prd/summary' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open summary in Structure' }));
+    expect(screen.queryByRole('region', { name: 'State structure' })).toBeNull();
     const [destination] = navigationMocks.router.push.mock.calls.at(-1)!;
     const params = new URL(destination, 'http://localhost').searchParams;
     expect(params.get('field')).toBe('prd/summary');
