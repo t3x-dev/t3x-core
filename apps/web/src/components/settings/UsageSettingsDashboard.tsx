@@ -18,6 +18,7 @@ import {
   type UsageSummaryRow,
   useUsageSettings,
 } from '@/hooks/settings/useUsageSettings';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './UsageSettingsDashboard.module.css';
 
 const RANGE_OPTIONS = [7, 30, 90] as const;
@@ -78,7 +79,11 @@ function chartRows(rows: UsageSummaryRow[], days: number): UsageSummaryRow[] {
 }
 
 export function UsageSettingsDashboard() {
-  const [days, setDays] = useState<(typeof RANGE_OPTIONS)[number]>(30);
+  const { value: days, select: setDays } = useViewPreference({
+    key: 't3x.usage.days',
+    options: RANGE_OPTIONS,
+    defaultValue: 30,
+  });
   const [rangeOpen, setRangeOpen] = useState(false);
   const { data, previousData, error, loading, retry } = useUsageSettings(days);
   const rows = useMemo(() => chartRows(data?.summary ?? [], days), [data?.summary, days]);

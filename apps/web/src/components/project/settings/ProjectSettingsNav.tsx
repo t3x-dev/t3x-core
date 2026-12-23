@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 import { repositorySettingsHistoryData } from '@/utils/repositorySettingsReturn';
 import styles from './ProjectSettingsNav.module.css';
@@ -92,7 +93,7 @@ function requestedSection() {
   return id;
 }
 
-function usePresentSections() {
+function usePresentSections(preferred?: string) {
   const restoredSection = useRef(false);
   const [present, setPresent] = useState(() => new Set(SECTION_IDS));
   const stopTracking = useRef<(() => void) | undefined>(undefined);
@@ -108,7 +109,7 @@ function usePresentSections() {
       // Fragments may point to a temporary section. Its lazy replacement has
       // the same id but a new DOM node, so wait for the actual destination.
       if (!restoredSection.current) {
-        const id = requestedSection();
+        const id = requestedSection() || preferred || '';
         const target = next.includes(id) ? document.getElementById(id) : null;
         if (target && !target.querySelector('[data-settings-deferred]')) {
           restoredSection.current = true;
@@ -126,7 +127,7 @@ function usePresentSections() {
       observer.disconnect();
       stopTracking.current?.();
     };
-  }, [focusSection]);
+  }, [focusSection, preferred]);
   return { present, restoredSection, focusSection };
 }
 
@@ -174,8 +175,16 @@ function useActiveSection(present: Set<string>): string {
   return active;
 }
 
-export function ProjectSettingsNav() {
-  const { present, restoredSection, focusSection } = usePresentSections();
+export function ProjectSettingsNav({ projectId }: { projectId?: string }) {
+  const section = useViewPreference({
+    key: 't3x.settings.section',
+    scope: projectId ? { projectId } : 'user',
+    options: SECTION_IDS,
+    defaultValue: SECTION_IDS[0],
+  });
+  const { present, restoredSection, focusSection } = usePresentSections(
+    section.hasPreference ? section.value : undefined
+  );
   const active = useActiveSection(present);
   const groups = PROJECT_SETTINGS_GROUPS.map((group) => ({
     ...group,
@@ -185,6 +194,7 @@ export function ProjectSettingsNav() {
   function navigateToSection(id: string) {
     const target = document.getElementById(id);
     if (!target) return;
+    section.select(id);
     restoredSection.current = !target.querySelector('[data-settings-deferred]');
     const reducedMotion =
       document.documentElement.dataset.reducedMotion === 'true' ||

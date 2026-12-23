@@ -173,7 +173,7 @@ function ProjectSettingsPageContent() {
           <ArrowLeft aria-hidden="true" size={15} />
           {backLabel}
         </Link>
-        <ProjectSettingsNav />
+        <ProjectSettingsNav projectId={projectId} />
       </aside>
       <div className={generalStyles.content} key={projectId}>
         {settings.loading ? (

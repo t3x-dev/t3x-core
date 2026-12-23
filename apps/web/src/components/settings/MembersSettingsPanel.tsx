@@ -22,6 +22,7 @@ import { buildInvitationUrl } from '@/domain/collaboration/invitationLink';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { useNamespaceCollaboration } from '@/hooks/accounts/useNamespaceCollaboration';
 import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './MembersSettingsPanel.module.css';
 import { NamespaceSettingsRecovery } from './NamespaceSettingsRecovery';
 
@@ -167,7 +168,12 @@ function NamespaceMembers({ context }: { context: ReturnType<typeof useSettingsN
     revokeInvitation,
   } = useNamespaceCollaboration({ namespaceId, canReadMembers, canManageInvitations });
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
+  const { value: roleFilter, select: setRoleFilter } = useViewPreference({
+    key: 't3x.members.role',
+    scope: namespaceId ? { namespaceId } : 'user',
+    options: ['all', 'owner', ...MEMBER_ROLES],
+    defaultValue: 'all',
+  });
   const [menuMemberId, setMenuMemberId] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
@@ -293,7 +299,7 @@ function NamespaceMembers({ context }: { context: ReturnType<typeof useSettingsN
                 <select
                   aria-label="Filter by role"
                   value={roleFilter}
-                  onChange={(event) => setRoleFilter(event.target.value)}
+                  onChange={(event) => setRoleFilter(event.target.value as typeof roleFilter)}
                 >
                   <option value="all">All roles</option>
                   <option value="owner">Owner</option>

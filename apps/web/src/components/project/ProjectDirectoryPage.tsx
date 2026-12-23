@@ -70,6 +70,7 @@ import { useProjects } from '@/hooks/projects/useProjects';
 import { prefetchDirectoryRepositoryAddress } from '@/hooks/projects/useRepositoryAddress';
 import { useRepositoryName } from '@/hooks/projects/useRepositoryName';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
+import { useFilterSelection, useViewPreference } from '@/hooks/shared/useViewPreference';
 import { apiProjectToSummary, type ProjectSummary, useProjectStore } from '@/store/projectStore';
 import { type DesignVariant, useSettingsStore } from '@/store/settingsStore';
 import palette from '@/styles/management-palette.module.css';
@@ -481,11 +482,23 @@ function ProjectDirectoryContent({
   const projectStoreRemove = useProjectStore((state) => state.removeProject);
   const projectStoreUpdate = useProjectStore((state) => state.updateProject);
   const [query, setQuery] = useState('');
-  const [directoryView, setDirectoryView] = useState<'all' | 'recent'>('all');
-  const [visibility, setVisibility] = useState<'all' | (typeof visibilityOptions)[number]['value']>(
-    'all'
-  );
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const directoryScope = accessible ? 'user' : { namespaceId: ownerSlug };
+  const { value: directoryView, select: setDirectoryView } = useViewPreference({
+    key: 't3x.directory.view',
+    scope: directoryScope,
+    options: ['all', 'recent'],
+    defaultValue: 'all',
+  });
+  const { value: visibility, select: setVisibility } = useViewPreference({
+    key: 't3x.directory.visibility',
+    scope: directoryScope,
+    options: ['all', ...visibilityOptions.map((option) => option.value)],
+    defaultValue: 'all',
+  });
+  const { value: selectedTags, select: setSelectedTags } = useFilterSelection({
+    key: 't3x.directory.tags',
+    scope: directoryScope,
+  });
   const visibilityFilter = visibilityOptions.find((option) => option.value === visibility);
   const hasFilter = Boolean(query.trim() || selectedTags.length || visibility !== 'all');
   const serverFiltersAvailable = Boolean(directoryUserId && directoryView === 'all');
@@ -532,7 +545,12 @@ function ProjectDirectoryContent({
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
-  const [sort, setSort] = useState('created');
+  const { value: sort, select: setSort } = useViewPreference({
+    key: 't3x.directory.sort',
+    scope: directoryScope,
+    options: ['created', 'name'],
+    defaultValue: 'created',
+  });
   const [page, setPage] = useState(1);
   useEffect(() => {
     if (pageRef.current) pageRef.current.scrollTop = 0;
@@ -731,7 +749,7 @@ function ProjectDirectoryContent({
     setPage(1);
   }
   function changeTag(next: string) {
-    setSelectedTags((current) => toggleRepositoryTag(current, next));
+    setSelectedTags(toggleRepositoryTag(selectedTags, next));
     setPage(1);
   }
 
@@ -932,7 +950,7 @@ function ProjectDirectoryContent({
                     label="Sort repositories"
                     value={sort}
                     onValueChange={(value) => {
-                      setSort(value);
+                      setSort(value === 'name' ? 'name' : 'created');
                       setPage(1);
                     }}
                     options={[

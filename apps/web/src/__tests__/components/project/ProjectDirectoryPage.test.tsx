@@ -480,7 +480,7 @@ describe('ProjectDirectoryPage', () => {
       visibility: index === 21 ? 'public' : 'private',
       repository_profile: { tags: index === 21 ? ['schema-kit'] : ['config'] },
     }));
-    render(<ProjectDirectoryPage />);
+    const page = render(<ProjectDirectoryPage />);
     expect(screen.getAllByRole('article')).toHaveLength(20);
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(screen.getAllByRole('article')).toHaveLength(2);
@@ -491,7 +491,12 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    page.unmount();
+    render(<ProjectDirectoryPage />);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getAllByRole('article')).toHaveLength(20);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a repository' }), {
       target: { value: 'schema-kit' },
     });
