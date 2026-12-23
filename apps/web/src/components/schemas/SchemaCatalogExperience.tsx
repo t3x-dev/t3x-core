@@ -4,8 +4,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
 import { legacyExploreLocation } from '@/domain/project/exploreLocation';
 import { getCanonicalRepositoryPath, repositoryBranch } from '@/domain/project/repoPath';
+import { opensStudio } from '@/domain/schemas/schemaReading';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import headerStyles from './SchemaCatalogHeader.module.css';
+import { SchemaReading } from './SchemaReading';
 import { SchemaStudioExperience } from './SchemaStudioExperience';
 import { SchemaToolbarContext } from './SchemaToolbarSlot';
 
@@ -55,9 +57,13 @@ function ProjectSchemas({ projectId, children }: { projectId: string; children: 
         <header className={headerStyles.header}>
           <div className={headerStyles.slot} ref={setToolbarTarget} />
         </header>
-        <SchemaStudioExperience key={projectId} projectId={projectId} navigation={null}>
-          {children}
-        </SchemaStudioExperience>
+        {opensStudio(params) ? (
+          <SchemaStudioExperience key={projectId} projectId={projectId} navigation={null}>
+            {children}
+          </SchemaStudioExperience>
+        ) : (
+          <SchemaReading key={projectId} projectId={projectId} />
+        )}
       </section>
     </SchemaToolbarContext.Provider>
   );

@@ -16,8 +16,10 @@ export type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,
   ApiProjectPullRequestCheck,
+  ApiProjectPullRequestCompareCandidate,
   ApiProjectPullRequestDetail,
   ApiPullRequestMergeReview,
+  MergeProjectPullRequestInput,
   ProjectPullRequestListOptions,
 } from '@/infrastructure/pullRequests';
 

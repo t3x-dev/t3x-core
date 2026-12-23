@@ -24,6 +24,7 @@ export function WorkspaceReviewComparison({
   reviewRationale,
   inlineDetails = false,
   changedFields,
+  showEvidence = true,
 }: {
   before: unknown;
   after: unknown;
@@ -33,6 +34,7 @@ export function WorkspaceReviewComparison({
   reviewRationale?: string;
   inlineDetails?: boolean;
   changedFields?: ReviewComparisonRow[];
+  showEvidence?: boolean;
 }) {
   const design = useSettingsStore((state) => state.designVariant);
   const rows = useMemo(
@@ -94,15 +96,25 @@ export function WorkspaceReviewComparison({
       )}
     </>
   );
+  const expandValues =
+    showEvidence ||
+    [selected?.before, selected?.after].some(
+      (node) => node && (node.kind !== 'scalar' || node.preview.length > 100)
+    );
   const details = (
     <>
       {selected ? (
         <aside className={styles.comparisonDetails} aria-label={`${subject} field Details`}>
-          <header>
-            <h2>{selected.node.key}</h2>
-            <span>{versionLabel}</span>
-          </header>
-          <code className={styles.exactPath}>{path || '(root)'}</code>
+          {showEvidence && (
+            <>
+              <header>
+                <h2>{selected.node.key}</h2>
+                <span>{versionLabel}</span>
+              </header>
+              <code className={styles.exactPath}>{path || '(root)'}</code>
+            </>
+          )}
+          {!showEvidence && <span>{versionLabel}</span>}
           <Button
             size="sm"
             variant="canvas-ghost"
@@ -119,24 +131,36 @@ export function WorkspaceReviewComparison({
             Copy path
           </Button>
           <output className={styles.copyStatus}>{copyStatus}</output>
-          <div
-            className={styles.comparisonValues}
-            data-single-side={!selected.before || !selected.after}
-          >
-            {selected.before ? (
-              <section data-change={selected.kind === 'unchanged' ? undefined : 'removed'}>
-                <h3>Before</h3>
-                <pre>{formatDraftValue(selected.before.value) || '""'}</pre>
-              </section>
-            ) : null}
-            {selected.after ? (
-              <section data-change={selected.kind === 'unchanged' ? undefined : 'added'}>
-                <h3>After</h3>
-                <pre>{formatDraftValue(selected.after.value) || '""'}</pre>
-              </section>
-            ) : null}
-          </div>
-          {(inlineDetails || changedFields || design !== 'design3') && (
+          {expandValues && (
+            <div
+              className={styles.comparisonValues}
+              data-single-side={showEvidence && (!selected.before || !selected.after)}
+            >
+              {!showEvidence && !selected.before && (
+                <section>
+                  <h3>Before</h3>Not present
+                </section>
+              )}
+              {selected.before ? (
+                <section data-change={selected.kind === 'unchanged' ? undefined : 'removed'}>
+                  <h3>Before</h3>
+                  <pre>{formatDraftValue(selected.before.value) || '""'}</pre>
+                </section>
+              ) : null}
+              {selected.after ? (
+                <section data-change={selected.kind === 'unchanged' ? undefined : 'added'}>
+                  <h3>After</h3>
+                  <pre>{formatDraftValue(selected.after.value) || '""'}</pre>
+                </section>
+              ) : null}
+              {!showEvidence && !selected.after && (
+                <section>
+                  <h3>After</h3>Not present
+                </section>
+              )}
+            </div>
+          )}
+          {showEvidence && (inlineDetails || changedFields || design !== 'design3') && (
             <details className={styles.missingMetadata}>
               <summary>Field evidence{fieldOps.length ? ` · ${fieldOps.length}` : ''}</summary>
               {evidence}
@@ -144,7 +168,7 @@ export function WorkspaceReviewComparison({
           )}
         </aside>
       ) : null}
-      {!inlineDetails && !changedFields && selected && design === 'design3' && (
+      {showEvidence && !inlineDetails && !changedFields && selected && design === 'design3' && (
         <aside className={styles.evidenceCard} aria-label="Field evidence">
           <header>
             <h2>Field evidence</h2>

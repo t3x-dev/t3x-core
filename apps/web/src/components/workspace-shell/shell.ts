@@ -18,11 +18,20 @@ export interface ToolEntry {
   keywords?: string;
 }
 
+export interface TabCaption {
+  label: string;
+  detail: string;
+}
+
 export interface Tool {
   id: string;
   label: string;
   /** An optional version label for distinguishing open tabs with the same menu title. */
   tabLabel?: string;
+  /** Compact field context for the strip only. Keep full labels for navigation and lookup. */
+  fieldTab?:
+    | { path: string; mode: 'edit'; pending: boolean }
+    | { path: string; mode: 'read'; version: string };
   aliases?: string[];
   suggestedBy?: string;
   /** Read-only, versioned views can outlive their picker entry while open. */
@@ -34,6 +43,8 @@ export interface Tool {
   render: (actions: {
     openTool: (id: string) => void;
     onDirtyChange: (dirty: boolean) => void;
+    /** Derived after a verified read. Does not replace the tab's target or saved identifier. */
+    showCaption?: (caption?: TabCaption) => void;
   }) => ReactNode;
 }
 

@@ -7,7 +7,12 @@ export type StateEntry = {
   field?: string;
 };
 
-export function stateWorkspaceHref(base: string, branch: string, entry?: StateEntry) {
+export function stateWorkspaceHref(
+  base: string,
+  branch: string,
+  entry?: StateEntry,
+  resume?: 'history' | 'schema'
+) {
   if (!entry) return workspaceShellLocation(base, branch);
   const query = new URLSearchParams({
     tool: entry.intent,
@@ -15,6 +20,7 @@ export function stateWorkspaceHref(base: string, branch: string, entry?: StateEn
     fromView: entry.view,
   });
   if (entry.view !== 'overview' && entry.field) query.set('field', entry.field);
+  if (resume && entry.intent === 'propose' && query.has('field')) query.set('resume', resume);
   return workspaceShellLocation(base, branch, query);
 }
 

@@ -6,7 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, lt, max, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, lt, max, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import {
   type NewPullRequest,
@@ -248,8 +248,17 @@ export async function listPullRequestPage(
     : sql`true`;
   const [rows, [counts]] = await Promise.all([
     db
-      .select()
+      .select({
+        ...getTableColumns(pullRequests),
+        checkStates: sql<Array<{ kind: string; status: PullRequestCheckStatus }>>`
+          coalesce(jsonb_agg(
+            jsonb_build_object('kind', ${pullRequestChecks.kind}, 'status', ${pullRequestChecks.status})
+            order by ${pullRequestChecks.kind}, ${pullRequestChecks.checkId}
+          ) filter (where ${pullRequestChecks.checkId} is not null), '[]'::jsonb)
+        `,
+      })
       .from(pullRequests)
+      .leftJoin(pullRequestChecks, eq(pullRequestChecks.pullRequestId, pullRequests.pullRequestId))
       .where(
         and(
           project,
@@ -258,6 +267,7 @@ export async function listPullRequestPage(
           input.before ? lt(pullRequests.number, input.before) : undefined
         )
       )
+      .groupBy(pullRequests.pullRequestId)
       .orderBy(desc(pullRequests.number))
       .limit(input.limit + 1),
     db

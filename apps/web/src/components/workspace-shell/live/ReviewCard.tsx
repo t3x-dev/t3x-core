@@ -195,7 +195,10 @@ export function ReviewCard({
           </h2>
           <p className={ui.identity}>{identity}</p>
           {error && <p role="alert">{error}</p>}
-          <h3>Content</h3>
+          {dirty && !unresolved && (
+            <p className={styles.localNotice}>Local edits are outside this review.</p>
+          )}
+          <h3>Saved content</h3>
           {children}
           <h3>Schema</h3>
           <p>

@@ -1,4 +1,17 @@
+import { shortHash } from '@/domain/format/formatters';
 import { getProjectIdRepoPath } from './repoPath';
+
+/** A saved observation cannot say where a branch points today. Keep its raw evidence intact. */
+export function describePullRequestCheck(message: string) {
+  const match = /^(sha256:[a-f0-9]{64}) is the current head of (.+)\.$/i.exec(message);
+  return match ? `${shortHash(match[1])} was the head of ${match[2]} when checked.` : message;
+}
+
+export function isUnverifiedPullRequestCheck(message: string) {
+  return /No CommitV2 Statement constraint provider configured|node\(s\) in merge result|No nodes to verify/.test(
+    message
+  );
+}
 
 export type CheckRecordKind = 'review' | 'validation' | 'schema' | 'pull-request';
 export interface CheckRecord {
@@ -8,12 +21,25 @@ export interface CheckRecord {
   created_at: string;
   payload: Record<string, unknown>;
 }
+export interface CheckFinding {
+  code: string;
+  message: string;
+  path: string;
+  severity?: string;
+  blocking?: boolean;
+  file?: string;
+  line?: number;
+  reason?: string;
+  expected?: unknown;
+  actual?: unknown;
+  log?: string;
+}
 export interface CheckItem {
   id: string;
   title: string;
   status: string;
   summary: string;
-  findings: Array<{ code: string; path: string; message: string }>;
+  findings: CheckFinding[];
   log?: string;
   truncated?: boolean;
   evidence?: unknown;
@@ -44,13 +70,41 @@ function entries(value: unknown): Record<string, unknown>[] {
 export function textValue(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 }
-function findings(value: unknown): CheckItem['findings'] {
-  return entries(value).map((f) => ({
-    code: textValue(f.code),
-    path: textValue(f.state_path ?? f.path ?? f.file) + (f.line ? `:${f.line}` : ''),
-    message: textValue(f.message),
-  }));
+function findings(value: unknown, defaultSeverity?: string): CheckFinding[] {
+  return entries(value).map((f) => {
+    const evidence = object(f.evidence_json ?? f.details);
+    const assertion = object(f.assertion ?? evidence.assertion);
+    const line =
+      typeof f.line === 'number' && Number.isSafeInteger(f.line) && f.line > 0 ? f.line : undefined;
+    const field = (key: 'expected' | 'actual') => {
+      for (const source of [f, assertion, evidence])
+        if (Object.hasOwn(source, key)) return source[key];
+    };
+    return {
+      code: textValue(f.code),
+      path: textValue(f.state_path ?? f.path),
+      message: textValue(f.message),
+      file: textValue(f.file) || undefined,
+      line,
+      severity: textValue(f.severity).toLowerCase() || defaultSeverity,
+      blocking: f.blocking === true || f.severity === 'blocking' || undefined,
+      reason: textValue(f.reason ?? f.gapQuestion ?? evidence.reason) || undefined,
+      expected: field('expected'),
+      actual: field('actual'),
+      log: textValue(f.log_excerpt) || undefined,
+    };
+  });
 }
+
+function validationFindings(result: Record<string, unknown>) {
+  return [
+    ...findings(result.errors, 'error'),
+    ...findings(result.gaps, 'gap'),
+    ...findings(result.warnings, 'warning'),
+    ...findings(result.findings),
+  ];
+}
+
 function observedStatus(value: Record<string, unknown>): string {
   const outcomes = Array.isArray(value.outcomes) ? value.outcomes : [];
   if (value.observation !== 'observed') return 'not_observed';
@@ -93,7 +147,7 @@ export function checkItems(record: CheckRecord): CheckItem[] {
           findings: runs.flatMap((run) => {
             const predicate = object(run.predicate);
             return key === 'validation'
-              ? [...findings(predicate.errors), ...findings(predicate.gaps)]
+              ? validationFindings(predicate)
               : findings(predicate.findings);
           }),
           evidence: check,
@@ -119,17 +173,23 @@ export function checkItems(record: CheckRecord): CheckItem[] {
           title: textValue(p.workflow_name),
           status: textValue(p.status),
           summary: textValue(p.summary),
-          findings: [],
+          findings: findings(detail.findings),
         },
       ];
+    const byStep = new Map<string, Record<string, unknown>[]>();
+    for (const finding of entries(detail.findings)) {
+      const id = textValue(finding.step_run_id);
+      if (!id) continue;
+      const list = byStep.get(id) ?? [];
+      list.push(finding);
+      byStep.set(id, list);
+    }
     return steps.map((step) => ({
       id: textValue(step.id),
       title: textValue(step.name),
       status: textValue(step.status),
       summary: textValue(step.summary),
-      findings: findings(
-        entries(detail.findings).filter((f) => !f.step_run_id || f.step_run_id === step.id)
-      ),
+      findings: findings(byStep.get(textValue(step.id))),
       log: textValue(step.log_excerpt),
       truncated: step.log_truncated === true,
       evidence: step.result_json,
@@ -138,16 +198,26 @@ export function checkItems(record: CheckRecord): CheckItem[] {
   if (record.kind === 'pull-request') {
     return entries(p.checks).map((check) => {
       const message = textValue(check.message);
-      const unverified =
-        /No CommitV2 Statement constraint provider configured|node\(s\) in merge result|No nodes to verify/.test(
-          message
-        );
+      const unverified = check.status === 'passed' && isUnverifiedPullRequestCheck(message);
       return {
         id: textValue(check.checkId),
         title: textValue(check.title),
         status: unverified ? 'not_verified' : textValue(check.status),
-        summary: message,
-        findings: [],
+        summary: describePullRequestCheck(message),
+        findings:
+          !unverified &&
+          ['blocked', 'failed', 'warning'].includes(textValue(check.status)) &&
+          message
+            ? [
+                {
+                  message,
+                  code: textValue(check.kind),
+                  path: '',
+                  severity: check.status === 'warning' ? 'warning' : 'error',
+                  blocking: check.status === 'blocked',
+                },
+              ]
+            : [],
         evidence: check,
       };
     });
@@ -158,7 +228,7 @@ export function checkItems(record: CheckRecord): CheckItem[] {
       title: 'Schema validation',
       status: textValue(p.status),
       summary: `${p.error_count ?? 0} errors · ${p.gap_count ?? 0} gaps · ${p.fix_count ?? 0} fixes`,
-      findings: findings(object(p.result_json).gaps),
+      findings: validationFindings(object(object(p.result_json).validation ?? p.result_json)),
       evidence: p.result_json,
     },
   ];
@@ -168,6 +238,17 @@ export function checkRecordView(record: CheckRecord) {
   const snapshot = object(p.snapshot);
   const precondition = object(object(snapshot.review).precondition);
   const items = checkItems(record);
+  const detail = object(p.details);
+  const stepIds = new Set(items.map((item) => item.id));
+  const runFindings =
+    record.kind === 'validation' && entries(detail.steps).length
+      ? findings(
+          entries(detail.findings).filter(
+            (f) => !f.step_run_id || !stepIds.has(textValue(f.step_run_id))
+          )
+        )
+      : [];
+
   const status =
     record.kind === 'pull-request'
       ? 'current_summary'
@@ -192,6 +273,7 @@ export function checkRecordView(record: CheckRecord) {
             : `PR #${p.number} · ${textValue(p.title)}`,
     status,
     items,
+    runFindings,
     workspace: textValue(p.workspace_id),
     snapshot: textValue(p.snapshot_id),
     branch: textValue(precondition.refName ?? p.source_branch),
@@ -204,9 +286,37 @@ export function checkRecordView(record: CheckRecord) {
       record.kind === 'review'
         ? 'Saved review evidence. This snapshot does not confirm the current Workspace revision.'
         : record.kind === 'pull-request'
-          ? 'Current PR readiness only. Rerunning replaces these results; execution history is not retained yet.'
+          ? 'Rerunning replaces these results. Earlier runs are not retained.'
           : 'Saved validation result for the recorded input. Current commit or merge eligibility is evaluated separately.',
   };
+}
+
+const priority: Record<string, number> = {
+  failed: 0,
+  blocked: 0,
+  running: 1,
+  pending: 1,
+  warning: 2,
+  not_verified: 3,
+  passed: 4,
+};
+
+// PR readiness is a replaceable summary. Preserve the recorded order of
+// execution steps and raw evidence elsewhere.
+export function orderedPrChecks<T extends { status: string; id: string }>(
+  items: readonly T[],
+  name: (item: T) => string
+) {
+  return [...items].sort(
+    (a, b) =>
+      (priority[a.status] ?? 3) - (priority[b.status] ?? 3) ||
+      name(a).localeCompare(name(b), 'en') ||
+      a.id.localeCompare(b.id, 'en')
+  );
+}
+
+export function passedCheckCount(checks: readonly { status: string }[]) {
+  return `${checks.filter((item) => item.status === 'passed').length} of ${checks.length} passed`;
 }
 
 export function checksHref(
@@ -214,6 +324,7 @@ export function checksHref(
   options: {
     repositoryPath?: string;
     recordId?: string;
+    checkId?: string;
     workspace?: string;
     pr?: number;
     commit?: string;
@@ -222,6 +333,7 @@ export function checksHref(
 ): string {
   const listPath = `${options.repositoryPath ?? getProjectIdRepoPath(projectId)}/checks`;
   const params = new URLSearchParams();
+  if (options.recordId && options.checkId) params.set('check', options.checkId);
   if (options.workspace) params.set('workspace', options.workspace);
   if (options.pr) params.set('pr', String(options.pr));
   if (options.commit) params.set('commit', options.commit);

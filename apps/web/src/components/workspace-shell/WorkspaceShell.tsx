@@ -45,7 +45,7 @@ const pickerId = 'shell:tool-picker';
 
 export interface WorkspaceShellHandle {
   openTool: (id: string | Tool) => void;
-  openEntry: (tool: Tool) => void;
+  openEntry: (tool: Tool, resumeEditor?: string) => void;
   showConversation: () => void;
 }
 
@@ -215,7 +215,19 @@ export function WorkspaceShell({
 
   useImperativeHandle(ref, () => ({
     openTool: detail,
-    openEntry: (tool) => open(tool, undefined, active === pickerId ? pickerId : undefined),
+    openEntry(tool, resumeEditor) {
+      // The link identifies a field, never a private tab. Only resume an editor
+      // that is still available in this user's restored workspace.
+      if (
+        resumeEditor &&
+        active === restored?.active &&
+        active === resumeEditor &&
+        tools.some((item) => item.id === active && item.fieldTab?.mode === 'edit')
+      ) {
+        return open(active);
+      }
+      open(tool, undefined, active === pickerId ? pickerId : undefined);
+    },
     showConversation() {
       setMissing(undefined);
       focus.current = 'composer';
@@ -267,6 +279,15 @@ export function WorkspaceShell({
         searchChanges={active === pickerId && toolsOpen ? searchChanges : undefined}
         select={(id) => open(id, undefined, pickerId)}
         cancel={() => close(pickerId, true)}
+        leave={() => {
+          if (sessionKey && previousTab.current && tabs.includes(previousTab.current))
+            rememberTabs(
+              sessionKey,
+              tabs.filter((id) => id !== pickerId),
+              previousTab.current,
+              null
+            );
+        }}
       />
     ),
   };

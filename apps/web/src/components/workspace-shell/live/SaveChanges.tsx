@@ -55,7 +55,7 @@ function saveActions(saving: ShellSave, count: number) {
       <span>
         {attempt
           ? 'Original save · ' + attempt.input.operations.length + ' selected'
-          : selected.length + ' selected' + (left ? ' · ' + left + ' kept local' : '')}
+          : selected.length + ' selected for draft' + (left ? ' · ' + left + ' kept local' : '')}
       </span>
       <button
         className={attempt ? ui.link : ui.primary}
@@ -144,6 +144,7 @@ function SaveChanges() {
           <SaveFailureDetails error={saving.refusal} />
           {preview.error && <p role="alert">{preview.error}</p>}
           {items.length === 0 &&
+            inputs.size === 0 &&
             !receipt &&
             !attempt &&
             !saving.restoring &&

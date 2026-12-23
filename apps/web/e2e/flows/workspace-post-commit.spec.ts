@@ -434,14 +434,14 @@ test('inline Review: preserve the chat on back and forward, resolve only the pin
     expect([...new Set(fixedReads)]).toEqual([id]);
     await direct.goto(legacy + '&reviewPane=checks');
     await expect(direct).toHaveURL((u) => u.pathname.endsWith('/checks/review-' + number));
-    await direct.getByRole('link', { name: 'Back to source' }).click();
+    await direct.getByRole('link', { name: 'Back to Review #' + number }).click();
     await expect(direct).toHaveURL((u) => u.pathname.endsWith('/reviews/' + number));
     await expect(directInspect).toBeVisible();
     await direct.goto(fixture.repoPath + '/reviews/' + number + '?reviewPane=checks');
     await expect(direct).toHaveURL((u) => u.pathname.endsWith('/checks/review-' + number));
     await direct.getByRole('link', { name: 'Open Review snapshot' }).click();
     await expect(directInspect).toBeVisible();
-    await direct.getByRole('link', { name: 'Back to source' }).click();
+    await direct.getByRole('link', { name: 'Back to Run' }).click();
     await expect(direct).toHaveURL((u) => u.pathname.endsWith('/checks/review-' + number));
     expect([...new Set(fixedReads)]).toEqual([id]);
     await direct.goto(

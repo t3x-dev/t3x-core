@@ -1,6 +1,10 @@
 import type { SemanticContent } from '@t3x-dev/core';
 import { describe, expect, it } from 'vitest';
-import { buildStateYamlReview, stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
+import {
+  alignStateYamlReview,
+  buildStateYamlReview,
+  stateYamlLinePaths,
+} from '@/domain/diff/stateYamlReview';
 
 const content = (slots: Record<string, unknown>) =>
   ({
@@ -9,6 +13,35 @@ const content = (slots: Record<string, unknown>) =>
   }) as SemanticContent;
 
 describe('State YAML review', () => {
+  it('pads only the absent side and retains real line numbers after multiple insertions', () => {
+    const rows = alignStateYamlReview(
+      buildStateYamlReview(
+        content({ b: 'stay', d: 'old', e: 'end' }),
+        content({ a: 1, b: 'stay', c: 2, d: 'new', e: 'end' })
+      )
+    );
+    const at = (key: string) => rows.find((row) => row.after?.path === 'prd/' + key);
+    expect(at('a')?.before).toBeNull();
+    expect(at('b')).toMatchObject({ before: { number: 2 }, after: { number: 3 } });
+    expect(at('c')?.before).toBeNull();
+    expect(at('d')).toMatchObject({ before: { number: 3 }, after: { number: 5 } });
+    expect(at('e')).toMatchObject({ before: { number: 4 }, after: { number: 6 } });
+  });
+
+  it('does not pair unrelated fields, reorder either side or drop multiline content', () => {
+    const lines = buildStateYamlReview(
+      content({ obsolete: 'old', note: 'x\\ny\\nz' }),
+      content({ added: 'new', note: 'x\\nz' })
+    );
+    const rows = alignStateYamlReview(lines);
+    for (const { before, after } of rows) if (before && after) expect(before.path).toBe(after.path);
+    for (const side of ['before', 'after'] as const) {
+      expect(rows.flatMap((row) => (row[side] ? [row[side].text] : []))).toEqual(
+        lines.filter((l) => l.kind !== (side === 'before' ? 'added' : 'removed')).map((l) => l.text)
+      );
+    }
+  });
+
   it('maps repeated field names to their full path', () => {
     expect(stateYamlLinePaths('prd:\n  title: Root\n  summary:\n    title: Child')).toEqual([
       'prd',

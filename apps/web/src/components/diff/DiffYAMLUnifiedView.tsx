@@ -355,7 +355,11 @@ export function DiffYAMLUnifiedView({
   );
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[var(--dy-surface)]" style={dyTheme}>
+    <div
+      data-history-scroll
+      className="flex-1 overflow-y-auto bg-[var(--dy-surface)]"
+      style={dyTheme}
+    >
       {nonIdentical.map(renderNode)}
       {showIdentical ? (
         identicalNodes.map(renderNode)

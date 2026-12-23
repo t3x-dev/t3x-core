@@ -91,6 +91,7 @@ describe('Pull Requests Storage', () => {
       });
     }
     const first = await listPullRequestPage(db, repo.projectId, { statuses: ['open'], limit: 20 });
+    expect(first.items.every((item) => item.checkStates.length === 0)).toBe(true);
     expect(first.items.map((item) => item.number)).toEqual(
       Array.from({ length: 20 }, (_, index) => 47 - index)
     );
@@ -143,6 +144,15 @@ describe('Pull Requests Storage', () => {
         title: 'Merge simulation',
         completedAt: new Date(),
       },
+    ]);
+    const page = await listPullRequestPage(db, projectId, {
+      query: `#${pullRequest.number}`,
+      limit: 1,
+    });
+    expect(page.total).toBe(1);
+    expect(page.items[0]?.checkStates).toEqual([
+      { kind: 'merge_simulation', status: 'passed' },
+      { kind: 'source_commit', status: 'passed' },
     ]);
     await addPullRequestActivity(db, pullRequest.pullRequestId, {
       actorId: 'user_1',

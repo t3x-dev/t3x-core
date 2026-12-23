@@ -76,6 +76,10 @@ beforeEach(() => {
 });
 
 async function previewCurrent() {
+  const name = screen.getByLabelText<HTMLInputElement>('Schema identifier');
+  if (!name.value) fireEvent.change(name, { target: { value: 'team/my-schema' } });
+  const title = screen.getByLabelText<HTMLInputElement>('Display name');
+  if (!title.value) fireEvent.change(title, { target: { value: 'My Schema' } });
   fireEvent.click(screen.getByRole('button', { name: 'Preview as visitor' }));
   await waitFor(() =>
     expect(screen.getByRole('region', { name: 'Visitor preview' })).toBeVisible()
@@ -90,8 +94,8 @@ it('publishes only on explicit submit, pins the checked revision and opens the e
   });
   await previewCurrent();
   const button = screen.getByRole('button', { name: 'Publish publicly' });
-  fireEvent.submit(button.closest('form')!);
-  fireEvent.submit(button.closest('form')!);
+  fireEvent.click(button);
+  fireEvent.click(button);
   await waitFor(() =>
     expect(screen.getByRole('link', { name: 'View published version' })).toBeInTheDocument()
   );
@@ -125,12 +129,12 @@ it('disables stale or blocked previews without attempting a write', () => {
       preview={{ ...preview, impact: { ...preview.impact!, canPublish: false } }}
     />
   );
-  fireEvent.submit(screen.getByRole('button', { name: 'Publish publicly' }).closest('form')!);
+  fireEvent.click(screen.getByRole('button', { name: 'Publish publicly' }));
   rerender(<StudioPublishDialog {...props} candidateIds={[]} />);
   const publish = screen.getByRole('button', { name: 'Publish publicly' });
   expect(publish).toBeDisabled();
   expect(screen.getByRole('alert')).toHaveTextContent('requires at least one Schema source');
-  fireEvent.submit(publish.closest('form')!);
+  fireEvent.click(publish);
   expect(mocks.publish).not.toHaveBeenCalled();
 });
 it('discloses public retention and submits the selected reuse license explicitly', async () => {
@@ -217,4 +221,30 @@ it('validates metadata and ignores a response after the dialog is unmounted', as
   unmount();
   await act(async () => finish(receipt));
   expect(mocks.close).not.toHaveBeenCalled();
+});
+
+it('keeps private identifiers out of public suggestions and requires explicit, valid details', () => {
+  render(<StudioPublishDialog {...props} projectId="private-repo" />);
+  expect(screen.getByLabelText('Schema identifier')).toHaveValue('');
+  expect(screen.getByLabelText('Display name')).toHaveValue('');
+  fireEvent.click(screen.getByRole('button', { name: 'Preview as visitor' }));
+  expect(screen.getByLabelText('Schema identifier')).toHaveAccessibleDescription(/3–160 lowercase/);
+  expect(screen.getByLabelText('Display name')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('private-repo');
+  expect(mocks.preview).not.toHaveBeenCalled();
+});
+it('never submits from a field or a stale, previously verified visitor preview', async () => {
+  const onPublished = vi.fn();
+  const { rerender } = render(<StudioPublishDialog {...props} onPublished={onPublished} />);
+  await previewCurrent();
+  const search = screen.getByRole('searchbox');
+  expect(search.closest('form')).toBeNull();
+  fireEvent.keyDown(search, { key: 'Enter' });
+  rerender(
+    <StudioPublishDialog {...props} onPublished={onPublished} currentReviewHash={artifactHash} />
+  );
+  expect(screen.queryByRole('region', { name: 'Visitor preview' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Publish publicly' })).toBeDisabled();
+  expect(mocks.publish).not.toHaveBeenCalled();
+  expect(onPublished).not.toHaveBeenCalled();
 });

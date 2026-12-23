@@ -6,6 +6,38 @@
   color: var(--text-primary);
   background: var(--surface-card);
 }
+.editor [aria-invalid="true"] {
+  border-color: var(--status-error);
+}
+.editor [aria-invalid="true"]:focus {
+  outline: 2px solid var(--status-error);
+  outline-offset: 2px;
+}
+.relatedRules {
+  display: block;
+  color: var(--accent-commit);
+  margin-bottom: 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.relatedRules:hover {
+  text-decoration: underline;
+}
+.relatedRules:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+.schemaSettings {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+}
+.schemaSettings > output {
+  display: block;
+  padding: 18px;
+  color: var(--text-secondary);
+}
 .changeDescription {
   display: flex;
   align-items: center;

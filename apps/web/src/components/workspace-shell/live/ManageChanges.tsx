@@ -141,54 +141,48 @@ function ManageChanges() {
         run: () => void confirm(),
       }}
     />
-  ) : (
-    <div className={styles.actions}>
-      {reconciliation.restoreError ? (
-        <button type="button" className={ui.link} onClick={reconciliation.retryRestore}>
-          Retry session check
-        </button>
-      ) : pending && !retry && !dirty ? (
-        <button type="button" className={ui.link} onClick={() => open('sync')}>
-          Review sync
-        </button>
-      ) : saving.frozen ? (
-        <button type="button" className={ui.link} onClick={() => open('save')}>
-          Check save status
-        </button>
-      ) : !dirty && !retry && moved ? (
-        <button type="button" className={ui.link} onClick={() => open('sync')}>
-          View branch changes
-        </button>
-      ) : !dirty && !retry && reload ? (
-        <button
-          type="button"
-          className={ui.link}
-          onClick={() => {
-            setResult(undefined);
-            activity.refresh();
-          }}
-        >
-          Refresh draft
-        </button>
-      ) : dirty || retry || resettable ? (
-        <button
-          type="button"
-          className={decisions.start}
-          disabled={
-            frozen || (!dirty && !retry && (working || activity.loading || activity.reconciling))
-          }
-          onKeyDown={preventRepeatedActivation}
-          onClick={() => void begin()}
-        >
-          {dirty ? 'Discard edits…' : retry ? 'Check reset' : 'Reset draft…'}
-        </button>
-      ) : (
-        <span>No saved content edits to reset.</span>
-      )}
-    </div>
-  );
+  ) : reconciliation.restoreError ? (
+    <button type="button" className={ui.link} onClick={reconciliation.retryRestore}>
+      Retry session check
+    </button>
+  ) : pending && !retry && !dirty ? (
+    <button type="button" className={ui.link} onClick={() => open('sync')}>
+      Review sync
+    </button>
+  ) : saving.frozen ? (
+    <button type="button" className={ui.link} onClick={() => open('save')}>
+      Check save status
+    </button>
+  ) : !dirty && !retry && moved ? (
+    <button type="button" className={ui.link} onClick={() => open('sync')}>
+      View branch changes
+    </button>
+  ) : !dirty && !retry && reload ? (
+    <button
+      type="button"
+      className={ui.link}
+      onClick={() => {
+        setResult(undefined);
+        activity.refresh();
+      }}
+    >
+      Refresh draft
+    </button>
+  ) : dirty || retry || resettable ? (
+    <button
+      type="button"
+      className={decisions.start}
+      disabled={
+        frozen || (!dirty && !retry && (working || activity.loading || activity.reconciling))
+      }
+      onKeyDown={preventRepeatedActivation}
+      onClick={() => void begin()}
+    >
+      {dirty ? 'Discard edits…' : retry ? 'Check reset' : 'Reset draft content…'}
+    </button>
+  ) : null;
   return (
-    <ToolCard action={action}>
+    <ToolCard action={action && <div className={styles.manageActions}>{action}</div>}>
       <div className={ui.reader} ref={position}>
         <div>
           <h2>
@@ -228,9 +222,13 @@ function ManageChanges() {
             </>
           )}
           <h3>Saved draft content</h3>
-          <p>
-            Reset restores all saved content to {base}. {kept}
-          </p>
+          {!action ? (
+            <p>No saved content edits to reset.</p>
+          ) : (
+            <p>
+              Reset restores all saved content to {base}. {kept}
+            </p>
+          )}
           {dirty ? (
             <p>Save or discard local edits before resetting the draft.</p>
           ) : moved ? (

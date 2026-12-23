@@ -6,10 +6,11 @@ import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import type { CheckRecord } from '@/domain/project/checks';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import { prefetchProjectCheckList, useProjectChecks } from '@/hooks/projects/useProjectChecks';
-import { useRunPagination } from '@/hooks/projects/useRunPagination';
+import { useRunLogSearch, useRunPagination } from '@/hooks/projects/useRunPagination';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const mocks = vi.hoisted(() => ({
+  address: vi.fn(),
   list: vi.fn(),
   detail: vi.fn(),
   push: vi.fn(),
@@ -21,6 +22,9 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
   useSearchParams: () => new URLSearchParams(mocks.query),
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
+}));
+vi.mock('@/queries/repositoryObjectAddresses', () => ({
+  getRepositoryObjectAddress: mocks.address,
 }));
 vi.mock('@/queries/checks', () => ({
   fetchProjectChecks: mocks.list,
@@ -212,6 +216,21 @@ describe('Repository Checks', () => {
     expect(window.location.search).toBe('?check=evidence');
     expect(result.current.returnToPrevious).toBe(true);
   });
+  it('keeps a log search in this tab and only on the same project, run and excerpt', () => {
+    const open = (project = 'p', run = 'v1', excerpt = 'step:1') =>
+      renderHook(() => useRunLogSearch(project, run, excerpt));
+    const first = open();
+    act(() => first.result.current[1]('a private query'));
+    first.unmount();
+    expect(open('elsewhere').result.current[0]).toBe('');
+    expect(open('p', 'v2').result.current[0]).toBe('');
+    expect(open('p', 'v1', 'step:2').result.current[0]).toBe('');
+    const same = open();
+    expect(same.result.current[0]).toBe('a private query');
+    act(() => same.result.current[1](''));
+    expect(open().result.current[0]).toBe('');
+    expect(window.location.href).not.toContain('private');
+  });
   it('opens an unfiltered Run record without encoding the default return path', async () => {
     const { rerender } = render(<ProjectChecksPage projectId="p" />);
     const path = '/owner/repo/checks/review%3Ar12';
@@ -223,6 +242,53 @@ describe('Repository Checks', () => {
       'href',
       '/owner/repo/checks'
     );
+  });
+  it('finds a matching outcome after an empty server page and preserves filters on return', async () => {
+    mocks.query = 'kind=review&result=failed';
+    const other = {
+      ...record,
+      id: 'review:passed',
+      payload: { ...record.payload, snapshot: { transition: { checks: {} } } },
+    };
+    mocks.list
+      .mockResolvedValueOnce({ records: [other], next_cursor: 'second' })
+      .mockResolvedValueOnce({ records: [record], next_cursor: 'more' });
+    render(<ProjectChecksPage projectId="p" />);
+    const row = await screen.findByRole('link', { name: /Snapshot r12/ });
+    expect(mocks.list.mock.calls.map(([, query]) => query)).toEqual([
+      'kind=review',
+      'kind=review&cursor=second',
+    ]);
+    expect(mocks.detail).not.toHaveBeenCalled();
+    expect(
+      new URL(row.getAttribute('href')!, 'http://localhost').searchParams.get('returnTo')
+    ).toBe('/owner/repo/checks?kind=review&result=failed');
+    expect(screen.getByRole('combobox', { name: 'Check result' })).toHaveValue('failed');
+    expect(screen.getByRole('button', { name: 'Older records' })).toBeEnabled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Check result' }), {
+      target: { value: 'passed' },
+    });
+    expect(window.location.search).toBe('?kind=review&result=passed');
+  });
+  it('resolves a repository commit number after access and never drops an existing scope', async () => {
+    mocks.query = 'q=Commit+%2310&workspace=ws%3Amain';
+    mocks.address.mockResolvedValue({ id: 'sha256:recorded', number: '10' });
+    render(<ProjectChecksPage projectId="p" />);
+    await screen.findByRole('link', { name: /Snapshot r12/ });
+    expect(mocks.address).toHaveBeenCalledWith('p', 'commit', '10');
+    expect(mocks.list).toHaveBeenCalledWith(
+      'p',
+      'workspace=ws%3Amain&commit=sha256%3Arecorded',
+      expect.any(AbortSignal)
+    );
+  });
+  it('does not mistake an unsuccessful page read or a repeated cursor for no matches', async () => {
+    mocks.query = 'result=passed';
+    mocks.list.mockResolvedValue({ records: [record], next_cursor: 'loop' });
+    render(<ProjectChecksPage projectId="p" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Runs unavailable');
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('No runs match this scope')).not.toBeInTheDocument();
   });
   it('groups only review snapshots with the same Workspace and revision on the page', async () => {
     const committed = {
@@ -255,6 +321,34 @@ describe('Repository Checks', () => {
     expect(group).toHaveTextContent('Transition differen');
     expect(group).not.toHaveTextContent('Snapshot other');
     expect(screen.getByText('ws:other · r12')).toBeVisible();
+  });
+  it('returns from the recorded result to the same Run and keeps its fixed snapshot distinct', async () => {
+    mocks.pathname += '/review%3Ar12';
+    mocks.query = 'check=replay&returnTo=%2Fowner%2Frepo%2Fhistory';
+    mocks.detail.mockResolvedValue({
+      ...record,
+      payload: {
+        ...record.payload,
+        snapshot: {
+          ...(record.payload.snapshot as Record<string, unknown>),
+          objects: { commit: { digest: 'sha256:actual' } },
+        },
+      },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="review%3Ar12" />);
+    const result = await screen.findByRole('link', { name: /Result commit actual/ });
+    const target = new URL(result.getAttribute('href')!, location.href);
+    expect(target.pathname).toBe('/owner/repo/branches/main/history');
+    expect(target.searchParams.get('commit')).toBe('sha256:actual');
+    expect(target.searchParams.get('returnTo')).toBe(mocks.pathname + '?check=replay');
+    expect(screen.getByRole('link', { name: 'Open Review snapshot' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('reviewSnapshot=r12')
+    );
+    expect(screen.getByRole('link', { name: 'View result actual in State' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('commit=sha256%3Aactual')
+    );
   });
   it('reads immutable evidence, shows its gaps, and separates current editing from saved content', async () => {
     mocks.pathname += '/review%3Ar12';
@@ -302,6 +396,56 @@ describe('Repository Checks', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Record unavailable'));
     expect(screen.queryByText('EVIDENCE_MISSING')).not.toBeInTheDocument();
   });
+  it('returns to the originating PR check with one link and separates overall and item status', async () => {
+    const source = '/owner/repo/pull-requests?pr=1&prTab=checks&prCheck=test';
+    mocks.pathname = '/owner/repo/checks/pr-1';
+    mocks.query = new URLSearchParams({ check: 'test', returnTo: source }).toString();
+    mocks.detail.mockResolvedValue({
+      id: 'pull-request:pr1',
+      kind: 'pull-request',
+      created_at: record.created_at,
+      payload: {
+        number: 1,
+        title: 'Change',
+        source_branch: 'dev',
+        target_branch: 'main',
+        checks: [
+          { checkId: 'test', title: 'Source commit', status: 'passed', message: 'Matches' },
+          { checkId: 'other', title: 'Other check', status: 'failed', message: 'Needs attention' },
+        ],
+      },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="pr-1" repositoryPath="/owner/repo" />);
+    expect(await screen.findByText('1 of 2 passed')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Back to PR #1 checks' })).toHaveAttribute(
+      'href',
+      source
+    );
+    expect(screen.queryByRole('link', { name: 'Open PR checks' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Source commit' })).toBeVisible();
+    expect(screen.getByText('Overall check result')).toBeVisible();
+  });
+
+  it('never substitutes a new check for a replaced PR check ID', async () => {
+    mocks.query = 'check=old';
+    mocks.pathname = '/owner/repo/checks/pr-1';
+    mocks.detail.mockResolvedValue({
+      id: 'pull-request:pr1',
+      kind: 'pull-request',
+      created_at: record.created_at,
+      payload: {
+        number: 1,
+        title: 'Change',
+        source_branch: 'dev',
+        target_branch: 'main',
+        checks: [{ checkId: 'new', title: 'New check', status: 'passed', message: 'New result' }],
+      },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="pr-1" repositoryPath="/owner/repo" />);
+    expect(await screen.findByText(/no longer in the saved PR summary/)).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'New check' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New check/ })).not.toHaveAttribute('aria-current');
+  });
   it('labels PR data as replaceable current readiness', async () => {
     mocks.detail.mockResolvedValue({
       id: 'pull-request:pr1',
@@ -320,15 +464,17 @@ describe('Repository Checks', () => {
     expect(await screen.findByText(/Rerunning replaces these results/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open PR checks' })).toHaveAttribute(
       'href',
-      '/project/p?tab=pull-requests&pr=1&prTab=checks'
+      '/project/p?tab=pull-requests&pr=1&prTab=checks&returnTo=' +
+        encodeURIComponent(mocks.pathname)
     );
     const href = new URL(
       screen.getByRole('link', { name: 'Open PR checks' }).getAttribute('href') ?? '',
       'http://localhost'
     );
     expect(href.pathname).toBe('/project/p');
+    expect(href.searchParams.get('returnTo')).toBe(mocks.pathname);
     expect(repositoryLocation('/owner/repo', '', href.searchParams.toString())).toBe(
-      '/owner/repo/pull-requests?pr=1&prTab=checks'
+      '/owner/repo/pull-requests?pr=1&prTab=checks&returnTo=' + encodeURIComponent(mocks.pathname)
     );
   });
 });

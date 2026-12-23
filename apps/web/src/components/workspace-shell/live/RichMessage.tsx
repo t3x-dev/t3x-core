@@ -100,8 +100,10 @@ function ProposalCard({
   action,
   open,
   active,
+  current,
 }: {
   tool: ReadTool;
+  current: boolean;
   proposal: Proposal;
   block: ProposalBlock;
   action?: WorkspaceAuthoringAction;
@@ -118,7 +120,7 @@ function ProposalCard({
         </h3>
         <p className={styles.identity}>{actionRange(action)}</p>
         {tool.summary}
-        <ToolLink tool={tool} open={open}>
+        <ToolLink tool={tool} open={open} current={current}>
           View save receipt
         </ToolLink>
       </section>
@@ -132,7 +134,7 @@ function ProposalCard({
     return (
       <div className={styles.notice}>
         <span>{write?.phase === 'unconfirmed' ? 'Save unconfirmed.' : 'Earlier proposal'}</span>{' '}
-        <ToolLink tool={tool} open={open}>
+        <ToolLink tool={tool} open={open} current={current}>
           Check receipt
         </ToolLink>
       </div>
@@ -167,6 +169,7 @@ function ProposalCard({
 
 interface AnswerProps {
   messageId?: string;
+  visibleTool?: string | null;
   text: string;
   reply: Reply;
   tools: LiveTools;
@@ -181,6 +184,7 @@ interface AnswerProps {
 
 export function RichMessage({
   messageId,
+  visibleTool,
   text,
   reply,
   tools,
@@ -258,6 +262,7 @@ export function RichMessage({
         ))}
       {block?.kind === 'proposal' && turn && (
         <ProposalCard
+          current={visibleTool === turn.id}
           active={active}
           tool={turn}
           proposal={proposal}

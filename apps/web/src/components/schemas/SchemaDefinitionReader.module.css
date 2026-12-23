@@ -2,7 +2,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--stroke-divider);
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--surface-card);
 }
 .toolbar {
@@ -152,4 +152,21 @@
     grid-template-columns: 1fr;
     gap: 2px;
   }
+}
+
+.attributes summary {
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+}
+.reader[data-compact] .toolbar,
+.reader[data-compact] .body {
+  gap: 9px;
+  padding: 12px;
+}
+.reader[data-compact] .toolbar h2 {
+  font-size: 14px;
+}
+.reader[data-compact] :is(.node, .field, .actions button, .search input) {
+  border-radius: var(--radius-sm);
 }

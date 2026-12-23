@@ -14,7 +14,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { StructuredDiffKind } from '@/domain/diff/structuredStateDiff';
 import { formatDate, relativeTime } from '@/domain/format/formatters';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
@@ -29,6 +29,7 @@ export function StateFieldTable<Row extends StatePointRow>({
   onExpandAll,
   onCollapseAll,
   selectedRowId,
+  locateOnOpen,
   isExpanded,
   onSelectRow,
   onToggleRow,
@@ -41,12 +42,27 @@ export function StateFieldTable<Row extends StatePointRow>({
   onExpandAll: () => void;
   onCollapseAll: () => void;
   selectedRowId?: string;
+  locateOnOpen?: boolean;
   isExpanded: (row: Row) => boolean;
   onSelectRow: (row: Row) => void;
   onToggleRow?: (row: Row) => void;
   note?: string;
 }) {
   const searchInput = useRef<HTMLInputElement>(null);
+  const viewport = useRef<HTMLElement>(null);
+  const initialSelection = useRef(locateOnOpen && selectedRowId);
+  useLayoutEffect(() => {
+    if (!initialSelection.current || initialSelection.current !== selectedRowId) return;
+    const container = viewport.current;
+    const selected = container?.querySelector<HTMLElement>('tr[aria-selected=true]');
+    if (container && selected) {
+      container.scrollTop +=
+        selected.getBoundingClientRect().top -
+        container.getBoundingClientRect().top -
+        container.clientHeight / 2;
+      initialSelection.current = undefined;
+    }
+  }, [selectedRowId]);
   const filtering = Boolean(onToggleRow && query.trim());
   const clearSearch = () => {
     onQueryChange('');
@@ -90,7 +106,8 @@ export function StateFieldTable<Row extends StatePointRow>({
         )}
       </div>
       <section
-        className={inspectionStyles.treeScroll}
+        ref={viewport}
+        className={cn(inspectionStyles.treeScroll, locateOnOpen && inspectionStyles.located)}
         aria-label="State structure rows"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to scroll this region.
         tabIndex={0}

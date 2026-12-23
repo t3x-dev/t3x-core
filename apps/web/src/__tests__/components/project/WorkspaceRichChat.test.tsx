@@ -679,7 +679,10 @@ describe('Workspace Shell view preferences', () => {
           ...proposal,
           actionId: saved.actionId,
           status: 'published',
-          changes: { action: saved, cards: preview.cards },
+          changes: {
+            action: { ...saved, publishedAt: '2026-12-16T06:27:42Z' },
+            cards: preview.cards,
+          },
         },
       });
     await open();
@@ -693,27 +696,33 @@ describe('Workspace Shell view preferences', () => {
     api.fetch.mockResolvedValueOnce(published());
     click('Check receipt');
     await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    expect(get('Check receipt')).toHaveAttribute('aria-current', 'true');
+    const label = (await screen.findByRole('tab', { name: /^Proposal receipt · Dec 1[56]/ }))
+      .textContent!;
+    expect(screen.getByRole('tab', { name: label })).toHaveAttribute(
+      'title',
+      expect.stringContaining('1 change')
+    );
     click('Add tool');
     click('Branches');
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proposal receipt' }), { button: 0 });
+    expect(get('Check receipt')).not.toHaveAttribute('aria-current');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: label }), { button: 0 });
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
     // Keep the picker alongside the exact read as in a chat link opened over it.
     click('Add tool');
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Proposal receipt' }), { button: 0 });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: label }), { button: 0 });
     cleanup();
 
     api.fetch.mockResolvedValueOnce(published());
     await open();
     await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    await screen.findByRole('tab', { name: label });
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Branches',
-      'Proposal receipt',
+      label,
       'Choose a tool',
     ]);
-    expect(screen.getByRole('tab', { name: 'Proposal receipt' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
     expect(api.fetch.mock.calls.at(-1)?.[0]).toContain('/operations/operation');
     expect(api.save).toHaveBeenCalledTimes(2);
@@ -728,10 +737,10 @@ describe('Workspace Shell view preferences', () => {
     click('Open tools');
     expect(await screen.findByText(/original receipt could not be verified/)).toBeVisible();
     expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content r2 → r3');
-    click('Close Proposal receipt');
+    click('Close Proposal receipt · candida');
     cleanup();
     await open();
-    expect(screen.queryByRole('tab', { name: 'Proposal receipt' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /^Proposal receipt/ })).toBeNull();
   });
 
   it('never substitutes a newer Draft for a restored version or opens tabs in another workspace', async () => {
@@ -982,6 +991,8 @@ describe('Workspace Shell project branches', () => {
     await screen.findByRole('button', { name: 'Send message' });
     branches();
     click('New branch');
+    expect(screen.getByRole('heading', { name: 'New branch' })).toBeVisible();
+    expect(screen.getByText(/Your draft stays on/)).toHaveTextContent('Your draft stays on dev');
     const input = screen.getByRole('searchbox', { name: 'Find or create a branch' });
     expect(input).toHaveFocus();
     for (const value of ['..', '/bad']) {
@@ -990,6 +1001,7 @@ describe('Workspace Shell project branches', () => {
       fireEvent.keyDown(input, { key: 'Enter' });
     }
     searchFor('dev');
+    expect(screen.getByRole('heading', { name: 'Switch branch' })).toBeVisible();
     expect(get('Switch branch')).toBeDisabled();
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.change(input, { target: { value: 'feature/my idea' } });
@@ -1360,13 +1372,51 @@ describe('live Workspace Shell replies', () => {
     expect(load(panel.getByLabelText('Content YAML').textContent!)).toEqual(content);
   });
 
+  it('distinguishes nested field tabs and marks only unapplied input in the strip and menu', async () => {
+    api.read.mockResolvedValue({
+      ...view,
+      current: {
+        candidate: { first: { check: { done: false } }, second: { check: { done: false } } },
+      },
+    });
+    await open();
+    click('Open tools');
+    click('Edit content');
+    const pick = (path: string) => click(path + ' boolean');
+    const first = 'candidate/first/check/done';
+    const second = 'candidate/second/check/done';
+    const firstTab = () => screen.getByRole('tab', { name: 'Edit ' + first });
+    pick(first);
+    fireEvent.change(screen.getByLabelText(/New value/), { target: { value: 'true' } });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Edit content' }), { button: 0 });
+    pick(second);
+    const secondTab = screen.getByRole('tab', { name: 'Edit ' + second });
+    expect(firstTab()).toHaveTextContent('first');
+    expect(firstTab()).not.toHaveTextContent('candidate');
+    expect(firstTab()).toHaveAccessibleDescription('Not applied');
+    expect(secondTab).toHaveTextContent('second');
+    expect(secondTab).not.toHaveAttribute('aria-description');
+    expect(within(screen.getByRole('tabpanel')).getByText(second)).toBeVisible();
+    fireEvent.keyDown(get('All tabs'), { key: 'Enter' });
+    const menu = within(await screen.findByRole('menu', { name: 'All tabs' }));
+    const item = menu.getByRole('menuitemradio', { name: 'Edit ' + first });
+    expect(item).toHaveTextContent(first);
+    expect(item).toHaveTextContent('Not applied');
+    fireEvent.click(item);
+    expect(screen.getByRole('combobox', { name: /New value/ })).toHaveValue('true');
+    click('Apply to working copy');
+    expect(firstTab()).not.toHaveAttribute('aria-description');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it('retains field input across tools, validates it, and applies to the local copy only', async () => {
     await open();
     click('Open tools');
     click('Browse content');
     click('Structure');
     fireEvent.click(screen.getByTitle('network/timeout'));
-    click('Edit field');
+    const selectedField = within(screen.getByRole('region', { name: 'Selected field' }));
+    fireEvent.click(selectedField.getByRole('button', { name: 'Edit field' }));
     const box = () => screen.getByRole('textbox', { name: 'New value · number' });
     fireEvent.change(box(), { target: { value: 'not a number' } });
     expect(get('Apply to working copy')).toBeDisabled();
@@ -1404,18 +1454,17 @@ describe('live Workspace Shell replies', () => {
     click('Edit content');
     const panel = within(screen.getByRole('tabpanel'));
     expect(panel.queryByText(/relations/)).toBeNull();
-    fireEvent.click(panel.getByText('report/ok'));
+    click('report/ok boolean');
     const select = screen.getByLabelText(/New value/);
     fireEvent.change(select, { target: { value: 'true' } });
     click('Apply to working copy');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Applied to the working copy');
     click('Close Edit report/ok');
-    fireEvent.click(screen.getByText('report/ok'));
+    click('report/ok boolean');
     expect(screen.getByLabelText(/New value/)).toHaveValue('true');
   });
   async function stageNumber(path: string, value: string) {
-    const panel = within(screen.getByRole('tabpanel'));
-    fireEvent.click(panel.getByText(path));
+    click(path + ' number');
     fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
       target: { value },
     });
@@ -1432,6 +1481,7 @@ describe('live Workspace Shell replies', () => {
     await stageNumber('network/retry', '5');
     click('Save changes');
     fireEvent.click(screen.getByRole('checkbox', { name: 'network/retry' }));
+    expect(screen.getByText('1 selected for draft · 1 kept local')).toBeVisible();
     api.publish.mockImplementationOnce(manualReceipt('published'));
     api.read.mockResolvedValue({
       ...view,
@@ -1463,6 +1513,9 @@ describe('live Workspace Shell replies', () => {
     try {
       expect(fireEvent.click(link)).toBe(false);
       expect(screen.getByRole('dialog')).toHaveTextContent('Unsaved Content changes');
+      expect(screen.getByRole('dialog')).toHaveTextContent(
+        '0 of 1 selected for your private draft on main'
+      );
       expect(get('Save selected and continue')).toBeDisabled();
       click('Keep editing');
       expect(screen.getByRole('checkbox', { name: 'network/retry' })).not.toBeChecked();
@@ -1470,6 +1523,28 @@ describe('live Workspace Shell replies', () => {
       link.remove();
     }
   });
+  it('names the selected draft destination and keeps unselected edits local on exit', async () => {
+    api.read.mockResolvedValue({ ...view, current: { network: { timeout: 60, retry: 3 } } });
+    await open();
+    click('Open tools');
+    click('Edit content');
+    await stageNumber('network/timeout', '120');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Edit content' }), { button: 0 });
+    await stageNumber('network/retry', '5');
+    click('Save changes');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'network/retry' }));
+    click('Add tool');
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Version history' }))).toBe(false);
+    const guard = screen.getByRole('dialog');
+    expect(guard).toHaveTextContent('1 of 2 selected for your private draft on main');
+    expect(guard).toHaveTextContent('network/timeout');
+    expect(guard).toHaveTextContent('Unselected changes stay local');
+    expect(within(guard).getByRole('button', { name: 'Save selected changes' })).toBeEnabled();
+    expect(within(guard).queryByText(/Save selected and continue/)).toBeNull();
+    click('Keep editing');
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
   it('uses the original manual command after a lost response and separates failed refresh', async () => {
     await open();
     click('Open tools');
@@ -1530,6 +1605,7 @@ describe('live Workspace Shell replies', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('do not match');
     click('Retry lookup');
     await within(screen.getByRole('tabpanel')).findByText('10');
+    expect(screen.getByRole('heading', { name: 'Changes in head-ma' })).toBeVisible();
     expect(screen.getByRole('tabpanel')).not.toHaveTextContent('120');
     expect(api.publish).not.toHaveBeenCalled();
   });
@@ -1559,7 +1635,7 @@ describe('live Workspace Shell replies', () => {
     expect(screen.getByText(/entire proposal/)).toBeVisible();
     click('Open tools');
     click('Edit content');
-    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    click('network/timeout number');
     fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
       target: { value: '120' },
     });
@@ -1856,6 +1932,8 @@ describe('live Workspace Shell replies', () => {
     await stageNumber('network/timeout', '120');
     click('Add tool');
     click('Review scope');
+    expect(screen.getByText('Local edits are outside this review.')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Saved content' })).toBeVisible();
     expect(screen.getByText('Save or discard local edits before review.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Prepare fixed review' })).toBeNull();
     click('Review local changes');
@@ -1924,6 +2002,12 @@ describe('live Workspace Shell replies', () => {
     );
     const link = await screen.findByRole('link', { name: /in State/ });
     expect(link).toHaveAttribute('href', expect.stringContaining('commit=branch-before'));
+    const result = new URL(
+      screen.getByRole('link', { name: /Result commit/ }).getAttribute('href')!,
+      location.href
+    );
+    expect(result.searchParams.get('commit')).toBe('branch-before');
+    expect(result.searchParams.get('returnTo')).toContain('workspace-shell');
     click('Continue on main');
     expect(await screen.findByText(/Your draft is still on its original base/)).toBeVisible();
     expect(api.draft).not.toHaveBeenCalled();
@@ -1936,6 +2020,14 @@ describe('live Workspace Shell replies', () => {
     api.prepareReconciliation.mockResolvedValue(branchDiff);
     await open();
     click('View branch changes');
+    const comparison = new URL(
+      screen.getByRole('link', { name: 'Compare committed versions' }).getAttribute('href')!,
+      location.href
+    );
+    expect(comparison.searchParams.get('base')).toBe('branch-before');
+    expect(comparison.searchParams.get('target')).toBe('branch-now');
+    expect(comparison.searchParams.get('returnTo')).toContain('workspace-shell');
+    expect(api.prepareReconciliation).not.toHaveBeenCalled();
     click('Preview branch changes');
     expect(await screen.findByText('Second')).toBeVisible();
     expect(screen.getByText('First')).toBeVisible();
@@ -2106,7 +2198,7 @@ describe('live Workspace Shell replies', () => {
     click('Discard or reset');
     expect(screen.getByText(/Sources, Schema edits and recorded reviews stay/)).toBeVisible();
     expect(screen.getByText(/can’t undo a single saved action here/)).toBeVisible();
-    click('Reset draft…');
+    click('Reset draft content…');
     await waitFor(() => expect(get('Reset content')).toBeEnabled());
     expect(get('Back')).toHaveFocus();
     click('Back');
@@ -2119,7 +2211,7 @@ describe('live Workspace Shell replies', () => {
         preparationDigest: branchDiff.preparationDigest,
       };
     });
-    click('Reset draft…');
+    click('Reset draft content…');
     await waitFor(() => expect(get('Reset content')).toBeEnabled());
     click('Reset content');
     expect(await screen.findByText(/Draft content reset. Refresh/)).toBeVisible();
@@ -2142,7 +2234,9 @@ describe('live Workspace Shell replies', () => {
       basis: { ...basis, contentEpoch: 'new' },
     });
     click('Refresh draft');
-    expect(await screen.findByText('No saved content edits to reset.')).toBeVisible();
+    const empty = await screen.findByText('No saved content edits to reset.');
+    expect(empty.previousElementSibling).toHaveTextContent('Saved draft content');
+    expect(screen.queryByRole('button', { name: 'Reset draft content…' })).toBeNull();
     expect(api.decideReconciliation).toHaveBeenCalledTimes(1);
   });
   it('cannot reset when the prepared values do not match the inspected draft', async () => {
@@ -2154,7 +2248,7 @@ describe('live Workspace Shell replies', () => {
     click('Open tools');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reset' } });
     click('Discard or reset');
-    click('Reset draft…');
+    click('Reset draft content…');
     await screen.findByText(/target changed/);
     expect(get('Reset content')).toBeDisabled();
     click('Back');
@@ -2167,7 +2261,7 @@ describe('live Workspace Shell replies', () => {
     click('Open tools');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reset' } });
     click('Discard or reset');
-    click('Reset draft…');
+    click('Reset draft content…');
     await waitFor(() => expect(get('Reset content')).toBeEnabled());
     click('Reset content');
     expect(await screen.findByText(/Reset unconfirmed/)).toBeVisible();
@@ -2228,13 +2322,13 @@ describe('live Workspace Shell replies', () => {
     click('Edit content');
     const list = screen.getByRole('searchbox', { name: 'Find a field to edit' });
     fireEvent.change(list, { target: { value: 'timeout' } });
-    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    click('network/timeout number');
     fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
       target: { value: '95' },
     });
     click('Back to Edit content');
     expect(list).toHaveValue('timeout');
-    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    click('network/timeout Not applied');
     expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('95');
     click('Close Edit content');
     expect(screen.queryByRole('button', { name: 'Back to Edit content' })).toBeNull();
@@ -2352,8 +2446,10 @@ describe('live Workspace Shell replies', () => {
     const input = screen.getByRole('searchbox');
     fireEvent.change(input, { target: { value: 'archive/delay' } });
     expect(await screen.findByText(/Some commits couldn’t/)).toBeVisible();
+    expect(screen.getByText('No matching tools or current content.')).toBeVisible();
     click('Retry');
     const result = await screen.findByRole('button', { name: /archive\/delay/ });
+    expect(screen.getByRole('heading', { name: 'Commits on main' })).toBeVisible();
     expect(api.listCommits).toHaveBeenCalledWith('project', 'main', 50, 0, expect.anything());
     fireEvent.change(input, { target: { value: 'old limits' } });
     expect(screen.getByRole('button', { name: /Commit 54321ab/ })).toBeVisible();
@@ -2396,7 +2492,10 @@ describe('live Workspace Shell replies', () => {
     expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent(
       'network/timeout'
     );
-    expect(screen.getByText(/Private draft on main/)).toHaveTextContent('Base new-bas');
+    expect(screen.getByText(/Private draft on main/)).toHaveTextContent(
+      'Base new-bas · Different from linked State'
+    );
+    expect(screen.queryByText(/Select a field to inspect it/)).toBeNull();
     const back = screen.getByRole('link', { name: /Back to State/ });
     const url = new URL(back.getAttribute('href')!, location.origin);
     expect(url.searchParams.get('field')).toBe('network/timeout');
@@ -2409,9 +2508,122 @@ describe('live Workspace Shell replies', () => {
     expect(
       new URL(classic.getAttribute('href')!, location.origin).searchParams.get('workspace')
     ).toBe(api.workspaceId);
+    const history = screen.getByRole('link', { name: 'Version history' });
+    const target = new URL(history.getAttribute('href')!, location.origin).searchParams;
+    expect(target.get('field')).toBe('network/timeout');
+    const resume = new URL(target.get('returnTo')!, location.origin);
+    expect(Object.fromEntries(resume.searchParams)).toEqual({
+      tab: 'workspace-shell',
+      tool: 'propose',
+      fromView: 'structure',
+      fromCommit: 'old-commit',
+      field: 'network/timeout',
+      resume: 'history',
+    });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Edit network/timeout' }), { button: 0 });
+    cleanup();
+    api.search = resume.searchParams.toString();
+    await open();
+    expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('60');
+    expect(screen.getByRole('link', { name: /Back to State/ })).toHaveAttribute(
+      'href',
+      url.pathname + url.search
+    );
+    cleanup();
+    api.workspaceId = crypto.randomUUID();
+    await open();
+    expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent(
+      'network/timeout'
+    );
+    expect(screen.queryByRole('tab', { name: 'Edit network/timeout' })).toBeNull();
     expect(api.draft).not.toHaveBeenCalled();
     expect(api.publish).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('returns from the draft definition to the original field editor with the State base still visible', async () => {
+    api.search = 'tool=propose&fromCommit=old&fromView=code&field=network%2Ftimeout';
+    api.read.mockResolvedValue({ ...inspected, basis: { ...basis, refHead: 'new-base' } });
+    await open();
+    click('Edit field');
+    const back = () => screen.getByRole('link', { name: /Back to State/ }).getAttribute('href');
+    const original = back();
+    const href = screen.getByRole('link', { name: 'View draft Schema' }).getAttribute('href')!;
+    const reader = new URL(href, location.origin).searchParams;
+    expect(reader.get('workspace')).toBe(api.workspaceId);
+    expect(reader.get('schemaField')).toBe('network/timeout');
+    const resume = new URL(reader.get('returnTo')!, location.origin).searchParams;
+    expect(resume.get('resume')).toBe('schema');
+    expect(resume.has('workspace')).toBe(false);
+    cleanup();
+    api.search = resume.toString();
+    await open();
+    expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('60');
+    expect(screen.getByText(/Private draft on main/)).toHaveTextContent(
+      'Different from linked State'
+    );
+    expect(back()).toBe(original);
+    expect(api.publish).not.toHaveBeenCalled();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('identifies an expired field tab without substituting the current draft or guessing across bases', async () => {
+    api.search = 'tool=propose&fromCommit=old&fromView=structure&field=network%2Ftimeout';
+    await open();
+    cleanup();
+    api.search = '';
+    api.read.mockResolvedValue({
+      ...view,
+      compositionRevision: 3,
+      current: { network: { timeout: 120 } },
+    });
+    await open();
+    expect(screen.getByRole('tab', { name: 'network/timeout · r2 unavailable' })).toBeVisible();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(
+      'This draft revision is no longer available.'
+    );
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('120');
+    click('Open the field at r3');
+    expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent('120');
+    cleanup();
+    api.read.mockResolvedValue({
+      ...view,
+      compositionRevision: 4,
+      basis: { ...basis, contentEpoch: 'fresh' },
+    });
+    await open();
+    expect(screen.queryByRole('tab', { name: /network/ })).toBeNull();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(
+      'The original object or version is unavailable.'
+    );
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('never opens a different restored editor or resumes one on a new State visit', async () => {
+    const entry = 'tool=propose&fromCommit=head-main&fromView=structure&field=network%2F';
+    api.read.mockResolvedValue({
+      ...view,
+      current: { network: { timeout: 60, retry: 3 } },
+      basis: { ...basis, refHead: 'head-main' },
+    });
+    api.search = entry + 'timeout';
+    await open();
+    expect(screen.queryByText(/Different from linked State/)).toBeNull();
+    click('Edit field');
+    cleanup();
+    await open();
+    expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent(
+      'network/timeout'
+    );
+    click('Edit field');
+    cleanup();
+    api.search = entry + 'retry&resume=history';
+    await open();
+    expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent(
+      'network/retry'
+    );
+    expect(screen.queryByRole('textbox', { name: 'New value · number' })).toBeNull();
+    expect(api.publish).not.toHaveBeenCalled();
   });
 
   it('rejects a share link with conflicting commits rather than opening either version', async () => {
@@ -2704,7 +2916,9 @@ describe('live Workspace Shell replies', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent('60');
     click('Add tool');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'network/timeout' } });
-    fireEvent.click(within(screen.getByRole('tabpanel')).getByText('network/timeout'));
+    fireEvent.click(
+      within(screen.getByRole('tabpanel')).getByRole('button', { name: 'network/timeout' })
+    );
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Current input');
     expect(api.publishCandidate).not.toHaveBeenCalled();
@@ -2724,7 +2938,7 @@ describe('live Workspace Shell replies', () => {
     click('Open tools');
     const picker = within(screen.getByRole('tabpanel'));
     expect(picker.getByText('Current work')).toBeVisible();
-    fireEvent.click(picker.getByText('network/timeout'));
+    fireEvent.click(picker.getByRole('button', { name: 'network/timeout' }));
     click('View details');
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2');

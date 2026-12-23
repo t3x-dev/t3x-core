@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { serializeStateNodeHistoryValue } from '@/domain/project/stateNodeHistory';
 import { indexStatePointValues } from '@/domain/project/stateViewModel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
@@ -13,12 +13,41 @@ export function useStateFieldModifiedTimes(
   firstParent: ApiCommit | null
 ) {
   const { loadCommit } = useCommitByHash();
+  // The field inspector and the table share only this snapshot's bounded first-parent reads.
+  const readParent = useMemo(() => {
+    const pending = new Map<string, Promise<ApiCommit>>();
+    if (firstParent && !firstParent.contentUnavailable)
+      pending.set(firstParent.hash, Promise.resolve(firstParent));
+    return (hash: string, projectId: string) => {
+      if (projectId !== commit?.project_id)
+        return Promise.reject(new Error('History belongs to another project.'));
+      const cached = pending.get(hash);
+      if (cached) return cached;
+      const next = loadCommit(hash, projectId)
+        .then((parent) => {
+          if (
+            !parent ||
+            parent.project_id !== projectId ||
+            parent.hash !== hash ||
+            parent.contentUnavailable
+          )
+            pending.delete(hash);
+          return parent;
+        })
+        .catch((error: unknown) => {
+          pending.delete(hash);
+          throw error;
+        });
+      if (pending.size < HISTORY_LIMIT) pending.set(hash, next);
+      return next;
+    };
+  }, [commit, firstParent, loadCommit]);
   const [result, setResult] = useState<{ commit: ApiCommit; times: Map<string, string> } | null>(
     null
   );
 
   useEffect(() => {
-    if (!commit || (commit.parents[0] && !firstParent)) return;
+    if (!commit || commit.contentUnavailable || (commit.parents[0] && !firstParent)) return;
     let cancelled = false;
 
     async function scan(selected: ApiCommit) {
@@ -35,12 +64,14 @@ export function useStateFieldModifiedTimes(
         const parent = parentHash
           ? index === 0
             ? firstParent
-            : await loadCommit(parentHash, selected.project_id)
+            : await readParent(parentHash, selected.project_id)
           : null;
         if (cancelled) return;
         if (
           parentHash &&
-          (parent?.hash !== parentHash || parent.project_id !== selected.project_id)
+          (parent?.hash !== parentHash ||
+            parent.project_id !== selected.project_id ||
+            parent.contentUnavailable)
         )
           break;
 
@@ -76,7 +107,7 @@ export function useStateFieldModifiedTimes(
     return () => {
       cancelled = true;
     };
-  }, [commit, firstParent, loadCommit]);
+  }, [commit, firstParent, readParent]);
 
-  return result && result.commit === commit ? result.times : EMPTY_TIMES;
+  return { times: result && result.commit === commit ? result.times : EMPTY_TIMES, readParent };
 }

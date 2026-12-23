@@ -32,4 +32,5 @@ it('retains a rejected icon selection and submits a separate default reset', asy
   fireEvent.click(save);
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(onSave).toHaveBeenNthCalledWith(2, null);
+  expect(screen.getByText('Repository icon saved.')).toBeTruthy();
 });

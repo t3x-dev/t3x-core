@@ -1,7 +1,6 @@
 .controls,
 .modes,
-.selected > div:first-child,
-.selected > div:nth-of-type(2) {
+.selected > div:first-child {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -67,11 +66,22 @@
   font-size: 14px;
   font-weight: 600;
 }
-.selected > div:nth-of-type(2),
+.fieldActions,
 .hint {
   font-size: 12px;
   color: var(--text-secondary);
   margin: 4px 0 8px;
+}
+.fieldActions,
+.links {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.links {
+  margin-inline-start: auto;
 }
 .selected details,
 .selected details code {

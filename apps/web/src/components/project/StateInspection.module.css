@@ -128,6 +128,24 @@
     font-size: 1.25rem;
   }
 }
+.headerContext button.latest {
+  color: var(--accent-commit);
+  cursor: pointer;
+  font-size: 12px;
+}
+.headerContext button.latest:hover {
+  text-decoration: underline;
+}
+.headerContext a.returnLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-commit);
+  font-size: 13px;
+}
+.headerContext a.returnLink:hover {
+  text-decoration: underline;
+}
 .stateNotices {
   display: grid;
   gap: 8px;
@@ -364,6 +382,18 @@
 .treeScroll {
   overflow: auto;
 }
+.located {
+  max-height: max(250px, calc(100dvh - 594px));
+}
+.located thead {
+  background: var(--surface-panel);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.located tr {
+  scroll-margin-block: 36px 16px;
+}
 .page .treeScroll {
   overflow: visible;
   background: var(--state-card-bg, var(--surface-card));
@@ -425,7 +455,7 @@
   color: var(--text-tertiary);
 }
 .page .rw {
-  scroll-margin-block-start: 40px;
+  scroll-margin-block: 40px 18px;
   font-size: 13px;
 }
 .page .rw:last-child {
@@ -555,6 +585,39 @@
   border-left: 1px solid var(--stroke-default);
   overflow-wrap: anywhere;
   background: var(--state-panel-bg, var(--surface-panel));
+}
+.trace.timeline {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  height: max(224px, calc(100dvh - 260px));
+  overflow: hidden;
+}
+.timeline article a {
+  color: var(--accent-commit);
+}
+.timeline article[data-returned] a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fieldHistory {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  color: var(--accent-commit);
+  font-size: 13px;
+  border-block: 1px solid var(--stroke-divider);
+  margin-top: 12px;
+}
+.fieldHistory span {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.fieldHistory:hover {
+  background: var(--hover-bg);
 }
 .traceHeader {
   position: sticky;

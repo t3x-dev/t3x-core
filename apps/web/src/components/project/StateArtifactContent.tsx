@@ -64,7 +64,7 @@ export function StateArtifactContent({
     setFeedback({
       text: copied
         ? cardLabels
-          ? 'Card link copied. Repository access is required.'
+          ? 'Card link copied. Recipients need repository access.'
           : 'Version link copied. Repository access is required.'
         : 'Unable to copy the link.',
       error: !copied,

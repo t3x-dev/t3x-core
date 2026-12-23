@@ -2,7 +2,7 @@
 import type { StudioPreview } from '@t3x-dev/api-client';
 import { ArrowUpRight, Braces, ChevronDown, Undo2 } from 'lucide-react';
 import Link from 'next/link';
-import { type ReactNode, useId } from 'react';
+import { type ComponentProps, type ReactNode, useId } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -14,13 +14,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { SchemaSections } from './SchemaSections';
 import s from './SchemaStudioExperience.module.css';
 import { SchemaToolbarSlot } from './SchemaToolbarSlot';
 
 export function SchemaStudioSurface({
   navigation,
+  sourceTools,
   hidden = false,
   dataEditor,
+  sections,
   editorInvalid = false,
   onLocateError,
   canEditDefinition = false,
@@ -52,11 +55,13 @@ export function SchemaStudioSurface({
   canDiscardSaved = false,
 }: {
   navigation?: ReactNode;
+  sourceTools?: ReactNode;
   hidden?: boolean;
   editorInvalid?: boolean;
   onLocateError?: () => void;
   canEditDefinition?: boolean;
   dataEditor?: () => ReactNode;
+  sections?: Omit<ComponentProps<typeof SchemaSections>, 'children'>;
   contextLocked?: boolean;
   sourceHref?: string;
   branchControl?: ReactNode;
@@ -85,7 +90,14 @@ export function SchemaStudioSurface({
   canDiscardSaved?: boolean;
 }) {
   const fieldHint = useId();
+  const canvas = (
+    <section aria-label="Schema definition" className={s.canvas}>
+      <div className={s.dataEditor}>{dataEditor?.()}</div>
+    </section>
+  );
   const bindingOnly =
+    !editorInvalid &&
+    !contextLocked &&
     adoptsSchema &&
     data?.impact?.status === 'safe' &&
     data.impact.content.ready === true &&
@@ -110,7 +122,7 @@ export function SchemaStudioSurface({
                 <Braces size={18} aria-hidden="true" />
               </span>
               <div className={s.headingContent}>
-                <h1>Schema</h1>
+                <h1>{sections ? 'Schema Studio' : 'Schema'}</h1>
                 <div className={s.workspaceContext}>
                   {branchControl}
                   {draftStatus ? (
@@ -123,6 +135,11 @@ export function SchemaStudioSurface({
               </div>
             </div>
             <div className={s.toolbarActions}>
+              {sourceTools && (
+                <fieldset className={s.sourceTools} aria-label="Schema sources">
+                  {sourceTools}
+                </fieldset>
+              )}
               <fieldset className={s.editingTools} aria-label="Schema editing tools">
                 {onUndo ? (
                   <Button
@@ -135,10 +152,23 @@ export function SchemaStudioSurface({
                     <Undo2 size={14} aria-hidden="true" /> Undo
                   </Button>
                 ) : null}
-                {saveStatus ? <output className={s.draftStatus}>{saveStatus}</output> : null}
+                {saveStatus ? (
+                  <output title={saveStatus} className={editorInvalid ? s.invalid : s.draftStatus}>
+                    {saveStatus}
+                  </output>
+                ) : null}
                 {editorInvalid && onLocateError ? (
-                  <Button variant="ghost" size="sm" onClick={onLocateError}>
-                    Find field error
+                  <Button
+                    className={s.locateError}
+                    variant="ghost"
+                    size="sm"
+                    onClick={onLocateError}
+                  >
+                    {sections?.invalidArea === 'Relations'
+                      ? 'Find relationship error'
+                      : sections?.invalidArea === 'Rules'
+                        ? 'Find rule error'
+                        : 'Find field error'}
                   </Button>
                 ) : null}
               </fieldset>
@@ -152,7 +182,7 @@ export function SchemaStudioSurface({
                       disabled={!onCompose || pending}
                       onClick={onCompose}
                     >
-                      Compose <ArrowUpRight size={14} aria-hidden="true" />
+                      Workspace <ArrowUpRight size={14} aria-hidden="true" />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>Continue editing content in Compose.</TooltipContent>
@@ -167,7 +197,7 @@ export function SchemaStudioSurface({
                         disabled={!canReview}
                         onClick={onReview}
                       >
-                        {adoptsSchema ? 'Apply schema and review' : 'Review changes'}
+                        {adoptsSchema ? 'Preview candidate adoption' : 'Review changes'}
                         <ArrowUpRight size={14} aria-hidden="true" />
                       </Button>
                     </span>
@@ -213,7 +243,7 @@ export function SchemaStudioSurface({
                     <DropdownMenuGroup aria-label="Schema settings">
                       <DropdownMenuLabel className={s.menuLabel}>Schema settings</DropdownMenuLabel>
                       <DropdownMenuItem disabled={!canOpenRules} onSelect={onRules}>
-                        Relationships & rules…
+                        {sections ? 'Rules…' : 'Relationships & rules…'}
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
                   ) : null}
@@ -280,9 +310,7 @@ export function SchemaStudioSurface({
       ) : null}
       {loading ? <output className={s.feedback}>Loading candidates…</output> : null}
       <div className={s.body}>
-        <section aria-label="Schema definition" className={s.canvas}>
-          <div className={s.dataEditor}>{dataEditor?.()}</div>
-        </section>
+        {sections ? <SchemaSections {...sections}>{canvas}</SchemaSections> : canvas}
       </div>
     </main>
   );

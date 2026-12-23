@@ -8,6 +8,7 @@ import { contentCardLabel, matchesCard, schemaCardLabel } from '@/domain/workspa
 import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
 import { useCommitCardSearch } from '@/hooks/workspaces/useCommitCardSearch';
 import type { Tool } from '../shell';
+import picker from '../ToolPicker.module.css';
 import { LiveDraft } from './LiveDraft';
 import type { LiveTools } from './liveTools';
 import styles from './RichMessage.module.css';
@@ -125,6 +126,11 @@ export function LiveSearch({
             Retry
           </button>
         </p>
+      )}
+      {commits.length > 0 && (
+        <h3 className={picker.commitGroup}>
+          Commits on <bdi>{branch}</bdi>
+        </h3>
       )}
       {commits.map(({ group: { hash, committed_at }, title, hits }) => (
         <section key={hash} aria-label={'Commit ' + shortHash(hash)}>

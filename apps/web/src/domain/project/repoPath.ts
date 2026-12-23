@@ -119,11 +119,13 @@ export function getProjectIdHistoryPath(
     branch?: string | null;
     commit?: string | null;
     view?: 'list';
+    field?: string;
     returnTo?: string | null;
   } = {}
 ): string {
   const params = new URLSearchParams();
   if (options.commit) params.set('commit', options.commit);
+  if (options.field) params.set('field', options.field);
   if (options.view) params.set('view', options.view);
   if (options.returnTo) params.set('returnTo', options.returnTo);
   return repositoryBranchHref(
@@ -174,14 +176,17 @@ export function getProjectIdDiffPath(
 export function pullRequestsHref(
   projectId: string,
   pathname: string,
-  reviewNumber?: number
+  reviewNumber?: number,
+  tab: 'structured-diff' | 'overview' | 'checks' | 'activity' = 'structured-diff',
+  checkId?: string
 ): string {
   const root = getCanonicalRepositoryPath(pathname);
   const query = new URLSearchParams();
   if (!root) query.set('tab', 'pull-requests');
   if (reviewNumber !== undefined) {
     query.set('pr', String(reviewNumber));
-    query.set('prTab', 'structured-diff');
+    query.set('prTab', tab);
+    if (tab === 'checks' && checkId) query.set('prCheck', checkId);
   }
   const base = root ? `${root}/pull-requests` : getProjectIdRepoPath(projectId);
   return query.size ? `${base}?${query}` : base;

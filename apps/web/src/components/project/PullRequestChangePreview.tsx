@@ -36,9 +36,21 @@ export function PullRequestChangePreview({
         <span>
           {nodes.length} node{nodes.length === 1 ? '' : 's'}
         </span>
-        {counts.modified > 0 ? <span data-kind="modified">{counts.modified} updated</span> : null}
-        {counts.added > 0 ? <span data-kind="added">{counts.added} added</span> : null}
-        {counts.removed > 0 ? <span data-kind="removed">{counts.removed} removed</span> : null}
+        {counts.modified > 0 ? (
+          <span data-kind="modified">
+            {counts.modified} updated field{counts.modified === 1 ? '' : 's'}
+          </span>
+        ) : null}
+        {counts.added > 0 ? (
+          <span data-kind="added">
+            {counts.added} added field{counts.added === 1 ? '' : 's'}
+          </span>
+        ) : null}
+        {counts.removed > 0 ? (
+          <span data-kind="removed">
+            {counts.removed} removed field{counts.removed === 1 ? '' : 's'}
+          </span>
+        ) : null}
       </div>
       {nodes.map((node) => (
         <article className={styles.diffNode} key={node.path}>

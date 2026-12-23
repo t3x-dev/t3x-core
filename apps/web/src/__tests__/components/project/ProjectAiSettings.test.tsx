@@ -57,6 +57,15 @@ function showSettings(capabilities: DeploymentCapabilities, operator: boolean) {
         return success({ providers: [], default_provider: null, generation_provider_order: [] });
       case '/api/v1/projects/project-settings':
         return success({ ...project, provider_config: null });
+      case '/api/v1/namespaces':
+        return success({ version: 1, namespaces: [] });
+      case '/api/v1/namespaces/ns_settings/members':
+        return success({
+          version: 1,
+          namespace_id: 'ns_settings',
+          authorized_actions: ['namespace:members:read'],
+          members: [],
+        });
       case '/api/v1/projects/project-settings/guests':
         return success({
           version: 1,

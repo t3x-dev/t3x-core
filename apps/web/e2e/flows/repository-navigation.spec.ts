@@ -63,13 +63,38 @@ test('State opens History and Commit with its inline parent Diff and a complete 
     ).toBeVisible({ timeout: 15_000 });
     const selected = page.getByRole('region', { name: 'Selected commit' });
     await expect(selected.getByRole('button', { name: 'Structure diff' })).toBeVisible();
-    await expect(selected.getByText('3 changes', { exact: true })).toBeVisible();
+    await expect(selected.getByText('3 structure changes', { exact: true })).toBeVisible();
     await expect(selected.getByText(/good_reply/).first()).toBeVisible();
+
+    await selected.getByRole('link', { name: /View State at/ }).click();
+    await page.getByRole('link', { name: 'Back to History', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Repository navigation revision', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Compare versions', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Base' })).toHaveValue(baseHash);
+    await expect(page.getByRole('combobox', { name: 'Target' })).toHaveValue(targetHash);
+    await page.getByRole('link', { name: 'Compare', exact: true }).click();
+    const netChanges = page.getByRole('region', { name: 'Net changes' });
+    await expect(netChanges.getByText('3 structure changes', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'View base State' }).click();
+    await page.getByRole('link', { name: 'Back to comparison' }).click();
+    await page.getByRole('button', { name: 'Swap', exact:true }).click();
+    await expect(page).toHaveURL(url => url.searchParams.get('base') === targetHash && url.searchParams.get('target') === baseHash);
+    await expect(netChanges.getByText('3 structure changes', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'YAML', exact:true }).click();
+    await page.getByRole('button', { name: 'Unified' }).click();
+    await expect(page.getByRole('button', { name: 'Unified' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'JSON', exact:true }).click();
+    await expect(page.locator('pre').filter({ hasText: 'onlyInTarget' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to History', exact:true }).click();
+    await expect(page.getByRole('combobox', { name: 'Base' })).toHaveValue(baseHash);
+    await page.getByRole('button', { name: 'Close comparison' }).click();
+    await expect(selected.getByRole('button', { name: 'Structure diff' })).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL((url) => url.pathname.endsWith('/branches/main/history'));
     await expect(page.getByRole('region', { name: 'Commit list' })).toBeVisible();
-    await page.getByRole('button', { name: 'Back to previous page', exact: true }).click();
+    await page.getByRole('button', { name: 'Back to State', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toBeVisible();
 
     expect(browserErrors, browserErrors.join('\n')).toEqual([]);

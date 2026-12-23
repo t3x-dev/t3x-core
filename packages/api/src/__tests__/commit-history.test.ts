@@ -125,6 +125,27 @@ describe('CommitV2 read routes', () => {
     }
   });
 
+  it('can read verified contribution summaries without transferring State contents', async () => {
+    const url = `/v1/projects/${projectId}/commits?limit=1`;
+    for (const branch of ['', '&branch=main']) {
+      const normal = await app.request(url + branch);
+      const summary = await app.request(url + branch + '&projection=summary');
+      expect(summary.status).toBe(200);
+      const { content, ...record } = (await normal.json()).data.commits[0];
+      expect(content.trees[0].key).toBe('child');
+      expect(record).toMatchObject({ id: childDigest, decided_by: ACTOR, message: 'Create child' });
+      expect((await summary.json()).data.commits).toEqual([record]);
+    }
+    const authDisabled = process.env.AUTH_DISABLED;
+    process.env.AUTH_DISABLED = 'false';
+    try {
+      expect((await app.request(url + '&projection=summary')).status).toBe(403);
+    } finally {
+      if (authDisabled === undefined) delete process.env.AUTH_DISABLED;
+      else process.env.AUTH_DISABLED = authDisabled;
+    }
+  });
+
   it('resolves persistent Commit numbers in both directions within their repository', async () => {
     const base = `/v1/projects/${projectId}/object-addresses/commit/`;
     const exact = await app.request(base + encodeURIComponent(childDigest));

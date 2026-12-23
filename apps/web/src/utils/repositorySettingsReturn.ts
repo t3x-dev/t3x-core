@@ -96,6 +96,34 @@ export function readRepositorySettingsReturn(projectId: string) {
   return source;
 }
 
+// Keep the repository origin on the linked Settings history entry only. Copying the
+// URL or opening a new tab should still go back to the repository by default.
+let linkedVisit: { projectId: string; source: string; href: string; returnTo: string } | undefined;
+
+export function leaveRepositorySettings(projectId: string, href: string) {
+  const returnTo = new URL(href, window.location.origin).searchParams.get('returnTo');
+  const source = storedSource(projectId);
+  linkedVisit = source && returnTo ? { projectId, source, href, returnTo } : undefined;
+}
+
+export function bindRepositorySettingsOrigin(returnTo: string) {
+  const visit = linkedVisit;
+  linkedVisit = undefined;
+  if (!visit || visit.returnTo !== returnTo) return;
+  if (visit.href !== window.location.pathname + window.location.search) return;
+  window.history.replaceState({ [HISTORY_KEY]: visit }, '');
+}
+
+export function resumeRepositorySettings(returnTo: string) {
+  const visit = window.history.state?.[HISTORY_KEY];
+  if (
+    visit?.returnTo !== returnTo ||
+    visit.href !== window.location.pathname + window.location.search
+  )
+    return;
+  carryRepositorySettingsReturn(visit.projectId, returnTo.split(/[?#]/, 1)[0]);
+}
+
 /** Next.js carries its own routing state when writing the section fragment. */
 export function repositorySettingsHistoryData() {
   const entry = window.history.state?.[HISTORY_KEY];

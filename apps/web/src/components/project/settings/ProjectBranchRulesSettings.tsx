@@ -16,7 +16,8 @@ const SELECT_CLASS =
   'h-9 w-full rounded-[var(--radius-control)] border border-[var(--stroke-default)] bg-[var(--surface-card)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--stroke-strong)] focus:ring-2 focus:ring-[var(--ring)]/30 disabled:opacity-60';
 
 export function ProjectBranchRulesSettings({ projectId }: { projectId: string }) {
-  const { branches, error, loading, save, savingBranch } = useBranchRules(projectId);
+  const { branches, error, loading, save, savingBranch, feedback, clearFeedback } =
+    useBranchRules(projectId);
   const [selectedName, setSelectedName] = useState<string | null>(null);
 
   const branch =
@@ -60,7 +61,10 @@ export function ProjectBranchRulesSettings({ projectId }: { projectId: string })
                 className={`${SELECT_CLASS} font-mono`}
                 disabled={savingBranch !== null}
                 id="branch-rule-branch"
-                onChange={(event) => setSelectedName(event.target.value)}
+                onChange={(event) => {
+                  clearFeedback();
+                  setSelectedName(event.target.value);
+                }}
                 value={branch.name}
               >
                 {branches.map((candidate) => (
@@ -70,17 +74,18 @@ export function ProjectBranchRulesSettings({ projectId }: { projectId: string })
                 ))}
               </select>
             </SettingsField>
-            <SettingsField
-              hint={
-                commitRule.source === 'custom'
-                  ? 'Custom policy. Only the reviewer requirement changes here.'
-                  : undefined
-              }
-              htmlFor="branch-rule-mode"
-              label="Commit rule"
-            >
+            <SettingsField htmlFor="branch-rule-mode" label="Commit rule">
+              <p
+                className="mb-2 break-words text-xs leading-5 text-[var(--text-secondary)]"
+                id="branch-rule-timing"
+              >
+                Changing this rule saves it immediately for <code>{branch.name}</code>.
+                {commitRule.source === 'custom' &&
+                  ' Custom policy. Only the reviewer requirement changes here.'}
+              </p>
               <div className="flex items-center gap-2">
                 <select
+                  aria-describedby="branch-rule-timing"
                   className={SELECT_CLASS}
                   disabled={savingBranch !== null}
                   id="branch-rule-mode"
@@ -104,6 +109,16 @@ export function ProjectBranchRulesSettings({ projectId }: { projectId: string })
                   />
                 ) : null}
               </div>
+              {feedback?.branch === branch.name &&
+                (feedback.error ? (
+                  <p role="alert" className="mt-2 text-xs text-[var(--status-error)]">
+                    Could not save the rule for <code>{branch.name}</code>. {feedback.error}
+                  </p>
+                ) : (
+                  <output className="mt-2 block text-xs text-[var(--status-success)]">
+                    Commit rule saved for <code>{branch.name}</code>.
+                  </output>
+                ))}
             </SettingsField>
           </>
         )}

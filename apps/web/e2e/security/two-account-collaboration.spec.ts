@@ -28,8 +28,8 @@ async function openClassicWorkspace(page: Page, branch: string) {
   await add.waitFor();
   if (!(await classic.isVisible())) await add.click();
   await classic.click();
-  await expect(page).toHaveURL(
-    (url) => url.pathname.endsWith(`/branches/${encodeURIComponent(branch)}/workspaces`)
+  await expect(page).toHaveURL((url) =>
+    url.pathname.endsWith(`/branches/${encodeURIComponent(branch)}/workspaces`)
   );
 }
 
@@ -63,7 +63,9 @@ test.describe('two-account browser collaboration', () => {
 
       await pageA.getByRole('link', { name: 'New repository', exact: true }).first().click();
       await pageA.getByLabel('Repository name', { exact: true }).fill(repositoryName);
-      await pageA.getByLabel('Description', { exact: true }).fill('Two-account browser qualification');
+      await pageA
+        .getByLabel('Description', { exact: true })
+        .fill('Two-account browser qualification');
       await pageA.getByRole('switch', { name: 'Initialize PRD starter' }).check();
       const createRepository = pageA.waitForResponse(
         (response) =>
@@ -92,7 +94,9 @@ test.describe('two-account browser collaboration', () => {
           'The initial PRD records product collaborators and provides a reviewed baseline for account B.'
         ),
       });
-      await expect(pageA.getByText(/prd-starter-evidence-.* added as source evidence/)).toBeVisible();
+      await expect(
+        pageA.getByText(/prd-starter-evidence-.* added as source evidence/)
+      ).toBeVisible();
 
       await openWorkspaceTool(pageA, 'Edit Draft');
       const initialDraftDialog = pageA.getByRole('dialog', { name: 'Edit Workspace Draft' });
@@ -140,8 +144,18 @@ test.describe('two-account browser collaboration', () => {
           /\/api\/v1\/projects\/[^/]+\/invitations$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await addPeople.getByRole('button', { name: `Add @${accountB.username}` }).click();
+      await addPeople.getByRole('button', { name: `Invite @${accountB.username}` }).click();
       expect((await createInvitation).status()).toBe(201);
+      const pendingB = projectAccess.getByRole('button', {
+        name: `Revoke invitation for @${accountB.username}`,
+      });
+      await expect(pendingB).toBeVisible();
+      await pageA.reload();
+      await expect(pendingB).toBeVisible();
+      await pageA.screenshot({
+        path: testInfo.outputPath('community-pending.png'),
+        animations: 'disabled',
+      });
       await pageA.screenshot({
         path: testInfo.outputPath('02-account-a-invited-account-b.png'),
         fullPage: true,
@@ -178,9 +192,8 @@ test.describe('two-account browser collaboration', () => {
         .getByRole('menuitem', { name: `Create branch ${branchName} from main`, exact: true })
         .click();
       expect((await createBranch).status()).toBe(201);
-      await expect(pageB).toHaveURL(
-        (url) =>
-          url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspace-shell`)
+      await expect(pageB).toHaveURL((url) =>
+        url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspace-shell`)
       );
       await openClassicWorkspace(pageB, branchName);
 
@@ -259,7 +272,10 @@ test.describe('two-account browser collaboration', () => {
         .toHaveAttribute('aria-current', 'page', { timeout: 2_000 })
         .catch(async () => pullRequestsB.click());
       await expect(pullRequestsB).toHaveAttribute('aria-current', 'page');
-      await pageB.getByRole('button', { name: /New pull request|Create PR/ }).first().click();
+      await pageB
+        .getByRole('button', { name: /New pull request|Create PR/ })
+        .first()
+        .click();
       await expect(pageB.getByLabel('Base branch')).toContainText('main');
       await pageB.getByLabel('Source branch').click();
       await pageB.getByRole('option', { name: new RegExp(`^${escapeRegExp(branchName)}`) }).click();
@@ -296,7 +312,9 @@ test.describe('two-account browser collaboration', () => {
         .catch(async () => pullRequestsA.click());
       await expect(pullRequestsA).toHaveAttribute('aria-current', 'page');
       await pageA
-        .getByRole('button', { name: new RegExp(`View PR #\\d+: ${escapeRegExp(pullRequestTitle)}`) })
+        .getByRole('button', {
+          name: new RegExp(`View PR #\\d+: ${escapeRegExp(pullRequestTitle)}`),
+        })
         .click();
       const mergeButton = pageA.getByRole('button', { name: 'Merge PR' });
       if (!(await mergeButton.isEnabled())) {
@@ -315,6 +333,7 @@ test.describe('two-account browser collaboration', () => {
           ) && response.request().method() === 'POST'
       );
       await mergeButton.click();
+      await pageA.getByRole('button', { name: 'Confirm merge' }).click();
       expect((await mergePullRequest).ok()).toBe(true);
       await expect(pageA.getByText('Merged', { exact: true }).first()).toBeVisible();
       await pageA.getByRole('link', { name: 'State', exact: true }).click();
@@ -328,6 +347,233 @@ test.describe('two-account browser collaboration', () => {
         fullPage: true,
         animations: 'disabled',
       });
+
+      const captureCommunity = async (name: string) =>
+        pageA.screenshot({
+          path: testInfo.outputPath('community-' + name + '.png'),
+          animations: 'disabled',
+        });
+      const community = pageA.getByRole('link', { name: 'Community', exact: true });
+      const projectGuests = pageA.waitForResponse((r) => r.url().endsWith('/guests') && r.ok());
+      const summaryRead = pageA.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname.endsWith('/commits') &&
+          new URL(r.url()).searchParams.get('projection') === 'summary' &&
+          r.ok()
+      );
+      const prsRead = pageA.waitForResponse(
+        (r) => new URL(r.url()).pathname.endsWith('/pull-requests') && r.ok()
+      );
+      await community.click();
+      const table = pageA.getByRole('table', { name: 'Repository collaborators' });
+      await expect(table).toBeVisible();
+      const guest = (await (await projectGuests).json()).data.guests.find(
+        (row: { principal: { display_name: string } }) =>
+          row.principal.display_name === accountB.displayName
+      );
+      expect(guest?.role).toBe('editor');
+      const actorId = 'user:' + guest.principal.principal_id;
+      const results = (await (await summaryRead).json()).data.commits;
+      for (const item of results) expect(item).not.toHaveProperty('content');
+      const reviewed = (await (await prsRead).json()).data.pull_requests.find(
+        (pr: { title: string }) => pr.title === pullRequestTitle
+      );
+      expect(reviewed).toMatchObject({ author_id: actorId, author_kind: 'human' });
+      const fromB = table.getByRole('row').filter({ hasText: accountB.displayName });
+      await expect(fromB).toHaveCount(1);
+      const pr = fromB.getByRole('link', {
+        name: 'PR #' + reviewed.number + ' ' + pullRequestTitle,
+      });
+      await expect(pr).toBeVisible();
+      await captureCommunity('people');
+      const commit = results.find(
+        (row: { committed_by?: { id: string } }) => row.committed_by?.id === actorId
+      );
+      expect(commit?.id).toBe(reviewed.source_commit_id);
+      const revision = fromB.getByRole('link', {
+        name: new RegExp('^Commit #' + commit.address_number + ' '),
+      });
+      await expect(revision).toBeVisible();
+      expect(
+        new URL((await revision.getAttribute('href'))!, pageA.url()).searchParams.get('commit')
+      ).toBe(commit.id);
+      await expect(fromB.getByRole('link', { name: /^Commit/ })).toHaveCount(1);
+      await expect(
+        table
+          .getByRole('row')
+          .filter({ hasText: accountA.displayName })
+          .getByRole('link', { name: /^PR #/ })
+      ).toHaveCount(0);
+      await pr.click();
+      const back = pageA.getByRole('link', { name: 'Back to Community' });
+      await expect(back).toBeVisible();
+      await expect(pageA.getByRole('heading', { name: pullRequestTitle })).toBeVisible();
+      await expect(
+        pageA.getByText('Opened by ' + accountB.displayName + ' (@' + accountB.username + ')', {
+          exact: true,
+        })
+      ).toBeVisible();
+      await captureCommunity('pr');
+      await back.click();
+      await expect(pr).toBeFocused();
+      await captureCommunity('pr-return');
+      await revision.click();
+      const historyBack = pageA.getByRole('button', { name: 'Back to Community' });
+      await expect(historyBack).toBeVisible();
+      await expect(
+        pageA.getByRole('region', { name: 'Selected commit' }).getByRole('link', {
+          name: 'View State at ' + commit.id.replace('sha256:', '').slice(0, 7),
+        })
+      ).toBeVisible();
+      await expect(pageA.getByRole('region', { name: 'Selected commit' })).toContainText(
+        'Committed by ' + accountB.displayName + ' (@' + accountB.username + ')'
+      );
+      await captureCommunity('history');
+      await historyBack.click();
+      await expect(revision).toBeFocused();
+      await captureCommunity('history-return');
+      await pageA.getByRole('link', { name: 'Manage project access' }).click();
+      await expect(projectAccess).toBeFocused();
+      await expect(projectAccess).toContainText(accountB.displayName);
+      await expect(pageA.getByRole('link', { name: 'Access', exact: true })).toHaveAttribute(
+        'aria-current',
+        'true'
+      );
+      await expect(projectAccess).toBeInViewport();
+      await captureCommunity('settings');
+      const projectRole = projectAccess.getByRole('combobox', {
+        name: 'Project guest role for ' + accountB.displayName,
+      });
+      await expect(projectRole).toHaveValue('editor');
+      const namespaceMembers = projectAccess.getByRole('link', { name: 'Namespace members' });
+      await expect(namespaceMembers).toBeVisible();
+      await expect(
+        projectAccess.getByRole('row').filter({ hasText: accountA.displayName })
+      ).toContainText('owner');
+      await expect(
+        projectAccess
+          .getByRole('row')
+          .filter({ hasText: accountA.displayName })
+          .getByRole('combobox')
+      ).toHaveCount(0);
+      // B has a project grant but no membership in A's namespace.
+      await projectRole.selectOption('admin');
+      await expect(
+        projectAccess.getByText(
+          'Project guest role for ' + accountB.displayName + ' updated to admin.'
+        )
+      ).toBeVisible();
+      let directoryReads = 0;
+      pageB.on('request', (request) => {
+        if (/\/namespaces\/[^/]+\/members$/.test(new URL(request.url()).pathname))
+          directoryReads++;
+      });
+      await pageB.getByRole('link', { name: 'Community', exact: true }).click();
+      await expect(pageB.getByText(/Namespace members unavailable/)).toBeVisible();
+      await pageB.getByRole('link', { name: 'Manage project access' }).click();
+      const guestAccess = pageB.getByRole('region', { name: 'Project access' });
+      await expect(guestAccess).toBeFocused();
+      await expect(guestAccess.getByText(/Namespace roles unavailable/)).toBeVisible();
+      await expect(
+        guestAccess.getByRole('combobox', {
+          name: 'Project guest role for ' + accountB.displayName,
+        })
+      ).toHaveValue('admin');
+      await expect(guestAccess.getByRole('link', { name: 'Namespace members' })).toHaveCount(0);
+      await expect(guestAccess.getByRole('button', { name: 'Add people' })).toBeEnabled();
+      await pageB.screenshot({
+        path: testInfo.outputPath('community-project-only.png'),
+        animations: 'disabled',
+      });
+      expect(directoryReads).toBe(0);
+      await projectRole.selectOption('viewer');
+      await expect(
+        projectAccess.getByText(
+          'Project guest role for ' + accountB.displayName + ' updated to viewer.'
+        )
+      ).toBeVisible();
+      await expect(projectRole).toHaveValue('viewer');
+      await captureCommunity('guest-role');
+      await pageA.reload();
+      await expect(projectAccess).toBeFocused();
+      await expect(projectRole).toHaveValue('viewer');
+      const backToPeople = pageA.getByRole('link', { name: 'Back to Community' });
+      await expect(backToPeople).toBeVisible();
+      await backToPeople.click();
+      await expect(fromB).toContainText('viewer');
+      await pageA.getByRole('link', { name: 'Manage project access' }).click();
+      await expect(projectAccess).toBeFocused();
+      await expect(pageA).toHaveURL((url) => url.hash === '#access');
+      await namespaceMembers.click();
+      await expect(pageA).toHaveURL(
+        (url) =>
+          url.pathname === '/settings/members' &&
+          url.searchParams.get('namespace') === accountA.namespace &&
+          !!url.searchParams.get('returnTo')?.endsWith('/settings#access')
+      );
+      await expect(pageA.getByRole('heading', { name: 'Members', exact: true })).toBeVisible();
+      await expect(pageA.getByRole('searchbox', { name: 'Search members' })).toBeVisible();
+      await captureCommunity('namespace');
+      await pageA.reload();
+      await pageA.getByRole('link', { name: 'Back to project access' }).click();
+      await expect(projectAccess).toBeFocused();
+      await expect(projectRole).toHaveValue('viewer');
+      await expect(backToPeople).toBeVisible();
+      await captureCommunity('namespace-return');
+      await backToPeople.click();
+      await expect(revision).toBeFocused();
+      await expect(fromB).toContainText('viewer');
+      await captureCommunity('contribution-return');
+      // The merge title contains a PR number. The decision itself points to a
+      // different object, the resulting commit, and is not an authorship claim.
+      const merged = results.find((row: { id: string }) => row.id === reviewed.merge_commit_id);
+      expect(merged?.address_number).toBeTruthy();
+      const decision = table
+        .getByRole('row')
+        .filter({ hasText: accountA.displayName })
+        .getByRole('link', {
+          name: new RegExp('^Decision on commit #' + merged.address_number + ' '),
+        });
+      // The browser and the default server-side probe have separate request windows.
+      await waitForRequestBudget(contextA.request, 25);
+      // Fail exactly one parent read, then let the retry use the real first parent.
+      await pageA.route(
+        (url) => decodeURIComponent(url.pathname) === '/api/v1/commits/' + merged.parents[0],
+        (route) =>
+          route.fulfill({
+            status: 429,
+            json: {
+              error: {
+                code: 'RATE_LIMITED',
+                message: 'Too many requests. Please try again later.',
+              },
+            },
+          }),
+        { times: 1 }
+      );
+      await decision.click();
+      const selected = pageA.getByRole('region', { name: 'Selected commit' });
+      await expect(
+        selected.getByRole('link', {
+          name: 'View State at ' + merged.id.replace('sha256:', '').slice(0, 7),
+        })
+      ).toBeVisible();
+      await expect(selected).toContainText('Decided by ' + accountA.displayName);
+      const retry = selected.getByRole('button', { name: 'Retry comparison' });
+      await expect(retry).toBeVisible();
+      await expect(selected.getByRole('button', { name: 'Structure diff' })).toHaveCount(0);
+      await captureCommunity('decision-retry');
+      await retry.click();
+      await expect(
+        selected.getByText(
+          'Account B authored and account A merged this browser-tested collaboration change.'
+        )
+      ).toBeVisible();
+      await expect(selected.getByRole('alert')).toHaveCount(0);
+      await captureCommunity('decision');
+      await historyBack.click();
+      await expect(decision).toBeFocused();
+      await captureCommunity('decision-return');
     } finally {
       await contextA.close();
       await contextB.close();

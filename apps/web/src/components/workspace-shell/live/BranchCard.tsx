@@ -205,7 +205,9 @@ function BranchCard({
               {current ? (
                 'You’re already on this branch.'
               ) : naming && !query ? (
-                'Enter a new branch name above.'
+                <>
+                  Enter a new name above. Your draft stays on <bdi>{branch}</bdi>.
+                </>
               ) : (
                 <>
                   Your draft stays on <bdi>{branch}</bdi>.
@@ -238,7 +240,9 @@ function BranchCard({
             <span>
               <GitBranch size={20} aria-hidden="true" />
             </span>
-            Switch branch
+            {!tags && !switching && (naming || selected?.kind === 'create')
+              ? 'New branch'
+              : 'Switch branch'}
           </h2>
           <button
             type="button"

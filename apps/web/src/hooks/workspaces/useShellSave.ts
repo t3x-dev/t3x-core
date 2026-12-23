@@ -35,7 +35,8 @@ export interface ManualReceipt {
   subject: string;
 }
 
-const unknownSave = 'Save unconfirmed. Check its status before retrying.';
+const unknownSave =
+  'Save unconfirmed. Your changes may already be in the draft. Check the save status before retrying.';
 
 export function useShellSave(
   edits: ShellEdits,

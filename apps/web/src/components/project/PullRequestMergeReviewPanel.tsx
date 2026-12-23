@@ -4,7 +4,9 @@ import { CheckCircle as PhCheckCircle, Tilde as PhTilde } from '@phosphor-icons/
 import type { MergeSchemaResolution, MergeWorkspaceDecision } from '@t3x-dev/api-client';
 import type { MergeDecision } from '@t3x-dev/core';
 import { ChevronLeft, ChevronRight, Copy, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeValues } from '@/components/diff/ChangeValues';
+import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
 import { shortHash } from '@/domain/format/formatters';
 import {
   type ApiPullRequestMergeReview,
@@ -24,7 +26,9 @@ import {
   type MergeSlotChoice,
   summarizeMergeReview,
 } from '@/domain/project/pullRequestMergeReview';
+import type { PullRequestReading } from '@/hooks/projects/usePullRequestReading';
 import { cn } from '@/utils/cn';
+import { MergeDecisionConflict, PreviousChoices } from './MergeDecisionConflict';
 import { MergeSchemaEditor } from './MergeSchemaEditor';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import styles from './PullRequestMergeReview.module.css';
@@ -33,6 +37,11 @@ export interface MergeResolutionProgress {
   total: number;
   unresolved: number;
   requiresRecheck?: boolean;
+  incompleteObject?: boolean;
+  schemaInvalid?: boolean;
+  schemaAttention?: boolean;
+  pendingFields?: Readonly<Record<string, string>>;
+  unresolvedPaths?: readonly string[];
 }
 
 export interface MergeReviewLoadState {
@@ -44,10 +53,15 @@ export interface MergeReviewLoadState {
 export type MergeDecisionSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 export interface PullRequestMergeReviewPanelProps {
+  reading?: PullRequestReading;
+  active?: boolean;
   projectId: string;
   pullRequest: {
     number: number;
     mergeDraftId?: string;
+    checkedDecisionRevision?: number;
+    status?: string;
+    readinessCurrent?: boolean;
     sourceBranch: string;
     targetBranch: string;
     sourceCommitId: string;
@@ -63,7 +77,8 @@ export interface PullRequestMergeReviewPanelProps {
   ) => Promise<number>;
   onResolutionChange: (decision: MergeDecision | null, progress: MergeResolutionProgress) => void;
   onReviewChange?: (state: MergeReviewLoadState) => void;
-  onSaveStateChange?: (state: MergeDecisionSaveState) => void;
+  onSaveStateChange?: (state: MergeDecisionSaveState, decisionRevision: number) => void;
+  finalizing?: boolean;
   readOnly?: boolean;
   onRerun: () => void;
   rerunning: boolean;
@@ -80,9 +95,18 @@ function statusLabel(
   return 'Auto-merged';
 }
 
+function focusReadingPosition(table: HTMLElement | null) {
+  const focus = table?.querySelector<HTMLButtonElement>('[data-reading-position]');
+  if (!focus) return;
+  (focus.closest('tr') ?? focus).scrollIntoView?.({ block: 'nearest' });
+  focus.focus({ preventScroll: true });
+}
+
 const displayPath = (path: string) => path.replaceAll('/', '.');
 
 export function PullRequestMergeReviewPanel({
+  reading,
+  active = true,
   projectId,
   pullRequest,
   fetchMergeReview,
@@ -91,6 +115,7 @@ export function PullRequestMergeReviewPanel({
   onReviewChange,
   onSaveStateChange,
   readOnly = false,
+  finalizing = false,
   onRerun,
   rerunning,
 }: PullRequestMergeReviewPanelProps) {
@@ -100,6 +125,14 @@ export function PullRequestMergeReviewPanel({
     useState<MergeReviewLoadState['requiredAction']>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [choices, setChoices] = useState<MergeChoices>({});
+  const [conflictReason, setConflictReason] = useState<'revision' | 'moved' | null>(null);
+  const paused = useRef(false);
+  const [previous, setPrevious] = useState<{
+    content: MergeChoices;
+    schema: MergeSchemaResolution;
+  } | null>(null);
+  const recoveryRef = useRef<HTMLDivElement>(null);
+  const [editorEpoch, setEditorEpoch] = useState(0);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [conflictsOnly, setConflictsOnly] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -120,6 +153,50 @@ export function PullRequestMergeReviewPanel({
   const revision = useRef(0);
   const dirty = useRef(false);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
+
+  const lastRead = reading?.position;
+  const saveFailed = useCallback((error: unknown, version: number) => {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+    if (
+      code === 'DECISION_REVISION_CONFLICT' ||
+      code === 'PULL_REQUEST_MERGE_NOT_PREPARED' ||
+      code === 'PULL_REQUEST_HEAD_CHANGED'
+    ) {
+      paused.current = true;
+      setConflictReason(code === 'DECISION_REVISION_CONFLICT' ? 'revision' : 'moved');
+      setSaveState('error');
+      return;
+    }
+    if (version !== editVersion.current) return;
+    setSaveError(error instanceof Error ? error.message : 'Could not save the conflict decisions.');
+    setSaveState('error');
+  }, []);
+  useEffect(() => {
+    if (active && (conflictReason || saveError)) {
+      recoveryRef.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [conflictReason, saveError, active]);
+  const returning = useRef(true);
+  useEffect(() => {
+    if (!active) {
+      returning.current = true;
+      return;
+    }
+    if (!review || !reading?.ready) return;
+    const restore = returning.current;
+    returning.current = false;
+    if (!lastRead) return;
+    setSelectedPath(lastRead.path);
+    if (inspectorRef.current) inspectorRef.current.scrollTop = 0;
+    if (!restore) return;
+    setConflictsOnly(false);
+    const frame = window.requestAnimationFrame?.(() => {
+      focusReadingPosition(tableRef.current);
+    });
+    return () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+    };
+  }, [lastRead, active, review, reading?.ready]);
 
   const draftId = pullRequest.mergeDraftId;
   useEffect(() => {
@@ -193,7 +270,7 @@ export function PullRequestMergeReviewPanel({
     });
   }, [draftId, review, loadError, requiredAction, onReviewChange]);
   useEffect(() => {
-    onSaveStateChange?.(saveState);
+    onSaveStateChange?.(saveState, revision.current);
   }, [saveState, onSaveStateChange]);
 
   const conflicts = useMemo(
@@ -209,57 +286,111 @@ export function PullRequestMergeReviewPanel({
     };
     return { ...content, decision };
   }, [choices, review, schemaResolution]);
-  const schemaOpen =
-    (review?.schema_merge?.unresolved?.length ?? 0) +
-    (review?.schema_merge?.definition_error || review?.schema_merge?.issues?.length ? 1 : 0);
-  const needsRecheck = Boolean(review?.schema_merge && (localChanges || !schemaInputValid));
+  const schema = review?.schema_merge;
+  const pendingSchema = [
+    ...new Set([
+      ...(schema?.unresolved ?? []),
+      ...(schema?.conflicts ?? []).map((field) => field.path),
+    ]),
+  ].filter((path) => !Object.hasOwn(schemaResolution.choices, path));
+  const schemaAttention = Boolean(
+    schema?.definition_error || schema?.issues?.length || pendingSchema.length
+  );
+  const checkedRevision = pullRequest.checkedDecisionRevision;
+  const savedAfterCheck =
+    checkedRevision !== undefined && checkedRevision !== review?.decision_revision;
+  const needsRecheck = Boolean(
+    schema && !readOnly && (localChanges || !schemaInputValid || savedAfterCheck)
+  );
+  const schemaChecked =
+    !needsRecheck &&
+    !schemaAttention &&
+    checkedRevision !== undefined &&
+    checkedRevision === review?.decision_revision &&
+    pullRequest.status === 'ready' &&
+    pullRequest.readinessCurrent === true &&
+    outcome?.unresolved.length === 0;
+  const incompleteObject = conflicts.some(
+    (node) =>
+      !isNodeResolved(node, choices[node.path]) &&
+      Object.keys(choices[node.path]?.slots ?? {}).length > 0
+  );
 
   useEffect(() => {
     if (!outcome) return;
+    const pendingFields = Object.fromEntries(
+      conflicts.flatMap((node) => {
+        const slot = node.slots.find(
+          (field) => field.conflict && !choices[node.path]?.slots[field.key]
+        );
+        return slot && outcome.unresolved.includes(node.path) && !isPresenceConflict(node)
+          ? [[node.path, slot.key]]
+          : [];
+      })
+    );
     onResolutionChange(
-      conflicts.length > 0 && outcome.unresolved.length === 0 && !schemaOpen && !needsRecheck
+      conflicts.length > 0 && outcome.unresolved.length === 0 && !schemaAttention && !needsRecheck
         ? outcome.decision
         : null,
       {
-        total: Math.max(
-          conflicts.length + (review?.schema_merge?.conflicts?.length ?? 0),
-          outcome.unresolved.length + schemaOpen,
-          needsRecheck ? 1 : 0
-        ),
-        unresolved: Math.max(outcome.unresolved.length + schemaOpen, needsRecheck ? 1 : 0),
+        total: conflicts.length + (schema?.conflicts?.length ?? 0),
+        unresolved:
+          outcome.unresolved.length +
+          Math.max(pendingSchema.length, schemaAttention || needsRecheck ? 1 : 0),
+        ...(outcome.unresolved.length
+          ? { unresolvedPaths: outcome.unresolved, pendingFields }
+          : {}),
         ...(needsRecheck ? { requiresRecheck: true } : {}),
+        ...(schemaAttention ? { schemaAttention: true } : {}),
+        ...(!schemaInputValid ? { schemaInvalid: true } : {}),
+        ...(incompleteObject ? { incompleteObject: true } : {}),
       }
     );
-  }, [conflicts.length, onResolutionChange, outcome, schemaOpen, needsRecheck, review]);
+  }, [
+    conflicts,
+    choices,
+    onResolutionChange,
+    outcome,
+    schema,
+    pendingSchema.length,
+    schemaAttention,
+    needsRecheck,
+    schemaInputValid,
+    incompleteObject,
+  ]);
 
   useEffect(() => {
-    if (!outcome || !draftId || !dirty.current || readOnly || !schemaInputValid || checking) return;
+    if (
+      !outcome ||
+      !draftId ||
+      !dirty.current ||
+      readOnly ||
+      !schemaInputValid ||
+      checking ||
+      saveError ||
+      conflictReason
+    )
+      return;
     const version = editVersion.current;
     const timer = window.setTimeout(() => {
-      saving.current = saving.current
-        .then(() =>
-          saveMergeDecision(
+      saving.current = saving.current.then(async () => {
+        if (paused.current || version !== editVersion.current) return;
+        try {
+          revision.current = await saveMergeDecision(
             projectId,
             pullRequest.number,
             draftId,
             outcome.decision,
             revision.current
-          )
-        )
-        .then((next) => {
-          revision.current = next;
+          );
           if (version !== editVersion.current) return;
           dirty.current = false;
           setSaveError(null);
           setSaveState('saved');
-        })
-        .catch((error) => {
-          if (version !== editVersion.current) return;
-          setSaveError(
-            error instanceof Error ? error.message : 'Could not save the conflict decisions.'
-          );
-          setSaveState('error');
-        });
+        } catch (error) {
+          saveFailed(error, version);
+        }
+      });
     }, 400);
     saveTimer.current = timer;
     return () => window.clearTimeout(timer);
@@ -273,10 +404,32 @@ export function PullRequestMergeReviewPanel({
     saveMergeDecision,
     schemaInputValid,
     checking,
+    saveError,
+    conflictReason,
+    saveFailed,
   ]);
 
+  function adoptSaved(saved: ApiPullRequestMergeReview) {
+    // Loading the peer revision is a read. A new edit is required before any write.
+    window.clearTimeout(saveTimer.current);
+    editVersion.current += 1;
+    dirty.current = false;
+    paused.current = false;
+    setPrevious({ content: choices, schema: schemaResolution });
+    revision.current = saved.decision_revision;
+    setReview(saved);
+    setChoices(choicesFromDecision(saved, saved.decisions));
+    setSchemaResolution(saved.decisions?.schemaResolution ?? { choices: {}, commands: [] });
+    setEditorEpoch((value) => value + 1);
+    setSchemaInputValid(true);
+    setLocalChanges(false);
+    setConflictReason(null);
+    setSaveError(null);
+    setSaveState('idle');
+  }
+
   const updateChoices = (next: MergeChoices) => {
-    if (readOnly) return;
+    if (readOnly || paused.current || checking || rerunning) return;
     dirty.current = true;
     editVersion.current += 1;
     setSaveError(null);
@@ -284,8 +437,9 @@ export function PullRequestMergeReviewPanel({
     setLocalChanges(true);
     setChoices(next);
   };
-  const selectNode = (path: string) => {
+  const selectNode = (path: string, field?: string) => {
     setSelectedPath(path);
+    reading?.select({ path, field });
     if (window.matchMedia?.('(max-width: 1050px)').matches) {
       window.requestAnimationFrame(() => {
         inspectorRef.current?.scrollIntoView({ block: 'start' });
@@ -294,30 +448,41 @@ export function PullRequestMergeReviewPanel({
     }
   };
   async function saveAndRecheck() {
-    if (!outcome || !draftId || readOnly || !schemaInputValid || checking) return;
+    if (
+      !outcome ||
+      !draftId ||
+      readOnly ||
+      !schemaInputValid ||
+      checking ||
+      paused.current ||
+      rerunning ||
+      outcome.unresolved.length ||
+      pendingSchema.length
+    )
+      return;
     window.clearTimeout(saveTimer.current);
     const version = editVersion.current;
-    dirty.current = true;
+    const alreadySaved = saveState === 'saved';
     setChecking(true);
     setSaveState('saving');
     try {
       await saving.current;
-      revision.current = await saveMergeDecision(
-        projectId,
-        pullRequest.number,
-        draftId,
-        outcome.decision,
-        revision.current
-      );
+      if (paused.current || version !== editVersion.current) return;
+      if ((!alreadySaved && dirty.current) || saveState === 'idle')
+        revision.current = await saveMergeDecision(
+          projectId,
+          pullRequest.number,
+          draftId,
+          outcome.decision,
+          revision.current
+        );
       if (version !== editVersion.current) return;
       dirty.current = false;
       setSaveState('saved');
       setSaveError(null);
       onRerun();
     } catch (error) {
-      if (version !== editVersion.current) return;
-      setSaveState('error');
-      setSaveError(error instanceof Error ? error.message : 'Could not save merge edits.');
+      saveFailed(error, version);
     } finally {
       setChecking(false);
     }
@@ -364,8 +529,18 @@ export function PullRequestMergeReviewPanel({
   }
 
   const visibleNodes = conflictsOnly ? conflicts : review.nodes;
+  const locked = readOnly || finalizing || checking || rerunning || Boolean(conflictReason);
+  const unsaved = saveState === 'error' || saveState === 'saving' || !schemaInputValid;
   const selected = visibleNodes.find((node) => node.path === selectedPath) ?? visibleNodes[0];
   const unresolved = new Set(outcome.unresolved);
+  const selectedField = lastRead?.path === selected?.path ? lastRead?.field : undefined;
+  const slot = selected?.slots.find((item) => item.key === selectedField);
+  const fieldDetail =
+    selected && slot && !slot.conflict && !isPresenceConflict(selected) ? slot : undefined;
+  const showConflict = selected?.status === 'conflict' && !fieldDetail;
+  const selectedLabel = selected
+    ? displayPath(selected.path) + (selectedField !== undefined ? `.${selectedField}` : '')
+    : '';
   const conflictIndex = selected ? conflicts.findIndex((node) => node.path === selected.path) : -1;
   const summary = summarizeMergeReview(review);
 
@@ -373,12 +548,15 @@ export function PullRequestMergeReviewPanel({
     if (conflicts.length === 0) return;
     const start = conflictIndex === -1 ? (direction === 1 ? -1 : 0) : conflictIndex;
     const next = conflicts[(start + direction + conflicts.length) % conflicts.length];
-    if (next) selectNode(next.path);
+    if (next) {
+      selectNode(next.path);
+      window.requestAnimationFrame?.(() => focusReadingPosition(tableRef.current));
+    }
   };
 
   return (
     <div className={detailStyles.changesLayout}>
-      <section className={detailStyles.diffPanel}>
+      <section className={cn(detailStyles.diffPanel, styles.reviewPanel)}>
         <div className={cn(detailStyles.diffToolbar, styles.toolbar)}>
           <div>
             <span className={detailStyles.addedCount}>＋ {summary.added} added</span>
@@ -410,21 +588,29 @@ export function PullRequestMergeReviewPanel({
         </div>
         {conflicts.length > 0 && !readOnly ? (
           <div className={styles.bulkActions}>
-            <span>{unresolved.size} unresolved</span>
+            <span>
+              {saveState === 'error'
+                ? 'Local choices · not saved'
+                : unresolved.size
+                  ? `Apply to ${unresolved.size} unresolved object${unresolved.size === 1 ? '' : 's'}`
+                  : 'All conflicts decided'}
+            </span>
             <button
+              disabled={locked || unresolved.size === 0}
               onClick={() => updateChoices(chooseSideForRemaining(review, choices, 'target'))}
               type="button"
             >
               Keep {pullRequest.targetBranch}
             </button>
             <button
+              disabled={locked || unresolved.size === 0}
               onClick={() => updateChoices(chooseSideForRemaining(review, choices, 'source'))}
               type="button"
             >
               Use {pullRequest.sourceBranch}
             </button>
             <button
-              disabled={Object.keys(choices).length === 0}
+              disabled={locked || Object.keys(choices).length === 0}
               onClick={() => updateChoices({})}
               type="button"
             >
@@ -434,13 +620,25 @@ export function PullRequestMergeReviewPanel({
         ) : null}
         <section
           aria-label="Changes comparison"
-          className={detailStyles.treeWrap}
+          className={cn(detailStyles.treeWrap, styles.reviewTable)}
           ref={tableRef}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to focus and scroll this comparison region.
           tabIndex={0}
         >
+          {conflictReason && (
+            <div ref={recoveryRef}>
+              <MergeDecisionConflict
+                review={review}
+                local={{ content: choices, schema: schemaResolution }}
+                moved={conflictReason === 'moved'}
+                fetchLatest={() => fetchMergeReview(projectId, pullRequest.number)}
+                onAdopt={adoptSaved}
+              />
+            </div>
+          )}
+          {previous && <PreviousChoices review={review} local={previous} />}
           {saveError ? (
-            <div className={styles.saveError} role="alert">
+            <div className={styles.saveError} ref={recoveryRef} role="alert">
               <p>{saveError}</p>
               <button
                 className={styles.secondaryButton}
@@ -479,38 +677,79 @@ export function PullRequestMergeReviewPanel({
               </ul>
               {!readOnly ? (
                 <>
-                  <MergeSchemaEditor
-                    stale={localChanges}
-                    review={review.schema_merge}
-                    resolution={schemaResolution}
-                    sourceBranch={pullRequest.sourceBranch}
-                    targetBranch={pullRequest.targetBranch}
-                    onChange={(next, valid) => {
-                      dirty.current = true;
-                      editVersion.current += 1;
-                      setSaveError(null);
-                      setSaveState(valid ? 'saving' : 'idle');
-                      setLocalChanges(true);
-                      setSchemaInputValid(valid);
-                      setSchemaResolution(next);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    disabled={
-                      checking || rerunning || !schemaInputValid || outcome.unresolved.length > 0
-                    }
-                    onClick={() => void saveAndRecheck()}
-                  >
-                    {checking || rerunning ? 'Checking…' : 'Save & recheck Schema and content'}
-                  </button>
+                  <fieldset className={styles.schemaFields} disabled={locked}>
+                    <MergeSchemaEditor
+                      key={editorEpoch}
+                      stale={localChanges}
+                      checked={schemaChecked}
+                      review={review.schema_merge}
+                      resolution={schemaResolution}
+                      sourceBranch={pullRequest.sourceBranch}
+                      targetBranch={pullRequest.targetBranch}
+                      onChange={(next, valid) => {
+                        dirty.current = true;
+                        editVersion.current += 1;
+                        setSaveError(null);
+                        setSaveState(valid ? 'saving' : 'idle');
+                        setLocalChanges(true);
+                        setSchemaInputValid(valid);
+                        setSchemaResolution(next);
+                      }}
+                    />
+                  </fieldset>
+                  {!schemaChecked && (
+                    <div className={styles.schemaSubmit}>
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        disabled={
+                          locked ||
+                          !schemaInputValid ||
+                          outcome.unresolved.length > 0 ||
+                          pendingSchema.length > 0
+                        }
+                        onClick={() => void saveAndRecheck()}
+                      >
+                        {checking || rerunning ? 'Checking…' : 'Save & recheck Schema and content'}
+                      </button>
+                      <span>
+                        {!schemaInputValid ? (
+                          'Fix the invalid values to save.'
+                        ) : pendingSchema.length ? (
+                          `Choose ${pendingSchema.length} remaining Schema value${pendingSchema.length === 1 ? '' : 's'}.`
+                        ) : outcome.unresolved.length ? (
+                          <button
+                            type="button"
+                            className={detailStyles.textButton}
+                            onClick={() => {
+                              const first = outcome.unresolved[0];
+                              if (first) {
+                                const node = conflicts.find((item) => item.path === first);
+                                const field = node?.slots.find(
+                                  (item) => item.conflict && !choices[first]?.slots[item.key]
+                                );
+                                selectNode(first, field?.key);
+                                window.requestAnimationFrame?.(() =>
+                                  focusReadingPosition(tableRef.current)
+                                );
+                              }
+                            }}
+                          >
+                            Resolve remaining content conflicts ({outcome.unresolved.length})
+                          </button>
+                        ) : saveState === 'saved' && !checking && !rerunning ? (
+                          'Saved to this draft · recheck pending'
+                        ) : null}
+                      </span>
+                    </div>
+                  )}
                 </>
               ) : null}
             </section>
           ) : null}
           <table className={detailStyles.tree}>
             <colgroup>
+              {reading && <col className={styles.readColumn} />}
               <col className={detailStyles.pathColumn} />
               <col />
               <col />
@@ -518,6 +757,9 @@ export function PullRequestMergeReviewPanel({
             </colgroup>
             <thead>
               <tr>
+                {reading && (
+                  <th title="Personal marks for these versions in this tab only">Read</th>
+                )}
                 <th>Path</th>
                 <th>
                   {pullRequest.targetBranch}
@@ -533,10 +775,13 @@ export function PullRequestMergeReviewPanel({
             <tbody>
               {visibleNodes.map((node) => (
                 <MergeNodeRows
+                  reading={reading}
+                  unsaved={unsaved}
                   choice={choices[node.path]}
                   key={node.path}
                   node={node}
-                  onSelect={() => selectNode(node.path)}
+                  onSelect={(field) => selectNode(node.path, field)}
+                  position={lastRead?.path === node.path ? lastRead : null}
                   selected={node.path === selected?.path}
                   sourceBranch={pullRequest.sourceBranch}
                   targetBranch={pullRequest.targetBranch}
@@ -561,7 +806,9 @@ export function PullRequestMergeReviewPanel({
               onClick={() => {
                 tableRef.current?.scrollIntoView({ block: 'start' });
                 tableRef.current
-                  ?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+                  ?.querySelector<HTMLButtonElement>(
+                    '[data-reading-position],button[aria-pressed="true"]'
+                  )
                   ?.focus({ preventScroll: true });
               }}
               type="button"
@@ -569,9 +816,32 @@ export function PullRequestMergeReviewPanel({
               <ChevronLeft aria-hidden="true" />
               Back to changes
             </button>
+            {reading && reading.total > 0 ? (
+              <div className={styles.progress}>
+                <div>
+                  <output>
+                    {reading.count} of {reading.total} {reading.unit} read
+                  </output>
+                  <p>This tab · current comparison</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!reading.nextUnread}
+                  onClick={() => {
+                    const next = reading.nextUnread;
+                    if (!next) return;
+                    setConflictsOnly(false);
+                    selectNode(next.path, next.field);
+                    window.requestAnimationFrame?.(() => focusReadingPosition(tableRef.current));
+                  }}
+                >
+                  Next unread <ChevronRight aria-hidden="true" size={14} />
+                </button>
+              </div>
+            ) : null}
             <div className={detailStyles.inspectorHeader}>
               <h2>
-                {selected.status === 'conflict'
+                {showConflict
                   ? readOnly
                     ? 'Recorded decision'
                     : 'Resolve conflict'
@@ -579,7 +849,7 @@ export function PullRequestMergeReviewPanel({
               </h2>
               <button
                 onClick={() => {
-                  void navigator.clipboard?.writeText(displayPath(selected.path));
+                  void navigator.clipboard?.writeText(selectedLabel);
                   setCopied(true);
                   window.setTimeout(() => setCopied(false), 1200);
                 }}
@@ -589,37 +859,49 @@ export function PullRequestMergeReviewPanel({
                 {copied ? 'Copied' : 'Copy path'}
               </button>
             </div>
-            <div className={detailStyles.inspectorBody}>
-              <code className={detailStyles.selectedPath}>{displayPath(selected.path)}</code>
+            <div className={cn(detailStyles.inspectorBody, showConflict && styles.conflictDetails)}>
+              <code className={detailStyles.selectedPath}>{selectedLabel}</code>
               <span
-                className={
-                  selected.status === 'conflict'
-                    ? detailStyles.decisionBadge
-                    : detailStyles.changeBadge
-                }
+                className={showConflict ? detailStyles.decisionBadge : detailStyles.changeBadge}
               >
                 <PhTilde aria-hidden="true" />
-                {selected.status === 'conflict'
+                {showConflict
                   ? unresolved.has(selected.path)
                     ? readOnly
                       ? 'No recorded decision'
                       : 'Needs decision'
                     : readOnly
                       ? 'Recorded'
-                      : 'Decided'
+                      : unsaved
+                        ? 'Local choice'
+                        : 'Decided'
                   : statusLabel(
-                      selected.status,
+                      fieldDetail && selected.status === 'conflict' ? 'auto' : selected.status,
                       pullRequest.sourceBranch,
                       pullRequest.targetBranch
                     )}
               </span>
-              {selected.status === 'conflict' ? (
+              {fieldDetail ? (
+                <FieldChange
+                  key={selectedLabel}
+                  slot={fieldDetail}
+                  ancestor={review.merge_base_commit_id}
+                  source={pullRequest.sourceBranch}
+                  target={pullRequest.targetBranch}
+                />
+              ) : selected.status === 'conflict' ? (
                 <div>
                   <ConflictEditor
+                    selectedField={selectedField}
                     choice={choices[selected.path] ?? { slots: {} }}
                     node={selected}
-                    readOnly={readOnly}
-                    onChange={(update) => updateNode(selected.path, update)}
+                    readOnly={locked}
+                    onChange={(update, field) => {
+                      if (selected.path !== lastRead?.path || field !== lastRead.field) {
+                        reading?.select({ path: selected.path, field });
+                      }
+                      updateNode(selected.path, update);
+                    }}
                     sourceBranch={pullRequest.sourceBranch}
                     targetBranch={pullRequest.targetBranch}
                   />
@@ -635,7 +917,7 @@ export function PullRequestMergeReviewPanel({
                 <div className={styles.conflictNav}>
                   <button onClick={() => goToConflict(-1)} type="button">
                     <ChevronLeft aria-hidden="true" />
-                    Previous
+                    Previous conflict
                   </button>
                   <span>
                     {conflicts.length - unresolved.size} of {conflicts.length} decided
@@ -707,6 +989,9 @@ function MergeRelations({
 }
 
 function MergeNodeRows({
+  unsaved,
+  reading,
+  position,
   choice,
   node,
   onSelect,
@@ -717,14 +1002,35 @@ function MergeNodeRows({
 }: {
   choice: MergeNodeChoice | undefined;
   node: ApiPullRequestMergeReviewNode;
-  onSelect: () => void;
+  onSelect: (field?: string) => void;
+  position: PullRequestReading['position'];
+  unsaved: boolean;
+  reading?: PullRequestReading;
   selected: boolean;
   sourceBranch: string;
   targetBranch: string;
   unresolved: boolean;
 }) {
   const slots = changedSlots(node);
+  const localOnly = node.status === 'conflict' && (unsaved || unresolved);
   const presence = isPresenceConflict(node);
+  const mark = (field?: string) => {
+    if (!reading) return null;
+    const item = { path: node.path, field };
+    return (
+      <td className={styles.readCell}>
+        {field !== undefined || !slots.length ? (
+          <input
+            type="checkbox"
+            aria-label={`Mark ${displayPath(node.path)}${field === undefined ? '' : '.' + field} as read`}
+            checked={reading.isRead(item)}
+            onClick={(event) => event.stopPropagation()}
+            onChange={() => reading.toggle(item)}
+          />
+        ) : null}
+      </td>
+    );
+  };
   const nodeValue = (present: boolean) =>
     present ? '' : node.presence.base ? 'node removed' : 'not on this branch';
   return (
@@ -732,11 +1038,12 @@ function MergeNodeRows({
       <tr
         className={cn(
           styles.nodeRow,
-          selected && detailStyles.treeSelected,
+          selected && position?.field === undefined && detailStyles.treeSelected,
           unresolved && detailStyles.treeConflict
         )}
-        onClick={onSelect}
+        onClick={() => onSelect()}
       >
+        {mark()}
         <td>
           <span className={detailStyles.treeField}>
             <span className={detailStyles.typeIcon} data-type="object">
@@ -744,7 +1051,8 @@ function MergeNodeRows({
             </span>
             <button
               aria-label={`Inspect ${displayPath(node.path)}`}
-              aria-pressed={selected}
+              aria-pressed={selected && position?.field === undefined}
+              data-reading-position={position && position.field === undefined ? true : undefined}
               className={styles.nodeButton}
               type="button"
             >
@@ -757,7 +1065,9 @@ function MergeNodeRows({
         <td>
           <span className={styles.statusTag} data-status={node.status}>
             {node.status === 'conflict' && !unresolved
-              ? 'Decided'
+              ? unsaved
+                ? 'Local choice'
+                : 'Decided'
               : statusLabel(node.status, sourceBranch, targetBranch)}
           </span>
           {presence && choice?.node ? (
@@ -773,10 +1083,14 @@ function MergeNodeRows({
         const open = slot.conflict && !merged.resolved && !presence;
         return (
           <tr
-            className={cn(selected && detailStyles.treeSelected, open && detailStyles.treeConflict)}
+            className={cn(
+              selected && position?.field === slot.key && detailStyles.treeSelected,
+              open && detailStyles.treeConflict
+            )}
             key={slot.key}
-            onClick={onSelect}
+            onClick={() => onSelect(slot.key)}
           >
+            {mark(slot.key)}
             <td>
               <span className={detailStyles.treeField} style={{ paddingLeft: 22 }}>
                 <span className={detailStyles.typeIcon} data-type={slotType(slot)}>
@@ -786,7 +1100,15 @@ function MergeNodeRows({
                       ? 'T/F'
                       : 'abc'}
                 </span>
-                <b>{slot.key}</b>
+                <button
+                  type="button"
+                  className={styles.fieldButton}
+                  aria-label={`Inspect ${displayPath(node.path)}.${slot.key}`}
+                  aria-pressed={selected && position?.field === slot.key}
+                  data-reading-position={position?.field === slot.key ? true : undefined}
+                >
+                  {slot.key}
+                </button>
               </span>
             </td>
             <ValueCell value={slot.target} />
@@ -801,7 +1123,15 @@ function MergeNodeRows({
                 <span className={styles.muted}>whole node</span>
               ) : (
                 <span className={styles.mergedCell}>
-                  <PhCheckCircle aria-hidden="true" className={detailStyles.okIcon} weight="fill" />
+                  {slot.conflict && localOnly ? (
+                    <span className={styles.localTag}>Local</span>
+                  ) : (
+                    <PhCheckCircle
+                      aria-hidden="true"
+                      className={detailStyles.okIcon}
+                      weight="fill"
+                    />
+                  )}
                   <ValueText value={merged.value} />
                 </span>
               )}
@@ -820,8 +1150,8 @@ function slotType(slot: ApiPullRequestMergeReviewSlot) {
 
 function ValueText({ value }: { value: unknown }) {
   const [expanded, setExpanded] = useState(false);
-  if (value === undefined) return <span className={styles.muted}>(empty)</span>;
-  const text = formatSlotValue(value);
+  if (value === undefined) return <span className={styles.muted}>Absent</span>;
+  const text = value === '' ? '""' : formatSlotValue(value);
   const long = text.length > 160 || text.split('\n').length > 3;
   const preview = text.split('\n').slice(0, 3).join('\n').slice(0, 160);
   return (
@@ -854,6 +1184,7 @@ function ValueCell({ value }: { value: unknown }) {
 }
 
 function ConflictEditor({
+  selectedField,
   choice,
   node,
   readOnly,
@@ -861,10 +1192,11 @@ function ConflictEditor({
   sourceBranch,
   targetBranch,
 }: {
+  selectedField?: string;
   choice: MergeNodeChoice;
   node: ApiPullRequestMergeReviewNode;
   readOnly: boolean;
-  onChange: (update: (current: MergeNodeChoice) => MergeNodeChoice) => void;
+  onChange: (update: (current: MergeNodeChoice) => MergeNodeChoice, field?: string) => void;
   sourceBranch: string;
   targetBranch: string;
 }) {
@@ -901,93 +1233,160 @@ function ConflictEditor({
   }
 
   const setSlot = (key: string, next: MergeSlotChoice) =>
-    onChange((current) => ({ ...current, slots: { ...current.slots, [key]: next } }));
+    onChange((current) => ({ ...current, slots: { ...current.slots, [key]: next } }), key);
   const autoSlots = changedSlots(node).filter((slot) => !slot.conflict);
+  const fields = node.slots
+    .filter((slot) => slot.conflict)
+    .sort((a, b) => Number(b.key === selectedField) - Number(a.key === selectedField));
   return (
     <>
-      {node.slots
-        .filter((slot) => slot.conflict)
-        .map((slot) => {
-          const current = choice.slots[slot.key];
-          return (
-            <div className={styles.slotDecision} key={slot.key}>
+      {fields.map((slot) => {
+        const current = choice.slots[slot.key];
+        const proposed = chosenSlotValue(slot, current);
+        return (
+          <div className={styles.slotDecision} key={slot.key}>
+            {selectedField !== slot.key && (
               <span className={detailStyles.fieldLabel}>{slot.key}</span>
-              <div className={styles.baseValue}>
-                <span>Common ancestor</span>
-                <ValueText value={slot.base} />
-              </div>
-              <div className={styles.options} role="radiogroup" aria-label={`Resolve ${slot.key}`}>
-                <label className={cn(current?.kind === 'target' && styles.optionActive)}>
-                  <input
-                    disabled={readOnly}
-                    aria-label={`Keep ${targetBranch} for ${slot.key}`}
-                    checked={current?.kind === 'target'}
-                    name={`${node.path}:${slot.key}`}
-                    onChange={() => setSlot(slot.key, { kind: 'target' })}
-                    type="radio"
-                  />
-                  <span>
-                    Keep {targetBranch}
-                    <ValueText value={slot.target} />
-                  </span>
-                </label>
-                <label className={cn(current?.kind === 'source' && styles.optionActive)}>
-                  <input
-                    disabled={readOnly}
-                    aria-label={`Use ${sourceBranch} for ${slot.key}`}
-                    checked={current?.kind === 'source'}
-                    name={`${node.path}:${slot.key}`}
-                    onChange={() => setSlot(slot.key, { kind: 'source' })}
-                    type="radio"
-                  />
-                  <span>
-                    Use {sourceBranch}
-                    <ValueText value={slot.source} />
-                  </span>
-                </label>
-                <label className={cn(current?.kind === 'custom' && styles.optionActive)}>
+            )}
+            <div className={styles.baseValue}>
+              <span>Common ancestor</span>
+              <ValueText value={slot.base} />
+            </div>
+            <div className={styles.options} role="radiogroup" aria-label={`Resolve ${slot.key}`}>
+              {(['target', 'source'] as const).map((side) => {
+                const caption = side === 'target' ? `Keep ${targetBranch}` : `Use ${sourceBranch}`;
+                return (
+                  <div
+                    className={cn(styles.sideOption, current?.kind === side && styles.optionActive)}
+                    key={side}
+                  >
+                    <label>
+                      <input
+                        type="radio"
+                        name={JSON.stringify([node.path, slot.key])}
+                        aria-label={`${caption} for ${slot.key}`}
+                        disabled={readOnly}
+                        checked={current?.kind === side}
+                        onChange={() => setSlot(slot.key, { kind: side })}
+                      />
+                      {caption}
+                    </label>
+                    <ValueText value={slot[side]} />
+                  </div>
+                );
+              })}
+              <div
+                className={cn(
+                  styles.customOption,
+                  current?.kind === 'custom' && styles.optionActive
+                )}
+              >
+                <label>
                   <input
                     disabled={readOnly}
                     aria-label={`Write a value for ${slot.key}`}
                     checked={current?.kind === 'custom'}
-                    name={`${node.path}:${slot.key}`}
-                    onChange={() =>
-                      setSlot(slot.key, {
-                        kind: 'custom',
-                        text: formatSlotValue(slot.source ?? slot.target ?? slot.base),
-                      })
-                    }
+                    name={JSON.stringify([node.path, slot.key])}
+                    onChange={(event) => {
+                      const option = event.currentTarget.closest('label')?.parentElement;
+                      const start =
+                        slot.source !== undefined
+                          ? slot.source
+                          : slot.target !== undefined
+                            ? slot.target
+                            : slot.base;
+                      setSlot(slot.key, { kind: 'custom', text: formatSlotValue(start) });
+                      window.requestAnimationFrame?.(() => {
+                        const editor = option?.querySelector('textarea');
+                        editor?.focus({ preventScroll: true });
+                        editor?.scrollIntoView?.({ block: 'nearest' });
+                      });
+                    }}
                     type="radio"
                   />
-                  <span>
-                    Write my own
-                    {current?.kind === 'custom' ? (
-                      <textarea
-                        readOnly={readOnly}
-                        aria-label={`Custom value for ${slot.key}`}
-                        className={styles.customInput}
-                        onChange={(event) =>
-                          setSlot(slot.key, { kind: 'custom', text: event.target.value })
-                        }
-                        rows={3}
-                        value={current.text}
-                      />
-                    ) : (
-                      <small>Replace both with a new value.</small>
-                    )}
-                  </span>
+                  Write my own
                 </label>
+                {current?.kind === 'custom' && (
+                  <textarea
+                    readOnly={readOnly}
+                    aria-label={`Custom value for ${slot.key}`}
+                    className={styles.customInput}
+                    onChange={(event) =>
+                      setSlot(slot.key, { kind: 'custom', text: event.target.value })
+                    }
+                    rows={2}
+                    value={current.text}
+                  />
+                )}
               </div>
             </div>
-          );
-        })}
+            <div className={styles.proposed}>
+              <strong>Proposed value</strong>
+              {proposed.resolved ? (
+                <ValueText value={proposed.value} />
+              ) : (
+                <span>Choose a value</span>
+              )}
+            </div>
+          </div>
+        );
+      })}
       {autoSlots.length > 0 ? (
-        <>
-          <h3>Merged automatically in this node</h3>
+        <details className={styles.autoFields}>
+          <summary>Automatic fields ({autoSlots.length})</summary>
           <AutoMergedList slots={autoSlots} />
-        </>
+        </details>
       ) : null}
     </>
+  );
+}
+
+function FieldChange({
+  slot,
+  source,
+  target,
+  ancestor,
+}: {
+  slot: ApiPullRequestMergeReviewSlot;
+  source: string;
+  target: string;
+  ancestor: string | null;
+}) {
+  const format = (value: unknown) => (value === undefined ? undefined : formatChangeValue(value));
+  const before = format(slot.target);
+  const after = format(slot.merged);
+  const base = format(slot.base);
+  const incoming = format(slot.source);
+  const reason = !ancestor
+    ? 'No common ancestor is recorded.'
+    : incoming === before
+      ? 'Both branches contain the same value.'
+      : before === base
+        ? `Only ${source} changed this field.`
+        : incoming === base
+          ? `Only ${target} changed this field.`
+          : 'Both branches changed this field.';
+  return (
+    <div className={styles.fieldDetail}>
+      <p>
+        {reason} {before === after ? `The result keeps ${target} unchanged here.` : null}
+      </p>
+      <ChangeValues
+        stacked
+        before={before}
+        after={after}
+        beforeNote={target}
+        afterNote="Proposed result"
+      />
+      {ancestor && (
+        <details>
+          <summary>
+            Common ancestor <code title={ancestor}>{shortHash(ancestor)}</code>
+          </summary>
+          <pre>{base ?? 'Absent'}</pre>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -1005,7 +1404,7 @@ function AutoMergedFields({
       ? `New in ${sourceBranch}; the merge adds it.`
       : node.status === 'target_only'
         ? `Only in ${targetBranch}; the merge keeps it.`
-        : 'Only one branch changed these fields, so the merge takes that change.';
+        : 'Select a field to compare its current and proposed values.';
   return (
     <>
       <p className={styles.hint}>{explanation}</p>

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expectFixedSchemaReview } from '../fixtures/schema-review';
+import { confirmAdoption, expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import {
   API_BASE,
@@ -154,7 +154,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     expect(upgradeCandidateResponse.ok(), await upgradeCandidateResponse.text()).toBe(true);
     const upgradeCandidate = (await upgradeCandidateResponse.json()).data;
     expect(await selectRelease(upgradeCandidate.id)).toBe('pending_preparation');
-    await page.setViewportSize({ width: 1480, height: 960 });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(
       `/project/${projectId}?tab=schemas&schemaView=studio&candidate=${upgradeCandidate.id}&workspace=${encodeURIComponent(targetWorkspaceId)}`,
       {
@@ -167,8 +167,72 @@ test('reviews a real published upgrade and retains the exact target Workspace th
       path: testInfo.outputPath('upgrade-active.png'),
       animations: 'disabled',
     });
-    await expect(page.getByRole('button', { name: 'Apply schema and review', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    const capture = (name: string) => page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
+    const beforeChanges = await workspace(targetWorkspaceId);
+    const versions = page.getByRole('tab', { name: 'Versions', exact: true });
+    await versions.click();
+    const releases = page.getByRole('region', { name: 'Published versions' });
+    const older = page.getByRole('button', { name: 'View ' + canonicalName + ' · 1.0.0' });
+    const newer = page.getByRole('button', { name: 'View ' + canonicalName + ' · 2.0.0' });
+    await expect(older).toBeVisible();
+    await expect(releases.locator('time')).toHaveCount(2);
+    await expect(releases.locator('time').first()).not.toHaveText('Time unknown');
+    await expect(page.getByText('Source · ' + canonicalName + ' · 2.0.0', { exact: true })).toBeVisible();
+    await capture('versions-releases');
+    await expect(releases.getByRole('listitem').filter({ has: older })).toContainText('In use by Workspace');
+    await expect(releases.getByRole('listitem').filter({ has: newer })).not.toContainText('In use by Workspace');
+    await newer.click();
+    await expect(releases.getByRole('region', { name: 'Published definition 2.0.0' })).toContainText('system_architecture');
+    await older.click();
+    const previous = releases.getByRole('region', { name: 'Published definition 1.0.0' });
+    await expect(previous).toContainText('requirements');
+    await expect(previous).not.toContainText('system_architecture');
+    await previous.getByRole('button', { name: 'Back to versions' }).click();
+    await expect(older).toBeFocused();
+    await older.click();
+    await expect(previous).toBeVisible();
+    await previous.scrollIntoViewIfNeeded();
+    await capture('versions-older');
+    await releases.getByRole('button', { name: 'Compare from ' + canonicalName + ' · 1.0.0' }).click();
+    const changes = page.getByRole('region', { name: 'Schema comparison' });
+    await changes.getByRole('button', { name: 'Published versions' }).click();
+    await expect(changes.getByLabel('Before release').locator('option:checked')).toHaveText(canonicalName + ' · 1.0.0');
+    await expect(changes.getByLabel('After release').locator('option:checked')).toHaveText(canonicalName + ' · 2.0.0');
+    const filter = changes.getByRole('searchbox', { name: 'Filter changed paths' });
+    await filter.fill('system_architecture');
+    const addedField = changes.getByRole('button', { name: /^Inspect nodes\/system_architecture\// }).first();
+    const path = await addedField.getAttribute('aria-label');
+    await expect(addedField).toContainText('Added');
+    await addedField.click();
+    await capture('changes-published');
+    await capture('versions-comparison');
+    await changes.getByRole('button', { name: 'Swap versions' }).click();
+    await expect(changes.getByLabel('Before release').locator('option:checked')).toHaveText(canonicalName + ' · 2.0.0');
+    await expect(filter).toHaveValue('system_architecture');
+    await expect(changes.getByRole('button', { name: path!, exact: true })).toContainText('Removed');
+    await capture('changes-reversed');
+    await versions.click();
+    await expect(older).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('tab', { name: 'Changes', exact: true }).click();
+    await expect(changes.getByLabel('Before release').locator('option:checked')).toHaveText(canonicalName + ' · 2.0.0');
+    await changes.getByRole('button', { name: 'Draft impact', exact: true }).click();
+    await expect(changes.getByRole('region', { name: 'Draft assessment' })).toBeVisible();
+    await capture('changes-impact');
+    await changes.getByRole('button', { name: 'Candidate', exact: true }).click();
+    await expect(filter).toBeVisible();
+    await filter.fill('system_architecture');
+    await expect(addedField).toContainText('Added');
+    await capture('changes-candidate');
+    const afterChanges = await workspace(targetWorkspaceId);
+    expect(afterChanges.revision).toBe(beforeChanges.revision);
+    expect(afterChanges.schemaBindings).toEqual(beforeChanges.schemaBindings);
+    await page.getByRole('tab', { name: 'Structure', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Preview candidate adoption', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    const adoption = page.getByRole('region', { name: 'Confirm Schema adoption' });
+    await expect(adoption).toContainText('2.0.0');
+    await capture('adoption-upgrade');
+    await confirmAdoption(page);
     await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
     await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);

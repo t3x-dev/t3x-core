@@ -21,6 +21,21 @@ function change(
 }
 
 describe('inlineTextDiff', () => {
+  it('keeps unrelated replacements together without splitting an emoji in half', () => {
+    expect(inlineTextDiff('Setup', 'Review weekly delivery')).toEqual([
+      { kind: 'removed', text: 'Setup' },
+      { kind: 'added', text: 'Review weekly delivery' },
+    ]);
+    expect(inlineTextDiff('状态😀', '状态😁')).toEqual([
+      { kind: 'same', text: '状态' },
+      { kind: 'removed', text: '😀' },
+      { kind: 'added', text: '😁' },
+    ]);
+    expect(inlineTextDiff('a', 'a long addition')).toEqual([
+      { kind: 'same', text: 'a' },
+      { kind: 'added', text: ' long addition' },
+    ]);
+  });
   it('marks only the phrase that one side dropped', () => {
     expect(
       inlineTextDiff('目标不清、资料分散、练习缺少反馈、难以持续', '目标不清、资料分散、难以持续')

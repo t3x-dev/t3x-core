@@ -12,6 +12,7 @@ interface ReportHeaderProps {
   description: string | null;
   tags: string[];
   status: string;
+  context?: string;
   createdAt: string;
   onUpdate: (patch: { title?: string; description?: string; tags?: string[] }) => Promise<void>;
   /** Project ID for lineage breadcrumb */
@@ -39,6 +40,7 @@ export function ReportHeader({
   description,
   tags,
   status,
+  context,
   createdAt,
   onUpdate,
   projectId,
@@ -190,14 +192,6 @@ export function ReportHeader({
           </h1>
         )}
 
-        {/* Status badge */}
-        <Badge variant="outline" className={cn('shrink-0', statusColor)}>
-          {status === 'completed' && <CheckCircle className="mr-1 h-3 w-3" />}
-          {status === 'failed' && <XCircle className="mr-1 h-3 w-3" />}
-          {status === 'running' && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
-          {status}
-        </Badge>
-
         {/* Saving indicator */}
         {saving && (
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -208,8 +202,17 @@ export function ReportHeader({
       </div>
 
       {/* Run ID + time */}
-      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <code className="rounded bg-muted px-1.5 py-0.5">{runId}</code>
+        {/* Status badge */}
+        <Badge variant="outline" className={cn('shrink-0', statusColor)}>
+          {status === 'completed' && <CheckCircle className="mr-1 h-3 w-3" />}
+          {status === 'failed' && <XCircle className="mr-1 h-3 w-3" />}
+          {status === 'running' && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+          Run status · {status}
+        </Badge>
+
+        {context ? <strong className="text-foreground">{context}</strong> : null}
         <span>Created {formatRelativeTime(createdAt)}</span>
       </div>
 

@@ -37,6 +37,33 @@ describe('getCommitTransitionView', () => {
   });
 });
 
+it('keeps a contribution summary separate from a loaded State', async () => {
+  const hash = 'sha256:' + 'a'.repeat(64);
+  const data = {
+    commits: [
+      {
+        id: hash,
+        format: 'transition_v2',
+        recordedAt: '2026-08-01T00:00:00Z',
+        committed_by: { kind: 'human', id: 'user:1' },
+        parents: [],
+        message: 'Review',
+      },
+    ],
+  };
+  const fetchMock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ success: true, data }));
+  const [row] = await listCommits('one', undefined, 20, 0, undefined, 'summary');
+  expect(String(fetchMock.mock.calls[0]![0])).toContain('projection=summary');
+  expect(row).toMatchObject({
+    hash,
+    committed_by: { kind: 'human', id: 'user:1' },
+    contentUnavailable: true,
+    message: 'Review',
+  });
+});
+
 it('renders the same unrecorded attribution for historical list and detail responses', async () => {
   const hash = `sha256:${'a'.repeat(64)}`;
   const recorded = '2026-08-01T00:00:00Z';

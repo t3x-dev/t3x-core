@@ -335,6 +335,9 @@ describe('Pull request routes', () => {
         base_branch: 'main',
         head_commit_id: fixture.source.hash,
         base_commit_id: fixture.target.hash,
+        head_commit_number: expect.stringMatching(/^\d+$/),
+        base_commit_number: expect.stringMatching(/^\d+$/),
+        merge_base_commit_number: expect.stringMatching(/^\d+$/),
         ahead_by: 1,
         behind_by: 0,
         changed_nodes: 1,
@@ -526,6 +529,50 @@ describe('Pull request routes', () => {
     });
   });
 
+  it('isolates an unsupported State without hiding other comparisons or inventing zero changes', async () => {
+    const { projectId, target } = await createBranchFixture();
+    await insertBranch(mockDB, { projectId, name: 'older' });
+    const older = await commitRepositoryYOpsState({
+      db: mockDB,
+      projectId,
+      refName: 'older',
+      expectedHead: null,
+      target: createYOpsState({ prd: { summary: { problem: 'Earlier State' } } }),
+      actor: { kind: 'human', id: 'human:legacy-workspace-fixture' },
+      intent: 'Unrelated non-semantic content',
+    });
+    const compare = async (base: string) => {
+      const response = await app.request(
+        `/v1/projects/${projectId}/pull-requests/compare?base=${base}`
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as ApiResponse).data.compare_branches;
+    };
+    expect(await compare('main')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ branch: 'feature/pr-flow', status: 'ready' }),
+        expect.objectContaining({
+          branch: 'older',
+          status: 'unavailable',
+          changed_nodes: null,
+          ahead_by: null,
+          head_commit_id: older.commitDigest,
+          base_commit_id: target.hash,
+        }),
+      ])
+    );
+    expect(await compare('older')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          branch: 'main',
+          status: 'unavailable',
+          changed_nodes: null,
+          base_commit_id: older.commitDigest,
+        }),
+      ])
+    );
+  });
+
   it('lists an inherited branch with the same older non-semantic head as no changes', async () => {
     const project = await insertProject(
       mockDB,
@@ -694,6 +741,16 @@ describe('Pull request routes', () => {
     const listData = (await list.json()) as ApiResponse;
     expect(listData.data.counts).toEqual({ active: 1, merged: 0 });
     expect(listData.data.pull_requests[0].id).toBe(data.data.id);
+    expect(listData.data.pull_requests[0]).not.toHaveProperty('check_states');
+
+    const page = await app.request(`/v1/projects/${fixture.projectId}/pull-requests?limit=20`);
+    const paged = (await page.json()) as ApiResponse;
+    expect(page.status).toBe(200);
+    expect(paged.data.pull_requests[0].check_states).toEqual(
+      expect.arrayContaining([{ kind: 'merge_simulation', status: 'passed' }])
+    );
+    expect(paged.data.pull_requests[0].check_states).toHaveLength(data.data.checks.length);
+    expect(paged.data.pull_requests[0]).not.toHaveProperty('checks');
   });
 
   it('rejects creation when a previewed branch head has moved', async () => {
@@ -801,6 +858,92 @@ describe('Pull request routes', () => {
         expect.objectContaining({ kind: 'conflict_resolution', status: 'blocked' }),
       ])
     );
+  });
+
+  it('keeps both heads and the saved choice when a confirmed review is superseded', async () => {
+    const fixture = await createBranchFixture({ conflict: true });
+    const opened = await openPullRequest(fixture.projectId);
+    const url = `/v1/projects/${fixture.projectId}/pull-requests/${opened.data.data.number}`;
+    const ready = (
+      (await (await app.request(url + '/checks/rerun', { method: 'POST' })).json()) as ApiResponse
+    ).data;
+    const read = async () =>
+      ((await (await app.request(url + '/merge-review')).json()) as ApiResponse).data;
+    const reviewed = await read();
+    const pinned = {
+      draft_id: reviewed.draft_id,
+      decision_revision: reviewed.decision_revision,
+      check_ids: ready.checks.map((c: { id: string }) => c.id),
+    };
+    const headers = { 'Content-Type': 'application/json' };
+    const choose = (side: 'source' | 'target') => ({
+      conflictResolutions: { product: side },
+      keepFromSource: ['release'],
+      keepFromTarget: [],
+      keepRelationsFromSource: true,
+      keepRelationsFromTarget: true,
+    });
+    const merge = (expected_review: typeof pinned) =>
+      app.request(url + '/merge', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          expected_source_commit_id: fixture.source.hash,
+          expected_target_commit_id: fixture.target.hash,
+          decisions: choose('source'),
+          expected_review,
+        }),
+      });
+    const stale = async (snapshot: typeof pinned) => {
+      const response = await merge(snapshot);
+      expect(response.status).toBe(409);
+      expect(((await response.json()) as ApiResponse).error.code).toBe(
+        'PULL_REQUEST_EXPECTATION_MISMATCH'
+      );
+      expect((await findBranchByName(mockDB, fixture.projectId, 'main'))?.headCommitHash).toBe(
+        fixture.target.hash
+      );
+      expect(
+        (await findBranchByName(mockDB, fixture.projectId, 'feature/pr-flow'))?.headCommitHash
+      ).toBe(fixture.source.hash);
+      const current = ((await (await app.request(url)).json()) as ApiResponse).data;
+      expect(current.merge_commit_id).toBeNull();
+      expect(current.status).toBe('blocked');
+      expect(current.activity.some((item: { type: string }) => item.type === 'merged')).toBe(false);
+    };
+    await stale({ ...pinned, draft_id: 'earlier' });
+    await stale({ ...pinned, check_ids: ['old', ...pinned.check_ids.slice(1)] });
+    const saved = await app.request(url + '/merge-review', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({
+        draft_id: pinned.draft_id,
+        expected_decision_revision: pinned.decision_revision,
+        decisions: choose('target'),
+      }),
+    });
+    expect(saved.status).toBe(200);
+    await stale(pinned);
+    const peer = await read();
+    expect(peer.decision_revision).toBe(pinned.decision_revision + 1);
+    expect(peer.decisions.conflictResolutions).toEqual({ product: 'target' });
+    const recheck = (
+      (await (await app.request(url + '/checks/rerun', { method: 'POST' })).json()) as ApiResponse
+    ).data;
+    const after = await read();
+    const outdated = await merge({ ...pinned, decision_revision: peer.decision_revision });
+    expect(outdated.status).toBe(409);
+    expect((await findBranchByName(mockDB, fixture.projectId, 'main'))?.headCommitHash).toBe(
+      fixture.target.hash
+    );
+    const latest = {
+      draft_id: after.draft_id,
+      decision_revision: after.decision_revision,
+      check_ids: recheck.checks.map((c: { id: string }) => c.id),
+    };
+    const merged = await merge(latest);
+    expect(merged.status).toBe(200);
+    expect(((await merged.json()) as ApiResponse).data.status).toBe('merged');
   });
 
   it('merges a blocked pull request after every structural conflict is resolved', async () => {
@@ -1525,6 +1668,7 @@ describe('Pull request routes', () => {
       status: 'ready',
       source_commit_id: source.hash,
       target_base_commit_id: oldMain,
+      current_heads: { source_commit_id: source.hash, target_commit_id: newMain },
       readiness_current: false,
     });
     expect(detail.data.checks).toHaveLength(6);

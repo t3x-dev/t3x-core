@@ -2,7 +2,7 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useActorLabel } from '@/hooks/accounts/useActorLabel';
+import { useActorLabel, useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const identity = vi.hoisted(() => ({
@@ -54,4 +54,18 @@ it('uses fallback labels for recorded users when local authentication is disable
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it('resolves an exact recorded account without carrying a previous display name to another id', async () => {
+  identity.resolveCollaborationUsers.mockResolvedValue({
+    users: [{ user_id: 'one', display_name: 'Alex', username: 'alex-1' }],
+  });
+  const { result, rerender } = renderHook((id: string) => useRecordedUser(id), {
+    initialProps: 'user:one',
+  });
+  await waitFor(() => expect(result.current).toBe('Alex (@alex-1)'));
+  rerender('user:two');
+  expect(result.current).toBeUndefined();
+  rerender('agent:api-key:one');
+  expect(result.current).toBeUndefined();
 });

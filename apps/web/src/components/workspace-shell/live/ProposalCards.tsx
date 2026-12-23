@@ -8,11 +8,13 @@ import {
   ReceiptText,
   RotateCw,
 } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useMemo } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react';
+import { formatDate } from '@/domain/format/formatters';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { type ChatScope, type ProposalBlock, savedAction } from '@/domain/workspaces/richMessages';
 import type { ManualReceipt } from '@/hooks/workspaces/useShellSave';
 import { useReplyResult } from '@/hooks/workspaces/useWorkspaceReply';
+import type { TabCaption } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import { ActionSources } from './ActionSources';
@@ -257,7 +259,15 @@ export function SaveReceipt({ receipt }: { receipt: ManualReceipt }) {
   );
 }
 
-export function ProposalReceipt({ scope, block }: { scope: ChatScope; block: ProposalBlock }) {
+export function ProposalReceipt({
+  scope,
+  block,
+  showCaption,
+}: {
+  scope: ChatScope;
+  block: ProposalBlock;
+  showCaption?: (caption?: TabCaption) => void;
+}) {
   const live = useContext(LiveProposals);
   // A prior acknowledgement of this exact request survives a failed detail read.
   const known = live ? proposalWrite(live.proposal, block)?.action : undefined;
@@ -271,6 +281,25 @@ export function ProposalReceipt({ scope, block }: { scope: ChatScope; block: Pro
   const { changes, error, retry, status, workspaceRevision } = result;
   const action = changes?.action ?? known;
   const rows = useMemo(() => changes && proposalChanges(changes.cards), [changes]);
+  const recorded = action?.publishedAt;
+  const count = rows?.total;
+  useEffect(() => {
+    if (!showCaption || !recorded || !Number.isFinite(Date.parse(recorded))) return;
+    const date = new Date(recorded).toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    const changes =
+      count === undefined ? '' : ' · ' + count + (count === 1 ? ' change' : ' changes');
+    showCaption({
+      label: 'Proposal receipt · ' + date,
+      detail: 'Proposal receipt · ' + formatDate(recorded) + changes,
+    });
+    return () => showCaption();
+  }, [recorded, count, showCaption]);
   const summary = action
     ? actionRange(action)
     : workspaceRevision === undefined

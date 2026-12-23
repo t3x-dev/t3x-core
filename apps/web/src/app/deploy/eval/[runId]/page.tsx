@@ -5,15 +5,20 @@ import {
   BookOpen,
   CheckCircle,
   Clock,
-  Coins,
   Download,
   GitCompare,
   Loader2,
   RefreshCw,
   XCircle,
 } from 'lucide-react';
-import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useMemo } from 'react';
+import {
+  AdditionalMetrics,
+  EvaluationCase,
+  EvaluationSummary,
+} from '@/components/checks/EvaluationCase';
+import styles from '@/components/checks/EvaluationCase.module.css';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import {
   AssertionsSection,
@@ -36,9 +41,18 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { evaluationCompareHref } from '@/domain/evaluationLocation';
+import {
+  type EngineRun,
+  evaluationFor,
+  evaluationListHref,
+  evaluationPage,
+} from '@/domain/project/evaluation';
+import { pairHref, pairSelection } from '@/domain/project/evaluationComparison';
+import { getProjectIdRepoPath, getProjectRepoPath } from '@/domain/project/repoPath';
+import { useEvaluation } from '@/hooks/projects/useEvaluations';
 import { useProjectCrud } from '@/hooks/projects/useProjectCrud';
 import { useKeyboardNavigation } from '@/hooks/shared/useKeyboardNavigation';
-import { type EngineRun, getEngineRun, updateEngineRun } from '@/infrastructure';
+import { updateEngineRun } from '@/infrastructure';
 import { exportRunAsJSON, exportRunAsMarkdown } from '@/infrastructure/export/report';
 import { useProjectStore } from '@/store/projectStore';
 import { cn } from '@/utils/cn';
@@ -83,7 +97,7 @@ interface LLMAssertion {
   type: 'pass' | 'fail' | 'warning';
   category: string;
   message: string;
-  confidence: number;
+  confidence?: number;
   patch_suggestion?: string;
   // New format fields (aligned with Leaf Assertion)
   constraint_id?: string;
@@ -139,13 +153,14 @@ function parseRunData(run: EngineRun): ParsedRunData {
 
   // Parse trace summary
   const traceSummaryRaw = result.trace_summary as Record<string, unknown> | undefined;
-  const traceSummary: TraceSummary | null = traceSummaryRaw
-    ? {
-        trajectory: traceSummaryRaw.trajectory as TraceSummary['trajectory'],
-        tokens: traceSummaryRaw.tokens as TraceSummary['tokens'],
-        latency_ms: traceSummaryRaw.latency_ms as number,
-      }
-    : null;
+  const traceSummary: TraceSummary | null =
+    traceSummaryRaw?.trajectory && traceSummaryRaw.tokens
+      ? {
+          trajectory: traceSummaryRaw.trajectory as TraceSummary['trajectory'],
+          tokens: traceSummaryRaw.tokens as TraceSummary['tokens'],
+          latency_ms: traceSummaryRaw.latency_ms as number,
+        }
+      : null;
 
   // Parse steps from run_report.trace or full_trace (fallback)
   // Runner returns: run_report.trace.steps (not run_record.steps)
@@ -154,13 +169,17 @@ function parseRunData(run: EngineRun): ParsedRunData {
   const stepsRaw = (traceRaw?.steps || fullTraceRaw?.steps || result.steps) as
     | StepRecord[]
     | undefined;
-  const steps = stepsRaw || [];
+  const steps = Array.isArray(stepsRaw)
+    ? stepsRaw.filter((step) => step && typeof step === 'object')
+    : [];
 
   // Parse LLM assertions (from result.assertions)
   // Normalize: support both old format (type/message) and new format (passed/details)
-  const assertionsRaw = (result.assertions as Record<string, unknown>[] | undefined) || [];
+  const assertionsRaw = Array.isArray(result.assertions)
+    ? (result.assertions.filter((a) => a && typeof a === 'object') as Record<string, unknown>[])
+    : [];
   const llmAssertions: LLMAssertion[] = assertionsRaw.map((a, idx) => ({
-    id: (a.id as string) || `assert_${String(idx).padStart(3, '0')}`,
+    id: (typeof a.id === 'string' && a.id) || `assert_${String(idx).padStart(3, '0')}`,
     type:
       typeof a.passed === 'boolean'
         ? a.passed
@@ -169,10 +188,10 @@ function parseRunData(run: EngineRun): ParsedRunData {
         : (((a.type as string) || 'fail') as 'pass' | 'fail' | 'warning'),
     category: (a.category as string) || 'behavior',
     message: (a.details as string) || (a.message as string) || '',
-    confidence: typeof a.confidence === 'number' ? a.confidence : 0.8,
+    confidence: typeof a.confidence === 'number' ? a.confidence : undefined,
     patch_suggestion: (a.lesson as string) || (a.patch_suggestion as string) || undefined,
     constraint_id: a.constraint_id as string | undefined,
-    passed: typeof a.passed === 'boolean' ? a.passed : a.type === 'pass',
+    passed: typeof a.passed === 'boolean' ? a.passed : undefined,
     details: (a.details as string) || (a.message as string) || undefined,
     lesson: (a.lesson as string) || (a.patch_suggestion as string) || undefined,
   }));
@@ -181,18 +200,10 @@ function parseRunData(run: EngineRun): ParsedRunData {
 }
 
 /**
- * Format duration for display
- */
-function formatDuration(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
-}
-
-/**
  * Format token count
  */
 function formatTokens(tokens: number): string {
+  if (!Number.isFinite(tokens) || tokens < 0) return 'Not recorded';
   if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}k`;
   return tokens.toString();
 }
@@ -202,10 +213,24 @@ export default function RunDetailPage() {
   const runId = params.runId as string;
   const router = useRouter();
 
-  const [run, setRun] = useState<EngineRun | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState('overview');
+  const search = useSearchParams();
+  const project = search.get('project');
+  const { data: run, isLoading: loading, error, refetch } = useEvaluation(runId, project);
+  const requestedTab = search.get('panel');
+  const activeTab =
+    requestedTab && ['trace', 'assertions', 'metrics'].includes(requestedTab)
+      ? requestedTab
+      : 'overview';
+  function locate(key: string, value: string | null) {
+    const params = new URLSearchParams(search.toString());
+    if (value) params.set(key, value);
+    else params.delete(key);
+    window.history.replaceState(
+      null,
+      '',
+      window.location.pathname + (params.size ? '?' + params : '')
+    );
+  }
   const getProject = useProjectStore((s) => s.getProject);
   const projectsInitialized = useProjectStore((s) => s.initialized);
   const { list: fetchProjects } = useProjectCrud();
@@ -215,43 +240,13 @@ export default function RunDetailPage() {
     if (!projectsInitialized) fetchProjects();
   }, [projectsInitialized, fetchProjects]);
 
-  // Load run data
-  useEffect(() => {
-    async function loadRun() {
-      if (!runId) return;
-
-      try {
-        const data = await getEngineRun(runId);
-        setRun(data);
-      } catch (_err) {
-        setError('Failed to load run data');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadRun();
-  }, [runId]);
-
-  // Update run metadata (ReportHeader)
   const handleUpdateRun = useCallback(
     async (patch: { title?: string; description?: string; tags?: string[] }) => {
       if (!run) return;
       await updateEngineRun(runId, patch);
-      // Optimistic: update local state
-      setRun((prev) =>
-        prev
-          ? {
-              ...prev,
-              title: patch.title !== undefined ? patch.title || null : prev.title,
-              description:
-                patch.description !== undefined ? patch.description || null : prev.description,
-              tags: patch.tags !== undefined ? patch.tags : prev.tags,
-            }
-          : prev
-      );
+      refetch();
     },
-    [run, runId]
+    [run, runId, refetch]
   );
 
   // Keyboard navigation for assertions
@@ -264,7 +259,7 @@ export default function RunDetailPage() {
     ids: assertionIds,
     onSelect: (id) => {
       if (id) {
-        const el = document.querySelector(`[data-assertion-id="${id}"]`);
+        const el = document.querySelector(`[data-assertion-id="${CSS.escape(id)}"]`);
         el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     },
@@ -286,11 +281,13 @@ export default function RunDetailPage() {
         <Card className="mx-auto max-w-md">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <XCircle className="mb-[var(--space-group)] h-12 w-12 text-[var(--status-error)]" />
-            <h2 className="text-lg font-semibold">Run not found</h2>
+            <h2 className="text-lg font-semibold">Report unavailable</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              The run ID "<code className="rounded bg-muted px-1">{runId}</code>" could not be
-              found.
+              Could not read this report for the requested run and repository.
             </p>
+            <Button variant="outline" className="mt-4" onClick={refetch}>
+              Try again
+            </Button>
             <Button variant="outline" className="mt-6" onClick={() => router.push('/deploy')}>
               <ArrowLeft className="h-4 w-4" />
               Back to Dashboard
@@ -302,8 +299,22 @@ export default function RunDetailPage() {
   }
 
   const { evalResult, traceSummary, steps, llmAssertions } = parseRunData(run);
-  const passed = evalResult?.passed ?? run.status === 'completed';
-  const score = evalResult?.score;
+  const report = evaluationFor(run);
+  const repo = run.project_id ? getProject(run.project_id) : undefined;
+  const a = search.get('runA');
+  const b = search.get('runB');
+  const page = evaluationPage(search.get('page'));
+  const pair =
+    run.project_id && a && b && a !== b && (a === runId || b === runId)
+      ? pairHref(run.project_id, a, b, page)
+      : null;
+  const back =
+    run.project_id && search.get('from') === 'run'
+      ? evaluationListHref(
+          repo ? getProjectRepoPath(repo) : getProjectIdRepoPath(run.project_id),
+          evaluationPage(search.get('page'))
+        )
+      : null;
   const dimensionScores = evalResult?.dimension_scores;
   const violations = evalResult?.violations || [];
   const suggestion = evalResult?.suggestion;
@@ -314,8 +325,13 @@ export default function RunDetailPage() {
         {/* Fixed Header */}
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => router.push('/deploy')}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => router.push(pair ?? back ?? '/deploy')}
+            >
               <ArrowLeft className="h-4 w-4" />
+              {pair ? 'Back to comparison' : back ? 'Back to evaluations' : 'Back to dashboard'}
             </Button>
             <Breadcrumb
               segments={[
@@ -357,26 +373,50 @@ export default function RunDetailPage() {
               </DropdownMenuContent>
             </DropdownMenu>
             <ShareLinkButton entityType="run" entityId={runId} />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const model = run.metadata?.model;
-                const version = run.metadata?.prompt_version;
-                const eligible =
-                  (run.status === 'completed' || run.status === 'failed') && model && version;
-                router.push(
-                  evaluationCompareHref(
-                    run.project_id,
-                    eligible ? { a: `${model}|${version}` } : {}
-                  )
-                );
-              }}
-            >
-              <GitCompare className="h-4 w-4" />
-              Compare
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <GitCompare className="h-4 w-4" />
+                  Compare
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {run.project_id ? (
+                  <DropdownMenuItem
+                    onClick={() =>
+                      router.push(
+                        pairSelection(
+                          repo
+                            ? getProjectRepoPath(repo)
+                            : getProjectIdRepoPath(run.project_id ?? ''),
+                          page,
+                          [run.run_id]
+                        )
+                      )
+                    }
+                  >
+                    Compare this run
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem
+                  onClick={() => {
+                    const model = run.metadata?.model;
+                    const version = run.metadata?.prompt_version;
+                    const eligible =
+                      (run.status === 'completed' || run.status === 'failed') && model && version;
+                    router.push(
+                      evaluationCompareHref(
+                        run.project_id,
+                        eligible ? { a: `${model}|${version}` } : {}
+                      )
+                    );
+                  }}
+                >
+                  Compare configurations
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="outline" size="sm" aria-label="Refresh report" onClick={refetch}>
               <RefreshCw className="h-4 w-4" />
             </Button>
           </div>
@@ -384,140 +424,47 @@ export default function RunDetailPage() {
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-auto p-[var(--space-page)]">
-          <div className="flex flex-col gap-[var(--space-section)]">
+          <div className="flex flex-col gap-[var(--space-group)]">
             <ReportHeader
+              key={runId}
               runId={runId}
               title={run.title}
               description={run.description}
               tags={run.tags}
               status={run.status}
+              context={[report.caseName, run.metadata?.model, run.metadata?.prompt_version]
+                .filter(Boolean)
+                .join(' · ')}
               createdAt={run.created_at}
               onUpdate={handleUpdateRun}
             />
 
-            {/* Milestone: Eval Complete Summary Card */}
-            {(run.status === 'completed' || run.status === 'failed') &&
-              llmAssertions.length > 0 && (
-                <div
-                  className={cn(
-                    'flex items-center gap-3 rounded-lg border px-4 py-3',
-                    passed
-                      ? 'border-[var(--diff-added-border)] bg-[var(--diff-added-bg)]'
-                      : 'border-[var(--diff-removed-border)] bg-[var(--diff-removed-bg)]'
-                  )}
-                >
-                  {passed ? (
-                    <CheckCircle className="h-5 w-5 shrink-0 text-[var(--diff-added-accent)]" />
-                  ) : (
-                    <XCircle className="h-5 w-5 shrink-0 text-[var(--diff-removed-accent)]" />
-                  )}
-                  <span
-                    className={cn(
-                      'text-sm font-medium',
-                      passed ? 'text-[var(--diff-added-text)]' : 'text-[var(--diff-removed-text)]'
-                    )}
-                  >
-                    Confidence report ready —{' '}
-                    {llmAssertions.filter((a) => a.passed || a.type === 'pass').length}/
-                    {llmAssertions.length} passed
-                  </span>
-                  {score !== undefined && (
-                    <span
-                      className={cn(
-                        'ml-auto font-mono text-sm font-semibold',
-                        passed
-                          ? 'text-[var(--diff-added-accent)]'
-                          : 'text-[var(--diff-removed-accent)]'
-                      )}
-                    >
-                      {Math.round(score * 100)}%
-                    </span>
-                  )}
-                </div>
-              )}
-
-            {/* Status Bar */}
-            <div className="flex flex-wrap items-center gap-4 rounded-lg border bg-muted/30 px-4 py-3">
-              {/* Pass/Fail Badge */}
-              {run.status === 'completed' || run.status === 'failed' ? (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'px-3 py-1 text-sm',
-                    passed
-                      ? 'border-[var(--status-success)]/30 bg-[var(--status-success-muted)] text-[var(--status-success)]'
-                      : 'border-[var(--status-error)]/30 bg-[var(--status-error-muted)] text-[var(--status-error)]'
-                  )}
-                >
-                  {passed ? (
-                    <CheckCircle className="mr-1 h-4 w-4" />
-                  ) : (
-                    <XCircle className="mr-1 h-4 w-4" />
-                  )}
-                  {passed ? 'Passed' : 'Failed'}
-                </Badge>
-              ) : (
-                <Badge
-                  variant="outline"
-                  className="border-[var(--status-info)]/30 bg-[var(--status-info-muted)] px-3 py-1 text-sm text-[var(--status-info)]"
-                >
-                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-                  {run.status}
-                </Badge>
-              )}
-
-              <div className="h-4 w-px bg-border" />
-
-              {/* Score */}
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-muted-foreground">Score:</span>
-                <span
-                  className={cn(
-                    'font-mono font-semibold',
-                    passed ? 'text-[var(--status-success)]' : 'text-[var(--status-error)]'
-                  )}
-                >
-                  {score !== undefined ? `${Math.round(score * 100)}%` : '-'}
-                </span>
-              </div>
-
-              <div className="h-4 w-px bg-border" />
-
-              {/* Latency */}
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm">
-                  {traceSummary?.latency_ms ? formatDuration(traceSummary.latency_ms) : '-'}
-                </span>
-              </div>
-
-              <div className="h-4 w-px bg-border" />
-
-              {/* Tokens */}
-              <div className="flex items-center gap-2">
-                <Coins className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm">
-                  {traceSummary?.tokens?.total_tokens
-                    ? formatTokens(traceSummary.tokens.total_tokens)
-                    : '-'}{' '}
-                  tokens
-                </span>
-              </div>
-            </div>
-
-            {/* Tabs */}
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1">
-              <TabsList>
-                <TabsTrigger value="overview">Overview</TabsTrigger>
+            <EvaluationSummary report={report} />
+            <Tabs
+              value={activeTab}
+              onValueChange={(value) => locate('panel', value === 'overview' ? null : value)}
+              className="flex-1"
+            >
+              <TabsList className={styles.tabs} aria-label="Evaluation details">
+                <TabsTrigger value="overview">Case details</TabsTrigger>
+                <TabsTrigger value="metrics">Metrics</TabsTrigger>
                 <TabsTrigger value="trace">Trace</TabsTrigger>
-                <TabsTrigger value="assertions">Assertions</TabsTrigger>
+                <TabsTrigger value="assertions">Model feedback</TabsTrigger>
               </TabsList>
-
-              {/* Overview Tab */}
-              <TabsContent
-                value="overview"
-                className="mt-[var(--space-group)] space-y-[var(--space-section)]"
-              >
+              <TabsContent value="overview" className="mt-3">
+                <EvaluationCase
+                  report={report}
+                  selected={search.get('rule')}
+                  select={(p) => locate('rule', String(p))}
+                />
+              </TabsContent>
+              <TabsContent value="metrics" className="mt-3 space-y-4">
+                <AdditionalMetrics report={report} />
+                {report.stepTime ? (
+                  <p className="text-sm text-muted-foreground">
+                    Sum of step durations · {report.stepTime}. Parent and child steps can overlap.
+                  </p>
+                ) : null}
                 <div className="grid gap-[var(--space-section)] lg:grid-cols-2">
                   {/* Dimension Scores */}
                   <Card>
@@ -538,7 +485,7 @@ export default function RunDetailPage() {
                   {/* Trajectory Summary */}
                   <Card>
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-base">Trajectory Summary</CardTitle>
+                      <CardTitle className="text-base">Recorded trajectory summary</CardTitle>
                     </CardHeader>
                     <CardContent>
                       {traceSummary ? (
@@ -629,21 +576,21 @@ export default function RunDetailPage() {
                   <Card>
                     <CardHeader className="pb-2">
                       <CardTitle className="flex items-center gap-2 text-base">
-                        Assertions
+                        Model feedback
                         <Badge variant="outline" className="text-xs font-normal">
                           {llmAssertions.filter((a) => a.passed || a.type === 'pass').length}/
                           {llmAssertions.length} passed
                         </Badge>
                       </CardTitle>
                       <p className="text-xs text-muted-foreground">
-                        Runner evaluation results. Select assertions to pin lessons into future
-                        conversations, or Re-tune to start a new iteration.
+                        Generated feedback is separate from the recorded rule checks in Case
+                        details.
                       </p>
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-3">
                         {llmAssertions.map((assertion) => {
-                          const isFailed = assertion.type === 'fail' || assertion.passed === false;
+                          const isFailed = assertion.type === 'fail';
                           const isWarning = assertion.type === 'warning';
                           const isPassed = !isFailed && !isWarning;
                           return (
@@ -687,9 +634,11 @@ export default function RunDetailPage() {
                                     >
                                       {isPassed ? 'passed' : isFailed ? 'failed' : 'warning'}
                                     </Badge>
-                                    <span className="text-xs text-muted-foreground">
-                                      {Math.round(assertion.confidence * 100)}% confidence
-                                    </span>
+                                    {assertion.confidence !== undefined ? (
+                                      <span className="text-xs text-muted-foreground">
+                                        {Math.round(assertion.confidence * 100)}% confidence
+                                      </span>
+                                    ) : null}
                                   </div>
                                   <p className="mt-1 text-sm">{assertion.message}</p>
                                   {assertion.patch_suggestion && (
@@ -716,7 +665,7 @@ export default function RunDetailPage() {
                 ) : (
                   <Card>
                     <CardContent className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-                      No assertions available
+                      No model feedback recorded
                     </CardContent>
                   </Card>
                 )}

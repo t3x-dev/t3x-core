@@ -1,0 +1,133 @@
+.sections {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: 12px;
+}
+.nav,
+.actions,
+.nav .list,
+.nav .tab,
+.panel > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nav {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--stroke-default);
+}
+.nav .list {
+  height: 38px;
+  gap: 10px;
+  background: transparent;
+  padding: 0;
+  justify-content: flex-start;
+}
+.nav .tab {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 4px 8px;
+  border-radius: 0;
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 13px;
+}
+.nav .tab:hover,
+.actions a:hover,
+.actions button:hover {
+  color: var(--accent-commit);
+}
+.nav .tab[data-state="active"] {
+  border-color: var(--accent-commit);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.nav .tab svg {
+  width: 14px;
+  height: 14px;
+}
+.actions {
+  padding-bottom: 4px;
+  flex-wrap: wrap;
+}
+.actions > span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.actions a,
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 7px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.structure {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.structure[hidden],
+.structure[data-state="inactive"] {
+  display: none;
+}
+.panel {
+  flex: 1;
+  overflow: auto;
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.panel > header,
+.panel > p,
+.panel > ul > li,
+.panel > dl > div {
+  padding: 14px 18px;
+}
+.panel > header,
+.panel > ul > li + li,
+.panel > dl > div {
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.panel > header {
+  min-height: 51px;
+}
+.panel > header h2 {
+  font-weight: 600;
+  font-size: 14px;
+}
+.panel > header span,
+.panel > dl dt,
+.panel > p {
+  color: var(--text-secondary);
+}
+.panel > dl > div {
+  display: grid;
+  grid-template-columns: minmax(132px, 20%) minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.panel > header button,
+.actions button {
+  cursor: pointer;
+}
+.panel > header button {
+  color: var(--accent-commit);
+  margin-left: auto;
+}
+.panel > header button:disabled,
+.actions button:disabled {
+  cursor: default;
+  color: var(--text-tertiary);
+}

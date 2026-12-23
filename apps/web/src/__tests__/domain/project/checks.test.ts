@@ -1,11 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { checkItems, checkRecordView, checksHref, checksReturnTo } from '@/domain/project/checks';
+import {
+  checkItems,
+  checkRecordView,
+  checksHref,
+  checksReturnTo,
+  orderedPrChecks,
+} from '@/domain/project/checks';
 import {
   isSupportedRepositorySuffix,
   repositoryLocation,
 } from '@/domain/project/repositoryLocation';
 
 describe('Checks identity and navigation', () => {
+  it('orders readiness by status then name without reordering the recorded evidence', () => {
+    const raw = [
+      { status: 'passed', title: 'Target', id: 't' },
+      { status: 'not_verified', title: 'Evidence', id: 'e' },
+      { status: 'blocked', title: 'Conflict', id: 'c' },
+      { status: 'passed', title: 'Source', id: 's' },
+    ];
+    const ids = (items: typeof raw) =>
+      orderedPrChecks(items, (item) => item.title).map((item) => item.id);
+    expect(ids(raw)).toEqual(['c', 'e', 's', 't']);
+    expect(ids([...raw].reverse())).toEqual(ids(raw));
+    expect(raw[0].id).toBe('t');
+  });
+  it('treats a recorded branch tip as a dated observation while preserving raw evidence', () => {
+    const message = 'sha256:' + 'a'.repeat(64) + ' is the current head of topic/test.';
+    const [record] = checkItems({
+      id: 'pull-request:p',
+      kind: 'pull-request',
+      created_at: '',
+      payload: {
+        checks: [{ checkId: 'source', title: 'Source commit', status: 'passed', message }],
+      },
+    });
+    expect(record.summary).toBe('aaaaaaa was the head of topic/test when checked.');
+    expect(record.evidence).toMatchObject({ message });
+  });
   it('preserves encoded snapshot identity and return context through canonical routing', () => {
     const url = new URL(
       checksHref('p', {
@@ -157,7 +189,10 @@ describe('Checks identity and navigation', () => {
       },
     });
     expect(view.status).toBe('failed');
-    expect(view.items.find((item) => item.id === 'validation')?.findings).toEqual([error, gap]);
+    expect(view.items.find((item) => item.id === 'validation')?.findings).toEqual([
+      { ...error, severity: 'error' },
+      { ...gap, severity: 'gap' },
+    ]);
     expect(view.items.find((item) => item.id === 'runner')?.findings).toEqual([finding]);
   });
 
@@ -182,10 +217,17 @@ describe('Checks identity and navigation', () => {
             status: 'passed',
             message: 'No CommitV2 Statement constraint provider configured',
           },
+          {
+            checkId: 'f',
+            title: 'Failed check',
+            status: 'failed',
+            message: 'No CommitV2 Statement constraint provider configured',
+          },
         ],
       },
     });
     expect(items[0].status).toBe('not_verified');
+    expect(items[1].status).toBe('failed');
     expect(items[0].evidence).toMatchObject({ status: 'passed' });
   });
 });

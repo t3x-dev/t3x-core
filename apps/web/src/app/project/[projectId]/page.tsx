@@ -20,6 +20,7 @@ import {
 } from '@/components/project/projectTabModel';
 import { WorkspaceReviewHistory } from '@/components/workspaces/WorkspaceReviewHistory';
 import { isRefHeadIntegrityInvalid } from '@/domain/format/errors';
+import { checksReturnTo } from '@/domain/project/checks';
 import { repositoryObjectHref } from '@/domain/project/objectLocation';
 import {
   getCanonicalRepositoryPath,
@@ -460,6 +461,7 @@ export function ProjectDetailPageContent({
               key={JSON.stringify([projectId, shellBranch])}
               projectId={projectId}
               name={project.name}
+              description={project.description}
               branch={shellBranch}
               onBranchChange={(branch) =>
                 router.push(workspaceShellLocation(getProjectRepoPath(project), branch), {
@@ -481,18 +483,31 @@ export function ProjectDetailPageContent({
       case 'reviews':
         return (
           <ProjectReviewsTab
+            canEdit={(projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true}
+            reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
+            initialCheckId={
+              searchParams.get('prTab') === 'checks' && searchParams.getAll('prCheck').length === 1
+                ? searchParams.get('prCheck') || undefined
+                : undefined
+            }
             onDetailTabChange={(tab) => {
               const next = new URLSearchParams(searchParams.toString());
               next.set('prTab', tab);
+              if (tab !== 'checks') next.delete('prCheck');
               router.replace(`${pathname}?${next}`, { scroll: false });
             }}
             key={projectId}
             onPullRequestNumberChange={(number) => {
               const next = new URLSearchParams(searchParams.toString());
+              next.delete('prCheck');
               if (number) next.set('pr', String(number));
-              else next.delete('pr');
+              else {
+                next.delete('pr');
+                next.delete('prTab');
+                next.delete('returnTo');
+              }
               const query = next.toString();
               const href = query ? `${pathname}?${query}` : pathname;
               if (number) router.push(href, { scroll: false });
@@ -505,7 +520,6 @@ export function ProjectDetailPageContent({
       case 'community':
         return (
           <ProjectCommunityTab
-            branch={searchParams.get('branch')}
             projectId={projectId}
             namespaceId={
               fetchedProject?.namespaceId === undefined

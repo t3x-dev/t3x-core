@@ -41,6 +41,7 @@ export function ToolPicker({
   search,
   select,
   cancel,
+  leave,
   searchChanges,
   links = [],
 }: {
@@ -51,6 +52,7 @@ export function ToolPicker({
   searchChanges?: SearchChanges;
   links?: PickerLink[];
   cancel: () => void;
+  leave: () => void;
 }) {
   const copy = useShellCopy();
   const [value, setValue] = useState('');
@@ -70,7 +72,7 @@ export function ToolPicker({
   const count = results.length + destinations.length;
   function destination({ href, icon: Icon, label }: PickerLink) {
     return (
-      <Link href={href} key={label} prefetch={false}>
+      <Link href={href} key={label} prefetch={false} onNavigate={leave}>
         <Icon size={17} />
         {label}
         <ArrowUpRight size={14} />
@@ -86,11 +88,23 @@ export function ToolPicker({
   }
 
   function choice({ tool, label }: Item) {
+    const split = tool.fieldTab?.path === label ? label.lastIndexOf('/') + 1 : 0;
+    const version =
+      terms.length && !tool.fieldTab && tool.tabLabel?.startsWith(label + ' · ')
+        ? tool.tabLabel.slice(label.length)
+        : '';
     return (
-      <button key={JSON.stringify([tool.id, label])} type="button" onClick={() => select(tool.id)}>
+      <button
+        key={JSON.stringify([tool.id, label])}
+        type="button"
+        aria-label={split ? label : undefined}
+        onClick={() => select(tool.id)}
+      >
         <tool.icon size={17} data-tone={tool.tone} />
         <span>
-          {label}
+          {split > 0 && <span className={picker.path}>{label.slice(0, split)}</span>}
+          {label.slice(split)}
+          {version}
           {tool.label !== label && <small>{tool.label}</small>}
         </span>
         {tabs.includes(tool.id) && <Check size={15} aria-label={copy.alreadyOpen} />}
@@ -174,15 +188,15 @@ export function ToolPicker({
         <div ref={list} className={picker.list}>
           {terms.length ? (
             <>
-              {(count > 0 || !searchChanges) && (
-                <h3 aria-live="polite">
-                  {searchChanges
+              <h3 aria-live="polite">
+                {searchChanges
+                  ? count
                     ? 'Tools and current content · ' + count
-                    : count
-                      ? copy.resultCount(count)
-                      : copy.noTools}
-                </h3>
-              )}
+                    : 'No matching tools or current content.'
+                  : count
+                    ? copy.resultCount(count)
+                    : copy.noTools}
+              </h3>
               {results.map(choice)}
               {destinations.map(destination)}
               {searchChanges?.(value.trim(), select)}

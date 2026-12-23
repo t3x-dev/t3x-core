@@ -1,0 +1,184 @@
+.comparison {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.comparison > header,
+.comparison fieldset,
+.pair,
+.pair label,
+.filters,
+.filters label,
+.impact header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.comparison > header,
+.filters,
+.impact header {
+  justify-content: space-between;
+}
+.comparison > header {
+  border-bottom: 1px solid var(--stroke-divider);
+  padding: 10px 16px;
+  min-height: 54px;
+}
+.comparison h2,
+.comparison h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.comparison fieldset {
+  background: var(--surface-panel);
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+}
+.comparison fieldset button,
+.pair button,
+.empty button {
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+}
+.comparison fieldset button[aria-pressed="true"] {
+  background: var(--surface-card);
+  color: var(--text-primary);
+  border-color: var(--stroke-default);
+  font-weight: 600;
+}
+.comparison fieldset button:hover,
+.empty button,
+.pair button:enabled:hover {
+  color: var(--accent-commit);
+}
+.pair button:disabled {
+  cursor: default;
+  color: var(--text-tertiary);
+}
+.pair,
+.baseline {
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.pair label {
+  min-width: 0;
+  flex: 1;
+}
+.pair select,
+.filters label {
+  min-width: 0;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+  height: 34px;
+  background: var(--surface-card);
+  padding: 4px 10px;
+  color: var(--text-primary);
+}
+.pair select {
+  flex: 1;
+}
+.pair select:disabled {
+  color: var(--text-tertiary);
+}
+.baseline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+}
+.baseline span,
+.baseline code,
+.filters,
+.impact header span,
+.impact p,
+.empty {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.baseline span {
+  display: block;
+  margin-bottom: 4px;
+}
+.baseline strong {
+  font-weight: 600;
+}
+.results,
+.impact {
+  padding: 14px 16px;
+}
+.filters {
+  margin-bottom: 10px;
+}
+.filters input {
+  min-width: 230px;
+  font-size: 13px;
+  outline: none;
+}
+.filters label:focus-within {
+  outline: 2px solid var(--accent-commit);
+}
+.empty {
+  display: block;
+  padding: 22px 16px;
+}
+.impact article {
+  display: grid;
+  grid-template-columns: minmax(150px, 22%) minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 12px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.impact article strong {
+  font-weight: 500;
+}
+.impact p {
+  margin-block: 5px;
+}
+.impact details {
+  margin-top: 10px;
+}
+.impact summary {
+  cursor: pointer;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.impact ul {
+  margin-block: 6px;
+  padding-left: 18px;
+}
+.impact li {
+  padding: 3px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.impact header {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 12px 0;
+}
+.impact [data-attention="true"] {
+  color: var(--status-warning);
+}
+.baseline div > span:last-child {
+  margin: 4px 0 0;
+}
+
+.impact a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 7px;
+  color: var(--accent-commit);
+  font-size: 12px;
+}
+.impact a:hover {
+  text-decoration: underline;
+}

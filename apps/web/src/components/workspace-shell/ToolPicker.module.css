@@ -69,6 +69,16 @@
   margin-top: 20px;
 }
 
+.list h3.commitGroup {
+  position: static;
+  display: block;
+  padding-block: 0;
+  margin-top: 14px;
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+
 .list > :is(button, a),
 .grid :is(button, a) {
   display: flex;
@@ -103,6 +113,11 @@
 .list > :is(button, a) > svg[aria-label],
 .grid :is(button, a) > svg[aria-label] {
   color: var(--accent-commit);
+}
+
+.path {
+  font-weight: 400;
+  color: var(--text-secondary);
 }
 
 .list small {

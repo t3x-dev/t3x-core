@@ -1,0 +1,136 @@
+.rules {
+  font-size: 13px;
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.rules header,
+.sectionTitle,
+.links,
+.rules .path,
+.rules .add,
+.guidance,
+.guidance label,
+.row > button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.rules header {
+  padding: 10px 16px;
+  min-height: 52px;
+}
+.rules h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.rules h3 {
+  font-weight: 600;
+}
+.rules button {
+  cursor: pointer;
+  color: var(--accent-commit);
+}
+.rules button:disabled {
+  cursor: default;
+  color: var(--text-tertiary);
+}
+.rules .all:hover,
+.rules .path:hover,
+.row > button:hover {
+  text-decoration: underline;
+}
+.rules .add {
+  padding: 5px 10px;
+  margin-left: auto;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+}
+.rules .add:hover {
+  background: var(--surface-panel);
+}
+.rules header span,
+.sectionTitle span,
+.rules section > p,
+.row span,
+.form p,
+.guidance,
+.check span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.sectionTitle {
+  padding: 10px 16px;
+  border-block: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+}
+.sectionTitle > span:nth-child(3) {
+  margin-left: auto;
+}
+.row,
+.check {
+  display: grid;
+  align-items: center;
+  gap: 16px;
+  grid-template-columns: minmax(0, 25%) minmax(0, 1fr) minmax(0, 24%) auto;
+  padding: 13px 16px;
+}
+.check {
+  grid-template-columns: minmax(0, 25%) minmax(0, 1fr);
+}
+.check span {
+  color: var(--text-primary);
+}
+.rules .path {
+  gap: 4px;
+  justify-self: start;
+  text-align: left;
+}
+.path svg {
+  flex-shrink: 0;
+}
+.check + .check,
+.entry + .entry {
+  border-top: 1px solid var(--stroke-divider);
+}
+.row strong {
+  font-weight: 600;
+}
+.row span {
+  display: block;
+  margin-top: 3px;
+}
+.row p {
+  white-space: pre-wrap;
+}
+.entry[data-active] > .row {
+  background: var(--accent-commit-soft);
+}
+.rules section > p {
+  padding: 18px 16px;
+}
+.rules .row [role="alert"] {
+  color: var(--status-error);
+}
+.form {
+  padding: 14px 16px;
+}
+.form p {
+  margin-top: 8px;
+}
+.form button {
+  color: var(--status-error);
+}
+.guidance {
+  margin-top: 10px;
+  gap: 16px;
+}
+.guidance select {
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  color: var(--text-primary);
+  max-width: 380px;
+}

@@ -336,7 +336,7 @@ export function SchemaYamlEditor({
                 disabled={!!busy || !parsed.definition}
                 onClick={() => void save(true)}
               >
-                Apply schema and review
+                Preview candidate adoption
               </Button>
             </>
           )}

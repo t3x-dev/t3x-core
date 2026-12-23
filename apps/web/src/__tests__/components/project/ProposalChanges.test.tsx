@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
 import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProposalList, ProposalSummary } from '@/components/workspace-shell/live/ProposalChanges';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 
@@ -37,7 +37,7 @@ describe('Shell proposal lists', () => {
     expect(screen.queryByText('Retries')).toBeNull();
   });
 
-  it('summarizes a large receipt before listing fields, and preserves counts through folding', () => {
+  it('summarizes a large receipt before listing fields, and preserves counts through folding', async () => {
     const cards = Array.from({ length: 69 }, (_, i) => ({
       path: 'area' + Math.floor(i / 6) + '/field' + i,
       nodeId: String(i),
@@ -47,7 +47,11 @@ describe('Shell proposal lists', () => {
     expect(screen.getByText('69 changes')).toBeVisible();
     expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(12);
     expect(screen.queryByText('Value 0')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /area11 / }));
+    const last = screen.getByRole('button', { name: /area11 / });
+    const reveal = vi.fn();
+    last.closest('section')!.scrollIntoView = reveal;
+    fireEvent.click(last);
+    await waitFor(() => expect(reveal).toHaveBeenCalledWith({ block: 'nearest' }));
     expect(screen.getByText('Value 68')).toBeVisible();
     expect(screen.queryByText('Value 0')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));

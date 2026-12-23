@@ -126,6 +126,7 @@ export function LiveConversation({
             <RichMessage
               key={message.id}
               messageId={message.id}
+              visibleTool={visibleTool}
               text={message.content}
               progress={!reply.unavailable && <ReplyProgress rings={message.rings} />}
               reply={reply}

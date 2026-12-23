@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
  * settings page (identity edits, integrity checks, exports, deletion).
  */
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { deleteProject } from '@/commands/projects/deleteProject';
 import { updateProject } from '@/commands/projects/updateProject';
 import { useRepositoryProjectDetail } from '@/hooks/projects/useProjectDetail';
@@ -36,14 +36,26 @@ export function useProjectSettings(projectId: string) {
     statsLoading,
   } = useRepositoryProjectDetail(projectId, true);
 
+  // The form remounts when the canonical name or description changes.
+  const [savedDetails, setSavedDetails] = useState<{
+    id: string;
+    name: string;
+    description: string;
+  } | null>(null);
   const saveGeneral = useCallback(
     async ({ description, name }: { description: string; name: string }) => {
+      setSavedDetails(null);
       const updated = await updateProject(projectId, {
         metadata: { description },
         ...(name !== project?.name ? { name } : {}),
       });
       const metadata = updated.metadata;
       updateDetail(updated);
+      setSavedDetails({
+        id: projectId,
+        name: updated.name ?? name,
+        description: typeof metadata?.description === 'string' ? metadata.description : description,
+      });
       useProjectStore.getState().updateProject(projectId, {
         description: typeof metadata?.description === 'string' ? metadata.description : description,
         metadata,
@@ -90,6 +102,10 @@ export function useProjectSettings(projectId: string) {
     statsError: statsError?.message ?? null,
     project,
     remove,
+    generalSaved:
+      savedDetails?.id === projectId &&
+      savedDetails.name === project?.name &&
+      savedDetails.description === projectDescription(project),
     saveGeneral,
     verify,
   };

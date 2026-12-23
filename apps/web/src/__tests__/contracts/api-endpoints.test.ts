@@ -154,7 +154,12 @@ describe('Frontend API Endpoint References', () => {
   describe('Type Definitions', () => {
     it('EngineRun type has required fields', () => {
       // Check that EngineRun interface has snake_case fields
-      const engineRunMatch = apiCode.match(/export interface EngineRun \{[\s\S]*?\n\}/);
+      const domainCode = fs.readFileSync(
+        path.join(__dirname, '../../domain/project/evaluation.ts'),
+        'utf8'
+      );
+      expect(apiCode).toMatch(/export type \{ EngineRun \} from '@\/domain\/project\/evaluation'/);
+      const engineRunMatch = domainCode.match(/export interface EngineRun \{[\s\S]*?\n\}/);
       expect(engineRunMatch).not.toBeNull();
 
       const interfaceCode = engineRunMatch![0];
@@ -206,11 +211,18 @@ describe('Eval Page API Usage', () => {
   const evalPagePath = path.join(__dirname, '../../app/deploy/eval/[runId]/page.tsx');
   const evalPageCode = fs.readFileSync(evalPagePath, 'utf8');
 
-  it('imports getEngineRun', () => {
-    expect(evalPageCode).toMatch(/import[\s\S]*getEngineRun[\s\S]*from/);
+  it('reads the selected run through the scoped evaluation query', () => {
+    const hook = fs.readFileSync(
+      path.join(__dirname, '../../hooks/projects/useEvaluations.ts'),
+      'utf8'
+    );
+    expect(evalPageCode).toMatch(/useEvaluation\(runId,\s*project\)/);
+    expect(hook).toMatch(/evaluationQuery\(id,\s*projectId\)/);
   });
 
-  it('calls getEngineRun for loading run data', () => {
-    expect(evalPageCode).toMatch(/getEngineRun\(/);
+  it('loads Engine reports via getEngineRun and verifies the requested scope', () => {
+    const query = fs.readFileSync(path.join(__dirname, '../../queries/evaluations.ts'), 'utf8');
+    expect(query).toMatch(/import[\s\S]*getEngineRun[\s\S]*from '@\/infrastructure\/runner'/);
+    expect(query).toMatch(/requireEvaluation\(await getEngineRun\(id\),\s*projectId,\s*id\)/);
   });
 });

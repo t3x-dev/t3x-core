@@ -46,7 +46,7 @@ button.start {
 
 button.start,
 button.back {
-  inline-size: min(100%, 8rem);
+  inline-size: min(100%, var(--decision-action-width, 8rem));
   flex: none;
 }
 

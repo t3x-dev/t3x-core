@@ -12,7 +12,8 @@ import { fetchTreeDiff } from '@/queries/treeDiff';
 
 export function useTreeDiff() {
   const loadDiff = useCallback(
-    async (baseHash: string, targetHash: string) => fetchTreeDiff(baseHash, targetHash),
+    async (baseHash: string, targetHash: string, projectId?: string) =>
+      fetchTreeDiff(baseHash, targetHash, projectId),
     []
   );
   return { loadDiff };

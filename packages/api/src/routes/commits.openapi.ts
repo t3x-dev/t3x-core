@@ -413,7 +413,8 @@ async function commitReadFields(
   db: RepositoryDB,
   projectId: string,
   graph: VerifiedCommitGraph,
-  receipt: Awaited<ReturnType<typeof findTransitionCommitReceipt>>
+  receipt: Awaited<ReturnType<typeof findTransitionCommitReceipt>>,
+  summary = false
 ) {
   const audit = await getRepositoryDecisionAuditByDigest(
     db,
@@ -426,7 +427,7 @@ async function commitReadFields(
     committed_by: receipt?.actor ?? null,
     decided_by: audit?.actor ?? null,
     operation_count: graph.effect.operations.length,
-    content: semanticContentFromTransitionState(graph.state),
+    ...(summary ? {} : { content: semanticContentFromTransitionState(graph.state) }),
     message: proposalMessage(graph),
   };
 }
@@ -706,24 +707,27 @@ commitRoutes.openapi(getCommitRoute, async (c) => {
   }
 });
 
-async function withSemanticCommitFields(
+type HistoryPage = { limit: number; offset: number; summary: boolean };
+
+async function withCommitFields(
   db: RepositoryDB,
   projectId: string,
-  entry: CommitHistoryEntry
+  entry: CommitHistoryEntry,
+  summary: boolean
 ) {
   const [graph, receipt] = await Promise.all([
     getVerifiedTransitionCommitGraph(db, projectId, entry.id),
     findTransitionCommitReceipt(db, projectId, entry.id),
   ]);
   if (!graph) throw new Error(`Missing Commit graph for ${entry.id}`);
-  return { ...entry, ...(await commitReadFields(db, projectId, graph, receipt)) };
+  return { ...entry, ...(await commitReadFields(db, projectId, graph, receipt, summary)) };
 }
 
 async function listCommitHistoryForRef(
   db: RepositoryDB,
   projectId: string,
   refName: string,
-  options: { limit: number; offset: number }
+  options: HistoryPage
 ) {
   const head = await getTransitionRefHead(db, { projectId, refName });
   if (head.format === 'empty') return [];
@@ -739,7 +743,7 @@ async function listCommitHistoryForRef(
         ? projectCommitV2(head.commit, head.recordedAt)
         : await getCommitHistoryEntry(db, projectId, digest);
     if (!entry) continue;
-    commits.push(await withSemanticCommitFields(db, projectId, entry));
+    commits.push(await withCommitFields(db, projectId, entry, options.summary));
     stack.push(...entry.parents);
   }
   return commits.slice(options.offset, options.offset + options.limit);
@@ -748,14 +752,15 @@ async function listCommitHistoryForRef(
 async function listCommitHistoryForAllRefs(
   db: RepositoryDB,
   projectId: string,
-  options: { limit: number; offset: number }
+  options: HistoryPage
 ) {
   const branches = await findBranchesByProject(db, { projectId, limit: 1000, offset: 0 });
-  const byDigest = new Map<string, Awaited<ReturnType<typeof withSemanticCommitFields>>>();
+  const byDigest = new Map<string, Awaited<ReturnType<typeof withCommitFields>>>();
   for (const branch of branches) {
     const entries = await listCommitHistoryForRef(db, projectId, branch.name, {
       limit: options.limit + options.offset,
       offset: 0,
+      summary: options.summary,
     });
     for (const entry of entries) {
       if (!byDigest.has(entry.id)) byDigest.set(entry.id, entry);
@@ -779,7 +784,15 @@ const listCommitsRoute = createRoute({
     params: z.object({
       projectId: z.string().min(1),
     }),
-    query: PaginationQuerySchema.extend({ branch: z.string().trim().min(1).optional() }),
+    query: PaginationQuerySchema.extend({
+      branch: z.string().trim().min(1).optional(),
+      projection: z
+        .enum(['summary'])
+        .optional()
+        .describe(
+          'Omit State contents from history rows while retaining commit identity and attribution.'
+        ),
+    }),
   },
   responses: {
     200: {
@@ -805,16 +818,17 @@ const listCommitsRoute = createRoute({
 
 commitRoutes.openapi(listCommitsRoute, async (c) => {
   const { projectId } = c.req.valid('param');
-  const { branch, limit, offset } = c.req.valid('query');
+  const { branch, limit, offset, projection } = c.req.valid('query');
   const db = await getDB();
 
   try {
     const accessResult = await assertProjectAccess(c, db, projectId);
     if (accessResult instanceof Response) return accessResult;
 
+    const page = { limit, offset, summary: projection === 'summary' };
     const commits = branch
-      ? await listCommitHistoryForRef(db, projectId, branch, { limit, offset })
-      : await listCommitHistoryForAllRefs(db, projectId, { limit, offset });
+      ? await listCommitHistoryForRef(db, projectId, branch, page)
+      : await listCommitHistoryForAllRefs(db, projectId, page);
     const addresses = await listRepositoryObjectAddresses(
       db,
       projectId,

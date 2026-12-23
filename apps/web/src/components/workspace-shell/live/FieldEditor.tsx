@@ -1,7 +1,11 @@
 import { Check, FilePenLine } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { createContext, useContext, useId, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
+import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { stateValueType } from '@/domain/project/stateFieldTable';
+import { draftSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { ShellSave } from '@/hooks/workspaces/useShellSave';
@@ -10,6 +14,7 @@ import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import styles from './Editing.module.css';
+import { LiveDraft } from './LiveDraft';
 import ui from './RichMessage.module.css';
 
 export const LiveEditing = createContext<
@@ -38,6 +43,7 @@ export function editTools(edits: ShellEdits): Tool[] {
     tools.push({
       id: editorId(path),
       label: 'Edit ' + display(path),
+      fieldTab: { path: display(path), mode: 'edit', pending: edits.inputs.has(path) },
       tone: 'blue',
       icon: FilePenLine,
       closePrompt: () => {
@@ -87,14 +93,30 @@ function FieldList() {
             onChange={(e) => setQuery(e.target.value)}
           />
           <ul className={styles.fields}>
-            {fields.map(([path, value]) => (
-              <li key={path}>
-                <button type="button" onClick={() => edits.open(editorId(path))}>
-                  <span>{display(path)}</span>
-                  <small>{edits.inputs.has(path) ? 'Editing' : stateValueType(value)}</small>
-                </button>
-              </li>
-            ))}
+            {fields.map(([path, value]) => {
+              const label = display(path);
+              const index = label.lastIndexOf('/');
+              const parent = index > 0 ? label.slice(0, index) : '';
+              const start = parent.lastIndexOf('/') + 1;
+              const status = edits.inputs.has(path) ? 'Not applied' : stateValueType(value);
+              return (
+                <li key={path}>
+                  <button
+                    type="button"
+                    onClick={() => edits.open(editorId(path))}
+                    aria-label={label + ' ' + status}
+                    title={label}
+                  >
+                    <bdi>{label.slice(index + 1) || label}</bdi>
+                    <bdi>
+                      <span className={styles.ancestors}>{parent.slice(0, start)}</span>
+                      {parent.slice(start)}
+                    </bdi>
+                    <small>{status}</small>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {fields.length === 0 && (
             <p>
@@ -105,6 +127,42 @@ function FieldList() {
         </div>
       </div>
     </ToolCard>
+  );
+}
+
+function FieldDefinition({ path }: { path: string }) {
+  const draft = useContext(LiveDraft);
+  const pathname = usePathname();
+  const binding = draft?.view.currentSchema;
+  if (!draft || binding?.status !== 'bound' || !binding.schemaHash) return null;
+  const { candidate, view } = draft;
+  const field = authoringSemanticPath(path) ?? path;
+  const row = fieldAtBinding(binding, field);
+  const base = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(candidate.projectId);
+  return (
+    <p className={ui.identity}>
+      {row && (
+        <>
+          {typeof row.definition.type === 'string' ? row.definition.type : 'Node'} ·{' '}
+          {row.required ? 'Required' : 'Optional'} ·{' '}
+        </>
+      )}
+      <Link
+        prefetch={false}
+        className={ui.link}
+        href={draftSchemaHref(
+          base,
+          candidate.targetBranch,
+          candidate.id,
+          view.workspaceRevision,
+          binding.schemaHash,
+          field,
+          draft.stateEntry
+        )}
+      >
+        View draft Schema
+      </Link>
+    </p>
   );
 }
 
@@ -136,7 +194,9 @@ function EditField({ path }: { path: string }) {
               ? 'Not applied yet'
               : edits.items.length
                 ? edits.items.length + ' unsaved'
-                : 'No local changes'}
+                : edits.inputs.size
+                  ? 'Other fields have unapplied input'
+                  : 'No local changes'}
           </span>
           {edits.items.length > 0 && (
             <button type="button" className={ui.link} onClick={() => edits.open('save')}>
@@ -170,6 +230,7 @@ function EditField({ path }: { path: string }) {
               <code>{path}</code>
             </details>
           )}
+          <FieldDefinition path={path} />
           <div className={styles.preview}>
             <span>Current value</span>
             <StateValueReader value={field.value} compact />

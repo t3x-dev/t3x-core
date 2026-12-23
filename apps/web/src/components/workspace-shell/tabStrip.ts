@@ -22,9 +22,15 @@ export function watchTabStrip(trigger: HTMLButtonElement) {
       const visible = Math.min(right, frame.right) - Math.max(left, frame.left);
       // Leave room for a readable label beside the reserved, hidden close button.
       const clipped = visible < width - 1;
-      return { tab, clipped, fragment: clipped && visible < 112 };
+      const fragment = clipped && visible < 112;
+      const inset = !fragment && left < frame.left - 1 ? frame.left - left + 6 : 0;
+      return { tab, clipped, fragment, inset };
     });
-    for (const { tab, clipped, fragment } of tabs) {
+    for (const { tab, clipped, fragment, inset } of tabs) {
+      if (tab instanceof HTMLElement) {
+        if (inset) tab.style.setProperty('--tab-inset', inset + 'px');
+        else tab.style.removeProperty('--tab-inset');
+      }
       tab.toggleAttribute('data-clipped', clipped);
       tab.toggleAttribute('data-fragment', fragment);
     }
