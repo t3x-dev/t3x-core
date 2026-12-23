@@ -14,6 +14,10 @@
 .deletedSurface {
   background: var(--surface-app);
 }
+.directoryScroll {
+  --pagination-height: 70px;
+  scroll-padding-block: 8px calc(var(--pagination-height) + 8px);
+}
 .namespaceContext {
   display: flex;
   align-items: center;
@@ -182,6 +186,10 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.repositoryLink:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 .readOnly {
   padding: 2px 7px;
   border: 1px solid var(--stroke-divider);
@@ -251,7 +259,7 @@
   gap: 12px;
   margin-top: auto;
   padding: 17px 0 20px;
-  min-height: 70px;
+  min-height: var(--pagination-height);
   border-top: 1px solid var(--stroke-divider);
   color: var(--text-secondary);
   font-size: 12px;
@@ -980,8 +988,14 @@
     margin-top: 4px;
     background: transparent;
   }
+  .desktop[data-layout="design3"] .directoryScroll {
+    scroll-padding-block-end: 8px;
+  }
 }
 @media (max-width: 760px) {
+  .directoryScroll {
+    scroll-padding-block-end: 8px;
+  }
   .toolbar .filterToggle {
     display: inline-flex;
     order: -1;

@@ -754,7 +754,13 @@ function ProjectDirectoryContent({
         />
       )}
 
-      <div className={cn(management.content, deletedView && styles.deletedSurface)} ref={pageRef}>
+      <div
+        className={cn(
+          management.content,
+          deletedView ? styles.deletedSurface : styles.directoryScroll
+        )}
+        ref={pageRef}
+      >
         <main
           data-page-frame="directory"
           className={cn(
