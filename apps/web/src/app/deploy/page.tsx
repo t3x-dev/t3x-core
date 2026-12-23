@@ -34,6 +34,7 @@ import { evaluationCompareHref } from '@/domain/evaluationLocation';
 import { useProjectCrud } from '@/hooks/projects/useProjectCrud';
 import { useKeyboardNavigation } from '@/hooks/shared/useKeyboardNavigation';
 import { useQuery } from '@/hooks/shared/useQuery';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import {
   ApiError,
   checkRunnerHealth,
@@ -81,7 +82,6 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
   const runnerHealthy = !runner.isLoading && !runner.error && runner.data?.status === 'ok';
   const [deployAgents, setDeployAgents] = useState<DeployAgent[]>([]);
   const [agentsError, setAgentsError] = useState(false);
-  const [runs, setRuns] = useState<EngineRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddAgent, setShowAddAgent] = useState(false);
   const [newAgent, setNewAgent] = useState({
@@ -97,12 +97,29 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
   );
   const { list: fetchProjects } = useProjectCrud();
 
-  // Filter states
-  const [filterModel, setFilterModel] = useState<string | null>(null);
-  const [filterOptions, setFilterOptions] = useState<{
-    models: string[];
-    prompt_versions: string[];
-  }>({ models: [], prompt_versions: [] });
+  const choices = useQuery({
+    queryKey: ['evaluation-models', projectId],
+    queryFn: () => getRunFilterOptions(projectId),
+    staleTime: 0,
+  });
+  const filterOptions = choices.data ?? { models: [], prompt_versions: [] };
+  const model = useViewPreference({
+    key: 't3x.evaluations.model',
+    scope: projectId ? { projectId } : 'user',
+    options: ['', ...filterOptions.models],
+    defaultValue: '',
+  });
+  const filterModel = model.value || null;
+  const recent = useQuery({
+    queryKey: ['evaluation-recent-runs', projectId, filterModel],
+    enabled: model.ready && !choices.isLoading,
+    queryFn: () => listEngineRuns({ project_id: projectId, model: filterModel ?? undefined }),
+    staleTime: 0,
+  });
+  const runs = recent.data?.runs ?? [];
+  useEffect(() => {
+    if (recent.error) showToast('Failed to load runs', 'error');
+  }, [recent.error]);
 
   // Load deploy agents from database and sync running status
   const loadDeployAgents = useCallback(async () => {
@@ -136,22 +153,6 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
     }
   }, [projectId]);
 
-  // Load runs with optional model filter
-  const loadRuns = useCallback(
-    async (model?: string | null) => {
-      try {
-        const runsData = await listEngineRuns({
-          project_id: projectId,
-          model: model || undefined,
-        });
-        setRuns(runsData.runs);
-      } catch (_err) {
-        showToast('Failed to load runs', 'error');
-      }
-    },
-    [projectId]
-  );
-
   // Ensure project store is initialized (for RunsTable Source column)
   useEffect(() => {
     if (!projectsInitialized) {
@@ -160,27 +161,8 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
   }, [projectsInitialized, fetchProjects]);
 
   useEffect(() => {
-    async function loadData() {
-      await Promise.all([loadDeployAgents(), loadRuns()]);
-      try {
-        setFilterOptions(await getRunFilterOptions(projectId));
-      } catch {
-        // Filter options are optional; the runs list remains available.
-      } finally {
-        setLoading(false);
-      }
-    }
-    void loadData();
-  }, [loadDeployAgents, loadRuns, projectId]);
-
-  // Handle filter changes
-  const handleFilterChange = useCallback(
-    (model: string | null) => {
-      setFilterModel(model);
-      loadRuns(model);
-    },
-    [loadRuns]
-  );
+    void loadDeployAgents().finally(() => setLoading(false));
+  }, [loadDeployAgents]);
 
   const handleAddAgent = async () => {
     if (!newAgent.id || !newAgent.name || !newAgent.endpoint) return;
@@ -220,7 +202,7 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
     }
   };
 
-  if (loading) {
+  if (loading || choices.isLoading) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -380,7 +362,7 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
               projectId={projectId}
               agents={deployAgents}
               runnerHealthy={runnerHealthy === true}
-              onRunCreated={() => void loadRuns(filterModel)}
+              onRunCreated={recent.refetch}
             />
           </div>
         </details>
@@ -404,7 +386,7 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
         router={router}
         filterModel={filterModel}
         filterOptions={filterOptions}
-        onFilterChange={handleFilterChange}
+        onFilterChange={(value) => model.select(value ?? '')}
       />
     </div>
   );

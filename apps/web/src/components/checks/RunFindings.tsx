@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import type { CheckFinding } from '@/domain/project/checks';
 import { findingText, type LocatedFinding } from '@/domain/project/runFindings';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import s from './RunFindings.module.css';
 
 function severityOf(finding: CheckFinding) {
@@ -122,6 +123,7 @@ export function FindingDetails({
 }
 
 export function RunFindings({
+  projectId,
   rows,
   fieldHref,
   selectedId,
@@ -130,6 +132,7 @@ export function RunFindings({
   logFor,
   update,
 }: {
+  projectId: string;
   rows: LocatedFinding[];
   fieldHref: (path: string, id: string) => string | undefined;
   selectedId: string | null;
@@ -139,7 +142,14 @@ export function RunFindings({
   update: (values: Record<string, string | null>) => void;
 }) {
   const levels = [...new Set(rows.map(({ finding }) => severityOf(finding)))];
-  const selected = severity && levels.includes(severity) ? severity : '';
+  const preference = useViewPreference({
+    key: 't3x.run.severity',
+    scope: { projectId },
+    options: ['', ...levels],
+    defaultValue: '',
+  });
+  const level = severity ?? (selectedId ? '' : preference.value);
+  const selected = levels.includes(level) ? level : '';
   const filtered = rows.filter(({ finding }) => !selected || severityOf(finding) === selected);
   if (!rows.length)
     return (
@@ -153,7 +163,13 @@ export function RunFindings({
       <div className={s.header}>
         <label>
           Severity
-          <select value={selected} onChange={(e) => update({ severity: e.target.value })}>
+          <select
+            value={selected}
+            onChange={(e) => {
+              preference.select(e.target.value);
+              update({ severity: e.target.value });
+            }}
+          >
             <option value="">All severities</option>
             {levels.map((level) => (
               <option key={level} value={level}>

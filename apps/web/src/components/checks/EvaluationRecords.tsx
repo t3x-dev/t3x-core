@@ -20,23 +20,39 @@ import styles from './ProjectChecksPage.module.css';
 export function RunSections({
   base,
   evaluations = false,
+  onChoose,
 }: {
   base: string;
   evaluations?: boolean;
+  onChoose: (view: 'checks' | 'evaluations') => void;
 }) {
   return (
     <nav aria-label="Run views" className={s.views}>
-      <Link href={`${base}/checks`} aria-current={!evaluations ? 'page' : undefined}>
+      <Link
+        href={`${base}/checks?view=checks`}
+        onNavigate={() => onChoose('checks')}
+        aria-current={!evaluations ? 'page' : undefined}
+      >
         Checks
       </Link>
-      <Link href={evaluationListHref(base)} aria-current={evaluations ? 'page' : undefined}>
+      <Link
+        href={evaluationListHref(base)}
+        onNavigate={() => onChoose('evaluations')}
+        aria-current={evaluations ? 'page' : undefined}
+      >
         Evaluations
       </Link>
     </nav>
   );
 }
 
-export function EvaluationRecords({ projectId }: { projectId: string }) {
+export function EvaluationRecords({
+  projectId,
+  onChoose,
+}: {
+  projectId: string;
+  onChoose: (view: 'checks' | 'evaluations') => void;
+}) {
   const base = getCanonicalRepositoryPath(usePathname()) ?? getProjectIdRepoPath(projectId);
   const params = useSearchParams();
   const page = evaluationPage(params.get('page'));
@@ -59,7 +75,7 @@ export function EvaluationRecords({ projectId }: { projectId: string }) {
       <header className={`${styles.header} ${styles.listHeader}`}>
         <div>
           <h1>Run</h1>
-          <RunSections base={base} evaluations />
+          <RunSections base={base} evaluations onChoose={onChoose} />
         </div>
         <div className={styles.headerActions}>
           <Link href={evaluationCompareHref(projectId)}>

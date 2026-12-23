@@ -2,6 +2,7 @@
 import { ArrowRight, Copy, Download, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { excerptFilename, filterLog, type LogSource } from '@/domain/project/runLogs';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { downloadTextFile } from '@/utils/downloadTextFile';
 import s from './RunLogs.module.css';
 
@@ -14,6 +15,7 @@ interface Props {
   query: string;
   setQuery: (query: string) => void;
   preferred?: string;
+  onChooseSource?: (id: string) => void;
 }
 export function RunLogs(props: Props) {
   const { sources, unavailable, params, preferred, update, setQuery } = props;
@@ -54,6 +56,7 @@ export function RunLogs(props: Props) {
 }
 
 function LogViewer({
+  onChooseSource,
   sources,
   source,
   unavailable,
@@ -66,10 +69,15 @@ function LogViewer({
   const [notice, setNotice] = useState('');
   const focus = useRef<HTMLButtonElement>(null);
   const selected = params.get('line');
+  const levelChoice = useViewPreference({
+    key: 't3x.run.log-level',
+    options: ['', 'trace', 'debug', 'info', 'warn', 'error', 'fatal', 'critical'],
+    defaultValue: '',
+  });
   const { lines, matches, current, nextError, levels, active } = filterLog(
     source.body,
     query,
-    params.get('logLevel'),
+    params.get('logLevel') ?? (selected ? null : levelChoice.value),
     selected
   );
   const filtering = !!(query.trim() || active);
@@ -123,6 +131,7 @@ function LogViewer({
               value={source.id}
               onChange={(e) => {
                 setQuery('');
+                onChooseSource?.(e.target.value);
                 update({ log: e.target.value, line: null, logLevel: null });
               }}
             >
@@ -178,7 +187,13 @@ function LogViewer({
         {levels.length ? (
           <label>
             Level{' '}
-            <select value={active} onChange={(e) => setFilters(e.target.value)}>
+            <select
+              value={active}
+              onChange={(e) => {
+                levelChoice.select(e.target.value as typeof levelChoice.value);
+                setFilters(e.target.value);
+              }}
+            >
               <option value="">All levels</option>
               {levels.map((l) => (
                 <option key={l} value={l}>
@@ -198,6 +213,7 @@ function LogViewer({
             type="button"
             onClick={() => {
               setQuery('');
+              levelChoice.select('');
               setFilters(null, '');
             }}
           >

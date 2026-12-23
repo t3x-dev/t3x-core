@@ -19,6 +19,7 @@ import { RUN_RESULTS, recordLabel } from '@/domain/project/runRecords';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { EvaluationRecords, RunSections } from './EvaluationRecords';
 import styles from './ProjectChecksPage.module.css';
 import { RunDetails } from './RunDetails';
@@ -31,20 +32,51 @@ interface ProjectChecksProps {
 
 export function ProjectChecksPage(props: ProjectChecksProps) {
   const search = useSearchParams();
-  if (!props.recordId && search.get('view') === 'evaluations') {
-    return <EvaluationRecords projectId={props.projectId} />;
+  const section = useViewPreference({
+    key: 't3x.run.section',
+    scope: { projectId: props.projectId },
+    options: ['checks', 'evaluations'],
+    defaultValue: 'checks',
+  });
+  const unqualified = !Array.from(search.keys()).some((key) => key !== 'tab');
+  if (
+    !props.recordId &&
+    (search.get('view') === 'evaluations' || (unqualified && section.value === 'evaluations'))
+  ) {
+    return <EvaluationRecords projectId={props.projectId} onChoose={section.select} />;
   }
-  return <CheckRecordsPage {...props} />;
+  return <CheckRecordsPage {...props} onChoose={section.select} />;
 }
 
-function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksProps) {
+function CheckRecordsPage({
+  projectId,
+  recordId: routeRecordId,
+  onChoose,
+}: ProjectChecksProps & { onChoose: (view: 'checks' | 'evaluations') => void }) {
   const recordId = decodeCheckRecordId(routeRecordId);
   const pathname = usePathname();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
-  const query = useSearchParams().toString();
   const router = useRouter();
-  const params = new URLSearchParams(query);
+  const params = new URLSearchParams(useSearchParams());
+  const kind = useViewPreference({
+    key: 't3x.run.kind',
+    scope: { projectId },
+    options: ['', ...Object.keys(CHECK_KIND_LABELS)],
+    defaultValue: '',
+  });
+  const result = useViewPreference({
+    key: 't3x.run.result',
+    scope: { projectId },
+    options: ['', ...Object.keys(RUN_RESULTS)],
+    defaultValue: '',
+  });
+  // A linked PR, commit, or filtered list must not inherit extra constraints.
+  if (!recordId && !Array.from(params.keys()).some((key) => key !== 'tab' && key !== 'view')) {
+    if (kind.value) params.set('kind', kind.value);
+    if (result.value) params.set('result', result.value);
+  }
+  const query = params.toString();
   const pagination = useRunPagination(pathname, query, Boolean(recordId));
   const { current, refresh } = useProjectChecks(projectId, recordId, pagination.apiQuery);
   useNavigationReadyTiming('checks', Boolean(!recordId && current && !current.error));
@@ -69,6 +101,8 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
   const showTools = !recordId && (scoped || current?.error || !!current?.records.length);
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
   function clearFilters() {
+    kind.select('');
+    result.select('');
     const next = new URLSearchParams(pagination.cleanQuery);
     for (const key of scopeKeys) next.delete(key);
     if (pagination.cursor && next.toString() === pagination.cleanQuery) {
@@ -82,6 +116,8 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
     );
   }
   function filter(name: string, value: string) {
+    if (name === 'kind') kind.select(value);
+    if (name === 'result') result.select(value);
     const next = new URLSearchParams(query);
     next.delete('cursor');
     if (value) next.set(name, value);
@@ -120,7 +156,7 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
                 : 'Run details'
               : 'Run'}
           </h1>
-          {!recordId ? <RunSections base={base} /> : null}
+          {!recordId ? <RunSections base={base} onChoose={onChoose} /> : null}
         </div>
         <div className={styles.headerActions}>
           {showTools ? (

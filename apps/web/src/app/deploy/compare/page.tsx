@@ -55,6 +55,7 @@ import {
 } from '@/domain/project/evaluation';
 import { getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { useQuery } from '@/hooks/shared/useQuery';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import {
   type ComparisonResult,
   type ConfigurationStats,
@@ -270,7 +271,12 @@ function ProjectComparison({ projectId }: { projectId: string }) {
   const resultQuery = savedSnapshotId ? snapshot : live;
   const comparing = resultQuery.isLoading;
   const comparisonResult = resultQuery.error ? null : resultQuery.data;
-  const [runFilter, setRunFilter] = useState<'all' | 'a' | 'b'>('all');
+  const { value: runFilter, select: setRunFilter } = useViewPreference({
+    key: 't3x.evaluation.comparison',
+    scope: { projectId },
+    options: ['all', 'a', 'b'],
+    defaultValue: 'all',
+  });
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [saveTitle, setSaveTitle] = useState('');
   const [saving, setSaving] = useState(false);

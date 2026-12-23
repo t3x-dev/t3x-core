@@ -26,6 +26,7 @@ import { validationTrace } from '@/domain/project/runTrace';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { useRunFields } from '@/hooks/projects/useRunFields';
 import { useRunLogSearch } from '@/hooks/projects/useRunPagination';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './RunDetails.module.css';
 import { FindingDetails, RunFindings } from './RunFindings';
@@ -75,10 +76,17 @@ export function RunDetails({
   const trace = validationTrace(record);
   const logs = runLogs(view, trace, findings);
   const selectedLog = selected ? logs.forCheck.get(selected.id) : undefined;
+  const logSource = useViewPreference({
+    key: 't3x.run.log-source:' + record.id,
+    scope: { projectId },
+    options: logs.sources.map((source) => source.id),
+    defaultValue: selectedLog?.id ?? logs.sources[0]?.id ?? '',
+  });
+  const preferredLog = requested ? selectedLog?.id : logSource.value;
   const [search, setSearch] = useRunLogSearch(
     projectId,
     record.id,
-    params.get('log') ?? selectedLog?.id ?? logs.sources[0]?.id
+    params.get('log') ?? preferredLog ?? logs.sources[0]?.id
   );
   const openLog = (source: LogSource) => {
     setSearch('');
@@ -88,7 +96,21 @@ export function RunDetails({
     const source = logs.forFinding.get(id);
     return source ? () => openLog(source) : undefined;
   };
-  const panel = params.get('panel');
+  const panelChoice = useViewPreference({
+    key: 't3x.run.panel',
+    scope: { projectId },
+    options: ['overview', 'trace', 'findings', 'logs'],
+    defaultValue: 'overview',
+  });
+  const panel =
+    params.get('panel') ??
+    (requested || params.has('finding') || fromPr
+      ? 'overview'
+      : params.has('log') || params.has('line')
+        ? 'logs'
+        : params.has('step')
+          ? 'trace'
+          : panelChoice.value);
   const selectedButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (
@@ -351,7 +373,10 @@ export function RunDetails({
       </section>
       <Tabs
         value={panel === 'trace' || panel === 'findings' || panel === 'logs' ? panel : 'overview'}
-        onValueChange={(value) => update({ panel: value === 'overview' ? null : value })}
+        onValueChange={(value) => {
+          panelChoice.select(value as typeof panelChoice.value);
+          update({ panel: value });
+        }}
         className={styles.panels}
       >
         <TabsList aria-label="Run details" className={styles.tabs}>
@@ -471,6 +496,7 @@ export function RunDetails({
         </TabsContent>
         <TabsContent value="findings">
           <RunFindings
+            projectId={projectId}
             rows={findings}
             fieldHref={fieldHref}
             selectedId={params.get('finding')}
@@ -496,7 +522,8 @@ export function RunDetails({
             recordId={record.address ?? record.id}
             sources={logs.sources}
             unavailable={logs.unavailable}
-            preferred={selectedLog?.id}
+            preferred={preferredLog}
+            onChooseSource={logSource.select}
             query={search}
             setQuery={setSearch}
             params={params}

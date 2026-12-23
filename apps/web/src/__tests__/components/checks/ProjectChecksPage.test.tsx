@@ -69,6 +69,7 @@ const record: CheckRecord = {
 
 describe('Repository Checks', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.resetAllMocks();
     clearQueryCache();
     window.history.replaceState(null, '', '/');
@@ -119,6 +120,26 @@ describe('Repository Checks', () => {
       visibility.mockRestore();
       vi.useRealTimers();
     }
+  });
+
+  it('restores Run filters on plain entry and leaves targeted PR results unconstrained', async () => {
+    const page = <ProjectChecksPage projectId="p" />;
+    const first = render(page);
+    const type = () => screen.findByRole('combobox', { name: 'Record type' });
+    fireEvent.change(await type(), { target: { value: 'review' } });
+    first.unmount();
+    mocks.query = 'pr=17';
+    const scoped = render(page);
+    expect(await type()).toHaveValue('');
+    expect(mocks.list).toHaveBeenCalledWith('p', 'pr=17', expect.any(AbortSignal));
+    scoped.unmount();
+    mocks.query = '';
+    const returned = render(page);
+    expect(await type()).toHaveValue('review');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    returned.unmount();
+    render(page);
+    expect(await type()).toHaveValue('');
   });
 
   it('clears the empty result scope and retains the Run tab and source navigation', async () => {
