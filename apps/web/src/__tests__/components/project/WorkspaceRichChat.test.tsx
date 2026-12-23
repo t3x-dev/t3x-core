@@ -446,33 +446,45 @@ describe('Workspace Shell before the first message', () => {
 
   it('opens a writable composer and prefills examples without preparing, uploading or sending', async () => {
     await open();
-    const input = screen.getByRole('textbox', { name: 'Message' });
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
     expect(input).toHaveFocus();
     expect(get('Send message')).toBeDisabled();
     click('Task list');
-    expect(input).toHaveValue('Create a task list with titles, owners and due dates.');
+    const taskList = input.value;
     expect(input).toHaveFocus();
     click('Open conversations');
     click('New chat');
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
     click('Meeting notes');
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
-      'Help me organize my meeting notes into decisions and next steps.'
-    );
     click('Open conversations');
-    const unsent = screen.getByRole('region', { name: 'Unsent messages' });
+    const unsent = within(screen.getByRole('region', { name: 'Unsent messages' }));
     expect(
-      within(unsent).getAllByRole('button', { name: /^(Create a task|Help me)/ })
-    ).toHaveLength(2);
+      unsent.getByRole('button', { name: /^Summarize these sample meeting notes/ })
+    ).toBeVisible();
     expect(screen.getByRole('region', { name: 'Recent conversations' })).toHaveTextContent(
       'No conversations yet'
     );
-    click('Create a task list with titles, owners and due dates.');
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
-      'Create a task list with titles, owners and due dates.'
-    );
+    fireEvent.click(unsent.getByRole('button', { name: /^Turn this sample plan/ }));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(taskList);
     for (const fn of [api.draft, api.initialize, api.read, api.save, api.upload, api.fetch])
       expect(fn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Task list', 'task table', 'owners', 'due date', 'Leo books the hall by May 2'],
+    ['Meeting notes', 'decisions', 'next steps', 'open questions', 'from May 10 to May 17'],
+  ])('sends the complete %s example unchanged on an empty draft', async (label, ...details) => {
+    api.read.mockResolvedValue({ ...view, current: {}, base: {}, netDiff: [] });
+    api.fetch.mockResolvedValueOnce(turn('Example reply'));
+    await open();
+    click(label);
+    const prompt = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value;
+    for (const detail of ['sample', 'here in chat', ...details]) expect(prompt).toContain(detail);
+    click('Send message');
+    expect(await screen.findByText('Example reply')).toBeVisible();
+    expect(api.save).toHaveBeenCalledOnce();
+    expect(api.save.mock.calls[0][2].content).toBe(prompt);
+    expect(api.upload).not.toHaveBeenCalled();
   });
 
   it('waits for an inspected draft and uses it exactly once on the first Send', async () => {

@@ -104,6 +104,35 @@ describe('ChatModelSelector', () => {
     expect(onModelChange).toHaveBeenCalledWith('openai', 'gpt-5.4-mini');
   });
 
+  it('lets Auto release a saved choice from a different provider', () => {
+    const onModelChange = vi.fn();
+    const onModelReset = vi.fn();
+    useAvailableModelsMock.mockReturnValue({
+      defaultProvider: 'openai',
+      defaultModel: 'gpt-6.3-astra',
+      providers: [
+        {
+          name: 'openai',
+          label: 'OpenAI',
+          models: [{ id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' }],
+        },
+        { name: 'google', label: 'Google', models: [{ id: 'gemini-2.5-pro', label: 'Gemini' }] },
+      ],
+    });
+    render(
+      <GenerationModelSelector
+        selectedProvider="google"
+        selectedModel="gemini-2.5-pro"
+        onModelChange={onModelChange}
+        onModelReset={onModelReset}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Select model: Gemini/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Auto' }));
+    expect(onModelReset).toHaveBeenCalledOnce();
+    expect(onModelChange).not.toHaveBeenCalled();
+  });
+
   it('switches to the provider default even when Astra is not the first model', () => {
     const onModelChange = vi.fn();
     useAvailableModelsMock.mockReturnValue({

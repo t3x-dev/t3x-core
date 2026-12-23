@@ -364,6 +364,16 @@ describe('Auth Me Routes', () => {
       expect((await missingSession.json()).error).not.toHaveProperty('details');
     });
 
+    it('starts personal model preferences with Astra as the Compose default', async () => {
+      const app = createAppWithAuth(testUserId);
+      const res = await app.request('/v1/auth/me/model-preferences');
+      expect(res.status).toBe(200);
+      expect((await res.json()).data).toMatchObject({
+        compose_default: 'gpt-6.3-astra',
+        fallback_model: 'claude-sonnet-4-6',
+      });
+    });
+
     it('persists quick switcher preferences and updates the runtime account default', async () => {
       const app = createAppWithAuth(testUserId);
       const preferences = {

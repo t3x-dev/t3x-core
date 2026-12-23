@@ -12,6 +12,15 @@ import styles from './RichMessage.module.css';
 import { ComposerFiles, IncludedSources } from './SourcePicker';
 import type { useFirstMessage } from './useFirstMessage';
 
+const taskListExample =
+  'Turn this sample plan into a task table here in chat.\n' +
+  'Mia sends invites by May 8, Leo books the hall by May 2, and Jo designs the invite by May 5.\n' +
+  'Include owners and sort by due date.';
+const meetingNotesExample =
+  'Summarize these sample meeting notes here in chat.\n' +
+  'We moved the demo from May 10 to May 17. Sam will email guests by May 8. The venue is still undecided.\n' +
+  'List decisions, next steps and open questions.';
+
 export function ChatWelcome({ branch, children }: { branch: string; children?: ReactNode }) {
   return (
     <div className={styles.greeting}>
@@ -156,6 +165,7 @@ export function ChatComposer({
             selectedProvider={model.selectedProvider ?? ''}
             selectedModel={model.selectedModel ?? ''}
             onModelChange={model.handleModelChange}
+            onModelReset={model.handleModelReset}
             supportsThinking={providerSupports(model.selectedProvider ?? '', 'thinking')}
           />
           {chat.isStreaming ? (
@@ -174,18 +184,10 @@ export function ChatComposer({
           className={styles.examples}
           data-hidden={!!chat.input || uploads.hasFiles || busy || undefined}
         >
-          <button
-            type="button"
-            onClick={() => suggest('Create a task list with titles, owners and due dates.')}
-          >
+          <button type="button" onClick={() => suggest(taskListExample)}>
             <ListChecks size={16} aria-hidden="true" /> Task list
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              suggest('Help me organize my meeting notes into decisions and next steps.')
-            }
-          >
+          <button type="button" onClick={() => suggest(meetingNotesExample)}>
             <NotebookPen size={16} aria-hidden="true" /> Meeting notes
           </button>
         </div>

@@ -30,6 +30,7 @@ interface GenerationModelSelectorProps {
   thinkingEnabled?: boolean;
   showReasoningInTrigger?: boolean;
   onModelChange: (provider: string, model: string) => void;
+  onModelReset?: () => void;
 }
 
 export function GenerationModelSelector({
@@ -41,6 +42,7 @@ export function GenerationModelSelector({
   supportsThinking = false,
   showReasoningInTrigger = true,
   onModelChange,
+  onModelReset,
 }: GenerationModelSelectorProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -190,11 +192,12 @@ export function GenerationModelSelector({
         />
       </label>
       <div className={styles.modelList}>
-        {defaultProvider === selectedVendor && defaultModel ? (
+        {defaultProvider && defaultModel && (onModelReset || defaultProvider === selectedVendor) ? (
           <button
             className={styles.option}
             onClick={() => {
-              onModelChange(defaultProvider, defaultModel);
+              if (onModelReset) onModelReset();
+              else onModelChange(defaultProvider, defaultModel);
               setOpen(false);
             }}
             role="menuitem"

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuthMe } from '@/hooks/shared/useAuthMe';
-import { useSession } from '@/hooks/shared/useSession';
 import { useChatModelPreferencesStore } from '@/store/chatModelPreferencesStore';
 import { resolveAvailableModelSelection, useAvailableModels } from './useAvailableModels';
 
@@ -27,6 +26,7 @@ export function useChatModelSelection({
   const sessionProvider = useChatModelPreferencesStore((s) => s.selectedProvider);
   const sessionModel = useChatModelPreferencesStore((s) => s.selectedModel);
   const setSelection = useChatModelPreferencesStore((s) => s.setSelection);
+  const clearSelection = useChatModelPreferencesStore((s) => s.clearSelection);
   const [userDefaultProvider, setUserDefaultProvider] = useState<string | null>(null);
   const [userDefaultModel, setUserDefaultModel] = useState<string | null>(null);
   const [userPreferenceLoading, setUserPreferenceLoading] = useState<boolean>(!authDisabled);
@@ -90,8 +90,12 @@ export function useChatModelSelection({
   ]);
 
   useEffect(() => {
-    if (modelsLoading || userPreferenceLoading) return;
+    // Only an explicit route selection may replace a saved choice. Automatic
+    // defaults and temporary fallbacks should follow the live catalog.
+    if (!initialProvider && !initialModel) return;
     if (!resolvedSelection.provider || !resolvedSelection.model) return;
+    if (initialProvider && initialProvider !== resolvedSelection.provider) return;
+    if (initialModel && initialModel !== resolvedSelection.model) return;
     if (
       sessionProvider === resolvedSelection.provider &&
       sessionModel === resolvedSelection.model
@@ -101,13 +105,13 @@ export function useChatModelSelection({
 
     setSelection(resolvedSelection.provider, resolvedSelection.model);
   }, [
-    modelsLoading,
+    initialModel,
+    initialProvider,
     resolvedSelection.model,
     resolvedSelection.provider,
     sessionModel,
     sessionProvider,
     setSelection,
-    userPreferenceLoading,
   ]);
 
   const handleModelChange = useCallback(
@@ -128,6 +132,7 @@ export function useChatModelSelection({
     selectedProvider: resolvedSelection.provider,
     selectedModel: resolvedSelection.model,
     handleModelChange,
+    handleModelReset: clearSelection,
     isSelectionReady: Boolean(
       !modelsLoading &&
         !userPreferenceLoading &&
