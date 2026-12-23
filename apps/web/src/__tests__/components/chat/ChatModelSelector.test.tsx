@@ -20,6 +20,7 @@ vi.mock('@/components/deployment/DeploymentCapabilitiesProvider', () => ({
 
 describe('ChatModelSelector', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.clearAllMocks();
     act(() => {
       useSettingsModalStore.setState(useSettingsModalStore.getInitialState());
@@ -226,7 +227,7 @@ describe('ChatModelSelector', () => {
         },
       ],
     });
-    render(
+    const selector = (
       <GenerationModelSelector
         compact
         supportsThinking
@@ -235,6 +236,7 @@ describe('ChatModelSelector', () => {
         onModelChange={onModelChange}
       />
     );
+    const picker = render(selector);
     const open = () =>
       fireEvent.click(screen.getByRole('button', { name: /Select model · GPT 6.3 Astra/ }));
     open();
@@ -254,7 +256,16 @@ describe('ChatModelSelector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Context · Auto' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Expanded' }));
     expect(useChatSessionStore.getState().contextMode).toBe('expanded');
+    picker.unmount();
+    useChatSessionStore.setState(useChatSessionStore.getInitialState());
+    render(selector);
+    expect(useChatSessionStore.getState()).toMatchObject({
+      contextMode: 'expanded',
+      reasoningEffort: 'high',
+      fastEnabled: true,
+    });
     open();
+    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Expanded' }));
     fireEvent.click(screen.getByRole('button', { name: 'Provider · OpenAI' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Google' }));
     expect(onModelChange).toHaveBeenLastCalledWith('google', 'gemini-2.5-pro');

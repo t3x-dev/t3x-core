@@ -19,6 +19,7 @@ export function ModelControls({
   setOpen,
   active,
   select,
+  setFast,
   modelLabel,
   values,
   reasoning,
@@ -28,22 +29,16 @@ export function ModelControls({
   setOpen: (value: boolean) => void;
   active: SelectorPane;
   select: (value: SelectorPane) => void;
+  setFast: (enabled: boolean) => void;
   modelLabel: string;
   values: Record<SelectorPane, string>;
   reasoning: boolean;
   children: ReactNode;
 }) {
   const fast = useChatSessionStore((state) => state.fastEnabled);
-  const setFast = useChatSessionStore((state) => state.setFast);
   const enabled = fast && reasoning;
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (next) select('model');
-        setOpen(next);
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -69,7 +64,9 @@ export function ModelControls({
         onOpenAutoFocus={(event) => {
           const field =
             event.currentTarget instanceof HTMLElement
-              ? event.currentTarget.querySelector('input')
+              ? event.currentTarget.querySelector<HTMLElement>(
+                  'input, [role=menuitemradio][aria-checked=true]'
+                )
               : null;
           if (field) {
             event.preventDefault();
