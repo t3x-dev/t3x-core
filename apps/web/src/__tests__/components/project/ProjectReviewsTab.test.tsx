@@ -449,7 +449,26 @@ describe('ProjectReviewsTab', () => {
     expect(screen.queryByRole('button', { name: /Release lane/ })).not.toBeInTheDocument();
   });
 
-  it('keeps a number search across groups and clears only the Open status filter', () => {
+  it('remembers the PR group and its Open filter independently of the search and detail target', () => {
+    const page = render(<ProjectReviewsTab />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Pull request status' }), {
+      target: { value: 'ready' },
+    });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '#14' } });
+    fireEvent.click(screen.getByRole('tab', { name: '1 Merged' }));
+    page.unmount();
+    const returned = render(<ProjectReviewsTab />);
+    expect(screen.getByRole('tab', { name: '1 Merged' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    fireEvent.click(screen.getByRole('tab', { name: '3 Open' }));
+    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('ready');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
+    returned.unmount();
+    render(<ProjectReviewsTab />);
+    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('all');
+  });
+
+  it('keeps a number search across groups and restores the Open status filter until cleared', () => {
     render(<ProjectReviewsTab />);
     const search = screen.getByRole('searchbox', { name: 'Search pull requests' });
     fireEvent.change(search, { target: { value: '#14' } });
@@ -467,7 +486,7 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByText('1 of 1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: '3 Open' }));
-    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('all');
+    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('ready');
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
     expect(search).toHaveValue('');
     expect(search).toHaveFocus();

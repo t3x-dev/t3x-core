@@ -617,12 +617,24 @@ export function ProjectReviewsTab({
   const [compareCandidates, setCompareCandidates] = useState(() =>
     projectId ? [] : INITIAL_COMPARE_CANDIDATES
   );
-  const { value: mode, select: setMode } = useViewPreference({
-    key: `t3x.pr-list:${projectId ?? 'preview'}`,
+  const scope = { projectId: projectId ?? 'preview' };
+  const {
+    value: mode,
+    select: selectMode,
+    show: showMode,
+  } = useViewPreference({
+    key: 't3x.pr-list',
+    scope,
     options: PR_LIST_MODES,
     defaultValue: 'open',
   });
-  const [statusFilter, setStatusFilter] = useState<'all' | PullRequestStatus>('all');
+  const status = useViewPreference({
+    key: 't3x.pr-status',
+    scope,
+    options: ['all', 'draft', 'open', 'checking', 'ready', 'blocked'],
+    defaultValue: 'all',
+  });
+  const statusFilter = mode === 'open' ? status.value : 'all';
   const [view, setView] = useState<PullRequestView>(initialPullRequestNumber ? 'detail' : 'list');
   const [selectedId, setSelectedId] = useState(
     projectId ? '' : (INITIAL_PULL_REQUESTS[0]?.id ?? '')
@@ -638,7 +650,8 @@ export function ProjectReviewsTab({
     select: rememberDetailTab,
     hasPreference: hasPreferredDetailTab,
   } = useViewPreference({
-    key: `t3x.pr-detail:${projectId ?? 'preview'}`,
+    key: 't3x.pr-detail',
+    scope,
     options: PR_DETAIL_TABS,
     defaultValue: 'structured-diff',
   });
@@ -959,12 +972,12 @@ export function ProjectReviewsTab({
   const filterUnavailable = Boolean(projectId && !everLoaded.current && listUnavailable);
   const changeListMode = (nextMode: PullRequestListMode) => {
     setCompleted(null);
-    setMode(nextMode);
-    setStatusFilter('all');
+    selectMode(nextMode);
+    status.show();
   };
   const clearListFilters = () => {
     setQuery('');
-    setStatusFilter('all');
+    status.select('all');
     searchInput.current?.focus();
   };
 
@@ -1145,7 +1158,8 @@ export function ProjectReviewsTab({
     markCompareCandidateOpened(next.sourceBranch, next.targetBranch, next.number);
     setSelectedId(next.id);
     setHighlightedId(next.id);
-    setMode('open');
+    showMode('open');
+    status.show('all');
     setQuery('');
     setView('list');
     return next;
@@ -1182,7 +1196,8 @@ export function ProjectReviewsTab({
         }
         setSelectedId(mapped.id);
         setHighlightedId(mapped.id);
-        setMode('open');
+        showMode('open');
+        status.show('all');
         setQuery('');
         setView('list');
         setApiError(null);
@@ -1214,8 +1229,7 @@ export function ProjectReviewsTab({
     onPullRequestNumberChange?.(undefined);
     setSelectedId(finished.id);
     setHighlightedId(finished.id);
-    setMode(finished.status === 'merged' ? 'merged' : 'closed');
-    setStatusFilter('all');
+    showMode(finished.status === 'merged' ? 'merged' : 'closed');
     setQuery('');
     setCloseError(null);
     setMergeError(null);
@@ -1725,9 +1739,7 @@ export function ProjectReviewsTab({
               <select
                 aria-label="Pull request status"
                 disabled={filterUnavailable}
-                onChange={(event) =>
-                  setStatusFilter(event.target.value as 'all' | PullRequestStatus)
-                }
+                onChange={(event) => status.select(event.target.value as typeof status.value)}
                 value={statusFilter}
               >
                 <option value="all">All open PRs</option>

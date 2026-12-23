@@ -27,6 +27,7 @@ import {
   summarizeMergeReview,
 } from '@/domain/project/pullRequestMergeReview';
 import type { PullRequestReading } from '@/hooks/projects/usePullRequestReading';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 import { MergeDecisionConflict, PreviousChoices } from './MergeDecisionConflict';
 import { MergeSchemaEditor } from './MergeSchemaEditor';
@@ -134,7 +135,16 @@ export function PullRequestMergeReviewPanel({
   const recoveryRef = useRef<HTMLDivElement>(null);
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [conflictsOnly, setConflictsOnly] = useState(false);
+  const {
+    value: preferConflicts,
+    select: selectConflicts,
+    show: setConflictsOnly,
+  } = useViewPreference({
+    key: 't3x.pr.conflicts',
+    scope: { projectId },
+    options: [false, true],
+    defaultValue: false,
+  });
   const [copied, setCopied] = useState(false);
   const [saveState, setSaveState] = useState<MergeDecisionSaveState>('idle');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -189,14 +199,15 @@ export function PullRequestMergeReviewPanel({
     setSelectedPath(lastRead.path);
     if (inspectorRef.current) inspectorRef.current.scrollTop = 0;
     if (!restore) return;
-    setConflictsOnly(false);
+    if (!review.nodes.some((node) => node.path === lastRead.path && node.status === 'conflict'))
+      setConflictsOnly(false);
     const frame = window.requestAnimationFrame?.(() => {
       focusReadingPosition(tableRef.current);
     });
     return () => {
       if (frame !== undefined) window.cancelAnimationFrame(frame);
     };
-  }, [lastRead, active, review, reading?.ready]);
+  }, [lastRead, active, review, reading?.ready, setConflictsOnly]);
 
   const draftId = pullRequest.mergeDraftId;
   useEffect(() => {
@@ -528,6 +539,7 @@ export function PullRequestMergeReviewPanel({
     return <div className={styles.emptyState}>These commits merge without any field changes.</div>;
   }
 
+  const conflictsOnly = preferConflicts && conflicts.length > 0;
   const visibleNodes = conflictsOnly ? conflicts : review.nodes;
   const locked = readOnly || finalizing || checking || rerunning || Boolean(conflictReason);
   const unsaved = saveState === 'error' || saveState === 'saving' || !schemaInputValid;
@@ -570,7 +582,7 @@ export function PullRequestMergeReviewPanel({
             <button
               aria-pressed={!conflictsOnly}
               className={!conflictsOnly ? detailStyles.viewActive : undefined}
-              onClick={() => setConflictsOnly(false)}
+              onClick={() => selectConflicts(false)}
               type="button"
             >
               All
@@ -579,7 +591,7 @@ export function PullRequestMergeReviewPanel({
               aria-pressed={conflictsOnly}
               className={conflictsOnly ? detailStyles.viewActive : undefined}
               disabled={conflicts.length === 0}
-              onClick={() => setConflictsOnly(true)}
+              onClick={() => selectConflicts(true)}
               type="button"
             >
               Conflicts
