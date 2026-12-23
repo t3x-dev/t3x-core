@@ -1,92 +1,83 @@
 .page {
-  position: relative;
-  width: 100%;
-  min-height: 100%;
-  padding: 40px clamp(20px, 4vw, 48px) 64px;
+  padding: 20px;
+  background: var(--design-page-fill, var(--surface-app));
   color: var(--text-primary);
-  background: var(--surface-card);
+}
+:global([data-design="design1"]) .page {
+  padding: 0;
 }
 .inner {
-  margin-inline: auto;
-  min-width: 0;
-  width: 100%;
-  max-width: var(--design-panel-width, 840px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--settings-gap, 16px);
+  max-width: 1040px;
 }
 .breadcrumb {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 16px;
   color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 20px;
 }
 .breadcrumb a {
-  color: inherit;
-  text-decoration: none;
+  padding: 4px;
+  font-size: 14px;
+  font-weight: 500;
 }
-.breadcrumb strong {
+.page .breadcrumb a:focus-visible {
+  outline-offset: -2px;
+}
+.breadcrumb a:hover {
+  color: var(--accent-commit);
+  text-decoration: underline;
+}
+.breadcrumb h1 {
+  font: 600 22px / 1.45 var(--design-display, system-ui);
+  letter-spacing: -0.025em;
   color: var(--text-primary);
-  font-weight: 600;
 }
-.titleGroup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 32px;
-}
-.titleGroup h1 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: normal;
-  line-height: 32px;
-}
-.titleGroup > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 13px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
-  background: var(--management-control-bg);
-  border-radius: 999px;
-}
-.identityCard,
-.detailsCard,
-.accountsCard,
-.sessionsCard {
-  width: 100%;
+.card,
+.loading,
+.error {
+  min-width: 0;
+  padding: var(--settings-pad, 18px);
   background: var(--surface-card);
-  border: 0;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius, var(--radius-workbench-group));
+  box-shadow: var(--design-lift);
+}
+.card h2 {
+  font: 600 16px / 1.5 var(--design-display, system-ui);
+  letter-spacing: -0.025em;
+}
+.card :is(button, input, select) {
+  border-radius: var(--radius-control, var(--radius-workbench-control));
+  box-shadow: none;
+}
+.card button {
+  font-size: 13px;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 16px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--stroke-divider);
 }
-.identityCard {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-  align-items: center;
-  padding: 0 0 32px;
-  margin-bottom: 32px;
-}
 .avatar {
-  display: flex;
-  width: 80px;
-  height: 80px;
-  flex: 0 0 80px;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 22px;
-  font-weight: 700;
-  background: var(--management-control-bg);
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--stroke-default);
   border-radius: 50%;
+  overflow: hidden;
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: 16px;
+  font-weight: 600;
 }
 .avatar img {
   width: 100%;
@@ -97,274 +88,138 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.identityText h2 {
-  margin: 0 0 4px;
-  color: var(--text-primary);
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 28px;
-}
 .identityText p {
-  margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 20px;
 }
-.editAvatar {
-  display: inline-flex;
-  height: 36px;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-  padding: 0 18px;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
-  border-radius: 7px;
-  cursor: pointer;
-}
 .fileInput {
   display: none;
-}
-.detailsCard {
-  min-height: 0;
-  padding: 0 0 32px;
-  margin-bottom: 32px;
-}
-.detailsCard h2,
-.accountsCard h2,
-.sessionsCard h2 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 22px;
-}
-.accountsCard {
-  padding: 0 0 24px;
-  margin-bottom: 32px;
-}
-.accountRow {
-  display: flex;
-  min-height: 58px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  border-bottom: 1px solid var(--stroke-default);
-}
-.accountRow div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-.accountRow strong {
-  text-transform: capitalize;
-}
-.accountRow span {
-  color: var(--text-secondary);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.accountRow button {
-  min-width: 72px;
-  height: 34px;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
-  border-radius: 7px;
-  cursor: pointer;
 }
 .formGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  gap: 14px 16px;
   align-items: end;
-  margin-top: 24px;
+  margin-top: 14px;
 }
 .formGrid label {
-  display: flex;
+  display: grid;
   min-width: 0;
-  flex-direction: column;
-  gap: 8px;
-  color: var(--text-secondary);
+  gap: 6px;
   font-size: 14px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 1.5;
 }
-.formGrid input,
-.formGrid select {
+.formGrid :is(input, select) {
   width: 100%;
-  min-height: 40px;
-  padding: 0 12px;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 14px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 12px;
   background: var(--surface-card);
-  border: 1px solid var(--stroke-strong);
-  border-radius: 7px;
-  outline: none;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 400;
+  border: 1px solid var(--stroke-default);
 }
-.formGrid input:focus,
-.formGrid select:focus {
+.formGrid :is(input, select):focus-visible {
   border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 18%, transparent);
 }
 .formGrid input:disabled {
+  opacity: 1;
   color: var(--text-secondary);
   background: var(--surface-panel);
-  cursor: not-allowed;
+}
+.formGrid input::placeholder {
+  color: var(--text-secondary);
 }
 .timezoneField {
-  grid-column: 1 / -1;
-  min-width: 0;
-  width: 100%;
-  max-width: 420px;
+  grid-column: 1;
 }
 .saveButton {
-  width: 122px;
-  height: 36px;
   grid-column: 1 / -1;
   justify-self: start;
-  color: var(--primary-foreground);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  background: var(--color-brand);
-  border: 0;
-  border-radius: 7px;
-  cursor: pointer;
-  align-self: end;
 }
-.saveButton:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-.sessionsCard {
-  min-height: 0;
-  padding: 0;
-  border-bottom: 0;
-}
+.accountRow,
 .sessionHeader,
 .sessionRow {
   display: grid;
-  grid-template-columns: minmax(180px, 1.5fr) minmax(110px, 1fr) minmax(90px, 1fr) 86px;
-  gap: 16px;
   align-items: center;
+  gap: 16px;
+  padding-block: 12px;
+  font-size: 13px;
+}
+.accountRow {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.accountRow strong {
+  text-transform: capitalize;
+}
+.accountRow + .accountRow,
+.sessionRow {
+  border-top: 1px solid var(--stroke-divider);
+}
+.accountRow:last-child,
+.sessionRow:last-child {
+  padding-bottom: 0;
+}
+.accountRow div,
+.deviceCell div {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.accountRow span,
+.deviceCell span,
+.sessionHeader,
+.emptySessions {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.sessionHeader,
+.sessionRow {
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 25%);
+}
+.card:has(.sessionRow button) :is(.sessionHeader, .sessionRow) {
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 25%) 90px;
 }
 .sessionHeader {
-  height: 34px;
-  margin-top: 20px;
-  padding: 0 0 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
   font-weight: 600;
-  border-bottom: 1px solid var(--stroke-default);
-}
-.sessionRow {
-  min-height: 64px;
-  padding: 12px 0;
-  color: var(--text-primary);
-  font-size: 12px;
-  border-bottom: 1px solid var(--stroke-default);
-}
-.sessionRow:last-child {
-  border-bottom: 0;
+  padding-block: 14px 8px;
 }
 .deviceCell {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 .deviceCell svg {
-  flex: 0 0 auto;
-  color: var(--text-primary);
-}
-.deviceCell div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
+  flex: none;
+  color: var(--text-secondary);
 }
 .deviceCell strong {
-  color: var(--text-primary);
-  font-size: 13px;
   font-weight: 600;
-  line-height: 20px;
-  overflow-wrap: anywhere;
-}
-.deviceCell span {
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 15px;
-}
-.location,
-.activity {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--text-primary);
-}
-.current {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 10px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  background: var(--management-control-bg);
-  border-radius: 999px;
-}
-.current i {
-  width: 7px;
-  height: 7px;
-  background: var(--accent-commit);
-  border-radius: 50%;
 }
 .sessionRow > button {
-  width: 86px;
-  height: 34px;
   justify-self: end;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
-  border-radius: 7px;
-  cursor: pointer;
 }
 .emptySessions {
-  display: flex;
-  min-height: 80px;
-  padding-block: 24px;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-secondary);
-  font-size: 13px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke-divider);
 }
 .loading,
 .error {
   display: flex;
-  min-height: 80px;
   flex-wrap: wrap;
   align-items: center;
-  padding-block: 24px;
   gap: 8px;
   color: var(--text-secondary);
   font-size: 13px;
   overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--stroke-divider);
 }
 .error button {
   color: var(--accent-commit);
-  background: transparent;
-  border: 0;
   cursor: pointer;
 }
 .spin {
@@ -375,84 +230,25 @@
     transform: rotate(360deg);
   }
 }
-.prototypeTools {
-  position: fixed;
-  bottom: 0;
-  left: calc(50% + 130px);
-  z-index: 20;
-  display: flex;
-  height: 46px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px;
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
-  transform: translateX(-50%);
-}
-.prototypeTools button {
-  display: flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  color: var(--text-primary);
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.prototypeTools button:hover {
-  background: var(--surface-panel);
-}
-.prototypeTools > i {
-  width: 1px;
-  height: 24px;
-  margin: 0 4px;
-  background: var(--stroke-default);
-}
 @media (max-width: 900px) {
-  .page {
-    padding-right: 20px;
-    padding-left: 20px;
-  }
   .formGrid {
-    grid-template-columns: 1fr;
-  }
-  .timezoneField {
-    grid-column: auto;
-    width: auto;
-    max-width: none;
-  }
-  .saveButton {
-    justify-self: start;
-    transform: none;
+    grid-template-columns: minmax(0, 1fr);
   }
   .sessionHeader {
     display: none;
   }
-  .sessionRow {
+  .sessionRow,
+  .card:has(.sessionRow button) .sessionRow {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-    padding-block: 20px;
-  }
-  .deviceCell {
-    grid-column: 1 / -1;
+    gap: 8px 12px;
+    margin-top: 12px;
   }
   .activity {
-    justify-self: end;
+    grid-column: 1;
+    font-size: 12px;
+    color: var(--text-secondary);
   }
   .sessionRow > button {
-    grid-column: 2;
-  }
-}
-@media (max-width: 480px) {
-  .page {
-    padding-top: 28px;
-  }
-  .editAvatar {
-    margin-left: 0;
+    grid-area: 1 / 2 / 3 / 3;
   }
 }

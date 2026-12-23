@@ -25,6 +25,7 @@ import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
 import { useSession } from '@/hooks/shared/useSession';
 import { useSettingsStore } from '@/store/settingsStore';
 import palette from '@/styles/management-palette.module.css';
+import { cn } from '@/utils/cn';
 import styles from './SettingsLayout.module.css';
 
 interface SettingsNavItem {
@@ -272,7 +273,7 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
             </button>
           ) : null}
         </aside>
-        <div className={styles.content}>
+        <div className={cn(styles.content, currentPath === '/settings/profile' && styles.profile)}>
           <div className={styles.contentFlow}>
             <SettingsReturnLink />
             {children}
