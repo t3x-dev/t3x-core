@@ -1,6 +1,5 @@
 'use client';
 
-// List links support discovery. Direct links keep the requested revision pinned.
 import {
   ArrowLeft,
   ChevronDown,
@@ -37,6 +36,8 @@ import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletio
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
 import { useBranchesList } from '@/hooks/shared/useBranchesList';
 import { useKeyboardNavigation } from '@/hooks/shared/useKeyboardNavigation';
+// List links support discovery. Direct links keep the requested revision pinned.
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { ApiCommit, Branch } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import { CommitHistoryDiffCard } from './CommitHistoryDiffView';
@@ -101,18 +102,22 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const pathname = usePathname();
   const basePath = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId);
   const searchParams = useSearchParams();
-  const query = searchParams.toString();
-  const queryRef = useRef(query);
-  queryRef.current = query;
+  const routeQuery = searchParams.toString();
   const {
     branch: branchFromUrl,
     listPath,
     caller,
     returnHref,
     backLabel,
-  } = historyLocation(basePath, pathname, query, !!commitHash);
+  } = historyLocation(basePath, pathname, routeQuery, !!commitHash);
   const selectedCommitHash = commitHash ?? (searchParams.get('commit')?.trim() || null);
-  const authorFilter = searchParams.get('author') || 'all';
+  const format = useViewPreference({
+    key: 't3x.history.format',
+    options: ['structure', 'yaml'],
+    defaultValue: 'structure',
+  });
+  const mode =
+    searchParams.get('format') ?? (searchParams.has('field') ? 'structure' : format.value);
   const searchQuery = searchParams.get('q') || '';
   const [searchInput, setSearchInput] = useState(searchQuery);
   useEffect(() => setSearchInput(searchQuery), [searchQuery]);
@@ -138,7 +143,23 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const [branchRetry, setBranchRetry] = useState(0);
   const currentBranches = branchResult?.projectId === projectId ? branchResult : undefined;
   const branches = currentBranches?.branches ?? [];
-  const selectedBranch = branchFromUrl;
+  const branchPreference = useViewPreference({
+    key: 't3x.history.branch',
+    scope: { projectId },
+    options: ['all', ...branches.map((branch) => branch.name)],
+    defaultValue: 'all',
+  });
+  // Only an unqualified entry can restore a branch filter. Keep the branch in the address.
+  const restoreBranch =
+    !routeQuery && !commitHash && branchFromUrl === 'all' && branchPreference.value !== 'all';
+  const selectedBranch = restoreBranch ? branchPreference.value : branchFromUrl;
+  useEffect(() => {
+    if (restoreBranch)
+      router.replace(
+        repositoryBranchHref(basePath, '/history', branchPreference.value, new URLSearchParams()),
+        { scroll: false }
+      );
+  }, [basePath, branchPreference.value, restoreBranch, router]);
   const { commits, loading, loadingMore, hasMore, loadMore, error, changed, retry } =
     useCommitHistoryPages(projectId, selectedBranch, showList);
   const [tourOpen, setTourOpen] = useState(false);
@@ -168,6 +189,22 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     }
     return [...authors].sort((a, b) => a.localeCompare(b));
   }, [commits]);
+  const author = useViewPreference({
+    key: 't3x.history.author',
+    scope: { projectId },
+    options: ['all', ...authorOptions],
+    defaultValue: 'all',
+  });
+  const explicitFilter = ['q', 'from', 'to', 'compareFrom', 'compareTo', 'field', 'returnTo'].some(
+    (key) => searchParams.has(key)
+  );
+  const authorFilter =
+    searchParams.get('author') || (explicitFilter || selectedCommitHash ? 'all' : author.value);
+  const effective = new URLSearchParams(routeQuery);
+  if (authorFilter !== 'all') effective.set('author', authorFilter);
+  const query = effective.toString();
+  const queryRef = useRef(query);
+  queryRef.current = query;
   const from = searchParams.get('from') || '';
   const to = searchParams.get('to') || '';
   const invalidRange = !!from && !!to && from > to;
@@ -236,7 +273,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           selectedBranch,
           selectedCommit.hash,
           searchParams.get('field'),
-          searchParams.get('format'),
+          mode,
         ])
       : null
   );
@@ -282,9 +319,10 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
 
   const handleBranchChange = useCallback(
     (branch: string) => {
+      branchPreference.select(branch);
       updateQuery({ branch: branch === 'all' ? null : branch, commit: null });
     },
-    [updateQuery]
+    [branchPreference.select, updateQuery]
   );
 
   useEffect(() => {
@@ -526,6 +564,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                 className={styles.textAction}
                 onClick={() => {
                   setSearchInput('');
+                  author.select('all');
                   updateQuery({ q: null, author: null, from: null, to: null });
                 }}
               >
@@ -561,9 +600,10 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
               <select
                 aria-label="Participant filter"
                 value={authorFilter}
-                onChange={(event) =>
-                  updateQuery({ author: event.target.value === 'all' ? null : event.target.value })
-                }
+                onChange={(event) => {
+                  author.select(event.target.value);
+                  updateQuery({ author: event.target.value === 'all' ? null : event.target.value });
+                }}
               >
                 <option value="all">All participants</option>
                 {Array.from(
@@ -761,8 +801,11 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                 ),
                 historyHref
               )}
-              mode={searchParams.get('format') === 'yaml' ? 'yaml' : 'structure'}
-              onModeChange={(format) => updateQuery({ format: format === 'yaml' ? format : null })}
+              mode={mode === 'yaml' ? 'yaml' : 'structure'}
+              onModeChange={(next) => {
+                format.select(next);
+                updateQuery({ format: next });
+              }}
               parentCommit={parentCommit}
               parentError={parentError}
               onRetryParent={() => setParentRetry((attempt) => attempt + 1)}

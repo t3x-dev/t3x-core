@@ -95,6 +95,7 @@ const comparison = (
 
 describe('Compare committed versions', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.resetAllMocks();
     mocks.pathname = path;
     mocks.search = new URLSearchParams({
