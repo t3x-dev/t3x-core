@@ -115,6 +115,9 @@ the reader has filtered the tree to one field.
   children, and selection determines what the inspector explains. Label
   [partial representations](business.md#b-06-content-representation-and-consistency)
   and make their omissions clear.
+- **Reopening a view.** Apply the [selector preference rules](architecture.md#selector-preferences).
+  Make restored filters visible and easy to clear, including when they hide
+  every result.
 - **Changing tasks.** Name the destination and pass only the context it
   accepts. A repository-wide Run list has no branch filter. On return,
   restore the source selection, filters, reading position, and focus where

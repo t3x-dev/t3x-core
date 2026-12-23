@@ -282,6 +282,35 @@ a cross-principal or continuously shared Draft.
 in every working-copy view; identity/project/Workspace switches never expose
 or apply another scope's data. Buffer lifetime follows [B-01](business.md#b-01-local-edits-and-save-meaning).
 
+#### Selector preferences
+
+Remember the last deliberate choice by default for every view selector,
+including tabs, menus, segmented controls, filters, sorting and display
+toggles. Reopening a page, dialog or tool should resume the user's way of
+reading it. For example, choosing Structure in Browse content should survive
+closing the tool, opening a different Draft and reloading the page.
+
+- **Ownership.** The view that understands the choice owns its preference.
+  Store a stable option ID in this browser for the current account. Share
+  portable display choices across that account. Scope data-dependent choices
+  to their namespace, project or Workspace and check them against the current
+  options. Keep local unauthenticated usage separate from signed-in accounts.
+- **Precedence.** Honor explicit addresses, field links, return positions and
+  task handoffs first. Otherwise restore a valid preference, then use the
+  normal default. Only a deliberate selection or reset updates the preference.
+  Loading, an unavailable option, an automatic reveal and a temporary preview
+  leave it intact. A storage failure must still allow selection. Preserve
+  [shareable addresses](#url-and-navigation-rules).
+- **Exceptions.** Step tabs and pagination embedded in a workflow follow
+  that workflow's progress. Keep form values, edit buffers, write targets,
+  credentials, free text and decisions with their existing owners. A
+  preference cannot authorize an action, choose a substitute for a pinned
+  version or resume a pending operation.
+- **Verify.** Select a non-default option, close and reopen, then reload.
+  Check an explicit destination followed by ordinary entry, a scope change,
+  an unavailable option and a reset. Verify that an embedded workflow opens
+  at its required step and no business operation runs during restoration.
+
 #### Workspace Shell targets and lifetime
 
 Within a workspace, identify a tool target by the task, object and any pinned

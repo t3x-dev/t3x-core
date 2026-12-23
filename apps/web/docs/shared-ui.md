@@ -29,6 +29,16 @@ examples. It adds no dependency layer or second source of business decisions.
 These scopes describe who owns a decision within the existing
 [frontend layers](architecture.md#established-boundaries).
 
+### Choosing a view
+
+Let the owning view supply the selected value and handle changes. Use
+[`useViewPreference`](../src/hooks/shared/useViewPreference.ts) for a single
+choice and `useFilterSelection` for a set of filter IDs. The owner supplies
+the key, scope and available choices. Call `select` for a user choice and
+`show` for temporary navigation. Existing settings and session stores can
+apply the same [selector preference rules](architecture.md#selector-preferences).
+Keep browser storage out of generic tabs and dropdowns.
+
 ### Workspace Shell example
 
 Use the [tool guide](workspace-shell.md#find-a-tool) to identify the action
