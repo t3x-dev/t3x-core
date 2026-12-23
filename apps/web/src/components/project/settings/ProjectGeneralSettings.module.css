@@ -181,9 +181,16 @@
 }
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr));
+  grid-template-columns: repeat(3, auto);
   gap: 12px;
   margin-top: 8px;
+}
+.retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-commit);
+  cursor: pointer;
 }
 .stats > div {
   display: flex;

@@ -6,8 +6,15 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ProjectGeneralSettings } from '@/components/project/settings/ProjectGeneralSettings';
 import type { ProjectDetail } from '@/types/api';
 
-const mocks = vi.hoisted(() => ({ checkName: vi.fn(), toastSuccess: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  checkName: vi.fn(),
+  toastSuccess: vi.fn(),
+  workspaces: vi.fn(),
+}));
 vi.mock('@/queries/projects', () => ({ checkRepositoryName: mocks.checkName }));
+vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
+  useProjectWorkspaces: mocks.workspaces,
+}));
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess } }));
 
 const project = {
@@ -21,6 +28,7 @@ const project = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.workspaces.mockReturnValue({ workspaces: [], loading: false, error: null });
   mocks.checkName.mockImplementation(async (namespace: string, name: string) => ({
     name,
     canonical_path: `/${namespace}/${name}`,
@@ -99,6 +107,52 @@ it('shows read-only General fields and loads counts separately when requested', 
   fireEvent.submit(name.closest('form')!);
   expect(onSave).not.toHaveBeenCalled();
   expect(screen.queryByText('Commits')).not.toBeInTheDocument();
+  expect(mocks.workspaces).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Load repository counts' }));
   expect(onLoadStats).toHaveBeenCalledOnce();
+});
+
+it('counts active Workspace drafts across branches, independent of agent drafts', () => {
+  const current = { projectId: project.project_id, status: 'draft', targetBranch: 'main' };
+  mocks.workspaces.mockReturnValue({
+    workspaces: [
+      current,
+      { ...current, status: 'schema_review', targetBranch: 'other' },
+      { ...current, status: 'committed' },
+      { ...current, projectId: 'other' },
+    ],
+  });
+  render(
+    <ProjectGeneralSettings
+      project={{ ...project, drafts_count: 0, branches_count: 1 }}
+      onSave={vi.fn()}
+    />
+  );
+  expect(mocks.workspaces).toHaveBeenCalledWith(project.project_id);
+  expect(screen.getByText('Workspace drafts').parentElement).toHaveTextContent('2');
+  expect(screen.getByText('Branch').parentElement).toHaveTextContent('1');
+});
+
+it('only reports zero after a successful read and can retry without changing settings', () => {
+  const props = { project: { ...project, drafts_count: 7 }, onSave: vi.fn() };
+  const refresh = vi.fn();
+  const snapshot = { workspaces: [], refresh };
+  mocks.workspaces.mockReturnValue({ ...snapshot, loading: true });
+  const page = render(<ProjectGeneralSettings {...props} />);
+  expect(screen.getByLabelText('Loading Workspace draft count')).toBeVisible();
+  mocks.workspaces.mockReturnValue({ ...snapshot, error: 'Unavailable' });
+  page.rerender(<ProjectGeneralSettings {...props} />);
+  expect(screen.getByText('Workspace drafts').parentElement).not.toHaveTextContent(/[07]/);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry Workspace draft count' }));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(props.onSave).not.toHaveBeenCalled();
+  mocks.workspaces.mockReturnValue(snapshot);
+  page.rerender(<ProjectGeneralSettings {...props} />);
+  expect(screen.getByText('Workspace drafts').parentElement).toHaveTextContent('0');
+  mocks.workspaces.mockReturnValue({
+    ...snapshot,
+    workspaces: [{ projectId: project.project_id, status: 'ready_for_yops' }],
+  });
+  page.rerender(<ProjectGeneralSettings {...props} />);
+  expect(screen.getByText('Workspace draft').parentElement).toHaveTextContent('1');
 });
