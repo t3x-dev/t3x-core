@@ -44,10 +44,12 @@ returns to the live conversation and discards the local example. See
 With no conversation to resume, type directly in the blank chat. **Task list**
 and **Meeting notes** fill in an editable message. They never send it.
 
-The first **Send** prepares a private Draft if needed. To work only with tools,
-choose **Prepare draft without chat**. If existing edits need importing, review
-and confirm the import, then send when ready. The conversation enters history
-when the first message is saved.
+**Open tools** shows the full directory before the first message. With no
+Draft yet, **Browse content** reads the selected branch's committed version.
+Choose **Edit content → Start editing** to start a private Draft without
+sending a message. The first **Send** also prepares a Draft if needed.
+If existing edits need importing, confirm the import, then send when ready.
+The conversation enters history when the first message is saved.
 
 - Sending a message saves it in the selected workspace. Choose an available
   model in the composer. A model without tool support can still reply in text.

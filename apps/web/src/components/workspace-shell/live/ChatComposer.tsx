@@ -202,14 +202,20 @@ export function OpeningConversation({
   activity,
   branch,
   first,
-}: Pick<ComposerProps, 'session' | 'uploads' | 'inputRef'> & {
-  draft: ReturnType<typeof useWorkspaceAuthoringBootstrap>;
-  activity: LiveContext['activity'];
-  first: ReturnType<typeof useFirstMessage>;
-  branch: string;
-}) {
+  visibleTool,
+}: Pick<ComposerProps, 'session' | 'uploads' | 'inputRef'> &
+  Pick<ConversationSurface, 'visibleTool'> & {
+    draft: ReturnType<typeof useWorkspaceAuthoringBootstrap>;
+    activity: LiveContext['activity'];
+    first: ReturnType<typeof useFirstMessage>;
+    branch: string;
+  }) {
   const { chat, history } = session;
   const importing = draft.importSnapshot !== undefined;
+  const feedbackInTool =
+    visibleTool === 'edit' ||
+    (activity.error &&
+      (visibleTool?.startsWith('opening:') || visibleTool === 'manage' || visibleTool === 'sync'));
   return (
     <div className={shell.conversation} data-blank>
       {chat.messages.length > 0 ? (
@@ -236,27 +242,10 @@ export function OpeningConversation({
           )}
         </ChatWelcome>
       )}
-      {activity.error ? (
-        <div role="alert" className={styles.feedback}>
-          {activity.error}
-          <button type="button" onClick={() => activity.refresh()}>
-            Retry
-          </button>
-        </div>
-      ) : importing ? (
-        <div className={styles.feedback}>
-          Import this branch’s existing edits into the draft?
-          <button type="button" disabled={draft.busy} onClick={() => void draft.start()}>
-            Confirm import
-          </button>
-          <button type="button" disabled={draft.busy} onClick={draft.cancel}>
-            Cancel
-          </button>
-        </div>
-      ) : null}
-      {(draft.error || chat.error) && (
+      {!feedbackInTool && <DraftFeedback draft={draft} activity={activity} />}
+      {chat.error && (
         <p role="alert" className={styles.feedback}>
-          {draft.error || chat.error}
+          {chat.error}
         </p>
       )}
       <ChatComposer
@@ -275,16 +264,44 @@ export function OpeningConversation({
         sendable={first.sendable}
         send={first.send}
       />
-      {!importing && !draft.active && (
-        <button
-          type="button"
-          disabled={first.preparing}
-          className={styles.prepare}
-          onClick={() => void draft.start()}
-        >
-          Prepare draft without chat
-        </button>
-      )}
     </div>
+  );
+}
+
+export function DraftFeedback({
+  draft,
+  activity,
+}: {
+  draft: ReturnType<typeof useWorkspaceAuthoringBootstrap>;
+  activity: LiveContext['activity'];
+}) {
+  if (activity.error)
+    return (
+      <div role="alert" className={styles.feedback}>
+        {activity.error}
+        <button type="button" onClick={() => activity.refresh()}>
+          Retry
+        </button>
+      </div>
+    );
+  return (
+    <>
+      {draft.importSnapshot !== undefined && (
+        <div className={styles.feedback}>
+          Import this branch’s existing edits into the draft?
+          <button type="button" disabled={draft.busy} onClick={() => void draft.start()}>
+            Confirm import
+          </button>
+          <button type="button" disabled={draft.busy} onClick={draft.cancel}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {draft.error && (
+        <p role="alert" className={styles.feedback}>
+          {draft.error}
+        </p>
+      )}
+    </>
   );
 }

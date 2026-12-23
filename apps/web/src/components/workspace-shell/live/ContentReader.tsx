@@ -13,6 +13,7 @@ import { contentRows, visibleContentRows } from '@/domain/workspaces/contentRead
 import type { ChatScope } from '@/domain/workspaces/richMessages';
 import { sameDraft } from '@/domain/workspaces/richMessages';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import { useCommittedContent } from '@/hooks/workspaces/useCommittedContent';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import styles from './ContentReader.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
@@ -23,6 +24,63 @@ const modes = [
   ['YAML', Code2],
 ] as const;
 type Mode = (typeof modes)[number][0];
+
+function useReadingMode(path?: string) {
+  return useViewPreference({
+    key: 't3x.browse.mode',
+    options: modes.map(([label]) => label),
+    defaultValue: 'Read',
+    initialValue: path !== undefined ? 'Structure' : undefined,
+  });
+}
+
+function ReadingModes({ mode, select }: { mode: Mode; select: (mode: Mode) => void }) {
+  return (
+    <fieldset className={styles.modes} aria-label="Read as">
+      {modes.map(([label, Icon]) => (
+        <button
+          type="button"
+          key={label}
+          aria-pressed={mode === label}
+          onClick={() => select(label)}
+        >
+          <Icon size={14} aria-hidden="true" />
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+export function CommittedContent({ projectId, hash }: { projectId: string; hash: string }) {
+  const { data, error, refetch } = useCommittedContent(projectId, hash);
+  const [selected, setSelected] = useState<string>();
+  const mode = useReadingMode();
+  if (error)
+    return (
+      <p role="alert">
+        {error.message}{' '}
+        <button className={styles.link} type="button" onClick={refetch}>
+          Retry
+        </button>
+      </p>
+    );
+  if (!data) return <output>Loading committed content…</output>;
+  return (
+    <>
+      <div className={styles.controls}>
+        <ReadingModes mode={mode.value} select={mode.select} />
+      </div>
+      <ContentSurface
+        value={data}
+        selected={selected}
+        setSelected={setSelected}
+        mode={mode.value}
+        setMode={mode.show}
+      />
+    </>
+  );
+}
 
 export function ContentReader({
   scope,
@@ -54,16 +112,7 @@ export function ContentReader({
     initialValue: path !== undefined ? 'draft' : undefined,
   });
   const version = versionChoice.value.startsWith('fixed:') ? 'fixed' : versionChoice.value;
-  const {
-    value: mode,
-    select: setMode,
-    show: showMode,
-  } = useViewPreference({
-    key: 't3x.browse.mode',
-    options: modes.map(([label]) => label),
-    defaultValue: 'Read',
-    initialValue: path !== undefined ? 'Structure' : undefined,
-  });
+  const { value: mode, select: setMode, show: showMode } = useReadingMode(path);
   const surface: ReaderState = {
     mode,
     selected,
@@ -103,19 +152,7 @@ export function ContentReader({
           </option>
           {snapshot && <option value="fixed">Fixed review · {snapshot.slice(0, 12)}</option>}
         </select>
-        <fieldset className={styles.modes} aria-label="Read as">
-          {modes.map(([label, Icon]) => (
-            <button
-              type="button"
-              key={label}
-              aria-pressed={mode === label}
-              onClick={() => setMode(label)}
-            >
-              <Icon size={14} aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </fieldset>
+        <ReadingModes mode={mode} select={setMode} />
       </div>
       {version === 'working' ? (
         current ? (

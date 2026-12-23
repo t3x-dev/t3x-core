@@ -36,7 +36,7 @@ import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { ManualReceipt } from '@/hooks/workspaces/useShellSave';
 import type { Tool, ToolEntry } from '../shell';
 import { ActionRecord, ActivityCard, actionRange } from './ActivityCard';
-import { ContentReader } from './ContentReader';
+import { CommittedContent, ContentReader } from './ContentReader';
 import { editorId, LiveEditing } from './FieldEditor';
 import { DraftPreview, manualRange, ProposalReceipt, SaveReceipt } from './ProposalCards';
 import { ProposalSummary } from './ProposalChanges';
@@ -93,6 +93,32 @@ function reading(
     ),
   };
   return tool;
+}
+
+// The picker keeps the same names and icons before and after the first draft.
+export const commonReads = {
+  browse: ['Browse content', Layers, 'blue'],
+  changes: ['View changes', FileDiff, 'teal'],
+  history: ['Activity', Clock3, 'orange'],
+} as const;
+export const reviewEntry = {
+  label: 'Review scope',
+  icon: ClipboardCheck,
+  tone: 'purple',
+} as const;
+
+export function committedContentTool(scope: ChatScope, branch: string, hash: string) {
+  return reading(
+    encodeURIComponent(
+      JSON.stringify([scope.projectId, scope.workspaceId, 'committed-content', hash])
+    ),
+    ...commonReads.browse,
+    branch + ' · Committed · ' + shortHash(hash),
+    null,
+    <CommittedContent projectId={scope.projectId} hash={hash} />,
+    { section: 'common' },
+    shortHash(hash)
+  );
 }
 
 function CompareLink({ tool, children }: { tool: Tool; children: ReactNode }) {
@@ -155,9 +181,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     );
   const changes = reading(
     range('changes'),
-    'View changes',
-    FileDiff,
-    'teal',
+    ...commonReads.changes,
     base + ' → Saved draft · ' + content,
     <ChangeRows compact cards={diff} />,
     <>
@@ -173,9 +197,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       ? undefined
       : reading(
           range('content'),
-          'Browse content',
-          Layers,
-          'blue',
+          ...commonReads.browse,
           refName,
           <ValueSummary value={view.current} />,
           <ContentReader scope={scope} view={view} />,
@@ -254,10 +276,8 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       view.compositionRevision,
       view.currentSchema?.schemaHash
     ),
-    label: 'Review scope',
+    ...reviewEntry,
     tabLabel: 'Review scope · Workspace r' + view.workspaceRevision,
-    icon: ClipboardCheck,
-    tone: 'purple',
     identity,
     entries: [common],
     pinnedRead: true,
@@ -294,9 +314,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
   }
   const history = reading(
     range('activity'),
-    'Activity',
-    Clock3,
-    'orange',
+    ...commonReads.history,
     content,
     <p>{actions.length} recent actions</p>,
     <ActivityCard
@@ -524,6 +542,8 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     const [project, workspace, kind, first, second] = parts;
     if (project !== projectId || workspace !== workspaceId || typeof first !== 'string' || !first)
       return;
+    if (kind === 'committed-content' && address === id(kind, first))
+      return committedContentTool(scope, refName, first);
     if (kind === 'field') {
       // Never restore a value from session storage. A matching live path and
       // base identify the expired tab, not permission to substitute its value.
@@ -607,6 +627,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     reference,
     restoreRead,
     review,
+    changes,
     browse,
     commit,
     history,

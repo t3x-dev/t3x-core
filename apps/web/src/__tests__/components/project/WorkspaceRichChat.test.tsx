@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
   prepareReview: vi.fn(),
   completed: false,
   unprepared: false,
+  fresh: false,
   legacy: false,
   validate: vi.fn(),
   listBranches: vi.fn(),
@@ -156,7 +157,7 @@ vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
         revision: 7,
         sourceBundle: [],
       },
-    ],
+    ].filter(() => !api.fresh),
   }),
 }));
 vi.mock('@/hooks/workspaces/useWorkspaceConversations', () => ({
@@ -327,6 +328,7 @@ beforeEach(() => {
   api.search = '';
   api.completed = false;
   api.unprepared = false;
+  api.fresh = false;
   api.legacy = false;
   api.listError = '';
   api.workspaceId = crypto.randomUUID();
@@ -412,7 +414,8 @@ describe('Workspace Shell opening conversation', () => {
     expect(api.fetch).not.toHaveBeenCalled();
   });
 
-  it('offers a new chat when the branch has no active conversation', async () => {
+  it('starts a new chat with conversations closed even after remembering an open sidebar', async () => {
+    localStorage.setItem('t3x.workspace-shell:sidebar', 'open');
     api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: [] });
     await open();
     const log = screen.getByRole('log', { name: 'New chat' });
@@ -420,9 +423,13 @@ describe('Workspace Shell opening conversation', () => {
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
     click('Open conversations');
     click('New chat');
+    expect(get('Open conversations')).toBeVisible();
+    click('Open conversations');
     get('New chat').focus();
     click('New chat');
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+    expect(get('Open conversations')).toBeVisible();
+    click('Open conversations');
     expect(screen.queryByText('Unsent chat')).toBeNull();
     expect(screen.getByText('No conversations yet')).toBeVisible();
     expect(api.save).not.toHaveBeenCalled();
@@ -452,6 +459,7 @@ describe('Workspace Shell before the first message', () => {
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
       'Help me organize my meeting notes into decisions and next steps.'
     );
+    click('Open conversations');
     const unsent = screen.getByRole('region', { name: 'Unsent messages' });
     expect(
       within(unsent).getAllByRole('button', { name: /^(Create a task|Help me)/ })
@@ -570,12 +578,168 @@ describe('Workspace Shell before the first message', () => {
     expect(api.save).not.toHaveBeenCalled();
   });
 
-  it('offers explicit tools-only preparation without creating a conversation', async () => {
+  it('offers the full directory and layout controls without creating a draft', async () => {
+    await open();
+    expect(screen.queryByText('Prepare draft without chat')).toBeNull();
+    click('Open tools');
+    const menu = within(screen.getByRole('group', { name: 'Tool directory' }));
+    expect(menu.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Browse content',
+      'Edit content',
+      'View changes',
+      'Review scope',
+      'Activity',
+      'Discard or reset',
+      'Branch changes',
+      'Branches',
+      'Appearance',
+    ]);
+    expect(menu.getByRole('link', { name: 'Version history' })).toBeVisible();
+    expect(menu.getByRole('link', { name: 'Classic workspace' })).toBeVisible();
+    click('Appearance');
+    fireEvent.click(screen.getByRole('radio', { name: 'Continuous' }));
+    click('Apply layout');
+    expect(screen.getByRole('region', { name: 'Workspace' })).toHaveAttribute(
+      'data-appearance',
+      'continuous'
+    );
+    for (const fn of [api.draft, api.initialize, api.read, api.save, api.commit])
+      expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('keeps empty cards usable on an empty branch and never writes on inspection', async () => {
+    api.heads.main = null;
+    await open();
+    click('Open tools');
+    for (const [label, message] of [
+      ['Browse content', 'This branch has no commits yet.'],
+      ['View changes', 'No saved draft changes yet.'],
+      ['Review scope', 'Save changes to review them here.'],
+      ['Activity', 'No draft activity yet.'],
+      ['Discard or reset', 'There are no draft changes to discard or reset.'],
+      ['Branch changes', 'There is no draft to compare with this branch yet.'],
+    ]) {
+      click(label);
+      expect(screen.getByRole('tabpanel')).toHaveTextContent(message);
+      click('Add tool');
+    }
+    for (const fn of [api.draft, api.initialize, api.read, api.save, api.commit])
+      expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('reads the pinned branch commit and keeps it alongside the first editor and unsent text', async () => {
+    const content = {
+      trees: [{ key: 'trip', slots: { title: 'Northbound' }, children: [] }],
+      relations: [],
+    };
+    api.commit.mockResolvedValue({ project_id: 'project', hash: 'head-main', content });
     await open();
     type('Keep local');
-    click('Prepare draft without chat');
-    await screen.findByRole('log', { name: 'New chat' });
+    click('Open tools');
+    click('Browse content');
+    await screen.findByRole('button', { name: 'YAML' });
+    click('YAML');
+    expect(screen.getByLabelText('Content YAML')).toHaveTextContent('Northbound');
+    expect(api.commit).toHaveBeenCalledWith('head-main', 'project');
+    click('Add tool');
+    click('View changes');
+    click('Edit content');
+    expect(api.initialize).not.toHaveBeenCalled();
+    click('Start editing');
+    await screen.findByRole('searchbox', { name: 'Find a field to edit' });
+    expect(screen.getByRole('tab', { name: 'Edit content' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tab', { name: 'View changes · r2' })).toBeVisible();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Browse content · head-ma' }), {
+      button: 0,
+    });
+    expect(await screen.findByLabelText('Content YAML')).toHaveTextContent('Northbound');
     expect(api.initialize).toHaveBeenCalledOnce();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep local');
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.fetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects the wrong commit and retries without opening a draft', async () => {
+    api.heads.main = 'target';
+    api.commit
+      .mockResolvedValueOnce({
+        project_id: 'other',
+        hash: 'target',
+        content: { trees: [], relations: [] },
+      })
+      .mockResolvedValueOnce({
+        project_id: 'project',
+        hash: 'target',
+        content: { trees: [], relations: [] },
+      });
+    await open();
+    click('Open tools');
+    click('Browse content');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Commit does not match');
+    click('Retry');
+    expect(await screen.findByText('No content trees.')).toBeVisible();
+    expect(api.initialize).not.toHaveBeenCalled();
+  });
+
+  it('opens the editor from search on a fresh repository and retries a failed read without another write', async () => {
+    api.fresh = true;
+    mockWorkspaceWidth(640);
+    api.heads.main = null;
+    api.draft.mockImplementationOnce(async (candidate) => ({
+      workspace: { ...candidate, revision: 1 },
+    }));
+    api.read.mockRejectedValueOnce(new Error('Draft read failed.'));
+    await open();
+    type('Keep this here');
+    click('Open tools');
+    const search = screen.getByRole('searchbox', { name: 'Search content, changes, versions' });
+    fireEvent.change(search, { target: { value: 'edit content' } });
+    click('Edit content');
+    expect(api.draft).not.toHaveBeenCalled();
+    click('Start editing');
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(await panel.findByRole('alert')).toHaveTextContent('Draft read failed.');
+    click('Retry');
+    await screen.findByRole('searchbox', { name: 'Find a field to edit' });
+    expect(screen.getByRole('tab', { name: 'Edit content' })).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Workspace' })).toHaveAttribute('data-side', 'tools');
+    expect(api.draft).toHaveBeenCalledOnce();
+    expect(api.initialize).toHaveBeenCalledExactlyOnceWith(
+      'project',
+      api.draft.mock.calls[0][0].id,
+      expect.objectContaining({ expected_workspace_revision: 1, expected_ref_head: null })
+    );
+    expect(api.read).toHaveBeenCalledTimes(2);
+    expect(api.save).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep this here');
+  });
+
+  it('keeps the import decision in the focused editor and never sends a message', async () => {
+    api.legacy = true;
+    api.validate.mockResolvedValue({
+      ok: true,
+      previewTrees: [{ key: 'prd', slots: { title: 'Title' }, children: [] }],
+    });
+    await open();
+    type('Keep local');
+    click('Open tools');
+    click('Edit content');
+    click('Focus tools');
+    click('Check existing edits');
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(api.initialize).not.toHaveBeenCalled();
+    click('Check existing edits');
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm import' }));
+    await screen.findByRole('searchbox', { name: 'Find a field to edit' });
+    expect(api.initialize.mock.calls[0][2].legacy_document).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Workspace' })).toHaveAttribute(
+      'data-space',
+      'focus'
+    );
+    click('Show both panes');
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep local');
     expect(api.save).not.toHaveBeenCalled();
   });
@@ -1005,6 +1169,7 @@ describe('Workspace Shell view preferences', () => {
   });
 
   it('previews, cancels, applies and restores both panel widths without saving a partial drag', async () => {
+    api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: ['first'] });
     vi.stubGlobal('innerWidth', 1280);
     vi.stubGlobal('PointerEvent', MouseEvent);
     mockWorkspaceWidth(1224);
@@ -1083,6 +1248,7 @@ describe('Workspace Shell view preferences', () => {
   });
 
   it('restores open tools in split view even after focus and remembers each panel independently', async () => {
+    api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: ['first'] });
     await open();
     click('Open conversations');
     click('Open tools');
@@ -2599,6 +2765,7 @@ describe('live Workspace Shell replies', () => {
     expect(screen.queryByRole('button', { name: 'Back to message' })).toBeNull();
     click('Add tool');
     click('Activity');
+    click('Open conversations');
     click('Chat first');
     const anchor = await screen.findByRole('button', { name: '60 seconds' });
     expect(screen.getByRole('tab', { name: /network\/timeout/ })).toHaveAttribute(
@@ -3291,6 +3458,7 @@ describe('live Workspace Shell replies', () => {
     expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
     type('Another thread');
+    click('Open conversations');
     click('Chat first');
     expect(await screen.findByRole('textbox', { name: 'Your answer' })).toHaveValue('Custom delay');
     expect(screen.getByRole('log').scrollTop).toBe(110);

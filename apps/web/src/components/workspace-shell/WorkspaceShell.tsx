@@ -30,6 +30,7 @@ import styles from './Shell.module.css';
 import {
   type Appearance,
   initialLayout,
+  type Layout,
   layoutReducer,
   resolveTool,
   type Side,
@@ -61,7 +62,8 @@ interface ShellProps {
   status?: ReactNode;
   appearance: Appearance;
   sizing?: PaneSizing;
-  tabSession?: { key: string; restoreRead: (id: string) => Tool | undefined };
+  tabSession?: { key: string; restoreRead: (id: string) => Tool | undefined; initial?: Layout };
+  onLayoutChange?: (layout: Layout) => void;
   toolsPreference?: { open: boolean; setOpen: (open: boolean) => void };
   threads: Thread[];
   current: string;
@@ -85,6 +87,7 @@ export function WorkspaceShell({
   appearance,
   sizing,
   tabSession,
+  onLayoutChange,
   toolsPreference,
   threads,
   current,
@@ -97,11 +100,16 @@ export function WorkspaceShell({
 }: ShellProps) {
   const copy = useShellCopy();
   // The live shell remounts on a change of user, branch or workspace.
-  const [restored] = useState(() => tabSession && readTabSession(tabSession.key));
+  const [restored] = useState(() =>
+    tabSession?.initial
+      ? { ...tabSession.initial, previous: null }
+      : tabSession && readTabSession(tabSession.key)
+  );
   const [layout, dispatch] = useReducer(
     layoutReducer,
     toolsPreference?.open,
     (open): typeof initialLayout => {
+      if (tabSession?.initial) return tabSession.initial;
       if (restored)
         return {
           tabs: restored.tabs,
@@ -112,6 +120,9 @@ export function WorkspaceShell({
       return open ? layoutReducer(initialLayout, { type: 'open', id: pickerId }) : initialLayout;
     }
   );
+  useLayoutEffect(() => {
+    onLayoutChange?.(layout);
+  }, [layout, onLayoutChange]);
   const { active, tabs, side, space } = layout;
   const panels = usePanelLayout(sizing, appearance, space, !!navigation?.open);
   const toolsOpen = space !== 'chat';
@@ -163,7 +174,9 @@ export function WorkspaceShell({
     if (sessionKey)
       rememberTabs(sessionKey, tabs, active, tabs.includes(pickerId) ? previousTab.current : null);
   }, [sessionKey, tabs, active]);
-  const focus = useRef<Side | 'message' | 'add' | 'search' | 'composer' | null>(null);
+  const focus = useRef<Side | 'message' | 'add' | 'search' | 'composer' | null>(
+    tabSession?.initial?.side === 'tools' && toolsOpen ? 'tools' : null
+  );
 
   function returnToChat() {
     if (!focusSource(chat.current, returning.current ?? trail.source))

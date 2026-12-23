@@ -7,6 +7,7 @@ import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorksp
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { selectWorkspaceForBranch } from '@/domain/workspaces/navigation';
+import type { ChatFolder } from '@/domain/workspaces/shellConversations';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
@@ -22,11 +23,10 @@ import { useShellSave } from '@/hooks/workspaces/useShellSave';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
-import { defaultAppearance, useAppearance } from '../appearance';
+import { type AppearanceState, defaultAppearance, useAppearance } from '../appearance';
 import { useAppearanceTool } from '../cards/AppearanceSettings';
 import palette from '../palette.module.css';
-import { usePaneSizing } from '../paneSizing';
-import type { Thread, Tool } from '../shell';
+import type { Layout, Thread, Tool } from '../shell';
 import { useShellNavigation } from '../useShellNavigation';
 import {
   type ConversationSurface,
@@ -45,6 +45,7 @@ import { LiveDraft } from './LiveDraft';
 import { LiveSearch } from './LiveSearch';
 import { liveTools, withSuggestion } from './liveTools';
 import { manageTool } from './ManageChanges';
+import { type OpeningDraft, openingTools, resumeTools } from './OpeningTools';
 import { LiveProposals } from './ProposalCards';
 import { type EntryControls, useRepositoryTools } from './RepositoryTools';
 import styles from './RichMessage.module.css';
@@ -229,8 +230,9 @@ function ChatStart({
   chooseBranch?: boolean;
   children: ReactNode;
 }) {
-  const { layout, toolsPreference } = useContext(LiveLayout)!;
-  const sizing = usePaneSizing(true);
+  const { layout, rememberLayout, toolsPreference } = useContext(LiveLayout)!;
+  const appearance = useAppearance(layout, rememberLayout);
+  const settings = useAppearanceTool(appearance);
   const workspace = useRef<WorkspaceShellHandle>(null);
   const branches = branchTool(controls);
   const repository = useRepositoryTools(workspace, controls);
@@ -246,12 +248,12 @@ function ChatStart({
         </>
       }
       links={repository.links}
-      appearance={layout}
-      sizing={sizing}
+      appearance={appearance.shown}
+      sizing={appearance.sizing}
       toolsPreference={toolsPreference}
       threads={[{ id: 'new', name: 'Workspace chat', messages: [] }]}
       current="new"
-      tools={[...(repository.share ? [repository.share] : []), branches]}
+      tools={[...(repository.share ? [repository.share] : []), branches, settings]}
       renderConversation={() => (
         <div className={styles.start}>
           {children}
@@ -276,6 +278,9 @@ function Connected({
   unavailable?: LiveContext['unavailable'];
 }) {
   const { canEdit } = controls;
+  const { layout, rememberLayout } = useContext(LiveLayout)!;
+  const appearance = useAppearance(layout, rememberLayout);
+  const [opening, setOpening] = useState<Layout>();
   const { saveDraft } = useWorkspaceFlow();
   const saved = useRef<WorkspaceCandidate | null>(null);
   async function prepare() {
@@ -325,6 +330,8 @@ function Connected({
         reconciliation={reconciliation}
         uploads={uploads}
         notice={first.notice}
+        opening={opening}
+        appearance={appearance}
       />
     );
   if (canEdit && (!draft.active || first.preparing || activity.error))
@@ -335,11 +342,20 @@ function Connected({
           blocked: first.preparing ? 'Wait for the draft to finish loading.' : undefined,
         }}
         session={session}
-        render={({ inputRef }) => (
+        appearance={appearance}
+        onLayoutChange={candidate.authoringLedger ? undefined : setOpening}
+        opening={{
+          draft,
+          activity,
+          preparing: first.preparing,
+          hasEdits: candidate.yopsDraft.operations.length > 0,
+        }}
+        render={({ inputRef, visibleTool }) => (
           <OpeningConversation
             session={session}
             uploads={uploads}
             inputRef={inputRef}
+            visibleTool={visibleTool}
             branch={controls.branch}
             draft={draft}
             first={first}
@@ -368,6 +384,13 @@ function Connected({
 
 function useChatNavigation(controls: EntryControls, session: ChatSession) {
   const { sidebarPreference } = useContext(LiveLayout)!;
+  // A new chat starts closed even if the last conversation was left open.
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>();
+  function startChat(folder?: ChatFolder) {
+    setSidebarOpen(false);
+    workspace.current?.showConversation();
+    session.history.start(folder);
+  }
   const { scope, current, conversations } = session;
   const threads: Thread[] = conversations.map((thread) => ({ ...thread, messages: [] }));
   const active = useMemo(() => ({ project: scope.projectId, thread: current }), [scope, current]);
@@ -375,8 +398,8 @@ function useChatNavigation(controls: EntryControls, session: ChatSession) {
     active,
     projects: [{ id: scope.projectId, name: controls.projectName, threads }],
     select: (project, id) => {
-      if (!id) workspace.current?.showConversation();
-      session.select(project, id);
+      if (!id) startChat();
+      else session.select(project, id);
     },
     allowCreate: controls.canEdit && !controls.blocked,
     renderList: (query, visit) => (
@@ -385,15 +408,16 @@ function useChatNavigation(controls: EntryControls, session: ChatSession) {
         query={query}
         current={current}
         onSelect={(id) => visit(() => session.select(scope.projectId, id))}
-        onStart={(folder) =>
-          visit(() => {
-            workspace.current?.showConversation();
-            session.history.start(folder);
-          })
-        }
+        onStart={(folder) => visit(() => startChat(folder))}
       />
     ),
-    sidebarPreference,
+    sidebarPreference: {
+      open: sidebarOpen ?? (!!session.conversationId && sidebarPreference.open),
+      setOpen: (open) => {
+        setSidebarOpen(open);
+        sidebarPreference.setOpen(open);
+      },
+    },
   });
   const name = threads.find((thread) => thread.id === current)?.name ?? 'Workspace chat';
   return { workspace, forProject, threads, name };
@@ -403,13 +427,19 @@ function OpeningShell({
   controls,
   session,
   render,
+  appearance,
+  opening,
+  onLayoutChange,
 }: {
+  appearance: AppearanceState;
+  opening: OpeningDraft;
+  onLayoutChange?: (layout: Layout) => void;
   controls: EntryControls;
   session: ChatSession;
   render: (surface: ConversationSurface) => ReactNode;
 }) {
-  const { layout, toolsPreference } = useContext(LiveLayout)!;
-  const sizing = usePaneSizing(true);
+  const { toolsPreference } = useContext(LiveLayout)!;
+  const settings = useAppearanceTool(appearance);
   const { workspace, forProject, threads } = useChatNavigation(controls, session);
   const branches = branchTool(controls);
   const repository = useRepositoryTools(workspace, controls);
@@ -427,11 +457,22 @@ function OpeningShell({
         </>
       }
       links={repository.links}
-      appearance={layout}
-      sizing={sizing}
+      appearance={appearance.shown}
+      sizing={appearance.sizing}
       toolsPreference={toolsPreference}
       threads={threads}
-      tools={[...(repository.share ? [repository.share] : []), branches]}
+      onLayoutChange={onLayoutChange}
+      tools={[
+        ...openingTools(
+          session.scope,
+          controls.branch,
+          controls.inventory.branchHeads[controls.branch],
+          opening
+        ),
+        ...(repository.share ? [repository.share] : []),
+        branches,
+        settings,
+      ]}
       renderConversation={render}
     />
   );
@@ -444,7 +485,11 @@ function LiveShell({
   reconciliation,
   uploads,
   notice,
+  opening,
+  appearance,
 }: {
+  opening?: Layout;
+  appearance: AppearanceState;
   context: LiveContext;
   controls: EntryControls;
   session: LiveSession;
@@ -492,8 +537,7 @@ function LiveShell({
   const open = (id: string | Tool) => workspace.current?.openTool(id);
   const user = useSessionUserId();
   const { current, scope, revision, proposal, latest } = session;
-  const { layout, rememberLayout, toolsPreference } = useContext(LiveLayout)!;
-  const appearance = useAppearance(layout, rememberLayout);
+  const { toolsPreference } = useContext(LiveLayout)!;
   const settings = useAppearanceTool(appearance);
   const branches = branchTool({
     ...controls,
@@ -579,6 +623,7 @@ function LiveShell({
       tabSession={{
         key: JSON.stringify([user, scope.projectId, controls.branch, scope.workspaceId]),
         restoreRead: catalog.restoreRead,
+        initial: opening && resumeTools(opening, catalog),
       }}
       toolsPreference={toolsPreference}
       threads={threads}
