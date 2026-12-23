@@ -177,6 +177,41 @@ describe('live conversation organization', () => {
     expect(api.update).not.toHaveBeenCalled();
   });
 
+  it('returns to the last conversation after an unused New chat, keeping a real unsent draft on re-entry', async () => {
+    chats[1].created_at = '2026-10-11';
+    await start();
+    click('Trip');
+    click('New chat');
+    click('New chat');
+    expect(screen.queryByText('Unsent chat')).toBeNull();
+    cleanup();
+    await start();
+    await waitFor(() => expect(btn('Trip')).toHaveAttribute('aria-current', 'page'));
+    click('New chat');
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Keep local' } });
+    cleanup();
+    await start();
+    expect(screen.getByLabelText('Message')).toHaveValue('Keep local');
+    expect(btn('Keep local')).toHaveAttribute('aria-current', 'page');
+    expect(api.update).not.toHaveBeenCalled();
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'archived',
+    'removed',
+  ])('skips a remembered chat that was %s on another device', async (state) => {
+    await start();
+    click('Trip');
+    cleanup();
+    if (state === 'archived') archivedIds.push('a');
+    else memberIds = memberIds.filter((id) => id !== 'a');
+    render(<Sidebar />);
+    await waitFor(() => expect(btn('Tickets')).toHaveAttribute('aria-current', 'page'));
+    expect(api.remove).not.toHaveBeenCalled();
+    expect(api.archive).not.toHaveBeenCalled();
+  });
+
   it('restores the newest active member outside the first page without scanning project history', async () => {
     memberIds = ['c', 'b', 'a'];
     api.page.mockResolvedValue({

@@ -177,10 +177,16 @@ export function ConversationList({ history: h, current, onSelect, onStart, query
               </FolderGroup>
             ))}
           </section>
+          <section className={styles.unsent} aria-label="Unsent messages">
+            <h3>Unsent</h3>
+            {rows(active.filter((item) => item.draftKey && !item.folder))}
+          </section>
           <section aria-label="Recent conversations">
             <h3>Recent</h3>
-            {rows(active.filter((item) => !item.folder))}
-            {!active.length && !h.loading && <output>No conversations yet</output>}
+            {rows(active.filter((item) => !item.draftKey && !item.folder))}
+            {!active.some((item) => !item.draftKey) && !h.loading && (
+              <output>No conversations yet</output>
+            )}
           </section>
         </>
       )}
