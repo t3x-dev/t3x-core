@@ -63,6 +63,7 @@ import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useSettingsStore } from '@/store/settingsStore';
 import { cn } from '@/utils/cn';
+import { FirstPullRequest } from './FirstPullRequest';
 import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
@@ -1570,13 +1571,50 @@ export function ProjectReviewsTab({
     );
   }
 
+  // Only the unfiltered, repository-wide counts prove that there is no PR
+  // history. A blank tab, filtered page or failed read keeps its list controls.
+  if (
+    view === 'list' &&
+    projectId &&
+    page?.state_counts &&
+    !listUnavailable &&
+    !hasListFilters &&
+    !hasAnyPullRequests &&
+    !cursors.length &&
+    page.total === 0 &&
+    !displayPage?.pull_requests.length
+  ) {
+    return (
+      <section className={listStyles.listPage}>
+        <header className={listStyles.pageHeader}>
+          <div>
+            <h1>Pull requests</h1>
+          </div>
+        </header>
+        <div className={listStyles.listFrame}>
+          <FirstPullRequest
+            key={JSON.stringify([userId, readEpoch, projectId, compareRefreshKey])}
+            projectId={projectId}
+            base={repositoryPath ?? getProjectIdRepoPath(projectId)}
+            canEdit={canEdit}
+            preferredBase={createForm.targetBranch}
+            onCompare={(targetBranch) => {
+              setApiError(null);
+              setCreateForm((form) => ({ ...form, targetBranch }));
+              setView('create');
+            }}
+          />
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={listStyles.listPage}>
       <header className={listStyles.pageHeader}>
         <div>
           <h1>Pull requests</h1>
         </div>
-        {canEdit ? (
+        {canEdit && !filterUnavailable ? (
           <Button
             aria-label="Create PR"
             className={listStyles.newButton}
@@ -1590,9 +1628,9 @@ export function ProjectReviewsTab({
             <Plus aria-hidden="true" />
             New pull request
           </Button>
-        ) : (
+        ) : !canEdit ? (
           <span className={listStyles.resultCount}>Read-only access</span>
-        )}
+        ) : null}
       </header>
       {completed &&
         !hasListFilters &&
