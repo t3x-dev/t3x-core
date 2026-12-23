@@ -28,7 +28,7 @@ type Write = {
 export function useChatProposal(
   { projectId, workspaceId }: ChatScope,
   activity: Activity,
-  revision: number,
+  revision: number | undefined,
   proposal: ProposalBlock | undefined,
   blocked: boolean,
   readOnly: boolean,
@@ -58,6 +58,7 @@ export function useChatProposal(
 
   useEffect(() => {
     if (
+      revision === undefined ||
       !transitionId ||
       !operationId ||
       blocked ||

@@ -13,12 +13,16 @@ import {
 import type { LiveContext } from './useLiveWorkspaceChat';
 
 type Attempt = { input: Input; session: string };
-export function useShellReconciliation({ candidate, view, activity, canEdit }: LiveContext) {
+export function useShellReconciliation({
+  candidate,
+  activity,
+  canEdit,
+}: Pick<LiveContext, 'candidate' | 'activity' | 'canEdit'>) {
   const subject = JSON.stringify([
     'workspace-reconciliation',
     candidate.projectId,
     candidate.id,
-    view.basis.refName,
+    candidate.targetBranch,
   ]);
   const [pending, setPending] = useState<Attempt>();
   const [busy, setBusy] = useState(() => pendingManualSave(subject));

@@ -1,7 +1,4 @@
-import { ArrowUp, Square } from 'lucide-react';
 import { useContext, useRef } from 'react';
-import { GenerationModelSelector } from '@/components/generation/GenerationModelSelector';
-import { providerSupports } from '@/domain/providerCapabilities';
 import { savedAction } from '@/domain/workspaces/richMessages';
 import {
   useSourceThreadSessionRef,
@@ -11,21 +8,22 @@ import type { LiveContext, LiveSession } from '@/hooks/workspaces/useLiveWorkspa
 import { ChatHistory } from '../ChatHistory';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
-import { AttachmentTray, SentAttachments, useChatAttachments } from './ChatAttachments';
+import { SentAttachments, type Uploads } from './ChatAttachments';
+import { ChatComposer, ChatWelcome } from './ChatComposer';
 import { syncTool } from './Continuation';
 import { LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
 import type { LiveTools } from './liveTools';
 import { manageTool } from './ManageChanges';
 import { proposalWrite } from './ProposalControls';
-import { ProposalMode } from './ProposalMode';
 import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
 import styles from './RichMessage.module.css';
-import { ComposerFiles, IncludedSources } from './SourcePicker';
 
 export function LiveConversation({
   session,
+  uploads,
+  notice,
   context,
   name,
   catalog,
@@ -34,11 +32,13 @@ export function LiveConversation({
   open,
 }: ConversationSurface & {
   session: LiveSession;
+  uploads: Uploads;
+  notice?: string;
   context: LiveContext;
   name: string;
   catalog: LiveTools;
 }) {
-  const { chat, proposal, replies, model, setInput, active } = session;
+  const { chat, proposal, replies, setInput, active } = session;
   const { activity, view } = context;
   const { reconciliation } = useContext(LiveDraft)!;
   const pendingReset = reconciliation.pending?.action === 'reset_content';
@@ -53,7 +53,14 @@ export function LiveConversation({
       !saving.frozen &&
       !reconciliation.blocked &&
       !(visibleTool === 'manage' && (activity.newActivity ?? view).synchronization?.required));
-  const uploads = useChatAttachments(session, context.canEdit);
+  const blank =
+    context.canEdit &&
+    !chat.messages.length &&
+    !chat.isStreaming &&
+    !chat.pendingMessage &&
+    !session.history.restoring &&
+    !chat.isLoading &&
+    !chat.error;
   const sendable = session.ready && !uploads.reading && (!!chat.input.trim() || uploads.hasFiles);
   const last = chat.messages.at(-1);
   const [answer, setAnswer] = useSourceThreadSessionState<
@@ -89,7 +96,7 @@ export function LiveConversation({
     jumpToLatest.current?.();
   }
   return (
-    <div className={shell.conversation}>
+    <div className={shell.conversation} data-blank={blank || undefined}>
       <ChatHistory name={name} bookmark={bookmark} jumpToLatest={jumpToLatest}>
         {chat.hasMore && (
           <button
@@ -101,12 +108,14 @@ export function LiveConversation({
             Earlier messages
           </button>
         )}
-        {!chat.messages.length && (
-          <p className={shell.welcome}>
-            {session.history.restoring || chat.isLoading
-              ? 'Loading chat…'
-              : 'What would you like to change?'}
-          </p>
+        {blank ? (
+          <ChatWelcome branch={view.basis.refName} />
+        ) : (
+          !chat.messages.length && (
+            <p className={shell.welcome}>
+              {session.history.restoring || chat.isLoading ? 'Loading chat…' : 'No messages yet'}
+            </p>
+          )
         )}
         {chat.messages.map((message) => {
           if (message.role === 'user')
@@ -168,30 +177,7 @@ export function LiveConversation({
           />
         )}
       </ChatHistory>
-      {session.sources.error && (
-        <div className={styles.feedback} role="alert">
-          {session.sources.error}
-          <button type="button" onClick={() => session.sources.report('')}>
-            Dismiss
-          </button>
-        </div>
-      )}
-      {context.canEdit && (session.sources.loadError || session.sources.inventoryError) && (
-        <div className={styles.feedback} role="alert">
-          Some sources are unavailable.
-          <button type="button" onClick={session.sources.retry}>
-            Retry sources
-          </button>
-        </div>
-      )}
-      {session.historyError && (
-        <div className={styles.feedback} role="alert">
-          Chat list unavailable.{' '}
-          <button type="button" onClick={session.refreshHistory}>
-            Retry
-          </button>
-        </div>
-      )}
+      {notice && <output className={styles.feedback}>{notice}</output>}
       {(activity.newActivity ?? view).synchronization?.required && (
         <output className={styles.feedback}>
           The branch has moved. Your draft is still on its original base.
@@ -307,93 +293,19 @@ export function LiveConversation({
           </button>
         </div>
       )}
-      {context.canEdit && !model.loading && !model.isSelectionReady && (
-        <output className={styles.feedback}>
-          {model.availabilityError || 'No chat model available.'}{' '}
-          <button type="button" onClick={model.refresh}>
-            Retry models
-          </button>
-        </output>
-      )}
-      <form
-        className={shell.composer + ' ' + styles.liveComposer}
-        {...uploads.dropZone}
-        data-drag={uploads.drag || undefined}
-        onSubmit={(event) => {
-          event.preventDefault();
-          send();
+      <ChatComposer
+        session={session}
+        uploads={uploads}
+        inputRef={inputRef}
+        canEdit={context.canEdit}
+        blank={blank}
+        syncRequired={view.synchronization?.required}
+        send={send}
+        sendable={sendable}
+        onType={() => {
+          if (pending?.undo) setAnswer({ turn, value });
         }}
-      >
-        {context.canEdit && <IncludedSources sources={session.sources} />}
-        <AttachmentTray uploads={uploads} />
-        <textarea
-          ref={inputRef}
-          rows={2}
-          aria-label="Message"
-          value={chat.input}
-          readOnly={!context.canEdit}
-          placeholder={
-            context.canEdit ? 'Message T3X…' : 'Edit access is required to send messages.'
-          }
-          onChange={(event) => {
-            if (pending?.undo) setAnswer({ turn, value });
-            setInput(event.currentTarget.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              if (!event.repeat) send();
-            }
-          }}
-        />
-        <div>
-          {context.canEdit && (
-            <ComposerFiles
-              uploads={uploads}
-              sources={session.sources}
-              sourcesDisabled={
-                chat.isLoading ||
-                chat.isStreaming ||
-                !!chat.pendingMessage ||
-                session.blocked ||
-                session.history.busy ||
-                proposal.busy
-              }
-            />
-          )}
-          <span>
-            {!context.canEdit
-              ? 'Read only'
-              : view.synchronization?.required
-                ? 'Sync required'
-                : null}
-          </span>
-          {context.canEdit && (
-            <ProposalMode
-              value={session.posture}
-              change={session.setPosture}
-              disabled={chat.isLoading || chat.isStreaming || !!chat.pendingMessage}
-            />
-          )}
-          <GenerationModelSelector
-            compact
-            availability={model}
-            selectedProvider={model.selectedProvider ?? ''}
-            selectedModel={model.selectedModel ?? ''}
-            onModelChange={model.handleModelChange}
-            supportsThinking={providerSupports(model.selectedProvider ?? '', 'thinking')}
-          />
-          {chat.isStreaming ? (
-            <button type="button" aria-label="Stop reply" onClick={chat.stopGenerating}>
-              <Square size={14} />
-            </button>
-          ) : (
-            <button type="submit" disabled={!sendable} aria-label="Send message">
-              <ArrowUp size={18} />
-            </button>
-          )}
-        </div>
-      </form>
+      />
     </div>
   );
 }

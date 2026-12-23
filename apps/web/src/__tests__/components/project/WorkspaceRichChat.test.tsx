@@ -27,6 +27,10 @@ const api = vi.hoisted(() => ({
   search: '',
   prepareReview: vi.fn(),
   completed: false,
+  unprepared: false,
+  legacy: false,
+  validate: vi.fn(),
+  listBranches: vi.fn(),
   listError: '',
   prepareReconciliation: vi.fn(),
   decideReconciliation: vi.fn(),
@@ -105,6 +109,9 @@ vi.mock('@/infrastructure/workspaceAssistant', async (importOriginal) => ({
   readAssistantSchemaSettings: api.definition,
 }));
 vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: api.commit }));
+vi.mock('@/hooks/workspaces/useWorkspaceYOps', () => ({
+  validateWorkspaceCandidateYOps: api.validate,
+}));
 vi.mock('@/hooks/workspaces/useWorkspaceFlow', () => ({
   useWorkspaceFlow: () => ({ saveDraft: api.draft }),
 }));
@@ -139,7 +146,8 @@ vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
       {
         id: api.workspaceId,
         projectId: 'project',
-        authoringLedger: {},
+        authoringLedger: api.unprepared ? undefined : {},
+        yopsDraft: { operations: api.legacy ? [{ op: 'set', path: 'title' }] : [] },
         title: 'Live notes',
         lastCommitHash: 'branch-before',
         schemaBindings: [],
@@ -184,7 +192,10 @@ vi.mock('@/infrastructure/materials', async (importOriginal) => ({
 }));
 vi.mock('@/infrastructure/workspaceChatMessages', () => ({ saveWorkspaceChatMessage: api.save }));
 vi.mock('@/infrastructure/sharedApiClient', () => ({
-  getSharedApiClient: () => ({ workspaces: { authoring: api, get: api.workspace } }),
+  getSharedApiClient: () => ({
+    listBranches: api.listBranches,
+    workspaces: { authoring: api, get: api.workspace },
+  }),
 }));
 
 const changes = [{ nodeId: 'n', path: 'network/timeout', before: 30, after: 60 }];
@@ -315,9 +326,18 @@ function send(value = 'Check timeout') {
 beforeEach(() => {
   api.search = '';
   api.completed = false;
+  api.unprepared = false;
+  api.legacy = false;
   api.listError = '';
   api.workspaceId = crypto.randomUUID();
   vi.resetAllMocks();
+  api.listBranches.mockResolvedValue({ branches: [{ name: 'main', head_commit_hash: null }] });
+  // POST returns the stored authoring basis. Only a later GET projects its content epoch.
+  api.initialize.mockResolvedValue({
+    workspaceRevision: view.workspaceRevision,
+    compositionRevision: view.compositionRevision,
+    basis: { refName: basis.refName, refHead: basis.refHead, baseDigest: basis.baseDigest },
+  });
   api.definition.mockResolvedValue(null);
   api.listCommits.mockResolvedValue([]);
   api.viewer.mockResolvedValue({ viewer: 'member', scope: 'local' });
@@ -397,7 +417,187 @@ describe('Workspace Shell opening conversation', () => {
     await open();
     const log = screen.getByRole('log', { name: 'New chat' });
     expect(log).toHaveTextContent('What would you like to change?');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+    click('Open conversations');
+    click('New chat');
+    get('New chat').focus();
+    click('New chat');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+    expect(screen.queryByText('Unsent chat')).toBeNull();
+    expect(screen.getByText('No conversations yet')).toBeVisible();
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.initialize).not.toHaveBeenCalled();
     expect(api.listTurns).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workspace Shell before the first message', () => {
+  beforeEach(() => {
+    api.unprepared = true;
+    api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: [] });
+  });
+
+  it('opens a writable composer and prefills examples without preparing, uploading or sending', async () => {
+    await open();
+    const input = screen.getByRole('textbox', { name: 'Message' });
+    expect(input).toHaveFocus();
+    expect(get('Send message')).toBeDisabled();
+    click('Task list');
+    expect(input).toHaveValue('Create a task list with titles, owners and due dates.');
+    expect(input).toHaveFocus();
+    click('Open conversations');
+    click('New chat');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    click('Meeting notes');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
+      'Help me organize my meeting notes into decisions and next steps.'
+    );
+    const unsent = screen.getByRole('region', { name: 'Unsent messages' });
+    expect(
+      within(unsent).getAllByRole('button', { name: /^(Create a task|Help me)/ })
+    ).toHaveLength(2);
+    expect(screen.getByRole('region', { name: 'Recent conversations' })).toHaveTextContent(
+      'No conversations yet'
+    );
+    click('Create a task list with titles, owners and due dates.');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
+      'Create a task list with titles, owners and due dates.'
+    );
+    for (const fn of [api.draft, api.initialize, api.read, api.save, api.upload, api.fetch])
+      expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('waits for an inspected draft and uses it exactly once on the first Send', async () => {
+    let finish!: () => void;
+    api.read.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve(view);
+      })
+    );
+    api.fetch.mockResolvedValueOnce(turn('First reply'));
+    await open();
+    send('Plan a trip');
+    await waitFor(() => expect(api.read).toHaveBeenCalledOnce());
+    expect(api.initialize).toHaveBeenCalledExactlyOnceWith(
+      'project',
+      api.workspaceId,
+      expect.objectContaining({ expected_ref_head: null, expected_workspace_revision: 7 })
+    );
+    expect(api.save).not.toHaveBeenCalled();
+    expect(get('Send message')).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message' }), { key: 'Enter' });
+    finish();
+    expect(await screen.findByText('First reply')).toBeVisible();
+    expect(api.save).toHaveBeenCalledOnce();
+    expect(api.save.mock.calls[0][2]).toMatchObject({ content: 'Plan a trip', if_revision: 7 });
+    expect(api.save.mock.calls[0][2].conversation_id).toBeUndefined();
+  });
+
+  it('keeps input and files on preparation failure and retries only on a new Send', async () => {
+    api.initialize.mockRejectedValueOnce(new Error('Cannot prepare this draft.'));
+    api.upload.mockResolvedValue({ id: 'notes' });
+    api.fetch.mockResolvedValueOnce(turn('Received file'));
+    await open();
+    const note = new File(['test'], 'notes.md', { type: 'text/markdown' });
+    const input = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.drop(input, { dataTransfer: { files: [note] } });
+    send('Use my notes');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot prepare this draft.');
+    expect(input).toHaveValue('Use my notes');
+    expect(get('Remove notes.md')).toBeVisible();
+    expect(api.upload).not.toHaveBeenCalled();
+    expect(api.save).not.toHaveBeenCalled();
+    click('Send message');
+    await screen.findByText('Received file');
+    expect(api.initialize.mock.calls[1][2]).toEqual(api.initialize.mock.calls[0][2]);
+    expect(api.upload).toHaveBeenCalledExactlyOnceWith('project', note);
+    expect(api.save).toHaveBeenCalledOnce();
+  });
+
+  it('never resumes a first send after a failed draft read, including on Retry', async () => {
+    api.read.mockRejectedValueOnce(new Error('Draft read failed.'));
+    await open();
+    send('Do not resend this');
+    await screen.findByText('Draft read failed.');
+    click('Retry');
+    await screen.findByRole('log', { name: 'New chat' });
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Do not resend this');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('does not deliver a first message after leaving the workspace during preparation', async () => {
+    let finish!: () => void;
+    api.read.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve(view);
+      })
+    );
+    await open();
+    send('Keep this local');
+    await waitFor(() => expect(api.read).toHaveBeenCalledOnce());
+    cleanup();
+    await act(async () => finish());
+    api.unprepared = false;
+    await open();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep this local');
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...view, workspaceRevision: 8 },
+    { ...view, basis: { ...basis, baseDigest: 'changed' } },
+    { ...view, basis: { ...basis, refHead: 'different' } },
+    { ...view, compositionRevision: 3 },
+  ])('stops first Send when the inspected draft differs from the preparation receipt %#', async (inspected) => {
+    api.read.mockResolvedValueOnce(inspected);
+    await open();
+    send('Review the latest.');
+    await screen.findByText(/Message not sent/);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Review the latest.');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('also guards against an epoch mismatch when initialization supplies one', async () => {
+    api.initialize.mockResolvedValueOnce({
+      ...view,
+      basis: { ...basis, contentEpoch: 'previous' },
+    });
+    await open();
+    send('Keep this here.');
+    await screen.findByText(/Message not sent/);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep this here.');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('offers explicit tools-only preparation without creating a conversation', async () => {
+    await open();
+    type('Keep local');
+    click('Prepare draft without chat');
+    await screen.findByRole('log', { name: 'New chat' });
+    expect(api.initialize).toHaveBeenCalledOnce();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep local');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('retains the message across legacy import, including cancel, without implicit delivery', async () => {
+    api.legacy = true;
+    api.validate.mockResolvedValue({
+      ok: true,
+      previewTrees: [{ key: 'prd', slots: { title: 'Title' }, children: [] }],
+    });
+    await open();
+    send('Keep existing edits');
+    await screen.findByRole('button', { name: 'Confirm import' });
+    click('Cancel');
+    expect(api.initialize).not.toHaveBeenCalled();
+    expect(api.save).not.toHaveBeenCalled();
+    click('Send message');
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm import' }));
+    await screen.findByRole('log', { name: 'New chat' });
+    expect(api.initialize.mock.calls[0][2].legacy_document).toBeDefined();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep existing edits');
+    expect(api.save).not.toHaveBeenCalled();
   });
 });
 
@@ -1024,7 +1224,7 @@ describe('Workspace Shell project branches', () => {
     });
     click('Create & switch');
     expect(get('Creating…')).toBeDisabled();
-    await screen.findByRole('button', { name: 'Start chat' });
+    await screen.findByText('Send prepares a private draft', { exact: false });
     expect(screen.getByRole('region', { name: 'Workspace' })).toHaveTextContent(
       'Current branch feature/my-idea'
     );
@@ -1037,9 +1237,24 @@ describe('Workspace Shell project branches', () => {
     api.draft.mockImplementationOnce(async (candidate) => ({
       workspace: { ...candidate, revision: 1 },
     }));
-    api.read.mockResolvedValueOnce({ ...view, basis: { ...basis, refName: 'feature/my-idea' } });
-    click('Start chat');
-    await screen.findByRole('button', { name: 'Send message' });
+    const prepared = {
+      ...view,
+      basis: { ...basis, refName: 'feature/my-idea', refHead: 'head-feature/my-idea' },
+    };
+    api.read.mockResolvedValueOnce(prepared);
+    api.initialize.mockResolvedValueOnce({
+      workspaceRevision: prepared.workspaceRevision,
+      compositionRevision: prepared.compositionRevision,
+      basis: {
+        refName: prepared.basis.refName,
+        refHead: prepared.basis.refHead,
+        baseDigest: prepared.basis.baseDigest,
+      },
+    });
+    api.fetch.mockResolvedValueOnce(turn('Started on the new branch'));
+    send('Help me get started');
+    await screen.findByText('Started on the new branch');
+    expect(api.save).toHaveBeenCalledTimes(1);
     expect(api.draft).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: 'project',

@@ -1,3 +1,4 @@
+import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { createRepositorySemanticState, type SemanticContent } from '@t3x-dev/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
@@ -13,6 +14,8 @@ export function useWorkspaceAuthoringBootstrap(
     [error, setError] = useState<string | null>(null);
   const [importSnapshot, setImportSnapshot] =
     useState<ReturnType<typeof createRepositorySemanticState>['value']>();
+  const [initialized, setInitialized] =
+    useState<Pick<WorkspaceAuthoringView, 'workspaceRevision' | 'compositionRevision' | 'basis'>>();
   const requestId = useRef<string | undefined>(undefined);
   const workspaceKey = `${candidate.projectId}:${candidate.id}`;
   const currentKey = useRef(workspaceKey);
@@ -26,6 +29,9 @@ export function useWorkspaceAuthoringBootstrap(
     setBusy(false);
     requestId.current = undefined;
   }, [workspaceKey, candidate.authoringLedger]);
+  useEffect(() => {
+    setInitialized(undefined);
+  }, [workspaceKey]);
   const start = useCallback(() => {
     if (running.current?.key === workspaceKey) return running.current.promise;
     const run = async () => {
@@ -67,13 +73,18 @@ export function useWorkspaceAuthoringBootstrap(
           ).branches.find((branch) => branch.name === workspace.targetBranch)?.head_commit_hash ??
           null;
         if (currentKey.current !== workspaceKey) return;
-        await api.workspaces.authoring.initialize(workspace.projectId, workspace.id, {
-          request_id: identity,
-          expected_workspace_revision: workspace.revision,
-          expected_ref_head: expectedRefHead,
-          ...(importSnapshot === undefined ? {} : { legacy_document: importSnapshot }),
-        });
+        const receipt = await api.workspaces.authoring.initialize(
+          workspace.projectId,
+          workspace.id,
+          {
+            request_id: identity,
+            expected_workspace_revision: workspace.revision,
+            expected_ref_head: expectedRefHead,
+            ...(importSnapshot === undefined ? {} : { legacy_document: importSnapshot }),
+          }
+        );
         if (currentKey.current !== workspaceKey) return;
+        setInitialized(receipt);
         setActive(true);
         return true;
       } catch (error) {
@@ -97,6 +108,7 @@ export function useWorkspaceAuthoringBootstrap(
     void start();
   }, [active, autoStart, start, workspaceKey]);
   return {
+    initialized,
     active: active || Boolean(candidate.authoringLedger),
     busy,
     error,
