@@ -4,7 +4,7 @@ import type { TransitionViewV1 } from '@t3x-dev/core';
 import { Clock, Loader2, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { shortHash } from '@/domain/format/formatters';
 import { checksHref, checksReturnTo } from '@/domain/project/checks';
@@ -79,18 +79,16 @@ export function WorkspaceSnapshotReview({
   const returnTo = checksReturnTo(params.get('returnTo'), projectId, pathname);
   const rawPane = params.get('reviewPane');
   const history = useReviewHistory();
-  const [preferredPane, rememberPane] = useViewPreference(
-    workspaceReviewPreferenceKey(projectId, workspaceId),
-    WORKSPACE_REVIEW_VIEWS,
-    'changes'
-  );
-  const [toolPane, setToolPane] = useState<typeof preferredPane>('changes');
+  const { value: preferredPane, select: rememberPane } = useViewPreference({
+    key: workspaceReviewPreferenceKey(projectId, workspaceId),
+    options: WORKSPACE_REVIEW_VIEWS,
+    defaultValue: 'changes',
+  });
+
   const pane =
-    tool && !history?.inline
-      ? toolPane
-      : WORKSPACE_REVIEW_VIEWS.includes(rawPane as typeof preferredPane)
-        ? (rawPane as typeof preferredPane)
-        : preferredPane;
+    (!tool || history?.inline) && WORKSPACE_REVIEW_VIEWS.includes(rawPane as typeof preferredPane)
+      ? (rawPane as typeof preferredPane)
+      : preferredPane;
   const { decide, load, retryDecision, overrideReason, setOverrideReason, state } =
     useWorkspaceReviewSnapshot(projectId, workspaceId, snapshotId, tool ? 'workspace' : 'link');
   const snapshot = state.data?.snapshot ?? null;
@@ -342,6 +340,7 @@ export function WorkspaceSnapshotReview({
         }
         pane={pane}
         onPaneChange={(next) => {
+          rememberPane(next);
           if (tool) {
             if (history?.inline)
               history.replace(
@@ -353,10 +352,8 @@ export function WorkspaceSnapshotReview({
                   snapshotNumber,
                 })
               );
-            else setToolPane(next);
             return;
           }
-          rememberPane(next);
           const url = new URL(window.location.href);
           url.searchParams.set('reviewPane', next);
           window.history.replaceState(null, '', url);

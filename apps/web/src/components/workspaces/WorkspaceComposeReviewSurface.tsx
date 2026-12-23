@@ -281,11 +281,11 @@ function useDraftToolRoute(candidate: WorkspaceCandidate) {
     entry === 'delivery'
       ? checksReturnTo(params.get('returnTo'), candidate.projectId, pathname)
       : null;
-  const [preferred, remember] = useViewPreference(
-    `t3x.workspace-view:${candidate.projectId}:${candidate.id}:review`,
-    REVIEW_VIEWS,
-    'changes'
-  );
+  const { value: preferred, select: remember } = useViewPreference({
+    key: `t3x.workspace-view:${candidate.projectId}:${candidate.id}:review`,
+    options: REVIEW_VIEWS,
+    defaultValue: 'changes',
+  });
   const [selected, setSelected] = useState<{ query: string; pane: typeof preferred }>();
   // A new history entry must take precedence even if an older URL is revisited.
   useEffect(() => {
@@ -950,11 +950,11 @@ function ComposeSurface({
     setOpenTools(remaining);
     setActiveTool(remaining[Math.max(0, openTools.indexOf(tool) - 1)] ?? 'new');
   };
-  const [changeScope, setChangeScope] = useViewPreference(
-    `${preferenceKey}:scope`,
-    CHANGE_SCOPES,
-    'latest'
-  );
+  const { value: changeScope, select: setChangeScope } = useViewPreference({
+    key: `${preferenceKey}:scope`,
+    options: CHANGE_SCOPES,
+    defaultValue: 'latest',
+  });
   const [commitSelection, setCommitSelection] = useState<{
     scope: string;
     commit: ApiCommit;

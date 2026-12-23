@@ -617,11 +617,11 @@ export function ProjectReviewsTab({
   const [compareCandidates, setCompareCandidates] = useState(() =>
     projectId ? [] : INITIAL_COMPARE_CANDIDATES
   );
-  const [mode, setMode] = useViewPreference(
-    `t3x.pr-list:${projectId ?? 'preview'}`,
-    PR_LIST_MODES,
-    'open'
-  );
+  const { value: mode, select: setMode } = useViewPreference({
+    key: `t3x.pr-list:${projectId ?? 'preview'}`,
+    options: PR_LIST_MODES,
+    defaultValue: 'open',
+  });
   const [statusFilter, setStatusFilter] = useState<'all' | PullRequestStatus>('all');
   const [view, setView] = useState<PullRequestView>(initialPullRequestNumber ? 'detail' : 'list');
   const [selectedId, setSelectedId] = useState(
@@ -633,11 +633,15 @@ export function ProjectReviewsTab({
     initialDetailTab === 'merge'
       ? 'structured-diff'
       : PR_DETAIL_TABS.find((tab) => tab === initialDetailTab);
-  const [preferredDetailTab, rememberDetailTab, , hasPreferredDetailTab] = useViewPreference(
-    `t3x.pr-detail:${projectId ?? 'preview'}`,
-    PR_DETAIL_TABS,
-    'structured-diff'
-  );
+  const {
+    value: preferredDetailTab,
+    select: rememberDetailTab,
+    hasPreference: hasPreferredDetailTab,
+  } = useViewPreference({
+    key: `t3x.pr-detail:${projectId ?? 'preview'}`,
+    options: PR_DETAIL_TABS,
+    defaultValue: 'structured-diff',
+  });
   const [detailTab, setDetailTab] = useState<PullRequestDetailTab>(requestedTab ?? 'overview');
   useEffect(() => {
     if (requestedTab) setDetailTab(requestedTab);

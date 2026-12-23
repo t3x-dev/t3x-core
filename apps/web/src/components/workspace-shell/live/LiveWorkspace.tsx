@@ -57,21 +57,25 @@ const layouts = ['inset', 'cards', 'continuous'] as const;
 const visibility = ['closed', 'open'] as const;
 
 function useLiveLayout({ projectId, branch }: LiveProps) {
-  const [layout, rememberLayout] = useViewPreference(
-    't3x.workspace-shell:layout',
-    layouts,
-    defaultAppearance
-  );
-  const [sidebar, rememberSidebar] = useViewPreference(
-    't3x.workspace-shell:sidebar',
-    visibility,
-    'closed'
-  );
-  const [tools, rememberTools, ready] = useViewPreference(
-    `t3x.workspace-shell:tools:${JSON.stringify([projectId, branch])}`,
-    visibility,
-    'closed'
-  );
+  const { value: layout, select: rememberLayout } = useViewPreference({
+    key: 't3x.workspace-shell:layout',
+    options: layouts,
+    defaultValue: defaultAppearance,
+  });
+  const { value: sidebar, select: rememberSidebar } = useViewPreference({
+    key: 't3x.workspace-shell:sidebar',
+    options: visibility,
+    defaultValue: 'closed',
+  });
+  const {
+    value: tools,
+    select: rememberTools,
+    ready,
+  } = useViewPreference({
+    key: `t3x.workspace-shell:tools:${JSON.stringify([projectId, branch])}`,
+    options: visibility,
+    defaultValue: 'closed',
+  });
   return {
     ready,
     layout,
