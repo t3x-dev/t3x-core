@@ -342,17 +342,12 @@ export function ExploreExperience({
                           action={() => applyFilters({ view: 'browse', type: 'schemas' })}
                         />
                         <Feedback data={catalog} empty="No schemas match this search." />
-                        <div className={styles.rows}>
-                          {catalog.data?.items.map((item) => (
-                            <SchemaCard
-                              viewer={viewer}
-                              key={item.release.artifactVersionId}
-                              item={item}
-                              row
-                              onOpen={openRelease}
-                            />
-                          ))}
-                        </div>
+                        <SchemaResults
+                          viewer={viewer}
+                          items={catalog.data?.items}
+                          row
+                          onOpen={openRelease}
+                        />
                       </section>
                     ) : null}
                     {showContent && (
@@ -609,17 +604,12 @@ export function ExploreExperience({
                       {library ? (
                         <LibraryRows items={catalog.data?.items ?? []} onOpen={openRelease} />
                       ) : (
-                        <div className={layout === 'list' ? styles.rows : styles.cardGrid}>
-                          {catalog.data?.items.map((item) => (
-                            <SchemaCard
-                              viewer={viewer}
-                              item={item}
-                              key={item.release.artifactVersionId}
-                              row={layout === 'list'}
-                              onOpen={openRelease}
-                            />
-                          ))}
-                        </div>
+                        <SchemaResults
+                          viewer={viewer}
+                          items={catalog.data?.items}
+                          row={layout === 'list'}
+                          onOpen={openRelease}
+                        />
                       )}
                       <LoadMore data={catalog} />
                     </section>
@@ -762,20 +752,63 @@ function FilterInput({
     </form>
   );
 }
+function schemaName({ identity }: SchemaCatalogItem) {
+  return identity.displayName || identity.canonicalName;
+}
+
+function SchemaResults({
+  items = [],
+  viewer,
+  row,
+  onOpen,
+}: {
+  items?: SchemaCatalogItem[];
+  viewer: ExploreViewer;
+  row: boolean;
+  onOpen: (item: SchemaCatalogItem) => void;
+}) {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const name = schemaName(item);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return (
+    <div className={row ? styles.rows : styles.cardGrid}>
+      {items.map((item) => (
+        <SchemaCard
+          key={item.release.artifactVersionId}
+          viewer={viewer}
+          item={item}
+          row={row}
+          showCanonicalName={(counts.get(schemaName(item)) ?? 0) > 1}
+          onOpen={onOpen}
+        />
+      ))}
+    </div>
+  );
+}
+
 function SchemaCard({
   viewer,
   item,
   featured,
+  showCanonicalName,
   row = false,
   onOpen,
 }: {
   viewer: ExploreViewer;
   item: SchemaCatalogItem;
   featured?: { reason: string; editor: string };
+  showCanonicalName?: boolean;
   row?: boolean;
   onOpen: (item: SchemaCatalogItem) => void;
 }) {
-  const name = item.identity.displayName || item.identity.canonicalName;
+  const name = schemaName(item);
+  const canonical =
+    showCanonicalName && item.identity.canonicalName !== name
+      ? item.identity.canonicalName
+      : undefined;
+  const label = canonical ? `${name} (${canonical})` : name;
   const covers: Record<string, string> = {
     't3x/compose-services': 'compose',
     't3x/care-checklist': 'care',
@@ -817,6 +850,7 @@ function SchemaCard({
               type="button"
               className={styles.title}
               data-browse-focus={`schema-title:${item.release.artifactVersionId}`}
+              aria-label={label}
               onClick={() => onOpen(item)}
             >
               {name}
@@ -847,7 +881,8 @@ function SchemaCard({
           </p>
         )}
         <p className={styles.description}>
-          {item.identity.description || 'A published schema definition.'}
+          {canonical && <code>{canonical}</code>}
+          {item.identity.description || (!canonical && 'A published schema definition.')}
         </p>
         <div className={styles.tags}>
           {item.identity.tags
@@ -867,7 +902,7 @@ function SchemaCard({
           <button
             type="button"
             data-browse-focus={`schema-open:${item.release.artifactVersionId}`}
-            aria-label={`Explore ${name}`}
+            aria-label={`Explore ${label}`}
             onClick={() => onOpen(item)}
           >
             Explore <ArrowRight size={14} />

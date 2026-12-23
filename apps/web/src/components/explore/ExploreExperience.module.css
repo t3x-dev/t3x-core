@@ -250,6 +250,17 @@
   overflow: hidden;
   min-height: 39px;
 }
+.description:has(code) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.description code {
+  display: block;
+  font:
+    11px / 1.7 var(--font-geist-mono),
+    monospace;
+  color: var(--text-primary);
+}
 .editorialReason {
   display: flex;
   flex-direction: column;

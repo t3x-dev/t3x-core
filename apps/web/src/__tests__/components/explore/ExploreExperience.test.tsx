@@ -184,6 +184,44 @@ it.each([
   view.rerender(<ExploreExperience viewer="member" pageView={pageView} />);
   expect(input).toHaveValue('restored');
 });
+it.each([
+  ['discover', 'grid'],
+  ['browse', 'grid'],
+  ['browse', 'list'],
+] as const)('distinguishes identically named schemas in %s (%s) without merging releases', (pageView, layout) => {
+  mocks.query = `type=schemas&layout=${layout}`;
+  const releases = ['garden', 'wildlife'].map((source) => ({
+    ...item,
+    identity: {
+      ...item.identity,
+      displayName: 'Release definition',
+      canonicalName: source + '/definition',
+      description: null,
+    },
+    release: { ...item.release, artifactVersionId: source },
+  }));
+  mocks.catalog.mockReturnValue({
+    loading: false,
+    data: { items: [...releases, item], has_more: false },
+  });
+  render(<ExploreExperience viewer="member" pageView={pageView} />);
+  const section = within(
+    screen.getByRole('region', {
+      name: pageView === 'discover' ? 'Recently published schemas' : 'Schema results',
+    })
+  );
+  expect(section.getAllByRole('article')).toHaveLength(3);
+  expect(section.queryByText('t3x/care-checklist')).toBeNull();
+  for (const release of releases) {
+    const name = release.identity.canonicalName;
+    expect(section.getByText(name)).toBeVisible();
+    expect(section.getByRole('button', { name: `Release definition (${name})` })).toBeVisible();
+    fireEvent.click(section.getByRole('button', { name: `Explore Release definition (${name})` }));
+    expect(new URL(mocks.push.mock.lastCall![0], 'http://local').pathname).toBe(
+      `/explore/schemas/${name}/1.0.0`
+    );
+  }
+});
 it('sends filters to the schema server while keeping public project paging independent', async () => {
   mocks.query = 'view=browse&type=all&q=garden&publisher=alice&projectTag=plants';
   render(<ExploreExperience viewer="member" />);
