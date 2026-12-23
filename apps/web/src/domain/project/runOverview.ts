@@ -1,6 +1,5 @@
-import { shortHash } from '@/domain/format/formatters';
 import { type CheckRecord, checkRecordView, object, textValue } from './checks';
-import { recordedDecision, resultLabel, reviewTarget } from './runRecords';
+import { isStaleRun, recordedDecision, resultLabel, runSubject } from './runRecords';
 
 export function elapsedTime(value: unknown) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return undefined;
@@ -45,39 +44,9 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
   const pr = record.kind === 'pull-request';
   const archived = pr && (record.payload.status === 'merged' || record.payload.status === 'closed');
   const schema = record.kind === 'schema';
-  const target = reviewTarget(record);
-  const draft = object(object(p.result_json).draft_revision);
-  const workspace = view.workspace.replace(/^workspace_branch:/, '');
-  const subject = review
-    ? target
-      ? `${target.name} · r${target.revision}`
-      : workspace || 'Workspace review'
-    : pr
-      ? view.target
-      : schema
-        ? view.commit
-          ? `Commit ${shortHash(view.commit)}`
-          : 'Commit not recorded'
-        : [
-            workspace,
-            Number.isSafeInteger(draft.workspace_revision) ? `r${draft.workspace_revision}` : '',
-            Number.isSafeInteger(draft.composition_revision)
-              ? `Content r${draft.composition_revision}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join(' · ') || 'Workspace version not recorded';
-  const scope = review
-    ? 'Review snapshot'
-    : pr
-      ? textValue(p.title) || 'Current PR checks'
-      : schema
-        ? [textValue(p.schema_name) || 'Schema', textValue(p.schema_version)]
-            .filter(Boolean)
-            .join(' · ')
-        : view.title || 'Content validation';
+  const subject = runSubject(record, view);
   const status = view.status;
-  const stale = status === 'stale' || p.gate_status === 'stale';
+  const stale = isStaleRun(record);
   const execution = review
     ? 'Snapshot saved'
     : pr
@@ -105,15 +74,6 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
           : status === 'timed_out'
             ? 'no_conclusion'
             : 'not_observed';
-  const reason = view.items
-    .filter((item) => ['failed', 'blocked'].includes(item.status))
-    .map((item) => item.title)
-    .filter(Boolean);
-  const checkDetail = reason.length
-    ? reason.join(', ')
-    : view.items.length
-      ? `${view.items.length} ${view.items.length === 1 ? 'check' : 'checks'}`
-      : 'No checks recorded';
   const applicability = stale
     ? 'Stale'
     : review
@@ -131,11 +91,7 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
       ? archived
         ? 'Only the last recorded checks are available. Earlier executions are not retained.'
         : view.notice
-      : review
-        ? 'Check the current Workspace separately.'
-        : schema
-          ? 'New commits need their own checks.'
-          : 'Current draft not verified here.';
+      : '';
   const decision = recordedDecision(record);
   const disposition = decision
     ? decision[0].toUpperCase() + decision.slice(1)
@@ -149,10 +105,8 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
   return {
     subject,
     archived,
-    scope,
     execution,
     result,
-    checkDetail,
     applicability,
     note,
     stale,

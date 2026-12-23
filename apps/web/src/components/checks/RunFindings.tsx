@@ -31,6 +31,10 @@ export function FindingDetails({
   onLog?: () => void;
 }) {
   const severity = severityOf(finding);
+  const required = finding.path && finding.message === `${finding.path} is required before commit.`;
+  const missingField =
+    required && !source && severity === 'gap' && finding.code === 'REQUIRED_SLOT_MISSING';
+  const message = missingField ? '' : required ? 'Required before commit.' : finding.message;
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (source && selected) ref.current?.scrollIntoView?.({ block: 'nearest' });
@@ -44,7 +48,7 @@ export function FindingDetails({
       aria-current={selected || undefined}
     >
       <header>
-        <strong>{label(severity)}</strong>
+        <strong>{missingField ? 'Missing required field' : label(severity)}</strong>
         {selected ? <span className={s.selected}>Selected finding</span> : null}
         {fieldHref ? (
           <Link
@@ -58,10 +62,10 @@ export function FindingDetails({
           </Link>
         ) : finding.path ? (
           <span className={s.field}>
-            <Braces size={13} aria-hidden="true" /> Field <code>{finding.path}</code>
+            <Braces size={13} aria-hidden="true" /> <code>{finding.path}</code>
           </span>
         ) : null}
-        {finding.code ? <code className={s.code}>{finding.code}</code> : null}
+        {finding.code && !missingField ? <code className={s.code}>{finding.code}</code> : null}
         {source &&
           (onInspect ? (
             <button type="button" onClick={onInspect} title="View this check in Overview">
@@ -71,7 +75,7 @@ export function FindingDetails({
             <span>Run-level finding</span>
           ))}
       </header>
-      {finding.message ? <p>{finding.message}</p> : null}
+      {message ? <p>{message}</p> : null}
       {finding.reason && finding.reason !== finding.message ? (
         <p className={s.reason}>{finding.reason}</p>
       ) : null}
@@ -178,10 +182,11 @@ export function RunFindings({
             ))}
           </select>
         </label>
-        <output>
-          {filtered.length} of {rows.length} {rows.length === 1 ? 'finding' : 'findings'}
-        </output>
-        <span>Locations refer to the recorded version.</span>
+        {filtered.length < rows.length ? (
+          <output>
+            {filtered.length} of {rows.length} findings
+          </output>
+        ) : null}
       </div>
       {filtered.map((row) => {
         const id = row.checkId;

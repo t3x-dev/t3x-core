@@ -15,7 +15,7 @@ import {
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { prChecksNumber, runLocations, runReturnLabel } from '@/domain/project/runNavigation';
-import { RUN_RESULTS, recordLabel } from '@/domain/project/runRecords';
+import { RUN_RESULTS, recordLabel, reviewTarget, runTitle } from '@/domain/project/runRecords';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
@@ -99,6 +99,14 @@ function CheckRecordsPage({
     (origin && repositoryBranch(origin.pathname, origin.searchParams));
   const workspaceHref = workspaceShellLocation(base, branch);
   const showTools = !recordId && (scoped || current?.error || !!current?.records.length);
+  const record = recordId ? current?.records[0] : undefined;
+  const target = record && reviewTarget(record);
+  const title = record && runTitle(record);
+  const reviewLabel =
+    record?.kind === 'review' && title !== recordLabel(record) ? recordLabel(record) : '';
+  const context = [reviewLabel, target && `${target.name} · r${target.revision}`]
+    .filter(Boolean)
+    .join(' · ');
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
   function clearFilters() {
     kind.select('');
@@ -130,8 +138,8 @@ function CheckRecordsPage({
     if (next.toString() !== query) window.history.pushState(null, '', href);
   }
   return (
-    <div className={styles.page}>
-      <header className={`${styles.header} ${styles.listHeader}`}>
+    <div className={`${styles.page} ${styles.checks}`}>
+      <header className={`${styles.header} ${recordId ? styles.detailHeader : styles.listHeader}`}>
         <div>
           {sourceHref ? (
             <Link
@@ -150,11 +158,8 @@ function CheckRecordsPage({
             </Link>
           ) : null}
           <h1>
-            {recordId
-              ? current?.records[0]
-                ? recordLabel(current.records[0])
-                : 'Run details'
-              : 'Run'}
+            {title ?? (recordId ? 'Run details' : 'Run')}
+            {context ? <span>{context}</span> : null}
           </h1>
           {!recordId ? <RunSections base={base} onChoose={onChoose} /> : null}
         </div>
@@ -185,8 +190,8 @@ function CheckRecordsPage({
                 name="q"
                 type="search"
                 aria-label="Search run records"
-                placeholder="Search name, Workspace, review #, commit or PR…"
-                title="Try main · r31, Review #20, Commit #10, a hash or PR #2"
+                placeholder="Search runs, IDs or versions"
+                title="Try list/title, main · r31, Review #20, Commit #10, a hash or PR #2"
                 defaultValue={params.get('q') ?? ''}
                 maxLength={200}
               />
@@ -196,7 +201,7 @@ function CheckRecordsPage({
             </Button>
           </form>
           <label>
-            Record type
+            <span className="sr-only">Record type</span>
             <select
               value={params.get('kind') ?? ''}
               onChange={(e) => filter('kind', e.target.value)}
@@ -210,7 +215,7 @@ function CheckRecordsPage({
             </select>
           </label>
           <label>
-            Check result
+            <span className="sr-only">Check result</span>
             <select
               value={params.get('result') ?? ''}
               onChange={(event) => filter('result', event.target.value)}
@@ -237,13 +242,11 @@ function CheckRecordsPage({
               </button>
             ) : null
           )}
-          <span className={styles.clearSlot}>
-            {scoped ? (
-              <button type="button" className={styles.clear} onClick={clearFilters}>
-                Clear filters
-              </button>
-            ) : null}
-          </span>
+          {scoped ? (
+            <button type="button" className={styles.clear} onClick={clearFilters}>
+              Clear filters
+            </button>
+          ) : null}
         </div>
       ) : null}
       {!current ? (

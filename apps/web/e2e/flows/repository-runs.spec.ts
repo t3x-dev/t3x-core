@@ -36,8 +36,10 @@ test('find the exact workspace checks, separate a receipt and return to the same
     expect(commitFilter).toBeTruthy();
     await page
       .getByRole('region', { name: 'Run records' })
+      .getByRole('row')
+      .filter({ hasText: 'Accepted' })
+      .first()
       .getByRole('link')
-      .filter({ hasText: 'Committed' })
       .first()
       .click();
     await page.getByRole('link', { name: 'Open Review snapshot' }).click();
@@ -67,7 +69,12 @@ test('find the exact workspace checks, separate a receipt and return to the same
         url.searchParams.get('result') === 'passed' &&
         url.searchParams.get('q') === fixture.workspaceId
     );
-    const receipt = list.getByRole('link').filter({ hasText: 'Committed' }).first();
+    const receipt = list
+      .getByRole('row')
+      .filter({ hasText: 'Accepted' })
+      .first()
+      .getByRole('link')
+      .first();
     await expect(receipt).toBeVisible();
     await expect(list.getByText('No decision recorded').first()).toBeVisible();
     await page.screenshot({
@@ -78,9 +85,13 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await receipt.click();
     await expect(page).toHaveURL((url) => url.pathname === new URL(href!, url).pathname);
     const target = page.getByRole('region', { name: 'Checked target' });
-    await expect(target).toContainText('Snapshot saved');
+    await expect(target.getByRole('link', { name: 'Open Review snapshot' })).toBeVisible();
     await expect(target).toContainText('Accepted');
-    await expect(target).toContainText('This snapshot only');
+    await expect(page.getByRole('tab', { name: /Trace|Logs/ })).toHaveCount(0);
+    await expect(target.getByText('This snapshot only')).toBeHidden();
+    await target.getByText('Version and evidence').click();
+    await expect(target.getByText('This snapshot only')).toBeVisible();
+    await target.getByText('Version and evidence').click();
     await expect(target.getByRole('link', { name: /Result commit/ })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('overview-receipt.png'),
@@ -92,7 +103,10 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await expect(page.getByRole('region', { name: 'Selected check' })).toContainText(
       'Deterministic replay'
     );
-    await page.getByRole('tab', { name: /Trace/ }).click();
+    // Direct links from the previous UI still explain why a trace is unavailable.
+    const legacy = new URL(page.url());
+    legacy.searchParams.set('panel', 'trace');
+    await page.goto(legacy.href);
     await expect(page.getByText(/No execution steps recorded/)).toBeVisible();
     await page.reload();
     await expect(page.getByRole('tab', { name: /Trace/, selected: true })).toBeVisible();
@@ -110,7 +124,7 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await q.fill('Commit #2');
     await q.press('Enter');
     await expect(list.getByRole('link')).toHaveCount(1);
-    await expect(list.getByRole('link')).toContainText('Commit #2');
+    await expect(list.getByRole('row').filter({ hasText: 'Commit #2' })).toHaveCount(1);
     await page.screenshot({
       path: testInfo.outputPath('records-commit.png'),
       animations: 'disabled',

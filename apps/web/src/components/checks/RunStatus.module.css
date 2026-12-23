@@ -1,0 +1,25 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.status svg {
+  flex-shrink: 0;
+}
+.status[data-result="passed"] {
+  color: color-mix(in srgb, var(--status-success) 65%, var(--text-primary));
+}
+.status[data-result="failed"] {
+  color: color-mix(in srgb, var(--status-error) 84%, var(--text-primary));
+}
+.status[data-result="warning"] {
+  color: color-mix(in srgb, var(--status-warning) 60%, var(--text-primary));
+}
+.status[data-result="active"] {
+  color: var(--accent-commit);
+}

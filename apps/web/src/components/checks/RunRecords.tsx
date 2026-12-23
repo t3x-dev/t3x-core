@@ -1,13 +1,10 @@
 import {
   Braces,
-  CheckCircle2,
   ChevronRight,
-  CircleDashed,
   ClipboardCheck,
   GitCommitHorizontal,
   GitPullRequest,
   Workflow,
-  XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
 import { shortHash } from '@/domain/format/formatters';
@@ -16,15 +13,18 @@ import {
   type CheckRecord,
   checkRecordView,
   checksHref,
-  textValue,
 } from '@/domain/project/checks';
 import {
+  isStaleRun,
   recordedDecision,
   recordGroups,
   recordLabel,
   resultLabel,
+  runSubject,
+  runTitle,
 } from '@/domain/project/runRecords';
 import styles from './RunRecords.module.css';
+import { RunStatus } from './RunStatus';
 
 const icons = {
   review: ClipboardCheck,
@@ -41,8 +41,12 @@ function RecordTime({ date }: { date: string }) {
       dateTime={date}
       title={value.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'long' })}
     >
-      {value.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-      <span>{value.toLocaleTimeString(undefined, { hour12: false })}</span>
+      {value.toLocaleDateString('en-GB', {
+        month: 'short',
+        day: 'numeric',
+        year: value.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+      })}
+      <span>{value.toLocaleTimeString('en-GB', { hourCycle: 'h23' })}</span>
     </time>
   );
 }
@@ -64,137 +68,139 @@ export function RunRecords({
   returnTo: string;
   onNavigate: (href: string) => void;
 }) {
-  const groups = recordGroups(records);
+  const rows = recordGroups(records, filtered);
+  const decisions = records.some((record) => record.kind === 'review');
+  const hasPr = records.some((record) => record.kind === 'pull-request');
+  function link(record: CheckRecord) {
+    const href = checksHref(projectId, {
+      repositoryPath,
+      recordId: record.address ?? record.id,
+      returnTo,
+    });
+    return { href, onNavigate: () => onNavigate(href) };
+  }
   return (
     <section className={styles.list} aria-label="Run records">
-      <div className={styles.table}>
-        <div className={styles.labels}>
-          <span>Record</span>
-          <span>Check result</span>
-          <span>Decision / commit</span>
-          <span>Recorded or updated</span>
-        </div>
-        {Array.from(groups, ([key, group]) => {
-          const showTransition =
-            new Set(group.records.map((record) => record.payload.transition_id)).size > 1;
-          const rows = group.records.map((record) => {
+      <table className={styles.table} aria-label="Check results">
+        <thead>
+          <tr>
+            <th scope="col" className={styles.result}>
+              Result
+            </th>
+            <th scope="col">Record</th>
+            <th scope="col" className={styles.subject}>
+              Subject
+            </th>
+            {decisions ? (
+              <th scope="col" className={styles.decision}>
+                Decision / commit
+              </th>
+            ) : null}
+            <th scope="col" className={styles.date}>
+              {hasPr ? 'Recorded or updated' : 'Recorded'}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ record, earlier }) => {
             const view = checkRecordView(record);
+            const subject = runSubject(record, view);
             const decision = recordedDecision(record);
-            const outcome = decision ? decision[0].toUpperCase() + decision.slice(1) : '';
             const commitNumber =
               matchedCommit && view.commit === matchedCommit.id ? matchedCommit.number : undefined;
-            const failedChecks =
-              record.kind === 'review'
-                ? view.items
-                    .filter((item) => item.status === 'failed')
-                    .map((item) => item.title)
-                    .join(' · ')
-                : '';
-            const snapshotId = view.snapshot || record.id.replace(/^review:/, '');
-            const transition = textValue(record.payload.transition_id);
-            const href = checksHref(projectId, {
-              repositoryPath,
-              recordId: record.address ?? record.id,
-              returnTo,
-            });
+            const failed = view.items
+              .filter((item) => item.status === 'failed')
+              .map((item) => item.title);
             const Icon = icons[record.kind];
             const review = record.kind === 'review';
-            const ResultIcon =
-              view.status === 'passed'
-                ? CheckCircle2
-                : view.status === 'failed'
-                  ? XCircle
-                  : CircleDashed;
-            const target =
-              record.kind === 'schema' && view.commit ? shortHash(view.commit) : view.target;
+            const title = runTitle(record);
+            const label = recordLabel(record);
+            const earlierLabel = earlier && recordLabel(earlier);
+            const showLabel = record.kind !== 'pull-request' && label !== title;
             return (
-              <Link
-                className={styles.row}
-                key={record.id}
-                href={href}
-                onNavigate={() => onNavigate(href)}
-              >
-                <div className={styles.identity}>
-                  <Icon size={16} aria-hidden="true" />
-                  <div className={styles.description}>
-                    <strong title={record.id}>
-                      {review ? recordLabel(record) : view.title || CHECK_KIND_LABELS[record.kind]}
-                    </strong>
-                    {review ? (
-                      <span title={snapshotId}>
-                        Snapshot {snapshotId.replace(/^rvs_/, '').slice(0, 8)}
-                      </span>
-                    ) : (
-                      <>
-                        {record.kind !== 'pull-request' ? (
-                          <span title={record.id}>{recordLabel(record)}</span>
+              <tr key={record.id}>
+                <td className={styles.result}>
+                  <RunStatus status={view.status} />
+                  {isStaleRun(record) && view.status !== 'stale' ? (
+                    <span className={styles.reason}>
+                      <RunStatus status="stale" />
+                    </span>
+                  ) : null}
+                  {review && failed.length ? (
+                    <span className={styles.reason}>{failed.join(' · ')}</span>
+                  ) : null}
+                </td>
+                <td className={styles.record}>
+                  <div>
+                    <Icon size={16} aria-hidden="true" />
+                    <Link
+                      {...link(record)}
+                      className={styles.primary}
+                      aria-label={[title, showLabel && label, subject, resultLabel(view.status)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      title={CHECK_KIND_LABELS[record.kind]}
+                    >
+                      {title}
+                    </Link>
+                    {showLabel || earlier ? (
+                      <span className={styles.references}>
+                        {showLabel ? label : null}
+                        {earlier && earlierLabel ? (
+                          <>
+                            {showLabel ? <span aria-hidden="true">·</span> : null}
+                            <Link
+                              {...link(earlier)}
+                              className={styles.earlier}
+                              title={new Date(earlier.created_at).toLocaleString()}
+                              aria-label={`Earlier ${earlierLabel}`}
+                            >
+                              Earlier {earlierLabel.replace(/^Review #/, '#')}
+                            </Link>
+                          </>
                         ) : null}
-                        {target ? <span title={view.target}>{target}</span> : null}
-                      </>
-                    )}
-                    {review && showTransition && transition ? (
-                      <span title={transition}>
-                        Transition {transition.replace(/^trn_/, '').slice(0, 8)}
                       </span>
                     ) : null}
                   </div>
-                </div>
-                <span className={styles.status} data-outcome={view.status}>
-                  <ResultIcon size={15} aria-hidden="true" />
-                  {resultLabel(view.status)}
-                  {failedChecks ? <span className={styles.reason}>{failedChecks}</span> : null}
-                </span>
-                <span className={styles.decision}>
-                  {review ? (
-                    view.commit ? (
+                </td>
+                <td className={styles.subject} title={view.target}>
+                  {subject}
+                </td>
+                {decisions ? (
+                  <td className={styles.decision}>
+                    {review ? (
                       <>
-                        <span>
-                          {outcome ? `${outcome} · ` : null}
-                          {commitNumber ? `Commit #${commitNumber}` : 'Committed'}
-                        </span>
-                        <code title={view.commit}>
-                          <GitCommitHorizontal size={14} aria-hidden="true" />
-                          {shortHash(view.commit)}
-                        </code>
+                        {decision ? (
+                          <span>{resultLabel(decision)}</span>
+                        ) : !view.commit ? (
+                          'No decision recorded'
+                        ) : null}
+                        {view.commit ? (
+                          <span className={styles.commit} title={view.commit}>
+                            <GitCommitHorizontal size={15} aria-hidden="true" />
+                            {commitNumber ? (
+                              `Commit #${commitNumber}`
+                            ) : (
+                              <span className="sr-only">Committed</span>
+                            )}
+                            <code>{shortHash(view.commit)}</code>
+                          </span>
+                        ) : null}
                       </>
-                    ) : decision ? (
-                      outcome
                     ) : (
-                      'No decision recorded'
-                    )
-                  ) : (
-                    <>
                       <span aria-hidden="true">—</span>
-                      <span className="sr-only">No decision in this record</span>
-                    </>
-                  )}
-                </span>
-                <RecordTime date={record.created_at} />
-                <ChevronRight size={15} aria-hidden="true" />
-              </Link>
+                    )}
+                  </td>
+                ) : null}
+                <td className={styles.date}>
+                  <RecordTime date={record.created_at} />
+                  <ChevronRight size={15} aria-hidden="true" />
+                </td>
+              </tr>
             );
-          });
-          return group.heading ? (
-            <details key={key} className={styles.group} open>
-              <summary>
-                <ChevronRight size={14} aria-hidden="true" />
-                <strong>{group.heading}</strong>
-                <span>
-                  {rows.length} {filtered ? 'matching ' : null}
-                  {rows.length === 1 ? 'snapshot' : 'snapshots'}
-                  <span className="sr-only"> on this page</span>
-                </span>
-              </summary>
-              {rows}
-            </details>
-          ) : (
-            rows
-          );
-        })}
-        <output className={styles.count}>
-          {records.length} {records.length === 1 ? 'record' : 'records'} on this page
-        </output>
-      </div>
+          })}
+        </tbody>
+      </table>
     </section>
   );
 }

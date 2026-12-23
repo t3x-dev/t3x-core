@@ -69,14 +69,17 @@
   color: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
 }
 .finding header .code {
-  font-size: 11px;
+  font-size: 12px;
 }
 .field {
+  min-width: 0;
+  font-size: 14px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 .field code {
+  min-width: 0;
   color: var(--text-primary);
   font-weight: 550;
 }
@@ -91,7 +94,7 @@ a.field:hover,
   text-decoration: underline;
 }
 article.finding p {
-  font-size: 13px;
+  font-size: 14px;
   margin: 5px 0 0;
   color: var(--text-primary);
 }
