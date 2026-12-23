@@ -16,12 +16,12 @@ import {
   UserRound,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
 import { StartChoice, StartRow } from '@/components/project/RepositoryStart';
 import { repositoryBranchHref, workspaceShellLocation } from '@/domain/project/repoPath';
 import { draftSchemaHref, schemaName } from '@/domain/schemas/schemaReading';
 import type { SchemaSection } from '@/domain/schemas/schemaSections';
 import type { useBranchSchema } from '@/hooks/schemas/useBranchSchema';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import s from './SchemaReading.module.css';
 
@@ -32,7 +32,11 @@ const fields = [
 ] as const;
 
 function TaskExample() {
-  const [content, setContent] = useState(false);
+  const { value: content, select: setContent } = useViewPreference({
+    key: 't3x.schema.example-content',
+    options: [false, true],
+    defaultValue: false,
+  });
   return (
     <StartChoice icon={ListTree} title="Example · Task">
       <section className={s.example} aria-label="Task example">

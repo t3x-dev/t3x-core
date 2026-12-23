@@ -63,6 +63,7 @@ import {
 } from '@/domain/schemas/schemaSourceMappings';
 import { schemaSourceRelations } from '@/domain/schemas/schemaSourceRelations';
 import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdentities';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
 import styles from './SchemaDataEditor.module.css';
@@ -81,7 +82,7 @@ import { SchemaFieldValueTest } from './SchemaFieldValueTest';
 import { SchemaRelations } from './SchemaRelations';
 import { SchemaRules } from './SchemaRules';
 import { SchemaSourceBadge } from './SchemaSourceBadge';
-import { type ParentLineMode, SchemaVisualEditor } from './SchemaVisualEditor';
+import { SchemaVisualEditor } from './SchemaVisualEditor';
 import type { SchemaSourceItem } from './SchemaVisualSources';
 import { type SchemaEditorNavigation, useSchemaNavigationGuard } from './useSchemaNavigationGuard';
 
@@ -226,7 +227,11 @@ export function SchemaDataEditor({
   const [definition, setDefinition] = useState<SchemaDefinition>();
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState<string>();
-  const [parentLineMode, setParentLineMode] = useState<ParentLineMode>('focus');
+  const { value: parentLineMode, select: setParentLineMode } = useViewPreference({
+    key: 't3x.schema.parent-lines',
+    options: ['focus', 'off', 'all'],
+    defaultValue: 'focus',
+  });
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<'properties' | 'rules'>('properties');

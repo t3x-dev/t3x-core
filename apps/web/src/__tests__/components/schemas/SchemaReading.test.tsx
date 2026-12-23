@@ -70,6 +70,7 @@ const query = {
 };
 describe('Read a specific Schema version', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.clearAllMocks();
     data.uses.mockReturnValue({});
     data.savedEdit.mockReturnValue({});
@@ -80,6 +81,26 @@ describe('Read a specific Schema version', () => {
     data.commit.mockReturnValue({ snapshot, loading: false });
     data.draft.mockReturnValue({ view, loading: false });
   });
+  it('restores a chosen tab per project and lets field links open Structure only for that visit', () => {
+    const reader = <SchemaReading projectId="p" canEdit />;
+    const first = render(reader);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Rules' }), { button: 0 });
+    first.unmount();
+    data.query = new URLSearchParams({ schemaCommit: 'sha256:old', schemaField: field }).toString();
+    const linked = render(reader);
+    expect(screen.getByRole('tab', { name: 'Structure' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('complementary', { name: 'Field definition' })).toHaveTextContent(
+      'items/goal'
+    );
+    linked.unmount();
+    data.query = '';
+    const another = render(<SchemaReading projectId="other" canEdit />);
+    expect(screen.getByRole('tab', { name: 'Structure' })).toHaveAttribute('aria-selected', 'true');
+    another.unmount();
+    render(reader);
+    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('keeps the three entry points usable with optional details and a local example', () => {
     data.head = null;
     data.prepared = false;
@@ -87,7 +108,7 @@ describe('Read a specific Schema version', () => {
     render(<SchemaReading projectId="p" canEdit />);
     expect(screen.getByRole('link', { name: 'Open Studio' })).toHaveAttribute(
       'href',
-      '/org/repo/branches/main/schemas?schemaMode=edit&workspace=workspace%3A1'
+      '/org/repo/branches/main/schemas?schemaMode=edit&schemaTab=structure&workspace=workspace%3A1'
     );
     expect(screen.getByRole('link', { name: 'Browse library' })).toHaveAttribute(
       'href',

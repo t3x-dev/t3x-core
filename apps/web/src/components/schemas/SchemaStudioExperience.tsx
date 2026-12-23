@@ -30,6 +30,7 @@ import {
   repositoryBranch,
   workspaceLocation,
 } from '@/domain/project/repoPath';
+import { schemaDocumentScope } from '@/domain/schemas/schemaDocumentRoute';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import {
   schemaBrowseHref,
@@ -41,7 +42,7 @@ import {
 import { type SchemaSourcePin, schemaSourceKey } from '@/domain/schemas/schemaProvenance';
 import {
   type SchemaSection,
-  schemaSection,
+  setSchemaSection,
   studioReaderHref,
 } from '@/domain/schemas/schemaSections';
 import {
@@ -64,6 +65,7 @@ import {
 import { useSchemaDraftStatus } from '@/hooks/schemas/useSchemaDraftStatus';
 import { useSchemaReviewFlow } from '@/hooks/schemas/useSchemaReviewFlow';
 import { useSchemaReviewStatus } from '@/hooks/schemas/useSchemaReviewStatus';
+import { useSchemaSectionPreference } from '@/hooks/schemas/useSchemaSectionPreference';
 import { useSchemaSourceIdentities } from '@/hooks/schemas/useSchemaSourceIdentities';
 import { useStudioCandidates } from '@/hooks/schemas/useStudioCandidates';
 import { useStudioPreview } from '@/hooks/schemas/useStudioPreview';
@@ -251,9 +253,11 @@ export function SchemaStudioExperience({
   const requestedBranch = repositoryBranch(pathname, params);
   const query = params?.toString() ?? '';
   // These controls do not change the editing target or invalidate in-flight saves.
-  const [section, setSection] = useState<SchemaSection>(() =>
-    schemaSection(params?.get('schemaTab'))
-  );
+  const {
+    value: section,
+    select: selectSection,
+    show: setSection,
+  } = useSchemaSectionPreference(projectId, params);
   const [ruleField, setRuleField] = useState<string | undefined>(
     params?.get('ruleField') ?? undefined
   );
@@ -273,7 +277,8 @@ export function SchemaStudioExperience({
       projectScope.active = false;
     };
   }, [projectScope]);
-  const routeScope = useMemo(() => ({ active: true, request: 0 }), [projectId, pathname, query]);
+  const documentScope = schemaDocumentScope(pathname + '?' + query);
+  const routeScope = useMemo(() => ({ active: true, request: 0 }), [projectId, documentScope]);
   const activeRouteScope = useRef(routeScope);
   activeRouteScope.current = routeScope;
   useEffect(() => {
@@ -1885,9 +1890,14 @@ export function SchemaStudioExperience({
         editorInvalid={editorInvalid}
         sections={{
           active: section,
-          onSelect: (value) => {
+          onSelect: (value, origin) => {
             setRuleField(undefined);
-            setSection(value);
+            if (origin === 'tab') {
+              selectSection(value);
+              const next = new URLSearchParams(query);
+              setSchemaSection(next, value);
+              window.history.replaceState(null, '', pathname + '?' + next + window.location.hash);
+            } else setSection(value);
           },
           editing: !editorUnavailable || dataDirty,
           emptyBranch: !!needsDraft && projectBranches.branchHeads?.[setupBranch] === null,

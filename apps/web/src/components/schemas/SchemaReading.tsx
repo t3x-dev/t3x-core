@@ -20,17 +20,14 @@ import {
   schemaReadingReturn,
   schemaVersion,
 } from '@/domain/schemas/schemaReading';
-import {
-  type SchemaSection,
-  schemaSection,
-  setSchemaSection,
-} from '@/domain/schemas/schemaSections';
+import { type SchemaSection, setSchemaSection } from '@/domain/schemas/schemaSections';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { resolveStudioWorkspaceId } from '@/domain/workspaces/studioTargets';
 import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
 import { useRepositoryObjectAddress } from '@/hooks/projects/useRepositoryObjectAddress';
 import { useBranchSchema } from '@/hooks/schemas/useBranchSchema';
 import { useSchemaContent } from '@/hooks/schemas/useSchemaContent';
+import { useSchemaSectionPreference } from '@/hooks/schemas/useSchemaSectionPreference';
 import s from './SchemaReading.module.css';
 import { SchemaSections } from './SchemaSections';
 import { SchemaStart } from './SchemaStart';
@@ -39,7 +36,8 @@ import { useSchemaPublication } from './useSchemaPublication';
 
 export function SchemaReading({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const params = useSearchParams();
-  const section = schemaSection(params.get('schemaTab'));
+  const preference = useSchemaSectionPreference(projectId, params);
+  const section = preference.requested ?? preference.value;
   const [ruleField, setRuleField] = useState<string | undefined>(
     params.get('ruleField') ?? undefined
   );
@@ -183,7 +181,9 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
   });
   const resume = new URLSearchParams(edit);
   setSchemaSection(resume, 'Structure');
-  const library = schemaBrowseHref(projectId, workspace?.id, branch, params);
+  const source = new URLSearchParams(params);
+  setSchemaSection(source, section);
+  const library = schemaBrowseHref(projectId, workspace?.id, branch, source);
   const firstSetup =
     empty && !candidate && !workspace?.schemaBindings?.length && !effective?.schemaHash;
   const showSources =
@@ -326,7 +326,8 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
               active={section}
               emptyBranch={empty}
               onRetryDraft={retryDraft}
-              onSelect={(value) => {
+              onSelect={(value, origin) => {
+                if (origin === 'tab') preference.select(value);
                 setRuleField(undefined);
                 selectSection(value);
               }}

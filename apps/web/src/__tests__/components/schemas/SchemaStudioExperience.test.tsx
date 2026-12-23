@@ -233,6 +233,7 @@ vi.mock('@/hooks/schemas/useWorkspaceSchemaPending', () => ({
   },
 }));
 beforeEach(() => {
+  localStorage.clear();
   mocks.draftLoading = false;
   mocks.draftError = undefined;
   mocks.draftRefresh.mockReset();
@@ -1706,7 +1707,7 @@ it('opens an exact saved branch Workspace while branch options and unused source
   expect(await screen.findByText('Blank Schema')).toBeVisible();
   expect(screen.getByRole('link', { name: 'Import schema' })).toHaveAttribute(
     'href',
-    '/explore/browse?type=schemas&studioTarget=p&branch=main&workspace=workspace_branch%3Amain'
+    '/explore/browse?type=schemas&studioTarget=p&branch=main&workspace=workspace_branch%3Amain&schemaTab=structure'
   );
   expect(screen.getByRole('link', { name: 'Schema library' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Compose with modules' })).toBeVisible();
@@ -3273,7 +3274,7 @@ it.each([
   const browse = screen.getByRole('link', { name: 'Schema library' });
   expect(browse).toHaveAttribute(
     'href',
-    '/explore/browse?type=schemas&studioTarget=p&branch=feature&workspace=feature-draft'
+    '/explore/browse?type=schemas&studioTarget=p&branch=feature&workspace=feature-draft&schemaTab=structure'
   );
   fireEvent.click(screen.getByLabelText('Required task/title'));
   fireEvent.click(

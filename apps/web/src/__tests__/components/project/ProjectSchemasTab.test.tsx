@@ -97,6 +97,7 @@ const workspace: WorkspaceCandidate = {
 };
 
 beforeEach(() => {
+  localStorage.clear();
   schemaRouteQuery = '';
   workspaces = [];
   publishedVersions = publishedSchemaFixtures();

@@ -45,7 +45,7 @@ export function SchemaSections({
   ...context
 }: SchemaViewContext & {
   active: SchemaSection;
-  onSelect: (value: SchemaSection) => void;
+  onSelect: (value: SchemaSection, origin?: 'tab') => void;
   children: ReactNode;
   actions?: ReactNode;
   emptyBranch?: boolean;
@@ -67,7 +67,7 @@ export function SchemaSections({
     <Tabs
       className={s.sections}
       value={active}
-      onValueChange={(value) => onSelect(value as SchemaSection)}
+      onValueChange={(value) => onSelect(value as SchemaSection, 'tab')}
     >
       <div className={s.nav}>
         <TabsList className={s.list} aria-label="Schema views">

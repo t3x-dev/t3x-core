@@ -8,8 +8,7 @@ export function schemaSection(value?: string | null): SchemaSection {
 }
 
 export function setSchemaSection(params: URLSearchParams, value: SchemaSection) {
-  if (value === 'Structure') params.delete('schemaTab');
-  else params.set('schemaTab', value.toLowerCase());
+  params.set('schemaTab', value.toLowerCase());
 }
 
 // Only carry reader provenance, never an arbitrary URL, a candidate or an import action.

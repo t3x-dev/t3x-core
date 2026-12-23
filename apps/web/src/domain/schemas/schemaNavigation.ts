@@ -36,7 +36,7 @@ export function schemaBrowseHref(
     }
   }
   if (editor && !reading) {
-    if (editor.section !== 'Structure') params.set('schemaTab', editor.section.toLowerCase());
+    params.set('schemaTab', editor.section.toLowerCase());
     if (editor.field) params.set('definitionField', editor.field);
     if (editor.rule) params.set('ruleField', editor.rule);
   }
