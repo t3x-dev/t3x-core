@@ -62,6 +62,7 @@ export function ProjectTabs({
                 : 'text-[var(--text-secondary)] hover:bg-[var(--hover-bg)] hover:text-[var(--text-primary)]'
             )}
             href={href}
+            draggable={false}
             prefetch={!selected && (tab.id === 'state' || tab.id === 'schemas') ? undefined : false}
             onNavigate={() => {
               if (selected) return;

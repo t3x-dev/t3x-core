@@ -117,7 +117,11 @@ export function ProjectShell({
             <span className={headerStyles.separator} aria-hidden="true">
               /
             </span>
-            <Link href={repositoryLocation(repoPath, '', '')} className={headerStyles.repository}>
+            <Link
+              href={repositoryLocation(repoPath, '', '')}
+              draggable={false}
+              className={headerStyles.repository}
+            >
               <RepositoryMark
                 id={project.id ?? repoPath}
                 icon={project.repositoryProfile?.icon}

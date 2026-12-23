@@ -444,6 +444,9 @@ it('shows a public introduction without inventing permission to open project con
   expect(await screen.findByText('# A public introduction')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Open project' })).not.toBeInTheDocument();
   const views = within(screen.getByRole('navigation', { name: 'Public project views' }));
+  for (const link of views.getAllByRole('link')) {
+    expect(link).toHaveAttribute('draggable', 'false');
+  }
   expect(views.getByRole('link', { name: 'Published Schema' })).toHaveAttribute(
     'href',
     '#schema-versions'

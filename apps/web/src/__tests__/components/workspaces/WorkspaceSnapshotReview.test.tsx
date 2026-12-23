@@ -232,7 +232,10 @@ describe('WorkspaceSnapshotReview', () => {
     expect(back.searchParams.get('reviewPane')).toBe('yaml');
     expect(screen.queryByRole('link', { name: 'View History' })).not.toBeInTheDocument();
     expect(decide).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Review', current: 'page' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review', current: 'page' })).toHaveAttribute(
+      'draggable',
+      'false'
+    );
     expect(screen.getByRole('link', { name: 'Compose' })).toHaveAttribute(
       'href',
       '/project/proj_1?tab=workspaces&workspace=workspace_prd_handoff&workspaceMode=compose&branch=feature%2Frelease'

@@ -1142,7 +1142,7 @@ function ResultLink({
       ? '…'
       : `${data.data.items.length}${data.data.has_more ? '+' : ''}`;
   return (
-    <a href={`#${name.toLowerCase()}-results`}>
+    <a href={`#${name.toLowerCase()}-results`} draggable={false}>
       {name} <span>{count}</span> <ArrowDown size={13} aria-hidden="true" />
     </a>
   );
@@ -1391,21 +1391,33 @@ function PublicProjectReading({
               )}
             </header>
             <nav className={styles.projectNavigation} aria-label="Public project views">
-              <a href="#overview">Overview</a>
+              <a href="#overview" draggable={false}>
+                Overview
+              </a>
               {project.access.readable.includes('published-schemas') && (
-                <a href="#schema-versions">Published Schema</a>
+                <a href="#schema-versions" draggable={false}>
+                  Published Schema
+                </a>
               )}
               {project.access.readable.includes('published-content') && (
-                <a href="#content-snapshots">Published Content</a>
+                <a href="#content-snapshots" draggable={false}>
+                  Published Content
+                </a>
               )}
               {project.repositoryPath && project.access.readable.includes('state') && (
-                <Link href={project.repositoryPath}>State &amp; branches</Link>
+                <Link href={project.repositoryPath} draggable={false}>
+                  State &amp; branches
+                </Link>
               )}
               {project.repositoryPath && project.access.readable.includes('history') && (
-                <Link href={`${project.repositoryPath}/history`}>History</Link>
+                <Link href={`${project.repositoryPath}/history`} draggable={false}>
+                  History
+                </Link>
               )}
               {project.repositoryPath && project.access.actions.includes('open-settings') && (
-                <Link href={`${project.repositoryPath}/settings`}>Settings</Link>
+                <Link href={`${project.repositoryPath}/settings`} draggable={false}>
+                  Settings
+                </Link>
               )}
             </nav>
             {project.repositoryPath && project.access.actions.includes('edit-repository') && (

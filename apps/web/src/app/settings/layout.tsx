@@ -132,7 +132,7 @@ function SettingsNavLink({
   return (
     <Link
       href={withSettingsContext(item.href, context)}
-      draggable={item.href === '/settings/providers' ? false : undefined}
+      draggable={false}
       aria-current={active ? 'page' : undefined}
       className={active ? styles.navLinkActive : styles.navLink}
     >
@@ -240,6 +240,7 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
                   <Link
                     key={group.id}
                     href={withSettingsContext(destination.href, context)}
+                    draggable={false}
                     aria-current={group.id === currentGroup.id ? 'true' : undefined}
                   >
                     {group.label}

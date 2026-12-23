@@ -224,7 +224,9 @@ export default function WebhooksPage() {
       <section className={styles.workspace}>
         <header className={styles.pageHeader}>
           <nav className={styles.breadcrumbs} aria-label="Breadcrumb">
-            <Link href={projectHref}>{projectId ? 'Project settings' : 'Settings'}</Link>
+            <Link href={projectHref} draggable={false}>
+              {projectId ? 'Project settings' : 'Settings'}
+            </Link>
             <span aria-hidden="true">/</span>
             <span>Automations</span>
             <span aria-hidden="true">/</span>

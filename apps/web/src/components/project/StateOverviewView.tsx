@@ -538,7 +538,7 @@ export function StateOverviewView({
               ) : null}
               {historyHref && !embedded ? (
                 <nav aria-label="History navigation" className={styles.historyLinks}>
-                  <Link href={historyHref} className={styles.sidebarLink}>
+                  <Link href={historyHref} draggable={false} className={styles.sidebarLink}>
                     History
                   </Link>
                 </nav>

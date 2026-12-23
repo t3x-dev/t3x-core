@@ -110,7 +110,9 @@ export function PersonalModelSettingsPanel() {
     <div className={styles.page}>
       <div className={styles.inner}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href={generalHref}>Settings</Link>
+          <Link href={generalHref} draggable={false}>
+            Settings
+          </Link>
           <span>/</span>
           <span>Personal</span>
           <span>/</span>

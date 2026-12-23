@@ -158,7 +158,9 @@ export function ProfileSettingsPanel() {
     <div className={styles.page}>
       <div className={styles.inner}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href="/settings">Settings</Link>
+          <Link href="/settings" draggable={false}>
+            Settings
+          </Link>
           <ChevronRight size={16} aria-hidden="true" />
           <h1 aria-current="page">Profile</h1>
         </nav>

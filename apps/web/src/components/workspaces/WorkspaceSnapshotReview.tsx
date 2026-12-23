@@ -615,13 +615,23 @@ export function WorkspaceSnapshotReview({
                 )}
                 {view && !readOnly && (
                   <nav aria-label="Workspace stage" className="flex flex-wrap items-center gap-3">
-                    <Link prefetch={false} href={composeHref}>
+                    <Link prefetch={false} href={composeHref} draggable={false}>
                       Compose
                     </Link>
-                    <Link aria-current="page" className="font-semibold" href={reviewHref}>
+                    <Link
+                      aria-current="page"
+                      className="font-semibold"
+                      href={reviewHref}
+                      draggable={false}
+                    >
                       Review
                     </Link>
-                    <Link prefetch={false} className="underline" href={workspaceHref}>
+                    <Link
+                      prefetch={false}
+                      className="underline"
+                      href={workspaceHref}
+                      draggable={false}
+                    >
                       Current draft
                     </Link>
                   </nav>

@@ -30,6 +30,7 @@ export function RunSections({
     <nav aria-label="Run views" className={s.views}>
       <Link
         href={`${base}/checks?view=checks`}
+        draggable={false}
         onNavigate={() => onChoose('checks')}
         aria-current={!evaluations ? 'page' : undefined}
       >
@@ -37,6 +38,7 @@ export function RunSections({
       </Link>
       <Link
         href={evaluationListHref(base)}
+        draggable={false}
         onNavigate={() => onChoose('evaluations')}
         aria-current={evaluations ? 'page' : undefined}
       >
@@ -212,10 +214,16 @@ export function EvaluationRecords({
       )}
       {data && (page > 1 || data.hasMore) ? (
         <nav className={styles.pagination} aria-label="Evaluation pagination">
-          {page > 1 ? <Link href={pairSelection(base, page - 1, selected)}>Newer runs</Link> : null}
+          {page > 1 ? (
+            <Link href={pairSelection(base, page - 1, selected)} draggable={false}>
+              Newer runs
+            </Link>
+          ) : null}
           <span>Page {page}</span>
           {data.hasMore ? (
-            <Link href={pairSelection(base, page + 1, selected)}>Older runs</Link>
+            <Link href={pairSelection(base, page + 1, selected)} draggable={false}>
+              Older runs
+            </Link>
           ) : null}
         </nav>
       ) : null}

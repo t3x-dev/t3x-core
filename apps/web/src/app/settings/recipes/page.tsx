@@ -295,7 +295,9 @@ function RecipeSettings({ projectId }: { projectId: string }) {
       <section className={styles.workspace}>
         <header className={styles.pageHeader}>
           <nav className={styles.breadcrumbs} aria-label="Breadcrumb">
-            <Link href={settingsHref}>{projectId ? 'Project settings' : 'Settings'}</Link>
+            <Link href={settingsHref} draggable={false}>
+              {projectId ? 'Project settings' : 'Settings'}
+            </Link>
             <span aria-hidden="true">/</span>
             <span>Automations</span>
             <span aria-hidden="true">/</span>

@@ -46,6 +46,30 @@ describe('Application header navigation', () => {
     linkStatus.pending = false;
   });
 
+  it('keeps header links out of native drags without changing content links', () => {
+    const view = render(
+      <ProjectShell
+        project={{ name: 'release', namespace: 'orbit', canonical_path: '/orbit/release' }}
+        activeTab="state"
+      >
+        <a href="#notes">Release notes</a>
+      </ProjectShell>
+    );
+    const checkHeader = () => {
+      for (const link of within(screen.getByRole('banner')).getAllByRole('link')) {
+        expect(link).toHaveAttribute('draggable', 'false');
+        expect(fireEvent.contextMenu(link)).toBe(true);
+      }
+    };
+    checkHeader();
+    expect(screen.getByRole('link', { name: 'Release notes' })).toHaveProperty('draggable', true);
+
+    view.rerender(<NamespaceHeader owner="orbit" activeTab="settings" settingsHref="/settings" />);
+    checkHeader();
+    view.rerender(<ExploreHeader viewer="guest" view="discover" />);
+    checkHeader();
+  });
+
   it('shares one invitation read across navigation and removes the badge after decline', async () => {
     setSessionUser({ id: 'recipient', name: null, username: null });
     listReceivedCollaborationInvitations.mockResolvedValue({ invitations: [invitation] });

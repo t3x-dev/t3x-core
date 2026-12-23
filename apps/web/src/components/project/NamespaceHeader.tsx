@@ -40,6 +40,7 @@ export function NamespaceLink({
     <Link
       className={withinRepository ? styles.owner : `${styles.owner} ${styles.currentContext}`}
       href={href}
+      draggable={false}
       onPointerEnter={prefetch}
       onFocus={prefetch}
       onNavigate={
@@ -98,6 +99,7 @@ export function NamespaceHeader({
         <nav className={styles.tabs} aria-label="Namespace navigation">
           <Link
             href={namespaceHref(owner)}
+            draggable={false}
             scroll={false}
             className={styles.tab}
             aria-current={activeTab === 'repositories' ? 'page' : undefined}
@@ -118,6 +120,7 @@ export function NamespaceHeader({
           </Link>
           <Link
             href={settingsHref}
+            draggable={false}
             scroll={false}
             className={styles.tab}
             aria-current={activeTab === 'settings' ? 'page' : undefined}

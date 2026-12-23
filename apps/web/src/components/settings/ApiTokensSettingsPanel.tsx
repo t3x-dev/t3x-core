@@ -216,7 +216,9 @@ export function ApiTokensSettingsPanel() {
       />
       <div className={styles.content}>
         <nav aria-label="Breadcrumb" className={styles.breadcrumbs}>
-          <Link href="/settings">Settings</Link>
+          <Link href="/settings" draggable={false}>
+            Settings
+          </Link>
           <span>/</span>
           <strong>API tokens</strong>
         </nav>

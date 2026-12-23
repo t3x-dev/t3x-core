@@ -59,6 +59,7 @@ export function RepositoryNavigation({
       <Link
         key={tab.id}
         href={href}
+        draggable={false}
         prefetch={prefetch}
         onMouseEnter={warmRoute}
         onFocus={warmRoute}

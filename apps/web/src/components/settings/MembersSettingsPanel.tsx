@@ -264,7 +264,9 @@ function NamespaceMembers({ context }: { context: ReturnType<typeof useSettingsN
     <div className={styles.page}>
       <div className={styles.inner}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href={context.generalHref}>Settings</Link>
+          <Link href={context.generalHref} draggable={false}>
+            Settings
+          </Link>
           <span>/</span>
           <span>{namespaceName}</span>
           <span>/</span>
