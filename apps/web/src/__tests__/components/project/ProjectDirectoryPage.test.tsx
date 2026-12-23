@@ -498,6 +498,42 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
   });
 
+  it('recovers from no matches without dropping the repository search or other filters', () => {
+    hookProjects = [
+      {
+        ...projects[0],
+        name: 'Volunteer-Check-in',
+        visibility: 'private',
+        repository_profile: { tags: ['events'] },
+      },
+      {
+        ...projects[1],
+        name: 'Game',
+        visibility: 'public',
+        repository_profile: { tags: ['games'] },
+      },
+    ];
+    render(<ProjectDirectoryPage />);
+    const input = screen.getByRole('searchbox', { name: 'Find a repository' });
+    fireEvent.change(input, { target: { value: 'Volunteer' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'games' }));
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search tags' }), { key: 'Escape' });
+    selectOption('Filter by visibility', 'Public');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Public filter' }));
+    expect(input).toHaveValue('Volunteer');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear tag filters' }));
+    expect(input).toHaveValue('Volunteer');
+    expect(screen.getByRole('link', { name: 'Volunteer-Check-in' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Game' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(input).toHaveValue('');
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+
   it('counts a tag once per repository and toggles its filter across spellings', () => {
     hookProjects = projects.map((project, index) => ({
       ...project,

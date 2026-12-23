@@ -492,6 +492,7 @@ function ProjectDirectoryContent({
     'all'
   );
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const visibilityFilter = visibilityOptions.find((option) => option.value === visibility);
   const hasFilter = Boolean(query.trim() || selectedTags.length || visibility !== 'all');
   const serverFiltersAvailable = Boolean(directoryUserId && directoryView === 'all');
   const serverFiltering = serverFiltersAvailable && hasFilter;
@@ -1124,15 +1125,30 @@ function ProjectDirectoryContent({
                             ? 'No recently opened repositories'
                             : 'No repositories match this filter.'}
                         </h3>
-                        <p>
-                          {directoryView === 'recent' && !hasFilter
-                            ? 'Repositories you open on this browser will appear here.'
-                            : 'Try another name, description, or tag.'}
-                        </p>
-                        {hasFilter && (
-                          <Button onClick={clearFilters} variant="outline">
-                            Clear filters
+                        {directoryView === 'recent' && !hasFilter ? (
+                          <p>Repositories you open on this browser will appear here.</p>
+                        ) : visibilityFilter ? (
+                          <Button
+                            variant="outline"
+                            onClick={() => {
+                              setVisibility('all');
+                              setPage(1);
+                            }}
+                          >
+                            Remove {visibilityFilter.label} filter
                           </Button>
+                        ) : selectedTags.length > 0 ? (
+                          <Button
+                            variant="outline"
+                            onClick={() => {
+                              setSelectedTags([]);
+                              setPage(1);
+                            }}
+                          >
+                            Clear tag filters
+                          </Button>
+                        ) : (
+                          <p>Try another name, description, or tag.</p>
                         )}
                       </div>
                     )}
