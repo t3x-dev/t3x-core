@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { composeValueLabel } from '@/domain/composePresentation';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import type { DraftStructureNode, DraftYOp } from '@/domain/workspaces/draftStructure';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { ComposeDraftValueEditor } from './ComposeDraftValueEditor';
@@ -62,7 +63,7 @@ export function ComposeFieldDialog({
   focusSchemaPath,
 }: {
   activity: ReturnType<typeof useComposeActivity>;
-  initialView: 'structure' | 'yaml';
+  initialView?: 'structure' | 'yaml';
   title: string;
   onClose: () => void;
   onDiscuss: () => void;
@@ -87,7 +88,12 @@ export function ComposeFieldDialog({
   const [contentReset, setContentReset] = useState(0);
   const schemaNavigation = useRef<SchemaEditorNavigation | null>(null);
   const [closeRequested, setCloseRequested] = useState(false);
-  const [view, setView] = useState(initialView);
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.workspace.edit-view',
+    options: ['structure', 'yaml'],
+    defaultValue: 'structure',
+    initialValue: initialView,
+  });
   const [selected, setSelected] = useState<DraftStructureNode | null>(null);
   const [saving, setSaving] = useState(false);
   const [editingStructure, setEditingStructure] = useState(false);

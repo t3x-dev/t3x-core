@@ -111,15 +111,24 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
     await expect(
       committedState.getByText('Workspace commit: PRD audience handoff', { exact: true })
     ).toBeVisible();
+    await expect(committedState.getByRole('button')).toHaveCount(2);
     await expect(
-      committedState.getByRole('button', { name: 'Inspect prd/title', exact: true })
-    ).toContainText('PRD audience handoff');
+      committedState.getByRole('button', { name: 'Open requirements in Structure' })
+    ).toBeVisible();
+    await expect(committedState.locator('[aria-expanded]')).toHaveCount(0);
+    await expect(committedState.getByText('prd', { exact: true })).toHaveCount(0);
+    await expect(committedState.getByText('PRD audience handoff', { exact: true })).toHaveCount(0);
 
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-render-desktop.png') });
-    await committedState.getByRole('button', { name: 'Inspect prd/summary', exact: true }).click();
+    await committedState.getByRole('button', { name: 'Open summary in Structure', exact: true }).click();
     await expect(page).toHaveURL(
       (url) => url.searchParams.get('view') === 'structure' && url.searchParams.get('field') === 'prd/summary'
     );
+    await expect(
+      page.getByRole('region', { name: 'State structure rows' })
+        .getByRole('row', { selected: true })
+        .getByTitle('prd/summary', { exact: true })
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Code', exact: true }).click();
     const codeView = page.getByRole('region', { name: 'State structure' });
     await expect(codeView).toContainText('prd:');

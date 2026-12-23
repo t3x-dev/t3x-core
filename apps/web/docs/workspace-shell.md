@@ -41,8 +41,15 @@ returns to the live conversation and discards the local example. See
 
 ## Live chat
 
-If a branch has no prepared Draft, choose **Start chat** to prepare it.
-Check any existing edits before confirming an import.
+With no conversation to resume, type directly in the blank chat. **Task list**
+and **Meeting notes** fill in an editable message. They never send it.
+
+**Open tools** shows the full directory before the first message. With no
+Draft yet, **Browse content** reads the selected branch's committed version.
+Choose **Edit content → Start editing** to start a private Draft without
+sending a message. The first **Send** also prepares a Draft if needed.
+If existing edits need importing, confirm the import, then send when ready.
+The conversation enters history when the first message is saved.
 
 - Sending a message saves it in the selected workspace. Choose an available
   model in the composer. A model without tool support can still reply in text.
@@ -151,9 +158,11 @@ for this workspace.
 
 ### Organize conversations
 
-Each branch remembers your last selection in this browser tab. Without a
-selection, Workspace opens the most recent unarchived conversation on that
-branch. Choose **New chat** to start fresh.
+Each branch remembers the last conversation in this browser tab. With no
+saved selection, Workspace opens the most recent unarchived conversation
+on that branch. **New chat** opens a blank composer on the same Draft.
+An empty chat leaves no history entry. Find local messages under **Unsent**
+or in their folder. Text and attachments stay with that chat when you switch.
 
 Open **Conversations** to search the current branch. Use the menu beside
 a chat to rename, move or archive it. Open **Archived** to restore it.

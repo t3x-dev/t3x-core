@@ -12,6 +12,9 @@ import {
 import {
   forgetWorkspaceChatDraft,
   forgetWorkspaceConversation,
+  useWorkspaceAssistantSession,
+  useWorkspaceSessionLoadState,
+  workspaceChatDraftHasWork,
   workspaceChatHasPendingSend,
 } from '@/hooks/sourceThreads/sourceThreadSession';
 import type { WorkspaceChatRevisionReceipt } from '@/infrastructure/workspaceChatMessages';
@@ -118,12 +121,62 @@ export function useShellConversations({
   // defaulting, and let a saved selection or a new draft take precedence.
   const initialChat = !selected && list.data ? first : undefined;
   const activeArchived = conversationId && archived.has(conversationId);
+  // A blank New chat is a temporary view. On re-entry only, prefer the
+  // last actual conversation unless the local composer has work to restore.
+  const entered = useRef(selected);
+  const returning =
+    selected?.kind === 'draft' && selected.id === entered.current?.id ? selected.id : undefined;
+  const saved = useWorkspaceAssistantSession(
+    projectId,
+    returning ? workspaceId : undefined,
+    undefined,
+    returning
+  );
+  const loaded = useWorkspaceSessionLoadState(saved);
+  const last = navigation.lastConversationId;
+  const resume = last && linked.has(last) && !archived.has(last) ? last : first;
   const { forget, initialize } = navigation;
   useEffect(() => {
+    if (selected?.id !== entered.current?.id) entered.current = undefined;
+    // Membership can change in another tab. Only invalidate a remembered
+    // selection here. A new first-send receipt can precede the list refresh.
+    if (
+      conversationId &&
+      entered.current?.kind === 'conversation' &&
+      list.data &&
+      list.workspaceChatIds
+    ) {
+      entered.current = undefined;
+      if (!linked.has(conversationId)) {
+        forget({ kind: 'conversation', id: conversationId }, first);
+        return;
+      }
+    }
+    if (returning && entered.current && loaded.value && list.data) {
+      entered.current = undefined;
+      if (resume && !workspaceChatDraftHasWork(projectId, workspaceId, returning))
+        forget({ kind: 'draft', id: returning }, resume);
+    }
     if (initialChat) initialize(initialChat);
     else if (activeArchived && conversationId)
       forget({ kind: 'conversation', id: conversationId }, first);
-  }, [initialChat, initialize, conversationId, activeArchived, first, forget]);
+  }, [
+    selected?.id,
+    returning,
+    loaded.value,
+    list.data,
+    list.workspaceChatIds,
+    linked,
+    resume,
+    projectId,
+    workspaceId,
+    initialChat,
+    initialize,
+    conversationId,
+    activeArchived,
+    first,
+    forget,
+  ]);
 
   // Recover metadata for older archived chats without walking every project
   // page. An older response can never reattach a deleted or unrelated chat.
@@ -316,7 +369,10 @@ export function useShellConversations({
     loading: list.loading,
     hasMore: list.hasMore,
     loadMore: list.loadMore,
-    start: navigation.openDraft,
+    start: (folder?: ChatFolder) => {
+      entered.current = undefined;
+      navigation.openDraft(folder);
+    },
     refresh: list.refetch,
     dismiss: () => setError(''),
     createFolder: (name: string) =>

@@ -9,6 +9,7 @@ import {
   layoutCompactCommitGraph,
 } from '@/domain/history/compactCommitGraph';
 import { getProjectIdRepoPath, getProjectIdWorkspacePath } from '@/domain/project/repoPath';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import {
   useWorkspaceCommitGraph,
   WORKSPACE_GRAPH_LIMIT,
@@ -31,7 +32,12 @@ export function WorkspaceCommitGraph({
   selectedCommitHash?: string;
 }) {
   const [expanded, setExpanded] = useState(true);
-  const [filter, setFilter] = useState('all');
+  const { value: filter, select: setFilter } = useViewPreference({
+    key: 't3x.workspace.graph-branches',
+    scope: { projectId },
+    options: ['all', 'current'],
+    defaultValue: 'all',
+  });
   const history = useWorkspaceCommitGraph(
     projectId,
     filter === 'current' ? branch : undefined,
@@ -64,7 +70,7 @@ export function WorkspaceCommitGraph({
         <select
           aria-label="Commit graph branches"
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onChange={(event) => setFilter(event.target.value as typeof filter)}
         >
           <option value="all">All branches</option>
           <option value="current">{branch}</option>

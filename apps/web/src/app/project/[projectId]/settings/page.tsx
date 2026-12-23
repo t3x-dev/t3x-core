@@ -169,11 +169,15 @@ function ProjectSettingsPageContent() {
         )}
       </header>
       <aside className={generalStyles.sidebar}>
-        <Link href={source || repositoryPath} className={generalStyles.returnLink}>
+        <Link
+          href={source || repositoryPath}
+          draggable={false}
+          className={generalStyles.returnLink}
+        >
           <ArrowLeft aria-hidden="true" size={15} />
           {backLabel}
         </Link>
-        <ProjectSettingsNav />
+        <ProjectSettingsNav projectId={projectId} />
       </aside>
       <div className={generalStyles.content} key={projectId}>
         {settings.loading ? (

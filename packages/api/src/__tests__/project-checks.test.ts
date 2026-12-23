@@ -142,7 +142,12 @@ describe('Project checks read surface', () => {
     const body = (await response.json()) as ListResponse;
     expect(
       body.data.records.find((record) => record.id === `validation:${runId}`)?.payload
-    ).toEqual({ workspace_id: 'ws:main', workflow_name: 'config', status: 'failed' });
+    ).toEqual({
+      workspace_id: 'ws:main',
+      workflow_name: 'config',
+      status: 'failed',
+      gate_status: 'blocked',
+    });
     expect(
       body.data.records.find((record) => record.id === `pull-request:${prId}`)?.payload
     ).toEqual({
@@ -212,10 +217,26 @@ describe('Project checks read surface', () => {
       provider: 'local',
       status: 'passed',
       gate_status: 'ready',
-      result_json: { evidence: 'example' },
+      result_json: {
+        evidence: 'example',
+        draft_revision: { workspace_revision: 30, composition_revision: 12, internal: 'private' },
+      },
     });
     const query = { projectId: otherProjectId, q: 'private-check', limit: 1 };
     expect(await listProjectCheckRecords(db, query)).toEqual([]);
+    expect(await listProjectCheckRecords(db, { ...query, summary: true })).toEqual([]);
+    const [summary] = await listProjectCheckRecords(db, {
+      ...query,
+      validationOwner: owner,
+      summary: true,
+    });
+    expect(summary.payload).toEqual({
+      workspace_id: 'ws:private',
+      workflow_name: 'private-check',
+      status: 'passed',
+      gate_status: 'ready',
+      draft_revision: { workspace_revision: 30, composition_revision: 12 },
+    });
     expect(await listProjectCheckRecords(db, { ...query, validationOwner: owner })).toMatchObject([
       { id: `validation:${privateRun.id}`, payload: { result_json: { evidence: 'example' } } },
     ]);
@@ -225,7 +246,10 @@ describe('Project checks read surface', () => {
       validationOwner: owner,
       limit: 1,
     });
-    expect(detail?.payload.result_json).toEqual({ evidence: 'example' });
+    expect(detail?.payload.result_json).toEqual({
+      evidence: 'example',
+      draft_revision: { workspace_revision: 30, composition_revision: 12, internal: 'private' },
+    });
   });
   it('rejects malformed cursors and denies unauthenticated project reads', async () => {
     expect((await app.request(`/v1/projects/${projectId}/checks?cursor=bad`)).status).toBe(400);

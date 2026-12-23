@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { useStateExport } from '@/hooks/commits/useStateExport';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 
 export function StateExportButton({
   projectId,
@@ -25,7 +26,11 @@ export function StateExportButton({
   commitDigest: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [format, setFormat] = useState<'json' | 'yaml'>('yaml');
+  const { value: format, select: setFormat } = useViewPreference({
+    key: 't3x.state.export-format',
+    options: ['json', 'yaml'],
+    defaultValue: 'yaml',
+  });
   const { pending, error, downloaded, supported, download, reset } = useStateExport(
     projectId,
     commitDigest

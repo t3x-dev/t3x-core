@@ -26,6 +26,25 @@ vi.mock('@/components/deployment/DeploymentCapabilitiesProvider', () => ({
 describe('personal model recovery', () => {
   beforeEach(() => vi.resetAllMocks());
 
+  it('keeps model sorting draggable alongside a fixed Settings breadcrumb', async () => {
+    vi.mocked(getPersonalModelPreferences).mockResolvedValue({
+      compose_default: 'gpt-5.4',
+      fallback_model: null,
+      quick_switcher: [
+        { model: 'gpt-5.4', visible: true, available: true },
+        { model: 'gpt-5-mini', visible: true, available: true },
+      ],
+    });
+    render(<PersonalModelSettingsPanel />);
+    const [first, second] = await screen.findAllByRole('switch');
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('draggable', 'false');
+    const row = first.closest('[draggable="true"]')!;
+    expect(fireEvent.dragStart(row)).toBe(true);
+    fireEvent.dragOver(second);
+    fireEvent.dragEnd(row);
+    expect(screen.getAllByRole('switch')).toEqual([second, first]);
+  });
+
   it('explains local mode and offers deployment model access without a login or retry loop', async () => {
     vi.mocked(getPersonalModelPreferences).mockRejectedValue(
       new ApiError('UNAUTHORIZED', 'Identity required', { reason: 'local_auth_disabled' })

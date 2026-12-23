@@ -28,6 +28,32 @@ function renderSettings() {
   );
 }
 
+it('keeps section links non-draggable and leaves modified clicks to the browser', () => {
+  const { container } = renderSettings();
+  const link = screen.getByRole('link', { name: 'Export' });
+  const target = document.getElementById('export')!;
+  target.scrollIntoView = vi.fn();
+  expect(link).toHaveAttribute('href', '#export');
+  expect(link).toHaveAttribute('draggable', 'false');
+  expect(fireEvent.contextMenu(link)).toBe(true);
+
+  const handled: boolean[] = [];
+  container.addEventListener('click', (event) => {
+    handled.push(event.defaultPrevented);
+    event.preventDefault(); // JSDOM would follow modified clicks in the current window.
+  });
+  fireEvent.click(link, { metaKey: true });
+  fireEvent.click(link, { ctrlKey: true });
+  expect(handled).toEqual([false, false]);
+  expect(target.scrollIntoView).not.toHaveBeenCalled();
+  expect(window.location.hash).toBe('');
+
+  fireEvent.click(link);
+  expect(handled.at(-1)).toBe(true);
+  expect(target).toHaveFocus();
+  expect(window.location.hash).toBe('#export');
+});
+
 it('restores a Settings fragment when the addressed section loads', async () => {
   window.history.replaceState(null, '', '/owner/repo/settings#autopilot');
   const scroll = vi.fn();

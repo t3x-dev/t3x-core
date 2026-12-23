@@ -52,6 +52,7 @@ import { getProjectIdRepoPath, getProjectRepoPath } from '@/domain/project/repoP
 import { useEvaluation } from '@/hooks/projects/useEvaluations';
 import { useProjectCrud } from '@/hooks/projects/useProjectCrud';
 import { useKeyboardNavigation } from '@/hooks/shared/useKeyboardNavigation';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { updateEngineRun } from '@/infrastructure';
 import { exportRunAsJSON, exportRunAsMarkdown } from '@/infrastructure/export/report';
 import { useProjectStore } from '@/store/projectStore';
@@ -217,10 +218,16 @@ export default function RunDetailPage() {
   const project = search.get('project');
   const { data: run, isLoading: loading, error, refetch } = useEvaluation(runId, project);
   const requestedTab = search.get('panel');
+  const panels = ['overview', 'trace', 'assertions', 'metrics'] as const;
+  const panel = useViewPreference({
+    key: 't3x.evaluation.panel',
+    scope: project ? { projectId: project } : 'user',
+    options: panels,
+    defaultValue: 'overview',
+  });
   const activeTab =
-    requestedTab && ['trace', 'assertions', 'metrics'].includes(requestedTab)
-      ? requestedTab
-      : 'overview';
+    panels.find((item) => item === requestedTab) ??
+    (search.has('rule') ? 'assertions' : panel.value);
   function locate(key: string, value: string | null) {
     const params = new URLSearchParams(search.toString());
     if (value) params.set(key, value);
@@ -442,7 +449,10 @@ export default function RunDetailPage() {
             <EvaluationSummary report={report} />
             <Tabs
               value={activeTab}
-              onValueChange={(value) => locate('panel', value === 'overview' ? null : value)}
+              onValueChange={(value) => {
+                panel.select(value as typeof panel.value);
+                locate('panel', value);
+              }}
               className="flex-1"
             >
               <TabsList className={styles.tabs} aria-label="Evaluation details">

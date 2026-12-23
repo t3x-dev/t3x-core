@@ -214,7 +214,9 @@ export function ModelAccessSettingsPanel() {
     <div className={styles.page}>
       <div className={styles.inner}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href="/settings">Settings</Link>
+          <Link href="/settings" draggable={false}>
+            Settings
+          </Link>
           <span>/</span>
           <strong>Model access</strong>
         </nav>

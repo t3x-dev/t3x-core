@@ -36,6 +36,7 @@ function selectOption(label: string, option: string) {
 function openActions(name = 'prd-workflow') {
   fireEvent.keyDown(screen.getByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' });
 }
+
 const createProject = vi.fn();
 const refreshProjects = vi.fn();
 const loadMore = vi.fn();
@@ -66,12 +67,14 @@ vi.mock('next/link', () => ({
   default: ({
     children,
     href,
+    prefetch: _prefetch,
     scroll: _scroll,
     onNavigate,
     onClick,
     ...props
   }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
     href: string;
+    prefetch?: boolean;
     scroll?: boolean;
     onNavigate?: () => void;
   }) => (
@@ -188,12 +191,7 @@ describe('ProjectDirectoryPage', () => {
   });
 
   it.each([
-    [
-      'design1',
-      'Structure',
-      '/t3x-dev/prd-workflow?view=structure',
-      '/project/proj_prd?view=structure&branch=main',
-    ],
+    ['design1', 'prd-workflow', '/t3x-dev/prd-workflow', '/project/proj_prd?branch=main'],
     [
       'design2',
       'Compose',
@@ -223,21 +221,23 @@ describe('ProjectDirectoryPage', () => {
     }
   });
 
-  it('changes task destinations in the card desk without opening a repository', async () => {
-    currentPath = '/t3x-dev';
-    render(<ProjectDirectoryPage />);
-    const row = (await screen.findByRole('link', { name: 'prd-workflow', exact: true })).closest(
-      'article'
-    )!;
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Repository tasks' })).getByRole('button', {
-        name: 'Edit',
-      })
-    );
-    expect(within(row).getByRole('link', { name: 'Compose' })).toHaveAttribute(
+  it('opens each card directly and reserves its menu for management actions', () => {
+    render(<ProjectDirectoryPage scope="accessible" />);
+    expect(screen.queryByRole('group', { name: 'Repository tasks' })).toBeNull();
+    const link = screen.getByRole('link', { name: 't3x-core', exact: true });
+    const card = within(link.closest('article')!);
+    expect(card.getAllByRole('link')).toEqual([link]);
+    expect(link).toHaveAttribute('href', '/t3x-dev/t3x-core');
+    expect(card.queryByText('Compose')).toBeNull();
+    openActions('t3x-core');
+    const menu = within(screen.getByRole('menu'));
+    expect(menu.getAllByRole('menuitem')).toHaveLength(3);
+    expect(menu.getByRole('menuitem', { name: 'Rename repository t3x-core' })).toBeVisible();
+    expect(menu.getByRole('menuitem', { name: 'Repository settings' })).toHaveAttribute(
       'href',
-      '/t3x-dev/prd-workflow/workspace-shell'
+      '/t3x-dev/t3x-core/settings'
     );
+    expect(menu.getByRole('menuitem', { name: 'Delete repository t3x-core' })).toBeVisible();
     expect(preloadHead).not.toHaveBeenCalled();
   });
 
@@ -408,7 +408,7 @@ describe('ProjectDirectoryPage', () => {
       enabled: true,
     });
     expect(screen.getByRole('heading', { name: /^Your repositories/ })).toBeInTheDocument();
-    expect(screen.getByText('Owner: test-a3')).toBeInTheDocument();
+    expect(screen.getByText('test-a3', { exact: true })).toHaveTextContent('Owner: test-a3');
     expect(screen.getByText('Editor access')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 't3x-core' })).toHaveAttribute(
       'href',
@@ -480,7 +480,7 @@ describe('ProjectDirectoryPage', () => {
       visibility: index === 21 ? 'public' : 'private',
       repository_profile: { tags: index === 21 ? ['schema-kit'] : ['config'] },
     }));
-    render(<ProjectDirectoryPage />);
+    const page = render(<ProjectDirectoryPage />);
     expect(screen.getAllByRole('article')).toHaveLength(20);
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(screen.getAllByRole('article')).toHaveLength(2);
@@ -491,11 +491,52 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    page.unmount();
+    render(<ProjectDirectoryPage />);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getAllByRole('article')).toHaveLength(20);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a repository' }), {
       target: { value: 'schema-kit' },
     });
     expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
+  });
+
+  it('recovers from no matches without dropping the repository search or other filters', () => {
+    hookProjects = [
+      {
+        ...projects[0],
+        name: 'Volunteer-Check-in',
+        visibility: 'private',
+        repository_profile: { tags: ['events'] },
+      },
+      {
+        ...projects[1],
+        name: 'Game',
+        visibility: 'public',
+        repository_profile: { tags: ['games'] },
+      },
+    ];
+    render(<ProjectDirectoryPage />);
+    const input = screen.getByRole('searchbox', { name: 'Find a repository' });
+    fireEvent.change(input, { target: { value: 'Volunteer' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'games' }));
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search tags' }), { key: 'Escape' });
+    selectOption('Filter by visibility', 'Public');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Public filter' }));
+    expect(input).toHaveValue('Volunteer');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear tag filters' }));
+    expect(input).toHaveValue('Volunteer');
+    expect(screen.getByRole('link', { name: 'Volunteer-Check-in' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Game' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(input).toHaveValue('');
+    expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
   it('counts a tag once per repository and toggles its filter across spellings', () => {
@@ -594,16 +635,14 @@ describe('ProjectDirectoryPage', () => {
   it.each([
     false,
     undefined,
-  ])('hides mutation actions without confirmed capabilities (%s)', (permission) => {
+  ])('keeps the card link and hides the empty menu without management permissions (%s)', (permission) => {
     hookProjects = [{ ...projects[0], can_edit: permission, can_delete: permission }];
     render(<ProjectDirectoryPage />);
-    openActions();
-    expect(screen.getByRole('menuitem', { name: 'Open repository' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'prd-workflow', exact: true })).toHaveAttribute(
       'href',
       '/t3x-dev/prd-workflow'
     );
-    expect(screen.queryByRole('menuitem', { name: /Rename/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Delete repository/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Actions for prd-workflow' })).toBeNull();
   });
 
   it('allows editors to rename without offering deletion', () => {

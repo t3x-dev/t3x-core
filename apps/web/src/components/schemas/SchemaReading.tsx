@@ -20,26 +20,24 @@ import {
   schemaReadingReturn,
   schemaVersion,
 } from '@/domain/schemas/schemaReading';
-import {
-  type SchemaSection,
-  schemaSection,
-  setSchemaSection,
-} from '@/domain/schemas/schemaSections';
+import { type SchemaSection, setSchemaSection } from '@/domain/schemas/schemaSections';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { resolveStudioWorkspaceId } from '@/domain/workspaces/studioTargets';
 import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
 import { useRepositoryObjectAddress } from '@/hooks/projects/useRepositoryObjectAddress';
+import { useBranchSchema } from '@/hooks/schemas/useBranchSchema';
 import { useSchemaContent } from '@/hooks/schemas/useSchemaContent';
-import { useSchemaDraftStatus } from '@/hooks/schemas/useSchemaDraftStatus';
-import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
+import { useSchemaSectionPreference } from '@/hooks/schemas/useSchemaSectionPreference';
 import s from './SchemaReading.module.css';
 import { SchemaSections } from './SchemaSections';
+import { SchemaStart } from './SchemaStart';
 import { SchemaStructure } from './SchemaStructure';
 import { useSchemaPublication } from './useSchemaPublication';
 
-export function SchemaReading({ projectId }: { projectId: string }) {
+export function SchemaReading({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const params = useSearchParams();
-  const section = schemaSection(params.get('schemaTab'));
+  const preference = useSchemaSectionPreference(projectId, params);
+  const section = preference.requested ?? preference.value;
   const [ruleField, setRuleField] = useState<string | undefined>(
     params.get('ruleField') ?? undefined
   );
@@ -85,18 +83,20 @@ export function SchemaReading({ projectId }: { projectId: string }) {
         : address.data!.id
       : (pinned ?? head ?? null);
   const committed = useCommittedSchema(projectId, digest);
-  const draft = useSchemaDraftStatus(
-    projectId,
-    workspace?.id ?? '',
-    workspace?.revision,
-    Boolean(workspace?.authoringLedger)
+  const empty = !fromDraft && pinned === null && head === null && !branches.error;
+  const stale =
+    fromDraft && workspace && String(workspace.revision) !== params.get('schemaRevision');
+  const status = useBranchSchema(
+    workspace,
+    !stale &&
+      !workspaces.error &&
+      !workspaces.loading &&
+      (fromDraft || empty || section === 'Changes' || section === 'Versions')
   );
-  const effective = draft.view?.basis.refName === branch ? draft.view.currentSchema : undefined;
+  const { draft, effective, candidate, resultHash } = status;
   const waiting = fromDraft
     ? workspaces.loading || draft.loading
     : (!pinned && branches.loading && head === undefined) || address.isLoading || committed.loading;
-  const stale =
-    fromDraft && workspace && String(workspace.revision) !== params.get('schemaRevision');
   const canRetry = fromDraft
     ? workspaces.error || draft.error
     : address.error || (pinned === null && branches.error) || committed.error;
@@ -118,23 +118,8 @@ export function SchemaReading({ projectId }: { projectId: string }) {
       (pinned === null && branches.error) ||
       (pinned !== null && !pinned ? 'Missing commit address.' : undefined) ||
       (!digest && head === undefined ? 'This branch is unavailable.' : committed.error);
-  const binding = waiting || issue ? null : fromDraft ? effective : committed.snapshot;
+  const binding = waiting || issue || empty ? null : fromDraft ? effective : committed.snapshot;
   const bound = binding?.status === 'bound' ? binding : null;
-  const candidateTarget =
-    (fromDraft || section === 'Changes' || section === 'Versions') && !issue && !waiting
-      ? workspace
-      : undefined;
-  const savedEdit = useStudioSchemaEditCandidate(
-    projectId,
-    candidateTarget?.id ?? '',
-    candidateTarget?.revision,
-    false,
-    candidateTarget?.targetBranch
-  );
-  const candidate =
-    savedEdit.candidate?.workspaceId === candidateTarget?.id ? savedEdit.candidate : null;
-  const resultHash =
-    candidate?.authoringDraft?.resultSchemaHash ?? candidate?.draftPreview?.saved.schemaHash;
   const content = useSchemaContent(projectId, bound ? digest : null);
   const fields = useMemo(() => (bound?.definition ? bindingFields(bound) : undefined), [bound]);
   const row = field ? fields?.resolve(field) : undefined;
@@ -161,7 +146,12 @@ export function SchemaReading({ projectId }: { projectId: string }) {
   const modules = new URLSearchParams(edit);
   modules.set('schemaTools', 'modules');
   const allowEdit =
-    !issue && !waiting && !workspaces.error && !workspaces.loading && (!pinned || digest === head);
+    canEdit &&
+    !issue &&
+    !waiting &&
+    !workspaces.error &&
+    !workspaces.loading &&
+    (!pinned || digest === head);
   const comparison: SchemaComparisonData = {
     projectId,
     workspace,
@@ -169,9 +159,15 @@ export function SchemaReading({ projectId }: { projectId: string }) {
     preview: candidate?.draftPreview?.saved,
     expectedCandidate: candidate ?? undefined,
     label: candidate ? 'Candidate r' + candidate.revision : undefined,
-    error: workspaces.error || draft.error || savedEdit.error,
-    pending: workspaces.loading || draft.loading || savedEdit.loading,
-    hasCandidate: !!candidate && (!resultHash || resultHash !== effective?.schemaHash),
+    error:
+      workspaces.error ||
+      status.error ||
+      (empty && effective?.status === 'unknown'
+        ? 'The draft Schema could not be verified.'
+        : undefined),
+    pending: workspaces.loading || status.loading,
+    hasCandidate: status.hasCandidate,
+    candidateNotAdopted: status.notAdopted,
   };
   const publication = useSchemaPublication({
     projectId,
@@ -183,11 +179,24 @@ export function SchemaReading({ projectId }: { projectId: string }) {
         ? 'Open the latest checked Workspace candidate to publish.'
         : compareCandidate(comparison).issue,
   });
-  const empty = !fromDraft && pinned === null && !head;
-  const firstSetup =
-    empty && !candidate && !workspace?.schemaBindings?.length && !effective?.schemaHash;
   const resume = new URLSearchParams(edit);
   setSchemaSection(resume, 'Structure');
+  const source = new URLSearchParams(params);
+  setSchemaSection(source, section);
+  const library = schemaBrowseHref(projectId, workspace?.id, branch, source);
+  const firstSetup =
+    empty && !candidate && !workspace?.schemaBindings?.length && !effective?.schemaHash;
+  const showSources =
+    !empty ||
+    (allowEdit &&
+      !comparison.error &&
+      !comparison.pending &&
+      !(firstSetup && section === 'Structure'));
+  const retryDraft = () => {
+    void workspaces.refresh();
+    void draft.refresh();
+    void status.edit.refresh();
+  };
   return (
     <div className={s.scroll}>
       <div className={s.page}>
@@ -211,6 +220,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 </strong>
               ) : null}
               <span>{empty ? 'No commits yet' : 'Read-only'}</span>
+              {empty && !canEdit && <span>Read-only</span>}
             </div>
           </div>
           <div className={s.actions}>
@@ -221,13 +231,12 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 {digest && pinned ? ' at ' + shortHash(digest) : ''}
               </Link>
             )}
-            <Link
-              prefetch={false}
-              href={schemaBrowseHref(projectId, workspace?.id, branch, params)}
-            >
-              {firstSetup ? 'Import schema' : 'Schema library'}
-            </Link>
-            {allowEdit && workspace && (
+            {showSources && (
+              <Link prefetch={false} href={library}>
+                Schema library
+              </Link>
+            )}
+            {showSources && allowEdit && workspace && (
               <Link
                 prefetch={false}
                 href={schemaLink(base, branch, modules)}
@@ -236,7 +245,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 <Blocks size={14} aria-hidden="true" /> Compose with modules
               </Link>
             )}
-            {allowEdit && (
+            {allowEdit && !empty && (
               <Link
                 className={s.primary}
                 prefetch={false}
@@ -244,7 +253,7 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                 onClick={() => rememberStudio.current?.()}
               >
                 <Pencil size={14} aria-hidden="true" />
-                {firstSetup ? 'Set up Schema' : 'Edit in Studio'}
+                Edit in Studio
               </Link>
             )}
           </div>
@@ -315,7 +324,10 @@ export function SchemaReading({ projectId }: { projectId: string }) {
             )}
             <SchemaSections
               active={section}
-              onSelect={(value) => {
+              emptyBranch={empty}
+              onRetryDraft={retryDraft}
+              onSelect={(value, origin) => {
+                if (origin === 'tab') preference.select(value);
                 setRuleField(undefined);
                 selectSection(value);
               }}
@@ -342,21 +354,41 @@ export function SchemaReading({ projectId }: { projectId: string }) {
                     : undefined
               }
             >
-              {!bound?.definition || !fields ? (
+              {empty ? (
+                <div className={s.start}>
+                  {comparison.pending ? (
+                    <output>Checking the Workspace…</output>
+                  ) : comparison.error ? (
+                    <div role="alert">
+                      <strong>Couldn’t load the definition</strong>
+                      <span>{comparison.error}</span>
+                      <button type="button" onClick={retryDraft}>
+                        Retry
+                      </button>
+                    </div>
+                  ) : (
+                    <SchemaStart
+                      section={section}
+                      select={selectSection}
+                      base={base}
+                      branch={branch}
+                      workspace={workspace}
+                      status={status}
+                      studio={allowEdit ? schemaLink(base, branch, resume) : undefined}
+                      library={library}
+                      modules={schemaLink(base, branch, modules)}
+                    />
+                  )}
+                </div>
+              ) : !bound?.definition || !fields ? (
                 <div className={s.feedback}>
                   <h2>
-                    {empty
-                      ? 'No committed State yet'
-                      : binding?.status === 'unbound'
-                        ? 'No Schema bound'
-                        : 'Definition unavailable'}
+                    {binding?.status === 'unbound' ? 'No Schema bound' : 'Definition unavailable'}
                   </h2>
                   <p>
-                    {empty
-                      ? 'Choose a Schema or start a definition in Studio.'
-                      : binding?.status === 'unbound'
-                        ? 'This version has no Schema binding.'
-                        : 'This version has no verifiable definition. Its stored values remain available in State.'}
+                    {binding?.status === 'unbound'
+                      ? 'This version has no Schema binding.'
+                      : 'This version has no verifiable definition. Its stored values remain available in State.'}
                   </p>
                 </div>
               ) : (

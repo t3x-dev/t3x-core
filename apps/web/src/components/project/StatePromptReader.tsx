@@ -31,6 +31,7 @@ import type {
   PromptRenderModel,
   PromptRenderResource,
 } from '@/domain/project/stateViewModel';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 
 type PromptReaderView =
@@ -71,7 +72,15 @@ export function StatePromptReader({
   validationReady,
   yamlText,
 }: StatePromptReaderProps) {
-  const [activeView, setActiveView] = useState<PromptReaderView>('messages');
+  const {
+    value: activeView,
+    select: setActiveView,
+    show: showView,
+  } = useViewPreference({
+    key: 't3x.state.prompt',
+    options: PROMPT_READER_VIEWS.map((view) => view.id),
+    defaultValue: 'messages',
+  });
   const [selectedMessageKey, setSelectedMessageKey] = useState(model.messages[0]?.key ?? '');
   const [selectedVariableKey, setSelectedVariableKey] = useState('');
   const [selectedResourceKey, setSelectedResourceKey] = useState('');
@@ -119,17 +128,17 @@ export function StatePromptReader({
 
   function openMessage(key: string) {
     setSelectedMessageKey(key);
-    setActiveView('messages');
+    showView('messages');
   }
 
   function openVariable(key: string) {
     setSelectedVariableKey(key);
-    setActiveView('variables');
+    showView('variables');
   }
 
   function openResource(key: string) {
     setSelectedResourceKey(key);
-    setActiveView('context');
+    showView('context');
   }
 
   return (

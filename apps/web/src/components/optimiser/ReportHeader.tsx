@@ -152,7 +152,11 @@ export function ReportHeader({
       {/* Lineage breadcrumb */}
       {projectId && (
         <nav aria-label="Lineage" className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Link href={`/project/${projectId}`} className="hover:text-foreground transition-colors">
+          <Link
+            href={`/project/${projectId}`}
+            draggable={false}
+            className="hover:text-foreground transition-colors"
+          >
             Project
           </Link>
           {leafId && (

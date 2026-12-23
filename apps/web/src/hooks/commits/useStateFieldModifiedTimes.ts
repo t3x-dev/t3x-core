@@ -10,7 +10,8 @@ const HISTORY_LIMIT = 20;
 
 export function useStateFieldModifiedTimes(
   commit: ApiCommit | null,
-  firstParent: ApiCommit | null
+  firstParent: ApiCommit | null,
+  overviewPaths?: readonly string[]
 ) {
   const { loadCommit } = useCommitByHash();
   // The field inspector and the table share only this snapshot's bounded first-parent reads.
@@ -53,13 +54,16 @@ export function useStateFieldModifiedTimes(
     async function scan(selected: ApiCommit) {
       let revision = selected;
       let values = indexStatePointValues(revision.content);
-      const pending = new Set(values.keys());
+      const pending = new Set(overviewPaths ?? values.keys());
       const seen = new Set<string>();
       const times = new Map<string, string>();
 
       for (let index = 0; index < HISTORY_LIMIT && pending.size; index++) {
         seen.add(revision.hash);
         const parentHash = revision.parents[0];
+        // The index may use the loaded snapshot and its parent, but opening
+        // Overview must not start fetching older revisions for folder dates.
+        if (overviewPaths && index > 0 && parentHash) break;
         if (parentHash && seen.has(parentHash)) break;
         const parent = parentHash
           ? index === 0
@@ -107,7 +111,7 @@ export function useStateFieldModifiedTimes(
     return () => {
       cancelled = true;
     };
-  }, [commit, firstParent, readParent]);
+  }, [commit, firstParent, readParent, overviewPaths]);
 
   return { times: result && result.commit === commit ? result.times : EMPTY_TIMES, readParent };
 }

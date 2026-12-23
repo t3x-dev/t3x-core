@@ -13,8 +13,13 @@ import { useWorkspaceFlow } from './useWorkspaceFlow';
 // Import pins are project preferences. Only an explicit source upload also
 // attaches material to a particular workspace, guarded by its inspected revision.
 export function useWorkspaceChatSources(
-  { candidate, view, activity, canEdit }: LiveContext,
-  revision: number
+  {
+    candidate,
+    view,
+    activity,
+    canEdit,
+  }: Omit<LiveContext, 'view'> & { view?: LiveContext['view'] },
+  revision: number | undefined
 ) {
   const { projectId, id: workspaceId } = candidate;
   const { fetch: refreshPins, add, remove } = usePinsCrud();
@@ -42,7 +47,7 @@ export function useWorkspaceChatSources(
   for (const material of inventory.materials)
     documents.set(material.id, { title: material.title, tokens: material.token_estimate });
   const attached = new Set<string>();
-  for (const source of view.sources ?? candidate.sourceBundle) {
+  for (const source of view?.sources ?? candidate.sourceBundle) {
     if (source.materialId) attached.add(source.materialId);
     if (source.materialId)
       documents.set(source.materialId, {
@@ -83,6 +88,7 @@ export function useWorkspaceChatSources(
       throw new Error('Source selection could not be updated.');
   }
   function uploadSource(file: File) {
+    if (!view || revision === undefined) return;
     run(async () => {
       const material = await upload(projectId, file);
       if (!ownsProject()) return;
@@ -131,6 +137,7 @@ export function useWorkspaceChatSources(
       void refreshPins(projectId);
       void inventory.refresh();
     },
+    canUpload: !!view,
     uploadSource,
     toggle: (id: string, included: boolean) => run(() => include(id, included)),
   };

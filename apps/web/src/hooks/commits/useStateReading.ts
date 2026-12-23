@@ -14,7 +14,6 @@ type CodeReading = {
 type Reading = {
   scope: string;
   positions: Partial<Record<'overview' | 'structure' | 'code', number>>;
-  overview?: Record<string, boolean>;
   fieldHistory?: { path: string; revision?: string; scanned?: number; scroll?: number };
   tree?: {
     selected: string | null;

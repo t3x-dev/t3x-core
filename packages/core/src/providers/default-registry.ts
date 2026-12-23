@@ -47,36 +47,8 @@ export function registerDefaultProviders(
 ): void {
   const { providerOverrides } = options;
 
-  // ── Generation providers: Anthropic, OpenAI, Google ──
-  //
-  // T3X ships with exactly three LLM generation providers. All model
-  // selection happens per-call (via the chat model selector); the
-  // registry owns only the API-key → provider wiring.
-
-  {
-    const config = applyOverride(
-      'anthropic',
-      {
-        defaultModel: 'claude-sonnet-4-6',
-        availableModels: ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5-20251001'],
-      },
-      providerOverrides
-    );
-
-    reg.register({
-      id: 'anthropic',
-      name: 'Anthropic Claude',
-      role: 'generation',
-      requiredEnvKeys: ['ANTHROPIC_API_KEY'],
-      defaultModel: config.defaultModel,
-      availableModels: config.availableModels,
-      factory: (resolvedConfig) =>
-        createClaudeProvider({
-          apiKey: resolvedConfig.ANTHROPIC_API_KEY!,
-          baseUrl: process.env.ANTHROPIC_BASE_URL,
-        }),
-    });
-  }
+  // Registration order determines automatic generation priority among configured
+  // providers. Explicit role assignments take precedence.
 
   {
     const config = applyOverride(
@@ -100,6 +72,31 @@ export function registerDefaultProviders(
           model: config.defaultModel,
           apiKey: resolvedConfig.OPENAI_API_KEY!,
           baseUrl: process.env.OPENAI_BASE_URL,
+        }),
+    });
+  }
+
+  {
+    const config = applyOverride(
+      'anthropic',
+      {
+        defaultModel: 'claude-sonnet-4-6',
+        availableModels: ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5-20251001'],
+      },
+      providerOverrides
+    );
+
+    reg.register({
+      id: 'anthropic',
+      name: 'Anthropic Claude',
+      role: 'generation',
+      requiredEnvKeys: ['ANTHROPIC_API_KEY'],
+      defaultModel: config.defaultModel,
+      availableModels: config.availableModels,
+      factory: (resolvedConfig) =>
+        createClaudeProvider({
+          apiKey: resolvedConfig.ANTHROPIC_API_KEY!,
+          baseUrl: process.env.ANTHROPIC_BASE_URL,
         }),
     });
   }

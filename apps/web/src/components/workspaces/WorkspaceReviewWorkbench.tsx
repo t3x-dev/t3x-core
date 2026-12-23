@@ -42,11 +42,11 @@ export function useWorkspaceReviewSubject(
   workspaceId: string,
   changes: WorkspaceReviewSubjectChanges
 ) {
-  const [preferred, remember] = useViewPreference(
-    `${workspaceReviewPreferenceKey(projectId, workspaceId)}:subject`,
-    SUBJECTS,
-    'content'
-  );
+  const { value: preferred, select: remember } = useViewPreference({
+    key: `${workspaceReviewPreferenceKey(projectId, workspaceId)}:subject`,
+    options: SUBJECTS,
+    defaultValue: 'content',
+  });
   const subject = changes[preferred]
     ? preferred
     : changes.content

@@ -124,14 +124,36 @@
   display: contents;
 }
 
+:global([data-design="design1"]) .shell {
+  --settings-gap: 16px;
+  --settings-pad: 18px;
+  --design-radius: var(--radius-workbench-group);
+  --design-lift: none;
+  --radius-control: var(--radius-workbench-control);
+  /* Older account panels and the appearance picker use different action aliases. */
+  --color-brand: var(--accent-commit);
+  --color-brand-hover: color-mix(in srgb, var(--accent-commit) 90%, var(--text-primary));
+  --primary: var(--accent-commit);
+  --primary-foreground: var(--on-accent);
+  --design-solid: var(--accent-commit);
+  --design-on-solid: var(--on-accent);
+  --ring: var(--accent-commit);
+}
+
 :global([data-design="design1"]) .content {
   height: auto;
   min-height: 0;
-  margin-block: 20px;
+  margin-block: var(--settings-gap);
   background: var(--design-paper);
   border: 1px solid var(--design-line);
   border-radius: var(--design-radius);
   box-shadow: var(--design-lift);
+}
+
+:global([data-design="design1"]) .content.profile {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 
 /* Size each route to its content so the return link and page share one scroll area. */
@@ -231,28 +253,68 @@
 }
 @media (min-width: 761px) {
   :global([data-design="design1"]) .shell {
-    gap: clamp(12px, 2vw, 32px);
-    padding-inline: 0;
+    gap: var(--settings-gap);
+    padding-inline: var(--settings-gap);
   }
   :global([data-design="design1"]) .sidebar {
-    flex-basis: clamp(190px, 17vw, 246px);
-    padding: 20px 4px 20px 0;
-    gap: 12px;
+    flex-basis: clamp(206px, 16vw, 240px);
+    gap: 0;
+    align-self: flex-start;
+    max-height: calc(100% - 2 * var(--settings-gap));
+    margin-block: var(--settings-gap);
+    padding-inline: 8px;
+    padding-block: 0;
+    border: 1px solid var(--stroke-default);
+    border-radius: var(--design-radius);
+    background: var(--surface-card);
   }
   :global([data-design="design1"]) .sidebar > section {
-    padding: 12px;
-    border: 1px solid var(--design-line);
-    background: var(--design-paper);
-    border-radius: var(--design-radius);
-    box-shadow: var(--design-lift);
+    padding-block: 8px;
+  }
+  :global([data-design="design1"]) .sidebar > section + section {
+    border-top: 1px solid var(--stroke-divider);
   }
   :global([data-design="design1"]) .groupTitle {
-    font: 600 17px / 1.4 var(--design-display);
-    color: var(--design-link);
+    margin-bottom: 4px;
   }
-  :global([data-design="design1"]) .sidebar a {
+  :global([data-design="design1"]) .sidebar nav {
+    gap: 0;
+    padding: 0;
+  }
+  :global([data-design="design1"]) .sidebar :is(a, button) {
     min-height: 32px;
-    padding-block: 5px;
+    padding: 6px 10px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 400;
+    border-radius: var(--radius-workbench-control);
+    overflow-wrap: anywhere;
+  }
+  :global([data-design="design1"]) .sidebar :is(a, button):focus-visible {
+    outline-offset: -2px;
+  }
+  :global([data-design="design1"]) .sidebar :is(a, button) svg {
+    width: 15px;
+    height: 15px;
+    color: var(--text-secondary);
+  }
+  :global([data-design="design1"]) .sidebar .automationNav svg {
+    height: 6px;
+  }
+  :global([data-design="design1"]) .sidebar .navLinkActive {
+    background: var(--accent-commit-soft);
+    color: var(--accent-commit);
+    font-weight: 600;
+  }
+  :global([data-design="design1"]) .sidebar .navLinkActive svg {
+    color: inherit;
+  }
+  :global([data-design="design1"]) .navLinkActive::before {
+    left: -8px;
+    inset-block: 5px;
+  }
+  :global([data-design="design1"]) .sidebar .signOut {
+    margin-bottom: 8px;
   }
   :global([data-design="design2"]) .shell {
     padding-inline: 0;

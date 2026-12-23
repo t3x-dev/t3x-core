@@ -1,10 +1,12 @@
 'use client';
 
-import { Camera, Laptop, Loader2, Monitor, Smartphone, UserRound } from 'lucide-react';
+import { Camera, ChevronRight, Laptop, Loader2, Monitor, Smartphone } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { formatUserFacingError } from '@/domain/format/errors';
 import {
   type ProfileSession,
@@ -51,7 +53,7 @@ function sessionPresentation(session: ProfileSession, index: number) {
   if (session.current) {
     return {
       title: 'Current browser',
-      detail: session.user_agent ?? 'Active session',
+      detail: session.user_agent,
       Icon: Laptop,
     };
   }
@@ -156,19 +158,12 @@ export function ProfileSettingsPanel() {
     <div className={styles.page}>
       <div className={styles.inner}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href="/settings">Settings</Link>
-          <span>/</span>
-          <span>Personal</span>
-          <span>/</span>
-          <strong>Profile</strong>
+          <Link href="/settings" draggable={false}>
+            Settings
+          </Link>
+          <ChevronRight size={16} aria-hidden="true" />
+          <h1 aria-current="page">Profile</h1>
         </nav>
-        <div className={styles.titleGroup}>
-          <h1>Profile</h1>
-          <span>
-            <UserRound size={15} />
-            Personal
-          </span>
-        </div>
 
         {loading ? (
           <div className={styles.loading}>
@@ -187,41 +182,42 @@ export function ProfileSettingsPanel() {
 
         {draft ? (
           <>
-            <section className={styles.identityCard}>
-              <div className={styles.avatar}>
-                {draft.avatar_url ? (
-                  <Image src={draft.avatar_url} alt="" width={70} height={70} unoptimized />
-                ) : (
-                  initials(displayName)
-                )}
+            <section className={styles.card} aria-labelledby="profile-details">
+              <div className={styles.identity}>
+                <div className={styles.avatar}>
+                  {draft.avatar_url ? (
+                    <Image src={draft.avatar_url} alt="" width={70} height={70} unoptimized />
+                  ) : (
+                    initials(displayName)
+                  )}
+                </div>
+                <div className={styles.identityText}>
+                  <h2>{displayName}</h2>
+                  {draft.email && <p>{draft.email}</p>}
+                </div>
+                <input
+                  ref={fileInputRef}
+                  className={styles.fileInput}
+                  type="file"
+                  accept="image/*"
+                  onChange={chooseAvatar}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Camera aria-hidden="true" />
+                  Edit avatar
+                </Button>
               </div>
-              <div className={styles.identityText}>
-                <h2>{displayName}</h2>
-                <p>{draft.email || 'No email address'}</p>
-              </div>
-              <input
-                ref={fileInputRef}
-                className={styles.fileInput}
-                type="file"
-                accept="image/*"
-                onChange={chooseAvatar}
-              />
-              <button
-                type="button"
-                className={styles.editAvatar}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Camera size={17} />
-                Edit avatar
-              </button>
-            </section>
-
-            <section className={styles.detailsCard}>
-              <h2>Personal details</h2>
+              <h2 id="profile-details">Personal details</h2>
               <div className={styles.formGrid}>
-                <label>
+                <label htmlFor="profile-display-name">
                   <span>Display name</span>
-                  <input
+                  <Input
+                    id="profile-display-name"
                     value={draft.name ?? ''}
                     onChange={(event) => {
                       setDraft({ ...draft, name: event.target.value });
@@ -235,9 +231,14 @@ export function ProfileSettingsPanel() {
                     }}
                   />
                 </label>
-                <label>
+                <label htmlFor="profile-email">
                   <span>Email</span>
-                  <input value={draft.email ?? ''} disabled />
+                  <Input
+                    id="profile-email"
+                    value={draft.email ?? ''}
+                    placeholder="No email address"
+                    disabled
+                  />
                 </label>
                 <label className={styles.timezoneField}>
                   <span>Time zone</span>
@@ -255,14 +256,15 @@ export function ProfileSettingsPanel() {
                     ))}
                   </select>
                 </label>
-                <button
+                <Button
                   type="button"
+                  size="sm"
                   className={styles.saveButton}
                   disabled={saving || !draft.name?.trim()}
                   onClick={() => void saveChanges()}
                 >
                   {saving ? 'Saving…' : 'Save changes'}
-                </button>
+                </Button>
               </div>
               {saveError && (
                 <p className="mt-2 break-words text-sm text-[var(--status-error)]" role="alert">
@@ -272,7 +274,7 @@ export function ProfileSettingsPanel() {
             </section>
 
             {draft.linked_accounts.length ? (
-              <section className={styles.accountsCard}>
+              <section className={styles.card}>
                 <h2>Connected accounts</h2>
                 {draft.linked_accounts.map((account) => (
                   <div className={styles.accountRow} key={account.id}>
@@ -280,58 +282,56 @@ export function ProfileSettingsPanel() {
                       <strong>{account.provider}</strong>
                       <span>{account.provider_account_id}</span>
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       aria-label={`Unlink ${account.provider} account`}
                       onClick={() => void unlinkAccount(account.id, account.provider)}
                     >
                       Unlink
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </section>
             ) : null}
 
-            <section className={styles.sessionsCard}>
-              <h2>Sessions</h2>
-              <div className={styles.sessionHeader}>
-                <span>Device</span>
-                <span>Location</span>
-                <span>Last active</span>
-                <span />
-              </div>
+            <section className={styles.card} aria-labelledby="profile-sessions">
+              <h2 id="profile-sessions">Sessions</h2>
               {draft.sessions.length ? (
-                draft.sessions.map((session, index) => {
-                  const item = sessionPresentation(session, index);
-                  return (
-                    <div className={styles.sessionRow} key={session.id}>
-                      <div className={styles.deviceCell}>
-                        <item.Icon size={20} />
-                        <div>
-                          <strong>{item.title}</strong>
-                          <span>{item.detail}</span>
+                <>
+                  <div className={styles.sessionHeader}>
+                    <span>Device</span>
+                    <span>Last active</span>
+                  </div>
+                  {draft.sessions.map((session, index) => {
+                    const item = sessionPresentation(session, index);
+                    return (
+                      <div className={styles.sessionRow} key={session.id}>
+                        <div className={styles.deviceCell}>
+                          <item.Icon size={17} aria-hidden="true" />
+                          <div>
+                            <strong>{item.title}</strong>
+                            {!authDisabled && item.detail && <span>{item.detail}</span>}
+                          </div>
                         </div>
+                        <span className={styles.activity}>
+                          {relativeTime(session.last_seen_at)}
+                        </span>
+                        {!session.current && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void signOutSession(session.id)}
+                          >
+                            Sign out
+                          </Button>
+                        )}
                       </div>
-                      <div className={styles.location}>
-                        <span>—</span>
-                        {session.current ? (
-                          <span className={styles.current}>
-                            <i />
-                            Current
-                          </span>
-                        ) : null}
-                      </div>
-                      <span className={styles.activity}>{relativeTime(session.last_seen_at)}</span>
-                      {session.current ? (
-                        <span />
-                      ) : (
-                        <button type="button" onClick={() => void signOutSession(session.id)}>
-                          Sign out
-                        </button>
-                      )}
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                </>
               ) : (
                 <div className={styles.emptySessions}>
                   {authDisabled

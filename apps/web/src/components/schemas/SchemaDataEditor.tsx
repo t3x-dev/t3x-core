@@ -8,10 +8,12 @@ import {
   Braces,
   Check,
   ChevronDown,
+  FilePlus2,
   FileText,
   Hash,
   Layers2,
   List,
+  ListTree,
   MoreHorizontal,
   Plus,
   Search,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { StartChoice, StartRow } from '@/components/project/RepositoryStart';
 import { StructureTreeRow, visibleTreeRows } from '@/components/structure/StructureTree';
 import tree from '@/components/structure/StructureTree.module.css';
 import { Alert } from '@/components/ui/alert';
@@ -60,6 +63,7 @@ import {
 } from '@/domain/schemas/schemaSourceMappings';
 import { schemaSourceRelations } from '@/domain/schemas/schemaSourceRelations';
 import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdentities';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
 import styles from './SchemaDataEditor.module.css';
@@ -78,7 +82,7 @@ import { SchemaFieldValueTest } from './SchemaFieldValueTest';
 import { SchemaRelations } from './SchemaRelations';
 import { SchemaRules } from './SchemaRules';
 import { SchemaSourceBadge } from './SchemaSourceBadge';
-import { type ParentLineMode, SchemaVisualEditor } from './SchemaVisualEditor';
+import { SchemaVisualEditor } from './SchemaVisualEditor';
 import type { SchemaSourceItem } from './SchemaVisualSources';
 import { type SchemaEditorNavigation, useSchemaNavigationGuard } from './useSchemaNavigationGuard';
 
@@ -223,7 +227,11 @@ export function SchemaDataEditor({
   const [definition, setDefinition] = useState<SchemaDefinition>();
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState<string>();
-  const [parentLineMode, setParentLineMode] = useState<ParentLineMode>('focus');
+  const { value: parentLineMode, select: setParentLineMode } = useViewPreference({
+    key: 't3x.schema.parent-lines',
+    options: ['focus', 'off', 'all'],
+    defaultValue: 'focus',
+  });
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<'properties' | 'rules'>('properties');
@@ -736,77 +744,88 @@ export function SchemaDataEditor({
   const schemaUnavailable = workbenchFooter && !definition;
   const schemaEmpty =
     workbenchFooter && !!definition && !rows.length && view === 'data' && panel === 'properties';
-  const emptyContent = !definition ? (
-    <div className={styles.emptyState}>
-      {workbenchFooter ? (
-        <span className={styles.emptyIcon}>
-          <Braces size={22} aria-hidden="true" />
-        </span>
-      ) : null}
-      {previewError ? (
-        <Alert
-          title="Could not load Schema"
-          tone="error"
-          actions={
-            previewErrorAction ??
-            (onRetry ? (
-              <Button size="sm" variant="outline" onClick={onRetry}>
+  const emptyContent =
+    !definition &&
+    workbenchFooter &&
+    !previewError &&
+    !loading &&
+    !disabledReason &&
+    onCreateBlank ? (
+      <StartRow icon={FilePlus2} title="Blank Schema">
+        {browseHref && (
+          <Link href={browseHref} prefetch={false}>
+            Import schema
+          </Link>
+        )}
+        <button type="button" data-primary onClick={onCreateBlank}>
+          Create schema
+        </button>
+      </StartRow>
+    ) : !definition ? (
+      <div className={styles.emptyState}>
+        {previewError ? (
+          <Alert
+            title="Could not load Schema"
+            tone="error"
+            actions={
+              previewErrorAction ??
+              (onRetry ? (
+                <Button size="sm" variant="outline" onClick={onRetry}>
+                  Retry
+                </Button>
+              ) : undefined)
+            }
+          >
+            <p>{previewError}</p>
+          </Alert>
+        ) : loading ? (
+          <output>Loading Schema definition…</output>
+        ) : disabledReason ? (
+          <output>{disabledReason}</output>
+        ) : onCreateBlank ? (
+          <>
+            <strong>This workspace has no schema</strong>
+            <p>Start from scratch or import a published schema.</p>
+            <div className={styles.emptyActions}>
+              <Button size="sm" variant="commit" onClick={onCreateBlank}>
+                Create schema
+              </Button>
+              {browseHref ? (
+                <Button size="sm" variant="canvas-outline" asChild>
+                  <Link href={browseHref}>Import schema</Link>
+                </Button>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <>
+            <p>Schema definition unavailable.</p>
+            {onRetry ? (
+              <Button size="sm" variant="canvas-outline" onClick={onRetry}>
                 Retry
               </Button>
-            ) : undefined)
-          }
-        >
-          <p>{previewError}</p>
-        </Alert>
-      ) : loading ? (
-        <output>Loading Schema definition…</output>
-      ) : disabledReason ? (
-        <output>{disabledReason}</output>
-      ) : onCreateBlank ? (
-        <>
-          <strong>This workspace has no schema</strong>
-          <p>Start from scratch or import a published schema.</p>
-          <div className={styles.emptyActions}>
-            <Button size="sm" variant="commit" onClick={onCreateBlank}>
-              Create schema
-            </Button>
-            {browseHref ? (
-              <Button size="sm" variant="canvas-outline" asChild>
-                <Link href={browseHref}>Import schema</Link>
-              </Button>
             ) : null}
-          </div>
-        </>
-      ) : (
-        <>
-          <p>Schema definition unavailable.</p>
-          {onRetry ? (
-            <Button size="sm" variant="canvas-outline" onClick={onRetry}>
-              Retry
-            </Button>
-          ) : null}
-        </>
-      )}
-    </div>
-  ) : schemaEmpty ? (
-    <div className={styles.emptyState}>
-      <span className={styles.emptyIcon}>
-        <Braces size={22} aria-hidden="true" />
-      </span>
-      <strong>No nodes yet</strong>
-      <p>Add a node, or reuse one from Schema sources.</p>
-      <div className={styles.emptyActions}>
-        <Button
-          size="sm"
-          variant="commit"
-          disabled={busy || !!disabledReason || !!validationError || stale}
-          onClick={() => add(null, 'node')}
-        >
-          Add node
-        </Button>
+          </>
+        )}
       </div>
-    </div>
-  ) : undefined;
+    ) : schemaEmpty ? (
+      <StartChoice
+        icon={ListTree}
+        title="No nodes yet"
+        control={
+          <button
+            type="button"
+            data-primary
+            disabled={busy || !!disabledReason || !!validationError || stale}
+            onClick={() => add(null, 'node')}
+          >
+            Add node
+          </button>
+        }
+      >
+        A node groups related fields, such as a task’s title and owner.
+      </StartChoice>
+    ) : undefined;
   const toolbar = (
     <header className={styles.toolbar} hidden={schemaUnavailable}>
       {workbenchFooter && view === 'data' ? <h2 className={styles.fieldsTitle}>Fields</h2> : null}

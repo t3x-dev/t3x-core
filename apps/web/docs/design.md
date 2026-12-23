@@ -62,9 +62,9 @@ Follow the [product frame](../../../AGENTS.md#project-frame).
   to expand. Use concise labels that identify the action, such as **Save
   draft**, **Verify**, or **Commit**.
 - **Easy to enter.** Let navigation show where the user is and what is
-  available. Introduce an unfamiliar page through its primary task or empty
-  state. Use a skippable, reopenable walkthrough when a task genuinely needs
-  sequential instruction.
+  available. Introduce an unfamiliar page through its primary task or
+  [empty state](#empty-states). Use a skippable, reopenable walkthrough
+  when a task genuinely needs sequential instruction.
 
 ### Information architecture
 
@@ -115,6 +115,9 @@ the reader has filtered the tree to one field.
   children, and selection determines what the inspector explains. Label
   [partial representations](business.md#b-06-content-representation-and-consistency)
   and make their omissions clear.
+- **Reopening a view.** Apply the [selector preference rules](architecture.md#selector-preferences).
+  Make restored filters visible and easy to clear, including when they hide
+  every result.
 - **Changing tasks.** Name the destination and pass only the context it
   accepts. A repository-wide Run list has no branch filter. On return,
   restore the source selection, filters, reading position, and focus where
@@ -328,6 +331,35 @@ For many items, choose grouping, pagination, or scrolling based on the task.
 Wrap or expand long values and offer a keyboard- and touch-accessible way to
 read any truncated information.
 
+### Empty states
+
+Let users scan their options before deciding which details to read. Where
+the content would normally appear, pair a short status with the next
+action in one row. For several ways to start, give each a labelled row
+or card. Keep actions usable with optional explanations and examples
+collapsed. Match the surrounding spacing and let the content set the height.
+
+- **Name the gap precisely.** Say only what the
+  [current read confirms](architecture.md#a-02-read-refresh-and-invalidation).
+  A branch with no commits can still have a private Draft. Offer to
+  continue it when available.
+- **Offer a step the user can take.** If work can begin in place, show
+  the control directly, as in [Workspace chat](workspace-shell.md#live-chat).
+  If a prerequisite is missing, guide the user to it. For example, in a
+  repository with no commits, Pull requests can direct an editor to
+  Workspace to make the first commit. A quiet status is enough when
+  there is no available action.
+- **Keep a way back to results.** When the whole collection is empty,
+  omit search and filter controls that serve no purpose. When only a
+  tab or query is empty, keep other tabs reachable and
+  [active filters](#preserve-context-and-capabilities) visible and easy
+  to clear.
+
+**Verify** with optional details closed. Can users tell what is missing
+and act from the visible labels alone? Compare an empty collection, a
+filtered result with no matches and a failed read. Check that each action
+respects access and carries the intended context.
+
 ### Corner radius
 
 Choose a scale by component size and density across the WebUI. Use **Compact**
@@ -451,8 +483,8 @@ to adjust density before reducing type size.
    the governing contracts across entry points.
    When a sample covers the task, explain what you kept or improved and
    check for regressions in access to actions and evidence.
-2. Review the affected states, including content extremes, loading, confirmed
-   empty, failed or stale reads, unconfirmed writes, and recovery where
+2. Review content extremes, loading, [confirmed empty states](#empty-states),
+   failed or stale reads, unconfirmed writes, and recovery where
    relevant. Check that retained data keeps its original identity and that
    recovery does not imply an unsupported server capability. In grayscale,
    check page and card boundaries and object and status recognition. With

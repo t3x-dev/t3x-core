@@ -30,6 +30,7 @@ const token = {
 };
 
 beforeEach(() => {
+  localStorage.clear();
   mocks.listApiKeys.mockReset().mockResolvedValue([token]);
   mocks.createApiKey.mockReset().mockResolvedValue({
     ...token,
@@ -72,6 +73,23 @@ describe('ApiTokensSettingsPanel', () => {
       target: { value: 'projects' },
     });
     expect(screen.getByText('No API tokens match these filters.')).toBeVisible();
+  });
+
+  it('restores token list filters without retaining search text or creation input', async () => {
+    const page = render(<ApiTokensSettingsPanel />);
+    await screen.findAllByText('Deployment');
+    fireEvent.change(screen.getByLabelText('Scope'), { target: { value: 'projects' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'confidential' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create token' }));
+    fireEvent.change(screen.getByLabelText('Token name'), { target: { value: 'unfinished name' } });
+    page.unmount();
+    render(<ApiTokensSettingsPanel />);
+    expect(await screen.findByText('No API tokens match these filters.')).toBeVisible();
+    expect(screen.getByLabelText('Scope')).toHaveValue('projects');
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Create token' }));
+    expect(screen.getByLabelText('Token name')).toHaveValue('');
+    expect(mocks.createApiKey).not.toHaveBeenCalled();
   });
 
   it('keeps create and revoke wired to the existing API-key commands', async () => {

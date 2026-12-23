@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronRight,
   CircleHelp,
@@ -10,6 +11,7 @@ import {
   GitCommit,
   History,
   Link2,
+  ListTree,
   type LucideIcon,
   Network,
   ShieldCheck,
@@ -80,6 +82,7 @@ import {
   buildStoredStateRows,
   filterCollapsedStateRows,
   filterStateStructureRows,
+  isOverviewFolder,
   isStateStructureRowExpanded,
 } from '@/domain/project/stateFieldTable';
 import {
@@ -114,6 +117,7 @@ import {
 import { useSkillArtifact } from '@/hooks/projects/useSkillArtifact';
 import { useSchemaArtifactRegistry } from '@/hooks/schemas/useSchemaArtifactRegistry';
 import { useStateViewPreference } from '@/hooks/shared/useStateViewPreference';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import { useCanvasStore } from '@/store/canvasStore';
@@ -123,6 +127,7 @@ import { cn } from '@/utils/cn';
 import { buildReturnTo, safeInternalReturnTo } from '@/utils/navigationReturn';
 import { markNavigationTiming } from '@/utils/navigationTiming';
 import { BranchLoadError } from './BranchLoadError';
+import { StartRow } from './RepositoryStart';
 import { StateArtifactDialog } from './StateArtifactDialog';
 import { StateEmptyContent } from './StateEmptyContent';
 import { StateFieldDetails } from './StateFieldDetails';
@@ -252,7 +257,20 @@ export function ProjectStateTab({
     };
   }, [branchCreationScope]);
   const { preferredView, remember } = useStateViewPreference(projectId);
-  const routeView = parseStateView(searchParams.get('view'), initialView ?? preferredView);
+  const surface = useViewPreference({
+    key: 't3x.state-surface',
+    scope: { projectId },
+    options: ['snapshot', 'canvas'],
+    defaultValue: 'snapshot',
+  });
+  const snapshotTarget =
+    commitAddress || searchParams.has('commit') || searchParams.has('artifact');
+  const openingView = searchParams.has('field')
+    ? 'structure'
+    : !snapshotTarget && surface.value === 'canvas'
+      ? 'canvas'
+      : preferredView;
+  const routeView = parseStateView(searchParams.get('view'), initialView ?? openingView);
   const [activeView, setActiveView] = useState<ProjectStateView>(routeView);
   const snapshotEnabled = activeView !== 'canvas';
   const [lastSnapshotView, setLastSnapshotView] = useState<ProjectSnapshotView>(
@@ -327,15 +345,19 @@ export function ProjectStateTab({
   }, [routeView]);
 
   const updateActiveView = useCallback(
-    (view: ProjectStateView, field?: string) => {
+    (view: ProjectStateView, field?: string, rememberSnapshot = true) => {
       ++branchCreationScope.request;
-      setActiveView(view);
-      if (view !== 'canvas') setLastSnapshotView(view);
+      // A directory link must mount Structure with its field, before the
+      // default selection can briefly show a different value.
+      if (!field) {
+        setActiveView(view);
+        if (view !== 'canvas') setLastSnapshotView(view);
+      }
       const params = new URLSearchParams(routeQueryRef.current);
       params.set('view', view);
       if (field) params.set('field', field);
       if (view === 'overview' || view === 'canvas') params.delete('field');
-      if (view !== 'canvas') remember(view);
+      if (rememberSnapshot && view !== 'canvas' && field === undefined) remember(view);
       const navigate = field ? pushRoute : replaceRoute;
       navigate(`${pathname}?${params}${window.location.hash}`, { scroll: false });
     },
@@ -549,10 +571,6 @@ export function ProjectStateTab({
   }
   const context = loadedContext?.commit === headCommit ? loadedContext : null;
   const contextLoading = Boolean(headCommit) && (!context || context.loading);
-  const { times: modifiedTimes, readParent } = useStateFieldModifiedTimes(
-    activeView === 'structure' ? headCommit : null,
-    context?.parentCommit ?? null
-  );
   useEffect(() => {
     if (!headCommit) return;
     let cancelled = false;
@@ -628,6 +646,18 @@ export function ProjectStateTab({
           })
         : [],
     [effectiveOperations, headCommit, validationGaps]
+  );
+  const overviewPaths = useMemo(
+    () =>
+      activeView === 'overview'
+        ? pointRows.filter(isOverviewFolder).map((row) => row.path)
+        : undefined,
+    [activeView, pointRows]
+  );
+  const { times: modifiedTimes, readParent } = useStateFieldModifiedTimes(
+    activeView === 'structure' || overviewPaths?.length ? headCommit : null,
+    context?.parentCommit ?? null,
+    overviewPaths
   );
   const yamlText = useMemo(
     () => (headCommit ? buildCanonicalStateYaml(headCommit.content) : ''),
@@ -908,7 +938,10 @@ export function ProjectStateTab({
       <div className="hidden min-h-10 shrink-0 flex-wrap items-center border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-1">
         <StateModeTabs
           activeMode={activeView === 'canvas' ? 'canvas' : 'snapshot'}
-          onModeChange={(mode) => updateActiveView(mode === 'canvas' ? 'canvas' : lastSnapshotView)}
+          onModeChange={(mode) => {
+            surface.select(mode);
+            updateActiveView(mode === 'canvas' ? 'canvas' : lastSnapshotView, undefined, false);
+          }}
         />
       </div>
 
@@ -1018,10 +1051,12 @@ export function ProjectStateTab({
                     aria-label="State version status"
                     className={`${inspectionStyles.surface} ${inspectionStyles.page}`}
                   >
-                    <StateStructureHeader
-                      dataMode={activeView}
-                      onDataModeChange={updateActiveView}
-                    />
+                    {(snapshot.primaryError || snapshot.loading) && (
+                      <StateStructureHeader
+                        dataMode={activeView}
+                        onDataModeChange={updateActiveView}
+                      />
+                    )}
                     {snapshot.primaryError ? (
                       <Alert
                         title="No committed state loaded"
@@ -1039,10 +1074,11 @@ export function ProjectStateTab({
                     ) : snapshot.loading ? (
                       <output className={inspectionStyles.pending}>Loading state</output>
                     ) : (
-                      <StateEmpty
-                        message="Start in a Workspace, review your changes, and create the first commit."
-                        title="No commit on this branch"
-                      />
+                      <StartRow icon={ListTree} title="No committed structure">
+                        <button type="button" onClick={() => updateActiveView('overview')}>
+                          <ArrowLeft aria-hidden="true" size={14} /> Overview
+                        </button>
+                      </StartRow>
                     )}
                   </section>
                 ) : null}
@@ -1054,6 +1090,16 @@ export function ProjectStateTab({
                     historyHref={historyHref}
                     historyReturnTo={currentStateReturnTo}
                     workspaceHref={workspaceHref}
+                    branchWorkspace={
+                      !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading
+                        ? projectWorkspaces.workspaces.find(
+                            (row) =>
+                              row.projectId === projectId &&
+                              row.targetBranch === inspectedBranch &&
+                              row.status !== 'committed'
+                          )
+                        : undefined
+                    }
                     commits={snapshot.commits}
                     commit={headCommit}
                     projectId={projectId}
@@ -1075,7 +1121,7 @@ export function ProjectStateTab({
                     introductionSource={focusedCommitHash ? 'version' : 'repository'}
                     schemaName={schemaName}
                     schemaHref={schemaFromState}
-                    reading={reading}
+                    modifiedTimes={modifiedTimes}
                     onViewStructure={(path) => {
                       if (reading && path) {
                         delete reading.state.tree;
@@ -1530,7 +1576,16 @@ export function StateStructureView({
   const [nodeHistoryOpen, setNodeHistoryOpen] = useState(false);
   const [walkthroughStep, setWalkthroughStep] = useState<number | null>(null);
   const [walkthroughPlaying, setWalkthroughPlaying] = useState(false);
-  const [detailsVisible, setDetailsVisible] = useState(initial?.details ?? false);
+  const {
+    value: detailsVisible,
+    select: chooseDetails,
+    show: setDetailsVisible,
+  } = useViewPreference({
+    key: 't3x.state.details',
+    options: [false, true],
+    defaultValue: false,
+    initialValue: initial?.details,
+  });
   const layoutRef = useRef<HTMLDivElement>(null);
   const historyTreeRef = useRef<HTMLDivElement>(null);
   const historyClearingSearch = useRef(false);
@@ -1572,7 +1627,7 @@ export function StateStructureView({
     revealOnEntry.current = target.id;
     setSelectedRowId(target.id);
     setDetailsVisible(true);
-  }, [addressedField, reading, structureRows]);
+  }, [addressedField, reading, structureRows, setDetailsVisible]);
   // Scroll after the selected row is mounted. Recomputing modified dates must
   // neither cancel the first reveal nor move the reader a second time.
   useLayoutEffect(() => {
@@ -1775,7 +1830,7 @@ export function StateStructureView({
       }
     };
     const closeDetails = () => {
-      setDetailsVisible(false);
+      chooseDetails(false);
       layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]')?.focus();
     };
     const renderWorkspace = (content: ReactNode, details: ReactNode) => (
@@ -1796,9 +1851,10 @@ export function StateStructureView({
                 type="checkbox"
                 checked={showInspector}
                 disabled={!canInspect}
-                onChange={(event) =>
-                  event.target.checked ? showDetails() : setDetailsVisible(false)
-                }
+                onChange={(event) => {
+                  chooseDetails(event.target.checked);
+                  if (event.target.checked) showDetails();
+                }}
               />
               Details
             </label>
@@ -3734,30 +3790,6 @@ function stateInspectorResultTextToneClass(tone: StateInspectorTone): string {
   if (tone === 'removed') return 'text-[var(--text-tertiary)]';
   if (tone === 'neutral') return 'text-[var(--text-primary)]';
   return 'text-[var(--diff-added-text)]';
-}
-
-function StateEmpty({
-  message,
-  title,
-  workspaceHref,
-}: {
-  message: string;
-  title: string;
-  workspaceHref?: string;
-}) {
-  return (
-    <div className="flex min-h-[360px] items-center justify-center p-8 text-center">
-      <div>
-        <h2 className="text-base font-bold text-[var(--text-primary)]">{title}</h2>
-        <p className="mt-2 max-w-md text-sm text-[var(--text-secondary)]">{message}</p>
-        {workspaceHref ? (
-          <Button asChild className="mt-4">
-            <Link href={workspaceHref}>Open Workspace</Link>
-          </Button>
-        ) : null}
-      </div>
-    </div>
-  );
 }
 
 function selectVisibleBranchHead(commits: ApiCommit[]): ApiCommit | null {

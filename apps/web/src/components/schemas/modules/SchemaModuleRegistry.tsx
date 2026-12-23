@@ -49,6 +49,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useSchemaArtifactRegistry } from '@/hooks/schemas/useSchemaArtifactRegistry';
 import { useSchemaCompositionDraft } from '@/hooks/schemas/useSchemaCompositionDraft';
 import { useSchemaCompositionPreview } from '@/hooks/schemas/useSchemaCompositionPreview';
+import { useFilterSelection, useViewPreference } from '@/hooks/shared/useViewPreference';
 import type {
   SchemaArtifactPreview,
   SchemaCompositionDraft,
@@ -108,8 +109,21 @@ export function SchemaModuleRegistry({
   const { publish, save } = useSchemaCompositionDraft();
   const previewState = useSchemaCompositionPreview();
   const [nameQuery, setNameQuery] = useState('');
-  const [activeTagGroup, setActiveTagGroup] = useState<TagGroupId>('main');
-  const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
+  const tagScope = workspace ? { projectId: workspace.projectId } : 'user';
+  const { value: activeTagGroup, select: setActiveTagGroup } = useViewPreference({
+    key: 't3x.schema.module-group',
+    scope: tagScope,
+    options: TAG_GROUPS.map((group) => group.id),
+    defaultValue: 'main',
+  });
+  const { value: tags, select: setSelectedTags } = useFilterSelection({
+    key: 't3x.schema.module-tags',
+    scope: tagScope,
+  });
+  const selectedTags = useMemo(() => {
+    const available = new Set(artifacts.flatMap((item) => item.tags ?? []));
+    return new Set(tags.filter((item) => available.has(item)));
+  }, [artifacts, tags]);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
   const [selectedArtifactName, setSelectedArtifactName] = useState(initialArtifactName ?? '');
   const [compositionModules, setCompositionModules] = useState<SchemaArtifactPreview[]>([]);
@@ -281,12 +295,10 @@ export function SchemaModuleRegistry({
   ]);
 
   function toggleTag(tag: string) {
-    setSelectedTags((current) => {
-      const next = new Set(current);
-      if (next.has(tag)) next.delete(tag);
-      else next.add(tag);
-      return next;
-    });
+    const next = new Set(selectedTags);
+    if (next.has(tag)) next.delete(tag);
+    else next.add(tag);
+    setSelectedTags([...next]);
   }
 
   function toggleModule(module: SchemaArtifactPreview) {
@@ -402,7 +414,7 @@ export function SchemaModuleRegistry({
             {selectedTags.size > 0 ? (
               <button
                 className="text-[11px] font-medium text-[var(--accent-commit)] hover:underline"
-                onClick={() => setSelectedTags(new Set())}
+                onClick={() => setSelectedTags([])}
                 type="button"
               >
                 Clear all

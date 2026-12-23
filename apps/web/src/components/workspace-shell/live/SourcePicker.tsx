@@ -77,7 +77,7 @@ export function ComposerFiles({
         type="file"
         aria-label="Upload source material"
         accept={DOCUMENT_SOURCE_ACCEPTED_TYPES}
-        disabled={locked}
+        disabled={locked || !sources.canUpload}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
@@ -124,8 +124,13 @@ export function ComposerFiles({
             <Paperclip size={16} /> Attach to message
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuLabel className={styles.caption}>Reusable sources</DropdownMenuLabel>
-          <DropdownMenuItem disabled={locked} onSelect={() => sourcePicker.current?.click()}>
+          <DropdownMenuLabel className={styles.caption}>
+            {sources.canUpload ? 'Reusable sources' : 'Prepare a draft to add sources'}
+          </DropdownMenuLabel>
+          <DropdownMenuItem
+            disabled={locked || !sources.canUpload}
+            onSelect={() => sourcePicker.current?.click()}
+          >
             <FileUp size={16} /> Add to workspace
           </DropdownMenuItem>
           {sources.choices.length > 0 && (
@@ -140,7 +145,7 @@ export function ComposerFiles({
             <DropdownMenuCheckboxItem
               key={item.id}
               checked={item.included}
-              disabled={locked}
+              disabled={locked || !sources.canUpload}
               onSelect={(event) => event.preventDefault()}
               onCheckedChange={(included) => sources.toggle(item.id, included)}
             >

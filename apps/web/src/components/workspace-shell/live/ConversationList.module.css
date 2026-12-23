@@ -48,6 +48,7 @@
 .list .edit button:disabled {
   opacity: 0.5;
 }
+.unsent:has(> .rows:empty),
 .results .rows:not(:empty) + output {
   display: none;
 }

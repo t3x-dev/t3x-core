@@ -25,6 +25,7 @@ import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
 import { useSession } from '@/hooks/shared/useSession';
 import { useSettingsStore } from '@/store/settingsStore';
 import palette from '@/styles/management-palette.module.css';
+import { cn } from '@/utils/cn';
 import styles from './SettingsLayout.module.css';
 
 interface SettingsNavItem {
@@ -131,7 +132,7 @@ function SettingsNavLink({
   return (
     <Link
       href={withSettingsContext(item.href, context)}
-      draggable={item.href === '/settings/providers' ? false : undefined}
+      draggable={false}
       aria-current={active ? 'page' : undefined}
       className={active ? styles.navLinkActive : styles.navLink}
     >
@@ -239,6 +240,7 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
                   <Link
                     key={group.id}
                     href={withSettingsContext(destination.href, context)}
+                    draggable={false}
                     aria-current={group.id === currentGroup.id ? 'true' : undefined}
                   >
                     {group.label}
@@ -272,7 +274,7 @@ function SettingsLayoutContent({ children }: { children: React.ReactNode }) {
             </button>
           ) : null}
         </aside>
-        <div className={styles.content}>
+        <div className={cn(styles.content, currentPath === '/settings/profile' && styles.profile)}>
           <div className={styles.contentFlow}>
             <SettingsReturnLink />
             {children}

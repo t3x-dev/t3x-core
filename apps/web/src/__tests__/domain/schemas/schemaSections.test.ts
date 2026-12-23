@@ -109,6 +109,6 @@ describe('Schema view and mode handoffs', () => {
     expect(schemaSection('old')).toBe('Structure');
     const q = new URLSearchParams('schemaTab=changes');
     setSchemaSection(q, 'Structure');
-    expect(q.has('schemaTab')).toBe(false);
+    expect(q.get('schemaTab')).toBe('structure');
   });
 });

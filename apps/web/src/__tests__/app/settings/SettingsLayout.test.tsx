@@ -83,6 +83,19 @@ describe('SettingsLayout', () => {
     useSettingsStore.setState({ designVariant: 'design1' });
   });
 
+  it.each([
+    'design1',
+    'design2',
+    'design3',
+  ] as const)('disables native dragging on every %s settings navigation link', (designVariant) => {
+    useSettingsStore.setState({ designVariant });
+    renderLayout();
+    const sidebar = screen.getByRole('complementary', { name: 'Settings navigation' });
+    for (const link of within(sidebar).getAllByRole('link')) {
+      expect(link).toHaveAttribute('draggable', 'false');
+    }
+  });
+
   it('keeps every settings group reachable from the horizontal navigation in design3', () => {
     useSettingsStore.setState({ designVariant: 'design3' });
     mockSearchParams = new URLSearchParams({ namespace: 'team-b', returnTo: '/team-b' });

@@ -2,6 +2,7 @@
 
 import { FileDiff, GitFork, ListChecks, ListTree, Tags } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { StartRow } from '@/components/project/RepositoryStart';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { SchemaComparisonData } from '@/domain/schemas/schemaComparison';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
@@ -39,24 +40,34 @@ export function SchemaSections({
   onSelect,
   children,
   actions,
+  emptyBranch,
+  onRetryDraft,
   ...context
 }: SchemaViewContext & {
   active: SchemaSection;
-  onSelect: (value: SchemaSection) => void;
+  onSelect: (value: SchemaSection, origin?: 'tab') => void;
   children: ReactNode;
   actions?: ReactNode;
+  emptyBranch?: boolean;
+  onRetryDraft?: () => void;
 }) {
   const [choice, setChoice] = useState<SchemaComparisonChoice>(
     context.initialImpact ? { mode: 'impact' } : {}
   );
   const [expanded, setExpanded] = useState<string>();
   const inEditor =
-    active === 'Structure' || (context.editing && (active === 'Relations' || active === 'Rules'));
+    active === 'Structure' ||
+    ((context.editing || emptyBranch) && (active === 'Relations' || active === 'Rules'));
+  const emptyComparison =
+    emptyBranch &&
+    !context.comparison?.pending &&
+    !context.comparison?.error &&
+    !context.comparison?.hasCandidate;
   return (
     <Tabs
       className={s.sections}
       value={active}
-      onValueChange={(value) => onSelect(value as SchemaSection)}
+      onValueChange={(value) => onSelect(value as SchemaSection, 'tab')}
     >
       <div className={s.nav}>
         <TabsList className={s.list} aria-label="Schema views">
@@ -85,13 +96,29 @@ export function SchemaSections({
         <TabsContent value={active} className={s.panel} key={active}>
           {active === 'Changes' ? (
             context.comparison ? (
-              <SchemaComparison choice={choice} onSelect={setChoice} data={context.comparison} />
+              <SchemaComparison
+                choice={choice}
+                onSelect={setChoice}
+                data={context.comparison}
+                emptyCandidate={
+                  emptyComparison ? (
+                    <StartRow icon={FileDiff} title="No candidate to compare">
+                      <button type="button" onClick={() => onSelect('Structure')}>
+                        Structure
+                      </button>
+                    </StartRow>
+                  ) : undefined
+                }
+                onRetry={onRetryDraft}
+              />
             ) : (
               <p>The comparison is unavailable.</p>
             )
           ) : active === 'Versions' ? (
             context.comparison ? (
               <SchemaVersions
+                emptyBranch={emptyBranch}
+                onRetry={onRetryDraft}
                 data={context.comparison}
                 adopted={context.adopted}
                 expanded={expanded}

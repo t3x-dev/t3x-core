@@ -37,6 +37,7 @@ import { useHistoryPosition } from '@/hooks/commits/useHistoryPosition';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
 import { useTreeDiff } from '@/hooks/shared/useTreeDiff';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { ApiCommit, DiffResponse } from '@/types/api';
 import { buildReturnTo, safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import { CommittedChanges } from './CommittedChanges';
@@ -235,10 +236,26 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
   const [data, setData] = useState<Comparison>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const format = useViewPreference({
+    key: 't3x.diff.format',
+    options: tabs.map((item) => item.id),
+    defaultValue: 'structure',
+  });
+  const layout = useViewPreference({
+    key: 't3x.diff.layout',
+    options: ['unified', 'split'],
+    defaultValue: 'split',
+  });
+  const unchanged = useViewPreference({
+    key: 't3x.diff.identical',
+    options: [true, false],
+    defaultValue: false,
+  });
   const tab =
-    tabs.find((item) => item.id === params.get('format'))?.id ?? (intro ? 'yaml' : 'structure');
-  const unified = params.get('layout') === 'unified';
-  const identical = params.get('identical') === '1';
+    tabs.find((item) => item.id === params.get('format'))?.id ??
+    (intro ? 'yaml' : params.has('node') ? 'structure' : format.value);
+  const unified = (params.get('layout') ?? layout.value) === 'unified';
+  const identical = params.has('identical') ? params.get('identical') === '1' : unchanged.value;
   const active = params.get('node');
   const position = useHistoryPosition(
     data
@@ -309,7 +326,11 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
   }
   const frame = data?.frame?.diff;
   const selectNode = (id: string) =>
-    change({ node: id, ...(frame?.identical.includes(id) ? { identical: '1' } : {}) });
+    change({
+      node: id,
+      ...(tab !== 'structure' ? { format: tab } : {}),
+      ...(frame?.identical.includes(id) ? { identical: '1' } : {}),
+    });
   const Yaml = unified ? DiffYAMLUnifiedView : DiffYAMLSplitView;
   return (
     <div className={styles.page} ref={position}>
@@ -383,7 +404,10 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
                   type="button"
                   key={item.id}
                   aria-pressed={tab === item.id}
-                  onClick={() => change({ format: item.id === 'structure' ? null : item.id })}
+                  onClick={() => {
+                    format.select(item.id);
+                    change({ format: item.id });
+                  }}
                 >
                   {item.label}
                 </button>
@@ -430,23 +454,30 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
                   activeNodeId={active}
                   onSelectNode={selectNode}
                   showIdentical={identical}
-                  onToggleIdentical={() =>
-                    change({ identical: identical ? null : '1', node: null })
-                  }
+                  onToggleIdentical={() => {
+                    unchanged.select(!identical);
+                    change({ identical: identical ? '0' : '1', node: null });
+                  }}
                 />
                 <section className={styles.yaml} aria-label="YAML comparison">
                   <div className={styles.modes}>
                     <button
                       type="button"
                       aria-pressed={!unified}
-                      onClick={() => change({ layout: null })}
+                      onClick={() => {
+                        layout.select('split');
+                        change({ layout: 'split' });
+                      }}
                     >
                       Split
                     </button>
                     <button
                       type="button"
                       aria-pressed={unified}
-                      onClick={() => change({ layout: 'unified' })}
+                      onClick={() => {
+                        layout.select('unified');
+                        change({ layout: 'unified' });
+                      }}
                     >
                       Unified
                     </button>

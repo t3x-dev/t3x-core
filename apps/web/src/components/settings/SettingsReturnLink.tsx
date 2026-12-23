@@ -35,6 +35,7 @@ export function SettingsReturnLink() {
         className={`mb-4 ${linkStyles.link}`}
         onNavigate={() => resumeRepositorySettings(returnTo)}
         href={returnTo}
+        draggable={false}
         onClick={() => {
           refresh();
           window.dispatchEvent(new Event('t3x:provider-configuration-changed'));

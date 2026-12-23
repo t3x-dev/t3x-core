@@ -37,17 +37,21 @@ export function useLiveWorkspaceChat({
   canEdit,
   unavailable,
   commandPending,
-}: LiveContext) {
+}: Omit<LiveContext, 'view'> & { view?: WorkspaceAuthoringView }) {
   const { projectId, id: workspaceId } = candidate;
   const scope = useMemo<ChatScope>(() => ({ projectId, workspaceId }), [projectId, workspaceId]);
-  const { fields, displayPaths } = useMemo(() => chatFields(view.current), [view.current]);
+  const { fields, displayPaths } = useMemo(() => chatFields(view?.current), [view?.current]);
   const navigation = useWorkspaceChatNavigation(projectId, workspaceId);
   const { revision, acknowledge } = useWorkspaceChatRevision(
     navigation.scope,
-    view.workspaceRevision
+    view?.workspaceRevision
   );
   const sources = useWorkspaceChatSources({ candidate, activity, view, canEdit }, revision);
-  const list = useWorkspaceConversations(projectId, true, workspaceId);
+  const list = useWorkspaceConversations(
+    projectId,
+    !!view || candidate.revision !== undefined,
+    workspaceId
+  );
   const { posture, setPosture } = useComposeProposalPosture(workspaceId);
   const model = useChatModelSelection({});
   const selected = navigation.selected;
@@ -55,6 +59,7 @@ export function useLiveWorkspaceChat({
   const { draftKey } = navigation;
   const thread = useWorkspaceAssistantSession(projectId, workspaceId, conversationId, draftKey);
   const newer =
+    !!view &&
     !!activity.newActivity &&
     (activity.newActivity.workspaceRevision !== revision ||
       !sameDraft(view, activity.newActivity) ||
@@ -73,18 +78,21 @@ export function useLiveWorkspaceChat({
     folder: navigation.folder,
     provider: model.selectedProvider ?? undefined,
     model: model.selectedModel ?? undefined,
-    workspaceAssistant: {
-      richMessages: true,
-      displayPaths,
-      workspaceId,
-      workspaceRevision: revision,
-      onChatRevision: acknowledge,
-      allowProposal: canEdit && !blocked && !view.synchronization?.required,
-      posture,
-      sourceMaterialIds: sources.ids,
-      // Candidates become actionable only through the verified preview. Never
-      // publish from an SSE callback, including on recovered or legacy events.
-    },
+    workspaceAssistant:
+      !view || revision === undefined
+        ? { workspaceId, workspaceRevision: undefined, sourceMaterialIds: sources.ids }
+        : {
+            richMessages: true,
+            displayPaths,
+            workspaceId,
+            workspaceRevision: revision,
+            onChatRevision: acknowledge,
+            allowProposal: canEdit && !blocked && !view.synchronization?.required,
+            posture,
+            sourceMaterialIds: sources.ids,
+            // Candidates become actionable only through the verified preview. Never
+            // publish from an SSE callback, including on recovered or legacy events.
+          },
     onConversationCreated: (id) => {
       if (draftKey) navigation.bindDraft(draftKey, id);
       void list.refetch();
@@ -107,6 +115,7 @@ export function useLiveWorkspaceChat({
     !chat.isLoading &&
     !chat.isStreaming &&
     !chat.pendingMessage &&
+    !!view &&
     !!latest &&
     sameDraft(latest.subject, view) &&
     (!latest.subject || latest.subject.workspaceRevision === revision);
@@ -114,15 +123,17 @@ export function useLiveWorkspaceChat({
     scope,
     activity,
     revision,
-    proposalForTurn(latest, view, revision, activity.actions),
+    view && revision !== undefined
+      ? proposalForTurn(latest, view, revision, activity.actions)
+      : undefined,
     !active,
-    !canEdit || !!view.synchronization?.required,
+    !canEdit || !view || !!view.synchronization?.required,
     latest?.warnings
   );
 
   const history = useShellConversations({
     candidate,
-    view,
+    view: view ?? {},
     list,
     navigation,
     acknowledge,
@@ -146,7 +157,7 @@ export function useLiveWorkspaceChat({
   };
   const current = conversationId ?? 'draft:' + draftKey;
   function select(_project: string, id?: string) {
-    if (!id) navigation.openDraft();
+    if (!id) history.start();
     else if (id.startsWith('draft:')) navigation.select({ kind: 'draft', id: id.slice(6) });
     else navigation.select({ kind: 'conversation', id });
   }
@@ -179,6 +190,7 @@ export function useLiveWorkspaceChat({
     ready:
       canEdit &&
       !blocked &&
+      !history.restoring &&
       !history.busy &&
       !sources.busy &&
       !sources.initializing &&
@@ -189,4 +201,5 @@ export function useLiveWorkspaceChat({
       !proposal.busy,
   };
 }
-export type LiveSession = ReturnType<typeof useLiveWorkspaceChat>;
+export type ChatSession = ReturnType<typeof useLiveWorkspaceChat>;
+export type LiveSession = ChatSession & { revision: number };

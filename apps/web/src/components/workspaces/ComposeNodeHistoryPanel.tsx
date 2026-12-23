@@ -42,6 +42,7 @@ import {
 import type { DraftYOp } from '@/domain/workspaces/draftStructure';
 import { MANUAL_STAGING_EVENT_ID } from '@/domain/workspaces/manualStaging';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import { ComposeDraftObjectEditor } from './ComposeDraftObjectEditor';
 import { ComposeDraftValueEditor, isSimpleDraftValue } from './ComposeDraftValueEditor';
@@ -111,7 +112,11 @@ export function ComposeDetailValue({
   unknown: boolean;
   label?: string;
 }) {
-  const [raw, setRaw] = useState(false);
+  const { value: raw, select: setRaw } = useViewPreference({
+    key: 't3x.workspace.history-raw',
+    options: [false, true],
+    defaultValue: false,
+  });
   const type = unknown ? 'unknown' : valueType(value);
   const structured = !unknown && isPlainRecord(value);
   const fields = structured ? currentValueFields(value) : null;
@@ -125,7 +130,7 @@ export function ComposeDetailValue({
               type="button"
               aria-pressed={raw}
               className={styles.rawToggle}
-              onClick={() => setRaw((next) => !next)}
+              onClick={() => setRaw(!raw)}
             >
               <Code2 aria-hidden="true" /> {raw ? 'Fields' : 'JSON'}
             </button>
@@ -534,7 +539,11 @@ function DraftStructure({
   onOpen: (view: 'structure' | 'yaml') => void;
   disabled: boolean;
 }) {
-  const [view, setView] = useState<'structure' | 'yaml'>('structure');
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.workspace.history-view',
+    options: ['structure', 'yaml'],
+    defaultValue: 'structure',
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const fields = useMemo(() => composeDraftFields(document), [document]);
   const renderedYaml = useMemo(

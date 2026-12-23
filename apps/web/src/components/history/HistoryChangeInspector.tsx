@@ -4,6 +4,7 @@ import { ChevronDown, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'luci
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { StructuredDiffChange } from '@/domain/diff/structuredStateDiff';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 import styles from './HistoryStructure.module.css';
 
@@ -38,7 +39,11 @@ export function HistoryChangeInspector({
   onViewNodeHistory?: () => void;
 }) {
   const [collapsedId, setCollapsedId] = useState<string | null>(null);
-  const [pace, setPace] = useState(3000);
+  const { value: pace, select: setPace } = useViewPreference({
+    key: 't3x.history.pace',
+    options: [1000, 1800, 3000],
+    defaultValue: 3000,
+  });
   const list = useRef<HTMLDivElement>(null);
   const count = step ?? cards.length;
   const selectedIndex = cards.findIndex((card) => card.id === selectedId);
@@ -272,7 +277,10 @@ export function HistoryChangeInspector({
         <div className={styles.pace}>
           <label>
             Pace{' '}
-            <select value={pace} onChange={(event) => setPace(Number(event.target.value))}>
+            <select
+              value={pace}
+              onChange={(event) => setPace(Number(event.target.value) as typeof pace)}
+            >
               <option value={1000}>1 sec</option>
               <option value={1800}>1.8 sec</option>
               <option value={3000}>3 sec</option>

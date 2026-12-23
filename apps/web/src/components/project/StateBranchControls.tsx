@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { commitHashLabel } from '@/domain/format/formatters';
 import { getBranchNameError, normalizeBranchName } from '@/domain/project/branchName';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 import navigationStyles from './StateNavigationControls.module.css';
 
@@ -54,7 +55,11 @@ export function StateBranchControls({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [name, setName] = useState('');
-  const [activeTab, setActiveTab] = useState<'branches' | 'tags'>('branches');
+  const { value: activeTab, select: setActiveTab } = useViewPreference({
+    key: 't3x.state.branch-tabs',
+    options: ['branches', 'tags'],
+    defaultValue: 'branches',
+  });
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -84,7 +89,6 @@ export function StateBranchControls({
       return;
     }
     setQuery('');
-    setActiveTab('branches');
   }, [open]);
 
   useEffect(() => {

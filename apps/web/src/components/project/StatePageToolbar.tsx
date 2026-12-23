@@ -84,18 +84,20 @@ export function StatePageToolbar({
             </Link>
             {canManageAgentAccess && <AgentAccessLink href={agentAccessHref} />}
             {canProposeChanges ? (
-              <Link
-                href={workspaceHref}
-                title={
-                  historical
-                    ? 'Open your draft on ' + branch + '. This commit stays unchanged.'
-                    : undefined
-                }
-                className={overviewStyles.primary}
-              >
-                <Pencil aria-hidden="true" />
-                Propose change
-              </Link>
+              headCommit || historical ? (
+                <Link
+                  href={workspaceHref}
+                  title={
+                    historical
+                      ? 'Open your draft on ' + branch + '. This commit stays unchanged.'
+                      : undefined
+                  }
+                  className={overviewStyles.primary}
+                >
+                  <Pencil aria-hidden="true" />
+                  Propose change
+                </Link>
+              ) : null
             ) : (
               <span className={overviewStyles.sidebarHint}>Read-only access</span>
             )}

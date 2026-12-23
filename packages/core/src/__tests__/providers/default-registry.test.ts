@@ -19,6 +19,23 @@ describe('createDefaultProviderRegistry', () => {
     ]);
   });
 
+  it('prefers configured OpenAI and preserves explicit generation priority', () => {
+    const keys = {
+      OPENAI_API_KEY: 'test-openai',
+      ANTHROPIC_API_KEY: 'test-anthropic',
+      GOOGLE_AI_STUDIO_KEY: 'test-google',
+    };
+    const reg = createDefaultProviderRegistry({ configOverrides: keys });
+    expect(reg.getProviderIdsForRole('generation')).toEqual(['openai', 'anthropic', 'google-ai']);
+
+    reg.setConfigOverrides({ ...keys, OPENAI_API_KEY: '' });
+    expect(reg.getProviderIdsForRole('generation')).toEqual(['anthropic', 'google-ai']);
+
+    reg.assignRole('generation', ['google-ai', 'openai']);
+    reg.setConfigOverrides(keys);
+    expect(reg.getProviderIdsForRole('generation')).toEqual(['google-ai', 'openai']);
+  });
+
   it('offers Astra first and retains explicit OpenAI model choices', () => {
     const reg = createDefaultProviderRegistry({ autoConfigureFromEnv: false });
     expect(reg.getEntry('openai')).toMatchObject({

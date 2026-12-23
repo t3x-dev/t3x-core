@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowLeftRight, ArrowRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -14,6 +15,7 @@ import {
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useWorkspaceDraftSchema } from '@/hooks/schemas/useWorkspaceDraftSchema';
 import { useSessionReadEpoch } from '@/hooks/shared/useSession';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import s from './SchemaComparison.module.css';
 import { SchemaDefinitionChanges } from './SchemaDefinitionChanges';
@@ -200,13 +202,23 @@ export function SchemaComparison({
   data,
   choice,
   onSelect,
+  emptyCandidate,
+  onRetry,
 }: {
+  emptyCandidate?: ReactNode;
+  onRetry?: () => void;
   data: SchemaComparisonData;
   choice: SchemaComparisonChoice;
   onSelect: (value: SchemaComparisonChoice) => void;
 }) {
   const epoch = useSessionReadEpoch();
-  const mode = choice.mode ?? 'candidate';
+  const preference = useViewPreference({
+    key: 't3x.schema.comparison',
+    scope: { projectId: data.projectId },
+    options: ['candidate', 'impact', 'releases'],
+    defaultValue: 'candidate',
+  });
+  const mode = choice.mode ?? preference.value;
   return (
     <section className={s.comparison} aria-label="Schema comparison">
       <header>
@@ -223,7 +235,10 @@ export function SchemaComparison({
               key={key}
               type="button"
               aria-pressed={mode === key}
-              onClick={() => onSelect({ ...choice, mode: key })}
+              onClick={() => {
+                preference.select(key);
+                onSelect({ ...choice, mode: key });
+              }}
             >
               {label}
             </button>
@@ -237,6 +252,15 @@ export function SchemaComparison({
           selection={choice}
           onSelect={(pair) => onSelect({ ...pair, mode: 'releases' })}
         />
+      ) : data.error && onRetry ? (
+        <p className={s.empty} role="alert">
+          {data.error}{' '}
+          <button type="button" onClick={onRetry}>
+            Retry
+          </button>
+        </p>
+      ) : mode === 'candidate' && emptyCandidate ? (
+        emptyCandidate
       ) : data.workspace ? (
         <CandidateChanges
           key={JSON.stringify([data.projectId, data.workspace.id, epoch])}

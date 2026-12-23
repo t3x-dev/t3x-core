@@ -8,6 +8,9 @@
   font-size: 14px;
   line-height: 1.5;
 }
+.checks {
+  max-width: 1216px;
+}
 .header,
 .toolbar,
 .pagination {
@@ -43,9 +46,33 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.checks .header {
+  padding-block: 24px 16px;
+}
+.checks .detailHeader {
+  padding-bottom: 6px;
+}
+.detailHeader > div:first-child {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.detailHeader .back {
+  min-height: 22px;
+}
+.detailHeader h1 {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.detailHeader h1 span {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
 .listHeader {
   padding-block: 16px;
 }
+.detailHeader h1,
 .listHeader h1 {
   font-size: 22px;
   line-height: 32px;
@@ -97,9 +124,6 @@
   color: var(--accent-commit);
   font-size: 13px;
 }
-.clearSlot {
-  width: 78px;
-}
 .clear {
   background: none;
   border: 0;
@@ -110,8 +134,8 @@
   text-decoration: underline;
 }
 .toolbar {
-  margin-bottom: 14px;
-  gap: 10px 14px;
+  margin-bottom: 16px;
+  gap: 10px 12px;
 }
 .search {
   display: flex;
@@ -133,7 +157,7 @@
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-sm);
   background: var(--surface-card);
-  height: 32px;
+  height: 34px;
   padding: 0 10px;
   color: var(--text-primary);
 }
@@ -161,6 +185,10 @@
   font-size: 13px;
   cursor: pointer;
 }
+.toolbar select {
+  width: 164px;
+  max-width: 100%;
+}
 .scope {
   max-width: 100%;
   height: auto;
@@ -171,6 +199,14 @@
 .pagination {
   justify-content: space-between;
   margin-top: 16px;
+}
+.start {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+.start h2 {
+  font-size: 14px;
 }
 .empty {
   display: block;
@@ -188,6 +224,49 @@
   outline-offset: 3px;
 }
 @media (max-width: 800px) {
+  .search {
+    flex-basis: 100%;
+  }
+  .toolbar > label {
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+  .toolbar select {
+    width: 100%;
+  }
+  .checks .header {
+    padding-top: 16px;
+  }
+  .checks .detailHeader {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .detailHeader > div:first-child {
+    display: contents;
+  }
+  .detailHeader .back {
+    justify-self: start;
+  }
+  .detailHeader .headerActions {
+    grid-area: 1 / 2;
+  }
+  .detailHeader h1 {
+    grid-column: 1 / -1;
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .detailHeader h1 span {
+    font-size: 14px;
+    line-height: 22px;
+  }
+  .checks .listHeader > div:first-child {
+    flex: 1 1 auto;
+  }
+  .headerActions {
+    flex-wrap: wrap;
+  }
   .page {
     padding: 0 var(--design-panel-inset, 16px) 24px;
   }

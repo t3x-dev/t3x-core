@@ -32,7 +32,9 @@ export function GeneralSettingsPanel() {
     <div className={styles.page}>
       <div className={styles.inner}>
         <nav aria-label="Breadcrumb" className={styles.breadcrumbs}>
-          <Link href={context.generalHref}>Settings</Link>
+          <Link href={context.generalHref} draggable={false}>
+            Settings
+          </Link>
           <span>/</span>
           <strong>General</strong>
         </nav>

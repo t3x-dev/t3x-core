@@ -26,7 +26,7 @@ interface SchemaReleaseDetailProps {
 }
 
 export function SchemaReleaseDetail({
-  activeView,
+  activeView: requestedView,
   actions,
   comparisonBaseRelease,
   onViewChange,
@@ -38,6 +38,9 @@ export function SchemaReleaseDetail({
     if (view.id === 'changes') return comparisonBaseRelease !== null;
     return true;
   });
+  const activeView = visibleViews.some((view) => view.id === requestedView)
+    ? requestedView
+    : 'structure';
   const activeViewLabel = visibleViews.find((view) => view.id === activeView)?.label ?? activeView;
   const parsed = load(release.canonicalYaml);
   const definition =

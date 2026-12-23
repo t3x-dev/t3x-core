@@ -281,11 +281,11 @@ function useDraftToolRoute(candidate: WorkspaceCandidate) {
     entry === 'delivery'
       ? checksReturnTo(params.get('returnTo'), candidate.projectId, pathname)
       : null;
-  const [preferred, remember] = useViewPreference(
-    `t3x.workspace-view:${candidate.projectId}:${candidate.id}:review`,
-    REVIEW_VIEWS,
-    'changes'
-  );
+  const { value: preferred, select: remember } = useViewPreference({
+    key: `t3x.workspace-view:${candidate.projectId}:${candidate.id}:review`,
+    options: REVIEW_VIEWS,
+    defaultValue: 'changes',
+  });
   const [selected, setSelected] = useState<{ query: string; pane: typeof preferred }>();
   // A new history entry must take precedence even if an older URL is revisited.
   useEffect(() => {
@@ -756,7 +756,16 @@ function ComposeSurface({
   const [customDiscussionWidth, setCustomDiscussionWidth] = useState<number | null>(null);
   const [collapsedPreference, setCollapsedPreference] = useState<boolean | null>(null);
   const [resizing, setResizing] = useState(false);
-  const [draftSubject, setDraftSubject] = useState<'content' | 'schema'>('content');
+  const {
+    value: draftSubject,
+    select: chooseDraftSubject,
+    show: setDraftSubject,
+  } = useViewPreference({
+    key: 't3x.workspace.draft-subject',
+    scope: { projectId: candidate.projectId, workspaceId: candidate.id },
+    options: ['content', 'schema'],
+    defaultValue: 'content',
+  });
   const [rightView, setActiveTool] = useState<DraftPage>(entry ?? 'new');
   const [structurePath, setStructurePath] = useState<string>();
   const splitStructure =
@@ -950,11 +959,15 @@ function ComposeSurface({
     setOpenTools(remaining);
     setActiveTool(remaining[Math.max(0, openTools.indexOf(tool) - 1)] ?? 'new');
   };
-  const [changeScope, setChangeScope] = useViewPreference(
-    `${preferenceKey}:scope`,
-    CHANGE_SCOPES,
-    'latest'
-  );
+  const {
+    value: changeScope,
+    select: chooseChangeScope,
+    show: setChangeScope,
+  } = useViewPreference({
+    key: `${preferenceKey}:scope`,
+    options: CHANGE_SCOPES,
+    defaultValue: 'latest',
+  });
   const [commitSelection, setCommitSelection] = useState<{
     scope: string;
     commit: ApiCommit;
@@ -1443,7 +1456,7 @@ function ComposeSurface({
     if (!merged) setLayout('split');
     setMobileChats(false);
     setRightView(view);
-    setChangeScope(staged.length ? 'latest' : 'all');
+    setChangeScope(staged.length ? undefined : 'all');
     setSidePanel('chat');
   };
   const returnToMessage = () => {
@@ -2285,7 +2298,7 @@ function ComposeSurface({
                 visible={showDraftStructure}
                 savedSchema={savedSchema}
                 schemaCandidateNotice={schemaCandidateNotice}
-                onSubjectChange={setDraftSubject}
+                onSubjectChange={chooseDraftSubject}
                 schemaControl={
                   showDraftStructure && draftSubject === 'schema' ? (
                     <WorkspaceSchemaSelect
@@ -2444,7 +2457,7 @@ function ComposeSurface({
                     : candidate.yopsDraft.operations.length
                 }
                 changeScope={changeScope}
-                onChangeScope={setChangeScope}
+                onChangeScope={chooseChangeScope}
               />
               {schemaCandidateNotice}
               {schemaSettings.error && !schemaSettings.record ? (
@@ -2556,11 +2569,11 @@ function ComposeSurface({
             key={candidate.id}
             activity={activity}
             title={candidate.title}
-            initialView={fieldDialog === 'schema' ? 'structure' : fieldDialog}
+            initialView={fieldDialog === 'yaml' ? 'yaml' : undefined}
             candidate={candidate}
             focusSchemaPath={focusSchemaPath}
             initialSubject={fieldDialog === 'schema' ? 'schema' : 'content'}
-            onSubjectChange={setDraftSubject}
+            onSubjectChange={chooseDraftSubject}
             schemaBlocked={
               queue.dirty ? 'Wait for Content changes to save before saving Schema.' : undefined
             }
@@ -4025,7 +4038,11 @@ function WorkspaceDraftPreview({
   setPane: (pane: ReviewPane) => void;
 }) {
   const isDesign1 = useSettingsStore((state) => state.designVariant === 'design1');
-  const [showFullYaml, setShowFullYaml] = useState(false);
+  const { value: showFullYaml, select: setShowFullYaml } = useViewPreference({
+    key: 't3x.workspace.review-full-yaml',
+    options: [true, false],
+    defaultValue: false,
+  });
   const authoring = activity.view;
   const {
     newerRevision,
@@ -4362,7 +4379,7 @@ function WorkspaceDraftPreview({
               size="sm"
               variant="canvas-outline"
               className="ms-auto"
-              onClick={() => setShowFullYaml((full) => !full)}
+              onClick={() => setShowFullYaml(!showFullYaml)}
             >
               {showFullYaml ? <ListTree aria-hidden="true" /> : <Columns2 aria-hidden="true" />}
               {showFullYaml ? 'Show field diff' : 'Compare full YAML'}

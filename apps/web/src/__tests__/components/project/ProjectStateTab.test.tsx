@@ -65,6 +65,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest,
     reader,
     schemaHref,
+    modifiedTimes,
     onViewStructure,
     historyHref,
     workspaceHref,
@@ -73,6 +74,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest: string | null;
     reader?: (expanded: boolean, expand: () => void) => import('react').ReactNode;
     schemaHref?: string;
+    modifiedTimes?: ReadonlyMap<string, string>;
     onViewStructure?: (path: string) => void;
     historyHref?: string;
     workspaceHref?: string;
@@ -87,8 +89,10 @@ vi.mock('@/components/project/StateOverviewView', () => ({
       <section aria-label="Overview">
         {schemaHref ? <a href={schemaHref}>View schemas</a> : null}
         <button type="button" onClick={() => onViewStructure?.('prd/summary')}>
-          Inspect prd/summary
+          Open summary in Structure
         </button>
+        {modifiedTimes?.get('prd/summary')}
+        {modifiedTimes?.get('prd/requirements')}
         {commit?.hash === commitDigest ? (
           <a href={`${historyHref}&commit=${encodeURIComponent(commit.hash)}`}>{commit.message}</a>
         ) : null}
@@ -1146,13 +1150,13 @@ describe('ProjectStateTab', () => {
   it('advertises the first commit on an inspected empty branch', async () => {
     hookMocks.branchHeads = { main: null };
     const view = renderStateTab();
-    expect(await screen.findByText('No commit on this branch')).toBeVisible();
+    expect(await screen.findByText('No committed structure')).toBeVisible();
     hookMocks.branchHeads = { main: PRD_COMMIT.hash };
     hookMocks.loadCommit.mockImplementation(async (hash) =>
       hash === PRD_COMMIT.hash ? PRD_COMMIT : PARENT_COMMIT
     );
     view.updateSearch('view=structure');
-    expect(screen.getByText('No commit on this branch')).toBeVisible();
+    expect(screen.getByText('No committed structure')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'View latest' }));
     expect(await screen.findByRole('region', { name: 'State structure rows' })).toHaveTextContent(
       'Office workers'
@@ -1204,13 +1208,13 @@ describe('ProjectStateTab', () => {
     );
     hookMocks.branchesLoading = true;
     const view = render(state());
-    expect(screen.queryByText('No commit on this branch')).not.toBeInTheDocument();
+    expect(screen.queryByText('No committed structure')).not.toBeInTheDocument();
     await act(async () => head.resolve([]));
-    expect(await screen.findByText('No commit on this branch')).toBeVisible();
+    expect(await screen.findByText('No committed structure')).toBeVisible();
     hookMocks.branchesLoading = false;
     hookMocks.branchHeads = { main: null };
     view.rerender(state());
-    expect(screen.getByText('No commit on this branch')).toBeVisible();
+    expect(screen.getByText('No committed structure')).toBeVisible();
     expect(hookMocks.loadCommits).not.toHaveBeenCalled();
     expect(hookMocks.loadCommit).not.toHaveBeenCalled();
   });
@@ -1275,7 +1279,7 @@ describe('ProjectStateTab', () => {
     view.rerender(
       <ProjectStateTab initialView="structure" projectId="proj_other" projectName="Other" />
     );
-    expect(await screen.findByText('No commit on this branch')).toBeVisible();
+    expect(await screen.findByText('No committed structure')).toBeVisible();
     expect(hookMocks.loadCommits).toHaveBeenLastCalledWith('proj_other', 'main', 100);
     expect(hookMocks.loadCommit).not.toHaveBeenCalled();
     expect(screen.queryByText(PRD_COMMIT.message!)).not.toBeInTheDocument();
@@ -1407,6 +1411,30 @@ describe('ProjectStateTab', () => {
     localStorage.removeItem(key);
   });
 
+  it('remembers Canvas separately from the last Snapshot view and opens an addressed field in Structure', async () => {
+    const element = <ProjectStateTab projectId="proj_test" projectName="Test Project" />;
+    localStorage.setItem('t3x.state-view:proj_test', 'code');
+    navigationMocks.search = '';
+    const page = render(element);
+    fireEvent.click(await screen.findByRole('tab', { name: /Canvas/ }));
+    await screen.findByTestId('state-canvas-workspace');
+    page.unmount();
+    navigationMocks.search = 'field=network%2Ftimeout';
+    const link = render(element);
+    expect(await screen.findByRole('tab', { name: 'Structure' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    link.unmount();
+    navigationMocks.search = '';
+    render(element);
+    expect(await screen.findByTestId('state-canvas-workspace')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Snapshot/ }));
+    await waitFor(() =>
+      expect(document.querySelector('[data-state-view]')).toHaveAttribute('data-state-view', 'code')
+    );
+  });
+
   it('defaults to Overview and keeps legacy Render links on the same revision', async () => {
     navigationMocks.search = `view=render&commit=${encodeURIComponent(PRD_COMMIT.hash)}`;
     hookMocks.loadCommit.mockImplementation(async (hash) =>
@@ -1497,6 +1525,7 @@ describe('ProjectStateTab', () => {
   });
 
   beforeEach(() => {
+    localStorage.clear();
     window.history.replaceState(null, '', '/');
     vi.clearAllMocks();
     navigationMocks.pathname = '/t3x-dev/test-project';
@@ -1860,12 +1889,23 @@ describe('ProjectStateTab', () => {
     expect(trace).toHaveTextContent('Matches Base · no change');
   });
 
+  it('dates changed folders without fetching older history or guessing unchanged dates', async () => {
+    navigationMocks.search = 'view=overview';
+    hookMocks.loadCommit.mockResolvedValue({ ...PARENT_COMMIT, parents: ['older'] });
+    renderStateTab();
+    const index = await screen.findByRole('region', { name: 'Overview' });
+    await waitFor(() => expect(index).toHaveTextContent(PRD_COMMIT.committed_at));
+    expect(index).not.toHaveTextContent(PARENT_COMMIT.committed_at);
+    expect(hookMocks.loadCommit).toHaveBeenCalledExactlyOnceWith(PARENT_COMMIT.hash, 'proj_test');
+  });
+
   it('opens a directory at its field without using search and keeps the exact version on return', async () => {
     const head = { ...PRD_COMMIT, address_number: '45' };
     hookMocks.loadCommits.mockResolvedValue([head]);
     navigationMocks.search = 'view=overview';
     const view = renderStateTab();
-    fireEvent.click(await screen.findByRole('button', { name: 'Inspect prd/summary' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open summary in Structure' }));
+    expect(screen.queryByRole('region', { name: 'State structure' })).toBeNull();
     const [destination] = navigationMocks.router.push.mock.calls.at(-1)!;
     const params = new URL(destination, 'http://localhost').searchParams;
     expect(params.get('field')).toBe('prd/summary');
@@ -2543,14 +2583,12 @@ describe('ProjectStateTab', () => {
     hookMocks.loadCommits.mockResolvedValue([]);
     renderStateTab();
 
-    await screen.findByText('No commit on this branch');
+    await screen.findByText('No committed structure');
+    expect(screen.queryByRole('group', { name: 'Structure format' })).toBeNull();
     expect(screen.getByRole('tablist', { name: 'State views' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
-      'href',
-      '/project/proj_test?tab=workspace-shell'
-    );
+    expect(screen.queryByRole('link', { name: 'Propose change' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New branch' })).not.toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: /Overview/ }), { button: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
     expect(await screen.findByText('No commits yet')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
@@ -2882,7 +2920,7 @@ describe('ProjectStateTab', () => {
 
     renderStateTab();
 
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'History' })).toHaveTextContent('History');
     expect(screen.queryByText('stale-canvas-branch')).not.toBeInTheDocument();
     expect(screen.queryByText(/stale-canvas-commit/)).not.toBeInTheDocument();
@@ -2895,7 +2933,7 @@ describe('ProjectStateTab', () => {
 
     renderStateTab();
 
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(navigationMocks.router.replace).not.toHaveBeenCalled();
     expect(hookMocks.loadCommits).toHaveBeenCalledWith('proj_test', 'main', 100);
   });

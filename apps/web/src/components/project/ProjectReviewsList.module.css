@@ -231,6 +231,12 @@
   background: var(--surface-card);
 }
 
+.startLoading {
+  display: block;
+  padding: 20px 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
 .listFrame {
   overflow-x: auto;
 }

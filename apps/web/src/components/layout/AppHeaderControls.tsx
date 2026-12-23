@@ -26,7 +26,7 @@ export function RepositoryShortcut({ owner }: { owner?: string | null }) {
   const Icon = owner ? Plus : FolderGit2;
   return (
     <Button asChild variant="outline" size="sm" className={styles.create}>
-      <Link href={href} prefetch={false} aria-label={label} title={label}>
+      <Link href={href} draggable={false} prefetch={false} aria-label={label} title={label}>
         <Icon aria-hidden="true" />
         <span className={styles.createLabel}>{label}</span>
       </Link>
@@ -47,6 +47,7 @@ function ExploreLinks({
     <>
       <Link
         href={discoverHref}
+        draggable={false}
         prefetch={false}
         aria-current={current === 'discover' ? 'page' : undefined}
       >
@@ -55,6 +56,7 @@ function ExploreLinks({
       </Link>
       <Link
         href={browseHref}
+        draggable={false}
         prefetch={false}
         aria-current={current === 'browse' ? 'page' : undefined}
       >
@@ -96,6 +98,7 @@ export function GuestHeaderControls({
           <Link
             key={option}
             href={accountAccessHref(option, callbackUrl)}
+            draggable={false}
             aria-current={mode === option ? 'page' : undefined}
             aria-disabled={loading || undefined}
             onClick={onModeClick}
@@ -132,6 +135,7 @@ export function AppHeaderControls({
         <ExploreLinks current={current} discoverHref={discoverHref} browseHref={browseHref} />
         <Link
           href="/repositories"
+          draggable={false}
           prefetch={false}
           aria-current={current === 'repositories' ? 'page' : undefined}
           onNavigate={() => beginNavigationTiming('repositories')}
@@ -148,6 +152,7 @@ export function AppHeaderControls({
           <Button asChild variant="ghost" size="icon-sm" className={styles.account}>
             <Link
               href="/invitations"
+              draggable={false}
               prefetch={false}
               onClick={() => markInteraction('invitations', 'click')}
               aria-label={hasPendingInvitations ? 'Invitations, pending' : 'Invitations'}
@@ -164,6 +169,7 @@ export function AppHeaderControls({
         <Button asChild variant="ghost" size="icon-sm" className={styles.account}>
           <Link
             href="/settings/profile"
+            draggable={false}
             prefetch={false}
             aria-label="Account settings"
             title="Account settings"

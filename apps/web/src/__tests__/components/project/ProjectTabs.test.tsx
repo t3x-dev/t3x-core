@@ -28,7 +28,9 @@ describe('ProjectTabs', () => {
           : tab.id === 'state'
             ? '/t3x-dev/test-project'
             : `/t3x-dev/test-project/${['schemas', 'workspaces'].includes(tab.id) ? 'branches/main/' : ''}${getProjectTabSegment(tab.id)}`;
-      expect(screen.getByRole('link', { name: tab.label })).toHaveAttribute('href', href);
+      const link = screen.getByRole('link', { name: tab.label });
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('draggable', 'false');
     }
 
     expect(screen.getByRole('link', { name: 'State' })).toHaveAttribute('aria-current', 'page');

@@ -1,7 +1,7 @@
 'use client';
 
 import type { SchemaPreparationTarget, StudioCandidate } from '@t3x-dev/api-client';
-import { Blocks, BookOpen } from 'lucide-react';
+import { Blocks, BookOpen, FilePlus2, LockKeyhole } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -9,6 +9,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { LoadingSpinner } from '@/components/layout/ApiStatus';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
+import { StartRow } from '@/components/project/RepositoryStart';
 import { StateBranchControls } from '@/components/project/StateBranchControls';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,7 @@ import {
   repositoryBranch,
   workspaceLocation,
 } from '@/domain/project/repoPath';
+import { schemaDocumentScope } from '@/domain/schemas/schemaDocumentRoute';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import {
   schemaBrowseHref,
@@ -40,7 +42,7 @@ import {
 import { type SchemaSourcePin, schemaSourceKey } from '@/domain/schemas/schemaProvenance';
 import {
   type SchemaSection,
-  schemaSection,
+  setSchemaSection,
   studioReaderHref,
 } from '@/domain/schemas/schemaSections';
 import {
@@ -63,6 +65,7 @@ import {
 import { useSchemaDraftStatus } from '@/hooks/schemas/useSchemaDraftStatus';
 import { useSchemaReviewFlow } from '@/hooks/schemas/useSchemaReviewFlow';
 import { useSchemaReviewStatus } from '@/hooks/schemas/useSchemaReviewStatus';
+import { useSchemaSectionPreference } from '@/hooks/schemas/useSchemaSectionPreference';
 import { useSchemaSourceIdentities } from '@/hooks/schemas/useSchemaSourceIdentities';
 import { useStudioCandidates } from '@/hooks/schemas/useStudioCandidates';
 import { useStudioPreview } from '@/hooks/schemas/useStudioPreview';
@@ -217,8 +220,10 @@ function candidateIcon(index: number) {
 export function SchemaStudioExperience({
   projectId,
   navigation,
+  canEdit,
 }: {
   projectId: string;
+  canEdit?: boolean;
   children?: ReactNode;
   navigation?: ReactNode;
 }) {
@@ -248,9 +253,11 @@ export function SchemaStudioExperience({
   const requestedBranch = repositoryBranch(pathname, params);
   const query = params?.toString() ?? '';
   // These controls do not change the editing target or invalidate in-flight saves.
-  const [section, setSection] = useState<SchemaSection>(() =>
-    schemaSection(params?.get('schemaTab'))
-  );
+  const {
+    value: section,
+    select: selectSection,
+    show: setSection,
+  } = useSchemaSectionPreference(projectId, params);
   const [ruleField, setRuleField] = useState<string | undefined>(
     params?.get('ruleField') ?? undefined
   );
@@ -270,7 +277,8 @@ export function SchemaStudioExperience({
       projectScope.active = false;
     };
   }, [projectScope]);
-  const routeScope = useMemo(() => ({ active: true, request: 0 }), [projectId, pathname, query]);
+  const documentScope = schemaDocumentScope(pathname + '?' + query);
+  const routeScope = useMemo(() => ({ active: true, request: 0 }), [projectId, documentScope]);
   const activeRouteScope = useRef(routeScope);
   activeRouteScope.current = routeScope;
   useEffect(() => {
@@ -442,7 +450,7 @@ export function SchemaStudioExperience({
     : undefined;
   const editorUnavailable = Boolean(invalidTarget || targetCommitted || workspaceSetupError);
   async function setupWorkspace(retry = false) {
-    if (!targetsReady || !target || invalidTarget || targetCommitted) return;
+    if (!targetsReady || !target || invalidTarget || targetCommitted || readOnly) return;
     if (workspaces.workspaces.some((item) => item.id === target.id)) return;
     if (retry) projectScope.attempts.delete(setupKey);
     if (projectScope.attempts.has(setupKey)) return;
@@ -527,12 +535,15 @@ export function SchemaStudioExperience({
     'schemas',
     Boolean(targetsReady && target && !editorUnavailable && !persistedTarget)
   );
+  const needsDraft = targetsReady && target && !editorUnavailable && !persistedTarget;
+  const settingUp =
+    workspaceSetupPending?.scope === projectScope && workspaceSetupPending.key === setupKey;
   const schemaActivity =
     persistedTarget?.revision !== undefined && !workspaces.error
       ? persistedTarget.schemaActivity
       : undefined;
   const initialWorkspace = initialSchema?.workspace;
-  const readOnly = initialSchema?.project.can_edit === false;
+  const readOnly = canEdit === false || initialSchema?.project.can_edit === false;
   const initialMatches = Boolean(
     persistedTarget &&
       initialWorkspace?.id === persistedTarget.id &&
@@ -1740,24 +1751,6 @@ export function SchemaStudioExperience({
           <p>{workspaceSetupError}</p>
         </Alert>
       ) : null}
-      {targetsReady && target && !targetCommitted && !persistedTarget && !workspaceSetupError ? (
-        <div className="flex items-center gap-3 px-6 py-2 text-sm text-muted-foreground">
-          <span>Create a Draft for {target.targetBranch} to edit its Schema.</span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void setupWorkspace()}
-            disabled={
-              workspaceSetupPending?.scope === projectScope &&
-              workspaceSetupPending.key === setupKey
-            }
-          >
-            {workspaceSetupPending?.scope === projectScope && workspaceSetupPending.key === setupKey
-              ? 'Creating Draft…'
-              : 'Start editing schema'}
-          </Button>
-        </div>
-      ) : null}
       {targetCommitted ? (
         <output className="px-6 py-2 text-sm text-[var(--text-secondary)]">
           This Workspace is committed. Continue in Workspace to start the next iteration.{' '}
@@ -1841,6 +1834,32 @@ export function SchemaStudioExperience({
         </Alert>
       ) : null}
       <SchemaStudioSurface
+        setup={
+          needsDraft && target && !dataDirty ? (
+            readOnly ? (
+              <StartRow
+                icon={LockKeyhole}
+                title="Edit access required"
+                detail={target.targetBranch}
+              />
+            ) : (
+              <StartRow
+                icon={FilePlus2}
+                title="Set up a private draft"
+                detail={target.targetBranch}
+              >
+                <button
+                  type="button"
+                  data-primary
+                  onClick={() => void setupWorkspace()}
+                  disabled={settingUp}
+                >
+                  {settingUp ? 'Creating Draft…' : 'Start editing schema'}
+                </button>
+              </StartRow>
+            )
+          ) : undefined
+        }
         hidden={!!preparation}
         navigation={navigation}
         sourceTools={
@@ -1871,11 +1890,17 @@ export function SchemaStudioExperience({
         editorInvalid={editorInvalid}
         sections={{
           active: section,
-          onSelect: (value) => {
+          onSelect: (value, origin) => {
             setRuleField(undefined);
-            setSection(value);
+            if (origin === 'tab') {
+              selectSection(value);
+              const next = new URLSearchParams(query);
+              setSchemaSection(next, value);
+              window.history.replaceState(null, '', pathname + '?' + next + window.location.hash);
+            } else setSection(value);
           },
           editing: !editorUnavailable || dataDirty,
+          emptyBranch: !!needsDraft && projectBranches.branchHeads?.[setupBranch] === null,
           publication: publication.action,
           initialImpact: params?.get('schemaCompare') === 'impact',
           definition: studioDefinition,

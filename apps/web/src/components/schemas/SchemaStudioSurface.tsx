@@ -23,6 +23,7 @@ export function SchemaStudioSurface({
   sourceTools,
   hidden = false,
   dataEditor,
+  setup,
   sections,
   editorInvalid = false,
   onLocateError,
@@ -61,6 +62,7 @@ export function SchemaStudioSurface({
   onLocateError?: () => void;
   canEditDefinition?: boolean;
   dataEditor?: () => ReactNode;
+  setup?: ReactNode;
   sections?: Omit<ComponentProps<typeof SchemaSections>, 'children'>;
   contextLocked?: boolean;
   sourceHref?: string;
@@ -91,8 +93,8 @@ export function SchemaStudioSurface({
 }) {
   const fieldHint = useId();
   const canvas = (
-    <section aria-label="Schema definition" className={s.canvas}>
-      <div className={s.dataEditor}>{dataEditor?.()}</div>
+    <section aria-label="Schema definition" className={s.canvas} data-setup={!!setup || undefined}>
+      <div className={s.dataEditor}>{setup ?? dataEditor?.()}</div>
     </section>
   );
   const bindingOnly =

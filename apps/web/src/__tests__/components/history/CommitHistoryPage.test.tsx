@@ -508,6 +508,44 @@ describe('History node navigation', () => {
     expect(screen.queryByRole('button', { name: /Update title/ })).toBeNull();
   });
 
+  it('restores a valid branch and participant on plain entry without changing focused lists', async () => {
+    mocks.pathname = '/team/repo/history';
+    mocks.search = '';
+    const page = <CommitHistoryPage projectId="proj_test" />;
+    const first = render(page);
+    await screen.findByRole('button', { name: /Update title/ });
+    fireEvent.change(screen.getByRole('combobox', { name: 'History branch filter' }), {
+      target: { value: 'main' },
+    });
+    await screen.findByRole('option', { name: 'Maya Chen' });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Participant filter' }), {
+      target: { value: 'Maya Chen' },
+    });
+    first.unmount();
+    mocks.pathname = '/team/repo/history';
+    mocks.search = 'q=Initial';
+    const linked = render(page);
+    expect(await screen.findByRole('button', { name: /Initial state/ })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Participant filter' })).toHaveValue('all');
+    linked.unmount();
+    mocks.search = '';
+    const returned = render(page);
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'History branch filter' })).toHaveValue('main')
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Participant filter' })).toHaveValue('Maya Chen')
+    );
+    expect(screen.queryByRole('button', { name: /Initial state/ })).toBeNull();
+    returned.unmount();
+    mocks.pathname = '/team/repo/history';
+    mocks.search = '';
+    mocks.loadBranches.mockResolvedValue({ branches: [{ name: 'other' }] });
+    render(page);
+    await screen.findByRole('option', { name: 'other' });
+    expect(screen.getByRole('combobox', { name: 'History branch filter' })).toHaveValue('all');
+  });
+
   it('filters the list by search text and author', async () => {
     mocks.loadCommits.mockResolvedValue([selected, root]);
     render(<CommitHistoryPage projectId="proj_test" />);

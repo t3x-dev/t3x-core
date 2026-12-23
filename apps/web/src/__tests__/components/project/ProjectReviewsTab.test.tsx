@@ -12,6 +12,9 @@ Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
 import { clearAllCache } from '@/hooks/shared/useQuery';
 import { useSettingsStore } from '@/store/settingsStore';
 
+const branchInventory = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/shared/useBranches', () => ({ useBranches: branchInventory }));
+
 const pullRequestApi = vi.hoisted(() => ({
   closePullRequest: vi.fn(),
   createPullRequest: vi.fn(),
@@ -102,6 +105,127 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('first pull request', () => {
+  const props = { projectId: 'fresh', repositoryPath: '/owner/fresh' };
+  function inventory(branchHeads: Record<string, string | null>) {
+    return {
+      branches: Object.keys(branchHeads),
+      branchHeads,
+      hasFullList: true,
+      loading: false,
+      error: null,
+      refresh: vi.fn(),
+    };
+  }
+  const emptyPage = {
+    pull_requests: [],
+    counts: { active: 0, merged: 0 },
+    page: { next_before: null, total: 0, state_counts: { open: 0, merged: 0, closed: 0 } },
+  };
+  beforeEach(() => {
+    pullRequestApi.fetchPullRequests.mockResolvedValue(emptyPage);
+    branchInventory.mockReturnValue(inventory({ main: null }));
+  });
+
+  it.each([
+    [
+      { main: null },
+      'No commits yet',
+      'Commit to main before comparing branches.',
+      '/owner/fresh/workspace-shell',
+    ],
+    [
+      { main: 'a' },
+      'Create a second branch',
+      'Open tools → Branches',
+      '/owner/fresh/workspace-shell',
+    ],
+    [
+      { main: 'a', 'topic/one': null },
+      'No changes to compare',
+      'Commit changes on topic/one.',
+      '/owner/fresh/branches/topic%2Fone/workspace-shell',
+    ],
+    [
+      { main: 'a', 'topic/one': 'a' },
+      'No changes to compare',
+      'Commit changes on topic/one.',
+      '/owner/fresh/branches/topic%2Fone/workspace-shell',
+    ],
+  ] as const)('guides an editor when comparison is not available for %j', async (heads, title, detail, href) => {
+    branchInventory.mockReturnValue(inventory(heads));
+    render(<ProjectReviewsTab {...props} />);
+    expect(screen.queryByRole('button', { name: 'Create PR' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: title })).toBeVisible();
+    expect(screen.getByText(detail)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute('href', href);
+    expect(screen.queryByRole('button', { name: 'Create PR' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(pullRequestApi.fetchCompareCandidates).not.toHaveBeenCalled();
+    expect(pullRequestApi.createPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('keeps an empty read-only list free of write actions', async () => {
+    render(<ProjectReviewsTab {...props} canEdit={false} />);
+    expect(await screen.findByRole('heading', { name: 'No pull requests yet' })).toBeVisible();
+    expect(branchInventory).toHaveBeenCalledWith('fresh', false);
+    expect(screen.queryByRole('link', { name: 'Open Workspace' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create PR' })).not.toBeInTheDocument();
+  });
+
+  it('offers comparison for distinct heads and lets the server decide eligibility', async () => {
+    branchInventory.mockReturnValue(inventory({ main: 'a', dev: 'b' }));
+    render(<ProjectReviewsTab {...props} />);
+    const open = await screen.findByRole('button', { name: 'Create PR' });
+    expect(pullRequestApi.fetchCompareCandidates).not.toHaveBeenCalled();
+    fireEvent.click(open);
+    await waitFor(() =>
+      expect(pullRequestApi.fetchCompareCandidates).toHaveBeenCalledWith('fresh', 'main')
+    );
+    expect(pullRequestApi.createPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('keeps a selected base when returning to the first comparison', async () => {
+    branchInventory.mockReturnValue(inventory({ main: 'a', 'release/2026-07': 'b' }));
+    render(<ProjectReviewsTab {...props} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create PR' }));
+    await screen.findByDisplayValue('Real feature');
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Base branch' }), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'release/2026-07' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to pull requests' }));
+    pullRequestApi.fetchCompareCandidates.mockClear();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create PR' }));
+    await waitFor(() =>
+      expect(pullRequestApi.fetchCompareCandidates).toHaveBeenCalledWith('fresh', 'release/2026-07')
+    );
+  });
+
+  it('waits for verified branches and offers recovery on read failure', async () => {
+    const known = inventory({ main: 'a' });
+    branchInventory.mockReturnValue({ ...known, loading: true, hasFullList: false });
+    const v = render(<ProjectReviewsTab {...props} />);
+    expect(await screen.findByText('Checking branches…')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Open Workspace' })).not.toBeInTheDocument();
+    branchInventory.mockReturnValue({ ...known, error: 'Offline' });
+    v.rerender(<ProjectReviewsTab {...props} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Branches unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(known.refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Create PR' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the tabs when only the current one is empty', async () => {
+    pullRequestApi.fetchPullRequests.mockResolvedValue({
+      ...emptyPage,
+      page: { ...emptyPage.page, state_counts: { open: 0, merged: 1, closed: 0 } },
+    });
+    render(<ProjectReviewsTab {...props} />);
+    expect(await screen.findByRole('heading', { name: 'No open pull requests' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: '1 Merged' })).toBeVisible();
+    expect(branchInventory).not.toHaveBeenCalled();
+  });
+});
 
 describe('ProjectReviewsTab', () => {
   it('opens a linked PR number from Community against the real project API', async () => {
@@ -325,7 +449,26 @@ describe('ProjectReviewsTab', () => {
     expect(screen.queryByRole('button', { name: /Release lane/ })).not.toBeInTheDocument();
   });
 
-  it('keeps a number search across groups and clears only the Open status filter', () => {
+  it('remembers the PR group and its Open filter independently of the search and detail target', () => {
+    const page = render(<ProjectReviewsTab />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Pull request status' }), {
+      target: { value: 'ready' },
+    });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '#14' } });
+    fireEvent.click(screen.getByRole('tab', { name: '1 Merged' }));
+    page.unmount();
+    const returned = render(<ProjectReviewsTab />);
+    expect(screen.getByRole('tab', { name: '1 Merged' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    fireEvent.click(screen.getByRole('tab', { name: '3 Open' }));
+    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('ready');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
+    returned.unmount();
+    render(<ProjectReviewsTab />);
+    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('all');
+  });
+
+  it('keeps a number search across groups and restores the Open status filter until cleared', () => {
     render(<ProjectReviewsTab />);
     const search = screen.getByRole('searchbox', { name: 'Search pull requests' });
     fireEvent.change(search, { target: { value: '#14' } });
@@ -343,7 +486,7 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByText('1 of 1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: '3 Open' }));
-    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('all');
+    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('ready');
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
     expect(search).toHaveValue('');
     expect(search).toHaveFocus();
@@ -496,7 +639,7 @@ describe('ProjectReviewsTab', () => {
       })
     );
     render(<ProjectReviewsTab projectId="proj_real" />);
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     await screen.findByDisplayValue('Real feature');
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'My review title' } });
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Source branch' }), {
@@ -555,7 +698,7 @@ describe('ProjectReviewsTab', () => {
     });
     const navigate = vi.fn();
     render(<ProjectReviewsTab projectId="proj_real" onPullRequestNumberChange={navigate} />);
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     const existing = await screen.findByRole('button', { name: 'View PR #7' });
     expect(screen.getByRole('complementary', { name: 'Creation summary' })).toHaveTextContent(
       'PR #7 already open'
@@ -574,7 +717,7 @@ describe('ProjectReviewsTab', () => {
       .mockRejectedValueOnce(new Error('Comparison request failed'))
       .mockResolvedValue({ base_branches: ['main'], compare_branches: [realCompareCandidate] });
     render(<ProjectReviewsTab projectId="proj_real" />);
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     await screen.findByDisplayValue('Real feature');
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Keep this title' } });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh branch comparisons' }));
@@ -605,7 +748,7 @@ describe('ProjectReviewsTab', () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     render(<ProjectReviewsTab projectId="proj_real" />);
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     fireEvent.click(await screen.findByRole('button', { name: 'View PR #1' }));
     expect(
       await screen.findByRole('heading', { name: blockedPullRequest.title })
@@ -623,7 +766,7 @@ describe('ProjectReviewsTab', () => {
         })
     );
     render(<ProjectReviewsTab projectId="proj_real" />);
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     await screen.findByDisplayValue('Real feature');
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'Keep these notes' },
@@ -653,7 +796,7 @@ describe('ProjectReviewsTab', () => {
         ],
       });
     render(<ProjectReviewsTab projectId="check-refresh" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create PR' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create PR' }));
     await screen.findByDisplayValue('Real feature');
     const create = screen.getByRole('button', { name: 'Create pull request' });
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Keep this draft' } });
@@ -694,7 +837,7 @@ describe('ProjectReviewsTab', () => {
       compare_branches: [unsupported],
     });
     render(<ProjectReviewsTab projectId="unsupported-pr" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create PR' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create PR' }));
     await screen.findByText(/State format that pull requests cannot read/);
     expect(screen.getByRole('combobox', { name: 'Base branch' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
@@ -754,7 +897,7 @@ describe('ProjectReviewsTab', () => {
     });
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     expect(await screen.findByDisplayValue('Real feature')).toBeInTheDocument();
     expect(changePreview).toHaveBeenLastCalledWith(
       'proj_real',
@@ -766,7 +909,7 @@ describe('ProjectReviewsTab', () => {
   it('creates a project PR from the exact commit snapshot shown by compare', async () => {
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     expect(await screen.findByDisplayValue('Real feature')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Create pull request' })).toBeEnabled();
@@ -791,7 +934,7 @@ describe('ProjectReviewsTab', () => {
     });
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
 
     const baseSelect = await screen.findByRole('combobox', { name: 'Base branch' });
     await waitFor(() => {
@@ -813,7 +956,7 @@ describe('ProjectReviewsTab', () => {
       });
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     expect(
       await screen.findByText('No other committed branches can be compared with this base.')
     ).toBeInTheDocument();
@@ -841,7 +984,7 @@ describe('ProjectReviewsTab', () => {
     });
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     await waitFor(() => {
       expect(screen.getByLabelText('Title')).toHaveValue('Real feature');
     });
@@ -862,7 +1005,7 @@ describe('ProjectReviewsTab', () => {
     });
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
 
     const sourceSelect = await screen.findByRole('combobox', { name: 'Source branch' });
     await waitFor(() => {
@@ -888,7 +1031,7 @@ describe('ProjectReviewsTab', () => {
     );
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     expect(await screen.findByDisplayValue('Real feature')).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Base branch' }), { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: 'release/2026-07' }));
@@ -917,7 +1060,7 @@ describe('ProjectReviewsTab', () => {
     );
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
 
     await waitFor(() => {
       expect(pullRequestApi.fetchCompareCandidates).toHaveBeenLastCalledWith(
@@ -2127,7 +2270,7 @@ describe('ProjectReviewsTab', () => {
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
     expect(await screen.findByDisplayValue('Real feature')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Create pull request' })).toBeEnabled();

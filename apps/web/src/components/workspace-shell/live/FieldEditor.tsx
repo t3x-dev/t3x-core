@@ -27,17 +27,19 @@ function display(path: string) {
   return authoringSemanticPath(path) ?? path;
 }
 
+export function editTool(): Tool {
+  return {
+    id: 'edit',
+    label: 'Edit content',
+    tone: 'blue',
+    icon: FilePenLine,
+    entries: [{ section: 'common' }],
+    render: () => <FieldList />,
+  };
+}
+
 export function editTools(edits: ShellEdits): Tool[] {
-  const tools: Tool[] = [];
-  if (edits.canEdit)
-    tools.push({
-      id: 'edit',
-      label: 'Edit content',
-      tone: 'blue',
-      icon: FilePenLine,
-      entries: [{ section: 'common' }],
-      render: () => <FieldList />,
-    });
+  const tools: Tool[] = edits.canEdit ? [editTool()] : [];
   const paths = new Set([...(edits.canEdit ? edits.fields.keys() : []), ...edits.inputs.keys()]);
   for (const path of paths) {
     tools.push({

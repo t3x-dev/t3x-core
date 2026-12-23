@@ -1,22 +1,25 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ListChecks, RefreshCw, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
+import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
 import { shortHash } from '@/domain/format/formatters';
 import { CHECK_KIND_LABELS, checksHref, decodeCheckRecordId } from '@/domain/project/checks';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
-  workspaceLocation,
+  repositoryBranch,
+  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { prChecksNumber, runLocations, runReturnLabel } from '@/domain/project/runNavigation';
-import { RUN_RESULTS, recordLabel } from '@/domain/project/runRecords';
+import { RUN_RESULTS, recordLabel, reviewTarget, runTitle } from '@/domain/project/runRecords';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { EvaluationRecords, RunSections } from './EvaluationRecords';
 import styles from './ProjectChecksPage.module.css';
 import { RunDetails } from './RunDetails';
@@ -29,21 +32,51 @@ interface ProjectChecksProps {
 
 export function ProjectChecksPage(props: ProjectChecksProps) {
   const search = useSearchParams();
-  if (!props.recordId && search.get('view') === 'evaluations') {
-    return <EvaluationRecords projectId={props.projectId} />;
+  const section = useViewPreference({
+    key: 't3x.run.section',
+    scope: { projectId: props.projectId },
+    options: ['checks', 'evaluations'],
+    defaultValue: 'checks',
+  });
+  const unqualified = !Array.from(search.keys()).some((key) => key !== 'tab');
+  if (
+    !props.recordId &&
+    (search.get('view') === 'evaluations' || (unqualified && section.value === 'evaluations'))
+  ) {
+    return <EvaluationRecords projectId={props.projectId} onChoose={section.select} />;
   }
-  return <CheckRecordsPage {...props} />;
+  return <CheckRecordsPage {...props} onChoose={section.select} />;
 }
 
-function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksProps) {
+function CheckRecordsPage({
+  projectId,
+  recordId: routeRecordId,
+  onChoose,
+}: ProjectChecksProps & { onChoose: (view: 'checks' | 'evaluations') => void }) {
   const recordId = decodeCheckRecordId(routeRecordId);
   const pathname = usePathname();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
-  const workspacesHref = workspaceLocation(base, 'main');
-  const query = useSearchParams().toString();
   const router = useRouter();
-  const params = new URLSearchParams(query);
+  const params = new URLSearchParams(useSearchParams());
+  const kind = useViewPreference({
+    key: 't3x.run.kind',
+    scope: { projectId },
+    options: ['', ...Object.keys(CHECK_KIND_LABELS)],
+    defaultValue: '',
+  });
+  const result = useViewPreference({
+    key: 't3x.run.result',
+    scope: { projectId },
+    options: ['', ...Object.keys(RUN_RESULTS)],
+    defaultValue: '',
+  });
+  // A linked PR, commit, or filtered list must not inherit extra constraints.
+  if (!recordId && !Array.from(params.keys()).some((key) => key !== 'tab' && key !== 'view')) {
+    if (kind.value) params.set('kind', kind.value);
+    if (result.value) params.set('result', result.value);
+  }
+  const query = params.toString();
   const pagination = useRunPagination(pathname, query, Boolean(recordId));
   const { current, refresh } = useProjectChecks(projectId, recordId, pagination.apiQuery);
   useNavigationReadyTiming('checks', Boolean(!recordId && current && !current.error));
@@ -60,8 +93,24 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
     listHref,
     reportHref,
   } = runLocations(base, projectId, pathname, params);
+  const origin = returnTo ? new URL(returnTo, 'https://t3x.local') : null;
+  const branch =
+    repositoryBranch(pathname, params) ??
+    (origin && repositoryBranch(origin.pathname, origin.searchParams));
+  const workspaceHref = workspaceShellLocation(base, branch);
+  const showTools = !recordId && (scoped || current?.error || !!current?.records.length);
+  const record = recordId ? current?.records[0] : undefined;
+  const target = record && reviewTarget(record);
+  const title = record && runTitle(record);
+  const reviewLabel =
+    record?.kind === 'review' && title !== recordLabel(record) ? recordLabel(record) : '';
+  const context = [reviewLabel, target && `${target.name} · r${target.revision}`]
+    .filter(Boolean)
+    .join(' · ');
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
   function clearFilters() {
+    kind.select('');
+    result.select('');
     const next = new URLSearchParams(pagination.cleanQuery);
     for (const key of scopeKeys) next.delete(key);
     if (pagination.cursor && next.toString() === pagination.cleanQuery) {
@@ -75,6 +124,8 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
     );
   }
   function filter(name: string, value: string) {
+    if (name === 'kind') kind.select(value);
+    if (name === 'result') result.select(value);
     const next = new URLSearchParams(query);
     next.delete('cursor');
     if (value) next.set(name, value);
@@ -87,8 +138,8 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
     if (next.toString() !== query) window.history.pushState(null, '', href);
   }
   return (
-    <div className={styles.page}>
-      <header className={`${styles.header} ${styles.listHeader}`}>
+    <div className={`${styles.page} ${styles.checks}`}>
+      <header className={`${styles.header} ${recordId ? styles.detailHeader : styles.listHeader}`}>
         <div>
           {sourceHref ? (
             <Link
@@ -107,18 +158,15 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
             </Link>
           ) : null}
           <h1>
-            {recordId
-              ? current?.records[0]
-                ? recordLabel(current.records[0])
-                : 'Run details'
-              : 'Run'}
+            {title ?? (recordId ? 'Run details' : 'Run')}
+            {context ? <span>{context}</span> : null}
           </h1>
-          {!recordId ? <RunSections base={base} /> : null}
+          {!recordId ? <RunSections base={base} onChoose={onChoose} /> : null}
         </div>
         <div className={styles.headerActions}>
-          {!recordId ? (
-            <Link href={workspacesHref}>
-              Open Workspaces <ArrowRight size={14} />
+          {showTools ? (
+            <Link href={workspaceHref} prefetch={false}>
+              Open Workspace <ArrowRight size={14} />
             </Link>
           ) : null}
           <Button variant="outline" size="sm" disabled={!current} onClick={() => refresh()}>
@@ -126,7 +174,7 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
           </Button>
         </div>
       </header>
-      {!recordId ? (
+      {showTools ? (
         <div className={styles.toolbar}>
           <form
             className={styles.search}
@@ -142,8 +190,8 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
                 name="q"
                 type="search"
                 aria-label="Search run records"
-                placeholder="Search name, Workspace, review #, commit or PR…"
-                title="Try main · r31, Review #20, Commit #10, a hash or PR #2"
+                placeholder="Search runs, IDs or versions"
+                title="Try list/title, main · r31, Review #20, Commit #10, a hash or PR #2"
                 defaultValue={params.get('q') ?? ''}
                 maxLength={200}
               />
@@ -153,7 +201,7 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
             </Button>
           </form>
           <label>
-            Record type
+            <span className="sr-only">Record type</span>
             <select
               value={params.get('kind') ?? ''}
               onChange={(e) => filter('kind', e.target.value)}
@@ -167,7 +215,7 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
             </select>
           </label>
           <label>
-            Check result
+            <span className="sr-only">Check result</span>
             <select
               value={params.get('result') ?? ''}
               onChange={(event) => filter('result', event.target.value)}
@@ -194,13 +242,11 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
               </button>
             ) : null
           )}
-          <span className={styles.clearSlot}>
-            {scoped ? (
-              <button type="button" className={styles.clear} onClick={clearFilters}>
-                Clear filters
-              </button>
-            ) : null}
-          </span>
+          {scoped ? (
+            <button type="button" className={styles.clear} onClick={clearFilters}>
+              Clear filters
+            </button>
+          ) : null}
         </div>
       ) : null}
       {!current ? (
@@ -277,11 +323,16 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
           <p>Clear the search and filters to see the newest run records.</p>
         </div>
       ) : (
-        <div className={styles.empty}>
-          <h2>No run records yet</h2>
-          <p>
-            Prepare a review in a Workspace or run checks from a pull request to record evidence.
-          </p>
+        <div className={styles.start}>
+          <StartRow
+            icon={ListChecks}
+            title="No run records yet"
+            detail="Prepare a review in Workspace."
+          >
+            <Link href={workspaceHref} prefetch={false} data-primary>
+              Open Workspace
+            </Link>
+          </StartRow>
         </div>
       )}
     </div>

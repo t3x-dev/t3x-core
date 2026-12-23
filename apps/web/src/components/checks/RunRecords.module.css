@@ -1,154 +1,220 @@
 .list {
-  --run-columns: minmax(280px, 1.9fr) minmax(152px, 1.12fr) minmax(210px, 1.34fr)
-    minmax(180px, 0.95fr) 16px;
+  container-type: inline-size;
   border: 1px solid var(--stroke-default);
   background: var(--surface-card);
   border-radius: var(--radius-md);
-  overflow-x: auto;
-  font-size: 13px;
+  overflow: clip;
 }
 .table {
-  min-width: 944px;
-}
-.labels,
-.table .row {
-  display: grid;
-  grid-template-columns: var(--run-columns);
-  align-items: center;
-  gap: 16px;
-  padding: 0 16px;
-}
-.labels,
-.count {
-  min-height: 36px;
-  background: var(--surface-panel);
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
   color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-}
-.count {
-  display: flex;
-  align-items: center;
-  padding-inline: 16px;
-  border-top: 1px solid var(--stroke-divider);
-  font-weight: 400;
-}
-.table .group {
-  margin: 0;
-}
-.table .group > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 16px;
-  border-top: 1px solid var(--stroke-default);
-  background: var(--surface-panel);
-  list-style: none;
-  cursor: pointer;
   font-size: 13px;
-}
-.group > summary::-webkit-details-marker {
-  display: none;
-}
-.group[open] > summary svg {
-  transform: rotate(90deg);
-}
-.group strong {
-  font-weight: 600;
+  text-align: left;
   overflow-wrap: anywhere;
 }
-.group summary > span {
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 400;
+.table th {
+  background: var(--surface-panel);
+  padding: 10px 16px;
+  font-weight: 500;
 }
-.table .row {
-  min-height: 45px;
-  padding-block: 9px;
+.table td {
+  padding: 12px 16px;
+  height: 64px;
   border-top: 1px solid var(--stroke-divider);
-  color: var(--text-primary);
 }
-.table .row:hover,
-.table .group > summary:hover {
+.table tr {
+  position: relative;
+}
+.table tbody tr:hover {
   background: var(--surface-hover);
-  text-decoration: none;
 }
-.table .row:hover strong,
-.table .row:hover > svg {
+.result {
+  width: 17%;
+}
+.reason {
+  display: block;
+  margin-top: 2px;
+}
+.subject {
+  width: 18%;
+}
+.decision {
+  width: 17%;
+}
+.date {
+  width: 208px;
+}
+.table td.date {
+  padding-inline-end: 36px;
+}
+.date time {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.date svg {
+  pointer-events: none;
+  position: absolute;
+  inset-inline-end: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.record > div {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 3px 9px;
+  align-items: center;
+}
+.record > div > :not(svg) {
+  grid-column: 2;
+  justify-self: start;
+}
+.record a.primary {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 14px;
+}
+.record a.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.references {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.references a {
+  text-decoration: underline;
+  text-decoration-color: var(--stroke-strong);
+  text-underline-offset: 3px;
+}
+.record a.earlier {
+  position: relative;
+  color: var(--text-secondary);
+}
+.table tr:hover .primary,
+.table tr:hover .date svg,
+.record a.earlier:hover {
   color: var(--accent-commit);
 }
-.table .row:focus-visible,
-.table summary:focus-visible {
+.record a.primary:hover {
+  text-decoration: none;
+}
+.record a.primary:focus-visible {
+  outline: none;
+}
+.record a.primary:focus-visible::after {
   outline: 2px solid var(--accent-commit);
   outline-offset: -2px;
 }
-.identity,
-.description,
-.status,
-.decision,
-.decision code,
-.row time {
+.commit {
   display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.description,
-.decision {
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 3px 10px;
-  overflow-wrap: anywhere;
-}
-.description strong {
-  font-weight: 550;
-}
-.identity > svg,
-.row > svg,
-.description span,
-.decision,
-.row time {
-  color: var(--text-secondary);
-}
-.identity > svg,
-.status > svg {
-  flex-shrink: 0;
-}
-.description span,
-.decision,
-.row time {
-  font-size: 12px;
-}
-.description span,
-.decision code {
-  font-family: var(--font-mono, monospace);
-}
-.decision code {
   gap: 5px;
+  align-items: center;
+  margin-top: 2px;
   color: var(--text-primary);
 }
-.row time {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  gap: 10px;
+@container (min-width: 901px) and (max-width: 1120px) {
+  .table th,
+  .table td {
+    padding-inline: 12px;
+  }
+  .date {
+    width: 176px;
+  }
+  .date time {
+    gap: 2px 6px;
+  }
+  .date svg {
+    inset-inline-end: 10px;
+  }
+  .subject {
+    width: 15%;
+  }
 }
-.reason {
-  color: var(--text-secondary);
-  font-weight: 400;
+@container (max-width: 900px) {
+  .table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .table,
+  .table tbody {
+    display: block;
+  }
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 14px 36px 14px 16px;
+  }
+  .table tbody tr + tr {
+    border-top: 1px solid var(--stroke-divider);
+  }
+  .table td,
+  .table td.date {
+    padding: 0;
+    width: auto;
+    height: auto;
+    border: 0;
+  }
+  .record {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .result,
+  .decision {
+    justify-self: end;
+    text-align: end;
+  }
+  .date {
+    grid-column: 1 / -1;
+  }
+  .date time {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .commit {
+    justify-content: end;
+    flex-wrap: wrap;
+  }
+  .date svg {
+    inset-inline-end: 10px;
+  }
 }
-.status {
-  flex-wrap: wrap;
-  gap: 3px 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-.status[data-outcome="passed"] {
-  color: var(--status-success);
-}
-.status[data-outcome="failed"] {
-  color: var(--status-error);
-}
-.status[data-outcome="running"] {
-  color: var(--accent-commit);
+@container (max-width: 570px) {
+  .record {
+    grid-column: 1 / -1;
+  }
+  .result {
+    grid-row: 2;
+    grid-column: 1;
+    text-align: start;
+    justify-self: start;
+  }
+  .decision {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .subject {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .date {
+    grid-row: 3;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .date time {
+    justify-content: end;
+  }
 }

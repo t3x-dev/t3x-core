@@ -233,6 +233,7 @@ vi.mock('@/hooks/schemas/useWorkspaceSchemaPending', () => ({
   },
 }));
 beforeEach(() => {
+  localStorage.clear();
   mocks.draftLoading = false;
   mocks.draftError = undefined;
   mocks.draftRefresh.mockReset();
@@ -1451,11 +1452,21 @@ it('opens public publication from the checked saved candidate without applying o
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
+it('keeps the draft setup action out of the read-only Studio', async () => {
+  mocks.branches = ['main'];
+  render(<SchemaStudioExperience projectId="p" canEdit={false} />);
+  expect(screen.getByText('Edit access required')).toBeVisible();
+  expect(screen.queryByText('Start editing schema')).toBeNull();
+  expect(mocks.saveDraft).not.toHaveBeenCalled();
+});
+
 it('creates only the selected Draft after an explicit start action', async () => {
   mocks.branches = ['main'];
   mocks.refresh.mockResolvedValue(undefined);
   render(<SchemaStudioExperience projectId="p" />);
   expect(screen.getByRole('button', { name: /current branch main/ })).toBeInTheDocument();
+  expect(screen.getByText('Set up a private draft')).toBeVisible();
+  expect(screen.queryByText('Select a saved Workspace to edit its Schema.')).toBeNull();
   expect(mocks.saveDraft).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Start editing schema' }));
   await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalled());
@@ -1693,10 +1704,10 @@ it('opens an exact saved branch Workspace while branch options and unused source
   mocks.candidatesLoading = true;
   render(<SchemaStudioExperience projectId="p" />);
 
-  expect(await screen.findByText('This workspace has no schema')).toBeVisible();
+  expect(await screen.findByText('Blank Schema')).toBeVisible();
   expect(screen.getByRole('link', { name: 'Import schema' })).toHaveAttribute(
     'href',
-    '/explore/browse?type=schemas&studioTarget=p&branch=main&workspace=workspace_branch%3Amain'
+    '/explore/browse?type=schemas&studioTarget=p&branch=main&workspace=workspace_branch%3Amain&schemaTab=structure'
   );
   expect(screen.getByRole('link', { name: 'Schema library' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Compose with modules' })).toBeVisible();
@@ -1724,7 +1735,7 @@ it('starts the default saved Workspace read while a known branch list is refresh
 
   mocks.pendingSchemaLoading = false;
   rerender(<SchemaStudioExperience projectId="p" />);
-  expect(await screen.findByText('This workspace has no schema')).toBeVisible();
+  expect(await screen.findByText('Blank Schema')).toBeVisible();
   expect(screen.getByRole('button', { name: /Switch branches\/tags/ })).toBeDisabled();
   expect(mocks.saveDraft).not.toHaveBeenCalled();
 
@@ -3263,7 +3274,7 @@ it.each([
   const browse = screen.getByRole('link', { name: 'Schema library' });
   expect(browse).toHaveAttribute(
     'href',
-    '/explore/browse?type=schemas&studioTarget=p&branch=feature&workspace=feature-draft'
+    '/explore/browse?type=schemas&studioTarget=p&branch=feature&workspace=feature-draft&schemaTab=structure'
   );
   fireEvent.click(screen.getByLabelText('Required task/title'));
   fireEvent.click(

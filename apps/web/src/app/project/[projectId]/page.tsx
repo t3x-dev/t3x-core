@@ -445,6 +445,7 @@ export function ProjectDetailPageContent({
     );
   };
 
+  const canEdit = (projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true;
   const shellBranch = repositoryBranch(pathname, searchParams) ?? 'main';
   const activeContent = (() => {
     switch (activeTab) {
@@ -453,7 +454,7 @@ export function ProjectDetailPageContent({
       case 'schemas':
       case 'discover':
       case 'browse':
-        return <ProjectSchemasTab projectId={projectId} tab={activeTab} />;
+        return <ProjectSchemasTab projectId={projectId} tab={activeTab} canEdit={canEdit} />;
       case 'workspace-shell':
         return (
           <Suspense fallback={<LoadingSpinner message="Loading workspace…" />}>
@@ -468,7 +469,7 @@ export function ProjectDetailPageContent({
                   scroll: false,
                 })
               }
-              canEdit={(projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true}
+              canEdit={canEdit}
             />
           </Suspense>
         );
@@ -483,7 +484,7 @@ export function ProjectDetailPageContent({
       case 'reviews':
         return (
           <ProjectReviewsTab
-            canEdit={(projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true}
+            canEdit={canEdit}
             reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}

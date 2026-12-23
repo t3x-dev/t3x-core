@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, ChevronDown, ChevronRight, Search } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDeploymentCapabilities } from '@/components/deployment/DeploymentCapabilitiesProvider';
 import { providerModelId } from '@/domain/generationModels';
@@ -9,6 +9,8 @@ import {
   type UseAvailableModelsResult,
   useAvailableModels,
 } from '@/hooks/shared/useAvailableModels';
+import { useSessionUserId } from '@/hooks/shared/useSession';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useChatSessionStore } from '@/store/chatSessionStore';
 import { useSettingsModalStore } from '@/store/settingsModalStore';
 import styles from './GenerationModelSelector.module.css';
@@ -28,6 +30,7 @@ interface GenerationModelSelectorProps {
   thinkingEnabled?: boolean;
   showReasoningInTrigger?: boolean;
   onModelChange: (provider: string, model: string) => void;
+  onModelReset?: () => void;
 }
 
 export function GenerationModelSelector({
@@ -39,11 +42,43 @@ export function GenerationModelSelector({
   supportsThinking = false,
   showReasoningInTrigger = true,
   onModelChange,
+  onModelReset,
 }: GenerationModelSelectorProps) {
   const [open, setOpen] = useState(false);
-  const [activePane, setActivePane] = useState<SelectorPane>('model');
   const [query, setQuery] = useState('');
   const preferences = useChatSessionStore();
+  const context = useViewPreference({
+    key: 't3x.chat.context',
+    options: ['auto', 'compact', 'expanded'],
+    defaultValue: 'auto',
+  });
+  const reasoning = useViewPreference({
+    key: 't3x.chat.effort',
+    options: ['low', 'medium', 'high'],
+    defaultValue: 'medium',
+  });
+  const fast = useViewPreference({
+    key: 't3x.chat.fast',
+    options: [false, true],
+    defaultValue: false,
+  });
+  // Message generation reads the active session. Restore only the three controls
+  // shared by both model pickers, leaving per-message toggles alone.
+  const account = useSessionUserId();
+  const restoreControls = useEffectEvent(() => {
+    useChatSessionStore.setState({
+      contextMode: context.value,
+      reasoningEffort: reasoning.value,
+      fastEnabled: fast.value,
+    });
+  });
+  useEffect(() => {
+    if (context.ready) restoreControls();
+  }, [account, context.ready]);
+  function chooseFast(enabled: boolean) {
+    fast.select(enabled);
+    preferences.setFast(enabled);
+  }
   const [popoverHeight, setPopoverHeight] = useState(320);
   const localAvailability = useAvailableModels(!availability);
   const { defaultModel, defaultProvider, providers, loading, availabilityError } =
@@ -97,6 +132,17 @@ export function GenerationModelSelector({
       ? `${modelValueLabel} ${effortValueLabel}`
       : modelValueLabel;
   const canSelectEffort = reasoningSupported;
+  const panes: SelectorPane[] = ['model', 'provider', 'context'];
+  if (canSelectEffort) panes.push('effort');
+  const {
+    value: activePane,
+    select: setActivePane,
+    show: showPane,
+  } = useViewPreference({
+    key: 't3x.chat.model-pane',
+    options: panes,
+    defaultValue: 'model',
+  });
   const normalizedQuery = query.trim().toLowerCase();
   const filteredModels = useMemo(
     () =>
@@ -146,11 +192,12 @@ export function GenerationModelSelector({
         />
       </label>
       <div className={styles.modelList}>
-        {defaultProvider === selectedVendor && defaultModel ? (
+        {defaultProvider && defaultModel && (onModelReset || defaultProvider === selectedVendor) ? (
           <button
             className={styles.option}
             onClick={() => {
-              onModelChange(defaultProvider, defaultModel);
+              if (onModelReset) onModelReset();
+              else onModelChange(defaultProvider, defaultModel);
               setOpen(false);
             }}
             role="menuitem"
@@ -214,7 +261,7 @@ export function GenerationModelSelector({
             );
             if (nextModel) onModelChange(provider.name, nextModel);
             setQuery('');
-            setActivePane('model');
+            showPane('model');
           }}
         >
           <span>{provider.label || provider.name}</span>
@@ -239,6 +286,7 @@ export function GenerationModelSelector({
                 : 'Include more draft, source and conversation context'
           }
           onClick={() => {
+            context.select(mode);
             preferences.setContextMode(mode);
             setOpen(false);
           }}
@@ -260,6 +308,8 @@ export function GenerationModelSelector({
           className={styles.option}
           key={option.label}
           onClick={() => {
+            reasoning.select(option.effort);
+            fast.select(false);
             preferences.setReasoningEffort(option.effort);
             onThinkingChange?.(option.effort !== 'low');
             setOpen(false);
@@ -277,9 +327,13 @@ export function GenerationModelSelector({
     return (
       <ModelControls
         open={open}
-        setOpen={setOpen}
+        setOpen={(next) => {
+          if (next) showPane();
+          setOpen(next);
+        }}
         active={activePane}
         select={setActivePane}
+        setFast={chooseFast}
         modelLabel={currentLabel}
         reasoning={reasoningSupported}
         values={{
@@ -305,7 +359,7 @@ export function GenerationModelSelector({
         onClick={() => {
           const nextOpen = !open;
           setOpen(nextOpen);
-          if (nextOpen) setActivePane('model');
+          if (nextOpen) showPane();
         }}
         ref={buttonRef}
         title={currentLabel}
@@ -331,7 +385,7 @@ export function GenerationModelSelector({
                     aria-label="Fast responses"
                     className={styles.switch}
                     data-checked={preferences.fastEnabled}
-                    onClick={() => preferences.setFast(!preferences.fastEnabled)}
+                    onClick={() => chooseFast(!preferences.fastEnabled)}
                     disabled={!reasoningSupported}
                     role="switch"
                     title="Use lower reasoning effort for faster responses"

@@ -14,6 +14,7 @@ import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import type { bindingFields } from '@/domain/schemas/schemaReading';
 import { readingIdentity } from '@/domain/schemas/schemaSections';
 import { schemaUsage, usageLabels, visibleSchemaRows } from '@/domain/schemas/schemaUsage';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { ApiCommit } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import s from './SchemaStructure.module.css';
@@ -114,7 +115,16 @@ export function SchemaStructure({
   );
   const [query, setQuery] = useState(restored?.query ?? '');
   const [collapsed, setCollapsed] = useState(() => restored?.collapsed ?? new Set<string>());
-  const [yaml, setYaml] = useState(restored?.yaml ?? false);
+  const {
+    value: yaml,
+    select: chooseYaml,
+    show: setYaml,
+  } = useViewPreference({
+    key: 't3x.schema.structure-yaml',
+    options: [false, true],
+    defaultValue: false,
+    initialValue: restored?.yaml ?? (field || params.has('definitionField') ? false : undefined),
+  });
   const viewport = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
   const { rows } = fields;
@@ -239,10 +249,10 @@ export function SchemaStructure({
           {slotCount === 1 ? 'field' : 'fields'}
         </span>
         <fieldset className={s.modes} aria-label="Structure format">
-          <button type="button" aria-pressed={!yaml} onClick={() => setYaml(false)}>
+          <button type="button" aria-pressed={!yaml} onClick={() => chooseYaml(false)}>
             Tree
           </button>
-          <button type="button" aria-pressed={yaml} onClick={() => setYaml(true)}>
+          <button type="button" aria-pressed={yaml} onClick={() => chooseYaml(true)}>
             YAML
           </button>
         </fieldset>

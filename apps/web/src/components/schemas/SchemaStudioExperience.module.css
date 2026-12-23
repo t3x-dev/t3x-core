@@ -191,6 +191,9 @@
 .canvas:has([data-schema-unavailable], [data-schema-empty]) {
   min-height: 400px;
 }
+.canvas[data-setup] {
+  flex: none;
+}
 .dataEditor {
   min-height: 0;
   min-width: 0;

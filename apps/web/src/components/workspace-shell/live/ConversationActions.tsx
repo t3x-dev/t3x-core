@@ -208,12 +208,9 @@ export interface RowProps {
 export function DraftRow(props: RowProps & { draftKey: string }) {
   const { projectId, workspaceId } = props.history;
   const summary = useWorkspaceChatDraftSummary(projectId, workspaceId, props.draftKey);
+  if (!summary.title) return null;
   return (
-    <ChatRow
-      {...props}
-      item={{ ...props.item, name: summary.title || 'Unsent chat' }}
-      sending={summary.sending}
-    />
+    <ChatRow {...props} item={{ ...props.item, name: summary.title }} sending={summary.sending} />
   );
 }
 
@@ -271,7 +268,7 @@ export function ChatRow({
           type="button"
           aria-current={active ? 'page' : undefined}
           className={sidebar.thread}
-          title={name}
+          title={draftKey ? 'Unsent · ' + name : name}
           aria-label={name}
           onClick={select}
         >

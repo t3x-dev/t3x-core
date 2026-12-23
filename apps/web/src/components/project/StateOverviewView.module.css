@@ -284,8 +284,7 @@
 .stateContent {
   overflow: clip;
 }
-.stateContent > :is(.emptyState, .feedback, .sidebarHint),
-.fallbackValue {
+.stateContent > .feedback {
   padding: 16px;
 }
 .version {
@@ -345,87 +344,75 @@
   color: var(--accent-commit);
   padding-inline: 6px;
 }
-.structureTree {
-  max-height: 340px;
-  overflow: auto;
-}
-.structureRow {
+.directoryEmpty {
   display: flex;
   align-items: center;
-  padding-inline-end: 12px;
-  gap: 4px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 6px 16px;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.structureRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(137px, 20%) minmax(0, 1fr) auto 56px 15px;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  text-align: left;
   color: var(--text-primary);
   font-size: 13px;
 }
 .structureRow + .structureRow {
   border-top: 1px solid var(--state-divider, var(--stroke-divider));
 }
-.structureToggle,
-.structureSpacer {
-  width: 26px;
-  height: 30px;
-  flex: none;
-}
-.structureToggle {
-  display: grid;
-  place-items: center;
-  color: var(--text-secondary);
-  border-radius: var(--radius-sm);
-}
-.structureTree button:focus-visible {
+.directory button.structureRow:focus-visible {
   outline: 2px solid var(--state-tab-accent, var(--ring));
   outline-offset: -2px;
 }
-.structureToggle:hover {
-  background: var(--hover-bg);
-}
-.structureRow:has(.structureKey:is(button):hover) {
+button.structureRow:hover {
   background: var(--state-control-hover, var(--hover-bg));
 }
-.structureRow svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
+.structureRow > svg {
+  width: 15px;
+  height: 15px;
   color: var(--text-secondary);
-}
-.structureToggle[aria-expanded="true"] svg {
-  transform: rotate(90deg);
-}
-.structureKey {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding-block: 7px;
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 32%) minmax(0, 1fr) auto auto;
-  column-gap: 12px;
-  text-align: left;
 }
 .entryName {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
+  min-width: 0;
   overflow-wrap: anywhere;
   font-weight: 500;
 }
 .entryName svg {
   color: var(--accent-commit);
-  fill: color-mix(in srgb, currentColor 12%, transparent);
+  flex: none;
+  fill: color-mix(in srgb, currentColor 50%, var(--surface-card));
+  stroke-width: 1.2;
   width: 16px;
   height: 16px;
 }
 .entryPreview,
+.entryDate,
 .entryCount {
   color: var(--text-secondary);
   font-size: 12px;
+}
+.entryDate {
+  text-align: right;
 }
 .entryPreview {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.structureKey:is(button):hover .entryName {
+button.structureRow:hover .entryName {
   color: var(--accent-commit);
 }
 .sidebarHint {
@@ -751,139 +738,57 @@
 .feedback p {
   margin: 8px 0;
 }
-.emptyReadme {
-  padding: 16px 0 24px;
-}
-.emptyReadme h3 {
-  margin: 0 0 12px;
-  font-size: var(--text-2xl);
-  line-height: 1.35;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-.emptyReadme p {
-  max-width: 46ch;
-  margin: 6px 0;
-  font-size: 15px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-}
-.emptyReadme button {
-  margin-top: 18px;
-  padding: 8px 12px;
-  height: 36px;
-  border: 1px solid var(--stroke-default);
-  font-size: 14px;
-  color: var(--accent-commit);
-}
-.emptyContent h3 {
-  font-size: 14px;
-  line-height: 1.6;
-  font-weight: 500;
-}
-.emptyContent p {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--text-secondary);
-}
-.emptyState {
-  display: grid;
-  gap: 16px;
-}
-.yamlIllustration {
+.firstHeading {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: fit-content;
-  padding: 12px 16px;
-  border: 1px solid var(--stroke-divider);
-  border-radius: var(--radius-md);
+  gap: 10px;
+  padding: 8px 16px;
+  min-height: 46px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+}
+.about .firstHeading {
+  margin: -16px -16px 0;
+  color: var(--text-primary);
+  border-radius: var(--repo-frame-radius) var(--repo-frame-radius) 0 0;
+}
+.about:has(.firstHeading) {
+  gap: 4px;
+  padding-bottom: 8px;
+}
+.about:has(.firstHeading) :is(.addDescription, .tags, .sidebarHint) {
+  font-size: 13px;
+  min-height: 38px;
+}
+.stateContent {
+  --start-action-width: 134px;
+}
+.compactReadme {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--repo-frame-radius);
   background: var(--surface-card);
-  color: var(--accent-commit);
 }
-.yamlIllustration > svg {
-  width: 40px;
-  height: 48px;
-  stroke-width: 1.25;
-}
-.yamlIllustration > div {
-  display: grid;
-  gap: 5px;
-  width: 48px;
-}
-.yamlIllustration span {
-  font-family: var(--font-geist-mono), monospace;
-  font-size: 12px;
+.compactReadme header.readmeHeader {
+  min-height: 64px;
+  margin: 0;
+  border: 0;
+  padding-inline: 16px;
+  border-radius: inherit;
+  background: transparent;
+  font-size: 13px;
   color: var(--text-secondary);
 }
-.yamlIllustration i {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--stroke-default);
-}
-.yamlIllustration i:nth-child(2) {
-  width: 65%;
-  background: var(--accent-commit);
-}
-.yamlIllustration i:nth-child(3) {
-  margin-left: 8px;
-}
-.startActions {
-  display: grid;
-  gap: 10px;
-}
-.startCard {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) 14px;
-  align-items: start;
-  gap: 10px;
-  padding: 14px 12px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
-  background: var(--surface-card);
-}
-a.startCard:first-child {
-  background: var(--state-panel-bg, var(--surface-panel));
-}
-a.startCard:first-child .startIcon {
-  color: var(--accent-commit);
-}
-a.startCard:not(:first-child) {
-  background: var(--state-card-bg, var(--surface-card));
-}
-a.startCard:hover {
-  border-color: var(--accent-commit);
-}
-a.startCard:hover h4 {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.startCard h4 {
-  margin: 0 0 5px;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
+.compactReadme h2 {
   color: var(--text-primary);
 }
-.startCard p {
+.compactReadme button {
+  min-width: 134px;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
   font-size: 13px;
-  line-height: 1.65;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-.startIcon {
-  width: 20px;
-  height: 20px;
-  color: var(--accent-commit);
-}
-.startArrow {
-  width: 14px;
-  height: 20px;
-  color: var(--text-secondary);
-}
-.startCard[aria-disabled="true"] .startIcon {
-  color: var(--text-secondary);
 }
 .root :is(button, a, textarea):focus-visible,
 .readmeHeader:focus-visible,
@@ -928,17 +833,17 @@ a.startCard:hover h4 {
   .version .commitMessage {
     flex-basis: 100%;
   }
-  .startActions {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .structureKey {
+  .structureRow {
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 3px 6px;
+  }
+  .entryDate {
+    display: none;
   }
   .entryPreview {
     grid-row: 2;
     grid-column: 1 / -1;
-    padding-inline-start: 25px;
+    padding-inline-start: 26px;
   }
 }
 
@@ -972,7 +877,7 @@ a.startCard:hover h4 {
   :is(.sidebar, .stateContent, .readmeContent) {
   box-shadow: none;
 }
-:global(html[data-design]) .readmeHeader {
+:global(html[data-design]) .readmeContent .readmeHeader {
   background: var(--surface-panel);
 }
 @media (min-width: 900px) {

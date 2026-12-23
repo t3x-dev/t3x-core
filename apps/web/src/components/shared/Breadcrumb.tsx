@@ -38,6 +38,7 @@ export function Breadcrumb({ segments, className }: BreadcrumbProps) {
             ) : (
               <Link
                 href={segment.href}
+                draggable={false}
                 className="max-w-[200px] truncate text-muted-foreground transition-colors hover:text-foreground"
               >
                 {segment.label}

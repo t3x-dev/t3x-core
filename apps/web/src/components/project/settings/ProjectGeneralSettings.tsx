@@ -8,6 +8,7 @@ import {
   GitCommitHorizontal,
   Layers,
   Pencil,
+  RefreshCw,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
@@ -18,6 +19,7 @@ import { formatUserFacingError } from '@/domain/format/errors';
 import { getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { projectDescription } from '@/hooks/projects/useProjectSettings';
 import { useRepositoryName } from '@/hooks/projects/useRepositoryName';
+import { useProjectWorkspaces } from '@/hooks/workspaces/useProjectWorkspaces';
 import type { ProjectDetail } from '@/types/api';
 import { RepositoryNameFeedback } from '../RepositoryNameFeedback';
 import styles from './ProjectGeneralSettings.module.css';
@@ -65,24 +67,53 @@ function CopyValue({ label, value }: { label: string; value: string }) {
 }
 
 function RepositoryStats({ project }: { project: ProjectDetail }) {
+  // Project drafts_count measures agent drafts. Count the active workspaces visible in this session.
+  const { workspaces, loading, error, refresh } = useProjectWorkspaces(project.project_id);
+  const commits = project.commits_count ?? project.stats?.commits_count;
+  const branches = project.branches_count;
+  const drafts =
+    loading || error
+      ? undefined
+      : workspaces.filter(
+          (item) => item.projectId === project.project_id && item.status !== 'committed'
+        ).length;
   const stats = [
     {
       icon: GitCommitHorizontal,
-      label: 'Commits',
-      value: project.commits_count ?? project.stats?.commits_count ?? 0,
+      label: commits === 1 ? 'Commit' : 'Commits',
+      value: commits ?? '—',
     },
-    { icon: GitBranch, label: 'Branches', value: project.branches_count ?? 0 },
-    { icon: Pencil, label: 'Drafts', value: project.drafts_count ?? 0 },
+    { icon: GitBranch, label: branches === 1 ? 'Branch' : 'Branches', value: branches ?? '—' },
+    {
+      icon: Pencil,
+      scope: 'Uncommitted Workspace drafts visible to you across all branches',
+      label: drafts === 1 ? 'Workspace draft' : 'Workspace drafts',
+      value: loading ? (
+        <output aria-label="Loading Workspace draft count">…</output>
+      ) : error ? (
+        <button
+          type="button"
+          className={styles.retry}
+          aria-label="Retry Workspace draft count"
+          title="Draft count unavailable. Retry"
+          onClick={() => void refresh()}
+        >
+          — <RefreshCw size={13} aria-hidden="true" />
+        </button>
+      ) : (
+        drafts
+      ),
+    },
   ];
   return (
     <dl className={styles.stats}>
-      {stats.map(({ icon: Icon, label, value }) => (
+      {stats.map(({ icon: Icon, label, value, scope }) => (
         <div key={label} data-kind={label}>
           <span className={styles.statIcon}>
             <Icon aria-hidden="true" size={16} />
           </span>
           <dd>{value}</dd>
-          <dt>{label}</dt>
+          <dt title={scope}>{label}</dt>
         </div>
       ))}
     </dl>

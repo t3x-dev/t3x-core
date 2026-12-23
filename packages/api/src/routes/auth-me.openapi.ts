@@ -9,7 +9,12 @@
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { CredentialContextSchema } from '@t3x-dev/api-client';
-import { getAllModels, getCanonicalModelId, getModelInfo } from '@t3x-dev/core';
+import {
+  DEFAULT_OPENAI_MODEL,
+  getAllModels,
+  getCanonicalModelId,
+  getModelInfo,
+} from '@t3x-dev/core';
 import {
   findAccountsByUser,
   findUserById,
@@ -222,8 +227,8 @@ async function availableModelIds(db: Awaited<ReturnType<typeof getDB>>): Promise
 function defaultPersonalModelPreferences(): StoredPersonalModelPreferences {
   const models = getAllModels().map((model) => model.id);
   return {
-    compose_default: models[0] ?? '',
-    fallback_model: models[1] ?? null,
+    compose_default: DEFAULT_OPENAI_MODEL,
+    fallback_model: models.find((model) => model !== DEFAULT_OPENAI_MODEL) ?? null,
     quick_switcher: models.slice(0, 4).map((model) => ({ model, visible: true })),
   };
 }

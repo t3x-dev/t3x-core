@@ -3,6 +3,7 @@
 // Polyfill localStorage for Zustand `persist` middleware (see
 // settingsStore.test.ts for the rationale — Node 25 ships a broken stub).
 
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
@@ -46,14 +47,9 @@ vi.mock('@/hooks/shared/useAuthMe', () => ({
   useAuthMe: vi.fn(),
 }));
 
-vi.mock('@/hooks/shared/useSession', () => ({
-  useSession: vi.fn(),
-}));
-
 import { useAuthMe } from '@/hooks/shared/useAuthMe';
 import { useAvailableModels } from '@/hooks/shared/useAvailableModels';
 import { useChatModelSelection } from '@/hooks/shared/useChatModelSelection';
-import { useSession } from '@/hooks/shared/useSession';
 import { useChatModelPreferencesStore } from '@/store/chatModelPreferencesStore';
 
 function makeModel(id: string, label: string) {
@@ -68,11 +64,6 @@ beforeEach(() => {
     selectedModel: null,
     hydrated: true,
   });
-  vi.mocked(useSession).mockReturnValue({
-    getUser: vi.fn(),
-    setUser: vi.fn(),
-    clear: vi.fn(),
-  });
   vi.mocked(useAuthMe).mockReturnValue({
     loadAuthMe: vi.fn().mockRejectedValue(new Error('No authenticated preference')),
     saveAuthMe: vi.fn(),
@@ -84,6 +75,46 @@ afterEach(() => {
 });
 
 describe('useChatModelSelection', () => {
+  it('follows a new default until a manual choice, and resumes following it on Auto', async () => {
+    const catalog = {
+      providers: [
+        {
+          name: 'openai',
+          label: 'OpenAI',
+          available: true,
+          models: [makeModel('gpt-5.4', 'GPT-5.4'), makeModel('gpt-6.3-astra', 'GPT-6.3 Astra')],
+        },
+      ],
+      loading: false,
+      hasConfiguredGenerationProvider: true,
+      defaultProvider: 'openai',
+      defaultModel: 'gpt-5.4',
+      availabilityError: null,
+      loadModels: vi.fn(),
+      refresh: vi.fn(),
+    };
+    vi.mocked(useAvailableModels).mockReturnValue(catalog);
+    const first = renderHook(() => useChatModelSelection({}));
+    await waitForHook();
+    expect(first.result.current.selectedModel).toBe('gpt-5.4');
+    expect(useChatModelPreferencesStore.getState().selectedModel).toBeNull();
+    first.unmount();
+
+    vi.mocked(useAvailableModels).mockReturnValue({ ...catalog, defaultModel: 'gpt-6.3-astra' });
+    const { result } = renderHook(() => useChatModelSelection({}));
+    await waitForHook();
+    expect(result.current.selectedModel).toBe('gpt-6.3-astra');
+    act(() => result.current.handleModelChange('openai', 'gpt-5.4'));
+    expect(result.current.selectedModel).toBe('gpt-5.4');
+    expect(useChatModelPreferencesStore.getState().selectedModel).toBe('gpt-5.4');
+    act(() => result.current.handleModelReset());
+    expect(result.current.selectedModel).toBe('gpt-6.3-astra');
+    expect(useChatModelPreferencesStore.getState()).toMatchObject({
+      selectedProvider: null,
+      selectedModel: null,
+    });
+  });
+
   it('restores the in-memory session selection when there is no route override', async () => {
     vi.mocked(useAvailableModels).mockReturnValue({
       providers: [

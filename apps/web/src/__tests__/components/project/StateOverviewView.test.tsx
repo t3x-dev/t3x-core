@@ -3,7 +3,17 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StateOverviewView } from '@/components/project/StateOverviewView';
+import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import type { ApiCommit } from '@/types/api';
+
+const schema = vi.hoisted(() => ({
+  draft: vi.fn((): unknown => ({})),
+  candidate: vi.fn((): unknown => ({})),
+}));
+vi.mock('@/hooks/schemas/useSchemaDraftStatus', () => ({ useSchemaDraftStatus: schema.draft }));
+vi.mock('@/hooks/schemas/useStudioSchemaEditCandidate', () => ({
+  useStudioSchemaEditCandidate: schema.candidate,
+}));
 
 const overview = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/commits/useStateOverview', () => ({ useStateOverview: overview }));
@@ -30,7 +40,13 @@ const commit = {
   hash: props.commitDigest,
   project_id: props.projectId,
   content: {
-    trees: [{ key: 'document', slots: { title: 'Already loaded State' }, children: [] }],
+    trees: [
+      {
+        key: 'document',
+        slots: { title: 'Hidden title', settings: { enabled: true } },
+        children: [],
+      },
+    ],
     relations: [],
   },
 } as ApiCommit;
@@ -70,7 +86,8 @@ it('keeps author Markdown inert and prevents remote image requests', () => {
 });
 it('opens with the State index and keeps the README contents reachable', async () => {
   render(<StateOverviewView {...props} />);
-  expect(screen.getByText('Empty-key content')).toBeVisible();
+  expect(screen.queryByText('Empty-key content')).toBeNull();
+  expect(screen.getByText('Directory unavailable')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Guide' })).toBeVisible();
   const introduction = screen.getByRole('region', { name: 'Version introduction' });
   expect(
@@ -100,7 +117,7 @@ it('reads current committed content without requesting the overview again', () =
   overview.mockReturnValue({ data: undefined, loading: false });
   render(<StateOverviewView {...props} introductionSource="repository" commit={commit} />);
   expect(overview).toHaveBeenCalledWith(props.projectId, null);
-  expect(screen.getByText('Already loaded State')).toBeVisible();
+  expect(screen.getByText('settings')).toBeVisible();
   expect(screen.queryByText('Loading committed State…')).not.toBeInTheDocument();
 });
 
@@ -133,13 +150,13 @@ it('keeps historical State readable while its introduction loads or fails', () =
   overview.mockReturnValue({ data: undefined, loading: true, retry });
   const view = renderIntroduction(<StateOverviewView {...props} commit={commit} />);
   expect(overview).toHaveBeenCalledWith(props.projectId, props.commitDigest);
-  expect(screen.getByText('Already loaded State')).toBeVisible();
+  expect(screen.getByText('settings')).toBeVisible();
   expect(screen.getByText('Loading version introduction…')).toBeVisible();
   expect(screen.queryByText('Loading committed State…')).not.toBeInTheDocument();
 
   overview.mockReturnValue({ error: 'Introduction unavailable', loading: false, retry });
   view.rerender(<StateOverviewView {...props} commit={commit} />);
-  expect(screen.getByText('Already loaded State')).toBeVisible();
+  expect(screen.getByText('settings')).toBeVisible();
   expect(screen.queryByText('State unavailable')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry introduction' }));
   expect(retry).toHaveBeenCalledOnce();
@@ -159,7 +176,7 @@ it.each([
 ])('never uses committed content from another version or repository', (staleCommit) => {
   overview.mockReturnValue({ data: undefined, loading: true });
   render(<StateOverviewView {...props} commit={staleCommit} />);
-  expect(screen.queryByText('Already loaded State')).not.toBeInTheDocument();
+  expect(screen.queryByText('settings')).not.toBeInTheDocument();
   expect(screen.getByText('Loading committed State…')).toBeVisible();
 });
 
@@ -187,7 +204,8 @@ it('shows repository identity once and retains committed values in Structure', (
   );
   expect(screen.getAllByText('Actual owner')).toHaveLength(1);
   expect(screen.getAllByText('Private')).toHaveLength(1);
-  expect(screen.getByText('Empty-key content')).toBeVisible();
+  expect(screen.queryByText('Empty-key content')).toBeNull();
+  expect(screen.getByText('Directory unavailable')).toBeVisible();
   expect(screen.queryByText('Monitoring enabled')).toBeNull();
   expect(screen.getByRole('link', { name: 'Propose change' })).toHaveAttribute(
     'href',
@@ -225,17 +243,20 @@ it('renders an empty repository with its own metadata and no committed state', (
       name: 'Open Workspace',
     })
   ).toHaveAttribute('href', '/project/empty?tab=workspaces');
-  expect(screen.getByRole('link', { name: 'Set up Schema' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Open Schema' })).toHaveAttribute(
     'href',
     '/project/empty?tab=schemas'
   );
-  expect(screen.getByText(/You can skip this and start in Workspace/)).toBeVisible();
+  const summary = screen.getByText('Add content').closest('summary')!;
+  expect(screen.getByText(/You can add a Schema later/)).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(screen.getByText(/You can add a Schema later/)).toBeVisible();
+  fireEvent.keyDown(summary, { key: 'Escape' });
+  expect(screen.getByText(/You can add a Schema later/)).not.toBeVisible();
+  expect(screen.queryByText(/Compose/)).toBeNull();
   expect(screen.queryByText('Committed')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Expand rendered State' })).toBeNull();
-  expect(screen.getAllByRole('link', { name: 'Propose change' })[0]).toHaveAttribute(
-    'href',
-    '/project/empty?tab=workspaces'
-  );
+  expect(screen.queryByRole('link', { name: 'Propose change' })).toBeNull();
 });
 
 it('offers the same branch-scoped next steps with only a repository README', () => {
@@ -253,7 +274,7 @@ it('offers the same branch-scoped next steps with only a repository README', () 
   );
   expect(screen.getByRole('heading', { name: 'Getting started' })).toBeVisible();
   expect(screen.getByText('No commits yet')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Set up Schema' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Open Schema' })).toHaveAttribute(
     'href',
     '/team/repo/branches/feature%2Fa/schemas'
   );
@@ -261,6 +282,48 @@ it('offers the same branch-scoped next steps with only a repository README', () 
     'href',
     '/team/repo/branches/feature%2Fa/workspaces'
   );
+});
+
+it('distinguishes the saved candidate from the definition in the current branch draft', () => {
+  overview.mockReturnValue({ data: undefined, loading: false });
+  const workspace = getProjectWorkspaceStarterCandidate('p');
+  const view = {
+    basis: { refName: workspace.targetBranch },
+    currentSchema: { status: 'bound', schemaHash: 'active' },
+  };
+  const candidate = {
+    workspaceId: workspace.id,
+    revision: 3,
+    authoringDraft: { resultSchemaHash: 'pending' },
+  };
+  schema.draft.mockReturnValue({ view });
+  schema.candidate.mockReturnValue({ candidate });
+  const content = () => (
+    <StateOverviewView
+      {...props}
+      introductionSource="repository"
+      commitDigest={null}
+      canEditRepository
+      branchWorkspace={workspace}
+      schemaHref="/team/repo/branches/main/schemas"
+      workspaceHref="/team/repo/workspace-shell"
+    />
+  );
+  const ui = render(content());
+  expect(screen.getByText('Candidate r3 · Not adopted')).toBeVisible();
+  expect(screen.getByText('Continue editing')).toBeVisible();
+  schema.candidate.mockReturnValue({
+    candidate: { ...candidate, authoringDraft: { resultSchemaHash: 'active' } },
+  });
+  ui.rerender(content());
+  expect(screen.getByText('In use')).toBeVisible();
+  expect(screen.queryByText(/Not adopted/)).toBeNull();
+  schema.draft.mockReturnValue({ view: { ...view, basis: { refName: 'other' } } });
+  ui.rerender(content());
+  expect(screen.getByText('Status unavailable')).toBeVisible();
+  expect(screen.queryByText('In use')).toBeNull();
+  schema.draft.mockReturnValue({});
+  schema.candidate.mockReturnValue({});
 });
 
 it('explains read-only access without presenting setup or change links', () => {
@@ -274,9 +337,10 @@ it('explains read-only access without presenting setup or change links', () => {
       workspaceHref="/team/repo/branches/main/workspaces"
     />
   );
-  expect(screen.getByText(/Edit access is required/)).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'Set up Schema' })).toBeVisible();
-  for (const name of ['Set up Schema', 'Open Workspace', 'Propose change']) {
+  expect(screen.getByRole('heading', { name: 'Edit access required' })).toBeVisible();
+  expect(screen.getByText(/Contact a repository admin/)).toBeVisible();
+  expect(screen.queryByText('Add content')).toBeNull();
+  for (const name of ['Open Schema', 'Open Workspace', 'Propose change']) {
     expect(screen.queryByRole('link', { name })).toBeNull();
   }
 });
@@ -300,12 +364,12 @@ it.each([
       workspaceHref="/team/repo/branches/main/workspaces"
     />
   );
-  expect(screen.queryByRole('link', { name: 'Set up Schema' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Open Schema' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Open Workspace' })).toBeNull();
   expect(screen.queryByText('No commits yet')).toBeNull();
   if (state === 'failed')
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load State');
-  if (state === 'committed') expect(screen.getByText('Already loaded State')).toBeVisible();
+  if (state === 'committed') expect(screen.getByText('settings')).toBeVisible();
 });
 
 it('renders the empty repository header instead of hiding it', () => {
@@ -438,7 +502,7 @@ it('offers authorized editing with no Commit and keeps failed input, cancellatio
       repositoryProfile={{ readme: '', tags: ['Saved tag'] }}
     />
   );
-  expect(screen.getByText('No README added yet.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add README' })).toBeVisible();
   expect(screen.getByText('Saved tag')).toBeVisible();
 });
 
@@ -496,7 +560,8 @@ it('prefills only an empty README draft from current repository metadata and per
   );
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.getByText('No README added yet.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add README' })).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
   rerender(<StateOverviewView {...repositoryProps} projectName="Renamed" projectDescription="" />);
   fireEvent.click(screen.getByRole('button', { name: 'Add README', exact: true }));
   expect(screen.getByRole('textbox', { name: 'Repository README' })).toHaveValue('# Renamed\n');
@@ -547,28 +612,57 @@ it('preserves an unsaved repository README when the viewed business Commit chang
   expect(ownProps.onSaveRepositoryProfile).not.toHaveBeenCalled();
 });
 
-it('locates a committed path from the index and opens Structure from the README', () => {
-  overview.mockReturnValue({ data: undefined, loading: false });
+it.each([
+  null,
+  commit,
+])('uses the same header-only README when empty with commit %s', (selected) => {
+  const view = render(
+    <StateOverviewView
+      {...props}
+      introductionSource="repository"
+      commit={selected}
+      commitDigest={selected?.hash ?? null}
+      repositoryProfile={{ readme: '  ', tags: [] }}
+      onViewStructure={vi.fn()}
+      canEditRepository
+      onSaveRepositoryProfile={vi.fn()}
+    />
+  );
+  const readme = screen.getByRole('region', { name: 'Repository information' });
+  const header = within(readme).getByRole('heading', { name: 'README' }).closest('header')!;
+  expect(readme.children).toHaveLength(1);
+  expect(within(header).getByRole('button', { name: 'Add README' })).toBeVisible();
+  expect(within(readme).queryByText('View in Structure')).toBeNull();
+  view.rerender(
+    <StateOverviewView
+      {...props}
+      introductionSource="repository"
+      commit={selected}
+      commitDigest={selected?.hash ?? null}
+      onSaveRepositoryProfile={vi.fn()}
+    />
+  );
+  expect(readme.children).toHaveLength(1);
+  expect(within(readme).getByText('No README added yet.').closest('header')).toBeTruthy();
+  expect(within(readme).queryByRole('button')).toBeNull();
+});
+
+it('opens Structure from a populated README without selecting a directory', () => {
   const inspect = vi.fn();
   render(
     <StateOverviewView
       {...props}
       introductionSource="repository"
+      repositoryProfile={{ readme: 'Guide', tags: [] }}
       commit={commit}
       onViewStructure={inspect}
     />
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Inspect document/title' }));
-  expect(inspect).toHaveBeenLastCalledWith('document/title');
-  fireEvent.click(screen.getByRole('button', { name: 'Collapse document' }));
-  expect(screen.queryByRole('button', { name: 'Inspect document/title' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Expand document' }));
-  expect(screen.getByRole('button', { name: 'Inspect document/title' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'View in Structure' }));
-  expect(inspect).toHaveBeenLastCalledWith();
+  expect(inspect).toHaveBeenCalledExactlyOnceWith();
 });
 
-it('lists immediate children in the committed index without inventing field dates', () => {
+it('lists only folders directly below the root and navigates using their full paths', () => {
   const inspect = vi.fn();
   const groups = {
     ...commit,
@@ -576,8 +670,8 @@ it('lists immediate children in the committed index without inventing field date
       trees: [
         {
           key: 'candidate',
-          slots: { checks: { verify: true }, items: ['b', 'a'], title: 'Test' },
-          children: [],
+          slots: { title: 'Hidden title', checks: { verify: { nested: true } }, items: ['b', 'a'] },
+          children: [{ key: 'empty', slots: {}, children: [] }],
         },
       ],
       relations: [],
@@ -588,25 +682,76 @@ it('lists immediate children in the committed index without inventing field date
       {...props}
       introductionSource="repository"
       commit={groups}
+      modifiedTimes={new Map([['candidate/items', '2026-12-17T08:00:00Z']])}
       onViewStructure={inspect}
     />
   );
   const index = screen.getByRole('region', { name: 'Committed State' });
-  const root = within(index).getByRole('button', { name: 'Inspect candidate' });
-  expect(root).toHaveTextContent('3 fields');
-  expect(root).toHaveTextContent('checks, items, title');
-  const group = within(index).getByRole('button', { name: 'Inspect candidate/checks' });
-  expect(group).toHaveTextContent('1 field');
-  expect(group.querySelector('time')).toBeNull();
-  expect(within(index).getByRole('button', { name: 'Inspect candidate/items' })).toHaveTextContent(
-    '2 items'
-  );
-  fireEvent.click(group);
-  expect(inspect).toHaveBeenCalledWith('candidate/checks');
-  fireEvent.click(within(index).getByRole('button', { name: 'Expand candidate/checks' }));
+  expect(index).not.toHaveTextContent(/candidate|title|nested/i);
   expect(
-    within(index).getByRole('button', { name: 'Inspect candidate/checks/verify' })
-  ).toBeVisible();
+    index.querySelector('[aria-expanded], [title*="candidate"], [aria-label*="candidate"]')
+  ).toBeNull();
+  expect(screen.queryByText('Root')).toBeNull();
+  const buttons = within(index).getAllByRole('button');
+  expect(buttons).toHaveLength(3);
+  expect(buttons[0]).toHaveAccessibleName('Open checks in Structure');
+  expect(buttons[0]).toHaveTextContent('verify');
+  expect(buttons[0]).toHaveTextContent('1 field');
+  expect(buttons[0].querySelector('time')).toBeNull();
+  expect(buttons[1]).toHaveTextContent('2 items');
+  expect(buttons[1].querySelector('time')).toHaveAttribute('datetime', '2026-12-17T08:00:00Z');
+  expect(buttons[2]).toHaveTextContent('Empty object');
+  for (const button of buttons) fireEvent.click(button);
+  expect(inspect.mock.calls).toEqual([
+    ['candidate/checks'],
+    ['candidate/items'],
+    ['candidate/empty'],
+  ]);
+  expect(within(index).getAllByRole('button')).toHaveLength(3);
+});
+
+it('keeps identically named folders in different trees independently addressable', () => {
+  const inspect = vi.fn();
+  const trees = ['first', 'second'].map((key) => ({
+    key,
+    slots: { checks: { ok: true } },
+    children: [],
+  }));
+  render(
+    <StateOverviewView
+      {...props}
+      commit={{ ...commit, content: { trees, relations: [] } }}
+      onViewStructure={inspect}
+    />
+  );
+  const index = screen.getByRole('region', { name: 'Committed State' });
+  expect(index).not.toHaveTextContent(/first|second/);
+  for (const button of within(index).getAllByRole('button')) fireEvent.click(button);
+  expect(inspect.mock.calls).toEqual([['first/checks'], ['second/checks']]);
+});
+
+it('leaves scalar-only content in Structure without showing a tree or first-commit actions', () => {
+  const inspect = vi.fn();
+  const trees = [
+    {
+      key: 'document',
+      slots: { title: 'Hidden title', count: 2, present: false, value: null },
+      children: [],
+    },
+  ];
+  render(
+    <StateOverviewView
+      {...props}
+      introductionSource="repository"
+      commit={{ ...commit, content: { trees, relations: [] } }}
+      onViewStructure={inspect}
+    />
+  );
+  const index = screen.getByRole('region', { name: 'Committed State' });
+  expect(index).not.toHaveTextContent(/document|title|count|present|value|No commits yet/i);
+  expect(within(index).getByText('No top-level folders')).toBeVisible();
+  fireEvent.click(within(index).getByRole('button', { name: 'View in Structure' }));
+  expect(inspect).toHaveBeenCalledExactlyOnceWith();
 });
 
 it('links the commit above the index and preserves the standalone History entry', () => {
@@ -677,7 +822,7 @@ it('pairs version labels with the selected commit, its message link and Schema',
     within(facts)
       .getAllByRole('term')
       .map((term) => term.textContent)
-  ).toEqual(['Root', 'Schema', 'Validation']);
+  ).toEqual(['Schema', 'Validation']);
   expect(within(facts).getByText('Passed')).toBeVisible();
   expect(region.querySelector('time')).toHaveAttribute(
     'title',

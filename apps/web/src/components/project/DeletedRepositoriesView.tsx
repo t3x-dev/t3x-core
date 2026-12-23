@@ -16,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { getProjectRepoPath } from '@/domain/project/repoPath';
 import { repositoryMutationError, useDeletedProjects } from '@/hooks/projects/useDeletedProjects';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import palette from '@/styles/management-palette.module.css';
 import type { Project } from '@/types/api';
 import { cn } from '@/utils/cn';
@@ -33,7 +34,12 @@ export function DeletedRepositoriesView({
 }) {
   const list = useDeletedProjects(namespace, true);
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState('deleted');
+  const { value: sort, select: setSort } = useViewPreference({
+    key: 't3x.directory.deleted-sort',
+    scope: { namespaceId: namespace },
+    options: ['deleted', 'name'],
+    defaultValue: 'deleted',
+  });
   const [page, setPage] = useState(1);
   const matching = list.projects.filter((project) =>
     `${project.name} ${project.metadata?.description ?? ''}`
@@ -138,7 +144,7 @@ export function DeletedRepositoriesView({
           label="Sort deleted repositories"
           value={sort}
           onValueChange={(value) => {
-            setSort(value);
+            setSort(value === 'name' ? 'name' : 'deleted');
             setPage(1);
           }}
           options={[

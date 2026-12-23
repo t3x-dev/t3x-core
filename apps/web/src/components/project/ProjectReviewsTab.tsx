@@ -63,6 +63,7 @@ import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useSettingsStore } from '@/store/settingsStore';
 import { cn } from '@/utils/cn';
+import { FirstPullRequest } from './FirstPullRequest';
 import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
@@ -616,12 +617,24 @@ export function ProjectReviewsTab({
   const [compareCandidates, setCompareCandidates] = useState(() =>
     projectId ? [] : INITIAL_COMPARE_CANDIDATES
   );
-  const [mode, setMode] = useViewPreference(
-    `t3x.pr-list:${projectId ?? 'preview'}`,
-    PR_LIST_MODES,
-    'open'
-  );
-  const [statusFilter, setStatusFilter] = useState<'all' | PullRequestStatus>('all');
+  const scope = { projectId: projectId ?? 'preview' };
+  const {
+    value: mode,
+    select: selectMode,
+    show: showMode,
+  } = useViewPreference({
+    key: 't3x.pr-list',
+    scope,
+    options: PR_LIST_MODES,
+    defaultValue: 'open',
+  });
+  const status = useViewPreference({
+    key: 't3x.pr-status',
+    scope,
+    options: ['all', 'draft', 'open', 'checking', 'ready', 'blocked'],
+    defaultValue: 'all',
+  });
+  const statusFilter = mode === 'open' ? status.value : 'all';
   const [view, setView] = useState<PullRequestView>(initialPullRequestNumber ? 'detail' : 'list');
   const [selectedId, setSelectedId] = useState(
     projectId ? '' : (INITIAL_PULL_REQUESTS[0]?.id ?? '')
@@ -632,11 +645,16 @@ export function ProjectReviewsTab({
     initialDetailTab === 'merge'
       ? 'structured-diff'
       : PR_DETAIL_TABS.find((tab) => tab === initialDetailTab);
-  const [preferredDetailTab, rememberDetailTab, , hasPreferredDetailTab] = useViewPreference(
-    `t3x.pr-detail:${projectId ?? 'preview'}`,
-    PR_DETAIL_TABS,
-    'structured-diff'
-  );
+  const {
+    value: preferredDetailTab,
+    select: rememberDetailTab,
+    hasPreference: hasPreferredDetailTab,
+  } = useViewPreference({
+    key: 't3x.pr-detail',
+    scope,
+    options: PR_DETAIL_TABS,
+    defaultValue: 'structured-diff',
+  });
   const [detailTab, setDetailTab] = useState<PullRequestDetailTab>(requestedTab ?? 'overview');
   useEffect(() => {
     if (requestedTab) setDetailTab(requestedTab);
@@ -954,12 +972,12 @@ export function ProjectReviewsTab({
   const filterUnavailable = Boolean(projectId && !everLoaded.current && listUnavailable);
   const changeListMode = (nextMode: PullRequestListMode) => {
     setCompleted(null);
-    setMode(nextMode);
-    setStatusFilter('all');
+    selectMode(nextMode);
+    status.show();
   };
   const clearListFilters = () => {
     setQuery('');
-    setStatusFilter('all');
+    status.select('all');
     searchInput.current?.focus();
   };
 
@@ -1140,7 +1158,8 @@ export function ProjectReviewsTab({
     markCompareCandidateOpened(next.sourceBranch, next.targetBranch, next.number);
     setSelectedId(next.id);
     setHighlightedId(next.id);
-    setMode('open');
+    showMode('open');
+    status.show('all');
     setQuery('');
     setView('list');
     return next;
@@ -1177,7 +1196,8 @@ export function ProjectReviewsTab({
         }
         setSelectedId(mapped.id);
         setHighlightedId(mapped.id);
-        setMode('open');
+        showMode('open');
+        status.show('all');
         setQuery('');
         setView('list');
         setApiError(null);
@@ -1209,8 +1229,7 @@ export function ProjectReviewsTab({
     onPullRequestNumberChange?.(undefined);
     setSelectedId(finished.id);
     setHighlightedId(finished.id);
-    setMode(finished.status === 'merged' ? 'merged' : 'closed');
-    setStatusFilter('all');
+    showMode(finished.status === 'merged' ? 'merged' : 'closed');
     setQuery('');
     setCloseError(null);
     setMergeError(null);
@@ -1570,13 +1589,50 @@ export function ProjectReviewsTab({
     );
   }
 
+  // Only the unfiltered, repository-wide counts prove that there is no PR
+  // history. A blank tab, filtered page or failed read keeps its list controls.
+  if (
+    view === 'list' &&
+    projectId &&
+    page?.state_counts &&
+    !listUnavailable &&
+    !hasListFilters &&
+    !hasAnyPullRequests &&
+    !cursors.length &&
+    page.total === 0 &&
+    !displayPage?.pull_requests.length
+  ) {
+    return (
+      <section className={listStyles.listPage}>
+        <header className={listStyles.pageHeader}>
+          <div>
+            <h1>Pull requests</h1>
+          </div>
+        </header>
+        <div className={listStyles.listFrame}>
+          <FirstPullRequest
+            key={JSON.stringify([userId, readEpoch, projectId, compareRefreshKey])}
+            projectId={projectId}
+            base={repositoryPath ?? getProjectIdRepoPath(projectId)}
+            canEdit={canEdit}
+            preferredBase={createForm.targetBranch}
+            onCompare={(targetBranch) => {
+              setApiError(null);
+              setCreateForm((form) => ({ ...form, targetBranch }));
+              setView('create');
+            }}
+          />
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={listStyles.listPage}>
       <header className={listStyles.pageHeader}>
         <div>
           <h1>Pull requests</h1>
         </div>
-        {canEdit ? (
+        {canEdit && !filterUnavailable ? (
           <Button
             aria-label="Create PR"
             className={listStyles.newButton}
@@ -1590,9 +1646,9 @@ export function ProjectReviewsTab({
             <Plus aria-hidden="true" />
             New pull request
           </Button>
-        ) : (
+        ) : !canEdit ? (
           <span className={listStyles.resultCount}>Read-only access</span>
-        )}
+        ) : null}
       </header>
       {completed &&
         !hasListFilters &&
@@ -1683,9 +1739,7 @@ export function ProjectReviewsTab({
               <select
                 aria-label="Pull request status"
                 disabled={filterUnavailable}
-                onChange={(event) =>
-                  setStatusFilter(event.target.value as 'all' | PullRequestStatus)
-                }
+                onChange={(event) => status.select(event.target.value as typeof status.value)}
                 value={statusFilter}
               >
                 <option value="all">All open PRs</option>

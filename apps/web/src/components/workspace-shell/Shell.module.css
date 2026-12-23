@@ -198,6 +198,24 @@
   font-weight: 550;
 }
 
+.conversation[data-blank] {
+  justify-content: safe center;
+  overflow-y: auto;
+  padding-block: 20px;
+}
+
+.conversation[data-blank] .historyArea {
+  flex: none;
+}
+
+.conversation[data-blank] .messages {
+  padding-block: 0;
+}
+
+.shell .conversation[data-blank] .composer {
+  margin-block: 0;
+}
+
 .historyArea {
   position: relative;
 }

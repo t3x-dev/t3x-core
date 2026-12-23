@@ -2,6 +2,7 @@
 
 import { dump } from 'js-yaml';
 import { useId, useMemo, useState } from 'react';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './SchemaDefinitionReader.module.css';
 
 type Node = { path: string; spec: Record<string, unknown> };
@@ -42,7 +43,11 @@ export function SchemaDefinitionReader({
   compact?: boolean;
 }) {
   const [query, setQuery] = useState('');
-  const [view, setView] = useState<'structured' | 'yaml'>('structured');
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.schema.definition',
+    options: ['structured', 'yaml'],
+    defaultValue: 'structured',
+  });
   const [copyStatus, setCopyStatus] = useState('');
   const id = useId().replaceAll(':', '');
   const nodes = useMemo(() => nodesOf(definition.nodes), [definition]);

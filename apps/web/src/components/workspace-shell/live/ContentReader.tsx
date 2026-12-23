@@ -12,6 +12,8 @@ import {
 import { contentRows, visibleContentRows } from '@/domain/workspaces/contentReader';
 import type { ChatScope } from '@/domain/workspaces/richMessages';
 import { sameDraft } from '@/domain/workspaces/richMessages';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import { useCommittedContent } from '@/hooks/workspaces/useCommittedContent';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import styles from './ContentReader.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
@@ -22,6 +24,63 @@ const modes = [
   ['YAML', Code2],
 ] as const;
 type Mode = (typeof modes)[number][0];
+
+function useReadingMode(path?: string) {
+  return useViewPreference({
+    key: 't3x.browse.mode',
+    options: modes.map(([label]) => label),
+    defaultValue: 'Read',
+    initialValue: path !== undefined ? 'Structure' : undefined,
+  });
+}
+
+function ReadingModes({ mode, select }: { mode: Mode; select: (mode: Mode) => void }) {
+  return (
+    <fieldset className={styles.modes} aria-label="Read as">
+      {modes.map(([label, Icon]) => (
+        <button
+          type="button"
+          key={label}
+          aria-pressed={mode === label}
+          onClick={() => select(label)}
+        >
+          <Icon size={14} aria-hidden="true" />
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+export function CommittedContent({ projectId, hash }: { projectId: string; hash: string }) {
+  const { data, error, refetch } = useCommittedContent(projectId, hash);
+  const [selected, setSelected] = useState<string>();
+  const mode = useReadingMode();
+  if (error)
+    return (
+      <p role="alert">
+        {error.message}{' '}
+        <button className={styles.link} type="button" onClick={refetch}>
+          Retry
+        </button>
+      </p>
+    );
+  if (!data) return <output>Loading committed content…</output>;
+  return (
+    <>
+      <div className={styles.controls}>
+        <ReadingModes mode={mode.value} select={mode.select} />
+      </div>
+      <ContentSurface
+        value={data}
+        selected={selected}
+        setSelected={setSelected}
+        mode={mode.value}
+        setMode={mode.show}
+      />
+    </>
+  );
+}
 
 export function ContentReader({
   scope,
@@ -34,16 +93,31 @@ export function ContentReader({
 }) {
   const edits = useContext(LiveEditing);
   const current = edits && sameDraft(view, edits.view);
-  const [version, setVersion] = useState('draft');
-  const [mode, setMode] = useState<Mode>(path ? 'Structure' : 'Read');
   const [selected, setSelected] = useState(path);
   const head = view.basis.refHead;
   const [snapshot] = useState(view.fixedReview?.snapshotId);
+  const [openedWithWorkingCopy] = useState(Boolean(current));
+  // Restore a category only when this reader offers it. A different fixed
+  // snapshot must never be mistaken for the previously inspected Review.
+  const versionChoice = useViewPreference({
+    key: 't3x.browse.version',
+    scope,
+    options: [
+      'draft',
+      'base',
+      ...(current || openedWithWorkingCopy ? ['working'] : []),
+      ...(snapshot ? ['fixed:' + snapshot] : []),
+    ],
+    defaultValue: 'draft',
+    initialValue: path !== undefined ? 'draft' : undefined,
+  });
+  const version = versionChoice.value.startsWith('fixed:') ? 'fixed' : versionChoice.value;
+  const { value: mode, select: setMode, show: showMode } = useReadingMode(path);
   const surface: ReaderState = {
     mode,
     selected,
     setSelected,
-    setMode,
+    setMode: showMode,
     edit:
       current &&
       edits.canEdit &&
@@ -59,7 +133,9 @@ export function ContentReader({
         <select
           aria-label="Content version"
           value={version}
-          onChange={(e) => setVersion(e.target.value)}
+          onChange={(e) =>
+            versionChoice.select(e.target.value === 'fixed' ? 'fixed:' + snapshot : e.target.value)
+          }
         >
           {(current || version === 'working') && (
             <option value="working">
@@ -76,19 +152,7 @@ export function ContentReader({
           </option>
           {snapshot && <option value="fixed">Fixed review · {snapshot.slice(0, 12)}</option>}
         </select>
-        <fieldset className={styles.modes} aria-label="Read as">
-          {modes.map(([label, Icon]) => (
-            <button
-              type="button"
-              key={label}
-              aria-pressed={mode === label}
-              onClick={() => setMode(label)}
-            >
-              <Icon size={14} aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </fieldset>
+        <ReadingModes mode={mode} select={setMode} />
       </div>
       {version === 'working' ? (
         current ? (
