@@ -233,6 +233,8 @@
 }
 .menu {
   min-width: 190px;
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
 }
 .menu :global([role="menuitem"]) {
   gap: 8px;
@@ -241,11 +243,6 @@
 }
 .menu .dangerAction {
   color: var(--status-error);
-}
-.menuNote {
-  padding: 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
 }
 .pagination {
   position: sticky;
@@ -478,6 +475,7 @@
   border: 1px solid currentColor;
   border-radius: 99px;
   font: 600 12px / 1.4 var(--font-sans, system-ui);
+  letter-spacing: normal;
 }
 .desktop .viewTabs {
   margin-top: 10px;
@@ -496,48 +494,6 @@
 }
 .repositories[data-layout="design1"] {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
-}
-.taskPicker {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
-.taskPicker button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  min-height: 68px;
-  padding: 12px 16px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--design-radius);
-  background: var(--surface-card);
-  color: var(--text-primary);
-  font-weight: 650;
-  text-align: left;
-}
-.taskPicker button > span {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--surface-panel);
-}
-.taskPicker button > svg {
-  margin-left: auto;
-}
-.taskPicker button[aria-pressed="true"] {
-  background: var(--design-solid);
-  color: var(--design-on-solid);
-  border-color: var(--design-solid);
-}
-.taskPicker button[aria-pressed="true"] > span {
-  background: color-mix(in srgb, currentColor 13%, transparent);
 }
 .desktop .repositoryRow {
   position: relative;
@@ -565,25 +521,90 @@
   place-items: center start;
 }
 .repositoryRow[data-layout="design1"] {
-  grid-template-rows: auto 1fr auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 16px 18px;
+  min-width: 0;
+  isolation: isolate;
+  box-shadow: none;
 }
 .repositoryRow[data-layout="design1"] .repositoryCover {
-  min-height: 70px;
-  margin: -20px -20px 0;
-  padding: 14px 20px;
-  border-radius: var(--design-radius) var(--design-radius) 0 0;
-  border-bottom: 1px solid var(--stroke-default);
-  background-color: var(--design-banner);
-  background-image: var(--design-motif);
-  background-repeat: no-repeat;
-  background-size: 55% 100%;
-  background-position: right;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.repositoryRow[data-layout="design1"]:has(> button) .repositoryCover {
+  padding-right: 34px;
 }
 .repositoryRow[data-layout="design1"] .repositoryCover > span {
-  width: 40px;
-  height: 40px;
-  background: var(--surface-card);
+  padding: 0;
+  border: 0;
+}
+.repositoryRow[data-layout="design1"] .repositoryCover > [data-tone] {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--identity-bg) 70%, var(--surface-card));
+}
+.repositoryRow[data-layout="design1"] .repositoryCover > [data-tone] svg {
+  width: 16px;
+  height: 16px;
+}
+.repositoryCover .owner {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.repositoryRow[data-layout="design1"] > button:last-child {
+  top: 14px;
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: transparent;
+}
+.repositoryRow[data-layout="design1"] > button:last-child:is(:hover, [data-state="open"]) {
+  background: var(--surface-panel);
   color: var(--text-primary);
+}
+.repositoryRow[data-layout="design1"] .rowContent {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.repositoryRow[data-layout="design1"] .rowMeta {
+  margin-top: auto;
+  padding-top: 6px;
+  gap: 4px 14px;
+}
+.repositoryRow[data-layout="design1"] .description {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.repositoryRow[data-layout="design1"] .rowTags {
+  gap: 4px;
+}
+.repositoryRow[data-layout="design1"] .rowTags button {
+  --identity-fg: var(--accent-commit);
+  --identity-bg: var(--accent-commit-soft);
+  position: relative;
+  z-index: 1;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-weight: 400;
+}
+.repositoryRow[data-layout="design1"] .rowTags button:not(:hover, [aria-pressed="true"]) {
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+}
+.repositoryRow[data-layout="design1"] .rowTags svg {
+  display: none;
+}
+.repositoryRow[data-layout="design1"] .commitMetric {
+  color: inherit;
 }
 .repositoryCover,
 .rowContent,
@@ -597,7 +618,20 @@
 }
 .repositoryRow[data-layout="design1"] .repositoryLink h3 {
   font-family: var(--design-display);
-  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+/* One native link covers the card. Tags and the menu sit above its hit area. */
+.repositoryRow[data-layout="design1"] .repositoryLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--design-radius);
+}
+.repositoryRow[data-layout="design1"]:has(.repositoryLink:is(:hover, :focus-visible)) {
+  border-color: var(--design-link);
+}
+.repositoryRow[data-layout="design1"] .repositoryLink:hover {
+  text-decoration: none;
 }
 .taskGroups,
 .taskGroup {
@@ -633,21 +667,12 @@
   color: var(--accent-commit);
 }
 .taskLinks a:focus-visible,
-.taskPicker button:focus-visible,
 .repositoryIndex button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .taskLinks a > svg:last-child {
   margin-left: auto;
-}
-.repositoryRow[data-layout="design1"] .taskLinks {
-  padding-top: 8px;
-  border-top: 1px solid var(--stroke-divider);
-}
-.repositoryRow[data-layout="design1"] .taskLinks a:first-child {
-  background: var(--accent-commit-soft);
-  color: var(--accent-commit);
 }
 .desktop[data-layout="design2"] .viewTabs button[aria-current] {
   border-color: var(--design-link);
@@ -829,22 +854,6 @@
     max-height: 180px;
     overflow: auto;
   }
-  .taskPicker {
-    gap: 5px;
-  }
-  .taskPicker button {
-    gap: 5px;
-    min-height: 48px;
-    padding: 7px;
-    font-size: 12px;
-  }
-  .taskPicker button > span {
-    width: 24px;
-    height: 24px;
-  }
-  .taskPicker button > svg {
-    display: none;
-  }
   .repositoryRow[data-layout="design2"] .taskGroup {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -909,24 +918,6 @@
 .desktop[data-layout="design2"] .pagination button {
   color: var(--text-primary);
   background: var(--surface-card);
-}
-.repositoryRow[data-layout="design1"]:nth-of-type(3n + 2) .repositoryCover {
-  background-color: light-dark(#e2dfbe, #3c3a2b);
-  background-image: repeating-linear-gradient(
-    125deg,
-    transparent 0 12px,
-    #777c4863 13px 14px,
-    transparent 15px 24px
-  );
-}
-.repositoryRow[data-layout="design1"]:nth-of-type(3n) .repositoryCover {
-  background-color: light-dark(#e6cdbe, #45312b);
-  background-image: repeating-radial-gradient(
-    circle at 70% 100%,
-    transparent 0 11px,
-    #975d4860 12px 13px,
-    transparent 14px 20px
-  );
 }
 .directoryHeading .boardPicker {
   color: var(--design-banner-ink);
@@ -1064,9 +1055,6 @@
 }
 .desktop[data-layout="design1"] .recent h2 {
   font: 600 21px / 1.3 var(--design-display);
-}
-.desktop[data-layout="design1"] .recentLinks a {
-  border-inline-start: 4px solid var(--design-link);
 }
 .desktop[data-layout="design2"] .recent {
   padding: 12px 16px;

@@ -9,7 +9,6 @@ import {
   Clock3,
   Ellipsis,
   FileDiff,
-  FolderOpen,
   GitBranch,
   GitCommitHorizontal,
   GitPullRequest,
@@ -163,15 +162,14 @@ function ProjectMetrics({ project }: { project: ProjectSummary }) {
 
 function ProjectActions({
   onDelete,
-  onOpen,
   onRename,
   project,
 }: {
   onDelete: (project: ProjectSummary) => void;
-  onOpen: (project: ProjectSummary) => void;
   onRename: (project: ProjectSummary) => void;
   project: ProjectSummary;
 }) {
+  if (project.canEdit !== true && project.canDelete !== true) return null;
   const path = getProjectRepoPath(project);
   return (
     <DropdownMenu>
@@ -181,12 +179,6 @@ function ProjectActions({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={cn(palette.scope, styles.menu)}>
-        <DropdownMenuItem asChild>
-          <Link href={repositoryLocation(path, '', '')} onNavigate={() => onOpen(project)}>
-            <FolderOpen aria-hidden="true" size={15} />
-            Open repository
-          </Link>
-        </DropdownMenuItem>
         {project.canEdit === true && (
           <>
             <DropdownMenuItem
@@ -217,9 +209,6 @@ function ProjectActions({
             Delete repository
           </DropdownMenuItem>
         )}
-        {project.canEdit === false && project.canDelete === false && (
-          <p className={styles.menuNote}>You have read access.</p>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -230,8 +219,6 @@ const directoryTasks = [
   { id: 'edit', label: 'Edit', icon: Pencil },
   { id: 'review', label: 'Review', icon: ScanSearch },
 ] as const;
-
-type DirectoryTask = (typeof directoryTasks)[number]['id'];
 
 function repositoryTasks(project: ProjectSummary) {
   const base = getProjectRepoPath(project);
@@ -268,7 +255,6 @@ function repositoryTasks(project: ProjectSummary) {
 
 function ProjectRow({
   design,
-  task,
   onDelete,
   onOpen,
   onRename,
@@ -279,7 +265,6 @@ function ProjectRow({
   showCounts,
 }: {
   design: DesignVariant;
-  task: DirectoryTask;
   onDelete: (project: ProjectSummary) => void;
   onRename: (project: ProjectSummary) => void;
   project: ProjectSummary;
@@ -289,13 +274,21 @@ function ProjectRow({
   showAccess: boolean;
   showCounts: boolean;
 }) {
-  const links = repositoryTasks(project);
-  const groups =
-    design === 'design1' ? directoryTasks.filter((group) => group.id === task) : directoryTasks;
+  const card = design === 'design1';
+  const links = card ? null : repositoryTasks(project);
+  const owner = showAccess && project.namespace && (
+    <span className={styles.owner}>
+      <span className={card ? 'sr-only' : undefined}>Owner: </span>
+      {project.namespace}
+    </span>
+  );
+  const visibility = project.visibility && <RepositoryVisibility value={project.visibility} />;
   return (
     <article className={styles.repositoryRow} data-layout={design}>
-      <div className={styles.repositoryCover} aria-hidden="true">
+      <div className={styles.repositoryCover}>
         <RepositoryMark id={project.id} icon={project.repositoryProfile?.icon} />
+        {card && owner}
+        {card && visibility}
       </div>
       <div className={styles.rowContent}>
         <div className={styles.rowHeading}>
@@ -308,8 +301,10 @@ function ProjectRow({
             <h3>{project.name}</h3>
             <NavigationFeedback />
           </Link>
-          {project.visibility && <RepositoryVisibility value={project.visibility} />}
-          {project.canEdit === false && <span className={styles.readOnly}>Read only</span>}
+          {!card && visibility}
+          {project.canEdit === false && (!card || !showAccess) && (
+            <span className={styles.readOnly}>Read only</span>
+          )}
         </div>
         {project.description && <p className={styles.description}>{project.description}</p>}
         {Boolean(project.repositoryProfile?.tags.length) && (
@@ -325,7 +320,7 @@ function ProjectRow({
           </div>
         )}
         <div className={styles.rowMeta}>
-          {showAccess && project.namespace && <span>Owner: {project.namespace}</span>}
+          {!card && owner}
           {showAccess && (
             <span>
               {project.canDelete === true
@@ -339,33 +334,33 @@ function ProjectRow({
           <span>Created {project.updatedAt}</span>
         </div>
       </div>
-      <div className={styles.taskGroups}>
-        {groups.map(({ id, label, icon: GroupIcon }) => (
-          <section key={id} aria-label={label} className={styles.taskGroup} data-task={id}>
-            {design !== 'design1' && (
+      {links && (
+        <div className={styles.taskGroups}>
+          {directoryTasks.map(({ id, label, icon: GroupIcon }) => (
+            <section key={id} aria-label={label} className={styles.taskGroup} data-task={id}>
               <h4>
                 <GroupIcon size={18} aria-hidden="true" />
                 {label}
               </h4>
-            )}
-            <div className={styles.taskLinks}>
-              {links[id].map(({ label, icon: Icon, href }) => (
-                <Link
-                  key={label}
-                  href={href}
-                  prefetch={false}
-                  onNavigate={() => recordRecentProjectOpen(project.id)}
-                >
-                  <Icon size={15} aria-hidden="true" />
-                  {label}
-                  <ArrowRight size={13} aria-hidden="true" />
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-      <ProjectActions onDelete={onDelete} onOpen={onOpen} onRename={onRename} project={project} />
+              <div className={styles.taskLinks}>
+                {links[id].map(({ label, icon: Icon, href }) => (
+                  <Link
+                    key={label}
+                    href={href}
+                    prefetch={false}
+                    onNavigate={() => recordRecentProjectOpen(project.id)}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    {label}
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      <ProjectActions onDelete={onDelete} onRename={onRename} project={project} />
     </article>
   );
 }
@@ -452,7 +447,6 @@ function ProjectDirectoryContent({
   directoryUserId?: string;
 }) {
   const design = useSettingsStore((state) => state.designVariant);
-  const [task, setTask] = useState<DirectoryTask>('inspect');
   const [selectedId, setSelectedId] = useState<string>();
   const accessible = scope === 'accessible';
   const openDirectoryRepository = useOpenDirectoryRepository();
@@ -1035,8 +1029,8 @@ function ProjectDirectoryContent({
                           size="sm"
                         >
                           {showFirstPageCounts && counts.loading
-                            ? 'Loading repository counts…'
-                            : 'Load repository counts'}
+                            ? 'Loading commits and branches…'
+                            : 'Show commit and branch counts'}
                         </Button>
                       )}
                     {hasFilter && (
@@ -1066,24 +1060,6 @@ function ProjectDirectoryContent({
                     aria-busy={loading}
                     data-layout={design}
                   >
-                    {displayed.length > 0 && design === 'design1' && (
-                      <fieldset className={styles.taskPicker} aria-label="Repository tasks">
-                        {directoryTasks.map(({ id, label, icon: Icon }) => (
-                          <button
-                            key={id}
-                            type="button"
-                            aria-pressed={task === id}
-                            onClick={() => setTask(id)}
-                          >
-                            <span>
-                              <Icon size={20} aria-hidden="true" />
-                            </span>
-                            {label}
-                            <ArrowRight size={16} aria-hidden="true" />
-                          </button>
-                        ))}
-                      </fieldset>
-                    )}
                     {displayed.length > 0 && design === 'design2' && (
                       <nav className={styles.repositoryIndex} aria-label="Repository index">
                         {displayed.map((item) => (
@@ -1105,7 +1081,6 @@ function ProjectDirectoryContent({
                         <ProjectRow
                           key={project.id}
                           design={design}
-                          task={task}
                           project={{
                             ...project,
                             commitsCount:
