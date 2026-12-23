@@ -114,7 +114,7 @@ test('creates and independently maintains repository information without busines
   expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(844);
   await page.getByRole('textbox', { name: 'Repository README' }).fill('');
   await page.getByRole('button', { name: 'Save README', exact: true }).click();
-  await expect(page.getByText('No README added yet.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add README', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit tags', exact: true }).click();
   await clearTags();
   await page.getByRole('button', { name: 'Save tags', exact: true }).click();

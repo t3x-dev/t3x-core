@@ -326,7 +326,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
       'aria-current',
       'page'
     );
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -580,7 +580,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
       'aria-current',
       'page'
     );
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Structure/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
@@ -602,7 +602,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     renderProjectContent();
 
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Structure' })).toBeInTheDocument();
     expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
@@ -711,7 +711,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     renderProjectContent();
 
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Structure/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
@@ -733,7 +733,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     renderProjectContent();
 
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Structure' })).toBeInTheDocument();
     expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
     expect(useCanvasStore.getState().openNodeId).toBeNull();
@@ -797,7 +797,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
       expect(fetchProject).toHaveBeenCalledWith('proj_test');
       expect(screen.getByRole('tab', { name: 'Structure' })).toBeInTheDocument();
     });
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
     expect(screen.queryByText(/Project not found/i)).toBeNull();
     expect(replaceMock).not.toHaveBeenCalled();

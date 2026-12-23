@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronRight,
   CircleHelp,
@@ -10,6 +11,7 @@ import {
   GitCommit,
   History,
   Link2,
+  ListTree,
   type LucideIcon,
   Network,
   ShieldCheck,
@@ -123,6 +125,7 @@ import { cn } from '@/utils/cn';
 import { buildReturnTo, safeInternalReturnTo } from '@/utils/navigationReturn';
 import { markNavigationTiming } from '@/utils/navigationTiming';
 import { BranchLoadError } from './BranchLoadError';
+import { StartRow } from './RepositoryStart';
 import { StateArtifactDialog } from './StateArtifactDialog';
 import { StateEmptyContent } from './StateEmptyContent';
 import { StateFieldDetails } from './StateFieldDetails';
@@ -1018,10 +1021,12 @@ export function ProjectStateTab({
                     aria-label="State version status"
                     className={`${inspectionStyles.surface} ${inspectionStyles.page}`}
                   >
-                    <StateStructureHeader
-                      dataMode={activeView}
-                      onDataModeChange={updateActiveView}
-                    />
+                    {(snapshot.primaryError || snapshot.loading) && (
+                      <StateStructureHeader
+                        dataMode={activeView}
+                        onDataModeChange={updateActiveView}
+                      />
+                    )}
                     {snapshot.primaryError ? (
                       <Alert
                         title="No committed state loaded"
@@ -1039,10 +1044,11 @@ export function ProjectStateTab({
                     ) : snapshot.loading ? (
                       <output className={inspectionStyles.pending}>Loading state</output>
                     ) : (
-                      <StateEmpty
-                        message="Start in a Workspace, review your changes, and create the first commit."
-                        title="No commit on this branch"
-                      />
+                      <StartRow icon={ListTree} title="No committed structure">
+                        <button type="button" onClick={() => updateActiveView('overview')}>
+                          <ArrowLeft aria-hidden="true" size={14} /> Overview
+                        </button>
+                      </StartRow>
                     )}
                   </section>
                 ) : null}
@@ -1054,6 +1060,16 @@ export function ProjectStateTab({
                     historyHref={historyHref}
                     historyReturnTo={currentStateReturnTo}
                     workspaceHref={workspaceHref}
+                    branchWorkspace={
+                      !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading
+                        ? projectWorkspaces.workspaces.find(
+                            (row) =>
+                              row.projectId === projectId &&
+                              row.targetBranch === inspectedBranch &&
+                              row.status !== 'committed'
+                          )
+                        : undefined
+                    }
                     commits={snapshot.commits}
                     commit={headCommit}
                     projectId={projectId}
@@ -3734,30 +3750,6 @@ function stateInspectorResultTextToneClass(tone: StateInspectorTone): string {
   if (tone === 'removed') return 'text-[var(--text-tertiary)]';
   if (tone === 'neutral') return 'text-[var(--text-primary)]';
   return 'text-[var(--diff-added-text)]';
-}
-
-function StateEmpty({
-  message,
-  title,
-  workspaceHref,
-}: {
-  message: string;
-  title: string;
-  workspaceHref?: string;
-}) {
-  return (
-    <div className="flex min-h-[360px] items-center justify-center p-8 text-center">
-      <div>
-        <h2 className="text-base font-bold text-[var(--text-primary)]">{title}</h2>
-        <p className="mt-2 max-w-md text-sm text-[var(--text-secondary)]">{message}</p>
-        {workspaceHref ? (
-          <Button asChild className="mt-4">
-            <Link href={workspaceHref}>Open Workspace</Link>
-          </Button>
-        ) : null}
-      </div>
-    </div>
-  );
 }
 
 function selectVisibleBranchHead(commits: ApiCommit[]): ApiCommit | null {

@@ -3,7 +3,17 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StateOverviewView } from '@/components/project/StateOverviewView';
+import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import type { ApiCommit } from '@/types/api';
+
+const schema = vi.hoisted(() => ({
+  draft: vi.fn((): unknown => ({})),
+  candidate: vi.fn((): unknown => ({})),
+}));
+vi.mock('@/hooks/schemas/useSchemaDraftStatus', () => ({ useSchemaDraftStatus: schema.draft }));
+vi.mock('@/hooks/schemas/useStudioSchemaEditCandidate', () => ({
+  useStudioSchemaEditCandidate: schema.candidate,
+}));
 
 const overview = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/commits/useStateOverview', () => ({ useStateOverview: overview }));
@@ -225,17 +235,20 @@ it('renders an empty repository with its own metadata and no committed state', (
       name: 'Open Workspace',
     })
   ).toHaveAttribute('href', '/project/empty?tab=workspaces');
-  expect(screen.getByRole('link', { name: 'Set up Schema' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Open Schema' })).toHaveAttribute(
     'href',
     '/project/empty?tab=schemas'
   );
-  expect(screen.getByText(/You can skip this and start in Workspace/)).toBeVisible();
+  const summary = screen.getByText('Add content').closest('summary')!;
+  expect(screen.getByText(/You can add a Schema later/)).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(screen.getByText(/You can add a Schema later/)).toBeVisible();
+  fireEvent.keyDown(summary, { key: 'Escape' });
+  expect(screen.getByText(/You can add a Schema later/)).not.toBeVisible();
+  expect(screen.queryByText(/Compose/)).toBeNull();
   expect(screen.queryByText('Committed')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Expand rendered State' })).toBeNull();
-  expect(screen.getAllByRole('link', { name: 'Propose change' })[0]).toHaveAttribute(
-    'href',
-    '/project/empty?tab=workspaces'
-  );
+  expect(screen.queryByRole('link', { name: 'Propose change' })).toBeNull();
 });
 
 it('offers the same branch-scoped next steps with only a repository README', () => {
@@ -253,7 +266,7 @@ it('offers the same branch-scoped next steps with only a repository README', () 
   );
   expect(screen.getByRole('heading', { name: 'Getting started' })).toBeVisible();
   expect(screen.getByText('No commits yet')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Set up Schema' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Open Schema' })).toHaveAttribute(
     'href',
     '/team/repo/branches/feature%2Fa/schemas'
   );
@@ -261,6 +274,48 @@ it('offers the same branch-scoped next steps with only a repository README', () 
     'href',
     '/team/repo/branches/feature%2Fa/workspaces'
   );
+});
+
+it('distinguishes the saved candidate from the definition in the current branch draft', () => {
+  overview.mockReturnValue({ data: undefined, loading: false });
+  const workspace = getProjectWorkspaceStarterCandidate('p');
+  const view = {
+    basis: { refName: workspace.targetBranch },
+    currentSchema: { status: 'bound', schemaHash: 'active' },
+  };
+  const candidate = {
+    workspaceId: workspace.id,
+    revision: 3,
+    authoringDraft: { resultSchemaHash: 'pending' },
+  };
+  schema.draft.mockReturnValue({ view });
+  schema.candidate.mockReturnValue({ candidate });
+  const content = () => (
+    <StateOverviewView
+      {...props}
+      introductionSource="repository"
+      commitDigest={null}
+      canEditRepository
+      branchWorkspace={workspace}
+      schemaHref="/team/repo/branches/main/schemas"
+      workspaceHref="/team/repo/workspace-shell"
+    />
+  );
+  const ui = render(content());
+  expect(screen.getByText('Candidate r3 · Not adopted')).toBeVisible();
+  expect(screen.getByText('Continue editing')).toBeVisible();
+  schema.candidate.mockReturnValue({
+    candidate: { ...candidate, authoringDraft: { resultSchemaHash: 'active' } },
+  });
+  ui.rerender(content());
+  expect(screen.getByText('In use')).toBeVisible();
+  expect(screen.queryByText(/Not adopted/)).toBeNull();
+  schema.draft.mockReturnValue({ view: { ...view, basis: { refName: 'other' } } });
+  ui.rerender(content());
+  expect(screen.getByText('Status unavailable')).toBeVisible();
+  expect(screen.queryByText('In use')).toBeNull();
+  schema.draft.mockReturnValue({});
+  schema.candidate.mockReturnValue({});
 });
 
 it('explains read-only access without presenting setup or change links', () => {
@@ -274,9 +329,10 @@ it('explains read-only access without presenting setup or change links', () => {
       workspaceHref="/team/repo/branches/main/workspaces"
     />
   );
-  expect(screen.getByText(/Edit access is required/)).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'Set up Schema' })).toBeVisible();
-  for (const name of ['Set up Schema', 'Open Workspace', 'Propose change']) {
+  expect(screen.getByRole('heading', { name: 'Edit access required' })).toBeVisible();
+  expect(screen.getByText(/Contact a repository admin/)).toBeVisible();
+  expect(screen.queryByText('Add content')).toBeNull();
+  for (const name of ['Open Schema', 'Open Workspace', 'Propose change']) {
     expect(screen.queryByRole('link', { name })).toBeNull();
   }
 });
@@ -300,7 +356,7 @@ it.each([
       workspaceHref="/team/repo/branches/main/workspaces"
     />
   );
-  expect(screen.queryByRole('link', { name: 'Set up Schema' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Open Schema' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Open Workspace' })).toBeNull();
   expect(screen.queryByText('No commits yet')).toBeNull();
   if (state === 'failed')
@@ -438,7 +494,7 @@ it('offers authorized editing with no Commit and keeps failed input, cancellatio
       repositoryProfile={{ readme: '', tags: ['Saved tag'] }}
     />
   );
-  expect(screen.getByText('No README added yet.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add README' })).toBeVisible();
   expect(screen.getByText('Saved tag')).toBeVisible();
 });
 

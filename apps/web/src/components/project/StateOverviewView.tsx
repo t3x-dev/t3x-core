@@ -8,13 +8,13 @@ import {
 import {
   ArrowRight,
   BookOpen,
-  Braces,
-  FileCode2,
   GitCommitHorizontal,
   Globe2,
+  Info,
   List,
   LockKeyhole,
   Pencil,
+  Plus,
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -27,9 +27,11 @@ import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
 import type { StateReading } from '@/hooks/commits/useStateReading';
 import type { ApiCommit } from '@/types/api';
+import type { WorkspaceCandidate } from '@/types/workspaces';
 import { RepositoryDescriptionEditor } from './RepositoryDescriptionEditor';
 import { RepositoryTag } from './RepositoryIdentity';
 import { RepositoryProfileEditor } from './RepositoryProfileEditor';
+import { StateFirstChange } from './StateFirstChange';
 import styles from './StateOverviewView.module.css';
 import { StatePageFooter } from './StatePageFrame';
 import { StateReadmeEditor } from './StateReadmeEditor';
@@ -67,6 +69,7 @@ export function StateOverviewView({
   embedded = false,
   historyHref,
   workspaceHref,
+  branchWorkspace,
   introductionSource = 'repository',
   repositoryProfile = EMPTY_PROFILE,
   canEditRepository = false,
@@ -91,6 +94,7 @@ export function StateOverviewView({
   historyHref?: string;
   historyReturnTo?: string;
   workspaceHref?: string;
+  branchWorkspace?: WorkspaceCandidate;
   commits?: ApiCommit[];
   commit?: ApiCommit | null;
   projectId: string;
@@ -186,7 +190,9 @@ export function StateOverviewView({
     !stateLoading &&
     !failed &&
     (roots.length > 0 || schemaName || validationLabel || runsHref);
-  const showSidebar = showAbout || showFacts || (historyHref && !embedded);
+  const firstChange = empty && !stateLoading && !failed && !version;
+  const compactReadme = firstChange && !hasReadme && !editing;
+  const showSidebar = showAbout || showFacts || firstChange || (historyHref && !embedded);
   const retryContent = stateError ? onRetryState : error ? retry : undefined;
   return (
     <div
@@ -198,7 +204,7 @@ export function StateOverviewView({
         {!hideHeader ? projectHeader : null}
         {navigation !== undefined ? (
           navigation
-        ) : (
+        ) : firstChange ? null : (
           <div className={styles.toolbar}>
             <div className={styles.actions}>
               {workspaceHref && canEditRepository ? (
@@ -272,71 +278,12 @@ export function StateOverviewView({
                   ) : null}
                 </div>
               ) : empty ? (
-                <div className={styles.emptyState}>
-                  <div className={styles.yamlIllustration} aria-hidden="true">
-                    <FileCode2 />
-                    <div>
-                      <span>YAML</span>
-                      <i />
-                      <i />
-                      <i />
-                    </div>
-                  </div>
-                  <div className={styles.emptyContent}>
-                    <h3>No commits yet</h3>
-                    <p>
-                      Your committed data will appear here.{' '}
-                      {canEditRepository
-                        ? 'Choose how to start.'
-                        : 'Edit access is required to set up Schema or prepare a change. Ask a repository admin for access.'}
-                    </p>
-                  </div>
-                  <div className={styles.startActions}>
-                    {[
-                      {
-                        href: schemaHref,
-                        title: 'Set up Schema',
-                        Icon: Braces,
-                        description:
-                          'Choose a template or define data rules. You can skip this and start in Workspace.',
-                      },
-                      {
-                        href: workspaceHref,
-                        title: 'Open Workspace',
-                        Icon: Pencil,
-                        description:
-                          'Import data or start editing in Compose, then review and commit your first change.',
-                      },
-                    ].map(({ href, title, Icon, description }) => {
-                      const content = (
-                        <>
-                          <Icon className={styles.startIcon} aria-hidden="true" />
-                          <div>
-                            <h4>{title}</h4>
-                            <p>{description}</p>
-                          </div>
-                          {canEditRepository && href ? (
-                            <ArrowRight className={styles.startArrow} aria-hidden="true" />
-                          ) : null}
-                        </>
-                      );
-                      return canEditRepository && href ? (
-                        <Link
-                          key={title}
-                          href={href}
-                          className={styles.startCard}
-                          aria-label={title}
-                        >
-                          {content}
-                        </Link>
-                      ) : (
-                        <div key={title} className={styles.startCard} aria-disabled="true">
-                          {content}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                <StateFirstChange
+                  canEdit={canEditRepository && !version}
+                  workspace={branchWorkspace}
+                  schemaHref={schemaHref}
+                  workspaceHref={workspaceHref}
+                />
               ) : semantic ? (
                 <StateStructureSummary
                   key={commitDigest}
@@ -354,10 +301,23 @@ export function StateOverviewView({
             </section>
             <section
               aria-label={version ? 'Version introduction' : 'Repository information'}
-              className={styles.readmeContent}
+              className={compactReadme ? styles.firstReadme : styles.readmeContent}
               data-design-card
             >
-              {editing && canEdit ? (
+              {compactReadme ? (
+                <header ref={readmeHeaderRef} tabIndex={-1} className={styles.readmeHeader}>
+                  <h2>
+                    <BookOpen aria-hidden="true" /> README
+                  </h2>
+                  {canEdit ? (
+                    <Button size="sm" variant="canvas-outline" onClick={() => setEditing(true)}>
+                      <Plus aria-hidden="true" /> Add README
+                    </Button>
+                  ) : (
+                    <span>No README added yet.</span>
+                  )}
+                </header>
+              ) : editing && canEdit ? (
                 <StateReadmeEditor
                   key={projectId}
                   initial={
@@ -494,12 +454,15 @@ export function StateOverviewView({
           </div>
           {showSidebar ? (
             <aside className={styles.sidebar} aria-label="State information">
-              {showAbout ? (
+              {showAbout || firstChange ? (
                 <section
                   className={styles.about}
                   aria-label={version ? 'About this version' : 'About this project'}
                 >
-                  <h2>{version ? 'About this version' : 'About'}</h2>
+                  <h2 className={firstChange ? styles.firstHeading : undefined}>
+                    {firstChange && <Info size={16} aria-hidden="true" />}
+                    {version ? 'About this version' : 'About'}
+                  </h2>
                   {canEditDescription ? (
                     <RepositoryDescriptionEditor
                       key={projectId}
@@ -508,6 +471,8 @@ export function StateOverviewView({
                     />
                   ) : shownDescription ? (
                     <p className={styles.description}>{shownDescription}</p>
+                  ) : firstChange ? (
+                    <p className={styles.sidebarHint}>No description</p>
                   ) : null}
                   {showTags ? (
                     <fieldset
