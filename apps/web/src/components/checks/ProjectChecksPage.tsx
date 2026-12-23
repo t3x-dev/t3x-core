@@ -1,16 +1,18 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ListChecks, RefreshCw, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
+import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
 import { shortHash } from '@/domain/format/formatters';
 import { CHECK_KIND_LABELS, checksHref, decodeCheckRecordId } from '@/domain/project/checks';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
-  workspaceLocation,
+  repositoryBranch,
+  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { prChecksNumber, runLocations, runReturnLabel } from '@/domain/project/runNavigation';
 import { RUN_RESULTS, recordLabel } from '@/domain/project/runRecords';
@@ -40,7 +42,6 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
   const pathname = usePathname();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
-  const workspacesHref = workspaceLocation(base, 'main');
   const query = useSearchParams().toString();
   const router = useRouter();
   const params = new URLSearchParams(query);
@@ -60,6 +61,12 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
     listHref,
     reportHref,
   } = runLocations(base, projectId, pathname, params);
+  const origin = returnTo ? new URL(returnTo, 'https://t3x.local') : null;
+  const branch =
+    repositoryBranch(pathname, params) ??
+    (origin && repositoryBranch(origin.pathname, origin.searchParams));
+  const workspaceHref = workspaceShellLocation(base, branch);
+  const showTools = !recordId && (scoped || current?.error || !!current?.records.length);
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
   function clearFilters() {
     const next = new URLSearchParams(pagination.cleanQuery);
@@ -116,9 +123,9 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
           {!recordId ? <RunSections base={base} /> : null}
         </div>
         <div className={styles.headerActions}>
-          {!recordId ? (
-            <Link href={workspacesHref}>
-              Open Workspaces <ArrowRight size={14} />
+          {showTools ? (
+            <Link href={workspaceHref} prefetch={false}>
+              Open Workspace <ArrowRight size={14} />
             </Link>
           ) : null}
           <Button variant="outline" size="sm" disabled={!current} onClick={() => refresh()}>
@@ -126,7 +133,7 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
           </Button>
         </div>
       </header>
-      {!recordId ? (
+      {showTools ? (
         <div className={styles.toolbar}>
           <form
             className={styles.search}
@@ -277,11 +284,16 @@ function CheckRecordsPage({ projectId, recordId: routeRecordId }: ProjectChecksP
           <p>Clear the search and filters to see the newest run records.</p>
         </div>
       ) : (
-        <div className={styles.empty}>
-          <h2>No run records yet</h2>
-          <p>
-            Prepare a review in a Workspace or run checks from a pull request to record evidence.
-          </p>
+        <div className={styles.start}>
+          <StartRow
+            icon={ListChecks}
+            title="No run records yet"
+            detail="Prepare a review in Workspace."
+          >
+            <Link href={workspaceHref} prefetch={false} data-primary>
+              Open Workspace
+            </Link>
+          </StartRow>
         </div>
       )}
     </div>

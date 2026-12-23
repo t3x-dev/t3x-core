@@ -140,8 +140,40 @@ describe('Repository Checks', () => {
     mocks.list.mockResolvedValue({ records: [], next_cursor: null });
     render(<ProjectChecksPage projectId="p" />);
     expect(await screen.findByRole('heading', { name: 'No run records yet' })).toBeVisible();
-    expect(screen.getByText(/Prepare a review/)).toBeVisible();
+    expect(screen.getByText('Prepare a review in Workspace.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
+      'href',
+      '/owner/repo/workspace-shell'
+    );
+    expect(screen.queryByLabelText('Search run records')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+  it.each([
+    [
+      '/owner/repo/checks',
+      'returnTo=%2Fowner%2Frepo%2Fbranches%2Fwork%252Fone%2Fworkspaces%3Fworkspace%3Dprivate',
+      '/owner/repo/branches/work%2Fone/workspace-shell',
+    ],
+    [
+      '/project/p',
+      'tab=checks&branch=work%2Fone&candidate=private',
+      '/project/p?tab=workspace-shell&branch=work%2Fone',
+    ],
+    [
+      '/owner/repo/checks',
+      'returnTo=%2Fowner%2Fother%2Fbranches%2Fdev%2Fworkspaces',
+      '/owner/repo/workspace-shell',
+    ],
+  ])('opens the repository chat without passing private scope from %s?%s', async (path, query, href) => {
+    mocks.pathname = path;
+    mocks.query = query;
+    mocks.list.mockResolvedValue({ records: [], next_cursor: null });
+    render(<ProjectChecksPage projectId="p" />);
+    expect(await screen.findByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
+      'href',
+      href
+    );
   });
   it('opens the exact record and preserves list filters in its return link', async () => {
     mocks.query = 'workspace=ws%3Amain&kind=review';
@@ -152,9 +184,9 @@ describe('Repository Checks', () => {
     expect(url.searchParams.get('returnTo')).toBe(
       '/owner/repo/checks?workspace=ws%3Amain&kind=review'
     );
-    expect(screen.getByRole('link', { name: 'Open Workspaces' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      '/owner/repo/branches/main/workspaces'
+      '/owner/repo/workspace-shell'
     );
     fireEvent.click(screen.getByRole('button', { name: /Older records/ }));
     await waitFor(() =>
