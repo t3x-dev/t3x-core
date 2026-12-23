@@ -643,7 +643,8 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('opens the Schema reader with five views and explicit setup when there is no commit', () => {
+  it('opens the Schema reader with five views and explicit setup when there is no commit', async () => {
+    vi.mocked(fetchProject).mockResolvedValue({ ...TEST_PROJECT, can_edit: true } as never);
     searchParamsValue = new URLSearchParams('tab=schemas');
     renderProjectContent();
     expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute('aria-current', 'page');
@@ -656,12 +657,12 @@ describe('ProjectDetailPage — project-first shell states', () => {
         .map((tab) => tab.textContent)
     ).toEqual(['Structure', 'Relations', 'Rules', 'Changes', 'Versions']);
     expect(within(views).getByRole('tab', { name: 'Structure', selected: true })).toBeVisible();
-    expect(within(reader).getByRole('heading', { name: 'No committed State yet' })).toBeVisible();
-    expect(within(reader).getByRole('link', { name: 'Set up Schema' })).toHaveAttribute(
+    expect(await within(reader).findByText('Blank Schema')).toBeVisible();
+    expect(within(reader).getByRole('link', { name: 'Open Studio' })).toHaveAttribute(
       'href',
       expect.stringContaining('schemaMode=edit')
     );
-    expect(within(reader).getByRole('link', { name: 'Import schema' })).toHaveAttribute(
+    expect(within(reader).getByRole('link', { name: 'Browse library' })).toHaveAttribute(
       'href',
       expect.stringContaining('studioTarget=proj_test')
     );

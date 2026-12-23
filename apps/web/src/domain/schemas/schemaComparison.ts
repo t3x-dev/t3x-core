@@ -22,6 +22,7 @@ export type SchemaComparisonData = {
   pending?: boolean;
   error?: string;
   hasCandidate: boolean;
+  candidateNotAdopted?: boolean;
   returnToStudio?: boolean;
 };
 

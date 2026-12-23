@@ -107,3 +107,77 @@
   font-weight: 600;
   color: var(--text-primary);
 }
+
+.start,
+.example {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  overflow-wrap: anywhere;
+}
+.example {
+  margin: 0 16px 16px 42px;
+  max-width: 520px;
+  overflow: hidden;
+}
+.example header,
+.example header div,
+.example dl > div,
+.example dt,
+.start > output,
+.start > [role="alert"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.example header {
+  padding: 8px 16px;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.example header svg {
+  color: var(--accent-commit);
+}
+.example header div {
+  margin-left: auto;
+  gap: 0;
+  background: var(--surface-card);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--stroke-default);
+}
+.example button {
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  border-radius: inherit;
+}
+.example button[aria-pressed="true"] {
+  background: var(--accent-commit-soft);
+  color: var(--accent-commit);
+  font-weight: 600;
+}
+.example dl {
+  padding: 8px 16px;
+}
+.example dl > div {
+  padding: 6px 0;
+}
+.example dt {
+  min-width: 40%;
+}
+.example dt svg,
+.example dd,
+.start > output,
+.start > [role="alert"] > span {
+  color: var(--text-secondary);
+}
+.start > output,
+.start > [role="alert"] {
+  padding: 16px;
+  gap: 12px;
+}
+.start > [role="alert"] button {
+  margin-left: auto;
+  color: var(--accent-commit);
+  cursor: pointer;
+}

@@ -1,8 +1,17 @@
 'use client';
 
-import { ArrowRight, ChevronDown, ChevronRight, GitCompare, Globe, Tags } from 'lucide-react';
+import {
+  ArrowRight,
+  Braces,
+  ChevronDown,
+  ChevronRight,
+  GitCompare,
+  Globe,
+  Tags,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useRef } from 'react';
+import { StartRow } from '@/components/project/RepositoryStart';
 import { historyTime, shortHash } from '@/domain/format/formatters';
 import {
   type PublishedDefinition,
@@ -21,6 +30,8 @@ import type { PublicationAction } from './useSchemaPublication';
 
 type Props = {
   data: SchemaComparisonData;
+  emptyBranch?: boolean;
+  onRetry?: () => void;
   adopted?: string | null;
   expanded?: string;
   continueHref?: string;
@@ -33,6 +44,8 @@ type Props = {
 
 function WorkspaceVersion({
   data,
+  emptyBranch,
+  onRetry,
   adopted,
   release,
   onCompare,
@@ -63,17 +76,35 @@ function WorkspaceVersion({
           </span>
         )}
       </header>
-      {workspace && (
-        <div className={s.entry}>
-          <strong>In use</strong>
-          <div>
-            {current} {adopted && <code title={adopted}>{shortHash(adopted)}</code>}
+      {emptyBranch && !pending && !error && !adopted ? (
+        <StartRow
+          icon={Braces}
+          title={
+            workspace?.authoringLedger || hasCandidate ? 'No Schema adopted' : 'Draft not prepared'
+          }
+        />
+      ) : (
+        workspace &&
+        !pending &&
+        !error && (
+          <div className={s.entry}>
+            <strong>In use</strong>
+            <div>
+              {current} {adopted && <code title={adopted}>{shortHash(adopted)}</code>}
+            </div>
           </div>
-        </div>
+        )
       )}
       {pending ? (
         <output className={s.feedback}>Checking the Workspace…</output>
-      ) : !workspace && !hasCandidate ? (
+      ) : error && onRetry ? (
+        <p role="alert" className={s.feedback}>
+          {error}{' '}
+          <button type="button" onClick={onRetry}>
+            Retry
+          </button>
+        </p>
+      ) : emptyBranch && !hasCandidate ? null : !workspace && !hasCandidate ? (
         <p className={s.feedback}>{error || 'No Workspace selected.'}</p>
       ) : !hasCandidate ? (
         <p className={s.feedback}>{error || 'No pending candidate in this Workspace.'}</p>
@@ -81,7 +112,12 @@ function WorkspaceVersion({
         <div className={s.entry}>
           <strong>{label ?? 'Candidate'}</strong>
           <div>
-            {error || (data.expectedCandidate ? 'Saved separately from the draft' : 'Preview only')}
+            {error ||
+              (data.expectedCandidate
+                ? emptyBranch && data.candidateNotAdopted
+                  ? 'Not adopted'
+                  : 'Saved separately from the draft'
+                : 'Preview only')}
             {!error && preview?.schemaHash && (
               <code title={preview.schemaHash}>{shortHash(preview.schemaHash)}</code>
             )}
@@ -147,17 +183,20 @@ function Versions(props: Props) {
   const history = useProjectYSchemaVersions(data.projectId);
   const releaseButton = useRef<HTMLButtonElement>(null);
   const items = useMemo(() => publishedDefinitions(history.versions), [history.versions]);
+  const noReleases = props.emptyBranch && !history.pending && !history.error && !items.length;
   const current =
     history.pending || history.error ? undefined : workspaceRelease(items, data, adopted);
   return (
     <div className={s.versions}>
       <WorkspaceVersion {...props} release={current} />
       <section aria-label="Published versions">
-        <header>
-          <Tags size={15} aria-hidden="true" />
-          <h2>Published versions</h2>
-          {!history.pending && !history.error && <span>{items.length}</span>}
-        </header>
+        {!noReleases && (
+          <header>
+            <Tags size={15} aria-hidden="true" />
+            <h2>Published versions</h2>
+            {!history.pending && !history.error && <span>{items.length}</span>}
+          </header>
+        )}
         {history.pending ? (
           <output className={s.feedback}>Loading published versions…</output>
         ) : history.error ? (
@@ -167,6 +206,8 @@ function Versions(props: Props) {
               Retry
             </button>
           </div>
+        ) : noReleases ? (
+          <StartRow icon={Tags} title="No published versions" />
         ) : !items.length ? (
           <p className={s.feedback}>No versions have been published from this repository.</p>
         ) : (

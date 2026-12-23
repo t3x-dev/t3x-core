@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowLeftRight, ArrowRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -200,7 +201,11 @@ export function SchemaComparison({
   data,
   choice,
   onSelect,
+  emptyCandidate,
+  onRetry,
 }: {
+  emptyCandidate?: ReactNode;
+  onRetry?: () => void;
   data: SchemaComparisonData;
   choice: SchemaComparisonChoice;
   onSelect: (value: SchemaComparisonChoice) => void;
@@ -237,6 +242,15 @@ export function SchemaComparison({
           selection={choice}
           onSelect={(pair) => onSelect({ ...pair, mode: 'releases' })}
         />
+      ) : data.error && onRetry ? (
+        <p className={s.empty} role="alert">
+          {data.error}{' '}
+          <button type="button" onClick={onRetry}>
+            Retry
+          </button>
+        </p>
+      ) : mode === 'candidate' && emptyCandidate ? (
+        emptyCandidate
       ) : data.workspace ? (
         <CandidateChanges
           key={JSON.stringify([data.projectId, data.workspace.id, epoch])}

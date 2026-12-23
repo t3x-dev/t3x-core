@@ -501,50 +501,25 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.editor[data-workbench-footer][data-schema-unavailable] {
-  min-height: 400px;
-}
-.editor[data-workbench-footer][data-schema-unavailable] .content {
+.editor[data-workbench-footer]:is([data-schema-unavailable], [data-schema-empty]) .content {
   grid-template-columns: minmax(0, 1fr);
 }
-.editor[data-workbench-footer][data-schema-unavailable] .fieldWorkarea {
-  height: 100%;
+.editor[data-workbench-footer]:is([data-schema-unavailable], [data-schema-empty]) .fieldWorkarea {
+  height: auto;
+  min-height: 0;
 }
-.editor[data-workbench-footer][data-schema-unavailable] .fieldMain {
+.editor[data-workbench-footer]:is([data-schema-unavailable], [data-schema-empty]) .fieldMain {
   height: auto;
 }
-.editor[data-workbench-footer][data-schema-unavailable] .fieldScroll {
-  display: grid;
-  place-items: center;
-  min-height: 360px;
-  padding: 24px;
+.editor[data-workbench-footer]:is([data-schema-unavailable], [data-schema-empty]) .fieldScroll {
+  padding: 0;
 }
-.editor[data-workbench-footer][data-schema-unavailable] .fieldTree {
+.editor[data-workbench-footer]:is([data-schema-unavailable], [data-schema-empty]) .fieldTree {
   display: none;
 }
 .editor[data-workbench-footer][data-schema-unavailable] .feedback {
   min-width: 0;
   padding: 0;
-}
-.editor[data-workbench-footer][data-schema-unavailable] .emptyState {
-  padding: 24px 0;
-  text-align: center;
-  line-height: 1.7;
-}
-.editor[data-workbench-footer][data-schema-unavailable] .emptyState strong {
-  color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 600;
-}
-.emptyIcon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: 0 auto 16px;
-  border-radius: var(--radius-workbench);
-  background: var(--accent-branch-soft);
-  color: var(--yaml-number);
 }
 .emptyToolbar {
   display: flex;
@@ -558,39 +533,6 @@
   color: var(--text-secondary);
   box-shadow: none;
 }
-.editor[data-workbench-footer][data-schema-empty] .content {
-  grid-template-columns: minmax(0, 1fr);
-}
-.editor[data-workbench-footer][data-schema-empty] .fieldWorkarea {
-  height: 360px;
-  min-height: 320px;
-}
-.editor[data-workbench-footer][data-schema-empty] .fieldScroll {
-  display: grid;
-  place-items: center;
-  min-height: 260px;
-}
-.editor[data-workbench-footer][data-schema-empty] .fieldTree {
-  display: none;
-}
-.editor[data-workbench-footer][data-schema-empty] .emptyState {
-  text-align: center;
-}
-.editor[data-workbench-footer][data-schema-empty] .emptyState strong {
-  font-size: 15px;
-  color: var(--text-primary);
-}
-.editor[data-workbench-footer][data-schema-empty] .emptyActions {
-  justify-content: center;
-}
-.editor[data-workbench-footer][data-schema-unavailable] .emptyActions {
-  justify-content: center;
-  margin-top: 20px;
-}
-.editor[data-workbench-footer][data-schema-unavailable] .emptyActions button {
-  box-shadow: none;
-}
-
 .search,
 .fieldIdentity {
   display: contents;

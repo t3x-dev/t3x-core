@@ -24,6 +24,7 @@ import type { SchemaFamilyPreview, SchemaReleasePreview } from '@/types/schemas'
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
 interface ProjectSchemasTabProps {
+  canEdit?: boolean;
   projectId: string;
   tab?: 'schemas' | 'discover' | 'browse';
 }
@@ -35,7 +36,12 @@ interface BindingFeedback {
 
 export function ProjectSchemasTab(props: ProjectSchemasTabProps) {
   return (
-    <SchemaCatalogExperience key={props.projectId} projectId={props.projectId} tab={props.tab}>
+    <SchemaCatalogExperience
+      key={props.projectId}
+      projectId={props.projectId}
+      tab={props.tab}
+      canEdit={props.canEdit}
+    >
       <ProjectSchemaStudio {...props} />
     </SchemaCatalogExperience>
   );
