@@ -63,6 +63,7 @@ const item = {
   license: 'MIT',
 };
 beforeEach(() => {
+  localStorage.clear();
   vi.clearAllMocks();
   mocks.query = '';
   mocks.picks.mockResolvedValue({
@@ -140,6 +141,24 @@ it('uses real editorial releases and public projects while retaining visual card
   expect(route.pathname).toBe('/explore/schemas/t3x/care-checklist/1.0.0');
   expect(route.search).toBe('');
 });
+it('restores the chosen Browse category and layout without overriding an explicit catalog link', () => {
+  const page = <ExploreExperience viewer="member" pageView="browse" />;
+  const first = render(page);
+  const category = (name: string) =>
+    within(screen.getByRole('group', { name: 'Catalog type' })).getByRole('button', { name });
+  fireEvent.click(category('Schemas'));
+  fireEvent.click(screen.getByRole('button', { name: 'List view' }));
+  first.unmount();
+  mocks.query = 'type=projects&layout=grid';
+  const link = render(page);
+  expect(category('Projects')).toHaveAttribute('aria-pressed', 'true');
+  link.unmount();
+  mocks.query = '';
+  render(page);
+  expect(category('Schemas')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'List view' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('takes Discover category choices to typed Browse results', () => {
   render(<ExploreExperience viewer="member" />);
   fireEvent.click(

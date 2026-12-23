@@ -42,6 +42,7 @@ import {
 import { useExploreEditorPicks } from '@/hooks/explore/useExploreEditorPicks';
 import { useSchemaCatalog, useSchemaCollections } from '@/hooks/schemas/useSchemaCatalog';
 import { type LibraryScope, useSchemaLibrary } from '@/hooks/schemas/useSchemaLibrary';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import palette from '@/styles/management-palette.module.css';
 import { ContentCard } from './ContentCard';
 import { DiscoveryTopics } from './DiscoveryTopics';
@@ -94,9 +95,26 @@ export function ExploreExperience({
 }) {
   const search = useSearchParams();
   const router = useRouter();
-  const query = search.toString();
-  const params = new URLSearchParams(query);
+  const params = new URLSearchParams(search);
   const view = pageView ?? (params.get('view') === 'browse' ? 'browse' : 'discover');
+  const release = !snapshotId && (releaseAddress || params.has('catalogName'));
+  const project = !snapshotId && params.get('project');
+  const listing = !release && !project && !snapshotId;
+  const browsing = listing && view === 'browse';
+  const neutral =
+    browsing && !Array.from(params.keys()).some((key) => key !== 'layout' && key !== 'view');
+  const catalogType = useViewPreference({
+    key: 't3x.explore.type',
+    options: ['all', 'schemas', 'content', 'projects'],
+    defaultValue: 'all',
+  });
+  const display = useViewPreference({
+    key: 't3x.explore.layout',
+    options: ['grid', 'list'],
+    defaultValue: 'grid',
+  });
+  if (neutral && catalogType.value !== 'all') params.set('type', catalogType.value);
+  if (browsing && !params.has('layout') && display.value === 'list') params.set('layout', 'list');
   const requestedType = params.get('type');
   const type =
     requestedType === 'projects' || requestedType === 'schemas' || requestedType === 'content'
@@ -106,7 +124,6 @@ export function ExploreExperience({
   const showProjects = type === 'all' || type === 'projects';
   const showContent = type === 'all' || type === 'content';
   const layout = params.get('layout') === 'list' ? 'list' : 'grid';
-  const release = !snapshotId && (releaseAddress || params.has('catalogName'));
   const legacyListHref =
     !release && !snapshotId && (params.has('view') || params.get('type') === 'all')
       ? exploreListHref(view, params)
@@ -115,8 +132,6 @@ export function ExploreExperience({
   useEffect(() => {
     if (legacyListHref) replace(`${legacyListHref}${window.location.hash}`, { scroll: false });
   }, [legacyListHref, replace]);
-  const project = !snapshotId && params.get('project');
-  const listing = !release && !project && !snapshotId;
   const routeSearch = params.get('q') ?? '';
   const [searchText, setSearchText] = useState(routeSearch);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -127,6 +142,38 @@ export function ExploreExperience({
     viewer === 'member' && view === 'browse' && type === 'schemas' && params.get('branch')
       ? params.get('studioTarget')
       : null;
+  const preferenceScope = library ? { projectId: library } : 'user';
+  const collections = useSchemaCollections(listing && showSchemas, viewer);
+  const libraryScope = useViewPreference({
+    key: 't3x.explore.library',
+    scope: preferenceScope,
+    options: ['all', 'official', 'mine'],
+    defaultValue: 'all',
+  });
+  const kind = useViewPreference({
+    key: 't3x.explore.kind',
+    scope: preferenceScope,
+    options: ['', 'core', 'schema', 'module'],
+    defaultValue: '',
+  });
+  const topic = useViewPreference({
+    key: 't3x.explore.topic',
+    scope: preferenceScope,
+    options: ['', ...collections.items.map((item) => item.id)],
+    defaultValue: '',
+  });
+  // Materialize restored values in outgoing links and return positions, leaving
+  // explicitly filtered catalog links and exact releases alone.
+  if (
+    neutral ||
+    (listing && library && !routeSearch && !schemaFilters.some((key) => params.has(key)))
+  ) {
+    if (library && !params.has('scope') && libraryScope.value !== 'all')
+      params.set('scope', libraryScope.value);
+    if (kind.value) params.set('kind', kind.value);
+    if (topic.value) params.set('collection', topic.value);
+  }
+  const query = params.toString();
   const source = params.get('scope');
   const scope: LibraryScope = source === 'mine' || source === 'official' ? source : 'all';
   if (routeSearch) browseQuery.set('q', routeSearch);
@@ -134,7 +181,6 @@ export function ExploreExperience({
   for (const key of activeSchemaFilters) browseQuery.set(key, params.get(key)!);
   const catalog = useSchemaLibrary(library, scope, browseQuery, listing && showSchemas);
   const picks = useExploreEditorPicks(type, listing && view === 'discover');
-  const collections = useSchemaCollections(listing && showSchemas, viewer);
   const projectQuery = new URLSearchParams({ limit: view === 'discover' ? '6' : '24' });
   if (routeSearch) projectQuery.set('q', routeSearch);
   if (params.get('projectTag')) projectQuery.set('tag', params.get('projectTag')!);
@@ -203,6 +249,8 @@ export function ExploreExperience({
     applyFilters({ view: 'browse' });
   }
   function reset() {
+    kind.select('');
+    topic.select('');
     setSearchText('');
     setFilterReset((value) => value + 1);
     navigate(
@@ -212,6 +260,8 @@ export function ExploreExperience({
     );
   }
   function removeFilter(key: string) {
+    if (key === 'kind') kind.select('');
+    if (key === 'collection') topic.select('');
     if (key === 'q') setSearchText('');
     navigate({ [key]: undefined });
   }
@@ -241,8 +291,11 @@ export function ExploreExperience({
     recovery: activeSchemaFilters.length
       ? {
           label: 'Clear schema filters',
-          onClick: () =>
-            navigate(Object.fromEntries(activeSchemaFilters.map((key) => [key, undefined]))),
+          onClick: () => {
+            kind.select('');
+            topic.select('');
+            navigate(Object.fromEntries(activeSchemaFilters.map((key) => [key, undefined])));
+          },
         }
       : clearSearch,
   };
@@ -367,9 +420,10 @@ export function ExploreExperience({
                       key={value}
                       type="button"
                       aria-pressed={type === value}
-                      onClick={() =>
-                        applyFilters({ view: 'browse', type: value === 'all' ? undefined : value })
-                      }
+                      onClick={() => {
+                        catalogType.select(value);
+                        applyFilters({ view: 'browse', type: value === 'all' ? undefined : value });
+                      }}
                     >
                       {value[0].toUpperCase() + value.slice(1)}
                     </button>
@@ -564,7 +618,10 @@ export function ExploreExperience({
                             className={styles.filterOption}
                             type="button"
                             aria-pressed={!params.has('collection')}
-                            onClick={() => applyFilters({ collection: undefined })}
+                            onClick={() => {
+                              topic.select('');
+                              applyFilters({ collection: undefined });
+                            }}
                           >
                             All topics {!params.has('collection') && <Check size={14} />}
                           </button>
@@ -585,7 +642,10 @@ export function ExploreExperience({
                               key={item.id}
                               type="button"
                               aria-pressed={params.get('collection') === item.id}
-                              onClick={() => applyFilters({ collection: item.id })}
+                              onClick={() => {
+                                topic.select(item.id);
+                                applyFilters({ collection: item.id });
+                              }}
                             >
                               {item.title}
                               {params.get('collection') === item.id && <Check size={14} />}
@@ -596,9 +656,10 @@ export function ExploreExperience({
                           KIND · SCHEMAS
                           <select
                             value={params.get('kind') ?? ''}
-                            onChange={(event) =>
-                              applyFilters({ kind: event.target.value || undefined })
-                            }
+                            onChange={(event) => {
+                              kind.select(event.target.value as typeof kind.value);
+                              applyFilters({ kind: event.target.value || undefined });
+                            }}
                           >
                             <option value="">All definitions</option>
                             <option value="schema">Schema · complete definition</option>
@@ -645,7 +706,10 @@ export function ExploreExperience({
                       projectId={library}
                       params={params}
                       scope={scope}
-                      onChange={(value) => navigate({ scope: value === 'all' ? undefined : value })}
+                      onChange={(value) => {
+                        libraryScope.select(value);
+                        navigate({ scope: value === 'all' ? undefined : value });
+                      }}
                     />
                   ) : (
                     <div className={styles.resultHeading} data-design-banner>
@@ -655,7 +719,10 @@ export function ExploreExperience({
                           type="button"
                           aria-label="Card view"
                           aria-pressed={layout === 'grid'}
-                          onClick={() => navigate({ layout: 'grid' })}
+                          onClick={() => {
+                            display.select('grid');
+                            navigate({ layout: 'grid' });
+                          }}
                         >
                           <Grid2X2 size={16} />
                         </button>
@@ -663,7 +730,10 @@ export function ExploreExperience({
                           type="button"
                           aria-label="List view"
                           aria-pressed={layout === 'list'}
-                          onClick={() => navigate({ layout: 'list' })}
+                          onClick={() => {
+                            display.select('list');
+                            navigate({ layout: 'list' });
+                          }}
                         >
                           <List size={17} />
                         </button>

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { Button } from '@/components/ui/button';
 import { useValidateStudioSample } from '@/hooks/schemas/useStudioPreview';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { StudioDefinitionPreview } from './StudioDefinitionPreview';
 
 /** Keyed by the compiled selection: sample edits cannot survive a module/version change. */
@@ -22,7 +23,12 @@ export function StudioSamplePreview({
   xray: boolean;
   title?: string;
 }) {
-  const [sampleId, setSampleId] = useState(preview.samples[0]?.id);
+  const { value: sampleId, select: setSampleId } = useViewPreference({
+    key: 't3x.schema.author-sample',
+    scope: { projectId },
+    options: preview.samples.map((item) => item.id),
+    defaultValue: preview.samples[0]?.id ?? '',
+  });
   const sample = preview.samples.find((item) => item.id === sampleId) ?? preview.samples[0];
   if (!sample) return <StudioDefinitionPreview preview={preview} xray={xray} />;
   return (

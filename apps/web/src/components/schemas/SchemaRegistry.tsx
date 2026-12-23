@@ -22,6 +22,7 @@ import {
   publishedSchemaFamilyId,
   publishedSchemaReleaseId,
 } from '@/domain/schemas/publishedSchemaVersions';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type {
   PublishedSchemaVersionManifest,
   SchemaCompositionWorkspaceContext,
@@ -31,7 +32,7 @@ import type { SchemaFamilyPreview, SchemaReleasePreview } from '@/types/schemas'
 import { cn } from '@/utils/cn';
 import { SchemaModuleRegistry } from './modules/SchemaModuleRegistry';
 import { SchemaBindingActions, type SchemaBindingActionsState } from './SchemaBindingActions';
-import { type SchemaDetailView, SchemaReleaseDetail } from './SchemaReleaseDetail';
+import { SchemaReleaseDetail } from './SchemaReleaseDetail';
 import { SchemaReleaseList } from './SchemaReleaseList';
 
 interface SchemaIdentityUpdate {
@@ -63,18 +64,48 @@ export function SchemaRegistry({
   onRestoreIdentity,
   onUpdateIdentity,
 }: SchemaRegistryProps) {
-  const [registryView, setRegistryView] = useState<'compose' | 'versions'>('versions');
+  const preferenceScope = compositionWorkspace
+    ? { projectId: compositionWorkspace.projectId }
+    : 'user';
+  const {
+    value: registryView,
+    select: chooseRegistryView,
+    show: setRegistryView,
+  } = useViewPreference({
+    key: 't3x.schema.registry',
+    scope: preferenceScope,
+    options: ['compose', 'versions'],
+    defaultValue: 'versions',
+  });
   const initialFamily =
     families.find((family) => family.id === defaultFamilyId) ?? families[0] ?? null;
   const [selectedFamilyId, setSelectedFamilyId] = useState(initialFamily?.id ?? '');
   const [selectedReleaseIds, setSelectedReleaseIds] = useState<Record<string, string>>({});
-  const [activeView, setActiveView] = useState<SchemaDetailView>('structure');
+  const {
+    value: activeView,
+    select: setActiveView,
+    show: showView,
+  } = useViewPreference({
+    key: 't3x.schema.release-view',
+    scope: preferenceScope,
+    options: ['structure', 'relations', 'rules', 'changes'],
+    defaultValue: 'structure',
+  });
   const [linkedArtifact, setLinkedArtifact] = useState<{
     canonicalName: string;
     version?: string;
   }>();
   const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<LibraryScope>('all');
+  const {
+    value: scope,
+    select: setScope,
+    show: showScope,
+  } = useViewPreference({
+    key: 't3x.schema.library-scope',
+    scope: preferenceScope,
+    options: ['all', 'mine', 'official'],
+    defaultValue: 'all',
+  });
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
@@ -92,6 +123,7 @@ export function SchemaRegistry({
       if (family && release) {
         setSelectedFamilyId(family.id);
         setSelectedReleaseIds((previous) => ({ ...previous, [family.id]: release.id }));
+        showScope('all');
         setRegistryView('versions');
       }
       return;
@@ -99,6 +131,7 @@ export function SchemaRegistry({
     if (routeQuery.get('mode') !== 'compose') return;
     const linkedFamily = routeQuery.get('family');
     if (linkedFamily && families.some((family) => family.id === linkedFamily)) {
+      showScope('all');
       setSelectedFamilyId(linkedFamily);
     }
     const canonicalName = routeQuery.get('module');
@@ -109,14 +142,7 @@ export function SchemaRegistry({
       });
     }
     setRegistryView('compose');
-  }, [families]);
-
-  useEffect(() => {
-    if (families.some((family) => family.id === selectedFamilyId)) return;
-    setSelectedFamilyId(
-      families.find((family) => family.id === defaultFamilyId)?.id ?? families[0]?.id ?? ''
-    );
-  }, [defaultFamilyId, families, selectedFamilyId]);
+  }, [families, showScope, setRegistryView]);
 
   const visibleFamilies = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -136,10 +162,13 @@ export function SchemaRegistry({
 
   useEffect(() => {
     if (visibleFamilies.some((family) => family.id === selectedFamilyId)) return;
-    setSelectedFamilyId(visibleFamilies[0]?.id ?? '');
-    setActiveView('structure');
+    setSelectedFamilyId(
+      visibleFamilies.find((family) => family.id === defaultFamilyId)?.id ??
+        visibleFamilies[0]?.id ??
+        ''
+    );
     setIdentityFeedback(undefined);
-  }, [selectedFamilyId, visibleFamilies]);
+  }, [defaultFamilyId, selectedFamilyId, visibleFamilies]);
 
   const selectedFamily = families.find((family) => family.id === selectedFamilyId) ?? null;
   const selectedRelease = selectedFamily
@@ -158,7 +187,6 @@ export function SchemaRegistry({
 
   function handleSelectFamily(familyId: string) {
     setSelectedFamilyId(familyId);
-    setActiveView('structure');
     setIdentityFeedback(undefined);
   }
 
@@ -168,7 +196,6 @@ export function SchemaRegistry({
       ...releaseIds,
       [selectedFamily.id]: releaseId,
     }));
-    setActiveView('structure');
   }
 
   async function handleVersionPublished(version: PublishedSchemaVersionManifest) {
@@ -179,7 +206,8 @@ export function SchemaRegistry({
       ...releaseIds,
       [publishedFamily]: publishedSchemaReleaseId(version.canonicalName, version.version),
     }));
-    setActiveView('structure');
+    showScope('all');
+    showView('structure');
     setRegistryView('versions');
   }
 
@@ -237,7 +265,7 @@ export function SchemaRegistry({
     return (
       <section className="h-full overflow-auto bg-[var(--surface-app)] p-2.5 min-[481px]:p-4">
         <div className="mx-auto w-full max-w-[1480px]">
-          <SchemaRegistryHeader registryView={registryView} onViewChange={setRegistryView} />
+          <SchemaRegistryHeader registryView={registryView} onViewChange={chooseRegistryView} />
           <SchemaModuleRegistry
             family={schemaArtifactFamily(selectedFamily?.id)}
             initialArtifactName={linkedArtifact?.canonicalName}
@@ -260,7 +288,7 @@ export function SchemaRegistry({
       className="h-full overflow-auto bg-[var(--surface-app)] p-2.5 min-[481px]:p-4"
     >
       <div className="mx-auto w-full max-w-[1480px]">
-        <SchemaRegistryHeader registryView={registryView} onViewChange={setRegistryView} />
+        <SchemaRegistryHeader registryView={registryView} onViewChange={chooseRegistryView} />
 
         <section
           data-module-library-layout="true"

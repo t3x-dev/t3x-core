@@ -2,9 +2,9 @@
 
 import { dump } from 'js-yaml';
 import { AlertTriangle, Ban, Check, CheckCircle2, CircleDot, Info } from 'lucide-react';
-import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { findSchemaArtifactInstance } from '@/data/schemaArtifactInstances';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SchemaArtifactInstance, SchemaArtifactPreview } from '@/types/schemaModules';
 import { SchemaArtifactIcon } from './SchemaArtifactIcon';
 
@@ -99,7 +99,11 @@ function ModuleArtifactDetail({
   artifact: SchemaArtifactPreview;
   instance: SchemaArtifactInstance;
 }) {
-  const [view, setView] = useState<ModuleDetailView>('rendered');
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.schema.module-view',
+    options: MODULE_VIEWS.map((view) => view.id),
+    defaultValue: 'rendered',
+  });
   const yaml = dump(instance.value, { lineWidth: 100, noRefs: true, sortKeys: false }).trimEnd();
   const panelId = `${artifact.canonicalName.replaceAll('/', '-').replaceAll('@', '-')}-module-view`;
 
