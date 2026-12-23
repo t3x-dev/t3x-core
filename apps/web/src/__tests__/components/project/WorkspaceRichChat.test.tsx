@@ -1523,6 +1523,35 @@ describe('live Workspace Shell replies', () => {
     expect(screen.queryByText('Reading…')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+  it('reopens Browse content in the chosen format without adopting a field jump or another draft version', async () => {
+    await open(false);
+    const browse = () => {
+      if (!screen.queryByRole('button', { name: 'Browse content' })) click('Open tools');
+      click('Browse content');
+    };
+    const version = () => screen.getByRole('combobox', { name: 'Content version' });
+    browse();
+    expect(get('Read')).toHaveAttribute('aria-pressed', 'true');
+    click('Structure');
+    fireEvent.change(version(), { target: { value: 'base' } });
+    fireEvent.click(screen.getByTitle('network/timeout'));
+    click('Read field');
+    expect(get('Read')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /^Close Browse content/ }));
+    browse();
+    expect(get('Structure')).toHaveAttribute('aria-pressed', 'true');
+    expect(version()).toHaveValue('base');
+    expect(screen.queryByRole('region', { name: 'Selected field' })).toBeNull();
+    cleanup();
+    sessionStorage.clear();
+    api.workspaceId = crypto.randomUUID();
+    await open(false);
+    browse();
+    expect(get('Structure')).toHaveAttribute('aria-pressed', 'true');
+    expect(version()).toHaveValue('draft');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it('keeps the selected field through a change of format and only reads the requested version', async () => {
     api.read.mockResolvedValue({
       ...view,

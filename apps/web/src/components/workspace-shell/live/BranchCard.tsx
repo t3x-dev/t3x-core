@@ -22,6 +22,7 @@ import { shortHash } from '@/domain/format/formatters';
 import { type BranchChoice, branchChoices } from '@/domain/project/branchPicker';
 import { useBranchHeadReader } from '@/hooks/commits/useBranchHeadSummary';
 import type { UseBranchesResult } from '@/hooks/shared/useBranches';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { preventRepeatedActivation } from '../CardDecision';
 import type { Tool } from '../shell';
 import { CardCloseAction, ToolCard } from '../ToolCard';
@@ -71,7 +72,12 @@ function BranchCard({
   const closing = !!useContext(CardCloseAction);
   const [query, setQuery] = useState('');
   const [tagQuery, setTagQuery] = useState('');
-  const [tags, setTags] = useState(false);
+  const { value: tags, select: setTags } = useViewPreference({
+    key: 't3x.workspace.branch-tags',
+    scope: { projectId },
+    options: [false, true],
+    defaultValue: false,
+  });
   const [naming, setNaming] = useState(false);
   const [cursor, setCursor] = useState<BranchChoice>();
   const [failure, setFailure] = useState<string>();

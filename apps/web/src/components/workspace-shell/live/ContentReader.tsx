@@ -12,6 +12,7 @@ import {
 import { contentRows, visibleContentRows } from '@/domain/workspaces/contentReader';
 import type { ChatScope } from '@/domain/workspaces/richMessages';
 import { sameDraft } from '@/domain/workspaces/richMessages';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import styles from './ContentReader.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
@@ -34,16 +35,40 @@ export function ContentReader({
 }) {
   const edits = useContext(LiveEditing);
   const current = edits && sameDraft(view, edits.view);
-  const [version, setVersion] = useState('draft');
-  const [mode, setMode] = useState<Mode>(path ? 'Structure' : 'Read');
   const [selected, setSelected] = useState(path);
   const head = view.basis.refHead;
   const [snapshot] = useState(view.fixedReview?.snapshotId);
+  const [openedWithWorkingCopy] = useState(Boolean(current));
+  // Restore a category only when this reader offers it. A different fixed
+  // snapshot must never be mistaken for the previously inspected Review.
+  const versionChoice = useViewPreference({
+    key: 't3x.browse.version',
+    scope,
+    options: [
+      'draft',
+      'base',
+      ...(current || openedWithWorkingCopy ? ['working'] : []),
+      ...(snapshot ? ['fixed:' + snapshot] : []),
+    ],
+    defaultValue: 'draft',
+    initialValue: path !== undefined ? 'draft' : undefined,
+  });
+  const version = versionChoice.value.startsWith('fixed:') ? 'fixed' : versionChoice.value;
+  const {
+    value: mode,
+    select: setMode,
+    show: showMode,
+  } = useViewPreference({
+    key: 't3x.browse.mode',
+    options: modes.map(([label]) => label),
+    defaultValue: 'Read',
+    initialValue: path !== undefined ? 'Structure' : undefined,
+  });
   const surface: ReaderState = {
     mode,
     selected,
     setSelected,
-    setMode,
+    setMode: showMode,
     edit:
       current &&
       edits.canEdit &&
@@ -59,7 +84,9 @@ export function ContentReader({
         <select
           aria-label="Content version"
           value={version}
-          onChange={(e) => setVersion(e.target.value)}
+          onChange={(e) =>
+            versionChoice.select(e.target.value === 'fixed' ? 'fixed:' + snapshot : e.target.value)
+          }
         >
           {(current || version === 'working') && (
             <option value="working">
