@@ -184,6 +184,72 @@ it.each([
   view.rerender(<ExploreExperience viewer="member" pageView={pageView} />);
   expect(input).toHaveValue('restored');
 });
+it('carries a new Discover search into a topic and exposes removable scoped filters on return', () => {
+  mocks.query = 'type=schemas&collection=work-life&projectTag=plants';
+  render(<ExploreExperience viewer="member" />);
+  const filters = within(screen.getByRole('group', { name: 'Active filters' }));
+  expect(filters.queryByText(/plants/)).toBeNull();
+  fireEvent.click(filters.getByRole('button', { name: 'Remove Schema topic: Work & Life' }));
+  expect(mocks.push).toHaveBeenLastCalledWith('/explore?type=schemas&projectTag=plants', {
+    scroll: false,
+  });
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Care checklist' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Work & Life' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/explore/browse?type=schemas&collection=work-life&projectTag=plants&q=Care+checklist',
+    { scroll: false }
+  );
+});
+it.each([
+  'discover',
+  'browse',
+] as const)('distinguishes no matches from an empty directory by object type in %s', async (pageView) => {
+  mocks.query = 'projectTag=plants';
+  mocks.publicProjects.mockResolvedValue({ items: [], next_cursor: null, has_more: false });
+  mocks.catalog.mockReturnValue({ loading: false, data: { items: [], has_more: false } });
+  const view = render(<ExploreExperience viewer="member" pageView={pageView} />);
+  expect(await screen.findByText('No public projects match these filters.')).toBeVisible();
+  expect(screen.getByText('No public schemas yet.')).toBeVisible();
+  expect(await screen.findByText('No public Content snapshots yet.')).toBeVisible();
+  expect(screen.queryByText(/No public projects yet/)).toBeNull();
+  mocks.query = 'q=Release+definition&projectTag=plants';
+  view.rerender(<ExploreExperience viewer="member" pageView={pageView} />);
+  expect(await screen.findByText('No public snapshots match these filters.')).toBeVisible();
+  expect(screen.getByText(/No schemas match these filters/)).toBeVisible();
+  expect(await screen.findByText('No public projects match these filters.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear project tag' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    pageView === 'browse'
+      ? '/explore/browse?q=Release+definition'
+      : '/explore?q=Release+definition',
+    { scroll: false }
+  );
+});
+it('links filtered All results to the matching section and distinguishes partial counts', async () => {
+  mocks.query = 'projectTag=plants';
+  mocks.publicProjects.mockResolvedValue({
+    items: [{ projectId: 'garden', name: 'Garden', tags: ['plants'] }],
+    has_more: true,
+    next_cursor: 'more',
+  });
+  render(<ExploreExperience viewer="member" pageView="browse" />);
+  const links = within(screen.getByRole('navigation', { name: 'Jump to results' }));
+  const link = await links.findByRole('link', { name: 'Projects 1+' });
+  const section = screen.getByRole('region', { name: 'Project results' });
+  expect(link).toHaveAttribute('href', '#' + section.id);
+  expect(section).toHaveAttribute('tabindex', '-1');
+  const sidebar = within(screen.getByRole('complementary', { name: 'Filters' }));
+  expect(sidebar.getByRole('link', { name: 'Projects 1+' })).toHaveAttribute(
+    'href',
+    '#' + section.id
+  );
+  fireEvent.change(sidebar.getByLabelText('Tag · projects'), { target: { value: 'another' } });
+  expect(sidebar.queryByRole('link', { name: 'Projects 1+' })).toBeNull();
+  fireEvent.click(sidebar.getByRole('button', { name: 'Apply tag · projects' }));
+  expect(mocks.push).toHaveBeenLastCalledWith('/explore/browse?projectTag=another', {
+    scroll: false,
+  });
+});
 it.each([
   ['discover', 'grid'],
   ['browse', 'grid'],
