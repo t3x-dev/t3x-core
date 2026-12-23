@@ -26,6 +26,8 @@ function selectedNode(commitStatus: CommitStatus): Node<CanvasNodeData> {
 
 function renderShortcuts(node: Node<CanvasNodeData>) {
   const openNodeModal = vi.fn();
+  const setTemporaryPan = vi.fn();
+  const togglePanMode = vi.fn();
   renderHook(() =>
     useCanvasKeyboardShortcuts({
       deselectAllNodes: vi.fn(),
@@ -34,18 +36,34 @@ function renderShortcuts(node: Node<CanvasNodeData>) {
       openNodeId: null,
       openNodeModal,
       selectAllNodes: vi.fn(),
-      setIsPanMode: vi.fn(),
+      setTemporaryPan,
+      togglePanMode,
       setNodes: vi.fn(),
       setShowShortcuts: vi.fn(),
       showShortcuts: false,
     })
   );
-  return openNodeModal;
+  return { openNodeModal, setTemporaryPan, togglePanMode };
 }
 
 describe('useCanvasKeyboardShortcuts', () => {
+  it('keeps modifier-key panning temporary and saves a single toggle for a held space bar', () => {
+    const { setTemporaryPan, togglePanMode } = renderShortcuts(selectedNode('committed'));
+    fireEvent.keyDown(document.body, { key: 'Meta' });
+    expect(setTemporaryPan).toHaveBeenLastCalledWith(true);
+    fireEvent.keyUp(document.body, { key: 'Meta' });
+    expect(setTemporaryPan).toHaveBeenLastCalledWith(false);
+    fireEvent.keyDown(document.body, { key: 'Control' });
+    fireEvent.blur(window);
+    expect(setTemporaryPan).toHaveBeenLastCalledWith(false);
+    expect(togglePanMode).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: ' ', code: 'Space' });
+    fireEvent.keyDown(document.body, { key: ' ', code: 'Space', repeat: true });
+    expect(togglePanMode).toHaveBeenCalledTimes(1);
+  });
+
   it('does not open the removed commit-mode modal for a committed node', () => {
-    const openNodeModal = renderShortcuts(selectedNode('committed'));
+    const { openNodeModal } = renderShortcuts(selectedNode('committed'));
 
     fireEvent.keyDown(window, { key: 'Enter' });
 
@@ -53,7 +71,7 @@ describe('useCanvasKeyboardShortcuts', () => {
   });
 
   it('keeps Enter available for a staging node workflow', () => {
-    const openNodeModal = renderShortcuts(selectedNode('staging'));
+    const { openNodeModal } = renderShortcuts(selectedNode('staging'));
 
     fireEvent.keyDown(window, { key: 'Enter' });
 

@@ -11,7 +11,8 @@ interface CanvasKeyboardShortcutsOptions {
   openNodeModal: (nodeId: string, viewMode?: 'conversation' | 'commit') => void;
   openNodeId: string | null;
   showShortcuts: boolean;
-  setIsPanMode: (value: boolean | ((prev: boolean) => boolean)) => void;
+  setTemporaryPan: (value: boolean) => void;
+  togglePanMode: () => void;
   setShowShortcuts: (value: boolean | ((prev: boolean) => boolean)) => void;
 }
 
@@ -24,7 +25,8 @@ export function useCanvasKeyboardShortcuts({
   openNodeModal,
   openNodeId,
   showShortcuts,
-  setIsPanMode,
+  setTemporaryPan,
+  togglePanMode,
   setShowShortcuts,
 }: CanvasKeyboardShortcutsOptions) {
   // Main keyboard shortcuts
@@ -38,7 +40,7 @@ export function useCanvasKeyboardShortcuts({
 
       // Pan mode toggle (Meta/Ctrl held) -- always allowed
       if (event.key === 'Meta' || event.key === 'Control') {
-        setIsPanMode(true);
+        setTemporaryPan(true);
       }
 
       // Don't handle navigation shortcuts when modal/dialog is open
@@ -57,7 +59,7 @@ export function useCanvasKeyboardShortcuts({
           return;
         }
         event.preventDefault();
-        setIsPanMode((prev: boolean) => !prev);
+        if (!event.repeat) togglePanMode();
         return;
       }
 
@@ -125,10 +127,10 @@ export function useCanvasKeyboardShortcuts({
     };
     const handleKeyUp = (event: KeyboardEvent) => {
       if (event.key === 'Meta' || event.key === 'Control') {
-        setIsPanMode(false);
+        setTemporaryPan(false);
       }
     };
-    const handleBlur = () => setIsPanMode(false);
+    const handleBlur = () => setTemporaryPan(false);
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
@@ -148,7 +150,8 @@ export function useCanvasKeyboardShortcuts({
     openNodeModal,
     openNodeId,
     showShortcuts,
-    setIsPanMode,
+    setTemporaryPan,
+    togglePanMode,
   ]);
 
   // Keyboard shortcut help dialog toggle (? key)

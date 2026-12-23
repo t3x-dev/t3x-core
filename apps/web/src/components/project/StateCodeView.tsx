@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import styles from '@/components/project/StateCodeView.module.css';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
 import type { StateReading } from '@/hooks/commits/useStateReading';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 
 type CodeMode = 'yaml' | 'json' | 'raw';
@@ -32,11 +33,21 @@ export function StateCodeView({
   commitHash: string;
 }) {
   const initial = reading?.state.code;
-  const [mode, setMode] = useState<CodeMode>(initial?.mode ?? 'yaml');
+  const { value: mode, select: setMode } = useViewPreference({
+    key: 't3x.state.code-format',
+    options: ['yaml', 'json', 'raw'],
+    defaultValue: 'yaml',
+    initialValue: initial?.mode,
+  });
   const [searchOpen, setSearchOpen] = useState(initial?.searchOpen ?? false);
   const [query, setQuery] = useState(initial?.query ?? '');
   const [activeMatch, setActiveMatch] = useState(initial?.activeMatch ?? 0);
-  const [wrapLines, setWrapLines] = useState(initial?.wrapLines ?? false);
+  const { value: wrapLines, select: setWrapLines } = useViewPreference({
+    key: 't3x.state.wrap',
+    options: [false, true],
+    defaultValue: false,
+    initialValue: initial?.wrapLines,
+  });
   const viewport = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -174,7 +185,7 @@ export function StateCodeView({
               aria-label="Wrap lines"
               aria-pressed={wrapLines}
               className={cn(styles.switch, wrapLines && styles.switchOn)}
-              onClick={() => setWrapLines((value) => !value)}
+              onClick={() => setWrapLines(!wrapLines)}
               type="button"
             >
               <span />

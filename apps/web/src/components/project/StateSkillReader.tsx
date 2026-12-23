@@ -17,10 +17,11 @@ import { type ReactNode, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { SkillRenderModel } from '@/domain/project/stateViewModel';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SkillArtifact } from '@/types/api';
 import { cn } from '@/utils/cn';
 
-type SkillReaderMode = 'rendered' | 'bundle' | 'raw';
+const skillModes = ['rendered', 'bundle', 'raw'] as const;
 
 interface StateSkillReaderProps {
   artifact: SkillArtifact | null;
@@ -43,7 +44,11 @@ export function StateSkillReader({
   validationReady,
   yamlText,
 }: StateSkillReaderProps) {
-  const [mode, setMode] = useState<SkillReaderMode>('rendered');
+  const { value: mode, select: setMode } = useViewPreference({
+    key: 't3x.state.skill',
+    options: skillModes,
+    defaultValue: 'rendered',
+  });
   const [selectedPath, setSelectedPath] = useState('SKILL.md');
   const [copied, setCopied] = useState(false);
   const selectedFile =
@@ -94,7 +99,7 @@ export function StateSkillReader({
             className="inline-flex h-7 items-stretch gap-[3px] rounded-[4px] bg-[var(--surface-app)] p-[1.5px]"
             role="tablist"
           >
-            {(['rendered', 'bundle', 'raw'] as const).map((nextMode) => (
+            {skillModes.map((nextMode) => (
               <button
                 aria-selected={mode === nextMode}
                 className={cn(

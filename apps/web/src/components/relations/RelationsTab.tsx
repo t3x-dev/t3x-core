@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { useCommitRelations } from '@/hooks/commits/useCommitRelations';
+import { useFilterSelection, useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { Relation } from '@/types/api';
 import { cn } from '@/utils/cn';
 import { RelationsGraph } from './RelationsGraph';
@@ -21,7 +21,14 @@ export function RelationsTab({ commitHash, nodes }: RelationsTabProps) {
   const [relations, setRelations] = useState<Relation[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [typeFilters, setTypeFilters] = useState<Set<string>>(() => new Set(DEFAULT_TYPES));
+  const { value: excluded, select: setExcluded } = useFilterSelection({
+    key: 't3x.relations.excluded',
+  });
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.relations.view',
+    options: ['list', 'graph'],
+    defaultValue: 'list',
+  });
   const { loadRelations } = useCommitRelations();
   const fetchRelations = useCallback(async () => {
     if (!commitHash) return;
@@ -45,31 +52,13 @@ export function RelationsTab({ commitHash, nodes }: RelationsTabProps) {
     return Array.from(new Set([...DEFAULT_TYPES, ...relations.map((relation) => relation.type)]));
   }, [relations]);
 
-  useEffect(() => {
-    setTypeFilters((prev) => {
-      const next = new Set(prev);
-      for (const type of allTypes) next.add(type);
-      return next.size === prev.size ? prev : next;
-    });
-  }, [allTypes]);
-
-  // Filtered relations
-  const filtered = useMemo(
-    () => relations.filter((r) => typeFilters.has(r.type)),
-    [relations, typeFilters]
-  );
-
-  const toggleType = useCallback((type: string) => {
-    setTypeFilters((prev) => {
-      const next = new Set(prev);
-      if (next.has(type)) {
-        next.delete(type);
-      } else {
-        next.add(type);
-      }
-      return next;
-    });
-  }, []);
+  const typeFilters = new Set(allTypes.filter((type) => !excluded.includes(type)));
+  const filtered = relations.filter((r) => typeFilters.has(r.type));
+  function toggleType(type: string) {
+    setExcluded(
+      typeFilters.has(type) ? [...excluded, type] : excluded.filter((item) => item !== type)
+    );
+  }
 
   if (loading) {
     return (
@@ -123,7 +112,7 @@ export function RelationsTab({ commitHash, nodes }: RelationsTabProps) {
       )}
 
       {/* List / Graph toggle */}
-      <Tabs defaultValue="list">
+      <Tabs value={view} onValueChange={(value) => setView(value as typeof view)}>
         <TabsList className="w-full justify-start rounded-none border-b border-[var(--stroke-divider)] bg-transparent px-0 h-auto">
           <TabsTrigger
             value="list"

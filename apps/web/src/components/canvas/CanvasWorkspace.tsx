@@ -31,6 +31,7 @@ import { useContextMenu } from '@/hooks/shared/useContextMenu';
 import { useNodePositionSaver } from '@/hooks/shared/useNodePositionSaver';
 import { usePathHighlight } from '@/hooks/shared/usePathHighlight';
 import { useTerminology } from '@/hooks/shared/useTerminology';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
 import '@xyflow/react/dist/style.css';
 import { useTheme } from 'next-themes';
@@ -120,8 +121,13 @@ function CanvasWorkspaceInner({
   // Canvas store stays pure per v2 §2.5.
   useCanvasPositionPersist();
   const router = useRouter();
-  const [isPanMode, setIsPanMode] = useState(false);
-  const [branchFilter, setBranchFilter] = useState('all');
+  const [temporaryPan, setTemporaryPan] = useState(false);
+  const pan = useViewPreference({
+    key: 't3x.canvas.pan',
+    options: [true, false],
+    defaultValue: false,
+  });
+  const isPanMode = temporaryPan || pan.value;
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showMemoryModal, setShowMemoryModal] = useState(false);
   const [showImportDialog, setShowImportDialog] = useState(false);
@@ -268,6 +274,13 @@ function CanvasWorkspaceInner({
       ),
     [nodes]
   );
+  const { value: branchFilter, select: setBranchFilter } = useViewPreference({
+    key: 't3x.canvas.branch',
+    scope: { projectId: projectId ?? 'local' },
+    options: ['all', ...branchOptions],
+    defaultValue: 'all',
+    initialValue: focusedCommitHash ? 'all' : undefined,
+  });
   const visibleNodeIds = useMemo(
     () =>
       new Set(
@@ -297,7 +310,7 @@ function CanvasWorkspaceInner({
         void fitView({ padding: compactViewport ? 0.12 : 0.24, maxZoom: 1, duration: 240 });
       });
     },
-    [compactViewport, fitView]
+    [compactViewport, fitView, setBranchFilter]
   );
 
   // DAG auto-layout: compute topology fingerprint from node IDs + edge connections.
@@ -575,7 +588,8 @@ function CanvasWorkspaceInner({
     openNodeModal,
     openNodeId,
     showShortcuts,
-    setIsPanMode,
+    setTemporaryPan,
+    togglePanMode: () => pan.select(!pan.value),
     setShowShortcuts,
   });
 
@@ -809,7 +823,7 @@ function CanvasWorkspaceInner({
                 aria-label="Select tool"
                 aria-pressed={!isPanMode}
                 className={cn(!isPanMode && 'bg-[var(--accent-commit)] text-[var(--on-accent)]')}
-                onClick={() => setIsPanMode(false)}
+                onClick={() => pan.select(false)}
                 size="icon-sm"
                 variant="ghost"
               >
@@ -819,7 +833,7 @@ function CanvasWorkspaceInner({
                 aria-label="Pan tool"
                 aria-pressed={isPanMode}
                 className={cn(isPanMode && 'bg-[var(--accent-commit)] text-[var(--on-accent)]')}
-                onClick={() => setIsPanMode(true)}
+                onClick={() => pan.select(true)}
                 size="icon-sm"
                 variant="ghost"
               >

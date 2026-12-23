@@ -1407,6 +1407,30 @@ describe('ProjectStateTab', () => {
     localStorage.removeItem(key);
   });
 
+  it('remembers Canvas separately from the last Snapshot view and opens an addressed field in Structure', async () => {
+    const element = <ProjectStateTab projectId="proj_test" projectName="Test Project" />;
+    localStorage.setItem('t3x.state-view:proj_test', 'code');
+    navigationMocks.search = '';
+    const page = render(element);
+    fireEvent.click(await screen.findByRole('tab', { name: /Canvas/ }));
+    await screen.findByTestId('state-canvas-workspace');
+    page.unmount();
+    navigationMocks.search = 'field=network%2Ftimeout';
+    const link = render(element);
+    expect(await screen.findByRole('tab', { name: 'Structure' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    link.unmount();
+    navigationMocks.search = '';
+    render(element);
+    expect(await screen.findByTestId('state-canvas-workspace')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Snapshot/ }));
+    await waitFor(() =>
+      expect(document.querySelector('[data-state-view]')).toHaveAttribute('data-state-view', 'code')
+    );
+  });
+
   it('defaults to Overview and keeps legacy Render links on the same revision', async () => {
     navigationMocks.search = `view=render&commit=${encodeURIComponent(PRD_COMMIT.hash)}`;
     hookMocks.loadCommit.mockImplementation(async (hash) =>
@@ -1497,6 +1521,7 @@ describe('ProjectStateTab', () => {
   });
 
   beforeEach(() => {
+    localStorage.clear();
     window.history.replaceState(null, '', '/');
     vi.clearAllMocks();
     navigationMocks.pathname = '/t3x-dev/test-project';

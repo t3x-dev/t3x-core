@@ -116,6 +116,7 @@ import {
 import { useSkillArtifact } from '@/hooks/projects/useSkillArtifact';
 import { useSchemaArtifactRegistry } from '@/hooks/schemas/useSchemaArtifactRegistry';
 import { useStateViewPreference } from '@/hooks/shared/useStateViewPreference';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import { useCanvasStore } from '@/store/canvasStore';
@@ -255,7 +256,20 @@ export function ProjectStateTab({
     };
   }, [branchCreationScope]);
   const { preferredView, remember } = useStateViewPreference(projectId);
-  const routeView = parseStateView(searchParams.get('view'), initialView ?? preferredView);
+  const surface = useViewPreference({
+    key: 't3x.state-surface',
+    scope: { projectId },
+    options: ['snapshot', 'canvas'],
+    defaultValue: 'snapshot',
+  });
+  const snapshotTarget =
+    commitAddress || searchParams.has('commit') || searchParams.has('artifact');
+  const openingView = searchParams.has('field')
+    ? 'structure'
+    : !snapshotTarget && surface.value === 'canvas'
+      ? 'canvas'
+      : preferredView;
+  const routeView = parseStateView(searchParams.get('view'), initialView ?? openingView);
   const [activeView, setActiveView] = useState<ProjectStateView>(routeView);
   const snapshotEnabled = activeView !== 'canvas';
   const [lastSnapshotView, setLastSnapshotView] = useState<ProjectSnapshotView>(
@@ -330,7 +344,7 @@ export function ProjectStateTab({
   }, [routeView]);
 
   const updateActiveView = useCallback(
-    (view: ProjectStateView, field?: string) => {
+    (view: ProjectStateView, field?: string, rememberSnapshot = true) => {
       ++branchCreationScope.request;
       setActiveView(view);
       if (view !== 'canvas') setLastSnapshotView(view);
@@ -338,7 +352,7 @@ export function ProjectStateTab({
       params.set('view', view);
       if (field) params.set('field', field);
       if (view === 'overview' || view === 'canvas') params.delete('field');
-      if (view !== 'canvas') remember(view);
+      if (rememberSnapshot && view !== 'canvas' && field === undefined) remember(view);
       const navigate = field ? pushRoute : replaceRoute;
       navigate(`${pathname}?${params}${window.location.hash}`, { scroll: false });
     },
@@ -911,7 +925,10 @@ export function ProjectStateTab({
       <div className="hidden min-h-10 shrink-0 flex-wrap items-center border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-1">
         <StateModeTabs
           activeMode={activeView === 'canvas' ? 'canvas' : 'snapshot'}
-          onModeChange={(mode) => updateActiveView(mode === 'canvas' ? 'canvas' : lastSnapshotView)}
+          onModeChange={(mode) => {
+            surface.select(mode);
+            updateActiveView(mode === 'canvas' ? 'canvas' : lastSnapshotView, undefined, false);
+          }}
         />
       </div>
 
@@ -1546,7 +1563,16 @@ export function StateStructureView({
   const [nodeHistoryOpen, setNodeHistoryOpen] = useState(false);
   const [walkthroughStep, setWalkthroughStep] = useState<number | null>(null);
   const [walkthroughPlaying, setWalkthroughPlaying] = useState(false);
-  const [detailsVisible, setDetailsVisible] = useState(initial?.details ?? false);
+  const {
+    value: detailsVisible,
+    select: chooseDetails,
+    show: setDetailsVisible,
+  } = useViewPreference({
+    key: 't3x.state.details',
+    options: [false, true],
+    defaultValue: false,
+    initialValue: initial?.details,
+  });
   const layoutRef = useRef<HTMLDivElement>(null);
   const historyTreeRef = useRef<HTMLDivElement>(null);
   const historyClearingSearch = useRef(false);
@@ -1588,7 +1614,7 @@ export function StateStructureView({
     revealOnEntry.current = target.id;
     setSelectedRowId(target.id);
     setDetailsVisible(true);
-  }, [addressedField, reading, structureRows]);
+  }, [addressedField, reading, structureRows, setDetailsVisible]);
   // Scroll after the selected row is mounted. Recomputing modified dates must
   // neither cancel the first reveal nor move the reader a second time.
   useLayoutEffect(() => {
@@ -1791,7 +1817,7 @@ export function StateStructureView({
       }
     };
     const closeDetails = () => {
-      setDetailsVisible(false);
+      chooseDetails(false);
       layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]')?.focus();
     };
     const renderWorkspace = (content: ReactNode, details: ReactNode) => (
@@ -1812,9 +1838,10 @@ export function StateStructureView({
                 type="checkbox"
                 checked={showInspector}
                 disabled={!canInspect}
-                onChange={(event) =>
-                  event.target.checked ? showDetails() : setDetailsVisible(false)
-                }
+                onChange={(event) => {
+                  chooseDetails(event.target.checked);
+                  if (event.target.checked) showDetails();
+                }}
               />
               Details
             </label>

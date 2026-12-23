@@ -6,12 +6,17 @@ import { useRef, useState } from 'react';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { useClipboard } from '@/hooks/shared/useClipboard';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './StateInspection.module.css';
 import { StateValueReader } from './StateValueReader';
 
 function FieldValue({ value }: { value: unknown }) {
   const [expanded, setExpanded] = useState(false);
-  const [raw, setRaw] = useState(false);
+  const { value: raw, select: setRaw } = useViewPreference({
+    key: 't3x.state.field-raw',
+    options: [false, true],
+    defaultValue: false,
+  });
   const composite = value !== null && typeof value === 'object';
   const long = typeof value === 'string' && (value.length > 320 || value.split('\n', 7).length > 6);
   return (
