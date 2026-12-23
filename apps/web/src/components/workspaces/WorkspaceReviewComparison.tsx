@@ -11,6 +11,7 @@ import {
   type ReviewComparisonRow,
   reviewComparisonRows,
 } from '@/domain/workspaces/reviewComparison';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useSettingsStore } from '@/store/settingsStore';
 import { ChangeMarker } from './changeMarkers';
 import styles from './WorkspaceReviewWorkbench.module.css';
@@ -42,7 +43,11 @@ export function WorkspaceReviewComparison({
     [before, after, changedFields]
   );
   const rowId = useId();
-  const [fullTree, setFullTree] = useState(false);
+  const { value: fullTree, select: setFullTree } = useViewPreference({
+    key: 't3x.workspace.review-full-tree',
+    options: [false, true],
+    defaultValue: false,
+  });
   const affected = useMemo(() => {
     const paths = new Set<string>();
     for (let i = rows.length - 1; i >= 0; i--) {

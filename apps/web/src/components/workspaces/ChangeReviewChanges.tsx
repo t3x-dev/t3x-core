@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { composeValueLabel } from '@/domain/composePresentation';
 import {
@@ -6,9 +6,8 @@ import {
   type FieldChangeKind,
   fieldChangeCount,
 } from '@/domain/workspaces/changeFields';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { operationDetail, operationLabel } from './TransitionReviewPanel';
-
-type ChangeTab = 'fields' | 'operations';
 
 export function ChangeReviewChanges({
   groups,
@@ -19,8 +18,12 @@ export function ChangeReviewChanges({
   operations: readonly unknown[];
   operationsAsDetails?: boolean;
 }) {
-  const [tab, setTab] = useState<ChangeTab | null>(null);
-  const activeTab = groups ? (tab ?? 'fields') : 'operations';
+  const { value: tab, select: setTab } = useViewPreference({
+    key: 't3x.workspace.change-tab',
+    options: ['fields', 'operations'],
+    defaultValue: 'fields',
+  });
+  const activeTab = groups ? tab : 'operations';
 
   if (operationsAsDetails) {
     return (

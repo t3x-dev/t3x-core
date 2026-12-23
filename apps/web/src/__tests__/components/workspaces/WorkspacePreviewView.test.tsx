@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { WorkspacePreviewView } from '@/components/workspaces/WorkspacePreviewView';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -64,6 +64,8 @@ const props = {
   validationPassed: true,
   yamlView: <div>Service YAML</div>,
 };
+
+beforeEach(() => localStorage.clear());
 
 describe('WorkspacePreviewView', () => {
   it('shows generic state and ties relative operation paths to their recorded source', () => {

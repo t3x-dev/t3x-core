@@ -4,6 +4,7 @@ import * as yaml from 'js-yaml';
 import { Check, Code2, Copy, GitBranch, Search } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type StateYamlReviewLine, stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 import styles from './WorkspaceReviewCode.module.css';
 
@@ -44,7 +45,11 @@ export function WorkspaceReviewCodeView({
   embedded?: boolean;
 }) {
   const standalone = !review && !embedded;
-  const [codeMode, setCodeMode] = useState<StateCodeMode>('yaml');
+  const { value: codeMode, select: setCodeMode } = useViewPreference({
+    key: 't3x.workspace.code-format',
+    options: STATE_CODE_MODES.map((item) => item.id),
+    defaultValue: 'yaml',
+  });
   const [copied, setCopied] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
