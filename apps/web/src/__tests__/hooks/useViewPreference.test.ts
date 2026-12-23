@@ -17,7 +17,7 @@ function useView(projectId = 'a', workspaceId = '1') {
   });
 }
 beforeEach(() => localStorage.clear());
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.unstubAllGlobals());
 
 it('restores the last selection, never a temporary destination, and isolates open readers', () => {
   const first = renderHook(() => useView());
@@ -100,16 +100,21 @@ it('ignores invalid stored choices and still works when storage is blocked', () 
   localStorage.setItem('view:a:1', 'deleted-tab');
   const { result } = renderHook(() => useView());
   expect(result.current.value).toBe('compose');
-  vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+  // jsdom treats assignments to the Storage instance as stored keys.
+  const getItem = vi.fn(localStorage.getItem.bind(localStorage));
+  const setItem = vi.fn(() => {
     throw new Error('quota');
   });
+  vi.stubGlobal('localStorage', { getItem, setItem });
   act(() => result.current.select('review'));
+  expect(setItem).toHaveBeenCalledWith('view:a:1', 'review');
   expect(result.current.value).toBe('review');
   expect(localStorage.getItem('view:a:1')).toBe('deleted-tab');
-  vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+  getItem.mockImplementation(() => {
     throw new Error('blocked');
   });
   const blocked = renderHook(() => useView('b'));
+  expect(getItem).toHaveBeenCalledWith('view:b:1');
   expect(blocked.result.current.value).toBe('compose');
   act(() => blocked.result.current.select('review'));
   expect(blocked.result.current.value).toBe('review');
