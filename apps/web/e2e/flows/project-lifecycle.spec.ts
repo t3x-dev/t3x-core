@@ -53,17 +53,12 @@ test.describe('Project Lifecycle', () => {
     expect(getData.success).toBe(false);
   });
 
-  // PL-03: Navigate to project canvas
-  test('PL-03: Navigate to project canvas', async ({ page, request }) => {
+  test('PL-03: Open a project at its committed State', async ({ page, request }) => {
     const { projectId } = await createTestProject(request, generateProjectName('PL-03'));
     projectIdsToCleanup.push(projectId);
-    await createTestCommit(request, projectId, [{ id: 'pl_03_node', text: 'Canvas node' }]);
-
-    await page.goto(`/project/${projectId}?view=canvas`);
-
-    // Canvas should load
-    const canvas = page.locator('.react-flow');
-    await expect(canvas).toBeVisible({ timeout: 15000 });
+    const hash = await createTestCommit(request, projectId, [{ id: 'pl_03_node', text: 'Project state' }]);
+    await page.goto(`/project/${projectId}?view=structure&commit=${encodeURIComponent(hash)}`);
+    await expect(page.getByRole('region', { name: 'State structure', exact: true })).toBeVisible({ timeout: 15000 });
   });
 
   // PL-04: Non-existent project shows error message (#2)

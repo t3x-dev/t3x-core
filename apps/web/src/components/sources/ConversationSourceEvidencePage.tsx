@@ -24,7 +24,7 @@ import remarkGfm from 'remark-gfm';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import { Breadcrumb } from '@/components/shared/Breadcrumb';
 import { JsonBlock } from '@/components/shared/JsonView';
-import { getProjectIdCanvasCommitPath } from '@/domain/project/repoPath';
+import { commitStructureHref } from '@/domain/project/objectLocation';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { useSourceEvidenceReader } from '@/hooks/sources/useSourceEvidenceReader';
 import type { ConversationSourceEvidence, SourceAvailabilityMode } from '@/types/sourceEvidence';
@@ -221,7 +221,9 @@ export function ConversationSourceEvidencePage({
       }),
     [branch, commitId, conversationId, projectId, returnTo, turnHash]
   );
-  const commitHref = commitId ? getProjectIdCanvasCommitPath(projectId, commitId) : null;
+  const stateHref = (hash: string) =>
+    commitStructureHref(undefined, { project_id: projectId, hash, branch: branch ?? null });
+  const commitHref = commitId ? stateHref(commitId) : null;
   const backHref = safeInternalReturnTo(
     returnTo,
     commitHref ?? `/project/${encodeURIComponent(projectId)}`
@@ -309,11 +311,11 @@ export function ConversationSourceEvidencePage({
               className="min-w-0 flex-wrap"
               segments={[
                 { label: 'Repository', href: `/project/${encodeURIComponent(projectId)}` },
-                ...(commitId
+                ...(commitId && commitHref
                   ? [
                       {
                         label: shortDigest(commitId),
-                        href: getProjectIdCanvasCommitPath(projectId, commitId),
+                        href: commitHref,
                       },
                     ]
                   : []),
@@ -451,10 +453,7 @@ export function ConversationSourceEvidencePage({
                   data.referring_commits.map((reference) => (
                     <Link
                       key={reference.commit_digest}
-                      href={withReturnTo(
-                        getProjectIdCanvasCommitPath(projectId, reference.commit_digest),
-                        currentHref
-                      )}
+                      href={withReturnTo(stateHref(reference.commit_digest), currentHref)}
                       className="block rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-3 transition-colors hover:border-[var(--accent-commit)]/35 hover:bg-[var(--hover-bg)]"
                     >
                       <div className="flex items-center justify-between gap-2">

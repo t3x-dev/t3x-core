@@ -43,6 +43,30 @@ it.each([
   }
 });
 
+it('maps retired graph links to History or the exact State without changing native History links', () => {
+  const base = '/team/Repo';
+  const branch = '/branches/feature%2Ftest';
+  const query = 'view=canvas&zoom=1&x=20&y=10&branch=other&returnTo=%2Fsource';
+  expect(repositoryLocation(base, '', 'view=canvas&branch=all')).toBe('/team/Repo/history');
+  expect(repositoryLocation(base, branch, query, '#change')).toBe(
+    '/team/Repo/branches/feature%2Ftest/history?returnTo=%2Fsource#change'
+  );
+  expect(
+    repositoryLocation(base, '/commits/17', query + '&commit=other&selected=sha256:older')
+  ).toBe('/team/Repo/commits/17?view=structure&returnTo=%2Fsource');
+  expect(
+    repositoryLocation(base, branch, query + '&commit=sha256:one&selected=sha256:two&field=a%2Fb')
+  ).toBe(
+    '/team/Repo/branches/feature%2Ftest?view=structure&commit=sha256%3Aone&field=a%2Fb&returnTo=%2Fsource'
+  );
+  expect(repositoryLocation(base, '', 'view=canvas&field=title')).toBe(
+    '/team/Repo?view=structure&field=title'
+  );
+  expect(repositoryLocation(base, '/history', 'view=canvas&commit=sha256:one')).toBe(
+    '/team/Repo/history?view=canvas&commit=sha256%3Aone'
+  );
+});
+
 it('keeps only the selected branch when entering Workspace Shell from a review', () => {
   const stale = 'branch=topic&workspace=w&reviewSnapshot=r&reviewPane=checks&candidate=old';
   expect(repositoryLocation('/team/Repo', '/workspace-shell', stale)).toBe(

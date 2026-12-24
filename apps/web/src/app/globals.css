@@ -219,36 +219,6 @@ html[data-reduced-motion="true"] *::after {
   --elevation-4: 0 8px 16px rgba(0, 0, 0, 0.1), 0 4px 8px rgba(0, 0, 0, 0.06);
   --elevation-5: 0 16px 32px rgba(0, 0, 0, 0.12), 0 8px 16px rgba(0, 0, 0, 0.08);
 
-  /* Canvas Node Sizes */
-  --canvas-grid-size: 16px;
-  --conversation-node-height: calc(var(--canvas-grid-size) * 8);
-  --draft-node-height: calc(var(--canvas-grid-size) * 10);
-  --commit-node-height: calc(var(--canvas-grid-size) * 10);
-  --canvas-node-min-width: calc(var(--canvas-grid-size) * 14);
-  --leaf-node-height: calc(var(--canvas-grid-size) * 4);
-  --leaf-node-width: calc(var(--canvas-node-min-width) * 2 / 3);
-
-  /* Canvas Edge Colors */
-  --edge-color: #94a3b8;
-  --edge-active-color: var(--action);
-  --edge-selected-color: var(--action);
-  --edge-evolve-base: color-mix(in srgb, var(--commit) 70%, transparent);
-  --edge-evolve-hover: var(--commit);
-  --edge-evolve-selected: var(--commit);
-  --edge-evolve-glow: color-mix(in srgb, var(--commit) 32%, transparent);
-  --edge-merge-base: color-mix(in srgb, var(--accent-branch) 72%, transparent);
-  --edge-merge-hover: var(--accent-branch);
-  --edge-merge-selected: var(--accent-branch);
-  --edge-merge-glow: color-mix(in srgb, var(--accent-branch) 34%, transparent);
-  --edge-commit-selected: var(--commit);
-  --edge-commit-glow: color-mix(in srgb, var(--commit) 34%, transparent);
-  --edge-branch-selected: var(--accent-branch);
-  --edge-branch-glow: color-mix(in srgb, var(--accent-branch) 34%, transparent);
-  --edge-default-opacity: 0.74;
-  --edge-hover-opacity: 0.78;
-  --edge-selected-opacity: 0.96;
-  --edge-dim-opacity: 0.18;
-
   /* ===== Diff Token System (§1.1) ===== */
   /* Added/Removed/Modified/Identical — used by all diff & merge views */
   --diff-added-bg: #f0fdf4;
@@ -703,13 +673,6 @@ html[data-reduced-motion="true"] *::after {
   --sidebar-accent: var(--surface-elevated);
   --sidebar-accent-foreground: var(--text-primary);
   --sidebar-border: var(--stroke-default);
-
-  /* Canvas Edge Colors (dark) */
-  --edge-color: #637087;
-  --edge-evolve-base: color-mix(in srgb, var(--commit) 52%, transparent);
-  --edge-merge-base: color-mix(in srgb, var(--accent-branch) 52%, transparent);
-  --edge-default-opacity: 0.5;
-  --edge-dim-opacity: 0.2;
 }
 
 *,
@@ -788,28 +751,6 @@ h3,
   to {
     stroke-dashoffset: 0;
   }
-}
-
-/* ═══════════════════════════════════════════
-   Dark Mode Atmosphere — semantic node glow & edge brightness
-   All .dark scoped, zero impact on light mode
-   ═══════════════════════════════════════════ */
-
-/* 9.2 Node Semantic Glow — subtle halo per node type */
-.dark .node-glow-committed {
-  box-shadow:
-    0 0 0 1px oklch(0.55 0.15 260 / 0.15),
-    0 0 12px 0 oklch(0.55 0.15 260 / 0.08);
-}
-.dark .node-glow-pending {
-  box-shadow:
-    0 0 0 1px oklch(0.7 0.14 55 / 0.15),
-    0 0 12px 0 oklch(0.7 0.14 55 / 0.08);
-}
-.dark .node-glow-leaf {
-  box-shadow:
-    0 0 0 1px oklch(0.65 0.14 155 / 0.15),
-    0 0 12px 0 oklch(0.65 0.14 155 / 0.08);
 }
 
 /* ═══════════════════════════════════════════

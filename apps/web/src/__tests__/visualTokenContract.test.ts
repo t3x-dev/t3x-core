@@ -24,8 +24,6 @@ const ALLOWED_FILES = new Set([
 const RAW_RGBA_ALLOWED_FILES = new Set([
   // Legacy animation CSS assembled in TS strings; tokenization is tracked separately.
   'utils/pageAnimations.ts',
-  // XYFlow minimap maskColor requires a concrete CSS color string.
-  'components/canvas/CanvasWorkspace.tsx',
 ]);
 
 function collectFiles(dir: string, files: string[] = []): string[] {

@@ -5,17 +5,13 @@ import {
   ChevronDown,
   ChevronRight,
   CircleHelp,
-  Code2,
   ExternalLink,
-  FileText,
   GitCommit,
   History,
   Link2,
   ListTree,
   type LucideIcon,
-  Network,
   ShieldCheck,
-  TableProperties,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -30,11 +26,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { CanvasWorkspace } from '@/components/canvas';
 import { HistoryChangeInspector } from '@/components/history/HistoryChangeInspector';
 import historyStyles from '@/components/history/HistoryStructure.module.css';
 import { StateNodeHistoryPanel } from '@/components/history/StateNodeHistoryPanel';
-import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import {
   RepositoryAddressContext,
   useRepositoryViewData,
@@ -47,7 +41,6 @@ import { StateScrollArea } from '@/components/project/StateScrollArea';
 import { StateSkillReader } from '@/components/project/StateSkillReader';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Tabs } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ComposeChangeReason } from '@/components/workspaces/ComposeNodeHistoryPanel';
@@ -103,7 +96,6 @@ import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
-import { useCanvasNodeActions } from '@/hooks/canvas/useCanvasNodeActions';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitOperations } from '@/hooks/commits/useCommitOperations';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
@@ -120,7 +112,6 @@ import { useStateViewPreference } from '@/hooks/shared/useStateViewPreference';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
-import { useCanvasStore } from '@/store/canvasStore';
 import type { ApiCommit } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { cn } from '@/utils/cn';
@@ -141,9 +132,7 @@ import { StatePageFrame } from './StatePageFrame';
 import frameStyles from './StatePageFrame.module.css';
 import { StatePageToolbar } from './StatePageToolbar';
 
-export type ProjectSnapshotView = 'overview' | 'structure' | 'code';
-export type ProjectStateView = ProjectSnapshotView | 'canvas';
-type ProjectStateMode = 'snapshot' | 'canvas';
+export type ProjectStateView = 'overview' | 'structure' | 'code';
 type BranchFocus = string;
 
 interface ProjectStateTabProps {
@@ -193,25 +182,11 @@ interface StateSnapshotContext {
   parentCommit: ApiCommit | null;
 }
 
-const SNAPSHOT_VIEWS: Array<{
-  id: ProjectSnapshotView;
-  label: string;
-  subtitle: string;
-  icon: typeof TableProperties;
-}> = [
-  { id: 'overview', label: 'Overview', subtitle: 'introduction and state', icon: FileText },
-  { id: 'structure', label: 'Structure', subtitle: 'state tree', icon: TableProperties },
-  { id: 'code', label: 'Code', subtitle: 'canonical YAML', icon: Code2 },
-];
-
 const EMPTY_BRANCH_HEADS: Readonly<Record<string, string | null>> = {};
 function parseStateView(value: string | null, fallback: ProjectStateView): ProjectStateView {
   if (value === 'render') return 'overview';
-  if (value === 'canvas') return 'canvas';
   if (value === 'points' || value === 'data') return 'structure';
-  return SNAPSHOT_VIEWS.some((view) => view.id === value)
-    ? (value as ProjectSnapshotView)
-    : fallback;
+  return value === 'overview' || value === 'structure' || value === 'code' ? value : fallback;
 }
 
 export function ProjectStateTab({
@@ -257,29 +232,9 @@ export function ProjectStateTab({
     };
   }, [branchCreationScope]);
   const { preferredView, remember } = useStateViewPreference(projectId);
-  const surface = useViewPreference({
-    key: 't3x.state-surface',
-    scope: { projectId },
-    options: ['snapshot', 'canvas'],
-    defaultValue: 'snapshot',
-  });
-  const snapshotTarget =
-    commitAddress || searchParams.has('commit') || searchParams.has('artifact');
-  const openingView = searchParams.has('field')
-    ? 'structure'
-    : !snapshotTarget && surface.value === 'canvas'
-      ? 'canvas'
-      : preferredView;
+  const openingView = searchParams.has('field') ? 'structure' : preferredView;
   const routeView = parseStateView(searchParams.get('view'), initialView ?? openingView);
   const [activeView, setActiveView] = useState<ProjectStateView>(routeView);
-  const snapshotEnabled = activeView !== 'canvas';
-  const [lastSnapshotView, setLastSnapshotView] = useState<ProjectSnapshotView>(
-    routeView === 'canvas'
-      ? initialView === 'canvas'
-        ? preferredView
-        : (initialView ?? preferredView)
-      : routeView
-  );
   const branchFocus: BranchFocus = repositoryBranch(pathname, searchParams) ?? 'main';
   const addressedCommit = commitAddress?.id ?? (searchParams.get('commit')?.trim() || undefined);
   const inspectedHead = useMemo<{ hash?: string | null }>(
@@ -341,23 +296,19 @@ export function ProjectStateTab({
 
   useEffect(() => {
     setActiveView(routeView);
-    if (routeView !== 'canvas') setLastSnapshotView(routeView);
   }, [routeView]);
 
   const updateActiveView = useCallback(
-    (view: ProjectStateView, field?: string, rememberSnapshot = true) => {
+    (view: ProjectStateView, field?: string) => {
       ++branchCreationScope.request;
       // A directory link must mount Structure with its field, before the
       // default selection can briefly show a different value.
-      if (!field) {
-        setActiveView(view);
-        if (view !== 'canvas') setLastSnapshotView(view);
-      }
+      if (!field) setActiveView(view);
       const params = new URLSearchParams(routeQueryRef.current);
       params.set('view', view);
       if (field) params.set('field', field);
-      if (view === 'overview' || view === 'canvas') params.delete('field');
-      if (rememberSnapshot && view !== 'canvas' && field === undefined) remember(view);
+      if (view === 'overview') params.delete('field');
+      if (field === undefined) remember(view);
       const navigate = field ? pushRoute : replaceRoute;
       navigate(`${pathname}?${params}${window.location.hash}`, { scroll: false });
     },
@@ -409,7 +360,6 @@ export function ProjectStateTab({
       loadedSnapshotScope.current = '';
       delete inspectedHead.hash;
     }
-    if (!snapshotEnabled) return;
     if (initialBranchRead.current && !initialBranchRead.current.isCurrent())
       initialBranchRead.current = null;
 
@@ -538,7 +488,6 @@ export function ProjectStateTab({
     loadCommit,
     loadCommits,
     projectId,
-    snapshotEnabled,
     snapshotRefreshVersion,
   ]);
 
@@ -749,9 +698,6 @@ export function ProjectStateTab({
     branch: inspectedBranch,
     returnTo: currentStateReturnTo,
   });
-  const snapshotQuery = new URLSearchParams(routeQuery);
-  snapshotQuery.set('view', lastSnapshotView);
-  const snapshotHref = `${pathname}?${snapshotQuery.toString()}`;
   const historicalReturnHref = safeInternalReturnTo(searchParams.get('returnTo'), '');
   const schemaHref = repositoryBranchHref(
     repositoryPath ?? getProjectIdRepoPath(projectId),
@@ -769,7 +715,7 @@ export function ProjectStateTab({
     : schemaHref;
   const workspaceBase = repositoryPath ?? getProjectIdRepoPath(projectId);
   const workspaceEntry =
-    headCommit && headCommit.project_id === projectId && activeView !== 'canvas'
+    headCommit && headCommit.project_id === projectId
       ? { commit: headCommit.hash, view: activeView, field: addressedField }
       : undefined;
   const workspaceHref = stateWorkspaceHref(
@@ -918,12 +864,12 @@ export function ProjectStateTab({
     : snapshot.primaryError;
   useEffect(() => {
     markNavigationTiming('state', 'shell');
-    if (snapshotEnabled && !snapshot.loading && !snapshot.primaryError) {
+    if (!snapshot.loading && !snapshot.primaryError) {
       markNavigationTiming('state', 'data');
       const frame = requestAnimationFrame(() => markNavigationTiming('state', 'ready'));
       return () => cancelAnimationFrame(frame);
     }
-  }, [snapshotEnabled, snapshot.loading, snapshot.primaryError]);
+  }, [snapshot.loading, snapshot.primaryError]);
   const retryState = () => setSnapshotRefreshVersion((version) => version + 1);
   return (
     <section
@@ -935,16 +881,6 @@ export function ProjectStateTab({
         if (link && link.target !== '_blank') reading?.rememberReturn(link.href);
       }}
     >
-      <div className="hidden min-h-10 shrink-0 flex-wrap items-center border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-1">
-        <StateModeTabs
-          activeMode={activeView === 'canvas' ? 'canvas' : 'snapshot'}
-          onModeChange={(mode) => {
-            surface.select(mode);
-            updateActiveView(mode === 'canvas' ? 'canvas' : lastSnapshotView, undefined, false);
-          }}
-        />
-      </div>
-
       {detailsError ? (
         <Alert
           title="Repository details unavailable"
@@ -961,349 +897,323 @@ export function ProjectStateTab({
           {detailsError}
         </Alert>
       ) : null}
-      {activeView === 'canvas' ? (
-        <BranchLoadError error={branchesError} loading={branchesLoading} onRetry={refresh} />
-      ) : null}
       <div className="grid min-h-0 flex-1 overflow-auto min-[1121px]:overflow-hidden">
         <Tabs
           activationMode="manual"
-          className={cn(
-            'flex min-h-0 min-w-0 flex-col gap-0 overflow-hidden',
-            activeView === 'canvas' ? 'bg-[var(--surface-card)]' : frameStyles.palette
-          )}
+          className={cn('flex min-h-0 min-w-0 flex-col gap-0 overflow-hidden', frameStyles.palette)}
           role="main"
           value={statePanel}
           onValueChange={(value) =>
             updateActiveView(value === 'overview' ? 'overview' : 'structure')
           }
         >
-          {activeView !== 'canvas' ? (
-            <>
-              <StatePageToolbar
-                key={`${projectId}:${inspectedBranch}`}
-                projectId={projectId}
-                projectName={projectName}
-                repositoryNamespace={repositoryNamespace}
-                repositoryIcon={repositoryProfile?.icon}
-                branch={inspectedBranch || 'main'}
-                branchOptions={branchOptions}
-                headCommit={headCommit}
-                versionHref={
-                  headCommit ? stateVersionHref(repositoryPath, headCommit, activeView) : undefined
-                }
-                headCommitHash={branchHeads[inspectedBranch] ?? null}
-                sourceCommitHash={focusedCommitHash}
-                returnHref={historicalReturnHref}
-                onViewLatest={handleViewLatest}
-                historyHref={historyHref}
-                agentAccessHref={repositoryAgentAccessHref(
-                  repositoryPath ?? getProjectIdRepoPath(projectId),
-                  inspectedBranch
-                )}
-                historical={Boolean(focusedCommitHash)}
-                onBranchChange={updateBranchFocus}
-                onCreateBranch={handleCreateBranch}
-                workspaceHref={workspaceHref}
-                shareHref={shareHref}
-                canProposeChanges={canEditRepository}
-                canManageAgentAccess={canManageAgentAccess}
-              />
-              <StatePageFrame
-                projectName={projectName}
-                branch={inspectedBranch || 'main'}
-                view={activeView}
-                reading={reading}
-              >
-                {branchesError || availableHeadHash ? (
-                  <div className={inspectionStyles.stateNotices}>
-                    <BranchLoadError
-                      error={branchesError}
-                      loading={branchesLoading}
-                      onRetry={refresh}
-                    />
-                    {availableHeadHash && !focusedCommitHash ? (
-                      <StateUpdateBanner
-                        branch={inspectedBranch}
-                        hash={availableHeadHash}
-                        onDismiss={() => setDismissedHeadHash(availableHeadHash)}
-                        onViewLatest={handleViewLatest}
-                      />
-                    ) : null}
-                  </div>
-                ) : null}
-                {activeView === 'structure' ? (
-                  <div className="sr-only">
-                    <span>
-                      {inspectedBranch} · pinned {headCommit ? shortHash(headCommit.hash) : 'empty'}
-                    </span>
-                    <span>{lastCheckedLabel}</span>
-                    <span>{schemaName}</span>
-                    {Array.from(
-                      new Set(pointRows.map((row) => row.sourceOp).filter((value) => value !== '-'))
-                    ).map((label) => (
-                      <span key={label}>{label}</span>
-                    ))}
-                  </div>
-                ) : null}
-                {activeView !== 'overview' &&
-                (snapshot.primaryError || snapshot.loading || !headCommit) ? (
-                  <section
-                    aria-label="State version status"
-                    className={`${inspectionStyles.surface} ${inspectionStyles.page}`}
-                  >
-                    {(snapshot.primaryError || snapshot.loading) && (
-                      <StateStructureHeader
-                        dataMode={activeView}
-                        onDataModeChange={updateActiveView}
-                      />
-                    )}
-                    {snapshot.primaryError ? (
-                      <Alert
-                        title="No committed state loaded"
-                        tone="error"
-                        actions={
-                          branchBlocksState ? undefined : (
-                            <Button size="sm" variant="outline" onClick={retryState}>
-                              Retry State
-                            </Button>
-                          )
-                        }
-                      >
-                        {stateLoadError}
-                      </Alert>
-                    ) : snapshot.loading ? (
-                      <output className={inspectionStyles.pending}>Loading state</output>
-                    ) : (
-                      <StartRow icon={ListTree} title="No committed structure">
-                        <button type="button" onClick={() => updateActiveView('overview')}>
-                          <ArrowLeft aria-hidden="true" size={14} /> Overview
-                        </button>
-                      </StartRow>
-                    )}
-                  </section>
-                ) : null}
-                {activeView === 'overview' ? (
-                  <StateOverviewView
-                    embedded
-                    hideHeader
-                    navigation={null}
-                    historyHref={historyHref}
-                    historyReturnTo={currentStateReturnTo}
-                    workspaceHref={workspaceHref}
-                    branchWorkspace={
-                      !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading
-                        ? projectWorkspaces.workspaces.find(
-                            (row) =>
-                              row.projectId === projectId &&
-                              row.targetBranch === inspectedBranch &&
-                              row.status !== 'committed'
-                          )
-                        : undefined
-                    }
-                    commits={snapshot.commits}
-                    commit={headCommit}
-                    projectId={projectId}
-                    commitDigest={
-                      snapshot.loading || snapshot.primaryError ? null : (headCommit?.hash ?? null)
-                    }
-                    stateLoading={snapshot.loading}
-                    stateError={stateLoadError}
-                    onRetryState={branchBlocksState ? undefined : retryState}
-                    projectName={projectName}
-                    projectDescription={projectDescription}
-                    projectOwner={projectOwner}
-                    repositoryNamespace={repositoryNamespace}
-                    projectVisibility={projectVisibility}
-                    repositoryProfile={repositoryProfile}
-                    canEditRepository={canEditRepository}
-                    onSaveRepositoryProfile={saveRepositoryProfile}
-                    onSaveDescription={saveRepositoryDescription}
-                    introductionSource={focusedCommitHash ? 'version' : 'repository'}
-                    schemaName={schemaName}
-                    schemaHref={schemaFromState}
-                    modifiedTimes={modifiedTimes}
-                    onViewStructure={(path) => {
-                      if (reading && path) {
-                        delete reading.state.tree;
-                        delete reading.state.positions.structure;
-                      }
-                      updateActiveView('structure', path);
-                    }}
-                    runsHref={
-                      headCommit?.project_id === projectId
-                        ? checksHref(projectId, {
-                            repositoryPath,
-                            commit: headCommit.hash,
-                            returnTo: stateVersionHref(repositoryPath, headCommit, 'overview'),
-                          })
-                        : undefined
-                    }
-                    validationLabel={readinessLabel}
-                    validationPassed={validationPassed}
-                    refName={inspectedBranch}
-                    onAuthorRevision={(digest) => {
-                      void refresh();
-                      const params = new URLSearchParams(routeQueryRef.current);
-                      params.set('commit', digest);
-                      params.set('view', 'overview');
-                      replaceRoute(
-                        repositoryBranchHref(
-                          repositoryPath ?? getProjectIdRepoPath(projectId),
-                          '',
-                          inspectedBranch,
-                          params
-                        ),
-                        { scroll: false }
-                      );
-                    }}
-                    reader={
-                      skillRenderModel || prdRenderModel || promptRenderModel
-                        ? (expanded, expand) => (
-                            <>
-                              {skillRenderModel ? (
-                                <StateSkillReader
-                                  artifact={skillArtifact.artifact}
-                                  artifactError={skillArtifact.error?.message ?? null}
-                                  artifactLoading={skillArtifact.loading}
-                                  model={skillRenderModel}
-                                  schemaName={schemaName}
-                                  validationGapCount={validationGapCount}
-                                  validationReady={validationReady}
-                                  yamlText={yamlText}
-                                />
-                              ) : null}
-                              {prdRenderModel ? (
-                                <StatePrdReader
-                                  compact={!expanded}
-                                  onRequestExpand={expand}
-                                  model={prdRenderModel}
-                                  schemaArtifacts={prdSchemaRegistry.artifacts}
-                                  schemaComposition={schemaCompositionWorkspace?.schemaComposition}
-                                  schemaCompositionSource={
-                                    schemaCompositionWorkspace === committedWorkspace
-                                      ? 'committed'
-                                      : 'workspace'
-                                  }
-                                  schemaName={schemaName}
-                                  schemaRegistryHref={schemaHref}
-                                  validationGapCount={validationGapCount}
-                                  validationReady={validationReady}
-                                  yamlText={yamlText}
-                                />
-                              ) : null}
-                              {promptRenderModel ? (
-                                <StatePromptReader
-                                  model={promptRenderModel}
-                                  schemaName={schemaName}
-                                  validationGapCount={validationIssueCount}
-                                  validationReady={validationReady}
-                                  yamlText={yamlText}
-                                />
-                              ) : null}
-                            </>
-                          )
-                        : undefined
-                    }
+          <StatePageToolbar
+            key={`${projectId}:${inspectedBranch}`}
+            projectId={projectId}
+            projectName={projectName}
+            repositoryNamespace={repositoryNamespace}
+            repositoryIcon={repositoryProfile?.icon}
+            branch={inspectedBranch || 'main'}
+            branchOptions={branchOptions}
+            headCommit={headCommit}
+            versionHref={
+              headCommit ? stateVersionHref(repositoryPath, headCommit, activeView) : undefined
+            }
+            headCommitHash={branchHeads[inspectedBranch] ?? null}
+            sourceCommitHash={focusedCommitHash}
+            returnHref={historicalReturnHref}
+            onViewLatest={handleViewLatest}
+            historyHref={historyHref}
+            agentAccessHref={repositoryAgentAccessHref(
+              repositoryPath ?? getProjectIdRepoPath(projectId),
+              inspectedBranch
+            )}
+            historical={Boolean(focusedCommitHash)}
+            onBranchChange={updateBranchFocus}
+            onCreateBranch={handleCreateBranch}
+            workspaceHref={workspaceHref}
+            shareHref={shareHref}
+            canProposeChanges={canEditRepository}
+            canManageAgentAccess={canManageAgentAccess}
+          />
+          <StatePageFrame
+            projectName={projectName}
+            branch={inspectedBranch || 'main'}
+            view={activeView}
+            reading={reading}
+          >
+            {branchesError || availableHeadHash ? (
+              <div className={inspectionStyles.stateNotices}>
+                <BranchLoadError
+                  error={branchesError}
+                  loading={branchesLoading}
+                  onRetry={refresh}
+                />
+                {availableHeadHash && !focusedCommitHash ? (
+                  <StateUpdateBanner
+                    branch={inspectedBranch}
+                    hash={availableHeadHash}
+                    onDismiss={() => setDismissedHeadHash(availableHeadHash)}
+                    onViewLatest={handleViewLatest}
                   />
                 ) : null}
-                {!snapshot.primaryError &&
-                !snapshot.loading &&
-                headCommit &&
-                (activeView === 'structure' || activeView === 'code') ? (
-                  <>
-                    <div className={inspectionStyles.commitSummary}>
-                      <GitCommit aria-hidden="true" />
-                      <Link href={historyCommitHref(historyHref, headCommit)}>
-                        {commitTitle(headCommit.message, headCommit.operation_count)}
-                      </Link>
-                      <span>{commitByline(headCommit)}</span>
-                      {activeView === 'structure' ? (
-                        <span
-                          className={inspectionStyles.validation}
-                          data-passed={validationPassed}
-                        >
-                          <span>{readinessLabel}</span>
-                          {canEditRepository &&
-                          !isNativeCommit &&
-                          !validationReady &&
-                          onRunValidation ? (
-                            <button
-                              disabled={validationLoading || validationRunning}
-                              onClick={() => onRunValidation(headCommit.hash, schemaName)}
-                              type="button"
-                            >
-                              {validationRunning ? 'Validating…' : 'Run validation'}
-                            </button>
+              </div>
+            ) : null}
+            {activeView === 'structure' ? (
+              <div className="sr-only">
+                <span>
+                  {inspectedBranch} · pinned {headCommit ? shortHash(headCommit.hash) : 'empty'}
+                </span>
+                <span>{lastCheckedLabel}</span>
+                <span>{schemaName}</span>
+                {Array.from(
+                  new Set(pointRows.map((row) => row.sourceOp).filter((value) => value !== '-'))
+                ).map((label) => (
+                  <span key={label}>{label}</span>
+                ))}
+              </div>
+            ) : null}
+            {activeView !== 'overview' &&
+            (snapshot.primaryError || snapshot.loading || !headCommit) ? (
+              <section
+                aria-label="State version status"
+                className={`${inspectionStyles.surface} ${inspectionStyles.page}`}
+              >
+                {(snapshot.primaryError || snapshot.loading) && (
+                  <StateStructureHeader dataMode={activeView} onDataModeChange={updateActiveView} />
+                )}
+                {snapshot.primaryError ? (
+                  <Alert
+                    title="No committed state loaded"
+                    tone="error"
+                    actions={
+                      branchBlocksState ? undefined : (
+                        <Button size="sm" variant="outline" onClick={retryState}>
+                          Retry State
+                        </Button>
+                      )
+                    }
+                  >
+                    {stateLoadError}
+                  </Alert>
+                ) : snapshot.loading ? (
+                  <output className={inspectionStyles.pending}>Loading state</output>
+                ) : (
+                  <StartRow icon={ListTree} title="No committed structure">
+                    <button type="button" onClick={() => updateActiveView('overview')}>
+                      <ArrowLeft aria-hidden="true" size={14} /> Overview
+                    </button>
+                  </StartRow>
+                )}
+              </section>
+            ) : null}
+            {activeView === 'overview' ? (
+              <StateOverviewView
+                embedded
+                hideHeader
+                navigation={null}
+                historyHref={historyHref}
+                historyReturnTo={currentStateReturnTo}
+                workspaceHref={workspaceHref}
+                branchWorkspace={
+                  !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading
+                    ? projectWorkspaces.workspaces.find(
+                        (row) =>
+                          row.projectId === projectId &&
+                          row.targetBranch === inspectedBranch &&
+                          row.status !== 'committed'
+                      )
+                    : undefined
+                }
+                commits={snapshot.commits}
+                commit={headCommit}
+                projectId={projectId}
+                commitDigest={
+                  snapshot.loading || snapshot.primaryError ? null : (headCommit?.hash ?? null)
+                }
+                stateLoading={snapshot.loading}
+                stateError={stateLoadError}
+                onRetryState={branchBlocksState ? undefined : retryState}
+                projectName={projectName}
+                projectDescription={projectDescription}
+                projectOwner={projectOwner}
+                repositoryNamespace={repositoryNamespace}
+                projectVisibility={projectVisibility}
+                repositoryProfile={repositoryProfile}
+                canEditRepository={canEditRepository}
+                onSaveRepositoryProfile={saveRepositoryProfile}
+                onSaveDescription={saveRepositoryDescription}
+                introductionSource={focusedCommitHash ? 'version' : 'repository'}
+                schemaName={schemaName}
+                schemaHref={schemaFromState}
+                modifiedTimes={modifiedTimes}
+                onViewStructure={(path) => {
+                  if (reading && path) {
+                    delete reading.state.tree;
+                    delete reading.state.positions.structure;
+                  }
+                  updateActiveView('structure', path);
+                }}
+                runsHref={
+                  headCommit?.project_id === projectId
+                    ? checksHref(projectId, {
+                        repositoryPath,
+                        commit: headCommit.hash,
+                        returnTo: stateVersionHref(repositoryPath, headCommit, 'overview'),
+                      })
+                    : undefined
+                }
+                validationLabel={readinessLabel}
+                validationPassed={validationPassed}
+                refName={inspectedBranch}
+                onAuthorRevision={(digest) => {
+                  void refresh();
+                  const params = new URLSearchParams(routeQueryRef.current);
+                  params.set('commit', digest);
+                  params.set('view', 'overview');
+                  replaceRoute(
+                    repositoryBranchHref(
+                      repositoryPath ?? getProjectIdRepoPath(projectId),
+                      '',
+                      inspectedBranch,
+                      params
+                    ),
+                    { scroll: false }
+                  );
+                }}
+                reader={
+                  skillRenderModel || prdRenderModel || promptRenderModel
+                    ? (expanded, expand) => (
+                        <>
+                          {skillRenderModel ? (
+                            <StateSkillReader
+                              artifact={skillArtifact.artifact}
+                              artifactError={skillArtifact.error?.message ?? null}
+                              artifactLoading={skillArtifact.loading}
+                              model={skillRenderModel}
+                              schemaName={schemaName}
+                              validationGapCount={validationGapCount}
+                              validationReady={validationReady}
+                              yamlText={yamlText}
+                            />
                           ) : null}
-                        </span>
+                          {prdRenderModel ? (
+                            <StatePrdReader
+                              compact={!expanded}
+                              onRequestExpand={expand}
+                              model={prdRenderModel}
+                              schemaArtifacts={prdSchemaRegistry.artifacts}
+                              schemaComposition={schemaCompositionWorkspace?.schemaComposition}
+                              schemaCompositionSource={
+                                schemaCompositionWorkspace === committedWorkspace
+                                  ? 'committed'
+                                  : 'workspace'
+                              }
+                              schemaName={schemaName}
+                              schemaRegistryHref={schemaHref}
+                              validationGapCount={validationGapCount}
+                              validationReady={validationReady}
+                              yamlText={yamlText}
+                            />
+                          ) : null}
+                          {promptRenderModel ? (
+                            <StatePromptReader
+                              model={promptRenderModel}
+                              schemaName={schemaName}
+                              validationGapCount={validationIssueCount}
+                              validationReady={validationReady}
+                              yamlText={yamlText}
+                            />
+                          ) : null}
+                        </>
+                      )
+                    : undefined
+                }
+              />
+            ) : null}
+            {!snapshot.primaryError &&
+            !snapshot.loading &&
+            headCommit &&
+            (activeView === 'structure' || activeView === 'code') ? (
+              <>
+                <div className={inspectionStyles.commitSummary}>
+                  <GitCommit aria-hidden="true" />
+                  <Link href={historyCommitHref(historyHref, headCommit)}>
+                    {commitTitle(headCommit.message, headCommit.operation_count)}
+                  </Link>
+                  <span>{commitByline(headCommit)}</span>
+                  {activeView === 'structure' ? (
+                    <span className={inspectionStyles.validation} data-passed={validationPassed}>
+                      <span>{readinessLabel}</span>
+                      {canEditRepository &&
+                      !isNativeCommit &&
+                      !validationReady &&
+                      onRunValidation ? (
+                        <button
+                          disabled={validationLoading || validationRunning}
+                          onClick={() => onRunValidation(headCommit.hash, schemaName)}
+                          type="button"
+                        >
+                          {validationRunning ? 'Validating…' : 'Run validation'}
+                        </button>
                       ) : null}
-                      <time dateTime={headCommit.committed_at}>
-                        {relativeTime(headCommit.committed_at)}
-                      </time>
-                    </div>
-                    <StateStructureView
-                      key={reading?.state.scope}
-                      reading={reading}
-                      addressedField={addressedField}
-                      onAddressChange={(path) => {
-                        const params = new URLSearchParams(routeQueryRef.current);
-                        if (path) params.set('field', path);
-                        else params.delete('field');
-                        replaceRoute(`${pathname}?${params}${window.location.hash}`, {
-                          scroll: false,
-                        });
-                      }}
-                      artifactAction={
-                        <StateArtifactDialog
-                          key={`${projectId}:${headCommit.hash}`}
-                          projectId={projectId}
-                          projectName={projectName}
-                          projectDescription={projectDescription}
-                          schemaBindings={committedSchema.snapshot?.bindings}
-                          commitDigest={headCommit.hash}
-                          structureYaml={yamlText}
-                          href={commitStructureHref(repositoryPath, headCommit, true)}
-                          open={artifactCommit === headCommit.hash}
-                          onOpenChange={changeArtifactVisibility}
-                        />
-                      }
-                      committedSchema={committedSchema}
-                      workspaceHref={workspaceHref}
-                      schemaHref={schemaHref}
-                      dataMode={activeView}
-                      onDataModeChange={updateActiveView}
-                      yamlText={yamlText}
-                      branch={inspectedBranch || 'main'}
-                      changeReason={headCommit.message?.trim() ?? ''}
-                      diffChanges={committedDiffChanges}
-                      contextLoading={contextLoading}
-                      contextError={joinWarnings(stateWarning, context?.error)}
-                      headCommit={headCommit}
-                      parentCommit={context?.parentCommit ?? null}
-                      modifiedLabel={relativeTime(headCommit.committed_at)}
-                      modifiedTimes={modifiedTimes}
-                      readParent={readParent}
-                      rows={pointRows}
-                      schemaName={schemaName}
-                      validationIssues={currentValidation?.issues ?? validationGaps}
-                      validationReady={validationReady}
-                      readOnly
+                    </span>
+                  ) : null}
+                  <time dateTime={headCommit.committed_at}>
+                    {relativeTime(headCommit.committed_at)}
+                  </time>
+                </div>
+                <StateStructureView
+                  key={reading?.state.scope}
+                  reading={reading}
+                  addressedField={addressedField}
+                  onAddressChange={(path) => {
+                    const params = new URLSearchParams(routeQueryRef.current);
+                    if (path) params.set('field', path);
+                    else params.delete('field');
+                    replaceRoute(`${pathname}?${params}${window.location.hash}`, {
+                      scroll: false,
+                    });
+                  }}
+                  artifactAction={
+                    <StateArtifactDialog
+                      key={`${projectId}:${headCommit.hash}`}
+                      projectId={projectId}
+                      projectName={projectName}
+                      projectDescription={projectDescription}
+                      schemaBindings={committedSchema.snapshot?.bindings}
+                      commitDigest={headCommit.hash}
+                      structureYaml={yamlText}
+                      href={commitStructureHref(repositoryPath, headCommit, true)}
+                      open={artifactCommit === headCommit.hash}
+                      onOpenChange={changeArtifactVisibility}
                     />
-                  </>
-                ) : null}
-              </StatePageFrame>
-            </>
-          ) : (
-            <StateCanvasView
-              branch={inspectedBranch || 'main'}
-              branchHeadHash={branchHeads[inspectedBranch] ?? null}
-              focusedCommitHash={focusedCommitHash}
-              projectId={projectId}
-              projectName={projectName}
-              snapshotLoading={branchesLoading}
-              stateHref={snapshotHref}
-            />
-          )}
+                  }
+                  committedSchema={committedSchema}
+                  workspaceHref={workspaceHref}
+                  schemaHref={schemaHref}
+                  dataMode={activeView}
+                  onDataModeChange={updateActiveView}
+                  yamlText={yamlText}
+                  branch={inspectedBranch || 'main'}
+                  changeReason={headCommit.message?.trim() ?? ''}
+                  diffChanges={committedDiffChanges}
+                  contextLoading={contextLoading}
+                  contextError={joinWarnings(stateWarning, context?.error)}
+                  headCommit={headCommit}
+                  parentCommit={context?.parentCommit ?? null}
+                  modifiedLabel={relativeTime(headCommit.committed_at)}
+                  modifiedTimes={modifiedTimes}
+                  readParent={readParent}
+                  rows={pointRows}
+                  schemaName={schemaName}
+                  validationIssues={currentValidation?.issues ?? validationGaps}
+                  validationReady={validationReady}
+                  readOnly
+                />
+              </>
+            ) : null}
+          </StatePageFrame>
         </Tabs>
       </div>
     </section>
@@ -1349,118 +1259,6 @@ function StateUpdateBanner({
         </Button>
       </div>
     </output>
-  );
-}
-
-function StateModeTabs({
-  activeMode,
-  onModeChange,
-}: {
-  activeMode: ProjectStateMode;
-  onModeChange: (mode: ProjectStateMode) => void;
-}) {
-  const modes: Array<{
-    id: ProjectStateMode;
-    icon: typeof GitCommit;
-    label: string;
-    subtitle: string;
-  }> = [
-    {
-      id: 'snapshot',
-      icon: GitCommit,
-      label: 'Snapshot',
-      subtitle: 'one committed state',
-    },
-    {
-      id: 'canvas',
-      icon: Network,
-      label: 'Canvas',
-      subtitle: 'multi-commit evolution',
-    },
-  ];
-
-  return (
-    <SegmentedControl
-      ariaLabel="State modes"
-      itemClassName="min-w-[110px] text-xs"
-      items={modes.map((mode) => ({
-        dataIntroTarget: mode.id === 'snapshot' ? 'state-snapshot-mode' : undefined,
-        icon: mode.icon,
-        label: mode.label,
-        value: mode.id,
-      }))}
-      onValueChange={onModeChange}
-      value={activeMode}
-    />
-  );
-}
-
-function StateCanvasView({
-  branch,
-  branchHeadHash,
-  focusedCommitHash,
-  projectId,
-  projectName,
-  snapshotLoading,
-  stateHref,
-}: {
-  branch: string;
-  branchHeadHash: string | null;
-  focusedCommitHash?: string;
-  projectId: string;
-  projectName: string;
-  snapshotLoading: boolean;
-  stateHref: string;
-}) {
-  const canvasProjectId = useCanvasStore((state) => state.projectId);
-  const canvasLoading = useCanvasStore((state) => state.loading);
-  const canvasError = useCanvasStore((state) => state.loadError);
-  const { load: loadCanvas } = useCanvasNodeActions();
-
-  if (canvasLoading || canvasProjectId !== projectId) {
-    return (
-      <section
-        aria-label="Multi-commit state canvas"
-        className="flex min-h-0 flex-1 items-center justify-center"
-      >
-        <LoadingSpinner message="Loading state evolution..." />
-      </section>
-    );
-  }
-
-  if (canvasError) {
-    return (
-      <section
-        aria-label="Multi-commit state canvas"
-        className="flex min-h-0 flex-1 items-center justify-center p-6"
-      >
-        <ErrorMessage error={canvasError} onRetry={() => void loadCanvas(projectId)} />
-      </section>
-    );
-  }
-
-  return (
-    <section
-      aria-label="Multi-commit state canvas"
-      className="flex h-full min-h-0 flex-1 flex-col overflow-hidden"
-    >
-      {!snapshotLoading && !branchHeadHash ? (
-        <output className="shrink-0 border-b border-[var(--status-warning)]/30 bg-[var(--status-warning-muted)] px-4 py-3 text-sm text-[var(--text-secondary)]">
-          <strong className="text-[var(--text-primary)]">{branch} has no HEAD commit.</strong>{' '}
-          Canvas shows the evolution of all branches; the visible commits belong to the branch
-          labels on their cards and cannot serve as the {branch} PR base.
-        </output>
-      ) : null}
-      <div className="min-h-0 flex-1">
-        <CanvasWorkspace
-          embedded
-          focusedBranch={branch}
-          focusedCommitHash={focusedCommitHash}
-          projectName={projectName}
-          stateHref={stateHref}
-        />
-      </div>
-    </section>
   );
 }
 

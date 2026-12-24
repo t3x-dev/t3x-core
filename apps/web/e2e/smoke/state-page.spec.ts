@@ -39,7 +39,7 @@ const PRD_TREE = [
   },
 ];
 
-test('State page smoke: repository controls, snapshot views, and Canvas remain operational', async ({
+test('State page smoke: repository controls, snapshot views, and History remain operational', async ({
   page,
   request,
 }, testInfo) => {
@@ -148,26 +148,10 @@ test('State page smoke: repository controls, snapshot views, and Canvas remain o
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-code-mobile.png') });
     await page.setViewportSize({ width: 1280, height: 720 });
 
-
-    await page.goto(`/project/${projectId}?view=canvas&branch=${encodeURIComponent('feature/prd-audience')}`);
-    await expect(page).toHaveURL((url) => url.searchParams.get('view') === 'canvas');
-    const canvasRegion = page.getByRole('region', { name: 'Multi-commit state canvas' });
-    await expect(canvasRegion).toBeVisible();
-    await expect(page.getByRole('tree', { name: 'State graph canvas' })).toBeVisible();
-    await expect(canvasRegion).toContainText('1 commit');
-
-    const canvasBox = await canvasRegion.boundingBox();
-    const repositoryBox = await canvasRegion.locator('..').boundingBox();
-    expect(canvasBox).not.toBeNull();
-    expect(repositoryBox).not.toBeNull();
-    expect(
-      Math.abs(
-        (canvasBox?.y ?? 0) + (canvasBox?.height ?? 0) -
-          ((repositoryBox?.y ?? 0) + (repositoryBox?.height ?? 0))
-      )
-    ).toBeLessThanOrEqual(2);
-
-    await page.locator('[data-intro-target="canvas-back-to-state"]:visible').click();
+    await page.getByRole('link', { name: 'History', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname.endsWith('/branches/feature%2Fprd-audience/history'));
+    await expect(page.locator(`[data-commit-hash="${commitHash}"]`)).toBeVisible();
+    await page.goBack();
     await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Structure', exact: true }).click();
     await expect(page.getByRole('region', { name: 'State structure', exact: true })).toBeVisible();

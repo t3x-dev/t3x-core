@@ -194,6 +194,7 @@ describe('ProjectWorkspacesTab navigation and persisted drafts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'View State' }));
     const url = new URL(mocks.push.mock.calls[0]![0], 'http://localhost:3000');
     expect(url.pathname).toBe('/project/proj_test');
+    expect(url.searchParams.get('view')).toBe('structure');
     expect(url.searchParams.get('commit')).toBe('sha256:saved');
     expect(url.searchParams.get('branch')).toBe('feature/test');
   });

@@ -8,7 +8,6 @@ import { SettingsModal } from '@/components/settings/SettingsModal';
 import { useSettingsModalStore } from '@/store/settingsModalStore';
 
 const setProjectNotify = vi.fn();
-const setCanvasNotify = vi.fn();
 const setPinsNotify = vi.fn();
 const cleanupLegacyKeys = vi.fn();
 
@@ -176,11 +175,6 @@ vi.mock('@/components/shared/VerificationBadge', () => ({
 
 vi.mock('@/components/ui/sonner', () => ({
   Toaster: () => null,
-}));
-
-vi.mock('@/store/canvasStore', () => ({
-  useCanvasStore: (selector: (state: { setNotifyCallback: typeof setCanvasNotify }) => unknown) =>
-    selector({ setNotifyCallback: setCanvasNotify }),
 }));
 
 vi.mock('@/store/pinsStore', () => ({

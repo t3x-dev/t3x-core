@@ -19,7 +19,7 @@ function escapeRegExp(value: string): string {
  * Branch Workflow E2E Tests
  *
  * Tests branch creation, listing, switching, committing, and deletion
- * via both API and UI canvas verification.
+ * via the API and the History list.
  */
 
 test.describe('Branch Workflow', () => {
@@ -98,32 +98,17 @@ test.describe('Branch Workflow', () => {
     expect(featureBranch).toBeDefined();
   });
 
-  // BR-06: Canvas shows branch commits (UI test)
-  test('BR-06: Canvas shows branch commits', async ({ page }) => {
-    await page.goto(`/project/${projectId}?view=canvas`);
-
-    // Wait for canvas to load
-    const canvas = page.locator('.react-flow');
-    await expect(canvas).toBeVisible({ timeout: 15000 });
-
-    // Look for commit nodes — at least the main commit should appear
-    const commitNode = page
-      .locator(`[data-id="${mainCommitHash}"]`)
-      .or(page.locator('text=Initial main commit'));
-    await expect(commitNode.first()).toBeVisible({ timeout: 15000 });
+  test('BR-06: History shows commits across branches', async ({ page }) => {
+    await page.goto(`/project/${projectId}/history`);
+    await expect(page.locator(`[data-commit-hash="${mainCommitHash}"]`)).toBeVisible();
+    await expect(page.locator(`[data-commit-hash="${featureCommitHash}"]`)).toBeVisible();
   });
 
-  // BR-07: Commit detail shows branch badge (UI test)
-  test('BR-07: Commit detail shows branch badge', async ({ page }) => {
-    await page.goto(`/project/${projectId}?view=canvas`);
-
-    const canvas = page.locator('.react-flow');
-    await expect(canvas).toBeVisible({ timeout: 15000 });
-
-    const branchCommit = canvas.getByRole('treeitem', {
-      name: new RegExp(`Committed on branch ${escapeRegExp(featureBranchName)}`),
-    });
-    await expect(branchCommit.first()).toBeVisible({ timeout: 15000 });
+  test('BR-07: History keeps the branch label on the selected commit', async ({ page }) => {
+    await page.goto(`/project/${projectId}/history?branch=${encodeURIComponent(featureBranchName)}`);
+    const row = page.locator(`[data-commit-hash="${featureCommitHash}"]`);
+    await expect(row).toContainText(featureBranchName);
+    await expect(row).toContainText('Feature branch commit');
   });
 
   // BR-08: Switch back to main

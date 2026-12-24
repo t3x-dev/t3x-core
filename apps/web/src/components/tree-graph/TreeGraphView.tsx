@@ -24,7 +24,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getLayoutedElements } from '@/components/canvas/elkLayout';
+import { getLayoutedElements } from '@/components/shared/elkLayout';
 import { cn } from '@/utils/cn';
 import { RelationEdge, RelationEdgeMarkerDefs } from './RelationEdge';
 import { TreeGraphToolbar } from './TreeGraphToolbar';

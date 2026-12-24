@@ -2,10 +2,10 @@
 
 import { CheckCircle2, GitCommitHorizontal } from 'lucide-react';
 import { useEffect } from 'react';
-import { SealAnimation } from '@/components/canvas/SealAnimation';
 import { useReducedMotion } from '@/hooks/shared/useReducedMotion';
 import { cn } from '@/utils/cn';
 import { formatCommitHashForReveal } from '@/utils/hashReveal';
+import { SealAnimation } from './SealAnimation';
 
 const CEREMONY_DURATION_MS = 1400;
 

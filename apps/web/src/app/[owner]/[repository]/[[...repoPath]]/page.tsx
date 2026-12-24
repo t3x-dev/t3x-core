@@ -116,12 +116,10 @@ function OwnerRepoProjectPageContent() {
       target = repositoryObjectHref(address.canonical_path, 'reviews', object.data.number, search);
     } else if (exactCommit) {
       if (legacyView === 'history' && routeBranch) search.set('branch', routeBranch);
-      target = repositoryObjectHref(
-        address.canonical_path,
-        legacyView === 'history' ? 'history' : 'commits',
-        object.data.number,
-        search
-      );
+      target =
+        legacyView === 'history'
+          ? repositoryObjectHref(address.canonical_path, 'history', object.data.number, search)
+          : repositoryLocation(address.canonical_path, `/commits/${object.data.number}`, query);
     }
   }
   const canonicalizing = target !== null && target !== `${pathname}${query ? `?${query}` : ''}`;
@@ -186,7 +184,7 @@ function OwnerRepoProjectPageContent() {
   if (!address.canonical_path)
     return <LoadingSpinner message="Opening repository by ID; its name needs migration." />;
   if (branchForPage && !branches.branches.includes(branchForPage)) {
-    const readsHeadDirectly = legacyView === 'state' && search.get('view') !== 'canvas';
+    const readsHeadDirectly = legacyView === 'state';
     const studioSelectsWorkspace =
       legacyView === 'schemas' && search.get('schemaView') !== 'review';
     if (branches.loading && !readsHeadDirectly && !studioSelectsWorkspace)

@@ -10,12 +10,10 @@ import {
   getProjectWorkspaceStarterCandidate,
   repairLeakedWorkspacePreviewCandidate,
 } from '@/data/workspaceCandidates';
-import { repositoryObjectHref } from '@/domain/project/objectLocation';
+import { commitStructureHref } from '@/domain/project/objectLocation';
 import {
   getCanonicalRepositoryPath,
-  getProjectIdRepoPath,
   repositoryBranch,
-  repositoryBranchHref,
   workspaceLocation,
 } from '@/domain/project/repoPath';
 import { selectWorkspaceForBranch } from '@/domain/workspaces/navigation';
@@ -277,28 +275,21 @@ function ProjectWorkspacesContent({ projectId, workspaceBranch }: ProjectWorkspa
   const handleViewCommitInState = useCallback(
     async (commitHash: string, branch: string) => {
       const isCurrent = captureNavigation();
-      const params = new URLSearchParams({
-        branch,
-        commit: commitHash,
-        view: 'canvas',
-      });
       const address =
         repositoryPath && /^sha256:[0-9a-f]{64}$/.test(commitHash)
           ? await resolveObjectAddress(projectId, 'commit', commitHash).catch(() => null)
           : null;
       if (!isCurrent()) return;
       router.push(
-        repositoryPath && address
-          ? repositoryObjectHref(repositoryPath, 'commits', address.number, params)
-          : repositoryBranchHref(
-              repositoryPath ?? getProjectIdRepoPath(projectId),
-              '',
-              branch,
-              params
-            )
+        commitStructureHref(repositoryPath, {
+          project_id: projectId,
+          hash: commitHash,
+          branch,
+          address_number: address?.number,
+        })
       );
     },
-    [captureNavigation, pathname, projectId, repositoryPath, resolveObjectAddress, router]
+    [captureNavigation, projectId, repositoryPath, resolveObjectAddress, router]
   );
 
   return (

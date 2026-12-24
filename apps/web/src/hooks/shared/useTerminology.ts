@@ -42,7 +42,6 @@ const TERMINOLOGY: Record<string, TermEntry> = {
   unit: { default: 'Unit', developer: 'Unit' },
   leaf: { default: 'Leaf', developer: 'Leaf' },
   conversation: { default: 'Conversation', developer: 'Conversation' },
-  empty_canvas: { default: 'Empty canvas', developer: 'Empty canvas' },
 
   // Merge node categories
   identical_nodes: { default: 'Identical', developer: 'Identical' },
@@ -93,7 +92,6 @@ const TERMINOLOGY: Record<string, TermEntry> = {
   leaf_generated: { default: 'Leaf Generated', developer: 'Leaf Generated' },
   run_completed: { default: 'Run Completed', developer: 'Run Completed' },
   run_failed: { default: 'Run Failed', developer: 'Run Failed' },
-  draft_from_canvas: { default: 'Draft from Canvas', developer: 'Draft from Canvas' },
 
   // Batch 4: Tooltips and empty states
   no_results: { default: 'No results found', developer: 'No results found' },

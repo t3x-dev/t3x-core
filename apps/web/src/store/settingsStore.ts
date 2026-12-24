@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 export type UserExperience = 'general' | 'developer';
-export type ViewMode = 'canvas' | 'timeline';
 export type Density = 'compact' | 'comfortable';
 export type AccentColor = 'blue' | 'purple' | 'teal';
 export type DesignVariant = 'design1' | 'design2' | 'design3';
@@ -21,7 +20,6 @@ export type LocalWorkspaceAvatarColor =
 interface SettingsState {
   developerMode: boolean;
   userExperience: UserExperience;
-  defaultView: ViewMode;
   designVariant: DesignVariant;
   density: Density;
   accentColor: AccentColor;
@@ -32,7 +30,6 @@ interface SettingsState {
   setDeveloperMode: (enabled: boolean) => void;
   toggleDeveloperMode: () => void;
   setUserExperience: (experience: UserExperience) => void;
-  setDefaultView: (view: ViewMode) => void;
   setDesignVariant: (designVariant: DesignVariant) => void;
   setDensity: (density: Density) => void;
   setAccentColor: (accentColor: AccentColor) => void;
@@ -53,7 +50,6 @@ export const useSettingsStore = create<SettingsState>()(
     (set) => ({
       developerMode: false,
       userExperience: 'general',
-      defaultView: 'timeline',
       designVariant: 'design1',
       density: 'comfortable',
       accentColor: 'blue',
@@ -68,7 +64,6 @@ export const useSettingsStore = create<SettingsState>()(
         })),
       setUserExperience: (experience) =>
         set({ userExperience: experience, developerMode: experience === 'developer' }),
-      setDefaultView: (view) => set({ defaultView: view }),
       setDesignVariant: (designVariant) => set({ designVariant }),
       setDensity: (density) => set({ density }),
       setAccentColor: (accentColor) => set({ accentColor }),
@@ -81,7 +76,6 @@ export const useSettingsStore = create<SettingsState>()(
       partialize: (state) => ({
         developerMode: state.developerMode,
         userExperience: state.userExperience,
-        defaultView: state.defaultView,
         designVariant: state.designVariant,
         density: state.density,
         accentColor: state.accentColor,

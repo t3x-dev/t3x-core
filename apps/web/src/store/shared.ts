@@ -2,7 +2,7 @@
  * Shared store types and accessors.
  *
  * Types and helpers used by multiple Zustand stores live here
- * to avoid cross-store imports (e.g. pinsStore importing from canvasStoreTypes).
+ * to avoid cross-store imports.
  */
 
 import { useSettingsStore } from './settingsStore';

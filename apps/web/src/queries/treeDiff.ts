@@ -1,6 +1,5 @@
 /**
- * L3 — imperative "diff two commits by hash" helper for the canvas
- * commit-history panel.
+ * Fetch the difference between two exact commits.
  */
 
 import { type DiffResponse, getTreeDiff } from '@/infrastructure/treeDiff';

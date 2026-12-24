@@ -29,7 +29,7 @@
 
 /* Editors and side-by-side comparisons can grow beyond the reading column. */
 .pane > main[data-project-view="workspaces"],
-.pane > main:has([data-state-view="canvas"], [data-schema-studio], [data-diff-view]) {
+.pane > main:has([data-schema-studio], [data-diff-view]) {
   --project-page-max-width: 100%;
   --design-scrollbar-gutter: auto;
   --design-toolbar-inset: clamp(10px, 1vw, 16px);

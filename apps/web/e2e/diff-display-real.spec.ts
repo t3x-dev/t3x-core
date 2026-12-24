@@ -47,46 +47,13 @@ test.describe('DiffDisplayView Real UI Test', () => {
     if (projectId) await cleanupProject(request, projectId).catch(() => {});
   });
 
-  test('Canvas page loads and shows commits', async ({ page }) => {
-    // Navigate directly to project canvas view
-    await page.goto(`/project/${projectId}?view=canvas`);
-    await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 15000 });
-
-    // Take screenshot
-    await page.screenshot({ path: 'test-results/canvas-page.png', fullPage: true });
-
-    // Check if canvas is visible
-    const canvas = page.locator('.react-flow');
-    await expect(canvas).toBeVisible();
-
-    // Wait for nodes to be visible
-    const nodes = page.locator('.react-flow__node');
-    await expect(nodes.first()).toBeVisible({ timeout: 15000 });
-  });
-
-  test('Commit selection stays on Canvas without the retired modal', async ({ page }) => {
-    // Navigate directly to project canvas view
-    await page.goto(`/project/${projectId}?view=canvas`);
-    await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 30000 });
-
-    // Wait for nodes to render inside the canvas
-    const nodes = page.locator('.react-flow__node');
-    await expect(nodes.first()).toBeVisible({ timeout: 15000 });
-
-    const nodeCount = await nodes.count();
-    expect(nodeCount).toBeGreaterThan(0);
-
-    // Click first node
-    await nodes.first().click();
-
-    const inspector = page.getByRole('complementary');
-    await expect(inspector.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible();
-    await expect(inspector.getByRole('button', { name: 'View Diff Changes', exact: true })).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0);
-    await expect(page.getByText('V4 Architecture', { exact: true })).toHaveCount(0);
+  test('History opens the selected revision inline', async ({ page }) => {
+    await page.goto(`/project/${projectId}/history`);
+    const row = page.locator(`[data-commit-hash="${hash1}"]`);
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await row.click();
+    await expect(page.getByRole('region', { name: 'Selected commit' })).toContainText('Base commit for diff');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    await page.screenshot({ path: 'test-results/canvas-selection.png' });
   });
 
   test('Can run diff comparison', async ({ page }) => {
@@ -97,66 +64,8 @@ test.describe('DiffDisplayView Real UI Test', () => {
     await page.waitForLoadState('networkidle', { timeout: 15000 });
     await page.screenshot({ path: 'test-results/diff-page.png', fullPage: true });
 
-    // Check that the page rendered something meaningful (not a blank/error page)
-    const body = page.locator('body');
-    await expect(body).toBeVisible();
-
-    // Look for diff UI indicators
-    const diffIndicator = page
-      .locator('text=identical')
-      .or(page.locator('text=Unified'))
-      .or(page.locator('text=Side-by-side'))
-      .or(page.locator('text=Compare'))
-      .or(page.locator('text=diff'))
-      .first();
-
-    const hasDiffUI = await diffIndicator.isVisible().catch(() => false);
-
-    if (hasDiffUI) {
-      await expect(diffIndicator).toBeVisible();
-    } else {
-      // Fallback: navigate via canvas and try to use the Compare button
-      await page.goto(`/project/${projectId}?view=canvas`);
-      await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 30000 });
-
-      const nodes = page.locator('.react-flow__node');
-      await expect(nodes.first()).toBeVisible({ timeout: 15000 });
-      await nodes.first().click();
-
-      const sidebar = page.locator('aside').first();
-      await sidebar.waitFor({ state: 'visible', timeout: 10000 });
-      await sidebar.evaluate((el) => (el.scrollTop = el.scrollHeight));
-
-      const compareBtn = page.locator('button:has-text("Compare with")');
-      const hasCmpBtn = await compareBtn.isVisible().catch(() => false);
-
-      if (hasCmpBtn) {
-        await compareBtn.click();
-
-        const select = page.locator('select').first();
-        await select.waitFor({ state: 'visible', timeout: 5000 });
-        const options = await select.locator('option').allTextContents();
-
-        if (options.length > 1) {
-          await select.selectOption({ index: 1 });
-
-          const runDiff = page.locator('button:has-text("Run Diff")');
-          await runDiff.click();
-
-          const diffResult = page
-            .locator('text=identical')
-            .or(page.locator('text=Unified').or(page.locator('text=Side-by-side')))
-            .first();
-          await diffResult.waitFor({ state: 'visible', timeout: 15000 });
-
-          await page.screenshot({ path: 'test-results/diff-result.png' });
-          await expect(diffResult).toBeVisible();
-        }
-      } else {
-        // At minimum the canvas loaded and the project exists — pass
-        await expect(page.locator('.react-flow')).toBeVisible();
-      }
-    }
+    await expect(page.locator('[data-diff-view]')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Net changes' })).toBeVisible();
   });
 
   test('Diff page title includes project name', async ({ page }) => {

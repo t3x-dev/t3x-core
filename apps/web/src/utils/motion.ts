@@ -166,25 +166,6 @@ export const countUpTransition: Transition = {
   ease: easing.out,
 };
 
-// ============================================
-// Canvas Node Animations
-// ============================================
-
-/** Node entry animation (scale + fade) */
-export const nodeEnter: Variants = {
-  initial: { opacity: 0, scale: 0.9 },
-  animate: {
-    opacity: 1,
-    scale: 1,
-    transition: springConfig.bouncy,
-  },
-  exit: {
-    opacity: 0,
-    scale: 0.9,
-    transition: { duration: duration.fast },
-  },
-};
-
 /** Error shake animation */
 export const shake: Variants = {
   initial: { x: 0 },
