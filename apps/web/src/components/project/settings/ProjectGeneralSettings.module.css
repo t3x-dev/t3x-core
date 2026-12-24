@@ -112,7 +112,7 @@
   font: 600 15px / 1.5 var(--design-display, system-ui);
 }
 .general h3 svg {
-  color: var(--design-link);
+  color: var(--action);
 }
 .details {
   display: grid;
@@ -223,10 +223,6 @@
   --settings-pad: 18px;
   --design-radius: var(--radius-workbench-group);
   --design-lift: none;
-  --color-brand: var(--accent-commit);
-  --color-brand-hover: color-mix(in srgb, var(--accent-commit) 90%, var(--text-primary));
-  --primary-foreground: var(--on-accent);
-  --ring: var(--accent-commit);
   --radius-control: var(--radius-workbench-control);
 }
 :global([data-design="design1"])

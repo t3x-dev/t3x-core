@@ -17,7 +17,6 @@
 }
 
 .preview > header {
-  --design-link: var(--accent-commit);
   background: var(--surface-card);
 }
 
@@ -208,7 +207,7 @@
 }
 
 .reply svg {
-  color: var(--purple);
+  color: var(--identity-violet);
 }
 
 .examples output {

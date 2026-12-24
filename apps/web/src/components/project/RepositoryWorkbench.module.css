@@ -64,7 +64,8 @@
   padding-inline: 12px;
 }
 :global([data-design="design3"]) .shell > header > nav a[aria-current] {
-  background: var(--accent-commit-soft);
+  background: var(--action-soft);
+  color: var(--action);
 }
 @media (min-width: 1200px) {
   :global([data-design="design2"]) .shell {
@@ -98,10 +99,6 @@
     border: 0;
     border-radius: 6px;
   }
-  :global([data-design="design2"]) .shell > header > nav a[aria-current] {
-    background: var(--accent-commit-soft);
-    color: var(--accent-commit);
-  }
   :global([data-design="design2"]) .shell > output {
     grid-area: 2 / 2;
   }
@@ -130,8 +127,8 @@
     color: var(--text-secondary);
   }
   :global([data-design="design2"]) .shell > header > nav a[aria-current] {
-    background: var(--repo-selected);
-    color: var(--design-banner-ink);
+    background: var(--action);
+    color: var(--on-accent);
   }
 }
 

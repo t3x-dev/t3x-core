@@ -653,8 +653,8 @@
   background: var(--management-control-hover);
 }
 .reviewBrowser nav button[aria-pressed="true"] {
-  background: var(--repo-selected);
-  color: var(--design-banner-ink);
+  background: var(--action);
+  color: var(--on-accent);
 }
 .reviewBrowser nav small {
   font-family: var(--font-mono, monospace);

@@ -2,21 +2,6 @@
 .frame {
   --history-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --history-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --surface-panel: oklch(0.985 0.001 250);
-  --surface-card: #fff;
-  --text-primary: #242b35;
-  --text-secondary: #657080;
-  --text-tertiary: #939baa;
-  --stroke-default: #e0e6ee;
-  --stroke-divider: oklch(0 0 0 / 6%);
-  --accent-commit: #326fd1;
-  --hover-bg: #f7faff;
-  --diff-added-bg: #f0fdf4;
-  --diff-added-text: #166534;
-  --diff-removed-bg: #fff2f2;
-  --diff-removed-text: #a34250;
-  --diff-modified-bg: #fffbeb;
-  --diff-modified-text: #92400e;
   --font-mono: var(--history-mono);
   display: flex;
   flex: 1;
@@ -24,7 +9,7 @@
   min-height: 0;
   margin: 16px 26px 24px;
   overflow: hidden;
-  border: 1px solid #dce1e8;
+  border: 1px solid var(--stroke-default);
   border-radius: 10px;
   background: var(--surface-card);
   box-shadow: 0 2px 8px #26375205;
@@ -76,7 +61,7 @@
 }
 .treeSearch > span {
   font-size: 12px;
-  color: #8a94a3;
+  color: var(--text-tertiary);
 }
 .treeSearch input {
   height: 28px;
@@ -198,7 +183,7 @@
   border: 0;
 }
 .surface [data-slot="state-scroll-area-thumb"] {
-  background: #b9bec7;
+  background: var(--state-scrollbar-thumb);
 }
 .inlineValues {
   display: flex;
@@ -239,7 +224,7 @@
   min-height: 0;
   overflow: hidden;
   border-left: 1px solid var(--stroke-divider);
-  background: #f7f9fc;
+  background: var(--surface-panel);
 }
 .inspectorHeader {
   display: flex;
@@ -264,9 +249,9 @@
 .cardHint {
   flex-shrink: 0;
   padding: 11px 15px;
-  border-bottom: 1px solid #e7ecf3;
-  background: #fcfdff;
-  color: #8a94a3;
+  border-bottom: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+  color: var(--text-tertiary);
   font: 10px var(--history-sans);
 }
 .cardList {
@@ -290,7 +275,7 @@
     background 380ms ease;
 }
 .openCard {
-  border-color: #98b9ec;
+  border-color: var(--action);
   box-shadow: 0 3px 13px #3e70ac0b;
 }
 .cardHeading {
@@ -317,7 +302,7 @@
   display: block;
   overflow-wrap: anywhere;
   font: 600 11px var(--history-mono);
-  color: #44556c;
+  color: var(--text-secondary);
 }
 .openCard .name,
 .openCard .sequence {
@@ -326,7 +311,7 @@
 .meta {
   display: block;
   margin-top: 6px;
-  color: #929cab;
+  color: var(--text-tertiary);
   font: 9px var(--history-sans);
   text-transform: capitalize;
 }
@@ -361,7 +346,7 @@
   padding: 0 15px 15px;
 }
 .path {
-  color: #8993a2;
+  color: var(--text-tertiary);
   font: 9px / 1.5 var(--history-mono);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -373,7 +358,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 9px;
-  border-top: 1px solid #edf1f6;
+  border-top: 1px solid var(--stroke-divider);
   padding: 13px 0;
 }
 .values > div {
@@ -389,7 +374,7 @@
   text-decoration: line-through;
 }
 .valueArrow {
-  color: #7c8593;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 .before {
@@ -554,29 +539,6 @@
     max-height: 350px;
   }
 }
-:global(.dark) .frame {
-  --surface-card: #171e29;
-  --surface-panel: #1b2330;
-  --text-primary: #f0f4fa;
-  --text-secondary: #b5c0d1;
-  --text-tertiary: #8d9bb0;
-  --stroke-default: #354258;
-  --stroke-divider: #354258;
-  --diff-added-bg: #15372c;
-  --diff-added-text: #9eddb4;
-  --diff-removed-bg: #402630;
-  --diff-removed-text: #efadb4;
-  --diff-modified-bg: #3b321e;
-  --diff-modified-text: #e9c388;
-  border-color: var(--stroke-default);
-}
-:global(.dark) .inspector,
-:global(.dark) .cardHint {
-  background: var(--surface-panel);
-}
-:global(.dark) .name {
-  color: var(--text-secondary);
-}
 @media (prefers-reduced-motion: reduce) {
   .card,
   .chevron,
@@ -605,15 +567,9 @@
   text-transform: lowercase;
 }
 .before {
-  color: #b54b56;
-}
-.after {
-  color: #17734b;
-}
-:global(.dark) .before {
   color: var(--diff-removed-text);
 }
-:global(.dark) .after {
+.after {
   color: var(--diff-added-text);
 }
 @media (max-width: 1120px) {

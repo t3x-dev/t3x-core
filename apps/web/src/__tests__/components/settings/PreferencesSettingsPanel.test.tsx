@@ -49,6 +49,19 @@ describe('PreferencesSettingsPanel', () => {
     expect(screen.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('keeps the saved accent while previewing another named swatch', () => {
+    useSettingsStore.setState({ accentColor: 'teal' });
+    render(<PreferencesSettingsPanel />);
+    const blue = screen.getByRole('button', { name: 'Blue' });
+    expect(screen.getByRole('button', { name: 'Teal' })).toHaveAttribute('aria-pressed', 'true');
+    expect(blue.querySelector('[data-color]')).toHaveAttribute('data-color', 'blue');
+    fireEvent.click(blue);
+    expect(blue).toHaveAttribute('aria-pressed', 'true');
+    expect(useSettingsStore.getState().accentColor).toBe('teal');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(useSettingsStore.getState().accentColor).toBe('blue');
+  });
+
   it('saves the selected appearance preferences together', () => {
     render(<PreferencesSettingsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
