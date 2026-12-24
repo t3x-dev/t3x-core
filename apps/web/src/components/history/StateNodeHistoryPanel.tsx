@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
 import { Badge } from '@/components/ui/badge';
-import { commitByline, historyTime, relativeTime, shortHash } from '@/domain/format/formatters';
+import { commitByline, historyTime, shortHash } from '@/domain/format/formatters';
 import { historyTitle, revisionLabel } from '@/domain/history/historySearch';
 import type {
   StateNodeHistoryEntry,
@@ -33,21 +33,24 @@ export function StateNodeHistoryPanel({
   path: string;
   name: string;
   onBack: () => void;
-  field?: {
+  field: {
     href: (revision: ApiCommit) => string | undefined;
-    readParent?: (hash: string, projectId: string) => Promise<ApiCommit>;
+    readParent: (hash: string, projectId: string) => Promise<ApiCommit>;
     remember: (hash: string, scanned: number, scroll?: number) => void;
     scroll?: number;
     scanned?: number;
     focus?: string;
   };
 }) {
-  const history = useStateNodeHistory(commit, path, field?.readParent);
-  const { error, loading, hasMore, scanned, entries, loadMore } = history;
+  const { error, loading, hasMore, scanned, entries, loadMore } = useStateNodeHistory(
+    commit,
+    path,
+    field.readParent
+  );
   // Re-read only the range already inspected in this tab, stopping at the return target.
   useEffect(() => {
     if (
-      field?.focus &&
+      field.focus &&
       scanned < (field.scanned ?? 0) &&
       hasMore &&
       !loading &&
@@ -55,14 +58,14 @@ export function StateNodeHistoryPanel({
       !entries.some((entry) => entry.commit.hash === field.focus)
     )
       void loadMore();
-  }, [field?.focus, field?.scanned, scanned, hasMore, loading, error, entries, loadMore]);
+  }, [field.focus, field.scanned, scanned, hasMore, loading, error, entries, loadMore]);
   const panel = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   useLayoutEffect(() => {
     if (
       !panel.current ||
       restored.current ||
-      !field?.focus ||
+      !field.focus ||
       loading ||
       !entries.some((entry) => entry.commit.hash === field.focus)
     )
@@ -73,12 +76,11 @@ export function StateNodeHistoryPanel({
     if (target && (target.top >= bounds.bottom || target.bottom <= bounds.top))
       panel.current.scrollTop += target.top - bounds.top - 12;
     restored.current = true;
-  }, [entries, field?.focus, field?.scroll, loading]);
-  const label = field ? 'Field history' : 'Node history';
-  const back = field ? 'Back to field details' : 'Back to change';
+  }, [entries, field.focus, field.scroll, loading]);
+  const back = 'Back to field details';
   return (
     <section
-      aria-label={label}
+      aria-label="Field history"
       className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--surface-card)]"
     >
       <header className="shrink-0 border-b border-[var(--stroke-divider)]">
@@ -92,7 +94,7 @@ export function StateNodeHistoryPanel({
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
           </button>
-          <p className="text-[13px] font-semibold text-[var(--text-primary)]">{label}</p>
+          <p className="text-[13px] font-semibold text-[var(--text-primary)]">Field history</p>
           <span className="ml-auto text-xs text-[var(--text-tertiary)]">Newest first</span>
         </div>
         <div className="px-4 pb-4 pt-1">
@@ -107,51 +109,46 @@ export function StateNodeHistoryPanel({
           </p>
           <p className="mt-2 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
             <History aria-hidden="true" className="size-3.5 text-[var(--text-tertiary)]" />
-            {field ? 'First-parent changes through' : 'Through'}{' '}
+            First-parent changes through{' '}
             <span title={commit.hash} className="font-mono">
-              {field ? revisionLabel(commit) : shortHash(commit.hash)}
+              {revisionLabel(commit)}
             </span>
           </p>
         </div>
       </header>
       <StateScrollArea
         ref={panel}
-        label={field ? 'Field history entries' : 'Node history entries'}
+        label="Field history entries"
         className="min-h-0 flex-1 [&>[data-slot=state-scroll-area-scrollbar]]:hidden"
       >
         <div className="px-4 py-5">
           <div className="relative before:absolute before:bottom-0 before:left-[7px] before:top-2 before:w-px before:bg-[var(--stroke-divider)]">
-            {history.entries.map((entry) => (
+            {entries.map((entry) => (
               <HistoryEntry
                 key={entry.commit.hash}
                 entry={entry}
                 path={path}
-                compact={!!field && entry.commit.hash === commit.hash}
-                href={field?.href(entry.commit)}
-                remember={
-                  field
-                    ? (hash) => field.remember(hash, history.scanned, panel.current?.scrollTop)
-                    : undefined
-                }
-                focus={entry.commit.hash === field?.focus}
+                href={field.href(entry.commit)}
+                remember={(hash) => field.remember(hash, scanned, panel.current?.scrollTop)}
+                focus={entry.commit.hash === field.focus}
                 selected={entry.commit.hash === commit.hash}
               />
             ))}
           </div>
-          {!history.hasMore && history.entries.length > 0 && (
+          {!hasMore && entries.length > 0 && (
             <p className="ml-6 mt-4 text-xs text-[var(--text-tertiary)]">
               Beginning of history reached.
             </p>
           )}
         </div>
-        {!history.loading && history.entries.length === 0 && !history.error && (
+        {!loading && entries.length === 0 && !error && (
           <p className="p-4 text-[13px] leading-5 text-[var(--text-secondary)]">
-            {history.hasMore
+            {hasMore
               ? 'No changes to this node in the revisions checked so far.'
               : 'No recorded changes for this path.'}
           </p>
         )}
-        {history.error && (
+        {error && (
           <div
             role="alert"
             className="mx-4 mb-4 flex gap-2 border-l-2 border-[var(--status-error)] bg-[var(--diff-removed-bg)] p-3 text-[13px] leading-5"
@@ -162,31 +159,31 @@ export function StateNodeHistoryPanel({
             />
             <div className="min-w-0 [overflow-wrap:anywhere]">
               <p className="font-medium text-[var(--status-error)]">History is incomplete.</p>
-              <p className="mt-1 text-[var(--text-secondary)]">{history.error}</p>
+              <p className="mt-1 text-[var(--text-secondary)]">{error}</p>
             </div>
           </div>
         )}
       </StateScrollArea>
       <footer className="shrink-0 space-y-3 border-t border-[var(--stroke-divider)] px-4 py-3">
         <output className="flex items-center gap-2 text-xs leading-4 text-[var(--text-secondary)]">
-          {history.loading && (
+          {loading && (
             <LoaderCircle
               aria-hidden="true"
               className="size-3.5 animate-spin motion-reduce:animate-none"
             />
           )}
-          {history.loading
+          {loading
             ? 'Checking earlier revisions…'
-            : `${history.entries.length} ${history.entries.length === 1 ? 'change' : 'changes'} · ${history.scanned} ${history.scanned === 1 ? 'revision' : 'revisions'} checked`}
+            : `${entries.length} ${entries.length === 1 ? 'change' : 'changes'} · ${scanned} ${scanned === 1 ? 'revision' : 'revisions'} checked`}
         </output>
-        {history.hasMore && (
+        {hasMore && (
           <button
             type="button"
-            disabled={history.loading}
-            onClick={() => void history.loadMore()}
+            disabled={loading}
+            onClick={() => void loadMore()}
             className="h-8 w-full rounded-md border border-[var(--stroke-default)] bg-[var(--surface-panel)] px-3 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50"
           >
-            {history.error ? 'Retry loading history' : 'Load older revisions'}
+            {error ? 'Retry loading history' : 'Load older revisions'}
           </button>
         )}
         <details className="group/scope">
@@ -198,8 +195,8 @@ export function StateNodeHistoryPanel({
             />
           </summary>
           <p className="mt-2 text-[13px] leading-5 text-[var(--text-secondary)]">
-            First-parent history through {field ? revisionLabel(commit) : shortHash(commit.hash)}.
-            Only this path is tracked and renames are not followed.
+            First-parent history through {revisionLabel(commit)}. Only this path is tracked and
+            renames are not followed.
           </p>
         </details>
       </footer>
@@ -211,7 +208,6 @@ function HistoryEntry({
   entry,
   path,
   selected,
-  compact,
   href,
   remember,
   focus,
@@ -219,9 +215,8 @@ function HistoryEntry({
   entry: StateNodeHistoryEntry;
   path: string;
   selected: boolean;
-  compact: boolean;
   href?: string;
-  remember?: (hash: string) => void;
+  remember: (hash: string) => void;
   focus?: boolean;
 }) {
   const tone =
@@ -234,7 +229,7 @@ function HistoryEntry({
     <article
       aria-label={`Node change ${shortHash(entry.commit.hash)}`}
       data-returned={focus || undefined}
-      className={cn('relative min-w-0 pl-6 last:pb-0', compact ? 'pb-4' : 'pb-6')}
+      className={cn('relative min-w-0 pl-6 last:pb-0', selected ? 'pb-4' : 'pb-6')}
     >
       <span
         aria-hidden="true"
@@ -249,7 +244,7 @@ function HistoryEntry({
             prefetch={false}
             title={entry.commit.hash}
             className="text-[13px] font-medium text-[var(--accent-commit)] hover:underline"
-            onNavigate={() => remember?.(entry.commit.hash)}
+            onNavigate={() => remember(entry.commit.hash)}
           >
             View commit <code>{revisionLabel(entry.commit)}</code>
           </Link>
@@ -258,7 +253,7 @@ function HistoryEntry({
             title={entry.commit.hash}
             className="font-mono text-xs font-medium text-[var(--accent-commit)]"
           >
-            {compact ? revisionLabel(entry.commit) : shortHash(entry.commit.hash)}
+            {revisionLabel(entry.commit)}
           </span>
         )}
         <Badge
@@ -271,21 +266,9 @@ function HistoryEntry({
               ? '− Removed'
               : '~ Modified'}
         </Badge>
-        {compact ? (
-          <span className="text-xs text-[var(--text-secondary)]">Selected version</span>
-        ) : (
-          !href && (
-            <time
-              className="ml-auto shrink-0 text-xs italic tabular-nums text-[var(--text-tertiary)]"
-              dateTime={entry.commit.committed_at}
-              title={entry.commit.committed_at}
-            >
-              {relativeTime(entry.commit.committed_at)}
-            </time>
-          )
-        )}
+        {selected && <span className="text-xs text-[var(--text-secondary)]">Selected version</span>}
       </div>
-      {!compact && (
+      {!selected && (
         <>
           {(entry.commit.message || entry.commit.operation_count !== undefined) && (
             <p className="mt-2 text-[13px] font-medium leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere]">
@@ -296,13 +279,9 @@ function HistoryEntry({
             <span className="min-w-0 truncate" title={commitByline(entry.commit)}>
               {commitByline(entry.commit)}
             </span>
-            {href ? (
-              <time dateTime={entry.commit.committed_at} title={entry.commit.committed_at}>
-                {historyTime(entry.commit.committed_at)}
-              </time>
-            ) : (
-              selected && <span className="text-[var(--accent-commit)]">· Selected version</span>
-            )}
+            <time dateTime={entry.commit.committed_at} title={entry.commit.committed_at}>
+              {historyTime(entry.commit.committed_at)}
+            </time>
           </div>
           <div className="mt-3 overflow-hidden rounded-lg">
             <HistoryValue

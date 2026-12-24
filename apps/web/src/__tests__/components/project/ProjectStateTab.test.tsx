@@ -1731,6 +1731,31 @@ describe('ProjectStateTab', () => {
     );
   });
 
+  it('keeps fields removed since the parent out of the current tree, links and search', async () => {
+    const root = PARENT_COMMIT.content.trees[0]!;
+    hookMocks.loadCommit.mockResolvedValue({
+      ...PARENT_COMMIT,
+      content: {
+        ...PARENT_COMMIT.content,
+        trees: [{ ...root, slots: { ...root.slots, retired: 'Parent only' } }],
+      },
+    });
+    navigationMocks.search = 'view=structure&field=prd%2Fretired';
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const title = tree.getByTitle('prd/title').closest('tr')!;
+    await waitFor(() =>
+      expect(title.querySelector('time')).toHaveAttribute('datetime', PARENT_COMMIT.committed_at)
+    );
+    expect(tree.getByText(/requested field is unavailable/)).toBeVisible();
+    expect(tree.queryByTitle('prd/retired')).toBeNull();
+    expect(tree.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
+    fireEvent.change(tree.getByRole('textbox', { name: 'Find a field or value' }), {
+      target: { value: 'retired' },
+    });
+    expect(tree.getByText('No matching fields.')).toBeVisible();
+  });
+
   it('leaves last modified unknown when the first parent is unavailable', async () => {
     hookMocks.loadCommit.mockRejectedValue(new Error('Parent unavailable'));
     renderStateTab();

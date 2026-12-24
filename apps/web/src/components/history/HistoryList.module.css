@@ -16,8 +16,7 @@
 .header,
 .heading,
 .commitMeta,
-.detailActions,
-.changesHeading {
+.detailActions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

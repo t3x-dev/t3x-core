@@ -246,7 +246,7 @@ export function StateFieldTable<Row extends StatePointRow>({
 type StateValueRow = StatePointRow & {
   diff?: { kind: StructuredDiffKind; exact: boolean; beforeValue: string; afterValue: string };
 };
-export function StateValueCell({ row }: { row: StateValueRow }) {
+function StateValueCell({ row }: { row: StateValueRow }) {
   if (row.status === 'missing') {
     return (
       <span className="inline-flex h-5 w-fit items-center rounded-[5px] bg-[var(--status-warning-muted)] px-1.5 font-sans text-xs font-semibold leading-4 text-[var(--status-warning)]">
@@ -280,7 +280,7 @@ export function StateValueCell({ row }: { row: StateValueRow }) {
   );
 }
 
-export function stateStructureValueTypographyClass(value: string): string {
+function stateStructureValueTypographyClass(value: string): string {
   const normalizedValue = value.trim().toLowerCase();
   if (normalizedValue === 'empty') {
     return 'font-sans text-xs italic tracking-normal';

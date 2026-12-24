@@ -2,7 +2,6 @@
 
 import {
   ArrowLeft,
-  ChevronDown,
   ChevronRight,
   ExternalLink,
   GitCommit,
@@ -22,8 +21,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { HistoryChangeInspector } from '@/components/history/HistoryChangeInspector';
-import historyStyles from '@/components/history/HistoryStructure.module.css';
 import { StateNodeHistoryPanel } from '@/components/history/StateNodeHistoryPanel';
 import {
   RepositoryAddressContext,
@@ -33,7 +30,6 @@ import { StateCodeView } from '@/components/project/StateCodeView';
 import { StateOverviewView } from '@/components/project/StateOverviewView';
 import { StatePrdReader } from '@/components/project/StatePrdReader';
 import { StatePromptReader } from '@/components/project/StatePromptReader';
-import { StateScrollArea } from '@/components/project/StateScrollArea';
 import { StateSkillReader } from '@/components/project/StateSkillReader';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -117,11 +113,7 @@ import { StartRow } from './RepositoryStart';
 import { StateArtifactDialog } from './StateArtifactDialog';
 import { StateEmptyContent } from './StateEmptyContent';
 import { StateFieldDetails } from './StateFieldDetails';
-import {
-  StateFieldTable,
-  StateValueCell,
-  stateStructureValueTypographyClass,
-} from './StateFieldTable';
+import { StateFieldTable } from './StateFieldTable';
 import inspectionStyles from './StateInspection.module.css';
 import { StatePageFrame } from './StatePageFrame';
 import frameStyles from './StatePageFrame.module.css';
@@ -1197,7 +1189,6 @@ export function ProjectStateTab({
                   contextError={joinWarnings(stateWarning, context?.error)}
                   headCommit={headCommit}
                   parentCommit={context?.parentCommit ?? null}
-                  modifiedLabel={relativeTime(headCommit.committed_at)}
                   modifiedTimes={modifiedTimes}
                   readParent={readParent}
                   rows={pointRows}
@@ -1283,7 +1274,7 @@ function StateStructureHeader({
   );
 }
 
-export function StateStructureView({
+function StateStructureView({
   artifactAction,
   addressedField,
   onAddressChange,
@@ -1293,18 +1284,10 @@ export function StateStructureView({
   diffChanges,
   headCommit,
   parentCommit,
-  modifiedLabel,
   modifiedTimes,
   readParent,
-  onPathQueryChange: onHistoryQueryChange,
-  pathQuery: historyQuery = '',
   rows,
   schemaName,
-  inlineDiff = false,
-  nodeHistoryEnabled = false,
-  historyPresentation = false,
-  historyToolbar,
-  onHistoryReveal,
   dataMode = 'structure',
   onDataModeChange,
   yamlText,
@@ -1331,30 +1314,17 @@ export function StateStructureView({
   diffChanges: StructuredDiffChange[];
   headCommit: ApiCommit;
   parentCommit?: ApiCommit | null;
-  modifiedLabel: string;
   modifiedTimes: ReadonlyMap<string, string>;
-  readParent?: ReturnType<typeof useStateFieldModifiedTimes>['readParent'];
-  onPathQueryChange?: (query: string) => void;
-  pathQuery?: string;
+  readParent: ReturnType<typeof useStateFieldModifiedTimes>['readParent'];
   rows: StatePointRow[];
   schemaName: string;
-  inlineDiff?: boolean;
-  nodeHistoryEnabled?: boolean;
-  historyPresentation?: boolean;
-  historyToolbar?: (visibleRowCount: number) => ReactNode;
-  onHistoryReveal?: () => void;
 }) {
   const initial = reading?.state.tree;
   const [treeQuery, setTreeQuery] = useState(initial?.query ?? '');
-  const pathQuery = reading ? treeQuery : historyQuery;
-  const onPathQueryChange = reading ? setTreeQuery : onHistoryQueryChange;
   const [expansionOverrides, setExpansionOverrides] = useState<Record<string, boolean>>(
     initial?.expanded ?? {}
   );
   const [selectedRowId, setSelectedRowId] = useState<string | null>(initial?.selected ?? null);
-  const [nodeHistoryOpen, setNodeHistoryOpen] = useState(false);
-  const [walkthroughStep, setWalkthroughStep] = useState<number | null>(null);
-  const [walkthroughPlaying, setWalkthroughPlaying] = useState(false);
   const {
     value: detailsVisible,
     select: chooseDetails,
@@ -1366,12 +1336,10 @@ export function StateStructureView({
     initialValue: initial?.details,
   });
   const layoutRef = useRef<HTMLDivElement>(null);
-  const historyTreeRef = useRef<HTMLDivElement>(null);
-  const historyClearingSearch = useRef(false);
-  const structureRows = useMemo(() => {
-    const built = buildStateStructureRows(rows, diffChanges);
-    return historyPresentation ? built : built.filter((row) => !row.removedFromParent);
-  }, [diffChanges, rows, historyPresentation]);
+  const structureRows = useMemo(
+    () => buildStateStructureRows(rows, diffChanges),
+    [diffChanges, rows]
+  );
 
   const lastAddress = useRef<string | undefined>(undefined);
   const revealOnEntry = useRef<string | undefined>(undefined);
@@ -1440,59 +1408,15 @@ export function StateStructureView({
     reading.save();
   }, [detailsVisible, expansionOverrides, reading, selectedRowId, treeQuery]);
 
-  const expandedChanges = useMemo(() => {
-    const expanded = new Set<string>();
-    if (!inlineDiff) return expanded;
-    const rowsByPath = new Map(structureRows.map((row) => [row.path, row]));
-    for (const row of structureRows) {
-      if (!row.diff) continue;
-      let ancestor: StateStructureRow | undefined = row;
-      while (ancestor) {
-        expanded.add(ancestor.id);
-        ancestor = ancestor.parentPath ? rowsByPath.get(ancestor.parentPath) : undefined;
-      }
-    }
-    return expanded;
-  }, [inlineDiff, structureRows]);
-  const historyCards = useMemo(
-    () =>
-      structureRows
-        .filter((row) => row.diff?.exact)
-        .map((row) => ({
-          id: row.id,
-          path: row.path,
-          name: row.key,
-          sourceLabel: stateInspectorSourceLabel(row, headCommit),
-          sourceHref: stateInspectorSourceHref(row, headCommit, branch),
-          change: row.diff!,
-        })),
-    [branch, headCommit, structureRows]
-  );
-  const historyStepRows = useMemo(() => {
-    if (!historyPresentation || walkthroughStep === null) return structureRows;
-    return structureRows.filter((row) => {
-      if (!row.diff || row.diff.kind === 'modified') return true;
-      const changes = historyCards
-        .map((card, index) => ({ card, index }))
-        .filter(({ card }) => card.id === row.id || card.path.startsWith(`${row.path}/`));
-      return changes.some(({ index }) =>
-        row.diff?.kind === 'added' ? index < walkthroughStep : index >= walkthroughStep
-      );
-    });
-  }, [historyCards, historyPresentation, structureRows, walkthroughStep]);
-  const filteredRows = useMemo(
-    () => filterStateStructureRows(historyStepRows, pathQuery),
-    [pathQuery, historyStepRows]
-  );
-  const searching = pathQuery.trim().length > 0;
+  const searching = treeQuery.trim().length > 0;
   const visibleRows = useMemo(
     () =>
       searching
-        ? filteredRows
-        : filterCollapsedStateRows(historyStepRows, (row) =>
-            isStateStructureRowExpanded(row, expansionOverrides, expandedChanges.has(row.id))
+        ? filterStateStructureRows(structureRows, treeQuery)
+        : filterCollapsedStateRows(structureRows, (row) =>
+            isStateStructureRowExpanded(row, expansionOverrides)
           ),
-    [expandedChanges, expansionOverrides, filteredRows, searching, historyStepRows]
+    [expansionOverrides, searching, structureRows, treeQuery]
   );
   const selectedRow = useMemo(
     () =>
@@ -1500,389 +1424,161 @@ export function StateStructureView({
         ? null
         : ((selectedRowId ? visibleRows.find((row) => row.id === selectedRowId) : null) ??
           visibleRows.find((row) => row.diff?.exact) ??
-          (historyPresentation ? visibleRows.find((row) => row.diff) : null) ??
           visibleRows.find((row) => !row.expandable) ??
           visibleRows[0] ??
           null),
-    [historyPresentation, selectedRowId, visibleRows, unavailableField]
+    [selectedRowId, visibleRows, unavailableField]
   );
 
-  const historyChildCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    if (historyPresentation)
-      for (const row of historyStepRows) {
-        if (row.parentPath) counts.set(row.parentPath, (counts.get(row.parentPath) ?? 0) + 1);
-      }
-    return counts;
-  }, [historyPresentation, historyStepRows]);
-  const showWalkthroughStep = useCallback(
-    (step: number | null) => {
-      setWalkthroughStep(step);
-      if (step !== null) {
-        const card = step > 0 ? historyCards[step - 1] : undefined;
-        setSelectedRowId(card?.id ?? null);
-        historyClearingSearch.current = Boolean(pathQuery.trim());
-        onHistoryReveal?.();
-        if (card)
-          setExpansionOverrides((current) => {
-            const next = { ...current };
-            for (const row of structureRows) {
-              if (row.expandable && card.path.startsWith(`${row.path}/`)) next[row.id] = true;
-            }
-            return next;
-          });
-      }
-    },
-    [historyCards, onHistoryReveal, structureRows, pathQuery]
-  );
-  const selectHistoryCard = (id: string) => {
-    setSelectedRowId(id);
-    onHistoryReveal?.();
-    const card = historyCards.find((item) => item.id === id);
-    if (card)
-      setExpansionOverrides((current) => {
-        const next = { ...current };
-        for (const row of structureRows) {
-          if (row.expandable && card.path.startsWith(`${row.path}/`)) next[row.id] = true;
-        }
-        return next;
+  const toggleRow = useCallback((row: StateStructureRow) => {
+    setExpansionOverrides((current) => ({
+      ...current,
+      [row.id]: !isStateStructureRowExpanded(row, current),
+    }));
+  }, []);
+
+  const fieldCount = rows.filter((row) => row.type !== 'object' && row.type !== 'array').length;
+  const canInspect = dataMode === 'code' || Boolean(selectedRow);
+  const showInspector = canInspect && detailsVisible;
+  const showDetails = () => {
+    setDetailsVisible(true);
+    if (window.matchMedia?.('(max-width: 800px)').matches) {
+      requestAnimationFrame(() => {
+        const panel = layoutRef.current?.querySelector('aside');
+        panel?.scrollIntoView?.({ block: 'start' });
+        panel?.querySelector('button')?.focus({ preventScroll: true });
       });
+    }
   };
-  useEffect(() => {
-    if (!historyPresentation || walkthroughStep === null) return;
-    const viewport = historyTreeRef.current?.querySelector<HTMLElement>(
-      '[data-slot="state-scroll-area-viewport"]'
-    );
-    const target =
-      historyTreeRef.current?.querySelector<HTMLElement>('[data-selected="true"]') ??
-      historyTreeRef.current?.querySelector<HTMLElement>('output');
-    if (!viewport || !target) return;
-    const bounds = viewport.getBoundingClientRect();
-    const rowBounds = target.getBoundingClientRect();
-    if (rowBounds.top < bounds.top || rowBounds.bottom > bounds.bottom) {
-      viewport.scrollTo?.({
-        top: viewport.scrollTop + rowBounds.top - bounds.top - 12,
-        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-          ? 'instant'
-          : 'smooth',
-      });
-    }
-  }, [historyPresentation, walkthroughStep, selectedRowId]);
-  useEffect(() => {
-    if (historyClearingSearch.current && !pathQuery.trim()) {
-      historyClearingSearch.current = false;
-      return;
-    }
-    setWalkthroughPlaying(false);
-  }, [pathQuery]);
-
-  const toggleRow = useCallback(
-    (row: StateStructureRow) => {
-      setExpansionOverrides((current) => ({
-        ...current,
-        [row.id]: !isStateStructureRowExpanded(row, current, expandedChanges.has(row.id)),
-      }));
-    },
-    [expandedChanges]
-  );
-
-  if (!historyPresentation) {
-    const fieldCount = rows.filter((row) => row.type !== 'object' && row.type !== 'array').length;
-    const canInspect = dataMode === 'code' || Boolean(selectedRow);
-    const showInspector = canInspect && detailsVisible;
-    const showDetails = () => {
-      setDetailsVisible(true);
-      if (window.matchMedia?.('(max-width: 800px)').matches) {
-        requestAnimationFrame(() => {
-          const panel = layoutRef.current?.querySelector('aside');
-          panel?.scrollIntoView?.({ block: 'start' });
-          panel?.querySelector('button')?.focus({ preventScroll: true });
-        });
-      }
-    };
-    const closeDetails = () => {
-      chooseDetails(false);
-      layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]')?.focus();
-    };
-    const renderWorkspace = (content: ReactNode, details: ReactNode) => (
-      <section
-        aria-label="State structure"
-        className={`${inspectionStyles.surface} ${inspectionStyles.page}`}
-      >
-        <StateStructureHeader dataMode={dataMode} onDataModeChange={onDataModeChange}>
-          <div className={inspectionStyles.stats}>
-            <span>
-              {fieldCount} {fieldCount === 1 ? 'field' : 'fields'}
-            </span>
-            {contextLoading ? <output>Loading change details…</output> : null}
-          </div>
-          <div className={inspectionStyles.dataTools}>
-            <label className={inspectionStyles.detailsControl}>
-              <input
-                type="checkbox"
-                checked={showInspector}
-                disabled={!canInspect}
-                onChange={(event) => {
-                  chooseDetails(event.target.checked);
-                  if (event.target.checked) showDetails();
-                }}
-              />
-              Details
-            </label>
-            {artifactAction}
-          </div>
-        </StateStructureHeader>
-        {unavailableField ? (
-          <output className={inspectionStyles.pending}>
-            The requested field is unavailable in this version.
-          </output>
-        ) : null}
-        {contextError ? (
-          <div className="mb-3">
-            <Alert title="Some State details are unavailable" tone="warning">
-              {contextError}
-            </Alert>
-          </div>
-        ) : null}
-        {!rows.length ? (
-          <StateEmptyContent
-            key={`${headCommit.hash}:${dataMode}`}
-            initiallyExpanded={dataMode === 'structure'}
-            schema={committedSchema}
-            workspaceHref={workspaceHref}
-            schemaHref={schemaHref}
-          />
-        ) : null}
-        <div
-          ref={layoutRef}
-          className={cn(inspectionStyles.cols2, !showInspector && inspectionStyles.single)}
-        >
-          {content}
-          {showInspector ? details : null}
+  const closeDetails = () => {
+    chooseDetails(false);
+    layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]')?.focus();
+  };
+  const renderWorkspace = (content: ReactNode, details: ReactNode) => (
+    <section
+      aria-label="State structure"
+      className={`${inspectionStyles.surface} ${inspectionStyles.page}`}
+    >
+      <StateStructureHeader dataMode={dataMode} onDataModeChange={onDataModeChange}>
+        <div className={inspectionStyles.stats}>
+          <span>
+            {fieldCount} {fieldCount === 1 ? 'field' : 'fields'}
+          </span>
+          {contextLoading ? <output>Loading change details…</output> : null}
         </div>
-      </section>
-    );
-    if (dataMode === 'code')
-      return (
-        <StateCodeView
-          yamlText={yamlText ?? buildCanonicalStateYaml(headCommit.content)}
-          branch={branch}
-          rootKey={headCommit.content.trees?.[0]?.key ?? 'state'}
-          commitHash={headCommit.hash}
-          schemaName={schemaName}
-          renderLayout={renderWorkspace}
-          reading={reading}
-          selectedPath={selectedRowId && !selectedRow?.virtualGroup ? selectedRow?.path : undefined}
-          onReturnToField={() => onDataModeChange?.('structure')}
+        <div className={inspectionStyles.dataTools}>
+          <label className={inspectionStyles.detailsControl}>
+            <input
+              type="checkbox"
+              checked={showInspector}
+              disabled={!canInspect}
+              onChange={(event) => {
+                chooseDetails(event.target.checked);
+                if (event.target.checked) showDetails();
+              }}
+            />
+            Details
+          </label>
+          {artifactAction}
+        </div>
+      </StateStructureHeader>
+      {unavailableField ? (
+        <output className={inspectionStyles.pending}>
+          The requested field is unavailable in this version.
+        </output>
+      ) : null}
+      {contextError ? (
+        <div className="mb-3">
+          <Alert title="Some State details are unavailable" tone="warning">
+            {contextError}
+          </Alert>
+        </div>
+      ) : null}
+      {!rows.length ? (
+        <StateEmptyContent
+          key={`${headCommit.hash}:${dataMode}`}
+          initiallyExpanded={dataMode === 'structure'}
+          schema={committedSchema}
+          workspaceHref={workspaceHref}
+          schemaHref={schemaHref}
         />
-      );
-    return renderWorkspace(
-      !rows.length ? (
-        <section aria-label="State structure rows" className={inspectionStyles.emptyStored}>
-          No stored fields in this version.
-        </section>
-      ) : (
-        <StateFieldTable
-          rows={visibleRows}
-          getModifiedAt={(row) => (row.virtualGroup ? undefined : modifiedTimes.get(row.path))}
-          query={pathQuery}
-          onQueryChange={(query) => onPathQueryChange?.(query)}
-          selectedRowId={selectedRow?.id}
-          isExpanded={(row) =>
-            searching ||
-            isStateStructureRowExpanded(row, expansionOverrides, expandedChanges.has(row.id))
-          }
-          onSelectRow={(row) => {
-            if (addressedField && row.path !== addressedField) {
-              lastAddress.current =
-                row.virtualGroup || row.type === 'unknown' ? undefined : row.path;
-              onAddressChange?.(lastAddress.current);
-            }
-            setUnavailableField(false);
-            setSelectedRowId(row.id);
-            showDetails();
-          }}
-          onToggleRow={toggleRow}
-          onExpandAll={() =>
-            setExpansionOverrides(
-              Object.fromEntries(
-                structureRows.filter((row) => row.expandable).map((row) => [row.id, true])
-              )
-            )
-          }
-          onCollapseAll={() =>
-            setExpansionOverrides(
-              Object.fromEntries(
-                structureRows.filter((row) => row.expandable).map((row) => [row.id, false])
-              )
-            )
-          }
-        />
-      ),
-      <StateFieldTracePanel
+      ) : null}
+      <div
+        ref={layoutRef}
+        className={cn(inspectionStyles.cols2, !showInspector && inspectionStyles.single)}
+      >
+        {content}
+        {showInspector ? details : null}
+      </div>
+    </section>
+  );
+  if (dataMode === 'code')
+    return (
+      <StateCodeView
+        yamlText={yamlText ?? buildCanonicalStateYaml(headCommit.content)}
         branch={branch}
-        readParent={readParent}
+        rootKey={headCommit.content.trees?.[0]?.key ?? 'state'}
+        commitHash={headCommit.hash}
+        schemaName={schemaName}
+        renderLayout={renderWorkspace}
         reading={reading}
-        modifiedAt={selectedRow ? modifiedTimes.get(selectedRow.path) : undefined}
-        changeReason={changeReason}
-        headCommit={headCommit}
-        parentCommit={parentCommit}
-        onClose={closeDetails}
-        schemaHref={schemaHref}
-        explicitSelection={Boolean(selectedRowId)}
-        row={selectedRow}
-        committedSchema={committedSchema}
+        selectedPath={selectedRowId && !selectedRow?.virtualGroup ? selectedRow?.path : undefined}
+        onReturnToField={() => onDataModeChange?.('structure')}
       />
     );
-  }
-
-  return (
-    <section
-      aria-label="Structured state tree"
-      className={
-        historyPresentation
-          ? historyStyles.surface
-          : 'grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(260px,38vh)] overflow-hidden bg-[var(--surface-app)] min-[1180px]:grid-cols-[minmax(0,1fr)_340px] min-[1180px]:grid-rows-1'
-      }
-    >
-      <div
-        ref={historyTreeRef}
-        className="flex min-h-0 min-w-0 flex-col"
-        onWheel={() => setWalkthroughPlaying(false)}
-        onTouchStart={() => setWalkthroughPlaying(false)}
-      >
-        {historyPresentation && historyToolbar?.(visibleRows.length)}
-        <StateScrollArea
-          horizontal={historyPresentation}
-          className="min-h-0 min-w-0 flex-1 border-x border-t border-[var(--stroke-divider)] bg-[var(--surface-panel)]"
-          label="State rows"
-        >
-          <table className="w-full min-w-0 table-fixed border-separate border-spacing-0 text-left">
-            <colgroup>
-              <col className={inlineDiff && !historyPresentation ? 'w-[27%]' : 'w-[29%]'} />
-              <col className={inlineDiff && !historyPresentation ? 'w-[42%]' : 'w-[34%]'} />
-              <col className={inlineDiff && !historyPresentation ? 'w-[22%]' : 'w-[28%]'} />
-              <col className="w-[9%]" />
-            </colgroup>
-            <tbody>
-              {visibleRows.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="p-4 text-[13px] text-[var(--text-tertiary)]">
-                    {searching ? 'No matching state nodes.' : 'No state nodes in this snapshot.'}
-                  </td>
-                </tr>
-              )}
-              {visibleRows.map((row) => (
-                <StatePointTableRow
-                  changeReason={changeReason}
-                  expanded={
-                    searching ||
-                    isStateStructureRowExpanded(
-                      row,
-                      expansionOverrides,
-                      expandedChanges.has(row.id)
-                    )
-                  }
-                  inlineDiff={inlineDiff && !historyPresentation}
-                  historyPresentation={historyPresentation}
-                  walkthroughPending={
-                    historyPresentation &&
-                    walkthroughStep !== null &&
-                    Boolean(row.diff) &&
-                    historyCards.findIndex(
-                      (card) => card.id === row.id || card.path.startsWith(`${row.path}/`)
-                    ) >= walkthroughStep
-                  }
-                  walkthroughValue={
-                    historyPresentation && row.expandable && !row.diff?.exact
-                      ? `${historyChildCounts.get(row.path) ?? 0} field${historyChildCounts.get(row.path) === 1 ? '' : 's'}`
-                      : historyPresentation && walkthroughStep !== null && row.diff?.exact
-                        ? historyCards.findIndex((card) => card.id === row.id) < walkthroughStep
-                          ? row.diff.kind === 'removed'
-                            ? 'Removed'
-                            : row.diff.afterValue
-                          : row.diff.kind === 'added'
-                            ? 'Not yet added'
-                            : row.diff.beforeValue
-                        : undefined
-                  }
-                  key={row.id}
-                  modifiedLabel={modifiedLabel}
-                  onSelect={() => {
-                    setWalkthroughPlaying(false);
-                    setSelectedRowId(row.id);
-                  }}
-                  onToggle={() => toggleRow(row)}
-                  row={
-                    historyPresentation && row.expandable
-                      ? {
-                          ...row,
-                          childCount: historyChildCounts.get(row.path) ?? 0,
-                          value:
-                            row.value === '-'
-                              ? `${historyChildCounts.get(row.path) ?? 0} field${historyChildCounts.get(row.path) === 1 ? '' : 's'}`
-                              : row.value,
-                        }
-                      : row
-                  }
-                  selected={
-                    historyPresentation ? selectedRowId === row.id : selectedRow?.id === row.id
-                  }
-                />
-              ))}
-            </tbody>
-          </table>
-          {historyPresentation &&
-            walkthroughStep !== null &&
-            (() => {
-              const removed = historyCards.find(
-                (card, index) =>
-                  card.id === selectedRowId &&
-                  card.change.kind === 'removed' &&
-                  index < walkthroughStep
-              );
-              return removed ? (
-                <output className={historyStyles.removalNotice}>
-                  <span>
-                    − {removed.name} · {removed.change.beforeValue}
-                  </span>
-                  <span>Removed from {removed.path.slice(0, removed.path.lastIndexOf('/'))}</span>
-                </output>
-              ) : null;
-            })()}
-        </StateScrollArea>
-      </div>
-      {nodeHistoryOpen && nodeHistoryEnabled && selectedRow ? (
-        <aside className={historyStyles.inspector}>
-          <StateNodeHistoryPanel
-            key={`${headCommit.hash}:${selectedRow.path}`}
-            commit={headCommit}
-            path={selectedRow.path}
-            name={selectedRow.key}
-            onBack={() => setNodeHistoryOpen(false)}
-          />
-        </aside>
-      ) : (
-        <HistoryChangeInspector
-          cards={historyCards}
-          selectedId={selectedRowId}
-          onSelect={selectHistoryCard}
-          step={walkthroughStep}
-          playing={walkthroughPlaying}
-          onStep={showWalkthroughStep}
-          onPlayingChange={setWalkthroughPlaying}
-          changeReason={changeReason}
-          onViewNodeHistory={
-            nodeHistoryEnabled && selectedRow && !selectedRow.virtualGroup
-              ? () => {
-                  setWalkthroughPlaying(false);
-                  setNodeHistoryOpen(true);
-                }
-              : undefined
+  return renderWorkspace(
+    !rows.length ? (
+      <section aria-label="State structure rows" className={inspectionStyles.emptyStored}>
+        No stored fields in this version.
+      </section>
+    ) : (
+      <StateFieldTable
+        rows={visibleRows}
+        getModifiedAt={(row) => (row.virtualGroup ? undefined : modifiedTimes.get(row.path))}
+        query={treeQuery}
+        onQueryChange={setTreeQuery}
+        selectedRowId={selectedRow?.id}
+        isExpanded={(row) => searching || isStateStructureRowExpanded(row, expansionOverrides)}
+        onSelectRow={(row) => {
+          if (addressedField && row.path !== addressedField) {
+            lastAddress.current = row.virtualGroup || row.type === 'unknown' ? undefined : row.path;
+            onAddressChange?.(lastAddress.current);
           }
-        />
-      )}
-    </section>
+          setUnavailableField(false);
+          setSelectedRowId(row.id);
+          showDetails();
+        }}
+        onToggleRow={toggleRow}
+        onExpandAll={() =>
+          setExpansionOverrides(
+            Object.fromEntries(
+              structureRows.filter((row) => row.expandable).map((row) => [row.id, true])
+            )
+          )
+        }
+        onCollapseAll={() =>
+          setExpansionOverrides(
+            Object.fromEntries(
+              structureRows.filter((row) => row.expandable).map((row) => [row.id, false])
+            )
+          )
+        }
+      />
+    ),
+    <StateFieldTracePanel
+      branch={branch}
+      readParent={readParent}
+      reading={reading}
+      modifiedAt={selectedRow ? modifiedTimes.get(selectedRow.path) : undefined}
+      changeReason={changeReason}
+      headCommit={headCommit}
+      parentCommit={parentCommit}
+      onClose={closeDetails}
+      schemaHref={schemaHref}
+      explicitSelection={Boolean(selectedRowId)}
+      row={selectedRow}
+      committedSchema={committedSchema}
+    />
   );
 }
 
@@ -1891,24 +1587,16 @@ interface StateStructureRow extends StatePointRow {
   collapseByDefault?: boolean;
   diff?: StateStructureDiffMeta;
   parentPath: string | null;
-  removedFromParent?: boolean;
   virtualGroup?: boolean;
 }
 
 interface StateStructureDiffMeta {
   afterValue: string;
   beforeValue: string;
-  count: number;
-  evidence?: string;
   evidenceSource?: string;
   exact: boolean;
   kind: StructuredDiffKind;
-  op: string;
-  reason: string;
-  summary: string;
 }
-
-type NormalizedStructuredDiffChange = StructuredDiffChange & { path: string };
 
 function StateFieldTracePanel({
   branch,
@@ -1925,7 +1613,7 @@ function StateFieldTracePanel({
   explicitSelection,
 }: {
   schemaHref?: string;
-  readParent?: ReturnType<typeof useStateFieldModifiedTimes>['readParent'];
+  readParent: ReturnType<typeof useStateFieldModifiedTimes>['readParent'];
   reading?: StateReading;
   modifiedAt?: string;
   explicitSelection: boolean;
@@ -2185,385 +1873,6 @@ function StateFieldTracePanel({
   );
 }
 
-function StatePointTableRow({
-  changeReason,
-  expanded,
-  modifiedLabel,
-  onSelect,
-  onToggle,
-  row,
-  selected,
-  inlineDiff = false,
-  historyPresentation = false,
-  walkthroughValue,
-  walkthroughPending = false,
-}: {
-  changeReason: string;
-  expanded: boolean;
-  modifiedLabel: string;
-  onSelect: () => void;
-  onToggle: () => void;
-  row: StateStructureRow;
-  selected: boolean;
-  inlineDiff?: boolean;
-  historyPresentation?: boolean;
-  walkthroughValue?: string;
-  walkthroughPending?: boolean;
-}) {
-  const expandableLabel = `${expanded ? 'Collapse' : 'Expand'} ${row.key}`;
-  const changedInCommit = Boolean(row.diff);
-  const showModifiedLabel =
-    row.diff?.exact ||
-    (changedInCommit && row.depth === 0) ||
-    row.diff?.kind === 'added' ||
-    row.diff?.kind === 'removed' ||
-    (!changedInCommit && row.status !== 'unchanged' && row.status !== 'missing');
-  const rowHeightClass = stateStructureRowHeightClass(row);
-
-  return (
-    <tr
-      aria-selected={selected}
-      data-parent={row.expandable ? 'true' : undefined}
-      data-pending={walkthroughPending ? 'true' : undefined}
-      data-diff-exact={row.diff?.exact ? 'true' : undefined}
-      data-diff-kind={row.diff?.kind}
-      data-selected={selected ? 'true' : undefined}
-      className={cn(
-        'group cursor-pointer text-[var(--text-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]/45',
-        rowHeightClass,
-        stateStructureRowToneClass(row),
-        !changedInCommit && row.depth > 0 && row.expandable && 'bg-[var(--surface-app)]/55',
-        !changedInCommit && row.status === 'missing' && 'bg-[var(--status-warning-muted)]/25',
-        selected && !historyPresentation && '[&>td]:bg-[var(--panel)]'
-      )}
-      onClick={() => {
-        onSelect();
-        if (row.expandable && (!historyPresentation || !row.diff?.exact)) onToggle();
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        onSelect();
-        if (row.expandable && (!historyPresentation || !row.diff?.exact)) onToggle();
-      }}
-      tabIndex={0}
-    >
-      <td className="sticky left-0 z-10 border-b border-[var(--stroke-divider)] bg-inherit py-0 pl-4 pr-5">
-        <StateDiffGutter diff={walkthroughPending ? undefined : row.diff} />
-        <span
-          className={cn('flex min-w-0 items-center gap-1.5', rowHeightClass)}
-          style={{ paddingLeft: row.depth * 16 }}
-        >
-          {row.expandable ? (
-            <button
-              aria-expanded={expanded}
-              aria-label={expandableLabel}
-              className="-m-1 inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-[var(--text-tertiary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
-              onClick={(event) => {
-                event.stopPropagation();
-                onSelect();
-                onToggle();
-              }}
-              type="button"
-            >
-              {expanded ? (
-                <ChevronDown aria-hidden="true" className="size-3.5" />
-              ) : (
-                <ChevronRight aria-hidden="true" className="size-3.5" />
-              )}
-            </button>
-          ) : (
-            <span aria-hidden="true" className="size-5 shrink-0" />
-          )}
-          <span
-            className={cn(
-              'min-w-0 flex-1 truncate',
-              stateStructureKeyTypographyClass(row),
-              row.status === 'missing' && 'text-[var(--status-warning)]'
-            )}
-            title={row.path}
-          >
-            {row.key}
-          </span>
-          {row.expandable && row.childCount ? (
-            <span className="ml-1 shrink-0 font-mono text-xs font-medium leading-4 tabular-nums text-[var(--text-tertiary)]">
-              {row.childCount}
-            </span>
-          ) : null}
-        </span>
-      </td>
-      <td className="border-b border-[var(--stroke-divider)] bg-inherit px-4 py-0">
-        {walkthroughValue !== undefined ? (
-          <span
-            key={walkthroughValue}
-            className={cn(
-              historyStyles.previewValue,
-              stateStructureValueTypographyClass(walkthroughValue)
-            )}
-            title={walkthroughValue}
-          >
-            {walkthroughValue}
-          </span>
-        ) : inlineDiff && row.diff?.exact ? (
-          <StateInlineDiffValue diff={row.diff} compact={historyPresentation} />
-        ) : (
-          <StateValueCell row={row} />
-        )}
-      </td>
-      <td className="border-b border-[var(--stroke-divider)] bg-inherit px-4 py-0">
-        {!walkthroughPending &&
-          (!historyPresentation || row.diff?.kind !== 'modified' || row.diff?.exact) && (
-            <StateEffectCell
-              changeReason={changeReason}
-              row={
-                historyPresentation && row.diff && !row.diff.exact && row.diff.kind !== 'modified'
-                  ? {
-                      ...row,
-                      sourceOp: row.diff.kind === 'added' ? 'add' : 'remove',
-                      diff: { ...row.diff, exact: true },
-                    }
-                  : row
-              }
-            />
-          )}
-      </td>
-      <td className="relative whitespace-nowrap border-b border-[var(--stroke-divider)] bg-inherit py-0 pl-3 pr-8 text-right font-sans text-xs font-normal italic leading-4 tracking-[0.01em] tabular-nums text-[var(--text-tertiary)]">
-        {showModifiedLabel && !walkthroughPending ? modifiedLabel : null}
-      </td>
-    </tr>
-  );
-}
-
-function stateStructureKeyTypographyClass(row: StateStructureRow): string {
-  const machineKey = stateStructureMachineKey(row.key);
-  if (machineKey) {
-    return cn(
-      'font-mono text-[13px] leading-5 tracking-normal',
-      row.diff?.kind === 'removed'
-        ? 'font-medium text-[var(--diff-removed-text)]'
-        : row.expandable
-          ? 'font-medium text-[var(--text-primary)]'
-          : 'font-medium text-[var(--text-secondary)]'
-    );
-  }
-  if (row.expandable && row.depth === 0) {
-    return 'font-sans text-[14px] font-semibold leading-5 tracking-normal text-[var(--text-primary)]';
-  }
-  if (row.expandable && row.depth === 1) {
-    return 'font-sans text-[14px] font-semibold leading-5 tracking-normal text-[var(--text-primary)]';
-  }
-  if (row.expandable) {
-    return 'font-sans text-[13px] font-semibold leading-5 tracking-normal text-[var(--text-primary)]';
-  }
-  if (row.diff?.kind === 'removed') {
-    return 'font-sans text-[13px] font-medium leading-5 tracking-normal text-[var(--diff-removed-text)]';
-  }
-  return 'font-sans text-[13px] font-medium leading-5 tracking-normal text-[var(--text-secondary)]';
-}
-
-function stateStructureMachineKey(value: string): boolean {
-  return value.includes('_') || value.includes('/') || /\d/.test(value);
-}
-
-function stateStructureRowHeightClass(row: StateStructureRow): string {
-  if (row.expandable) return 'h-9';
-  return 'h-[34px]';
-}
-
-function StateInlineDiffValue({
-  diff,
-  compact = false,
-}: {
-  diff: StateStructureDiffMeta;
-  compact?: boolean;
-}) {
-  return (
-    <div className={compact ? historyStyles.inlineValues : 'min-w-0 py-1 text-[13px] leading-5'}>
-      {diff.kind !== 'added' && (
-        // biome-ignore lint/a11y/useSemanticElements: This groups read-only diff text, not form controls for a fieldset.
-        <div
-          role="group"
-          aria-label="Before value"
-          className="flex items-start gap-2 text-[var(--diff-removed-text)]"
-        >
-          <span aria-hidden="true" className="w-3 shrink-0 font-mono">
-            −
-          </span>
-          <span className="sr-only">Before: </span>
-          <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {diff.beforeValue}
-          </span>
-        </div>
-      )}
-      {diff.kind !== 'removed' && (
-        // biome-ignore lint/a11y/useSemanticElements: This groups read-only diff text, not form controls for a fieldset.
-        <div
-          role="group"
-          aria-label="Result value"
-          className="flex items-start gap-2 text-[var(--diff-added-text)]"
-        >
-          <span aria-hidden="true" className="w-3 shrink-0 font-mono">
-            +
-          </span>
-          <span className="sr-only">Result: </span>
-          <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {diff.afterValue}
-          </span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function StateDiffGutter({ diff }: { diff?: StateStructureDiffMeta }) {
-  if (!diff || (diff.kind === 'modified' && !diff.exact)) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className={cn('absolute inset-y-0 left-0 w-[3px]', stateStructureDiffGutterClass(diff.kind))}
-    />
-  );
-}
-
-function StateDiffBadge({ diff, sourceOp }: { diff: StateStructureDiffMeta; sourceOp: string }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] px-1.5 font-sans text-xs font-semibold leading-4 tracking-normal',
-        stateStructureDiffBadgeClass(diff.kind)
-      )}
-      title={diff.summary}
-    >
-      <span aria-hidden="true" className="font-mono text-xs tracking-normal">
-        {stateStructureDiffSymbol(diff.kind)}
-      </span>
-      <span>{stateStructureDiffOperationLabel(diff, sourceOp)}</span>
-    </span>
-  );
-}
-
-function StateDiffSummary({ diff }: { diff: StateStructureDiffMeta }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex w-3 shrink-0 items-center justify-center font-mono text-xs font-semibold leading-4 tracking-normal',
-        stateStructureDiffTextClass(diff.kind)
-      )}
-      title={diff.summary}
-    >
-      <span aria-hidden="true">{stateStructureDiffSymbol(diff.kind)}</span>
-      <span className="sr-only">{stateStructureDiffOperationLabel(diff, '-')}</span>
-    </span>
-  );
-}
-
-function stateStructureRowToneClass(row: StateStructureRow): string {
-  if (!row.diff) {
-    return 'hover:bg-[var(--surface-hover)]';
-  }
-
-  if (row.diff?.kind === 'added') {
-    return 'bg-[var(--diff-added-bg)] hover:bg-[var(--diff-added-bg)]';
-  }
-  if (row.diff?.kind === 'removed') {
-    return 'bg-[var(--diff-removed-bg)] hover:bg-[var(--diff-removed-bg)]';
-  }
-  if (!row.diff.exact || row.expandable) {
-    return 'hover:bg-[var(--surface-hover)]';
-  }
-  if (row.diff?.kind === 'modified') {
-    return 'bg-[var(--diff-modified-bg)] hover:bg-[var(--diff-modified-bg)]';
-  }
-  return 'hover:bg-[var(--surface-hover)]';
-}
-
-function stateStructureDiffGutterClass(kind: StructuredDiffKind): string {
-  if (kind === 'added') return 'bg-[var(--diff-added-accent)]';
-  if (kind === 'removed') return 'bg-[var(--diff-removed-accent)]';
-  return 'bg-[var(--diff-modified-accent)]';
-}
-
-function stateStructureDiffBadgeClass(kind: StructuredDiffKind): string {
-  if (kind === 'added') {
-    return 'bg-[var(--diff-added-word-bg)] text-[var(--diff-added-text)]';
-  }
-  if (kind === 'removed') {
-    return 'bg-[var(--diff-removed-word-bg)] text-[var(--diff-removed-text)]';
-  }
-  return 'bg-[var(--diff-modified-word-bg)] text-[var(--diff-modified-text)]';
-}
-
-function stateStructureDiffTextClass(kind: StructuredDiffKind): string {
-  if (kind === 'added') return 'text-[var(--diff-added-text)]';
-  if (kind === 'removed') return 'text-[var(--diff-removed-text)]';
-  return 'text-[var(--diff-modified-text)]';
-}
-
-function stateStructureDiffSymbol(kind: StructuredDiffKind): string {
-  if (kind === 'added') return '+';
-  if (kind === 'removed') return '\u2212';
-  return '~';
-}
-
-function stateStructureDiffOperationLabel(diff: StateStructureDiffMeta, sourceOp: string): string {
-  const operation = sourceOp === '-' ? diff.op : sourceOp;
-  if (operation) return operation;
-  if (diff.kind === 'added') return 'Added';
-  if (diff.kind === 'removed') return 'Removed';
-  return 'Modified';
-}
-
-function StateEffectCell({ changeReason, row }: { changeReason: string; row: StateStructureRow }) {
-  if (row.diff) {
-    const fullReason = row.diff.reason || row.diff.summary;
-    const reason = row.diff.exact
-      ? compactStateChangeReason(fullReason)
-      : `${String(row.diff.count)} path${row.diff.count === 1 ? '' : 's'} changed`;
-    return (
-      <span className="flex min-w-0 items-center gap-[7px]">
-        {row.diff.exact ? (
-          <StateDiffBadge diff={row.diff} sourceOp={row.sourceOp} />
-        ) : (
-          <StateDiffSummary diff={row.diff} />
-        )}
-        <span
-          className="block min-w-0 truncate font-sans text-xs font-normal leading-[18px] tracking-normal text-[var(--text-secondary)]"
-          title={fullReason || reason}
-        >
-          {reason}
-        </span>
-      </span>
-    );
-  }
-
-  if (row.status === 'missing' || row.status === 'unchanged') {
-    return null;
-  }
-
-  const operationLabel = row.sourceOp === '-' ? row.statusLabel : row.sourceOp;
-  const reason = row.statusLabel === operationLabel ? 'Operation applied' : row.statusLabel;
-
-  return (
-    <span className="flex min-w-0 items-center gap-[7px]">
-      <span className="inline-flex h-5 shrink-0 items-center rounded-[5px] bg-[var(--surface-app)] px-1.5 font-sans text-xs font-semibold leading-4 tracking-normal text-[var(--text-secondary)]">
-        {operationLabel}
-      </span>
-      <span
-        className="block min-w-0 truncate font-sans text-xs font-normal leading-[18px] tracking-normal text-[var(--text-secondary)]"
-        title={changeReason || reason}
-      >
-        {reason}
-      </span>
-    </span>
-  );
-}
-
-function compactStateChangeReason(reason: string): string {
-  const compact = reason.trim().replace(/^This commit\s+/i, '');
-  if (!compact) return reason;
-  return compact.charAt(0).toUpperCase() + compact.slice(1);
-}
-
 function stateInspectorSourceLabel(row: StateStructureRow | null, headCommit: ApiCommit): string {
   const changeSource = row?.diff?.evidenceSource?.trim();
   if (changeSource) return changeSource;
@@ -2731,79 +2040,30 @@ function buildStateStructureRows(
   }
 
   const collapsedRows = collapseCollectionContainers(collapseDenseBooleanGroups(structuredRows));
-  const rowsWithRemovedDiffs = insertRemovedDiffRows(collapsedRows, diffChanges);
-  return annotateStateStructureRowsWithDiff(rowsWithRemovedDiffs, diffChanges);
-}
-
-function insertRemovedDiffRows(
-  rows: StateStructureRow[],
-  diffChanges: StructuredDiffChange[]
-): StateStructureRow[] {
-  const normalizedChanges = normalizeStructuredDiffChanges(diffChanges);
-  const existingIds = new Set(rows.map((row) => row.id));
-  const rowByPath = new Map(rows.map((row) => [row.path, row]));
-  const removedRowsByParent = new Map<string | null, StateStructureRow[]>();
-
-  normalizedChanges.forEach((change, index) => {
-    if (change.kind !== 'removed' || rowByPath.has(change.path)) return;
-    const parentPath = nearestExistingParentPath(change.path, rowByPath);
-    const parentRow = parentPath ? rowByPath.get(parentPath) : undefined;
-    const key = change.path.split('/').filter(Boolean).at(-1) ?? change.path;
-    const removedRow: StateStructureRow = {
-      depth: parentRow ? parentRow.depth + 1 : 0,
-      expandable: false,
-      id: `removed:${change.path}:${String(index)}`,
-      issueCount: 0,
-      key,
-      parentPath,
-      path: change.path,
-      removedFromParent: true,
-      sourceOp: change.op,
-      status: 'changed',
-      statusLabel: 'removed',
-      type: 'removed',
-      value: change.beforeValue,
-      diff: stateStructureDiffMeta(change, true),
-    };
-    if (existingIds.has(removedRow.id)) return;
-    existingIds.add(removedRow.id);
-    const siblings = removedRowsByParent.get(parentPath) ?? [];
-    siblings.push(removedRow);
-    removedRowsByParent.set(parentPath, siblings);
-  });
-
-  if (removedRowsByParent.size === 0) return rows;
-
-  const result: StateStructureRow[] = [];
-  for (const row of rows) {
-    result.push(row);
-    const removedChildren = removedRowsByParent.get(row.path);
-    if (removedChildren) result.push(...removedChildren);
-  }
-
-  const detachedRemovedRows = removedRowsByParent.get(null);
-  if (detachedRemovedRows) result.push(...detachedRemovedRows);
-  return result;
+  return annotateStateStructureRowsWithDiff(collapsedRows, diffChanges);
 }
 
 function annotateStateStructureRowsWithDiff(
   rows: StateStructureRow[],
   diffChanges: StructuredDiffChange[]
 ): StateStructureRow[] {
-  const normalizedChanges = normalizeStructuredDiffChanges(diffChanges);
-  if (normalizedChanges.length === 0) return rows;
-
-  const exactChangeByPath = new Map<string, NormalizedStructuredDiffChange>();
+  if (!diffChanges.length) return rows;
+  const normalizedChanges = diffChanges.map((change) => ({
+    ...change,
+    path: normalizeStateStructurePath(change.path),
+  }));
+  const exactChangeByPath = new Map<string, StructuredDiffChange>();
   for (const change of normalizedChanges) {
     if (!exactChangeByPath.has(change.path)) exactChangeByPath.set(change.path, change);
   }
 
   return rows.map((row) => {
-    const exactChange = row.diff
-      ? null
-      : (exactChangeByPath.get(row.path) ?? findArrayAppendDiffForRow(row, normalizedChanges));
-    if (exactChange) return { ...row, diff: stateStructureDiffMeta(exactChange, true) };
-    if (row.diff) return row;
+    const exactChange =
+      exactChangeByPath.get(row.path) ?? findArrayAppendDiffForRow(row, normalizedChanges);
+    if (exactChange) {
+      const { afterValue, beforeValue, evidenceSource, kind } = exactChange;
+      return { ...row, diff: { afterValue, beforeValue, evidenceSource, exact: true, kind } };
+    }
 
     const childChanges = normalizedChanges.filter((change) =>
       change.path.startsWith(`${row.path}/`)
@@ -2813,55 +2073,19 @@ function annotateStateStructureRowsWithDiff(
   });
 }
 
-function normalizeStructuredDiffChanges(
-  diffChanges: StructuredDiffChange[]
-): NormalizedStructuredDiffChange[] {
-  return diffChanges.map((change) => ({
-    ...change,
-    path: normalizeStateStructurePath(change.path),
-  }));
-}
-
-function stateStructureDiffMeta(
-  change: NormalizedStructuredDiffChange,
-  exact: boolean
-): StateStructureDiffMeta {
-  return {
-    afterValue: change.afterValue,
-    beforeValue: change.beforeValue,
-    count: 1,
-    evidence: change.evidence,
-    evidenceSource: change.evidenceSource,
-    exact,
-    kind: change.kind,
-    op: change.op,
-    reason: change.reason,
-    summary: change.summary,
-  };
-}
-
-function aggregateStateStructureDiffMeta(
-  changes: NormalizedStructuredDiffChange[]
-): StateStructureDiffMeta {
+function aggregateStateStructureDiffMeta(changes: StructuredDiffChange[]): StateStructureDiffMeta {
   const kind = aggregateStructuredDiffKind(changes);
   const evidenceSource = aggregateSingleValue(changes.map((change) => change.evidenceSource));
   return {
     afterValue: '',
     beforeValue: '',
-    count: changes.length,
-    evidence: aggregateSingleValue(changes.map((change) => change.evidence)),
     evidenceSource,
     exact: false,
     kind,
-    op: '',
-    reason: '',
-    summary: `${String(changes.length)} changed path${changes.length === 1 ? '' : 's'}`,
   };
 }
 
-function aggregateStructuredDiffKind(
-  changes: NormalizedStructuredDiffChange[]
-): StructuredDiffKind {
+function aggregateStructuredDiffKind(changes: StructuredDiffChange[]): StructuredDiffKind {
   const kinds = new Set(changes.map((change) => change.kind));
   if (kinds.size === 1) return changes[0]?.kind ?? 'modified';
   return 'modified';
@@ -2869,25 +2093,13 @@ function aggregateStructuredDiffKind(
 
 function findArrayAppendDiffForRow(
   row: StateStructureRow,
-  changes: NormalizedStructuredDiffChange[]
-): NormalizedStructuredDiffChange | undefined {
+  changes: StructuredDiffChange[]
+): StructuredDiffChange | undefined {
   return changes.find((change) => {
     if (change.kind !== 'added' || !change.path.endsWith('/-')) return false;
     const parentPath = change.path.slice(0, -2);
     return row.parentPath === parentPath && row.value === change.afterValue;
   });
-}
-
-function nearestExistingParentPath(
-  path: string,
-  rowByPath: Map<string, StateStructureRow>
-): string | null {
-  let parentPath = parentStatePath(path);
-  while (parentPath) {
-    if (rowByPath.has(parentPath)) return parentPath;
-    parentPath = parentStatePath(parentPath);
-  }
-  return null;
 }
 
 function normalizeStateStructurePath(path: string): string {

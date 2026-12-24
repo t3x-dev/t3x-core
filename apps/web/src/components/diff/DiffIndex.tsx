@@ -14,7 +14,6 @@
 
 import type { TreeDiff } from '@t3x-dev/core';
 import { useCallback } from 'react';
-import { DotIndicator } from '@/components/commit/CommitDetailHelpers';
 
 // ============================================================================
 // Types
@@ -29,6 +28,13 @@ interface TreeDiffIndexProps {
 }
 
 type TreeStatus = 'modified' | 'added' | 'removed' | 'identical';
+
+const dotColors: Record<TreeStatus, string> = {
+  identical: 'bg-[var(--text-tertiary)]/30',
+  modified: 'bg-[var(--diff-modified-accent)]',
+  added: 'bg-[var(--diff-added-accent)]',
+  removed: 'bg-[var(--diff-removed-accent)]',
+};
 
 // ============================================================================
 // TreeRow
@@ -58,7 +64,7 @@ function TreeRow({
       }`}
     >
       <div className="mt-0.5">
-        <DotIndicator status={status} />
+        <span className={`inline-block h-1.5 w-1.5 rounded-full shrink-0 ${dotColors[status]}`} />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1">
