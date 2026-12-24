@@ -279,7 +279,7 @@ export function WorkspaceReconciliationResolver({
                     className={cn(
                       'flex min-w-0 flex-col overflow-hidden rounded-lg border bg-[var(--surface-panel)] transition-all',
                       selected
-                        ? 'border-[var(--color-brand)] bg-[var(--status-info-muted)] shadow-sm'
+                        ? 'border-[var(--action)] bg-[var(--action-soft)] shadow-sm'
                         : 'border-[var(--stroke-divider)] hover:border-[var(--stroke-strong)]'
                     )}
                     data-selected={selected ? 'true' : 'false'}

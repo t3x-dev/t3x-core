@@ -378,7 +378,7 @@ export function CommitSourceContext({
               <button
                 type="button"
                 onClick={expandAll}
-                className="text-[var(--status-info)] hover:text-[var(--status-info)] hover:underline"
+                className="text-[var(--action)] hover:text-[var(--action-hover)] hover:underline"
               >
                 Expand all
               </button>
@@ -386,7 +386,7 @@ export function CommitSourceContext({
               <button
                 type="button"
                 onClick={collapseAll}
-                className="text-[var(--status-info)] hover:text-[var(--status-info)] hover:underline"
+                className="text-[var(--action)] hover:text-[var(--action-hover)] hover:underline"
               >
                 Collapse
               </button>

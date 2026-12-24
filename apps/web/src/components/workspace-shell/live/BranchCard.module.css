@@ -1,5 +1,4 @@
 .body {
-  --current: color-mix(in srgb, var(--accent-commit) 10%, var(--surface-card));
   container: branches / inline-size;
   flex: 1;
   min-height: 0;
@@ -75,8 +74,8 @@
 }
 
 .modes button[aria-pressed="true"] {
-  color: var(--text-primary);
-  background: var(--surface-soft);
+  color: var(--action);
+  background: var(--action-soft);
   font-weight: 600;
 }
 
@@ -217,11 +216,11 @@
 }
 
 .row[aria-current] {
-  background: var(--current);
+  background: var(--action-soft);
 }
 
 .row[aria-current] :is(svg, .name, small) {
-  color: var(--teal);
+  color: var(--action);
 }
 
 .row[aria-current] .meta svg {

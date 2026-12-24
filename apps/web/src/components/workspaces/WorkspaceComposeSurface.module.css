@@ -352,10 +352,10 @@
   align-items: center;
   gap: 8px 16px;
   margin: 16px 16px 0;
-  border: 1px solid #dfe5f2;
+  border: 1px solid var(--stroke-default);
   border-radius: 8px;
   padding: 10px 12px;
-  background: #f8faff;
+  background: var(--surface-panel);
 }
 .activityUpgrade > div:first-child {
   display: flex;
@@ -389,10 +389,10 @@
 .activityUpgrade > button,
 .activityImport button {
   min-height: 30px;
-  border: 1px solid #cdd7ea;
+  border: 1px solid var(--stroke-default);
   border-radius: 6px;
   padding: 0 12px;
-  background: #fff;
+  background: var(--surface-card);
   color: var(--accent-commit);
   font-size: 12px;
   font-weight: 650;
@@ -409,7 +409,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-top: 1px solid #e4e9f3;
+  border-top: 1px solid var(--stroke-divider);
   padding-top: 8px;
   font-size: 11px;
   color: var(--text-secondary);
@@ -450,7 +450,7 @@
 }
 .baseBar button {
   flex: none;
-  border: 1px solid #e8e6fa;
+  border: 1px solid var(--stroke-default);
   border-radius: 3px;
   background: var(--accent-commit-soft);
   padding: 3px 6px;
@@ -571,7 +571,7 @@
   place-items: center;
   border: 0;
   border-radius: 4px;
-  background: #f3f4f6;
+  background: var(--surface-panel);
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -617,8 +617,8 @@
 }
 .changeScope button[aria-selected="true"] {
   border-color: var(--stroke-default);
-  background: var(--surface-card);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
   box-shadow: var(--fx-shadow-sm);
 }
 .changeScope button:hover:not([aria-selected="true"]) {
@@ -1113,6 +1113,8 @@
   width: 30px;
   height: 30px;
   border-radius: 8px;
+  color: var(--on-accent);
+  background: var(--action);
 }
 
 .nodeHistory {
@@ -1673,8 +1675,8 @@
   white-space: nowrap;
 }
 .changeFilters > button[aria-pressed="true"] {
-  background: var(--surface-app);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
 }
 .changeFilters b {
   color: var(--text-tertiary);
@@ -1876,14 +1878,15 @@
   height: 32px;
   flex: none;
   border-radius: 999px;
-  background: var(--text-primary);
-  color: var(--surface-card);
+  background: var(--action);
+  color: var(--on-accent);
   transition:
     opacity 120ms ease,
     transform 120ms ease;
 }
 .discussionComposer .send:hover:not(:disabled) {
   transform: scale(1.04);
+  background: var(--action-hover);
 }
 .discussionComposer .send:disabled {
   opacity: 0.2;
@@ -2082,8 +2085,8 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--accent-commit);
-  color: white;
+  background: var(--swatch-blue);
+  color: var(--on-accent);
   font-size: 10px;
 }
 .historyBase {
@@ -2185,9 +2188,9 @@
   border-radius: 6px;
 }
 .composeBoard .changeScope button[aria-selected="true"] {
-  background: var(--surface-card);
+  background: var(--action-soft);
   box-shadow: var(--compose-switch-shadow);
-  color: var(--text-primary);
+  color: var(--action);
 }
 .composeBoard .discussionSidebar {
   border-inline-start: 1px solid var(--stroke-divider);
@@ -2274,7 +2277,7 @@
   color: var(--text-primary);
 }
 .draftTab [aria-selected="true"] {
-  color: var(--text-primary);
+  color: var(--action);
   font-weight: 600;
 }
 .draftTab span {
@@ -2929,10 +2932,10 @@
   font-size: 12px;
 }
 .conversationRow:has(> button[aria-current="page"]) {
-  background: var(--active-bg);
+  background: var(--action-soft);
 }
 .conversationRow > button:first-child[aria-current="page"] {
-  color: var(--text-primary);
+  color: var(--action);
   font-weight: 500;
 }
 .conversationFolder > header > button:not(:first-child),
@@ -3307,8 +3310,8 @@
   font-size: 12px;
 }
 .subjectTabs button[aria-pressed="true"] {
-  background: var(--surface-app);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
   font-weight: 500;
 }
 .structureEdit {

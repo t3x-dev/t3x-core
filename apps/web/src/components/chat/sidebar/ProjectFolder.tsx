@@ -26,7 +26,7 @@ export interface ProjectFolderProps {
 
 // Project icon colors — cycle through based on project index
 export const PROJECT_ICON_COLORS = [
-  { bg: 'bg-[var(--accent-commit)]/15', text: 'text-[var(--accent-commit)]' },
+  { bg: 'bg-[var(--identity-sky-muted)]', text: 'text-[var(--identity-sky)]' },
   { bg: 'bg-[var(--source)]/15', text: 'text-[var(--source)]' },
   { bg: 'bg-[var(--accent-leaf)]/15', text: 'text-[var(--accent-leaf)]' },
   { bg: 'bg-[var(--accent-pending)]/15', text: 'text-[var(--accent-pending)]' },

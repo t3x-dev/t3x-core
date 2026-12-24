@@ -1,10 +1,4 @@
 .surface {
-  --surface-panel: var(--design-panel, #fff);
-  --surface-card: var(--design-paper, #fff);
-  --surface-app: var(--design-panel, #fff);
-  --stroke-divider: var(--design-line, #e6e9f1);
-  --text-primary: var(--design-ink, #1c2339);
-  --text-secondary: var(--design-muted, #667086);
   background: var(--surface-card);
 }
 
@@ -24,8 +18,8 @@
 
 .header h2 span {
   border-radius: 5px;
-  background: #f3f4f6;
-  color: #667086;
+  background: var(--surface-panel);
+  color: var(--text-secondary);
   font-weight: 600;
 }
 
@@ -44,7 +38,7 @@
 .main {
   padding: 16px;
   background: var(--surface-card);
-  scrollbar-color: #d8deea transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .main > div > section,
@@ -63,8 +57,8 @@
 }
 
 .changeCard:hover {
-  border-color: #cbd3e2;
-  background: #fafbfe;
+  border-color: var(--action);
+  background: var(--action-soft);
 }
 
 .sidePanel {
@@ -81,7 +75,7 @@
 .footer input,
 .footer select {
   min-height: 36px;
-  border-color: #dfe4ed;
+  border-color: var(--stroke-default);
   border-radius: 6px;
   background: var(--surface-card);
 }

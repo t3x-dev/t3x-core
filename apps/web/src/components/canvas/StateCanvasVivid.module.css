@@ -10,10 +10,10 @@
   position: relative;
   width: 18rem;
   overflow: hidden;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--stroke-default);
   border-radius: 16px;
-  background: #fff;
-  color: #1e293b;
+  background: var(--surface-card);
+  color: var(--text-primary);
   box-shadow:
     0 12px 22px -14px rgba(15, 23, 42, 0.25),
     0 0 0 1px rgba(148, 163, 184, 0.08);
@@ -44,7 +44,7 @@
 .commitCardSelected {
   box-shadow:
     0 20px 32px -12px rgba(15, 23, 42, 0.34),
-    0 0 0 5px var(--branch-glow);
+    0 0 0 3px var(--action);
 }
 
 .pendingCard {
@@ -52,8 +52,8 @@
   --branch-glow: rgba(245, 158, 11, 0.2);
   --branch-strong: #f59e0b;
   --branch-surface: rgba(255, 251, 235, 0.92);
-  border-color: #e2e8f0;
-  background: #fff;
+  border-color: var(--stroke-default);
+  background: var(--surface-card);
   box-shadow:
     0 12px 22px -14px rgba(15, 23, 42, 0.22),
     0 0 0 1px rgba(148, 163, 184, 0.08);
@@ -65,7 +65,7 @@
 
 .pendingGroupCard {
   border-color: rgba(245, 158, 11, 0.42);
-  background: linear-gradient(180deg, #fffdf6 0%, #fffbeb 100%);
+  background: linear-gradient(180deg, var(--surface-card) 0%, var(--status-warning-muted) 100%);
 }
 
 .pendingGroupIcon {
@@ -76,8 +76,8 @@
   place-items: center;
   border: 1px solid rgba(245, 158, 11, 0.3);
   border-radius: 13px;
-  background: #fef3c7;
-  color: #d97706;
+  background: var(--status-warning-muted);
+  color: var(--status-warning);
   box-shadow: 0 3px 7px rgba(180, 83, 9, 0.12);
 }
 
@@ -87,9 +87,9 @@
   align-items: center;
   border: 1px solid rgba(245, 158, 11, 0.34);
   border-radius: 999px;
-  background: rgba(254, 243, 199, 0.72);
+  background: var(--status-warning-muted);
   padding: 3px 7px;
-  color: #b45309;
+  color: var(--status-warning);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.06em;
@@ -101,7 +101,7 @@
   overflow: hidden;
   border: 1px solid rgba(245, 158, 11, 0.2);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--surface-card);
 }
 
 .pendingConversationRow {
@@ -110,7 +110,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  color: #78350f;
+  color: var(--status-warning);
   font-size: 12px;
   text-decoration: none;
   transition: background-color 120ms ease;
@@ -121,7 +121,7 @@
 }
 
 .pendingConversationRow:hover {
-  background: rgba(254, 243, 199, 0.62);
+  background: var(--status-warning-muted);
 }
 
 .nodeBody {
@@ -139,7 +139,7 @@
   place-items: center;
   border: 1px solid var(--branch-divider);
   border-radius: 13px;
-  background: var(--branch-surface);
+  background: color-mix(in srgb, var(--branch-accent) 10%, var(--surface-card));
   color: var(--branch-accent);
   box-shadow: 0 3px 7px rgba(15, 23, 42, 0.08);
 }
@@ -147,7 +147,7 @@
 .nodeMessage {
   display: -webkit-box;
   overflow: hidden;
-  color: #1e1b4b;
+  color: var(--text-primary);
   font-size: 16px;
   font-weight: 800;
   line-height: 1.35;
@@ -159,7 +159,7 @@
   display: block;
   overflow: hidden;
   margin-top: 3px;
-  color: #64748b;
+  color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
   text-overflow: ellipsis;
@@ -167,11 +167,11 @@
 }
 
 .hash {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--stroke-default);
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--surface-panel);
   padding: 5px 9px;
-  color: #64748b;
+  color: var(--text-secondary);
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
   font-weight: 700;
@@ -182,7 +182,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: var(--branch-accent);
+  color: color-mix(in srgb, var(--branch-text, var(--text-primary)) 55%, var(--text-primary));
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
@@ -191,7 +191,7 @@
 
 .workspaceSplit {
   gap: 16px;
-  background: #f1f5f9;
+  background: var(--surface-panel);
   padding: 16px;
 }
 
@@ -201,9 +201,9 @@
   flex: 1;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(226, 232, 240, 0.95);
+  border: 1px solid var(--stroke-default);
   border-radius: 20px;
-  background: #fff;
+  background: var(--surface-card);
   box-shadow: 0 10px 30px -24px rgba(15, 23, 42, 0.32);
 }
 
@@ -217,14 +217,14 @@
   min-width: 400px;
   flex-direction: column;
   overflow: hidden;
-  border-left: 1px solid rgba(226, 232, 240, 0.9);
-  background: #fff;
-  color: #1e293b;
+  border-left: 1px solid var(--stroke-default);
+  background: var(--surface-card);
+  color: var(--text-primary);
   box-shadow: -8px 0 24px -24px rgba(15, 23, 42, 0.3);
 }
 
 .workspaceSplit .inspector {
-  border: 1px solid rgba(226, 232, 240, 0.95);
+  border: 1px solid var(--stroke-default);
   border-radius: 20px;
   box-shadow: 0 10px 30px -22px rgba(15, 23, 42, 0.3);
 }
@@ -235,13 +235,13 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--stroke-divider);
   padding: 0 24px;
 }
 
 .inspectorTitle {
   margin: 0;
-  color: #0f172a;
+  color: var(--text-primary);
   font-size: 18px;
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -254,8 +254,8 @@
   place-items: center;
   border: 0;
   border-radius: 999px;
-  background: #f8fafc;
-  color: #94a3b8;
+  background: var(--surface-panel);
+  color: var(--text-secondary);
 }
 
 .inspectorBody {
@@ -280,14 +280,14 @@
   height: 56px;
   place-items: center;
   border-radius: 16px;
-  background: #4f46e5;
-  color: #fff;
+  background: var(--commit);
+  color: var(--on-accent);
   box-shadow: 0 4px 6px rgba(79, 70, 229, 0.25);
 }
 
 .inspectHeading {
   margin: 0 0 12px;
-  color: #0f172a;
+  color: var(--text-primary);
   font-size: 20px;
   font-weight: 700;
   line-height: 1.25;
@@ -304,11 +304,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid rgba(167, 243, 208, 0.6);
+  border: 1px solid var(--diff-added-border);
   border-radius: 6px;
-  background: #d1fae5;
+  background: var(--status-success-muted);
   padding: 4px 10px;
-  color: #065f46;
+  color: var(--status-success);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.025em;
@@ -319,21 +319,21 @@
   width: 100%;
   height: 1px;
   flex: none;
-  background: #f1f5f9;
+  background: var(--stroke-divider);
 }
 
 .card {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  border: 1px solid rgba(241, 245, 249, 0.8);
+  border: 1px solid var(--stroke-divider);
   border-radius: 16px;
-  background: #f8fafc;
+  background: var(--surface-panel);
   padding: 16px;
 }
 
 .eyebrow {
-  color: #94a3b8;
+  color: var(--text-secondary);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -354,11 +354,11 @@
   justify-content: center;
   gap: 8px;
   overflow: hidden;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--stroke-default);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface-card);
   padding: 10px 8px;
-  color: #334155;
+  color: var(--text-primary);
   font-size: 14px;
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
@@ -374,9 +374,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--stroke-default);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface-card);
   padding: 12px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
@@ -387,12 +387,12 @@
   height: 24px;
   place-items: center;
   border-radius: 6px;
-  background: #eef2ff;
-  color: #6366f1;
+  background: var(--commit-soft);
+  color: var(--commit);
 }
 
 .parentHash {
-  color: #334155;
+  color: var(--text-primary);
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 14px;
   font-weight: 600;
@@ -400,9 +400,9 @@
 
 .parentBranch {
   border-radius: 4px;
-  background: #f1f5f9;
+  background: var(--surface-panel);
   padding: 4px 8px;
-  color: var(--branch-text, #94a3b8);
+  color: color-mix(in srgb, var(--branch-text, var(--text-primary)) 55%, var(--text-primary));
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.025em;
@@ -426,9 +426,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border: 1px solid #f1f5f9;
+  border: 1px solid var(--stroke-divider);
   border-radius: 16px;
-  background: rgba(248, 250, 252, 0.8);
+  background: var(--surface-panel);
   padding: 16px;
   font-size: 14px;
 }
@@ -445,7 +445,7 @@
   flex: none;
   flex-direction: column;
   gap: 12px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--stroke-divider);
   padding: 24px;
 }
 
@@ -453,18 +453,15 @@
   min-height: 46px;
   justify-content: center;
   gap: 8px;
-  border: 2px solid #4f46e5;
+  border: 2px solid var(--action);
   border-radius: 12px;
-  background: #4f46e5;
-  color: #fff;
   font-size: 14px;
   font-weight: 700;
-  box-shadow: 0 4px 6px rgba(79, 70, 229, 0.2);
+  box-shadow: 0 4px 6px color-mix(in srgb, var(--action) 20%, transparent);
 }
 
 .footerButton:hover {
-  border-color: #4338ca;
-  background: #4338ca;
+  border-color: var(--action-hover);
 }
 
 @media (min-width: 1280px) {

@@ -104,8 +104,12 @@
   color: var(--text-secondary);
   font: 500 10px var(--font-mono);
 }
-.rawToggle:hover,
 .rawToggle[aria-pressed="true"] {
+  color: var(--action);
+  border-color: var(--action);
+  background: var(--action-soft);
+}
+.rawToggle:hover:not([aria-pressed="true"]) {
   border-color: var(--stroke-strong);
   color: var(--text-primary);
 }
@@ -531,8 +535,8 @@
 }
 .segment button[aria-pressed="true"] {
   border-color: var(--stroke-default);
-  background: var(--surface-card);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
 }
 .tree {
   max-height: 260px;
