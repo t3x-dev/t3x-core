@@ -53,7 +53,7 @@ export interface SourceConversationPanelProps {
   expandedTurns: Set<string>;
   /** Callback to toggle a section's expansion */
   toggleSection: (key: string) => void;
-  /** Whether to render in compact mode (canvas preview) */
+  /** Whether to render in compact mode */
   compact: boolean;
 }
 

@@ -6,25 +6,24 @@ vi.mock('next/navigation', () => ({
   redirect: redirectMock,
 }));
 
-import ChatProjectCanvasPage, {
-  buildStateCanvasRedirect,
-} from '@/app/chat/project/[projectId]/canvas/page';
+import ChatProjectCanvasPage from '@/app/chat/project/[projectId]/canvas/page';
 
 describe('ChatProjectCanvasPage', () => {
-  it('preserves old deep-link state while redirecting Canvas into State', async () => {
-    expect(
-      buildStateCanvasRedirect('proj/test', {
-        introDemo: '1',
-        selected: 'sha256:commit',
-        view: 'render',
-      })
-    ).toBe('/project/proj%2Ftest?view=canvas&introDemo=1&selected=sha256%3Acommit');
+  it('opens an old selected revision in Structure and discards graph controls', async () => {
+    await ChatProjectCanvasPage({
+      params: Promise.resolve({ projectId: 'proj/test' }),
+      searchParams: Promise.resolve({ selected: 'sha256:commit', zoom: '2', view: 'render' }),
+    });
+    expect(redirectMock).toHaveBeenCalledWith(
+      '/project/proj%2Ftest?view=structure&commit=sha256%3Acommit'
+    );
+  });
 
+  it('opens unselected graph bookmarks in project History', async () => {
     await ChatProjectCanvasPage({
       params: Promise.resolve({ projectId: 'proj_test' }),
-      searchParams: Promise.resolve({ introDemo: '1' }),
+      searchParams: Promise.resolve({ branch: 'release/a', selected: 'conv_4', introDemo: '1' }),
     });
-
-    expect(redirectMock).toHaveBeenCalledWith('/project/proj_test?view=canvas&introDemo=1');
+    expect(redirectMock).toHaveBeenCalledWith('/project/proj_test/history?branch=release%2Fa');
   });
 });

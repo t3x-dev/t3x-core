@@ -2,6 +2,7 @@ import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/a
 import { ArrowRight, ChevronDown, ChevronRight, Minus, PenLine, Plus } from 'lucide-react';
 import { memo, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { type ReviewSegment, reviewHighlight } from '@/domain/diff/reviewHighlight';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import {
@@ -188,16 +189,10 @@ function Values({ row, expanded }: { row: ProposalChange; expanded: boolean }) {
 }
 
 function RawValues({ row }: { row: ProposalChange }) {
-  const [open, setOpen] = useState(false);
   return (
-    <details className={styles.exact} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Raw JSON</summary>
-      {open && (
-        <pre className={styles.raw}>
-          {JSON.stringify({ before: row.before, after: row.after }, null, 2)}
-        </pre>
-      )}
-    </details>
+    <JsonDetails className={styles.exact} summary="Raw JSON">
+      <JsonBlock className={styles.raw} value={{ before: row.before, after: row.after }} />
+    </JsonDetails>
   );
 }
 

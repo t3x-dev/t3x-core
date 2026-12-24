@@ -200,7 +200,7 @@ export function StudioPublishDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Done
               </Button>
-              <Button asChild variant="commit">
+              <Button asChild>
                 <Link href={releaseHref}>
                   View published version <ArrowUpRight size={14} aria-hidden="true" />
                 </Link>
@@ -465,7 +465,7 @@ export function StudioPublishDialog({
                 </Button>
                 <Button
                   type="button"
-                  variant={currentPreview ? 'outline' : 'commit'}
+                  variant={currentPreview ? 'outline' : 'default'}
                   disabled={busy || !!blocker}
                   onClick={() => void previewAsVisitor()}
                 >
@@ -473,7 +473,7 @@ export function StudioPublishDialog({
                 </Button>
                 <Button
                   type="button"
-                  variant={currentPreview ? 'commit' : 'outline'}
+                  variant={currentPreview ? 'default' : 'outline'}
                   disabled={busy || !!blocker || !currentPreview}
                   onClick={() => void submit()}
                 >

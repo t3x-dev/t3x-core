@@ -65,10 +65,6 @@ const MICROCOPY: Record<string, MicrocopyEntry> = {
     default: 'Review & Merge',
     developer: 'Review & Merge',
   },
-  backToCanvas: {
-    default: 'Back to Canvas',
-    developer: 'Back to Canvas',
-  },
   stayHere: {
     default: 'Stay Here',
     developer: 'Stay Here',
@@ -87,7 +83,6 @@ export type MicrocopyScenario =
   | 'mergeReviewConfirm'
   | 'mergeReviewCancel'
   | 'reviewAndMerge'
-  | 'backToCanvas'
   | 'stayHere';
 
 /**

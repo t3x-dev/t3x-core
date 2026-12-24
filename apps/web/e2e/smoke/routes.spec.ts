@@ -64,7 +64,7 @@ test('legacy Chat landing redirects to the repository directory', async ({ page 
   await expect(page.getByRole('heading', { name: /^Repositories/ })).toBeVisible();
 });
 
-test('project canvas route renders without console errors', async ({ page }) => {
+test('retired graph route opens History without console errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   page.on('console', m => {
@@ -78,14 +78,17 @@ test('project canvas route renders without console errors', async ({ page }) => 
     waitUntil: 'domcontentloaded',
   });
   expect(resp?.status() ?? 200).toBeLessThan(400);
-  await page.waitForTimeout(3000);
-  await expect(page.locator('body')).toBeVisible();
+  await expect(page).toHaveURL((url) => url.pathname.endsWith('/history') && !url.searchParams.has('view'));
+  await expect(page.getByRole('region', { name: 'Commit list' })).toBeVisible();
 
-  expect(errors, `errors on project canvas:\n${errors.join('\n')}`).toEqual([]);
+  expect(errors, `errors on redirected History:\n${errors.join('\n')}`).toEqual([]);
 });
 
-test('legacy Canvas routes preserve repository identity', async ({ page }) => {
-  await page.goto(`/chat/project/${projectId}/canvas?selected=sha256%3Acommit`);
-  await expect(page).toHaveURL(new RegExp(`/project/${projectId}\\?view=canvas&selected=sha256%3Acommit$`));
-
+test('legacy Chat graph bookmarks reach the same repository History', async ({ page }) => {
+  await page.goto(`/project/${projectId}/history`);
+  await expect(page.getByRole('region', { name: 'Commit list' })).toBeVisible();
+  const history = page.url();
+  await page.goto(`/chat/project/${projectId}/canvas?zoom=2`);
+  await expect(page).toHaveURL(history);
+  await expect(page.getByRole('region', { name: 'Commit list' })).toBeVisible();
 });

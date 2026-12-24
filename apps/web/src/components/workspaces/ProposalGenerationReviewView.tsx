@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Loader2, RotateCcw } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type {
@@ -249,9 +250,9 @@ function ProposalGroupDetail({
               : 'No primary source evidence is claimed for this outcome.'}
         </p>
         <div className="mt-2 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-3">
-          <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-5 text-[var(--text-primary)]">
-            {formatEvidence(group.evidence[0] ?? group.basis[0] ?? 'No source span available')}
-          </pre>
+          <EvidenceValue
+            value={group.evidence[0] ?? group.basis[0] ?? 'No source span available'}
+          />
         </div>
       </ReviewSection>
 
@@ -408,7 +409,6 @@ function ProposalVerification({
             onClick={() => onAction?.('prepare_changes')}
             size="sm"
             type="button"
-            variant="commit"
           >
             {actionBusy ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
             {actionState === 'ready_for_changes' ? 'Ready for Changes' : 'Prepare Changes review'}
@@ -457,9 +457,14 @@ function ValueColumn({
       <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
         {label}
       </p>
-      <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-[var(--text-primary)]">
-        {values.map(formatGenerationValue).join('\n')}
-      </pre>
+      <div className="mt-2">
+        {values.map((entry, index) => (
+          <EvidenceValue
+            key={String(index)}
+            value={entry.availability === 'available' ? entry.value : 'Not available'}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -564,13 +569,18 @@ function decisionHeaderBadgeVariant(state: ProposalGenerationReviewState): 'succ
   return 'warning';
 }
 
-function formatGenerationValue(
-  value: { availability: 'available'; value: unknown } | { availability: 'unavailable' }
-): string {
-  return value.availability === 'available' ? formatEvidence(value.value) : 'Not available';
+function EvidenceValue({ value }: { value: unknown }) {
+  const text = evidenceText(value);
+  return text === undefined ? (
+    <JsonBlock value={value} />
+  ) : (
+    <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-[var(--text-primary)]">
+      {text}
+    </pre>
+  );
 }
 
-function formatEvidence(value: unknown): string {
+function evidenceText(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
   if (isRecord(value)) {
     const locator = isRecord(value.locator) ? value.locator : null;
@@ -583,11 +593,6 @@ function formatEvidence(value: unknown): string {
       const sourceLabel = uri ? uri.split('/').at(-1) : null;
       return `“${quote}”${sourceLabel ? `\n${sourceLabel}` : ''}`;
     }
-  }
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return String(value);
   }
 }
 

@@ -1,24 +1,8 @@
 import { redirect } from 'next/navigation';
+import { getProjectIdRepoPath } from '@/domain/project/repoPath';
+import { legacyCanvasLocation } from '@/domain/project/repositoryLocation';
 
 type LegacyCanvasSearchParams = Record<string, string | string[] | undefined>;
-
-export function buildStateCanvasRedirect(
-  projectId: string,
-  searchParams: LegacyCanvasSearchParams = {}
-): string {
-  const params = new URLSearchParams({ view: 'canvas' });
-
-  for (const [key, value] of Object.entries(searchParams)) {
-    if (key === 'view' || value === undefined) continue;
-    if (Array.isArray(value)) {
-      for (const item of value) params.append(key, item);
-    } else {
-      params.append(key, value);
-    }
-  }
-
-  return `/project/${encodeURIComponent(projectId)}?${params.toString()}`;
-}
 
 export default async function ChatProjectCanvasPage({
   params,
@@ -28,5 +12,11 @@ export default async function ChatProjectCanvasPage({
   searchParams: Promise<LegacyCanvasSearchParams>;
 }) {
   const [{ projectId }, query] = await Promise.all([params, searchParams]);
-  redirect(buildStateCanvasRedirect(projectId, query));
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (Array.isArray(value)) {
+      for (const item of value) search.append(key, item);
+    } else if (value !== undefined) search.set(key, value);
+  }
+  redirect(legacyCanvasLocation(getProjectIdRepoPath(projectId), search));
 }

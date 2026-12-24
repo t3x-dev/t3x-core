@@ -49,7 +49,6 @@ beforeEach(() => {
   useSettingsStore.setState({
     developerMode: false,
     userExperience: 'general',
-    defaultView: 'timeline',
     density: 'comfortable',
     accentColor: 'blue',
     reducedMotion: false,

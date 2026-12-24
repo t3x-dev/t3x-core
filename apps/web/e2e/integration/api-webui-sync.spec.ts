@@ -83,9 +83,9 @@ test.describe('API-WebUI Sync', () => {
     }
   });
 
-  // AS-04: Commit created via API appears on canvas
-  test('AS-04: API commit appears on canvas', async ({ page, request }) => {
-    const { projectId } = await createTestProject(request, `Sync Canvas ${Date.now()}`);
+  // AS-04: Commit created via API appears in History
+  test('AS-04: API commit appears in History', async ({ page, request }) => {
+    const { projectId } = await createTestProject(request, `Sync History ${Date.now()}`);
     projectIdsToCleanup.push(projectId);
 
     const nodes = generateNodes(2);
@@ -93,14 +93,8 @@ test.describe('API-WebUI Sync', () => {
       message: 'Sync test commit',
     });
 
-    await page.goto(`/project/${projectId}?view=canvas`);
-    const canvas = page.locator('.react-flow');
-    await expect(canvas).toBeVisible({ timeout: 15000 });
-
-    // Commit node should appear on canvas
-    const commitNode = page
-      .locator(`[data-id="${commitHash}"]`)
-      .or(page.locator('text=Sync test commit'));
-    await expect(commitNode.first()).toBeVisible({ timeout: 15000 });
+    await page.goto(`/project/${projectId}/history`);
+    const row = page.locator(`[data-commit-hash="${commitHash}"]`);
+    await expect(row).toContainText('Sync test commit', { timeout: 15000 });
   });
 });

@@ -318,12 +318,12 @@
   background: var(--text-secondary);
 }
 .readmeOption input:checked {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
+  background: var(--action);
+  border-color: var(--action);
 }
 .readmeOption input:checked::after {
   left: 16px;
-  background: var(--surface-panel);
+  background: var(--on-accent);
 }
 .nameFeedback {
   color: var(--text-secondary);

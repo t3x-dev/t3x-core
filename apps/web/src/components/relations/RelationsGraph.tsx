@@ -5,7 +5,7 @@ import '@xyflow/react/dist/style.css';
 
 import type { Edge, Node } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getLayoutedElements } from '@/components/canvas/elkLayout';
+import { getLayoutedElements } from '@/components/shared/elkLayout';
 import { truncate } from '@/domain/format/truncate';
 import type { Relation } from '@/types/api';
 

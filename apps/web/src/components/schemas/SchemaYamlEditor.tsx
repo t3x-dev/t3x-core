@@ -332,7 +332,6 @@ export function SchemaYamlEditor({
               </Button>
               <Button
                 size="sm"
-                variant="commit"
                 disabled={!!busy || !parsed.definition}
                 onClick={() => void save(true)}
               >

@@ -105,7 +105,7 @@ describe('ConversationSourceEvidencePage', () => {
     expect(await screen.findByText('Source is available')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Historical policy change/ })).toHaveAttribute(
       'href',
-      '/project/proj_1?view=canvas&commit=sha256%3Ahistorical&returnTo=%2Fproject%2Fproj_1%2Fsources%2Fconversations%2Fconv_1'
+      '/project/proj_1?view=structure&commit=sha256%3Ahistorical&returnTo=%2Fproject%2Fproj_1%2Fsources%2Fconversations%2Fconv_1'
     );
     expect(screen.getByText('1 immutable turn referenced')).toBeInTheDocument();
   });

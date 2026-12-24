@@ -263,7 +263,7 @@ function CompiledMessages({ messages }: { messages: PromptCompilePreviewResponse
         <ol className="mt-2 space-y-2">
           {messages.map((message) => (
             <li
-              className="scroll-mt-20 rounded-md border border-[var(--stroke-divider)] bg-[var(--editor-bg)] p-3 outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              className="scroll-mt-20 rounded-md border border-[var(--stroke-divider)] bg-[var(--editor-bg)] p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               id={`prompt-preview-message-${message.key}`}
               key={message.key}
               tabIndex={-1}
@@ -316,7 +316,7 @@ function VariableResolutions({
         <div className="mt-2 overflow-hidden rounded-md border border-[var(--stroke-divider)]">
           {variables.map((variable) => (
             <div
-              className="grid scroll-mt-20 gap-1 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-3 py-2.5 outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] sm:grid-cols-[minmax(0,1fr)_auto]"
+              className="grid scroll-mt-20 gap-1 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-3 py-2.5 outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[minmax(0,1fr)_auto]"
               id={`prompt-preview-variable-${variable.key}`}
               key={variable.key}
               tabIndex={-1}
@@ -360,7 +360,7 @@ function ContextAndResources({ response }: { response: PromptCompilePreviewRespo
         <div className="mt-2 overflow-hidden rounded-md border border-[var(--stroke-divider)]">
           {response.contexts.map((context) => (
             <div
-              className="grid scroll-mt-20 gap-1 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-3 py-2.5 outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] sm:grid-cols-[minmax(0,1fr)_auto]"
+              className="grid scroll-mt-20 gap-1 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-3 py-2.5 outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[minmax(0,1fr)_auto]"
               id={`prompt-preview-context-${context.key}`}
               key={context.key}
               tabIndex={-1}
@@ -386,7 +386,7 @@ function ContextAndResources({ response }: { response: PromptCompilePreviewRespo
         <div className="mt-2 overflow-hidden rounded-md border border-[var(--stroke-divider)]">
           {response.resources.map((resource) => (
             <div
-              className="grid scroll-mt-20 gap-1 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-3 py-2.5 outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] sm:grid-cols-[minmax(0,1fr)_auto]"
+              className="grid scroll-mt-20 gap-1 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-3 py-2.5 outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[minmax(0,1fr)_auto]"
               id={`prompt-preview-resource-${resource.key}`}
               key={resource.key}
               tabIndex={-1}

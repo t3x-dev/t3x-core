@@ -340,8 +340,12 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByText('Readiness prepared from the reviewed heads.')).toBeVisible();
     expect(screen.getByText(/user:test-b/)).toBeVisible();
     fireEvent.click(screen.getByTitle('View exact audit facts'));
-    expect(screen.getByText(/"decision_revision": 2/)).toBeVisible();
-    expect(screen.getByText(/"outcome": "ready"/)).toBeVisible();
+    const audit = (await screen.findByText('"decision_revision"')).closest('pre');
+    expect(audit).toBeVisible();
+    expect(JSON.parse(audit!.textContent!)).toMatchObject({
+      decision_revision: 2,
+      outcome: 'ready',
+    });
   });
 
   it('keeps the service order for tied times and only links the audit event’s recorded versions', async () => {
@@ -622,10 +626,9 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByText('Base commit')).toBeInTheDocument();
     expect(screen.getByText(/differs between/i)).toBeInTheDocument();
     expect(screen.queryByText(/\+112/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create pull request' })).toHaveAttribute(
-      'data-variant',
-      'commit'
-    );
+    const create = screen.getByRole('button', { name: 'Create pull request' });
+    expect(create).toHaveAttribute('data-variant', 'default');
+    expect(create).toHaveClass('bg-[var(--action)]', 'text-[var(--on-accent)]');
   });
 
   it('preserves edited fields across source and base changes while updating untouched defaults', async () => {

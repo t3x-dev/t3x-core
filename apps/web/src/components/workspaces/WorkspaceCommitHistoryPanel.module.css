@@ -16,7 +16,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--text-link);
+  color: var(--action);
   font-size: 12px;
 }
 .header > span,
@@ -43,7 +43,7 @@
   margin: 12px 0;
 }
 .group {
-  background: var(--accent-commit-soft);
+  background: var(--commit-soft);
 }
 .panel h3 {
   display: flex;
@@ -56,8 +56,8 @@
   font-weight: 600;
 }
 .schema {
-  border-left: 2px solid #6555ff;
-  background: #6555ff08;
+  border-left: 2px solid var(--identity-violet);
+  background: var(--identity-violet-muted);
 }
 .schema h3 > span {
   font-size: 10px;

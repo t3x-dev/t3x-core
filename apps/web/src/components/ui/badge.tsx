@@ -13,7 +13,7 @@ const badgeVariants = cva(
         secondary:
           'border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90',
         destructive:
-          'border-transparent bg-destructive text-[var(--on-status)] [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60',
+          'border-transparent bg-destructive text-[var(--on-status)] [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
         outline:
           'text-foreground border-[var(--stroke-default)] [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
 
@@ -21,9 +21,12 @@ const badgeVariants = cva(
         // T3X Semantic Variants - Node Status Badges
         // =============================================================================
 
+        selected:
+          'border-[var(--action)]/20 bg-[var(--action-soft)] text-[var(--action)] shadow-none',
+
         // Commit badge - stable/versioned state
         commit:
-          'border-[var(--accent-commit)]/20 bg-[var(--accent-commit)]/8 text-[var(--accent-commit)] shadow-none',
+          'border-[var(--commit)]/20 bg-[var(--commit-soft)] text-[var(--commit)] shadow-none',
 
         // Pending badge - work in progress
         pending:
@@ -34,7 +37,7 @@ const badgeVariants = cva(
           'border-[var(--accent-branch)]/20 bg-[var(--accent-branch)]/8 text-[var(--accent-branch)] shadow-none',
 
         // Main branch badge
-        main: 'border-[var(--accent-commit)]/20 bg-[var(--accent-commit)]/8 text-[var(--accent-commit)] shadow-none',
+        main: 'border-[var(--commit)]/20 bg-[var(--commit-soft)] text-[var(--commit)] shadow-none',
 
         // Conversation badge
         conversation:
@@ -52,8 +55,7 @@ const badgeVariants = cva(
           'border-[var(--status-warning)]/20 bg-[var(--status-warning)]/10 text-[var(--status-warning)] shadow-none',
 
         // Subtle variants for inline status
-        'commit-subtle':
-          'border-[var(--accent-commit)]/20 bg-[var(--accent-commit)]/8 text-[var(--accent-commit)]',
+        'commit-subtle': 'border-[var(--commit)]/20 bg-[var(--commit-soft)] text-[var(--commit)]',
         'pending-subtle':
           'border-[var(--accent-pending)]/20 bg-[var(--accent-pending)]/8 text-[var(--accent-pending)]',
         'branch-subtle':

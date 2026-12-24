@@ -1,4 +1,5 @@
 import type { T3xApiError } from '@t3x-dev/api-client';
+import { JsonBlock } from '@/components/shared/JsonView';
 
 export function SaveFailureDetails({ error }: { error?: T3xApiError }) {
   if (!error) return null;
@@ -12,9 +13,7 @@ export function SaveFailureDetails({ error }: { error?: T3xApiError }) {
         </p>
       )}
       {error.details && (
-        <pre className="whitespace-pre-wrap break-words">
-          {JSON.stringify(error.details, null, 2)}
-        </pre>
+        <JsonBlock className="whitespace-pre-wrap break-words" value={error.details} />
       )}
     </details>
   );

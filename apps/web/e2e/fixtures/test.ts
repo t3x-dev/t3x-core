@@ -20,7 +20,6 @@ const test = base.extend({
           state: {
             developerMode: true,
             userExperience: 'developer',
-            defaultView: 'canvas',
             density: 'comfortable',
           },
           version: 0,

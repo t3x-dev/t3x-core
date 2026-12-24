@@ -1,3 +1,4 @@
+import { branchWorkspaceId } from '@/domain/workspaces/navigation';
 import type { Material } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
@@ -229,9 +230,7 @@ export function getProjectWorkspaceStarterCandidate(
   ownerId?: string | null
 ): WorkspaceCandidate {
   const normalizedBranch = targetBranch.trim() || 'main';
-  const workspaceId = `workspace_branch:${encodeURIComponent(normalizedBranch)}${
-    ownerId ? `:human:${encodeURIComponent(ownerId)}` : ''
-  }`;
+  const workspaceId = branchWorkspaceId(normalizedBranch, ownerId);
 
   return {
     id: workspaceId,

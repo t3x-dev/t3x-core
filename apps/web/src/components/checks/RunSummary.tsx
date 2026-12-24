@@ -1,5 +1,6 @@
 import { ArrowRight, Clock3, GitCommitHorizontal } from 'lucide-react';
 import Link from 'next/link';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { historyTime, shortHash } from '@/domain/format/formatters';
 import {
   type CheckRecord,
@@ -13,10 +14,13 @@ import {
   getProjectIdRepoPath,
   pullRequestsHref,
   workspaceLocation,
+  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import type { runOverview } from '@/domain/project/runOverview';
 import { recordLabel, reviewTarget } from '@/domain/project/runRecords';
+import { isBranchDraft } from '@/domain/project/workspaceEntry';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
+import { useSessionUserId } from '@/hooks/shared/useSession';
 import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './RunDetails.module.css';
 import { RunStatus } from './RunStatus';
@@ -45,6 +49,8 @@ export function RunSummary({
   const pr = record.kind === 'pull-request';
   const execution = !pr && !review;
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
+  const userId = useSessionUserId();
+  const shell = isBranchDraft(view.workspace, view.branch, userId);
   const snapshot = object(p.snapshot);
   const precondition = object(object(snapshot.review).precondition);
   const decision = object(object(snapshot.transition).decision);
@@ -190,8 +196,14 @@ export function RunSummary({
             </Link>
           ) : null}
           {view.workspace ? (
-            <Link href={workspaceLocation(base, view.branch || null, workspaceQuery)}>
-              Open current Workspace
+            <Link
+              href={
+                shell
+                  ? workspaceShellLocation(base, view.branch)
+                  : workspaceLocation(base, view.branch || null, workspaceQuery)
+              }
+            >
+              {shell ? 'Open current Workspace' : 'Open Classic workspace'}
             </Link>
           ) : null}
           {view.commit ? (
@@ -249,10 +261,9 @@ export function RunSummary({
         </dl>
 
         {review ? (
-          <details>
-            <summary>Review snapshot JSON</summary>
-            <pre>{JSON.stringify(snapshot, null, 2)}</pre>
-          </details>
+          <JsonDetails summary="Review snapshot JSON">
+            <JsonBlock value={snapshot} />
+          </JsonDetails>
         ) : null}
       </details>
     </section>

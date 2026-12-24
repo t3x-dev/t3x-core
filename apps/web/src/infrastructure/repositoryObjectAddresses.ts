@@ -4,6 +4,7 @@ export interface RepositoryObjectAddress {
   id: string;
   number: string;
   workspaceId?: string;
+  branch?: string;
 }
 
 export async function getRepositoryObjectAddress(

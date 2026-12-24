@@ -58,8 +58,8 @@
   background: transparent;
 }
 .tabs button[aria-pressed="true"] {
-  background: var(--surface-panel);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
   border-color: var(--stroke-default);
 }
 .dialog button:focus-visible,

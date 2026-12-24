@@ -1,8 +1,56 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import { SchemaDefinitionReader } from '@/components/schemas/SchemaDefinitionReader';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it('confirms the exact YAML in the same button and restarts its timeout on repeat copies', async () => {
+  vi.useFakeTimers();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  render(<SchemaDefinitionReader definition={{ name: 'tasks', strict: false }} version="2.0.0" />);
+  const button = screen.getByRole('button', { name: 'Copy YAML' });
+  button.focus();
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(writeText).toHaveBeenCalledWith('name: tasks\nstrict: false');
+  expect(button).toHaveTextContent('Copied');
+  expect(button).toHaveFocus();
+  expect(screen.getByRole('status')).toHaveTextContent('YAML copied');
+  act(() => vi.advanceTimersByTime(1500));
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  act(() => vi.advanceTimersByTime(1000));
+  expect(button).toHaveTextContent('Copied');
+  act(() => vi.advanceTimersByTime(1000));
+  expect(button).toHaveTextContent('Copy YAML');
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+});
+
+it('shows a failed copy in place, allows retry and clears feedback for another definition', async () => {
+  const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  const view = render(<SchemaDefinitionReader compact definition={{ name: 'old' }} version="1" />);
+  const button = screen.getByRole('button', { name: 'Copy YAML' });
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(button).toHaveTextContent('Copy failed');
+  expect(screen.getByRole('status')).toHaveTextContent('Copy failed');
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(button).toHaveTextContent('Copied');
+  view.rerender(<SchemaDefinitionReader compact definition={{ name: 'new' }} version="2" />);
+  expect(screen.getByRole('button', { name: 'Copy YAML' })).toHaveTextContent('Copy YAML');
+});
 
 it('shows the exact constraint in structure and YAML while finding nested fields', () => {
   render(

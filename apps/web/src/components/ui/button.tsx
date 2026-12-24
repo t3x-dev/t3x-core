@@ -6,18 +6,18 @@ import { cn } from '@/utils/cn';
 import { buttonTap } from '@/utils/motion';
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
   {
     variants: {
       variant: {
         default:
-          'bg-[var(--color-brand)] text-primary-foreground shadow-sm hover:bg-[var(--color-brand-hover)]',
+          'bg-[var(--action)] text-[var(--on-accent)] shadow-sm hover:bg-[var(--action-hover)] active:bg-[var(--action-pressed)]',
         destructive:
-          'bg-destructive text-[var(--on-status)] hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60',
+          'bg-destructive text-[var(--on-status)] hover:bg-[var(--destructive-hover)] focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
         outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/40 dark:border-input dark:hover:bg-input/60',
+          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/40 dark:border-input',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-[var(--hover-bg)]',
+        ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
 
         // =============================================================================
@@ -26,7 +26,7 @@ const buttonVariants = cva(
 
         // Commit action - Blue (stable/committed state)
         commit:
-          'bg-[var(--accent-commit)] text-[var(--on-accent)] shadow-sm hover:bg-[var(--accent-commit)]/90 focus-visible:ring-[var(--accent-commit)]/30 active:bg-[var(--accent-commit)]/95',
+          'bg-[var(--commit)] text-[var(--on-accent)] shadow-sm hover:bg-[var(--commit-hover)] active:bg-[var(--commit-pressed)]',
 
         // Pending/Draft action - Orange (work in progress)
         pending:
@@ -150,9 +150,9 @@ function PulseButton({
         shouldPulse
           ? {
               boxShadow: [
-                '0 0 0 0 color-mix(in srgb, var(--color-brand) 0%, transparent)',
-                '0 0 0 8px color-mix(in srgb, var(--color-brand) 10%, transparent)',
-                '0 0 0 0 color-mix(in srgb, var(--color-brand) 0%, transparent)',
+                '0 0 0 0 color-mix(in srgb, var(--action) 0%, transparent)',
+                '0 0 0 8px color-mix(in srgb, var(--action) 10%, transparent)',
+                '0 0 0 0 color-mix(in srgb, var(--action) 0%, transparent)',
               ],
             }
           : undefined

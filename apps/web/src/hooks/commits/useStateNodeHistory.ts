@@ -3,7 +3,6 @@ import {
   type StateNodeHistoryEntry,
   stateNodeHistoryEntry,
 } from '@/domain/project/stateNodeHistory';
-import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import type { ApiCommit } from '@/types/api';
 
 const PAGE_SIZE = 20;
@@ -34,10 +33,8 @@ const INITIAL: HistoryState = {
 export function useStateNodeHistory(
   commit: ApiCommit,
   path: string,
-  readParent?: (hash: string, projectId: string) => Promise<ApiCommit>
+  readParent: (hash: string, projectId: string) => Promise<ApiCommit>
 ) {
-  const { loadCommit } = useCommitByHash();
-  const read = readParent ?? loadCommit;
   const context = useRef<HistoryContext | null>(null);
   const [state, setState] = useState<HistoryState>(INITIAL);
   const loadMore = useCallback(async () => {
@@ -59,7 +56,7 @@ export function useStateNodeHistory(
           throw new Error('History contains a cycle.');
         }
         const parent: ApiCommit | null = parentHash
-          ? await read(parentHash, commit.project_id)
+          ? await readParent(parentHash, commit.project_id)
           : null;
         if (current.cancelled) return;
         if (parentHash && (!parent || parent.contentUnavailable))
@@ -93,7 +90,7 @@ export function useStateNodeHistory(
           error,
         });
     }
-  }, [commit.project_id, read, path]);
+  }, [commit.project_id, readParent, path]);
 
   useEffect(() => {
     const current: HistoryContext = {

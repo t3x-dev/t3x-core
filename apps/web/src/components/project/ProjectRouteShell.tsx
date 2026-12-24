@@ -48,20 +48,24 @@ export function ProjectRouteShell({
   const resolvedProject =
     fetchedProject?.id === projectId ? (storedProject ?? fetchedProject) : null;
   const query = searchParams.toString();
+  const legacyCanvas =
+    isProjectIndex(pathname) &&
+    searchParams.get('view') === 'canvas' &&
+    (!searchParams.get('tab') || searchParams.get('tab') === 'state');
   useEffect(() => {
     const base = getProjectIdRepoPath(projectId);
-    if (!resolvedProject?.canonical_path || !(pathname === base || pathname.startsWith(`${base}/`)))
-      return;
+    if (!resolvedProject?.canonical_path && !legacyCanvas) return;
+    if (!(pathname === base || pathname.startsWith(`${base}/`))) return;
+    const destination = resolvedProject?.canonical_path ?? base;
     const suffix = pathname.slice(base.length);
     if (!isSupportedRepositorySuffix(suffix)) return;
     if (suffix === '/settings') {
-      carryRepositorySettingsReturn(projectId, `${resolvedProject.canonical_path}/settings`);
+      carryRepositorySettingsReturn(projectId, `${destination}/settings`);
     }
-    router.replace(
-      repositoryLocation(resolvedProject.canonical_path, suffix, query, window.location.hash, base),
-      { scroll: false }
-    );
-  }, [resolvedProject?.canonical_path, pathname, query, projectId, router]);
+    router.replace(repositoryLocation(destination, suffix, query, window.location.hash, base), {
+      scroll: false,
+    });
+  }, [resolvedProject?.canonical_path, legacyCanvas, pathname, query, projectId, router]);
 
   const suffix = `/${pathname.split('/').slice(3).join('/')}`;
   const [, view = '', detail] = (repositoryBranchRoute(suffix)?.suffix ?? suffix).split('/');
@@ -78,7 +82,7 @@ export function ProjectRouteShell({
   // The project index already owns ProjectShell because it also controls the
   // tab content. Nested project routes use this route-level shell so the
   // shared title/navigation header never disappears during navigation.
-  if (isProjectIndex(pathname)) return children;
+  if (isProjectIndex(pathname)) return legacyCanvas ? null : children;
 
   // Keep the known repository header while refreshing its details. Redirects
   // still use the freshly resolved project above, rather than a cached address.

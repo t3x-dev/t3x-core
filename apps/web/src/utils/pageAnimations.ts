@@ -6,7 +6,7 @@
  */
 export const PAGE_ANIMATION_STYLES = `
   .node-active {
-    box-shadow: 0 0 0 1px var(--accent-commit), 0 0 24px rgba(37,99,235,0.12), 0 0 48px rgba(37,99,235,0.05);
+    box-shadow: 0 0 0 1px var(--action), 0 0 24px color-mix(in srgb, var(--action) 12%, transparent), 0 0 48px color-mix(in srgb, var(--action) 5%, transparent);
   }
   .node-fade-in {
     animation: nodeFadeIn 0.4s ease-out forwards;
@@ -47,8 +47,8 @@ export const PAGE_ANIMATION_STYLES = `
     animation: nodePulseCommit 2s ease-in-out infinite;
   }
   @keyframes nodePulseCommit {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); }
-    50% { box-shadow: 0 0 0 6px rgba(37,99,235,0.1); }
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--commit) 0%, transparent); }
+    50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--commit) 10%, transparent); }
   }
   .node-pulse-leaf {
     animation: nodePulseLeaf 3s ease-in-out infinite;
@@ -63,7 +63,7 @@ export const PAGE_ANIMATION_STYLES = `
     -webkit-backdrop-filter: blur(8px);
   }
   .section-header-glow {
-    text-shadow: 0 0 8px rgba(37,99,235,0.2);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--action) 20%, transparent);
   }
   .panel-content-enter {
     animation: panelSlideIn 0.3s ease-out;
@@ -80,7 +80,7 @@ export const PAGE_ANIMATION_STYLES = `
     to { opacity: 1; transform: scaleY(1); }
   }
   .hover-connection-preview:hover {
-    box-shadow: 0 0 12px rgba(37,99,235,0.06);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--action) 6%, transparent);
   }
   .bottom-glass {
     background: color-mix(in srgb, var(--surface-panel) 90%, transparent);
@@ -95,6 +95,6 @@ export const PAGE_ANIMATION_STYLES = `
     50% { opacity: 1; }
   }
   .sidebar-item-active {
-    box-shadow: inset 2px 0 0 var(--accent-commit), 0 0 8px rgba(37,99,235,0.06);
+    box-shadow: inset 2px 0 0 var(--action), 0 0 8px color-mix(in srgb, var(--action) 6%, transparent);
   }
 `;

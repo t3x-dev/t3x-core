@@ -65,7 +65,7 @@ function TreeNodeLine({
           <span
             className="select-none shrink-0"
             style={{
-              color: 'var(--stroke-pane-border)',
+              color: 'var(--stroke-strong)',
               fontSize: '8px',
               minWidth: '10px',
             }}

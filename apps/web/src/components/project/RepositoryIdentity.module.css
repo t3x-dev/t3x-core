@@ -48,6 +48,8 @@
   font-weight: 500;
   line-height: 18px;
   vertical-align: middle;
+  color: var(--action);
+  background: var(--action-soft);
 }
 .tag > span {
   min-width: 0;
@@ -58,10 +60,10 @@
 }
 button.tag:hover,
 .tag[aria-pressed="true"] {
-  border-color: var(--identity-fg);
+  border-color: var(--action);
 }
 .tag[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1px var(--identity-fg);
+  box-shadow: inset 0 0 0 1px var(--action);
 }
 .tag > button {
   display: grid;
@@ -72,7 +74,7 @@ button.tag:hover,
   border-radius: 50%;
 }
 .tag > button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--identity-fg) 12%, transparent);
+  background: color-mix(in srgb, var(--action) 12%, transparent);
 }
 .tag:focus-visible,
 .tag > button:focus-visible {

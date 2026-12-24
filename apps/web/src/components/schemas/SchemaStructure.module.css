@@ -69,8 +69,8 @@
   border-radius: 4px;
 }
 .modes button[aria-pressed="true"] {
-  background: var(--surface-card);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
   box-shadow: 0 0 0 1px var(--stroke-default);
   font-weight: 600;
 }

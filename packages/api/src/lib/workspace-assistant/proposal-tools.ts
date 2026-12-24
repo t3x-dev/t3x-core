@@ -73,7 +73,7 @@ export function createProposalTools(
               : 'Default false for an edit request. True only when the user wants to see the changes before applying them. Re-evaluate on every turn.'
           ),
         onlyPaths: (selectedPath ? paths.default([selectedPath]) : paths.optional()).describe(
-          'Exact YOps operation paths for a focused edit. Append targets the collection children path, never a future item. Defaults to the selected scalar. Change targets only on request. Omit preserved fields.'
+          'Exact YOps paths for the requested fields. Use schema.layout slotsPath plus the slot key, or the collection children path for appends, never a future item. On an empty Draft, include the intended initial fields and collections, not envelope metadata or parent containers. Defaults to the selected scalar. Change targets only on request. Omit preserved fields.'
         ),
       })
       .strict(),
@@ -109,7 +109,10 @@ export function createProposalTools(
         instruction: [
           'Respect the original user turn over the proposed wording below. Leave deferred facts absent, even when required at Review. Do not write a placeholder, deadline or guess for a pending decision. Omit unsupported details unless the user approved a different destination.',
           ...(onlyPaths
-            ? ['Only modify these exact operation paths: ' + JSON.stringify(onlyPaths)]
+            ? [
+                'Only modify these exact field or collection paths: ' + JSON.stringify(onlyPaths),
+                'On an empty Draft, also create the required semantic envelope and only the parents of those paths. Do not add other values.',
+              ]
             : []),
           instruction,
         ].join('\n'),

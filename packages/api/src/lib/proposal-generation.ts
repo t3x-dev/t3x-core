@@ -39,7 +39,7 @@ import {
   type InferenceUsage,
   type MeteredInferenceCall,
 } from './inference';
-import { fieldEditPayload, trialWorkspaceProposal } from './proposal-generation-trial';
+import { outOfScopeOperation, trialWorkspaceProposal } from './proposal-generation-trial';
 import {
   generateSchemaTransitionProposal,
   type SchemaProposalGenerationInput,
@@ -1048,11 +1048,15 @@ async function generateContentTransitionProposal(
     // The second model sees the full Draft. Reject the entire proposal before persisting
     // it if it widened a focused edit. Structural moves and renames have other destinations.
     if (input.request.onlyPaths) {
-      const allowed = new Set(input.request.onlyPaths);
-      const index = compiled.operations.findIndex((op) => {
-        const edit = fieldEditPayload(op);
-        return !edit || !allowed.has(edit.path);
-      });
+      const index = outOfScopeOperation(
+        compiled.operations,
+        input.request.onlyPaths,
+        requireSemanticEnvelope &&
+          isRecord(authoring?.current) &&
+          !Object.keys(authoring.current).length
+          ? schemaLayout
+          : undefined
+      );
       if (index !== -1)
         throw new ProposalGenerationDraftError(
           'The generated edit exceeded the requested scope. No candidate was saved. Try specifying the fields again.',

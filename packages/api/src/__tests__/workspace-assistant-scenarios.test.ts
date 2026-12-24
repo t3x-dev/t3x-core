@@ -13,6 +13,7 @@ import {
 import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { extraSchemaEcosystemStarters } from '../lib/schema-ecosystem-extra-starters';
 import {
   initializeWorkspaceAuthoring,
   publishWorkspaceAuthoringAction,
@@ -101,6 +102,13 @@ const fixtureSchema = (requireOwner: boolean) =>
     relationTypes: {},
     rules: [],
   });
+const weekly = normalizeYSchemaObject({
+  yschema: '0.1',
+  name: 'team/weekly-goals',
+  version: '1.0.0',
+  nodes: extraSchemaEcosystemStarters.find((s) => s.canonicalName === 't3x/weekly-goals')!
+    .contribution.nodes,
+});
 describe('Workspace conversation', () => {
   let setup: Awaited<ReturnType<typeof setupTestDB>>;
   let projectId: string;
@@ -110,8 +118,8 @@ describe('Workspace conversation', () => {
     runtime.db = db;
     projectId = (await insertProject(db, { name: 'Synthetic workspace' })).projectId;
     await insertBranch(db, { projectId, name: 'main' });
-    for (const requireOwner of [false, true]) {
-      const schema = fixtureSchema(requireOwner);
+    for (const schema of [fixtureSchema(false), fixtureSchema(true), weekly]) {
+      const id = schema === weekly ? 'weekly' : 'spec';
       const manifest = {
         apiVersion: 't3x.dev/yschema-blueprint/v1',
         schema,
@@ -123,8 +131,8 @@ describe('Workspace conversation', () => {
         },
       };
       await upsertYSchemaArtifactVersion(db, {
-        artifact_id: 'spec',
-        artifact_version_id: 'spec-' + schema.version,
+        artifact_id: id,
+        artifact_version_id: id + '-' + schema.version,
         canonical_name: schema.name,
         version: String(schema.version),
         family: 'open',
@@ -134,16 +142,16 @@ describe('Workspace conversation', () => {
         status: 'published',
         manifest_json: manifest,
         artifact_hash: await sha256CompositionValue(manifest),
-        path_count: 3,
+        path_count: Object.keys(schema.nodes).length,
         provides: [],
         requires: [],
       });
     }
   });
   afterAll(async () => setup?.cleanup());
-  async function fixture(requireOwner = false) {
+  async function fixture(requireOwner: boolean | 'weekly' = false) {
     const { db } = setup;
-    const schema = fixtureSchema(requireOwner);
+    const schema = requireOwner === 'weekly' ? weekly : fixtureSchema(requireOwner);
     const workspaceId = randomUUID();
     const scope = { projectId, workspaceId };
     await upsertWorkspaceDraft(db, {
@@ -153,7 +161,14 @@ describe('Workspace conversation', () => {
       target_branch: 'main',
       workspace_state: {
         targetBranch: 'main',
-        schemaBindings: [{ canonicalName: schema.name, version: schema.version, mode: 'pinned' }],
+        schemaBindings: [
+          {
+            canonicalName: schema.name,
+            version: schema.version,
+            mode: 'pinned',
+            ...(schema === weekly ? { rootKey: 'candidate' } : {}),
+          },
+        ],
       },
     });
     const opened = await initializeWorkspaceAuthoring(db, {
@@ -173,21 +188,22 @@ describe('Workspace conversation', () => {
       ],
       relations: [],
     };
-    await publishWorkspaceAuthoringAction(db, {
-      ...scope,
-      actor,
-      channel: 'manual',
-      actionId: 'fixture',
-      reason: 'Initial document before this conversation',
-      expectedRevision: 0,
-      expectedWorkspaceRevision: opened.draft.revision,
-      expectedRefHead: null,
-      operations: [
-        { set: { path: 'domain', value: 't3x.dev/semantic-content' } },
-        { set: { path: 'version', value: 1 } },
-        { set: { path: 'content', value: content } },
-      ],
-    });
+    if (schema !== weekly)
+      await publishWorkspaceAuthoringAction(db, {
+        ...scope,
+        actor,
+        channel: 'manual',
+        actionId: 'fixture',
+        reason: 'Initial document before this conversation',
+        expectedRevision: 0,
+        expectedWorkspaceRevision: opened.draft.revision,
+        expectedRefHead: null,
+        operations: [
+          { set: { path: 'domain', value: 't3x.dev/semantic-content' } },
+          { set: { path: 'version', value: 1 } },
+          { set: { path: 'content', value: content } },
+        ],
+      });
     const { conversationId } = await insertConversation(db, { projectId, title: 'Test' });
     const view = () => readWorkspaceAuthoring(db, scope);
     return async function ask(
@@ -468,6 +484,116 @@ describe('Workspace conversation', () => {
     expect(result.after.pendingCandidates).toEqual([]);
     expect(runtime.generateWithTools).toHaveBeenCalledOnce();
     expect(runtime.generate).not.toHaveBeenCalled();
+  });
+  const root = 'content/trees/[key=candidate]';
+  const listTitle = root + '/children/[key=list]/slots/title';
+  const items = root + '/children/[key=items]/children';
+  const goal = tree('trial', { goal: '完成测试', done: false });
+  const initialContent = {
+    trees: [tree('candidate', {}, [tree('list', { title: '测试周' }), tree('items', {}, [goal])])],
+    relations: [],
+  };
+  const initialGoals = [
+    { append: { path: 'content/trees', value: tree('candidate') } },
+    { append: { path: root + '/children', value: tree('list', { title: '测试周' }) } },
+    { append: { path: root + '/children', value: tree('items') } },
+    { append: { path: items, value: goal } },
+  ];
+  const inlineGoals = [{ set: { path: 'content', value: initialContent } }];
+  const splitGoals = [
+    set('domain', 't3x.dev/semantic-content'),
+    set('version', 1),
+    { set: { path: 'content', value: { trees: [], relations: [] } } },
+    initialGoals[0],
+    { append: { path: root + '/children', value: tree('list') } },
+    set(listTitle, '测试周'),
+    ...initialGoals.slice(2),
+  ];
+  it.each([
+    { surface: 'classic', operations: inlineGoals, style: 'inline tree' },
+    { surface: 'shell', operations: initialGoals, style: 'appends' },
+    { surface: 'shell', operations: splitGoals, style: 'explicit setup and slot writes' },
+  ])('creates the first scoped Weekly goals proposal in $surface with $style', async ({
+    surface,
+    operations,
+  }) => {
+    const ask = await fixture('weekly');
+    const result = await ask(
+      '创建任意内容用于测试',
+      [proposal('Create a sample weekly list with one test goal.', [listTitle, items])],
+      operations,
+      surface === 'shell' ? rich : undefined
+    );
+    expect(result.before.current).toEqual({});
+    expect(result.candidate.status).toBe('candidate');
+    expect(result.preview?.cards.length).toBeGreaterThan(0);
+    if (surface === 'shell') {
+      expect(result.reply.richMessage.block.kind).toBe('proposal');
+      expect(result.after.current).toEqual({});
+      const saved = await publishWorkspaceGeneration({
+        ...result.scope,
+        db: setup.db,
+        actor,
+        requestId: 'apply:' + result.candidate.transitionId,
+        transitionId: result.candidate.transitionId,
+      });
+      expect(saved.value.kind).toBe('published');
+    }
+    const view = await readWorkspaceAuthoring(setup.db, result.scope);
+    expect(view.compositionRevision).toBe(1);
+    expect(view.current).toEqual({
+      domain: 't3x.dev/semantic-content',
+      version: 1,
+      content: initialContent,
+    });
+    const review = await prepareWorkspaceAuthoringReview({
+      ...result.scope,
+      db: setup.db,
+      actor,
+      requestId: randomUUID(),
+      expectedWorkspaceRevision: view.workspaceRevision,
+      expectedRevision: view.compositionRevision,
+      expectedRefHead: view.basis.refHead,
+    });
+    expect(review.view.transition.checks.validation.outcomes).toEqual(['passed']);
+  });
+  it.each([
+    { style: 'inline tree', operations: inlineGoals },
+    { style: 'appends', operations: initialGoals },
+    { style: 'separate slot write', operations: splitGoals },
+  ])('rejects an unrequested title inside first-use setup with $style', async ({ operations }) => {
+    const ask = await fixture('weekly');
+    const result = await ask(
+      '只创建一条目标',
+      [proposal('Add one goal only', [items])],
+      operations,
+      rich
+    );
+    expect(result.candidate.status).toBe('blocked');
+    expect(result.reply.content).toContain('exceeded the requested scope');
+    expect(result.after.current).toEqual({});
+    expect(result.after.pendingCandidates).toEqual([]);
+  });
+  it('does not reuse first-write setup to replace an existing Weekly goals document', async () => {
+    const ask = await fixture('weekly');
+    const first = await ask(
+      '创建周目标',
+      [proposal('Start the weekly list.', [listTitle, items])],
+      initialGoals
+    );
+    expect(first.after.compositionRevision).toBe(1);
+    const replacement = structuredClone(initialContent);
+    replacement.trees[0]!.children = [tree('list', { title: '第二周' }), tree('items', {}, [goal])];
+    const next = await ask(
+      '标题改为第二周',
+      [proposal('Change the title only.', [listTitle])],
+      [{ set: { path: 'content', value: replacement } }],
+      rich
+    );
+    expect(next.candidate.status).toBe('blocked');
+    expect(next.reply.content).toContain('exceeded the requested scope');
+    expect(next.after.current).toEqual(first.after.current);
+    expect(next.after.pendingCandidates).toEqual([]);
   });
   it('rejects an additional generated edit beyond the requested title', async () => {
     const ask = await fixture();

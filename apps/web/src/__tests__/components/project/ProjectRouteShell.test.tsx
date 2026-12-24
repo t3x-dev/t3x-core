@@ -56,6 +56,24 @@ describe('ProjectRouteShell', () => {
     useProjectStore.setState({ projects: [project], details: {} });
   });
 
+  it('redirects an old State Canvas link even without a canonical project name', async () => {
+    navigation.pathname = '/project/proj_test';
+    navigation.search = 'view=canvas&branch=dev&commit=sha256%3Aold&returnTo=%2Fprevious';
+    navigation.load.mockResolvedValue({ project_id: project.id, name: project.name });
+    render(
+      <ProjectRouteShell projectId="proj_test">
+        <h2>Unexpected State</h2>
+      </ProjectRouteShell>
+    );
+    await waitFor(() =>
+      expect(navigation.replace).toHaveBeenCalledWith(
+        '/project/proj_test?view=structure&commit=sha256%3Aold&returnTo=%2Fprevious&branch=dev',
+        { scroll: false }
+      )
+    );
+    expect(screen.queryByText('Unexpected State')).not.toBeInTheDocument();
+  });
+
   it('keeps the shared project title bar around nested project pages', async () => {
     render(
       <ProjectRouteShell projectId="proj_test">

@@ -672,7 +672,6 @@ function ValidationReviewView({
             size="sm"
             title={applyYOpsTitle}
             type="button"
-            variant="commit"
           >
             {status === 'applying' ? (
               <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -979,7 +978,7 @@ function PreviewReviewView({
           </p>
         </div>
         {!committedHash ? (
-          <Button onClick={onContinueToCommit} type="button" variant="commit">
+          <Button onClick={onContinueToCommit} type="button">
             {commitBlockers.length === 0 ? (
               <ArrowRight aria-hidden="true" className="size-4" />
             ) : (
@@ -1209,7 +1208,6 @@ function CommitReviewView({
             size="sm"
             title={commitTitle}
             type="button"
-            variant="commit"
           >
             {transitionState.phase === 'reviewing' ? (
               <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -1319,7 +1317,6 @@ export function PostCommitActions({
         disabled={busy || !onContinueFromCommit}
         onClick={() => void onContinueFromCommit?.(commitHash, targetBranch)}
         type="button"
-        variant="commit"
       >
         {busy ? (
           <Loader2 aria-hidden="true" className="size-4 animate-spin" />

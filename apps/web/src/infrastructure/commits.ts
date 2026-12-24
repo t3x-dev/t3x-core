@@ -111,6 +111,8 @@ export interface ApiCommit extends CommitDisplayFields {
   project_id: string;
   message: string | null;
   branch: string;
+  /** The routing fallback is not evidence of a commit's origin. */
+  branchUnavailable?: boolean;
   sources: Array<{ type: string; id: string; title?: string }> | null;
   provenance: {
     method: string;
@@ -177,6 +179,7 @@ function normalizeApiCommit(
       ...raw,
       author,
       branch: raw.branch || context.branch || 'main',
+      ...(!raw.branch ? { branchUnavailable: true } : {}),
       content: raw.content ?? emptySemanticContent(),
       ...(raw.content == null ? { contentUnavailable: true } : {}),
       project_id: raw.project_id || context.projectId || '',
@@ -199,6 +202,7 @@ function normalizeApiCommit(
       project_id: raw.project_id || context.projectId || '',
       message: raw.message ?? null,
       branch: raw.branch || context.branch || 'main',
+      ...(!raw.branch ? { branchUnavailable: true } : {}),
       sources: null,
       provenance: {
         method: 'transition_v2',
@@ -224,6 +228,7 @@ function normalizeApiCommit(
     project_id: stored.project_id || context.projectId || '',
     message: stored.message ?? null,
     branch: stored.branch || context.branch || 'main',
+    ...(!stored.branch ? { branchUnavailable: true } : {}),
     sources: stored.sources ?? null,
     provenance: stored.provenance ?? { method: 'transition_v2' },
   };

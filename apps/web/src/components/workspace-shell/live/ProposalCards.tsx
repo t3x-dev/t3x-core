@@ -9,6 +9,7 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { formatDate } from '@/domain/format/formatters';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { type ChatScope, type ProposalBlock, savedAction } from '@/domain/workspaces/richMessages';
@@ -251,9 +252,7 @@ export function SaveReceipt({ receipt }: { receipt: ManualReceipt }) {
           <dt>Operations</dt>
           <dd>{input.operations.length}</dd>
         </dl>
-        <pre className="whitespace-pre-wrap break-words">
-          {JSON.stringify(input.operations, null, 2)}
-        </pre>
+        <JsonBlock className="whitespace-pre-wrap break-words" value={input.operations} />
       </details>
     </Frame>
   );

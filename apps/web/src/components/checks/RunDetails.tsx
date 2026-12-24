@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -243,10 +244,9 @@ export function RunDetails({
                 </dl>
               ) : null}
               {selected.evidence !== undefined && typeof selected.evidence === 'object' ? (
-                <details key={selected.id}>
-                  <summary>Recorded evidence</summary>
-                  <pre>{JSON.stringify(selected.evidence, null, 2)}</pre>
-                </details>
+                <JsonDetails key={selected.id} summary="Recorded evidence">
+                  <JsonBlock value={selected.evidence} />
+                </JsonDetails>
               ) : null}
             </>
           ) : (

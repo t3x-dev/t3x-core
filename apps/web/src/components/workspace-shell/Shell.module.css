@@ -800,8 +800,8 @@
     color: var(--text-secondary);
   }
   .switcher [aria-pressed="true"] {
-    background: var(--surface-card);
-    color: var(--text-primary);
+    background: var(--action-soft);
+    color: var(--action);
   }
   .messages {
     gap: 16px;

@@ -26,10 +26,11 @@ import { shortHash } from '@/domain/format/formatters';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
-  getProjectIdWorkspacePath,
   repositoryBranch,
   workspaceLocation,
+  workspaceShellLocation,
 } from '@/domain/project/repoPath';
+import { isBranchDraft } from '@/domain/project/workspaceEntry';
 import { schemaDocumentScope } from '@/domain/schemas/schemaDocumentRoute';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import {
@@ -72,6 +73,7 @@ import { useStudioPreview } from '@/hooks/schemas/useStudioPreview';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import { useWorkspaceSchemaPending } from '@/hooks/schemas/useWorkspaceSchemaPending';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
+import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { SchemaSaveState } from '@/types/schemas';
 import type { AdoptionTargetInfo } from './SchemaAdoptionSummary';
@@ -531,6 +533,9 @@ export function SchemaStudioExperience({
     target && !targetCommitted
       ? listStudioDraftWorkspaces(workspaces.workspaces).find((item) => item.id === workspaceId)
       : undefined;
+  const userId = useSessionUserId();
+  const workspaceBase = repositoryPath ?? getProjectIdRepoPath(projectId);
+  const classic = !!target && !isBranchDraft(target.id, target.targetBranch, userId);
   useNavigationReadyTiming(
     'schemas',
     Boolean(targetsReady && target && !editorUnavailable && !persistedTarget)
@@ -1486,10 +1491,17 @@ export function SchemaStudioExperience({
     : dataDirty
       ? 'Unsaved candidate'
       : 'Working definition';
+  const previewWorkspace = data?.workspace;
+  const unboundPreview =
+    !!persistedTarget &&
+    previewWorkspace?.id === persistedTarget.id &&
+    previewWorkspace.revision === persistedTarget.revision &&
+    previewWorkspace.binding === null;
   const adopted =
     draftView?.currentSchema?.status === 'bound'
       ? draftView.currentSchema.schemaHash
-      : draftView?.currentSchema?.status === 'unbound'
+      : draftView?.currentSchema?.status === 'unbound' ||
+          (!draftView?.currentSchema && !currentBinding && unboundPreview)
         ? null
         : currentBinding?.schemaHash;
   const studioDefinition =
@@ -1756,12 +1768,17 @@ export function SchemaStudioExperience({
           This Workspace is committed. Continue in Workspace to start the next iteration.{' '}
           <Link
             className="underline"
-            href={getProjectIdWorkspacePath(projectId, {
-              branch: target.targetBranch,
-              repositoryPath,
-            })}
+            href={
+              classic
+                ? workspaceLocation(
+                    workspaceBase,
+                    target.targetBranch,
+                    new URLSearchParams({ workspace: target.id })
+                  )
+                : workspaceShellLocation(workspaceBase, target.targetBranch)
+            }
           >
-            Open Workspace
+            {classic ? 'Open Classic workspace' : 'Open Workspace'}
           </Link>
         </output>
       ) : null}
@@ -2093,19 +2110,22 @@ export function SchemaStudioExperience({
           )
         }
         sourceHref={sourceHref}
+        classic={classic}
         onCompose={
           persistedTarget && !editorUnavailable && !applying
             ? () => {
                 const navigate = () =>
                   router.push(
-                    workspaceLocation(
-                      repositoryPath ?? getProjectIdRepoPath(projectId),
-                      persistedTarget.targetBranch,
-                      new URLSearchParams({
-                        workspace: persistedTarget.id,
-                        workspaceMode: 'compose',
-                      })
-                    )
+                    classic
+                      ? workspaceLocation(
+                          workspaceBase,
+                          persistedTarget.targetBranch,
+                          new URLSearchParams({
+                            workspace: persistedTarget.id,
+                            workspaceMode: 'compose',
+                          })
+                        )
+                      : workspaceShellLocation(workspaceBase, persistedTarget.targetBranch)
                   );
                 if (navigationRef.current) navigationRef.current.requestNavigation(navigate);
                 else navigate();

@@ -356,6 +356,6 @@
   border-radius: 7px;
 }
 :global([data-design="design1"]) .tab[aria-current="page"] {
-  border-color: var(--design-link);
-  color: var(--design-link);
+  border-color: var(--action);
+  color: var(--action);
 }

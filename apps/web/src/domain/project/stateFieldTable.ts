@@ -119,8 +119,7 @@ export function filterCollapsedStateRows<Row extends StateFieldTreeRow>(
 
 export function isStateStructureRowExpanded(
   row: StateFieldTreeRow,
-  overrides: Record<string, boolean>,
-  expandChanged = false
+  overrides: Record<string, boolean>
 ): boolean {
-  return overrides[row.id] ?? (expandChanged || !row.collapseByDefault);
+  return overrides[row.id] ?? !row.collapseByDefault;
 }

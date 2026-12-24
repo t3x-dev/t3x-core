@@ -39,7 +39,6 @@ export function safeJsonParse<T>(json: string | null, fallback: T): T {
  * These are later converted to camelCase (globalStart/globalEnd) by parseApiConfirmedAnchor.
  *
  * Graceful degradation: Returns null if data is corrupt (logs warning).
- * This prevents a single corrupt commit from breaking the entire canvas.
  */
 export function _parseAnchorsWithGlobalPositions(json: string | null): ApiCommitAnchors | null {
   if (!json) return null;
@@ -53,7 +52,6 @@ export function _parseAnchorsWithGlobalPositions(json: string | null): ApiCommit
       const node = anchors.nodes[i];
 
       // Graceful degradation: if start_char is missing, warn and return null
-      // This prevents a single corrupt commit from breaking the entire canvas
       if (typeof node.start_char !== 'number') {
         if (process.env.NODE_ENV !== 'production') {
           console.warn(

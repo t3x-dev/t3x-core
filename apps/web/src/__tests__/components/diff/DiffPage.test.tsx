@@ -6,6 +6,8 @@ import { DiffPage } from '@/components/diff/DiffPage';
 import type { ApiCommit } from '@/types/api';
 
 const mocks = vi.hoisted(() => ({
+  archive: vi.fn(),
+  list: vi.fn(),
   loadCommit: vi.fn(),
   loadDiff: vi.fn(),
   routerReplace: vi.fn(),
@@ -38,6 +40,12 @@ function navigate(href: string) {
   mocks.search = url.search.slice(1);
   for (const listener of mocks.listeners) listener();
 }
+vi.mock('@/hooks/commits/useCommitsList', () => ({
+  useCommitsList: () => ({ loadCommits: mocks.list }),
+}));
+vi.mock('@/hooks/workspaces/useWorkspaceCommitChanges', () => ({
+  useWorkspaceCommitChanges: mocks.archive,
+}));
 vi.mock('@/hooks/commits/useCommitByHash', () => ({
   useCommitByHash: () => ({ loadCommit: mocks.loadCommit }),
 }));
@@ -97,6 +105,8 @@ describe('Compare committed versions', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.resetAllMocks();
+    mocks.archive.mockReturnValue({ loading: false });
+    mocks.list.mockResolvedValue([selected, root]);
     mocks.pathname = path;
     mocks.search = new URLSearchParams({
       base: root.hash,
@@ -173,6 +183,55 @@ describe('Compare committed versions', () => {
     expect(pr.searchParams.get('returnTo')).toBe(current);
   });
 
+  it('opens the chooser with both endpoints and the original filters, and can inspect unchanged context', async () => {
+    render(comparison);
+    expect(mocks.list).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change versions' }));
+    await screen.findByText(/All branches · 2 commits loaded/);
+    expect(screen.getByRole('combobox', { name: 'Base' })).toHaveValue(root.hash);
+    expect(screen.getByRole('combobox', { name: 'Target' })).toHaveValue(selected.hash);
+    fireEvent.click(screen.getByRole('button', { name: 'Swap versions' }));
+    const chooser = new URL(
+      (await screen.findByRole('link', { name: 'Compare' })).getAttribute('href')!,
+      origin
+    );
+    expect(chooser.pathname).toBe(path);
+    expect(Object.fromEntries(chooser.searchParams)).toMatchObject({
+      returnTo: source,
+      base: selected.hash,
+      target: root.hash,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel selection' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tree' }));
+    expect(await screen.findByRole('table', { name: 'Content field changes' })).toHaveTextContent(
+      'prd/title'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle prd' }));
+    expect(screen.queryByRole('button', { name: 'Inspect prd/title' })).toBeNull();
+  });
+  it('shows the intermediate edit and reversal even when no field difference remains', async () => {
+    const middle = { ...selected, hash: 'intermediate', message: 'Temporary wording' };
+    mocks.loadCommit
+      .mockResolvedValueOnce(root)
+      .mockResolvedValueOnce({
+        ...selected,
+        parents: [middle.hash],
+        content: root.content,
+        message: 'Restore title',
+      })
+      .mockResolvedValueOnce(middle);
+    render(comparison);
+    expect(await screen.findByRole('region', { name: 'Net changes' })).toHaveTextContent(
+      'No net changes'
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Show first-parent commits' }));
+    expect(await screen.findByText('First-parent commits · 2')).toBeVisible();
+    expect(await screen.findByRole('link', { name: /Temporary wording/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('commit=intermediate')
+    );
+    expect(await screen.findByRole('link', { name: /second · Restore title/ })).toBeVisible();
+  });
   it('explains zero net change independently of the intermediate edits', async () => {
     mocks.loadCommit
       .mockResolvedValueOnce(root)

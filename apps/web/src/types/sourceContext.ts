@@ -202,36 +202,6 @@ export type ContentIntegrityStatus = 'valid' | 'mismatch' | 'unknown';
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * Props for CommitSourceContext component.
- */
-export interface CommitSourceContextProps {
-  /** ContentNodes from commit content */
-  nodes: NodeWithSource[];
-  /** Compact mode for canvas preview (show first 2 turns only) */
-  compact?: boolean;
-  /** Default expanded state for turns (default: first turn expanded) */
-  defaultExpanded?: boolean;
-  /** Commit-level source refs (V4) for identifying leaf sources */
-  sourceRefs?: Array<{ type: 'conversation' | 'leaf' | 'import'; id: string; title?: string }>;
-}
-
-/**
- * Props for TruncatedCommitView component.
- */
-export interface TruncatedCommitViewProps {
-  /** ContentNodes from commit content */
-  nodes: NodeWithSource[];
-  /** Maximum number of highlights to show fully (default: 2) */
-  maxHighlights?: number;
-  /** Context chars around each highlight (default: 50) */
-  contextChars?: number;
-  /** Callback when "View full" is clicked */
-  onViewFull?: () => void;
-  /** Show loading state */
-  loading?: boolean;
-}
-
-/**
  * Props for TurnBubble component.
  */
 export interface TurnBubbleProps {

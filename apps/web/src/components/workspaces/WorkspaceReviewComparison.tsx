@@ -3,9 +3,10 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { Fragment, useId, useMemo, useState } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
-import { type DraftStructureNode, formatDraftValue } from '@/domain/workspaces/draftStructure';
+import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
 import {
   operationsAtReviewPath,
   type ReviewComparisonRow,
@@ -26,6 +27,7 @@ export function WorkspaceReviewComparison({
   inlineDetails = false,
   changedFields,
   showEvidence = true,
+  committed = false,
 }: {
   before: unknown;
   after: unknown;
@@ -36,6 +38,7 @@ export function WorkspaceReviewComparison({
   inlineDetails?: boolean;
   changedFields?: ReviewComparisonRow[];
   showEvidence?: boolean;
+  committed?: boolean;
 }) {
   const design = useSettingsStore((state) => state.designVariant);
   const rows = useMemo(
@@ -44,9 +47,9 @@ export function WorkspaceReviewComparison({
   );
   const rowId = useId();
   const { value: fullTree, select: setFullTree } = useViewPreference({
-    key: 't3x.workspace.review-full-tree',
+    key: committed ? 't3x.history.full-tree' : 't3x.workspace.review-full-tree',
     options: [false, true],
-    defaultValue: false,
+    defaultValue: committed,
   });
   const affected = useMemo(() => {
     const paths = new Set<string>();
@@ -87,7 +90,7 @@ export function WorkspaceReviewComparison({
         <ol>
           {fieldOps.map((operation, i) => (
             <li key={`${i}-${selected?.node.path}`}>
-              <pre>{JSON.stringify(operation, null, 2)}</pre>
+              <JsonBlock value={operation} />
             </li>
           ))}
         </ol>
@@ -109,7 +112,11 @@ export function WorkspaceReviewComparison({
   const details = (
     <>
       {selected ? (
-        <aside className={styles.comparisonDetails} aria-label={`${subject} field Details`}>
+        <aside
+          className={styles.comparisonDetails}
+          data-compact={(committed && !expandValues) || undefined}
+          aria-label={`${subject} field Details`}
+        >
           {showEvidence && (
             <>
               <header>
@@ -149,13 +156,21 @@ export function WorkspaceReviewComparison({
               {selected.before ? (
                 <section data-change={selected.kind === 'unchanged' ? undefined : 'removed'}>
                   <h3>Before</h3>
-                  <pre>{formatDraftValue(selected.before.value) || '""'}</pre>
+                  {typeof selected.before.value === 'string' ? (
+                    <pre>{selected.before.value || '""'}</pre>
+                  ) : (
+                    <JsonBlock value={selected.before.value} />
+                  )}
                 </section>
               ) : null}
               {selected.after ? (
                 <section data-change={selected.kind === 'unchanged' ? undefined : 'added'}>
                   <h3>After</h3>
-                  <pre>{formatDraftValue(selected.after.value) || '""'}</pre>
+                  {typeof selected.after.value === 'string' ? (
+                    <pre>{selected.after.value || '""'}</pre>
+                  ) : (
+                    <JsonBlock value={selected.after.value} />
+                  )}
                 </section>
               ) : null}
               {!showEvidence && !selected.after && (
@@ -261,9 +276,11 @@ export function WorkspaceReviewComparison({
                     <td>
                       <div
                         className={styles.comparisonField}
-                        style={{ paddingInlineStart: Math.min(row.node.depth, 4) * 6 }}
+                        style={{
+                          paddingInlineStart: Math.min(row.node.depth, 4) * (committed ? 12 : 6),
+                        }}
                       >
-                        {row.node.expandable ? (
+                        {row.node.expandable || (committed && row.before?.expandable) ? (
                           <button
                             type="button"
                             data-toggle=""
@@ -284,6 +301,8 @@ export function WorkspaceReviewComparison({
                               <ChevronDown aria-hidden="true" size={14} />
                             )}
                           </button>
+                        ) : committed ? (
+                          <span aria-hidden="true" className={styles.commitLeaf} />
                         ) : null}
                         <button
                           type="button"

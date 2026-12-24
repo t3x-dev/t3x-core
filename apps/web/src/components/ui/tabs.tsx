@@ -52,8 +52,8 @@ const tabsTriggerVariants = cva(
         default: cn(
           'h-full flex-1 rounded-[4px] border border-transparent px-3 text-xs text-[var(--text-secondary)]',
           'hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)]',
-          'data-[state=active]:border-[var(--stroke-divider)] data-[state=active]:bg-[var(--surface-elevated)] data-[state=active]:text-[var(--text-primary)]',
-          'focus-visible:border-[var(--accent-commit)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-commit)]/10'
+          'data-[state=active]:border-primary/30 data-[state=active]:bg-[var(--surface-elevated)] data-[state=active]:text-primary',
+          'focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
         ),
         pill: cn(
           'h-full flex-1 rounded-full px-5 text-xs font-semibold leading-none',

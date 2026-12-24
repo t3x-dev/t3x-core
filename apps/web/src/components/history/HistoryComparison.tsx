@@ -2,9 +2,76 @@
 
 import { ArrowLeftRight } from 'lucide-react';
 import Link from 'next/link';
-import { commitTitle, historyTime, shortHash } from '@/domain/format/formatters';
-import type { ApiCommit } from '@/types/api';
+import { type ReactNode, useState } from 'react';
+import { historyTime, shortHash } from '@/domain/format/formatters';
+import { type HistoryRow, revisionLabel } from '@/domain/history/historySearch';
+import { useCommitHistoryPages } from '@/hooks/commits/useCommitHistoryPages';
 import styles from './HistoryList.module.css';
+
+/** Opened on demand so fixed comparisons do not load the whole timeline. */
+export function ChangeVersions({
+  projectId,
+  address,
+  base,
+  target,
+}: {
+  projectId: string;
+  address: string;
+  base: string;
+  target: string;
+}) {
+  const { commits, loading, hasMore, loadMore, loadingMore, retry, error } = useCommitHistoryPages(
+    projectId,
+    'all',
+    true
+  );
+  const [choice, setChoice] = useState({ compareFrom: base, compareTo: target });
+  const url = new URL(address, 'https://t3x.local');
+  url.searchParams.set('base', choice.compareFrom);
+  url.searchParams.set('target', choice.compareTo);
+  url.searchParams.delete('node');
+  return (
+    <HistoryComparison
+      commits={commits}
+      base={choice.compareFrom}
+      target={choice.compareTo}
+      update={(next) =>
+        setChoice((current) => ({
+          compareFrom: next.compareFrom ?? current.compareFrom,
+          compareTo: next.compareTo ?? current.compareTo,
+        }))
+      }
+      href={url.pathname + url.search}
+      unchanged={choice.compareFrom === base && choice.compareTo === target}
+      status={
+        error ? (
+          <>
+            <span role="alert">{error}</span>{' '}
+            <button type="button" className={styles.textAction} onClick={retry}>
+              Retry history
+            </button>
+          </>
+        ) : loading ? (
+          'Loading commits…'
+        ) : (
+          <>
+            All branches · {commits.length} commits loaded{' '}
+            {hasMore && (
+              <button
+                type="button"
+                className={styles.textAction}
+                disabled={loadingMore}
+                onClick={loadMore}
+              >
+                {loadingMore ? 'Loading…' : 'Load older commits'}
+              </button>
+            )}
+          </>
+        )
+      }
+    />
+  );
+}
 
 export function HistoryComparison({
   commits,
@@ -12,14 +79,18 @@ export function HistoryComparison({
   target,
   update,
   href,
+  status,
+  unchanged,
 }: {
-  commits: ApiCommit[];
+  commits: HistoryRow[];
   base: string;
   target: string;
   update: (values: Record<string, string | null>) => void;
   href: string;
+  status?: ReactNode;
+  unchanged?: boolean;
 }) {
-  const valid = !!base && !!target && base !== target;
+  const valid = !!base && !!target && base !== target && !unchanged;
   function endpoint(label: 'Base' | 'Target', value: string) {
     const key = label === 'Base' ? 'compareFrom' : 'compareTo';
     return (
@@ -29,14 +100,14 @@ export function HistoryComparison({
           <option disabled value="">
             Choose a commit
           </option>
-          {value && !commits.some((c) => c.hash === value) && (
+          {value && !commits.some(({ commit }) => commit.hash === value) && (
             <option value={value}>{shortHash(value)} · Outside the current list</option>
           )}
-          {commits.map((c) => (
+          {commits.map(({ commit: c, title }) => (
             <option key={c.hash} value={c.hash}>
-              {c.address_number ? '#' + c.address_number + ' · ' : ''}
-              {shortHash(c.hash)} · {historyTime(c.committed_at)} ·{' '}
-              {commitTitle(c.message, c.operation_count)}
+              {revisionLabel(c)} · {title}
+              {c.branch && !c.branchUnavailable ? ' · ' + c.branch : ''} ·{' '}
+              {historyTime(c.committed_at)}
             </option>
           ))}
         </select>
@@ -44,7 +115,7 @@ export function HistoryComparison({
     );
   }
   return (
-    <div className={styles.comparison}>
+    <div className={styles.comparison} data-inline={!!status || undefined}>
       <section aria-label="Choose comparison versions" className={styles.range}>
         {endpoint('Base', base)}
         <button
@@ -69,7 +140,7 @@ export function HistoryComparison({
         <p>
           {base && base === target
             ? 'Choose two different commits.'
-            : 'Base → Target · Filter the list or load older commits to find more versions.'}
+            : (status ?? 'Base → Target · Choose from loaded commits or load older versions.')}
         </p>
       </section>
     </div>

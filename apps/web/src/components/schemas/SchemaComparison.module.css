@@ -48,8 +48,8 @@
   border: 1px solid transparent;
 }
 .comparison fieldset button[aria-pressed="true"] {
-  background: var(--surface-card);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
   border-color: var(--stroke-default);
   font-weight: 600;
 }

@@ -57,7 +57,7 @@ export const REL_COLORS: Record<string, string> = {
   causes: 'var(--status-warning)',
   conditions: 'var(--diff-modified-accent)',
   contrasts: 'var(--diff-removed-accent)',
-  elaborates: 'var(--accent-commit)',
+  elaborates: 'var(--swatch-blue)',
   follows: 'var(--text-tertiary)',
   depends: 'var(--accent-extract)',
 };

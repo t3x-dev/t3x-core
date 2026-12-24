@@ -141,6 +141,25 @@ it('uses real editorial releases and public projects while retaining visual card
   expect(route.pathname).toBe('/explore/schemas/t3x/care-checklist/1.0.0');
   expect(route.search).toBe('');
 });
+it.each([
+  'discover',
+  'browse',
+] as const)('focuses search with / in %s without intercepting typing', (pageView) => {
+  const view = render(<ExploreExperience viewer="member" pageView={pageView} />);
+  const input = screen.getByRole('searchbox', { name: 'Search the public catalog' });
+  expect(fireEvent.keyDown(document, { key: '/', ctrlKey: true })).toBe(true);
+  expect(fireEvent.keyDown(document, { key: '/', isComposing: true })).toBe(true);
+  expect(input).not.toHaveFocus();
+  expect(fireEvent.keyDown(document, { key: '/' })).toBe(false);
+  expect(input).toHaveFocus();
+  expect(fireEvent.keyDown(input, { key: '/' })).toBe(true);
+  fireEvent.change(input, { target: { value: '  team/service  ' } });
+  fireEvent.submit(input.closest('form')!);
+  expect(mocks.push).toHaveBeenCalledWith('/explore/browse?q=team%2Fservice', { scroll: false });
+  view.unmount();
+  expect(fireEvent.keyDown(document, { key: '/' })).toBe(true);
+});
+
 it('restores the chosen Browse category and layout without overriding an explicit catalog link', () => {
   const page = <ExploreExperience viewer="member" pageView="browse" />;
   const first = render(page);
@@ -579,6 +598,60 @@ it('asks guests to sign in for the exact published release and keeps filters', a
   expect(mocks.release).not.toHaveBeenCalled();
 });
 
+it.each([
+  'guest',
+  'member',
+] as const)('routes disclosed Schema examples through the public introduction for a %s', async (viewer) => {
+  const load = viewer === 'guest' ? mocks.guestRelease : mocks.release;
+  load.mockResolvedValueOnce({
+    item,
+    artifactHash: item.release.hash,
+    manifest: {},
+    contentCases: [
+      {
+        snapshotId: 'example',
+        title: 'Public example',
+        sourceProject: { projectId: 'a/b', name: 'Garden' },
+      },
+      { snapshotId: 'hidden', title: 'Private source', sourceProject: null },
+    ],
+  });
+  render(
+    <ExploreExperience
+      viewer={viewer}
+      releaseAddress={{
+        canonicalName: item.identity.canonicalName,
+        version: item.release.version,
+        pathname: '/explore/schemas/t3x/care-checklist/1.0.0',
+      }}
+    />
+  );
+  const examples = within(await screen.findByRole('region', { name: 'Public Content examples' }));
+  expect(examples.getByRole('link', { name: 'Source repository · Garden' })).toHaveAttribute(
+    'href',
+    '/explore/browse?project=a%2Fb'
+  );
+  expect(examples.getAllByRole('link', { name: /Source repository/ })).toHaveLength(1);
+  expect(examples.getByRole('link', { name: 'Private source' })).toHaveAttribute(
+    'href',
+    '/explore/content/hidden'
+  );
+});
+
+it('does not offer editing to a reader with repository access alone', async () => {
+  mocks.query = 'project=public';
+  mocks.publicProject.mockResolvedValueOnce({
+    projectId: 'public',
+    name: 'Garden',
+    tags: [],
+    repositoryPath: '/project/public',
+    access: { readable: ['overview', 'state'], actions: [] },
+  });
+  render(<ExploreExperience viewer="member" />);
+  expect(await screen.findByRole('link', { name: 'State & branches' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Edit in workspace' })).toBeNull();
+});
+
 it('clears the member project and keeps guests within the public introduction', async () => {
   mocks.query = 'project=public';
   mocks.publicProject.mockResolvedValue({
@@ -621,10 +694,11 @@ it('clears the member project and keeps guests within the public introduction', 
   );
   expect(screen.getByRole('link', { name: 'Edit in workspace' })).toHaveAttribute(
     'href',
-    '/project/public?tab=workspaces'
+    '/project/public?tab=workspace-shell'
   );
   view.rerender(<ExploreExperience viewer="guest" />);
   expect(screen.queryByText('Member introduction')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Edit in workspace' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'State & branches' })).toBeNull();
   finish({
     projectId: 'public',

@@ -111,20 +111,4 @@ test.describe('Pin & Context Management', () => {
     expect(memory.sources).toBeDefined();
     expect(Array.isArray(memory.sources)).toBe(true);
   });
-
-  // PC-06: Pinned conversation visible on canvas
-  // Note: /chat page has no Pin button; pin UI lives on the Canvas page
-  test('PC-06: Pinned conversation visible on canvas', async ({ page }) => {
-    // Navigate to project canvas to verify pinned conversation is reflected
-    await page.goto(`/project/${projectId}?view=canvas`);
-
-    // Wait for canvas to render
-    const canvas = page.locator('.react-flow');
-    await expect(canvas).toBeVisible({ timeout: 15000 });
-
-    // The pinned conversation should be visible on the canvas as a node
-    // Conversation nodes show the conversation title
-    const convNode = page.locator('text=Pin test conversation');
-    await expect(convNode.first()).toBeVisible({ timeout: 10000 });
-  });
 });

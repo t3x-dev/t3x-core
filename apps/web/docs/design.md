@@ -434,8 +434,11 @@ The default WebUI design, **Card desk**, and Workspace Shell share the
 [workbench colors](../src/styles/design-variants.css). Keep the page,
 repository header and cards neutral in both light and dark modes. Check
 that the default design preview in Settings matches the rendered page.
-Other selected designs may use their own surfaces. Warning and change
-indicators retain their semantic colors.
+Split browser and Workflow board keep their own surfaces and artwork.
+The saved **Accent color** controls interactions in every design. Light,
+Dark and the resolved System setting select the corresponding contrast
+pair. A named swatch always shows its own color, including while another
+accent is active.
 
 Build workbench surfaces and typography on a grayscale hierarchy. Use white
 and near-white grays in light mode, with dark grays in dark mode. Establish
@@ -448,7 +451,7 @@ the action or state needs additional emphasis.
 
 | Meaning | Color |
 | --- | --- |
-| Links, local selection, focus, and emphasized primary actions | Blue accent |
+| Links, local selection, focus, and emphasized primary actions | Selected accent (Blue by default, Purple or Teal) |
 | Commit action | Blue |
 | Push action | Green |
 | Successful outcome or passed verification | Green with a result label |
@@ -460,11 +463,23 @@ Use distinct action and result labels even when they share a hue. For
 example, **Push** names an action, **Pushed** reports its confirmed result,
 and **Verification passed** reports the outcome of a check.
 
-Use these light-theme values as a reference for shared WebUI surfaces.
-Neutral shades establish hierarchy. Blue guides interaction. Reserve other
-hues for meaningful distinctions. For example, give ordinary repository tags
-a common neutral or soft blue treatment. A difference in name alone carries
-no color meaning.
+Use the [shared palette](../src/styles/design-variants.css) for pages,
+dialogs and portalled controls. Use the default Button for ordinary actions,
+including preparation and navigation. Reserve its `commit` variant for
+committing a change. Keep result labels, Diff, syntax, branch identities,
+avatars and illustrations independent of the selected accent.
+
+Use `--action` for links and solid fills, `--on-accent` for text on those
+fills, `--action-soft` for tinted surfaces and `--ring` for keyboard focus.
+Use `--action-hover` and `--action-pressed` on solid controls. Older
+`--accent-commit` names are interaction aliases. Use `--commit` and
+`--commit-soft` for the stable Commit color. Keep these roles shared
+across page and overlay boundaries. Compare the real components at
+`/dev/ui-components` in development, then check the affected page.
+
+These light-theme references describe Card desk with Blue selected.
+Give ordinary repository tags one neutral or softly tinted treatment.
+A difference in name alone carries no color meaning.
 
 | Role | Light-theme reference |
 | --- | --- |
@@ -475,8 +490,8 @@ no color meaning.
 | Inner divider | `#E2E7EE` |
 | Primary text | `#161B23` |
 | Secondary text | `#576172` |
-| Link, focus, or primary action | `#0862D6` |
-| Soft blue selection | `#E6F0FF` |
+| Link, focus, or primary action | `#0759BA` |
+| Soft blue selection | `--action-soft` |
 | Neutral hover | `#EEF3F9` |
 | Green | `#06775C` |
 | Red | `#B62032` |
@@ -484,7 +499,7 @@ no color meaning.
 | Purple for distinct object types where useful | `#7351C7` |
 
 Adapt shades and fills to the actual background, content, and interaction
-state. For example, darken selected text on a pale blue row if needed for
+state. For example, darken selected text on a tinted row if needed for
 contrast. Preserve the meaning of each color across themes. Choose dark-mode
 values against their own surfaces. Check legibility and distinguish hover,
 pressed, selected, focus, and disabled states in both modes.

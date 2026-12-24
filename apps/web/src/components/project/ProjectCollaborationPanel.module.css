@@ -114,10 +114,6 @@
   margin-top: 8px;
 }
 .dialog {
-  --color-brand: var(--accent-commit);
-  --color-brand-hover: color-mix(in srgb, var(--accent-commit) 90%, var(--text-primary));
-  --primary-foreground: var(--on-accent);
-  --ring: var(--accent-commit);
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-workbench, 10px);

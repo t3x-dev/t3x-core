@@ -65,8 +65,8 @@
   border-left: 1px solid var(--stroke-default);
 }
 .formatButtonActive {
-  background: var(--surface-panel);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
   font-weight: 600;
 }
 .separator {
@@ -129,6 +129,11 @@
 .formatButton:not(.formatButtonActive):hover {
   background: var(--state-control-hover, var(--hover-bg));
   color: var(--text-primary);
+}
+.findButton[aria-expanded="true"] {
+  color: var(--accent-commit);
+  background: var(--accent-commit-soft);
+  border-color: currentColor;
 }
 .copyButton:disabled {
   opacity: 0.5;

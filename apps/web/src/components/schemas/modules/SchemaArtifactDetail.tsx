@@ -51,9 +51,9 @@ const WARNING_FIELDS = new Set([
 
 const FIELD_TONE_STYLES: Record<FieldTone, { card: string; icon: string; marker: string }> = {
   blue: {
-    card: 'border-[color-mix(in_srgb,var(--accent-commit)_24%,var(--stroke-divider))] bg-[color-mix(in_srgb,var(--accent-commit)_5%,var(--surface-card))]',
-    icon: 'text-[var(--accent-commit)]',
-    marker: 'bg-[var(--accent-commit)]',
+    card: 'border-[color-mix(in_srgb,var(--swatch-blue)_24%,var(--stroke-divider))] bg-[color-mix(in_srgb,var(--swatch-blue)_5%,var(--surface-card))]',
+    icon: 'text-[var(--swatch-blue)]',
+    marker: 'bg-[var(--swatch-blue)]',
   },
   violet: {
     card: 'border-[color-mix(in_srgb,var(--accent-extract)_24%,var(--stroke-divider))] bg-[color-mix(in_srgb,var(--accent-extract)_5%,var(--surface-card))]',

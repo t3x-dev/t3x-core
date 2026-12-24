@@ -2,6 +2,7 @@
 
 import type { StudioCandidate, StudioPreview } from '@t3x-dev/api-client';
 import { useMemo, useRef, useState } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
 import { mergeSchemaDraft } from '@/domain/schemas/schemaDraftMerge';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
@@ -178,9 +179,10 @@ export function SchemaSourceComposition({
                   {conflict.candidates.map((id) => (
                     <div key={id} className="mt-2">
                       <b className="text-xs">{name(id)}</b>
-                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap text-xs">
-                        {JSON.stringify(conflict.definitions?.[id], null, 2)}
-                      </pre>
+                      <JsonBlock
+                        className="max-h-40 overflow-auto whitespace-pre-wrap text-xs"
+                        value={conflict.definitions?.[id]}
+                      />
                     </div>
                   ))}
                 </div>
@@ -218,9 +220,11 @@ export function SchemaSourceComposition({
                 {(['current', 'incoming'] as const).map((side) => (
                   <div key={side}>
                     <b>{side === 'current' ? 'Current candidate' : 'New sources'}</b>
-                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap">
-                      {JSON.stringify(conflict[side], null, 2) ?? '(removed)'}
-                    </pre>
+                    <JsonBlock
+                      className="max-h-40 overflow-auto whitespace-pre-wrap"
+                      value={conflict[side]}
+                      fallback="(removed)"
+                    />
                     <Button
                       variant="canvas-outline"
                       size="sm"
@@ -299,9 +303,7 @@ export function SchemaSourceComposition({
           {ready && merged ? (
             <details onToggle={showSection}>
               <summary className="cursor-pointer text-sm">Preview combined definition</summary>
-              <pre className="max-h-64 overflow-auto text-xs">
-                {JSON.stringify(merged.definition, null, 2)}
-              </pre>
+              <JsonBlock className="max-h-64 overflow-auto text-xs" value={merged.definition} />
             </details>
           ) : null}
         </fieldset>
@@ -318,7 +320,6 @@ export function SchemaSourceComposition({
               : null}
         </output>
         <Button
-          variant="commit"
           size="sm"
           disabled={saving || !ready || !ids.length || !workspaceId}
           onClick={async () => {

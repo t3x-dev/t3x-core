@@ -8,8 +8,6 @@ import {
   Clock3,
   Ellipsis,
   FolderGit2,
-  GitBranch,
-  GitCommitHorizontal,
   Grid2X2,
   Plus,
   RefreshCw,
@@ -25,6 +23,8 @@ import { AppHeader } from '@/components/layout/AppHeader';
 import header from '@/components/layout/AppHeader.module.css';
 import { AppHeaderControls } from '@/components/layout/AppHeaderControls';
 import { NamespaceLink } from '@/components/project/NamespaceHeader';
+import { RepositoryCardMetrics } from '@/components/project/RepositoryCardMetrics';
+import cards from '@/components/project/RepositoryCards.module.css';
 import {
   RepositoryMark,
   RepositoryTag,
@@ -32,6 +32,7 @@ import {
   visibilityOptions,
 } from '@/components/project/RepositoryIdentity';
 import { RepositorySelect } from '@/components/project/RepositorySelect';
+import { RepositoryStackArtwork } from '@/components/project/RepositoryStackArtwork';
 import { RepositoryTagPicker } from '@/components/project/RepositoryTagPicker';
 import { Button } from '@/components/ui/button';
 import {
@@ -61,8 +62,9 @@ import {
 import { useProjects } from '@/hooks/projects/useProjects';
 import { apiProjectToSummary } from '@/store/projectStore';
 import palette from '@/styles/management-palette.module.css';
+import { cn } from '@/utils/cn';
 import { orderProjectsByRecentOpen, readRecentProjectIds } from '@/utils/recentProjects';
-import { BranchArtwork, StackArtwork } from './Artwork';
+import { BranchArtwork } from './Artwork';
 import { type Entry, example, exampleRecents, examples } from './examples';
 import s from './Preview.module.css';
 
@@ -178,23 +180,6 @@ function PreviewHeader({ active, live, art }: { active: string; live: boolean; a
   );
 }
 
-function Metrics({ entry }: { entry: Entry }) {
-  return (
-    <div className={s.metrics}>
-      <span title={`${entry.commitsCount} ${entry.commitsCount === 1 ? 'commit' : 'commits'}`}>
-        <GitCommitHorizontal size={16} />
-        {entry.commitsCount}
-        <span className="sr-only">{entry.commitsCount === 1 ? ' commit' : ' commits'}</span>
-      </span>
-      <span title={`${entry.branchesCount} ${entry.branchesCount === 1 ? 'branch' : 'branches'}`}>
-        <GitBranch size={14} />
-        {entry.branchesCount}
-        <span className="sr-only">{entry.branchesCount === 1 ? ' branch' : ' branches'}</span>
-      </span>
-    </div>
-  );
-}
-
 function RepositoryItem({
   entry,
   live,
@@ -217,7 +202,7 @@ function RepositoryItem({
       <div className={s.name}>
         <h2>
           <button type="button" title={entry.name} onClick={open}>
-            {entry.name}
+            <span>{entry.name}</span>
           </button>
         </h2>
         {entry.visibility && <RepositoryVisibility value={entry.visibility} />}
@@ -236,7 +221,7 @@ function RepositoryItem({
         </div>
       )}
       <div className={s.metadata}>
-        <Metrics entry={entry} />
+        <RepositoryCardMetrics entry={entry} />
         <span>Created {entry.updatedAt}</span>
       </div>
       <DropdownMenu>
@@ -364,9 +349,11 @@ function Directory({
     const art = variant.art === 'none' ? 'none' : sharedArt || variant.art;
     return (
       <div className={s.page} data-layout={variant.layout} data-art={art}>
-        <header className={s.heading}>
+        <header className={cn(s.heading, art !== 'none' && cards.illustrated)}>
           {art !== 'none' && (
-            <div className={s.art}>{art === 'stack' ? <StackArtwork /> : <BranchArtwork />}</div>
+            <div className={cards.art}>
+              {art === 'stack' ? <RepositoryStackArtwork /> : <BranchArtwork />}
+            </div>
           )}
           <h1>
             Repositories <span>{busy ? '…' : live && error ? '—' : all.length}</span>
@@ -395,7 +382,7 @@ function Directory({
         </header>
 
         {recent ? (
-          <div className={s.recent}>
+          <div className={cards.recent}>
             <button
               type="button"
               onClick={() => {
@@ -409,7 +396,7 @@ function Directory({
           </div>
         ) : (
           recents.length > 0 && (
-            <div className={s.recent}>
+            <div className={cards.recent}>
               <button
                 type="button"
                 onClick={() => {
@@ -429,8 +416,8 @@ function Directory({
           )
         )}
 
-        <div className={s.toolbar}>
-          <div className={s.search}>
+        <div className={cards.toolbar}>
+          <div className={cards.search}>
             <Search size={17} />
             <Input
               type="search"
@@ -444,14 +431,14 @@ function Directory({
             />
           </div>
           <Button
-            className={s.filterToggle}
+            className={cards.filterToggle}
             aria-expanded={filtersOpen}
             variant="outline"
             onClick={() => setFiltersOpen(!filtersOpen)}
           >
             <SlidersHorizontal /> Filters
           </Button>
-          <div className={s.filters} data-open={filtersOpen}>
+          <div className={cards.filters} data-open={filtersOpen}>
             <RepositorySelect
               label="Filter by visibility"
               value={visibility}
@@ -495,7 +482,7 @@ function Directory({
         </div>
 
         {hasFilter && (
-          <div className={s.matches}>
+          <div className={cards.matches}>
             <output>{filtered.length} matching</output>
             {tags.map((t) => (
               <RepositoryTag
@@ -665,7 +652,7 @@ function Directory({
                 <DialogDescription>{dialog.description || 'No description.'}</DialogDescription>
                 <div className={s.details}>
                   {dialog.visibility && <RepositoryVisibility value={dialog.visibility} />}
-                  <Metrics entry={dialog} />
+                  <RepositoryCardMetrics entry={dialog} />
                   Created {dialog.updatedAt}
                 </div>
                 <div className={s.details}>

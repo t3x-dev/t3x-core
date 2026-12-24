@@ -14,8 +14,8 @@
   font-weight: 500;
 }
 .views a[aria-current="page"] {
-  background: var(--surface-card);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
   box-shadow: 0 0 0 1px var(--stroke-default);
 }
 .views a:hover,

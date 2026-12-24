@@ -64,11 +64,13 @@ export function useRepositoryTools(
     workspaceId: string;
     revision: number;
     schemaHash?: string | null;
-  }
+  },
+  openingReview?: Tool
 ) {
   const repository = getCanonicalRepositoryPath(usePathname());
   const base = repository ?? getProjectIdRepoPath(projectId);
   const params = useSearchParams();
+  const review = params.get('tool') === 'review' && params.getAll('tool').length === 1;
   const inspect = params.get('tool') === 'schema-field';
   const schema = inspect
     ? schemaDraftReturn(base, branch, params.get('returnTo'), draft)
@@ -91,12 +93,15 @@ export function useRepositoryTools(
       ? share
       : source?.intent === 'propose'
         ? (field?.tool ?? draft?.catalog.browse)
-        : inspection;
+        : review
+          ? (draft?.catalog.review ?? openingReview)
+          : inspection;
   const address = JSON.stringify([
     projectId,
     branch,
     entry,
     resume,
+    review,
     schema?.href,
     inspect ? params.get('field') : null,
   ]);
@@ -104,14 +109,14 @@ export function useRepositoryTools(
   // Consume a navigation once. A later revision must not take focus back or
   // substitute a new field for the version already being read.
   useLayoutEffect(() => {
-    if (!source && !inspect) {
+    if (!source && !inspect && !review) {
       opened.current = undefined;
       return;
     }
     if (!target || !ref.current || opened.current === address) return;
     opened.current = address;
     ref.current.openEntry(target, resume ? field?.editor : undefined);
-  }, [ref, source, target, address, inspect, resume, field?.editor]);
+  }, [ref, source, target, address, inspect, review, resume, field?.editor]);
   const classic = new URLSearchParams();
   if (draft) classic.set('workspace', draft.workspaceId);
   const links = [

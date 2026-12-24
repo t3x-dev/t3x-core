@@ -89,6 +89,8 @@ export function useCommitHistoryPages(projectId: string, branch: string, enabled
   };
   return {
     commits,
+    // A branch page starts at its exact head, independently of timestamp order.
+    head: branch === 'all' ? undefined : records[0]?.hash,
     loading: reading && !records.length,
     loadingMore: reading && !!records.length,
     hasMore: current?.more,

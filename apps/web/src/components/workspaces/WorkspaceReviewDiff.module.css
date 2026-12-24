@@ -74,19 +74,19 @@
   stroke-linejoin: round;
 }
 .added {
-  border-color: rgb(209 250 229 / 70%);
-  background: rgb(236 253 245 / 55%);
-  color: #059669;
+  border-color: var(--diff-added-border);
+  background: var(--diff-added-bg);
+  color: var(--diff-added-text);
 }
 .modified {
-  border-color: rgb(254 243 199 / 80%);
-  background: rgb(255 251 235 / 55%);
-  color: #d97706;
+  border-color: var(--diff-modified-border);
+  background: var(--diff-modified-bg);
+  color: var(--diff-modified-text);
 }
 .removed {
-  border-color: rgb(255 228 230 / 80%);
-  background: rgb(255 241 242 / 55%);
-  color: #e11d48;
+  border-color: var(--diff-removed-border);
+  background: var(--diff-removed-bg);
+  color: var(--diff-removed-text);
 }
 .body {
   display: grid;
@@ -130,7 +130,7 @@
   height: 88px;
 }
 .tree tbody tr:hover > td {
-  background: rgb(249 250 251 / 60%);
+  background: var(--hover-bg);
 }
 .treeHeader th {
   height: 40px;
@@ -151,7 +151,7 @@
 .selectedRow > td {
   border-top-color: var(--accent-commit-soft);
   border-bottom-color: var(--accent-commit-soft);
-  background: rgb(239 246 255 / 65%);
+  background: var(--action-soft);
 }
 .treePane tr[data-diff-exact="true"]:not(.selectedRow) > td {
   background: var(--surface-card);
@@ -217,29 +217,29 @@
   stroke-linejoin: round;
 }
 .diffMarker.modified {
-  border-color: rgb(253 230 138 / 60%);
-  background: rgb(254 243 199 / 80%);
-  color: #d97706;
+  border-color: var(--diff-modified-border);
+  background: var(--diff-modified-bg);
+  color: var(--diff-modified-text);
 }
 .diffMarker.added {
-  border-color: rgb(167 243 208 / 60%);
-  background: rgb(209 250 229 / 80%);
-  color: #059669;
+  border-color: var(--diff-added-border);
+  background: var(--diff-added-bg);
+  color: var(--diff-added-text);
 }
 .diffMarker.removed {
-  border-color: rgb(254 205 211 / 60%);
-  background: rgb(255 228 230 / 80%);
-  color: #e11d48;
+  border-color: var(--diff-removed-border);
+  background: var(--diff-removed-bg);
+  color: var(--diff-removed-text);
 }
 .before {
-  border-color: rgb(255 228 230 / 80%);
+  border-color: var(--diff-removed-border);
   background: var(--diff-removed-bg);
   color: var(--diff-removed-text);
   text-decoration: line-through;
-  text-decoration-color: #fda4af;
+  text-decoration-color: var(--diff-removed-border);
 }
 .after {
-  border-color: rgb(209 250 229 / 80%);
+  border-color: var(--diff-added-border);
   background: var(--diff-added-bg);
   color: var(--diff-added-text);
 }
@@ -418,7 +418,7 @@
   margin-top: 9px;
   border-radius: 4px;
   border: 1px solid var(--stroke-default);
-  background: rgb(238 242 255 / 55%);
+  background: var(--surface-panel);
   color: var(--accent-commit);
   padding: 0 9px;
   font-size: 11px;
@@ -571,15 +571,21 @@
   background: var(--surface-card);
   color: var(--text-primary);
 }
-.revise,
-.commitAction {
-  border-color: var(--accent-commit);
-  background: var(--accent-commit);
+.revise {
+  border-color: var(--action);
+  background: var(--action);
   color: var(--on-accent);
 }
-.revise:hover,
+.revise:hover {
+  background: var(--action-hover);
+}
+.commitAction {
+  border-color: var(--commit);
+  background: var(--commit);
+  color: var(--on-accent);
+}
 .commitAction:hover:not(:disabled) {
-  filter: brightness(0.96);
+  background: var(--commit-hover);
 }
 .runChecks:hover:not(:disabled) {
   background: var(--hover-bg);

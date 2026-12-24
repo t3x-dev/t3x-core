@@ -299,7 +299,7 @@ function UsageChart({
             <polyline
               points={points.join(' ')}
               fill="none"
-              stroke="var(--accent-commit)"
+              stroke="var(--swatch-blue)"
               strokeWidth="2.5"
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -312,7 +312,7 @@ function UsageChart({
                   cx={cx}
                   cy={cy}
                   r="3.5"
-                  fill="var(--accent-commit)"
+                  fill="var(--swatch-blue)"
                   stroke="var(--surface-card)"
                   strokeWidth="1.5"
                   vectorEffect="non-scaling-stroke"

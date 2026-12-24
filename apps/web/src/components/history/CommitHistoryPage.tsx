@@ -2,26 +2,25 @@
 
 import {
   ArrowLeft,
-  ChevronDown,
   GitBranch,
   GitCommit,
   GitCompareArrows,
   History,
   Keyboard,
   Loader2,
-  Search,
-  UserRound,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ErrorMessage } from '@/components/layout/ApiStatus';
 import {
   FeatureTourOverlay,
   type FeatureTourStep,
 } from '@/components/onboarding/FeatureTourOverlay';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { commitByline, shortHash } from '@/domain/format/formatters';
-import { matchesHistory } from '@/domain/history/historySearch';
+import { shortHash } from '@/domain/format/formatters';
+import { historyDay, historyParticipants } from '@/domain/history/historySearch';
+import { historyTimeline } from '@/domain/history/historyTimeline';
 import { comparisonHref, historyLocation } from '@/domain/project/historyLocation';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import {
@@ -34,15 +33,17 @@ import { useCommitHistoryPages } from '@/hooks/commits/useCommitHistoryPages';
 import { useHistoryPosition } from '@/hooks/commits/useHistoryPosition';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
-import { useBranchesList } from '@/hooks/shared/useBranchesList';
+import { useRepositoryObjectAddress } from '@/hooks/projects/useRepositoryObjectAddress';
+import { type UseBranchesResult, useBranches } from '@/hooks/shared/useBranches';
 import { useKeyboardNavigation } from '@/hooks/shared/useKeyboardNavigation';
-// List links support discovery. Direct links keep the requested revision pinned.
+import { useSessionReadEpoch } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
-import type { ApiCommit, Branch } from '@/types/api';
+import type { ApiCommit } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import { CommitHistoryDiffCard } from './CommitHistoryDiffView';
 import { CommitHistoryRow } from './CommitHistoryRow';
 import { HistoryComparison } from './HistoryComparison';
+import { HistoryFilters } from './HistoryFilters';
 import styles from './HistoryList.module.css';
 
 // ============================================================================
@@ -52,6 +53,8 @@ import styles from './HistoryList.module.css';
 interface CommitHistoryPageProps {
   projectId: string;
   commitHash?: string;
+  previewNumber?: string;
+  historyBranches?: UseBranchesResult;
 }
 
 const HISTORY_TOUR_STEPS: FeatureTourStep[] = [
@@ -77,7 +80,8 @@ const HISTORY_TOUR_STEPS: FeatureTourStep[] = [
     id: 'timeline',
     label: 'Rows',
     title: 'Open commit row',
-    description: 'See hash, branch, and diff stats.',
+    description:
+      'Select a commit to see what changed. Follow the lines to see where branches joined.',
     target: 'history-timeline',
     tone: 'extract',
     icon: GitCommit,
@@ -97,7 +101,30 @@ const HISTORY_TOUR_STEPS: FeatureTourStep[] = [
 // Component
 // ============================================================================
 
-export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPageProps) {
+export function CommitHistoryPage(props: CommitHistoryPageProps) {
+  const epoch = useSessionReadEpoch();
+  const [historyEpoch, setHistoryEpoch] = useState(epoch);
+  // A denied request invalidates the entire loaded list. Wait for an explicit
+  // retry so another denial cannot start an automatic reload loop.
+  if (historyEpoch !== epoch)
+    return (
+      <ErrorMessage
+        error={new Error('Your access changed. Refresh to load this data.')}
+        onRetry={() => {
+          void props.historyBranches?.refresh();
+          setHistoryEpoch(epoch);
+        }}
+      />
+    );
+  return <CommitHistoryContent {...props} />;
+}
+
+function CommitHistoryContent({
+  projectId,
+  commitHash,
+  previewNumber,
+  historyBranches,
+}: CommitHistoryPageProps) {
   const router = useRouter();
   const pathname = usePathname();
   const basePath = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId);
@@ -109,15 +136,15 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     caller,
     returnHref,
     backLabel,
-  } = historyLocation(basePath, pathname, routeQuery, !!commitHash);
-  const selectedCommitHash = commitHash ?? (searchParams.get('commit')?.trim() || null);
+  } = historyLocation(basePath, pathname, routeQuery, !!commitHash || !!previewNumber);
+  const requestedHash = commitHash ?? (searchParams.get('commit')?.trim() || null);
+  const hasSelection = !!previewNumber || !!requestedHash;
   const format = useViewPreference({
     key: 't3x.history.format',
-    options: ['structure', 'yaml'],
+    options: ['structure', 'tree', 'yaml'],
     defaultValue: 'structure',
   });
-  const mode =
-    searchParams.get('format') ?? (searchParams.has('field') ? 'structure' : format.value);
+
   const searchQuery = searchParams.get('q') || '';
   const [searchInput, setSearchInput] = useState(searchQuery);
   useEffect(() => setSearchInput(searchQuery), [searchQuery]);
@@ -127,31 +154,29 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const comparing = searchParams.has('compareFrom') || searchParams.has('compareTo');
   const showList =
     comparing ||
-    !selectedCommitHash ||
+    !hasSelection ||
     introDemoRequested ||
     searchParams.get('view') === 'list' ||
     searchParams.get('view') === 'canvas';
+  const mode =
+    searchParams.get('format') ??
+    (showList || searchParams.has('field') || searchParams.has('trace')
+      ? 'structure'
+      : format.value);
   const { completeIntroDemo } = useIntroDemoCompletion(projectId);
 
-  // State
-  const [branchResult, setBranchResult] = useState<{
-    projectId: string;
-    branches: Branch[];
-    error: string | null;
-    loading: boolean;
-  }>();
-  const [branchRetry, setBranchRetry] = useState(0);
-  const currentBranches = branchResult?.projectId === projectId ? branchResult : undefined;
-  const branches = currentBranches?.branches ?? [];
+  // Project-ID links have no repository route supplying branch data.
+  const localBranches = useBranches(projectId, showList && !historyBranches);
+  const inventory = historyBranches ?? localBranches;
   const branchPreference = useViewPreference({
     key: 't3x.history.branch',
     scope: { projectId },
-    options: ['all', ...branches.map((branch) => branch.name)],
+    options: ['all', ...inventory.branches],
     defaultValue: 'all',
   });
   // Only an unqualified entry can restore a branch filter. Keep the branch in the address.
   const restoreBranch =
-    !routeQuery && !commitHash && branchFromUrl === 'all' && branchPreference.value !== 'all';
+    !routeQuery && !hasSelection && branchFromUrl === 'all' && branchPreference.value !== 'all';
   const selectedBranch = restoreBranch ? branchPreference.value : branchFromUrl;
   useEffect(() => {
     if (restoreBranch)
@@ -160,8 +185,23 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
         { scroll: false }
       );
   }, [basePath, branchPreference.value, restoreBranch, router]);
-  const { commits, loading, loadingMore, hasMore, loadMore, error, changed, retry } =
+  const { commits, head, loading, loadingMore, hasMore, loadMore, error, changed, retry } =
     useCommitHistoryPages(projectId, selectedBranch, showList);
+  // The project-scoped list already pairs immutable commit numbers with hashes.
+  // A shared link outside these pages still needs an exact address lookup.
+  const listedHash = previewNumber
+    ? commits.find(
+        ({ commit }) => commit.project_id === projectId && commit.address_number === previewNumber
+      )?.commit.hash
+    : undefined;
+  const address = useRepositoryObjectAddress(
+    projectId,
+    'commit',
+    !loading && !listedHash ? previewNumber : undefined
+  );
+  const selectedCommitHash = previewNumber
+    ? (listedHash ?? (address.data?.number === previewNumber ? address.data.id : null))
+    : requestedHash;
   const [tourOpen, setTourOpen] = useState(false);
   const [resolvedCommit, setResolvedCommit] = useState<{
     projectId: string;
@@ -180,12 +220,12 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const listRef = useRef<HTMLElement>(null);
   const detailRef = useRef<HTMLElement>(null);
   const focusDetail = useRef(false);
-  const { loadBranches } = useBranchesList();
+  const [showMobileList, setShowMobileList] = useState(false);
   const { loadCommit } = useCommitByHash();
   const authorOptions = useMemo(() => {
     const authors = new Set<string>();
     for (const item of commits) {
-      authors.add(commitByline(item.commit));
+      for (const person of historyParticipants(item.commit)) authors.add(person);
     }
     return [...authors].sort((a, b) => a.localeCompare(b));
   }, [commits]);
@@ -199,7 +239,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
     (key) => searchParams.has(key)
   );
   const authorFilter =
-    searchParams.get('author') || (explicitFilter || selectedCommitHash ? 'all' : author.value);
+    searchParams.get('author') || (explicitFilter || hasSelection ? 'all' : author.value);
   const effective = new URLSearchParams(routeQuery);
   if (authorFilter !== 'all') effective.set('author', authorFilter);
   const query = effective.toString();
@@ -209,14 +249,22 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const to = searchParams.get('to') || '';
   const invalidRange = !!from && !!to && from > to;
   const filtered = !!(from || to || searchInput || authorFilter !== 'all');
-  const visibleCommits = useMemo(
+  const filtersOpen = searchParams.has('filters')
+    ? searchParams.get('filters') === 'open'
+    : filtered;
+  const includeMerged = searchParams.get('merged') === 'show';
+  const timeline = useMemo(
     () =>
-      commits.filter(({ commit }) =>
-        matchesHistory(commit, { author: authorFilter, search: searchInput, from, to })
-      ),
-    [authorFilter, commits, searchInput, from, to]
+      historyTimeline(commits, head, includeMerged, {
+        author: authorFilter,
+        search: searchInput,
+        from,
+        to,
+      }),
+    [commits, head, includeMerged, authorFilter, searchInput, from, to]
   );
-  const targetHash = selectedCommitHash ?? visibleCommits[0]?.commit.hash;
+  const visibleCommits = useMemo(() => timeline.rows.map((row) => row.item), [timeline]);
+  const targetHash = hasSelection ? selectedCommitHash : visibleCommits[0]?.commit.hash;
   const listedCommit = useMemo(
     () =>
       commits.find(
@@ -232,7 +280,10 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
       ? resolvedCommit
       : null;
   const selectedCommit = listedCommit ?? selectedResult?.commit;
-  const selectedError = selectedResult?.error;
+  const selectedError =
+    previewNumber && !targetHash && !loading && !address.isLoading
+      ? formatUserFacingError(address.error, 'Commit not found.')
+      : selectedResult?.error;
   const emptyDetail = loading
     ? 'Loading commits…'
     : invalidRange
@@ -244,9 +295,11 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           : hasMore
             ? 'Load older commits or adjust the filters to find a version.'
             : 'Adjust the filters to find a commit.';
+  const listQuery = new URLSearchParams(query);
+  if (showList) listQuery.set('view', 'list');
   const historyHref =
     selectedCommit && !selectedCommitHash
-      ? historyCommitHref(buildReturnTo(pathname, query), selectedCommit)
+      ? historyCommitHref(buildReturnTo(pathname, listQuery), selectedCommit)
       : buildReturnTo(pathname, query);
   const parentHash = selectedCommit?.parents[0];
   const listedParent = commits.find(
@@ -261,7 +314,15 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const listPosition = useHistoryPosition(
     !showList || loading || loadingMore
       ? null
-      : JSON.stringify([projectId, selectedBranch, authorFilter, searchQuery, from, to])
+      : JSON.stringify([
+          projectId,
+          selectedBranch,
+          authorFilter,
+          searchQuery,
+          from,
+          to,
+          includeMerged,
+        ])
   );
   const pagePosition = useHistoryPosition(
     selectedCommit &&
@@ -272,7 +333,9 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           projectId,
           selectedBranch,
           selectedCommit.hash,
+          showList,
           searchParams.get('field'),
+          searchParams.get('trace'),
           mode,
         ])
       : null
@@ -289,6 +352,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
       const changingBranch = Object.hasOwn(changes, 'branch');
       if (changingCommit) {
         params.delete('field');
+        params.delete('trace');
         params.delete('format');
         if (caller) params.set('returnTo', caller);
         else params.delete('returnTo');
@@ -305,57 +369,31 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           address_number: addressNumber,
         });
       }
-      if (push) router.push(href, { scroll: false });
-      else if (target !== pathname || changingBranch) router.replace(href, { scroll: false });
+      if (changingBranch) router.replace(href, { scroll: false });
+      else if (push && !showList) router.push(href, { scroll: false });
       else {
-        // Keep rapid filter edits local and avoid losing a keystroke on a router round trip.
-        queryRef.current = params.toString();
-        window.history.replaceState(null, '', href);
+        // Keep the timeline mounted for row selections and rapid filter edits.
+        // The numbered URL can include a branch return address added above.
+        queryRef.current = new URL(href, window.location.origin).search.slice(1);
+        if (push) window.history.pushState(null, '', href);
+        else window.history.replaceState(null, '', href);
       }
     },
     [basePath, caller, listPath, pathname, router, showList]
   );
-  const closeCommit = () => updateQuery({ commit: null });
+  const closeCommit = () => {
+    if (searchParams.has('trace')) updateQuery({ trace: null });
+    else if (!showList) updateQuery({ view: 'list', format: null });
+    else updateQuery({ commit: null });
+  };
 
   const handleBranchChange = useCallback(
     (branch: string) => {
       branchPreference.select(branch);
-      updateQuery({ branch: branch === 'all' ? null : branch, commit: null });
+      updateQuery({ branch: branch === 'all' ? null : branch, commit: null, merged: null });
     },
     [branchPreference.select, updateQuery]
   );
-
-  useEffect(() => {
-    if (!showList) return;
-    let cancelled = false;
-    setBranchResult((current) => ({
-      projectId,
-      branches: current?.projectId === projectId ? current.branches : [],
-      error: current?.projectId === projectId ? current.error : null,
-      loading: true,
-    }));
-    const load = async () => {
-      try {
-        const data = await loadBranches(projectId);
-        if (!cancelled) {
-          setBranchResult({ projectId, branches: data.branches, error: null, loading: false });
-        }
-      } catch (cause) {
-        if (!cancelled) {
-          setBranchResult((current) => ({
-            projectId,
-            branches: current?.projectId === projectId ? current.branches : [],
-            error: formatUserFacingError(cause, 'Could not load branches.'),
-            loading: false,
-          }));
-        }
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, loadBranches, branchRetry, showList]);
 
   // A permalink may point outside the latest 100 commits or the selected branch.
   // Resolve it by exact identity rather than silently returning to the list.
@@ -422,6 +460,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   const handleNavOpen = useCallback(
     (hash: string) => {
       if (window.matchMedia?.('(max-width: 760px)').matches) {
+        setShowMobileList(false);
         if (hash === selectedCommitHash) detailRef.current?.focus();
         else focusDetail.current = true;
       }
@@ -455,31 +494,40 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
   });
 
   useEffect(() => {
-    if (!selectedCommitHash) return;
+    if (!hasSelection) return;
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeCommit();
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !(event.target instanceof HTMLInputElement) &&
+        !(event.target instanceof HTMLSelectElement)
+      )
+        closeCommit();
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [closeCommit, selectedCommitHash]);
+  }, [closeCommit, hasSelection]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // Render
   // ─────────────────────────────────────────────────────────────────────────
 
+  const comparisonReturn = new URL(historyHref, 'https://t3x.local');
+  comparisonReturn.searchParams.delete('compareFrom');
+  comparisonReturn.searchParams.delete('compareTo');
   const comparisonLink = comparisonHref(
     projectId,
     getCanonicalRepositoryPath(pathname),
     compareFrom,
     compareTo,
-    buildReturnTo(pathname, query),
+    comparisonReturn.pathname + comparisonReturn.search,
     selectedBranch === 'all' ? undefined : selectedBranch
   );
   const branchFeedback = (
     <BranchLoadError
-      error={currentBranches?.error ?? null}
-      loading={currentBranches?.loading ?? true}
-      onRetry={() => setBranchRetry((current) => current + 1)}
+      error={inventory.error}
+      loading={inventory.loading}
+      onRetry={() => void inventory.refresh()}
     />
   );
 
@@ -492,18 +540,19 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
             data-intro-target="history-keyboard"
             title="j / k: navigate · o: open · Esc: deselect"
           >
-            History
+            {showList ? 'History' : 'Commit record'}
           </h1>
-          {selectedCommitHash && !comparing && (
+          {!showList && (
             <button
               className={styles.backButton}
               type="button"
-              aria-expanded={showList}
-              aria-controls="commit-history-list"
-              onClick={() => updateQuery({ view: showList ? null : 'list' })}
+              onClick={() => {
+                if (searchParams.get('view') !== 'record') setShowMobileList(true);
+                updateQuery({ view: 'list', format: null, trace: null }, true);
+              }}
             >
-              <History size={15} aria-hidden="true" />
-              {showList ? 'Hide commit list' : 'Show commit list'}
+              <ArrowLeft size={15} aria-hidden="true" />
+              {searchParams.get('view') === 'record' ? 'Back to History' : 'Show commit list'}
             </button>
           )}
           {(selectedCommit || comparing) && (
@@ -541,14 +590,21 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
 
       {comparing && (
         <HistoryComparison
-          commits={visibleCommits.map((item) => item.commit)}
+          commits={commits}
           base={compareFrom}
           target={compareTo}
           update={updateQuery}
           href={comparisonLink}
         />
       )}
-      <div className={styles.split} data-single={!showList || undefined}>
+      <div
+        className={styles.split}
+        data-single={!showList || undefined}
+        data-previewing={
+          (hasSelection && showList && !showMobileList && !comparing && !introDemoRequested) ||
+          undefined
+        }
+      >
         <section
           hidden={!showList}
           id="commit-history-list"
@@ -556,99 +612,49 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           className={styles.list}
           ref={listRef}
         >
-          <div className={styles.listTitle}>
-            <h2>Commits</h2>
-            {filtered && (
-              <button
-                type="button"
-                className={styles.textAction}
-                onClick={() => {
-                  setSearchInput('');
-                  author.select('all');
-                  updateQuery({ q: null, author: null, from: null, to: null });
-                }}
-              >
-                Clear filters
-              </button>
-            )}
-          </div>
+          <HistoryFilters
+            branch={selectedBranch}
+            branches={inventory.branches}
+            onBranch={handleBranchChange}
+            author={authorFilter}
+            authors={authorOptions}
+            onAuthor={(value) => {
+              author.select(value);
+              updateQuery({ author: value === 'all' ? null : value });
+            }}
+            search={searchInput}
+            onSearch={(value) => {
+              setSearchInput(value);
+              updateQuery({ q: value || null });
+            }}
+            from={from}
+            to={to}
+            update={updateQuery}
+            open={filtersOpen}
+            active={filtered}
+            onClear={() => {
+              setSearchInput('');
+              author.select('all');
+              updateQuery({
+                q: null,
+                author: null,
+                from: null,
+                to: null,
+                filters: filtersOpen ? 'open' : null,
+              });
+            }}
+          />
           {branchFeedback}
-          <div className={styles.controls}>
-            <label className={styles.filterControl}>
-              <GitBranch size={15} strokeWidth={2} />
-              <select
-                aria-label="History branch filter"
-                value={selectedBranch}
-                onChange={(event) => handleBranchChange(event.target.value)}
-              >
-                <option value="all">All branches</option>
-                {Array.from(
-                  new Set([
-                    ...branches.map((branch) => branch.name),
-                    ...(selectedBranch === 'all' ? [] : [selectedBranch]),
-                  ])
-                ).map((branch) => (
-                  <option key={branch} value={branch}>
-                    {branch}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className={styles.filterChevron} size={13} strokeWidth={2} />
-            </label>
-            <label className={styles.filterControl} data-intro-target="history-branch-filter">
-              <UserRound size={15} strokeWidth={2} />
-              <select
-                aria-label="Participant filter"
-                value={authorFilter}
-                onChange={(event) => {
-                  author.select(event.target.value);
-                  updateQuery({ author: event.target.value === 'all' ? null : event.target.value });
-                }}
-              >
-                <option value="all">All participants</option>
-                {Array.from(
-                  new Set([...authorOptions, ...(authorFilter === 'all' ? [] : [authorFilter])])
-                ).map((author) => (
-                  <option key={author} value={author}>
-                    {author}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className={styles.filterChevron} size={13} strokeWidth={2} />
-            </label>
-
-            <label className={styles.searchControl}>
-              <Search size={16} strokeWidth={2} />
+          {timeline.hasMerge && !filtered && (
+            <label className={styles.includeMerged}>
               <input
-                aria-label="Search commits"
-                placeholder="Title, #number, hash or author"
-                type="search"
-                value={searchInput}
-                onChange={(event) => {
-                  setSearchInput(event.target.value);
-                  updateQuery({ q: event.target.value || null });
-                }}
+                type="checkbox"
+                checked={includeMerged}
+                onChange={(e) => updateQuery({ merged: e.target.checked ? 'show' : null })}
               />
+              Include merged commits
             </label>
-            <label className={styles.filterControl}>
-              From
-              <input
-                aria-label="From date"
-                type="date"
-                value={from}
-                onChange={(e) => updateQuery({ from: e.target.value || null })}
-              />
-            </label>
-            <label className={styles.filterControl}>
-              To
-              <input
-                aria-label="To date"
-                type="date"
-                value={to}
-                onChange={(e) => updateQuery({ to: e.target.value || null })}
-              />
-            </label>
-          </div>
+          )}
           {invalidRange && (
             <p className={styles.rangeError} role="alert">
               Choose an end date on or after the start date.
@@ -708,7 +714,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                     <button
                       type="button"
                       onClick={() => handleBranchChange('all')}
-                      className="mt-2 text-xs text-[var(--status-info)] hover:underline"
+                      className="mt-2 text-xs text-[var(--action)] hover:underline"
                     >
                       Show all branches
                     </button>
@@ -723,23 +729,23 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
               commits.length > 0 &&
               (visibleCommits.length > 0 ? (
                 <div className={styles.timeline} data-intro-target="history-timeline">
-                  {visibleCommits.map((item, index) => (
+                  {timeline.rows.map(({ rail, item }, index) => (
                     <CommitHistoryRow
                       key={item.commit.hash}
-                      hash={item.commit.hash}
-                      addressNumber={item.commit.address_number}
-                      message={item.commit.message}
-                      byline={commitByline(item.commit)}
-                      operationCount={item.commit.operation_count}
-                      committedAt={item.commit.committed_at}
-                      branch={item.commit.branch}
-                      parentCount={(item.commit.parents ?? []).length}
-                      diffStats={item.diffStats}
-                      nodeCount={item.nodeCount}
-                      isFirst={index === 0}
-                      isLast={index === visibleCommits.length - 1}
+                      item={item}
+                      rail={rail}
+                      width={timeline.width}
+                      showDay={
+                        index === 0 ||
+                        historyDay(item.commit.committed_at) !==
+                          historyDay(visibleCommits[index - 1]!.commit.committed_at)
+                      }
+                      showBranch={
+                        timeline.showBranch ||
+                        (selectedBranch !== 'all' && item.commit.branch !== selectedBranch)
+                      }
                       isActive={activeHash === item.commit.hash}
-                      isSelected={selectedCommit?.hash === item.commit.hash}
+                      isSelected={targetHash === item.commit.hash}
                       onOpen={handleNavOpen}
                     />
                   ))}
@@ -759,18 +765,22 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
           ref={detailRef}
           tabIndex={-1}
         >
-          {targetHash && !selectedCommit ? (
+          {(targetHash || previewNumber) && !selectedCommit ? (
             <div className={styles.feedback}>
               <div>
                 {selectedError ? (
                   <div className={styles.readError}>
                     <p role="alert">
-                      Could not load commit <code>{shortHash(targetHash)}</code>. {selectedError}
+                      Could not load commit{' '}
+                      <code>{targetHash ? shortHash(targetHash) : '#' + previewNumber}</code>.{' '}
+                      {selectedError}
                     </p>
                     <button
                       type="button"
                       className={styles.textAction}
-                      onClick={() => setCommitRetry((attempt) => attempt + 1)}
+                      onClick={() =>
+                        targetHash ? setCommitRetry((attempt) => attempt + 1) : address.refetch()
+                      }
                     >
                       Retry loading commit
                     </button>
@@ -778,7 +788,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                 ) : (
                   <output>Loading historical revision…</output>
                 )}
-                {selectedCommitHash && (
+                {hasSelection && (
                   <button type="button" className={styles.textAction} onClick={closeCommit}>
                     Back to history
                   </button>
@@ -789,6 +799,12 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
             <CommitHistoryDiffCard
               key={selectedCommit.hash}
               comparing={comparing}
+              preview={showList}
+              loaded={commits}
+              mainHead={
+                inventory.error || inventory.loading ? undefined : inventory.branchHeads.main
+              }
+              onTrace={(path) => updateQuery({ trace: path })}
               commit={selectedCommit}
               historyHref={historyHref}
               repositoryPath={getCanonicalRepositoryPath(pathname)}
@@ -797,11 +813,11 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                   getCanonicalRepositoryPath(pathname),
                   selectedCommit,
                   'structure',
-                  searchParams.get('field') || undefined
+                  searchParams.get('trace') || searchParams.get('field') || undefined
                 ),
                 historyHref
               )}
-              mode={mode === 'yaml' ? 'yaml' : 'structure'}
+              mode={mode === 'yaml' || mode === 'tree' ? mode : 'structure'}
               onModeChange={(next) => {
                 format.select(next);
                 updateQuery({ format: next });
@@ -811,9 +827,12 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
               onRetryParent={() => setParentRetry((attempt) => attempt + 1)}
               onParentSelect={handleNavOpen}
               onListFocus={() => {
-                const row =
-                  listRef.current?.querySelector<HTMLButtonElement>('[aria-current="true"]');
-                (row ?? listRef.current?.querySelector('select'))?.focus();
+                setShowMobileList(true);
+                requestAnimationFrame(() => {
+                  const row =
+                    listRef.current?.querySelector<HTMLButtonElement>('[aria-current="true"]');
+                  (row ?? listRef.current?.querySelector('select'))?.focus();
+                });
               }}
             />
           ) : (

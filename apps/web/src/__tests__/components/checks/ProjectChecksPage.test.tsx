@@ -565,6 +565,7 @@ describe('Repository Checks', () => {
       ...record,
       payload: {
         ...record.payload,
+        workspace_id: 'workspace_branch:main',
         snapshot: {
           ...(record.payload.snapshot as Record<string, unknown>),
           objects: { commit: { digest: 'sha256:actual' } },
@@ -582,6 +583,10 @@ describe('Repository Checks', () => {
       expect.stringContaining('reviewSnapshot=r12')
     );
     fireEvent.click(screen.getByText('Version and evidence'));
+    expect(screen.getByRole('link', { name: 'Open current Workspace' })).toHaveAttribute(
+      'href',
+      '/owner/repo/workspace-shell'
+    );
     expect(screen.getByRole('link', { name: 'View result actual in State' })).toHaveAttribute(
       'href',
       expect.stringContaining('commit=sha256%3Aactual')
@@ -598,7 +603,7 @@ describe('Repository Checks', () => {
       '/owner/repo/branches/main/workspaces?workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=r12&returnTo=%2Fowner%2Frepo%2Fchecks%2Freview%253Ar12'
     );
     fireEvent.click(screen.getByText('Version and evidence'));
-    expect(screen.getByRole('link', { name: 'Open current Workspace' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Classic workspace' })).toHaveAttribute(
       'href',
       '/owner/repo/branches/main/workspaces?workspace=ws%3Amain'
     );

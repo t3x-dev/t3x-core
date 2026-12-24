@@ -52,7 +52,6 @@ const ALL_SCENARIOS: MicrocopyScenario[] = [
   'mergeReviewConfirm',
   'mergeReviewCancel',
   'reviewAndMerge',
-  'backToCanvas',
   'stayHere',
 ];
 
@@ -71,7 +70,6 @@ describe('getMicrocopy', () => {
       expect(getMicrocopy('mergeReviewConfirm', 'default')).toBe('Confirm Merge');
       expect(getMicrocopy('mergeReviewCancel', 'default')).toBe('Go Back');
       expect(getMicrocopy('reviewAndMerge', 'default')).toBe('Review & Merge');
-      expect(getMicrocopy('backToCanvas', 'default')).toBe('Back to Canvas');
       expect(getMicrocopy('stayHere', 'default')).toBe('Stay Here');
     });
 
@@ -102,7 +100,6 @@ describe('getMicrocopy', () => {
       expect(getMicrocopy('mergeReviewConfirm', 'developer')).toBe('Execute Merge');
       expect(getMicrocopy('mergeReviewCancel', 'developer')).toBe('Cancel');
       expect(getMicrocopy('reviewAndMerge', 'developer')).toBe('Review & Merge');
-      expect(getMicrocopy('backToCanvas', 'developer')).toBe('Back to Canvas');
       expect(getMicrocopy('stayHere', 'developer')).toBe('Stay Here');
     });
 

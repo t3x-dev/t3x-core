@@ -98,7 +98,11 @@ import {
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
 import { checksHref, checksReturnTo } from '@/domain/project/checks';
-import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
+import {
+  getCanonicalRepositoryPath,
+  getProjectIdRepoPath,
+  workspaceShellLocation,
+} from '@/domain/project/repoPath';
 import {
   buildCanonicalStateYaml,
   buildStatePointRows,
@@ -106,6 +110,7 @@ import {
   type StatePointRow,
   workspaceDraftOperationsToStateOperations,
 } from '@/domain/project/stateViewModel';
+import { isBranchDraft } from '@/domain/project/workspaceEntry';
 import { mergePublishedSchemaVersions } from '@/domain/schemas/publishedSchemaVersions';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import {
@@ -147,6 +152,7 @@ import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSe
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
+import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import {
   forgetWorkspaceChatDraft,
@@ -669,6 +675,9 @@ function WorkspaceHeader({
   requestNavigation: NavigationGuard;
 }) {
   const selectedBranch = candidate.targetBranch || 'main';
+  const repositoryPath =
+    getCanonicalRepositoryPath(usePathname()) ?? getProjectIdRepoPath(candidate.projectId);
+  const userId = useSessionUserId();
   const availableBranches = Array.from(
     new Set([selectedBranch, ...branchOptions.map((branch) => branch.trim()).filter(Boolean)])
   );
@@ -678,6 +687,7 @@ function WorkspaceHeader({
       <div className={headerStyles.headerContent}>
         <div className={headerStyles.identity}>
           <BoxIcon aria-hidden="true" />
+          <span className="text-[var(--text-secondary)]">Classic workspace</span>
           <span title={candidate.title}>{candidate.title}</span>
         </div>
         <div className={headerStyles.branch}>
@@ -700,6 +710,15 @@ function WorkspaceHeader({
             showCreate={false}
           />
         </div>
+        {isBranchDraft(candidate.id, selectedBranch, userId) && (
+          <NextLink
+            className="text-xs text-[var(--accent-commit)] hover:underline"
+            href={workspaceShellLocation(repositoryPath, selectedBranch)}
+            prefetch={false}
+          >
+            Open Workspace
+          </NextLink>
+        )}
         <div className={headerStyles.meta}>{reviewAction}</div>
       </div>
     </header>
@@ -3987,7 +4006,7 @@ function ComposeReviewAction({
       ) : null}
       <Button
         size="sm"
-        variant={inspectionReason || openReviewId ? 'canvas-outline' : 'commit'}
+        variant={inspectionReason || openReviewId ? 'canvas-outline' : 'default'}
         aria-describedby={inspectionReason ? reasonId : undefined}
         disabled={
           busy ||
@@ -4688,7 +4707,7 @@ function WorkspaceReviewSummary({
       ) : null}
       <div className={workbenchStyles.draftActions}>
         {fixedReviewHref ? (
-          <Button asChild size="sm" variant="commit">
+          <Button asChild size="sm">
             <NextLink
               href={fixedReviewHref}
               onClick={(event) => {
@@ -4710,7 +4729,7 @@ function WorkspaceReviewSummary({
         ) : null}
         <Button
           size="sm"
-          variant={fixedReviewHref ? 'canvas-outline' : 'commit'}
+          variant={fixedReviewHref ? 'canvas-outline' : 'default'}
           disabled={
             controller.isBusy ||
             preparing ||

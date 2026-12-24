@@ -2,6 +2,7 @@
 
 import { ChevronDown, ChevronRight, CornerDownRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { object, textValue } from '@/domain/project/checks';
 import { type orderedSteps, stepSummary, type validationTrace } from '@/domain/project/runTrace';
 import styles from './RunTrace.module.css';
@@ -188,8 +189,10 @@ function Value({ label, value }: { label: string; value: unknown }) {
       <h3>{label}</h3>
       {value === undefined ? (
         'Not recorded'
+      ) : typeof value === 'string' ? (
+        <pre>{value}</pre>
       ) : (
-        <pre>{typeof value === 'string' ? value : JSON.stringify(value, null, 2)}</pre>
+        <JsonBlock value={value} />
       )}
     </div>
   );

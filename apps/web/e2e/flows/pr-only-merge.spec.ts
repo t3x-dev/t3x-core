@@ -46,13 +46,11 @@ for (const side of ['source', 'target'] as const) {
         expect((await read(target)).parents).toEqual([base]);
         expect(await mainHead()).toBe(target);
         if (side === 'source') {
-          await page.goto(root + '?view=canvas');
-          const featureNode = page
-            .locator('.react-flow__node')
-            .filter({ hasText: 'feature edit 2' })
-            .first();
-          await featureNode.click();
-          await expect(page.getByRole('button', { name: /^View Diff Changes$/i })).toBeVisible();
+          await page.goto(root + '/branches/feature/history');
+          const featureCommit = page.locator(`[data-commit-hash="${source}"]`);
+          await expect(featureCommit).toContainText('feature edit 2');
+          await featureCommit.click();
+          await expect(page.getByRole('region', { name: 'Selected commit' })).toContainText('feature edit 2');
           await expect(
             page.getByRole('button', { name: /start merge|execute merge|^merge$|merge into main/i })
           ).toHaveCount(0);

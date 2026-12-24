@@ -379,13 +379,13 @@
 .featured .cardFoot button {
   padding: 2px 10px;
   border-radius: 6px;
-  background: var(--text-primary);
-  color: var(--surface-panel);
+  background: var(--action);
+  color: var(--on-accent);
 }
 .featured:hover .cardFoot button,
 .featured:focus-within .cardFoot button {
-  color: var(--surface-panel);
-  background: var(--text-secondary);
+  color: var(--on-accent);
+  background: var(--action-hover);
 }
 .discoveryBody {
   display: grid;
@@ -820,10 +820,13 @@
   gap: 7px;
   padding: 9px 14px;
   border-radius: 7px;
-  background: var(--color-brand);
-  color: #fff;
+  background: var(--action);
+  color: var(--on-accent);
   font-size: 13px;
   margin-top: 24px;
+}
+.primaryLink:hover {
+  background: var(--action-hover);
 }
 .projectHero .accessNote {
   font-size: 12px;
@@ -997,7 +1000,7 @@
 }
 .page .card:focus-within,
 .page .card:hover {
-  border-color: var(--design-link);
+  border-color: var(--action);
 }
 .page .filters {
   min-width: 0;
@@ -1095,7 +1098,7 @@
   margin: 0;
 }
 :global([data-design="design2"]) .cardGrid .card {
-  border-top: 3px solid var(--design-link);
+  border-top: 3px solid var(--action);
 }
 :global([data-design="design3"]) .featured .cover {
   height: clamp(140px, 14vw, 215px);
@@ -1243,7 +1246,7 @@
     display: inline-flex;
     padding: 6px 10px;
     border-radius: 5px;
-    color: var(--design-link);
+    color: var(--action);
     background: var(--accent-commit-soft);
     cursor: pointer;
   }

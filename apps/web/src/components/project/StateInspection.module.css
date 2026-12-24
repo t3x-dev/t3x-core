@@ -253,8 +253,8 @@
   background: var(--hover-bg);
 }
 .dataModes button[aria-pressed="true"] {
-  background: var(--state-card-bg, var(--surface-card));
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
   box-shadow: 0 0 0 1px var(--stroke-default);
   font-weight: 600;
 }
@@ -468,7 +468,7 @@
   color: var(--state-accent-text, var(--accent-commit));
 }
 .page .containerRow .ti {
-  color: var(--state-tab-accent, var(--accent-commit));
+  color: var(--identity-sky);
 }
 .page .rw:not(.containerRow) .nm {
   font-family: var(--font-mono);

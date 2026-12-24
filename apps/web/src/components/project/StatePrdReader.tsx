@@ -1320,7 +1320,7 @@ function SchemaNavigationRow({
     <div
       className={cn(
         'group flex min-h-[44px] w-full min-w-0 items-center rounded-md transition-colors hover:bg-[var(--hover-bg)]',
-        selected && 'bg-[var(--status-info-muted)]'
+        selected && 'bg-[var(--action-soft)]'
       )}
     >
       <button

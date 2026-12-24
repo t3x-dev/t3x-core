@@ -24,9 +24,12 @@
   font-weight: 500;
 }
 .primaryButton {
-  border-color: var(--accent-commit);
-  background: var(--accent-commit);
-  color: white;
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-accent);
+}
+.primaryButton:hover:not(:disabled) {
+  background: var(--action-hover);
 }
 .secondaryButton {
   background: var(--surface-card);
@@ -280,8 +283,8 @@
   padding: 6px;
 }
 .schemaEditor button[aria-pressed="true"] {
-  border-color: var(--accent-commit);
-  background: var(--status-info-muted);
+  border-color: var(--action);
+  background: var(--action-soft);
 }
 .schemaEditor [role="alert"] {
   color: var(--status-error);

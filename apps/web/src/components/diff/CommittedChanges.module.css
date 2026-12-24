@@ -142,6 +142,7 @@
   box-shadow: inset 3px 0 currentcolor;
 }
 .scope {
+  margin-top: 8px;
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -312,5 +313,101 @@
 
   .values > div + div {
     border-left: 0;
+  }
+}
+.inlineValues {
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.changeCard[open] .inlineValues {
+  display: none;
+}
+.fieldLinks,
+.schemaRows li,
+.schemaRows li span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.fieldLinks {
+  padding: 6px 10px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.fieldLinks a,
+.fieldLinks button,
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  min-height: 22px;
+  color: var(--accent-commit);
+}
+.fieldLinks a:hover,
+.fieldLinks button:hover,
+.link:hover {
+  text-decoration: underline;
+}
+.objectGroup > summary,
+.definition > summary {
+  padding: 10px 2px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.objectGroup > summary strong {
+  font-weight: 550;
+  color: var(--text-primary);
+  margin-right: 12px;
+}
+.objectGroup + .objectGroup {
+  margin-top: 6px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.schema {
+  margin-top: 14px;
+}
+.schemaRows {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+.schemaRows li {
+  padding: 10px 12px;
+  justify-content: space-between;
+}
+.schemaRows li + li {
+  border-top: 1px solid var(--stroke-divider);
+}
+.schemaRows li span {
+  color: var(--text-secondary);
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .edge {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+  .edge code,
+  .direction {
+    grid-column: 1;
+  }
+  .edge .changeKind {
+    grid-column: 2;
+    grid-row: 1 / 4;
+  }
+  .changeCard summary {
+    flex-wrap: wrap;
+  }
+  .inlineValues {
+    order: 2;
+    flex-basis: 100%;
+    max-width: 100%;
   }
 }

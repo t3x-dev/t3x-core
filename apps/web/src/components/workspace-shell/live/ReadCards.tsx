@@ -1,6 +1,7 @@
 import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { type ReplyTarget, replyRows } from '@/domain/workspaces/chatReferences';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
@@ -193,10 +194,9 @@ export function FixedReview({ scope, id }: { scope: ChatScope; id: string }) {
           Result <code>{snapshot.objects.result.digest}</code>
         </li>
       </ul>
-      <details>
-        <summary>Review evidence</summary>
-        <pre>{JSON.stringify(snapshot.review, null, 2)}</pre>
-      </details>
+      <JsonDetails summary="Review evidence">
+        <JsonBlock value={snapshot.review} />
+      </JsonDetails>
     </>
   );
 }

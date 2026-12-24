@@ -1347,6 +1347,7 @@ it.each([
   render(<SchemaStudioExperience projectId="p" />);
   const adopt = screen.getByRole('button', { name: 'Preview candidate adoption' });
   await waitFor(() => expect(adopt).toBeEnabled());
+  expect(screen.getByText(/Workspace unbound/)).toBeVisible();
   expect(mocks.prepareContent).not.toHaveBeenCalled();
   fireEvent.click(adopt);
   if (scenario === 'changed candidate') {
@@ -3123,7 +3124,7 @@ it('retains a legacy committed Workspace and offers continuation without recreat
   expect(screen.getByText(/This Workspace is committed/)).toBeVisible();
   expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
     'href',
-    '/team/project/branches/main/workspaces'
+    '/team/project/workspace-shell'
   );
   expect(screen.queryByRole('textbox', { name: 'Name checklist' })).not.toBeInTheDocument();
   mocks.workspaces = [...mocks.workspaces];
@@ -3278,7 +3279,7 @@ it.each([
   );
   fireEvent.click(screen.getByLabelText('Required task/title'));
   fireEvent.click(
-    entry === 'compose' ? screen.getByRole('button', { name: 'Continue in Compose' }) : browse
+    entry === 'compose' ? screen.getByRole('button', { name: 'Classic workspace' }) : browse
   );
   expect(screen.getByRole('dialog', { name: 'Save schema draft before leaving?' })).toBeVisible();
   expect(mocks.push).not.toHaveBeenCalled();
@@ -3294,6 +3295,17 @@ it.each([
     fireEvent.click(screen.getByRole('button', { name: 'Stay here' }));
     expect(screen.getByLabelText('Required task/title')).toBeChecked();
   }
+});
+
+it('opens the branch Workspace from Studio without copying candidate or source coordinates', () => {
+  mocks.workspaces = [boundWorkspace()];
+  mocks.pathname = '/team/project/branches/main/schemas';
+  mocks.query = 'workspace=workspace_branch%3Amain&candidate=provider&returnTo=%2Fexplore';
+  render(<SchemaStudioExperience projectId="p" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Workspace' }));
+  expect(mocks.push).toHaveBeenCalledWith('/team/project/workspace-shell');
+  expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
+  expect(mocks.apply).not.toHaveBeenCalled();
 });
 
 it('opens draft YAML directly without saving or adopting', () => {

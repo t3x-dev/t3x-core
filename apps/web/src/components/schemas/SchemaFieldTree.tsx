@@ -235,7 +235,6 @@ export function SchemaFieldTree({
             </Button>
             <Button
               size="sm"
-              variant="commit"
               disabled={disabled || !canMove}
               onClick={() => {
                 if (canMove) transfer(active, target ?? null);

@@ -8,13 +8,20 @@ import { type ReactNode, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { shortHash } from '@/domain/format/formatters';
 import { checksHref, checksReturnTo } from '@/domain/project/checks';
-import { getCanonicalRepositoryPath, getProjectIdHistoryPath } from '@/domain/project/repoPath';
+import {
+  getCanonicalRepositoryPath,
+  getProjectIdHistoryPath,
+  getProjectIdRepoPath,
+  workspaceShellLocation,
+} from '@/domain/project/repoPath';
+import { draftReviewHref, isBranchDraft } from '@/domain/project/workspaceEntry';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { workspaceCommitBlocker, workspaceDecisionView } from '@/domain/workspaces/changeDecision';
 import { fieldChangeGroups } from '@/domain/workspaces/changeFields';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
+import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import { ChangeDecisionPanel } from './ChangeDecisionPanel';
@@ -148,11 +155,17 @@ export function WorkspaceSnapshotReview({
     decision && !rejected && !commit && (state.staleReview || (tool?.target && tool.syncRequired));
   const snapshotNumber = reviewNumber ?? state.data?.address_number;
   const branch = snapshot?.review.precondition.refName;
-  const workspaceHref = workspaceReviewHref(projectId, workspaceId, {
-    branch,
-    pane,
-    repositoryPath,
-  });
+  const userId = useSessionUserId();
+  const shell = isBranchDraft(workspaceId, branch, userId);
+  const base = repositoryPath ?? getProjectIdRepoPath(projectId);
+  const workspaceHref =
+    shell && branch
+      ? draftReviewHref(base, branch)
+      : workspaceReviewHref(projectId, workspaceId, {
+          branch,
+          pane,
+          repositoryPath,
+        });
   const reviewHref = workspaceReviewHref(projectId, workspaceId, {
     branch,
     pane,
@@ -173,11 +186,13 @@ export function WorkspaceSnapshotReview({
         snapshotNumber: state.laterResult?.address_number,
       })
     : null;
-  const composeHref = workspaceReviewHref(projectId, workspaceId, {
-    branch,
-    mode: 'compose',
-    repositoryPath,
-  });
+  const composeHref = shell
+    ? workspaceShellLocation(base, branch)
+    : workspaceReviewHref(projectId, workspaceId, {
+        branch,
+        mode: 'compose',
+        repositoryPath,
+      });
   const historyHref = getProjectIdHistoryPath(projectId, {
     branch,
     commit,
@@ -616,7 +631,7 @@ export function WorkspaceSnapshotReview({
                 {view && !readOnly && (
                   <nav aria-label="Workspace stage" className="flex flex-wrap items-center gap-3">
                     <Link prefetch={false} href={composeHref} draggable={false}>
-                      Compose
+                      {shell ? 'Workspace' : 'Classic workspace'}
                     </Link>
                     <Link
                       aria-current="page"
@@ -675,7 +690,11 @@ export function WorkspaceSnapshotReview({
               ) : (
                 <Button asChild size="sm" variant="canvas-outline">
                   <Link prefetch={false} href={composeHref}>
-                    Edit in Compose
+                    {shell
+                      ? commit
+                        ? 'Continue on ' + branch
+                        : 'Open Workspace'
+                      : 'Edit in Classic workspace'}
                   </Link>
                 </Button>
               )}

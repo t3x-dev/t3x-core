@@ -151,7 +151,7 @@ it('keeps full nested JSON and array order accessible alongside the field layout
   );
   expect(screen.getByText('visible')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
-  expect(JSON.parse(screen.getByText(/"other"/).textContent!)).toEqual(value);
+  expect(JSON.parse(screen.getByText(/"other"/).closest('pre')!.textContent!)).toEqual(value);
   fireEvent.click(screen.getByRole('button', { name: 'Fields' }));
   expect(screen.getByText('visible')).toBeVisible();
 });

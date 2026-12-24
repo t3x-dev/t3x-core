@@ -52,54 +52,19 @@ test.describe('V4 WebUI Flow', () => {
     commitHash = commitData.data.commit.digest;
   });
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // Scenario 1: V4 commits display in canvas
-  // ─────────────────────────────────────────────────────────────────────────
-  test('1. V4 commits display in canvas', async ({ page }) => {
-    // Navigate to project canvas
-    await page.goto(`/project/${projectId}?view=canvas`);
-
-    // Wait for canvas to load
-    const canvas = page.locator('.react-flow');
-    await expect(canvas).toBeVisible({ timeout: 15000 });
-
-    // Check that commit node is visible
-    const commitNode = page
-      .locator(`[data-id="${commitHash}"]`)
-      .or(page.locator('text=E2E test commit'));
-
-    // Verify commit is displayed
-    await expect(commitNode.first()).toBeVisible({ timeout: 15000 });
-
-    // No console errors
+  test('1. V4 commits display in History', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
     });
+    await page.goto(`/project/${projectId}/history`);
+    await expect(page.locator(`[data-commit-hash="${commitHash}"]`)).toBeVisible({ timeout: 15000 });
     expect(errors.filter((e) => !e.includes('React'))).toHaveLength(0);
   });
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // Scenario 2: Commit selection stays on Canvas
-  // ─────────────────────────────────────────────────────────────────────────
-  test('2. Commit selection does not open the retired details UI', async ({ page }) => {
-    await page.goto(`/project/${projectId}?view=canvas`);
-
-    // Wait for canvas
-    const canvas = page.locator('.react-flow');
-    await expect(canvas).toBeVisible({ timeout: 15000 });
-
-    // Click the commit node to select this version.
-    const commitNode = page
-      .locator(`[data-id="${commitHash}"]`)
-      .or(page.locator('text=E2E test commit'));
-
-    await commitNode.first().click();
-
-    await expect(page.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole('button', { name: 'View Diff Changes', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0);
-    await expect(page.getByText('V4 Architecture', { exact: true })).toHaveCount(0);
+  test('2. An exact commit opens the State structure', async ({ page }) => {
+    await page.goto(`/project/${projectId}?view=structure&commit=${encodeURIComponent(commitHash)}`);
+    await expect(page.getByRole('region', { name: 'State structure', exact: true })).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 

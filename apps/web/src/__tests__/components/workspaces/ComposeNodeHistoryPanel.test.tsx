@@ -119,7 +119,7 @@ describe('Compose field Details', () => {
     expect(details).toHaveTextContent('How');
     expect(details).toHaveTextContent('set');
     fireEvent.click(screen.getByText('View exact YOps · 1 operation'));
-    expect(details).toHaveTextContent('"rollout/allocation"');
+    await waitFor(() => expect(details).toHaveTextContent('"rollout/allocation"'));
     expect(screen.queryByText('Raise allocation again')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Edit', exact: true }));
     expect(screen.getByLabelText('New value')).toHaveValue(30);
@@ -256,10 +256,10 @@ describe('Compose field Details', () => {
     expect(details).toHaveTextContent('Capture the requested learning goal.');
     expect(details).toHaveTextContent('append');
     fireEvent.click(screen.getByText('View exact YOps · 1 operation'));
-    expect(details).toHaveTextContent('"requirements/children"');
+    await waitFor(() => expect(details).toHaveTextContent('"requirements/children"'));
   });
 
-  it('shows the generated reason, publishing principal, and original append operation for an older action', () => {
+  it('shows the generated reason, publishing principal, and original append operation for an older action', async () => {
     const activity = activityFixture();
     const generated = {
       ...activity.actions[1],
@@ -298,7 +298,7 @@ describe('Compose field Details', () => {
     expect(details).toHaveTextContent('append');
     expect(details).not.toHaveTextContent('Apply generated changes to Draft');
     fireEvent.click(screen.getByText('View exact YOps · 1 operation'));
-    expect(details).toHaveTextContent('"requirements/children"');
+    await waitFor(() => expect(details).toHaveTextContent('"requirements/children"'));
   });
 
   it('preserves primitive types when a field is expanded from a container action', () => {

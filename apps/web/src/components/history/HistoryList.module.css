@@ -2,6 +2,7 @@
   height: 100%;
   background: var(--surface-app);
   color: var(--text-primary);
+  font-size: 14px;
 }
 
 .header,
@@ -15,8 +16,7 @@
 .header,
 .heading,
 .commitMeta,
-.detailActions,
-.changesHeading {
+.detailActions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -54,6 +54,9 @@
   background: var(--hover-bg);
 }
 
+.comparison[data-inline] {
+  padding-inline: 0;
+}
 .range {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
@@ -111,7 +114,7 @@
 }
 .split {
   display: grid;
-  grid-template-columns: minmax(260px, 4fr) minmax(0, 7fr);
+  grid-template-columns: minmax(292px, 34%) minmax(0, 1fr);
   align-items: start;
   gap: var(--page-section-gap);
   padding-bottom: 28px;
@@ -125,189 +128,218 @@
   background: var(--surface-card);
 }
 
-.listTitle,
-.loaded {
+.list {
+  position: sticky;
+  top: var(--spacing-md);
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  max-height: max(390px, calc(100dvh - 216px));
+  overflow: hidden;
+}
+.list[hidden] {
+  display: none;
+}
+.listTitle,
+.loaded,
+.filterStatus,
+.includeMerged {
+  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 10px 12px 0;
+  gap: 8px;
+  padding-inline: 12px;
 }
 .listTitle {
-  min-height: 33px;
+  padding-block: 12px;
 }
-.listTitle button {
-  font-size: 12px;
+.listTitle .filterControl {
+  flex: 1;
 }
-.listTitle h2 {
-  font-size: 14px;
-  font-weight: 650;
+.listTitle .backButton[data-active],
+.listTitle .backButton[aria-expanded="true"] {
+  background: var(--accent-commit-soft);
+  border-color: transparent;
+  color: var(--accent-commit);
 }
-.loaded,
-.rangeError,
-.scopeNote {
-  padding: 0 12px 10px;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.rangeError {
-  color: var(--diff-removed-text);
-}
-.filterControl input {
-  min-width: 0;
-  width: 100%;
-  font-size: 12px;
-  outline: none;
-  color: var(--text-primary);
-  background: transparent;
-}
-
 .controls {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(152px, 100%), 1fr));
   gap: 8px;
-  padding: 10px 12px;
+  padding: 0 12px 12px;
 }
-
+.filterControl,
+.searchControl {
+  min-width: 0;
+  border-radius: var(--radius-sm);
+}
 .filterControl select,
+.filterControl input,
 .searchControl input {
   min-width: 0;
+  width: 100%;
   flex: 1;
   appearance: none;
+  outline: none;
   background: transparent;
   color: var(--text-primary);
-  outline: none;
+  text-overflow: ellipsis;
 }
-
 .filterControl:focus-within,
 .searchControl:focus-within {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
 }
-
 .filterControl svg,
 .searchControl svg {
   flex: none;
 }
-
-.searchControl {
+.searchControl,
+.controls label:nth-child(2) {
   grid-column: 1 / -1;
 }
-
+.loaded,
+.rangeError,
+.scopeNote,
+.filterStatus,
+.includeMerged {
+  padding: 0 12px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.filterStatus span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filterStatus button {
+  flex: none;
+  margin-left: auto;
+}
+.loaded {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.rangeError {
+  color: var(--diff-removed-text);
+}
 .content {
-  max-height: min(64vh, 620px);
+  min-height: 100px;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   border-top: 1px solid var(--stroke-divider);
 }
-
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  width: 100%;
-  padding: 11px 12px;
-  border-bottom: 1px solid var(--stroke-divider);
-  text-align: left;
+.timeline {
+  padding-inline: 4px;
 }
-
+.day,
+.row {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  text-align: left;
+  min-width: max-content;
+}
+.day {
+  min-height: 34px;
+  line-height: 34px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+.row {
+  min-width: 0;
+}
 .row:hover,
 .rowActive {
   background: var(--hover-bg);
 }
-
 .row[aria-current="true"] {
   background: var(--accent-commit-soft);
-  box-shadow: inset 3px 0 var(--accent-commit);
+  border-radius: var(--radius-sm);
 }
-
 .row:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-
+.rail {
+  flex: none;
+  position: relative;
+}
+.rail svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.dot {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface-card);
+  border: 2px solid currentColor;
+}
+.dot[data-side] {
+  border-radius: 3px;
+}
+.dot[data-selected] {
+  background: currentColor;
+  box-shadow: 0 0 0 3px var(--accent-commit-soft);
+}
 .commit {
-  grid-column: 1 / -1;
-  grid-row: 1;
+  display: grid;
+  flex: 1;
+  min-width: 165px;
+  gap: 4px;
+  padding: 10px 10px 10px 2px;
+  box-shadow: inset 0 -1px var(--stroke-divider);
+}
+.row:last-child .commit,
+.row[aria-current="true"] .commit {
+  box-shadow: none;
+}
+.message,
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
-
 .message {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  font-weight: 600;
   font-size: 14px;
-  font-weight: 650;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
+  line-height: 20px;
 }
-
-.meta,
-.date,
-.stats,
-.stat {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  color: var(--text-secondary);
-  font-size: 11px;
+.message svg {
+  flex: none;
 }
-
-.meta,
-.date,
-.stats {
-  margin-top: 5px;
-}
-
+.message span,
 .author,
 .branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-
-.branch svg {
+.row[aria-current="true"] .message {
+  color: var(--accent-commit);
+}
+.meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.meta time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
   flex: none;
 }
-
-.number,
-.hash {
+.branch,
+.number {
   font-family: var(--font-mono);
-  font-size: 12px;
 }
-
 .number {
   flex: none;
-  color: var(--text-secondary);
 }
-
-.hash {
-  color: var(--accent-commit);
-  font-weight: 500;
-}
-
-.rootBadge {
-  padding: 1px 6px;
-  border: 1px solid var(--stroke-divider);
-  border-radius: var(--radius-full);
-  font-size: 11px;
-}
-
-.stats {
-  justify-content: end;
-}
-
-.added {
-  color: var(--diff-added-text);
-}
-.modified {
-  color: var(--diff-modified-text);
-}
-.removed {
-  color: var(--diff-removed-text);
-}
-
 .feedback {
   padding: 24px 12px;
   color: var(--text-secondary);
@@ -323,7 +355,7 @@
 
 .detailHeader,
 .detailBody {
-  padding: 14px 16px;
+  padding: 18px 20px;
 }
 
 .readError {
@@ -345,7 +377,7 @@
 }
 
 .detailHeader h2 {
-  margin-block: 6px;
+  margin-block: 12px 6px;
   font-size: 20px;
   font-weight: 700;
   line-height: 1.3;
@@ -388,7 +420,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 8px;
-  margin: 12px 0 8px;
+  margin-top: 12px;
 }
 
 .diffFormats {
@@ -422,8 +454,26 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .range {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .range .endpoint {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .split[data-previewing] .list {
+    display: none;
+  }
+  .list {
+    position: static;
+    max-height: none;
+  }
   .content {
     max-height: 320px;
+  }
+  .detailHeader,
+  .detailBody {
+    padding: 14px;
   }
 
   .split:not([data-single]) .mobileListLink {
@@ -459,6 +509,7 @@
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-md);
 }
+.facts > div,
 .commitId dl div {
   display: grid;
   grid-template-columns: minmax(110px, 20%) minmax(0, 1fr);
@@ -470,4 +521,152 @@
 }
 .commitId dd {
   color: var(--text-primary);
+}
+
+.detailBody {
+  padding-top: 0;
+  overflow-wrap: anywhere;
+}
+.context,
+.context span,
+.context a,
+.evidence header,
+.rangeList li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.context {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.context span {
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.context a {
+  gap: 4px;
+  min-height: 24px;
+  font-weight: 550;
+}
+.detailActions {
+  margin-left: auto;
+}
+.detailHeader .textAction {
+  font-size: 13px;
+}
+.reader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.reader[data-tracing] {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 37%);
+}
+.trace {
+  height: clamp(340px, 55vh, 620px);
+  margin-top: 14px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.rangeStatus,
+.rangeList,
+.pullRequests:not(:empty),
+.scopeNote {
+  margin-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.rangeList summary,
+.action summary,
+.commitId summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding-block: 6px;
+}
+.rangeList li {
+  justify-content: space-between;
+  padding-block: 6px;
+  color: var(--text-secondary);
+}
+.pullRequests {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.rangeList a,
+.pullRequests a,
+.pullRequests button {
+  color: var(--accent-commit);
+}
+.rangeList a:hover,
+.pullRequests a:hover,
+.pullRequests button:hover {
+  text-decoration: underline;
+}
+.evidence {
+  padding-top: 16px;
+  border-top: 1px solid var(--stroke-divider);
+  margin-top: 20px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.evidence h3,
+.evidence h4,
+.action > summary {
+  color: var(--text-primary);
+}
+.evidence h3,
+.evidence h4 {
+  font-weight: 600;
+}
+.evidence h3 {
+  font-size: 15px;
+  margin-right: auto;
+}
+.evidence h4 {
+  margin: 16px 0 6px;
+}
+.facts {
+  margin-top: 10px;
+}
+.facts dd {
+  color: var(--text-primary);
+  white-space: pre-wrap;
+}
+.action {
+  padding: 4px 12px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+}
+.action summary span {
+  display: block;
+  margin: 4px 0 0 15px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.action > div {
+  border-top: 1px solid var(--stroke-divider);
+  padding: 12px 0;
+}
+.action pre {
+  white-space: pre-wrap;
+}
+.actionCard {
+  margin-block: 10px;
+}
+.actionCard > code {
+  display: block;
+  margin-bottom: 6px;
+}
+@media (max-width: 840px) {
+  .reader[data-tracing] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trace {
+    grid-row: 1;
+  }
 }

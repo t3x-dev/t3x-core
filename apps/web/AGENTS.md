@@ -5,6 +5,10 @@ point; detailed contracts live in `docs/`.
 
 ## Scope and required reading
 
+- Apply the [development responsibilities](docs/product-evolution.md#development-responsibilities)
+  to WebUI work. For redesigns, rewrites, migrations, merges or removals, also
+  apply the [product evolution rules](docs/product-evolution.md#product-evolution-rules)
+  to the affected capabilities.
 - Read the relevant sections of [architecture](docs/architecture.md) before
   changing module responsibilities or data flow, and [business contracts](docs/business.md)
   before changing State, Schema or Workspace behavior.

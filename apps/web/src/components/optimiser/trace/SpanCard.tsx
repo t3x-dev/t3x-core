@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { useState } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/cn';
 import type { StepRecord } from './TraceTimeline';
@@ -83,9 +84,11 @@ function JsonViewer({
       {copyError ? <output>Could not copy. Select the text to copy it manually.</output> : null}
       {isOpen && (
         <div className="border-t p-3">
-          <pre className="overflow-auto text-xs font-mono whitespace-pre-wrap break-all max-h-64">
-            {jsonString}
-          </pre>
+          <JsonBlock
+            className="overflow-auto text-xs font-mono max-h-64"
+            text={jsonString}
+            copy={false}
+          />
         </div>
       )}
     </div>

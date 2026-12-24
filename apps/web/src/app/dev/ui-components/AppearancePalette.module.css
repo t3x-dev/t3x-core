@@ -1,0 +1,59 @@
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 286px), 1fr));
+  gap: 12px;
+}
+.row + .row {
+  margin-top: 12px;
+}
+.sample {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--design-radius);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  box-shadow: var(--design-lift);
+  font-size: 13px;
+}
+.sample header,
+.sample h3,
+.buttons,
+.selection,
+.selection label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sample header,
+.selection {
+  justify-content: space-between;
+}
+.sample h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.selection {
+  padding: 9px 10px;
+  border-radius: 6px;
+  background: var(--action-soft);
+  color: var(--action);
+}
+.selection:not(:has(:checked)) {
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+}
+.selection a {
+  color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.selection a:hover {
+  color: var(--action-hover);
+}
+.selection :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

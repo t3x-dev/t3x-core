@@ -136,10 +136,6 @@ export function getProjectIdHistoryPath(
   );
 }
 
-export function getProjectIdCanvasPath(projectId: string): string {
-  return `${getProjectIdRepoPath(projectId)}?view=canvas`;
-}
-
 export function getProjectIdWorkspacePath(
   projectId: string,
   options?: {
@@ -157,11 +153,6 @@ export function getProjectIdWorkspacePath(
     branch,
     params
   );
-}
-
-export function getProjectIdCanvasCommitPath(projectId: string, commitHash: string): string {
-  const params = new URLSearchParams({ view: 'canvas', commit: commitHash });
-  return `${getProjectIdRepoPath(projectId)}?${params.toString()}`;
 }
 
 export function getProjectIdDiffPath(

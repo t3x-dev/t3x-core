@@ -29,7 +29,12 @@ const resolveAddress = createRoute({
       content: {
         'application/json': {
           schema: SuccessResponseSchema(
-            z.object({ id: z.string(), number: z.string(), workspaceId: z.string().optional() })
+            z.object({
+              id: z.string(),
+              number: z.string(),
+              workspaceId: z.string().optional(),
+              branch: z.string().optional(),
+            })
           ),
         },
       },
@@ -64,8 +69,20 @@ repositoryObjectAddressRoutes.openapi(resolveAddress, async (c) => {
   if (kind === 'review') {
     const snapshot = await getTransitionReviewSnapshot(db, { projectId, snapshotId: address.id });
     if (!snapshot) return notFound();
+    // A numbered Review has no branch in its URL. Keep navigation on the
+    // reviewed ref even after the live Workspace has changed.
+    const review = z
+      .object({ precondition: z.object({ refName: z.string().min(1) }) })
+      .safeParse(snapshot.snapshot.review);
     return c.json(
-      { success: true as const, data: { ...address, workspaceId: snapshot.workspaceId } },
+      {
+        success: true as const,
+        data: {
+          ...address,
+          workspaceId: snapshot.workspaceId,
+          branch: review.data?.precondition.refName,
+        },
+      },
       200
     );
   }

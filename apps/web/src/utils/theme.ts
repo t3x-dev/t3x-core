@@ -104,8 +104,8 @@ export const glass = {
 
 export const toneAccent = {
   commit: {
-    text: 'text-[var(--accent-commit)]',
-    border: 'border-[var(--accent-commit)]/40',
+    text: 'text-[var(--commit)]',
+    border: 'border-[var(--commit)]/40',
     ring: 'ring-[var(--accent-commit)]/30',
   },
   pending: {

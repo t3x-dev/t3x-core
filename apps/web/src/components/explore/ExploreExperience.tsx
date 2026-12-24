@@ -17,10 +17,11 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { PublicContentReading } from '@/components/content/PublicContentReading';
 import { RepositoryMark, RepositoryTag } from '@/components/project/RepositoryIdentity';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
+import { builtinSchemaCover } from '@/components/schemas/builtinSchemaCover';
 import { CatalogLogo } from '@/components/schemas/CatalogLogo';
 import { SchemaReleasePage } from '@/components/schemas/SchemaReleasePage';
 import type { ExploreViewer } from '@/domain/exploreViewer';
@@ -31,6 +32,7 @@ import {
   exploreReleasePath,
   exploreTagHref,
 } from '@/domain/project/exploreLocation';
+import { workspaceShellLocation } from '@/domain/project/repoPath';
 import { useBrowseReturn } from '@/hooks/explore/useBrowseReturn';
 import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import {
@@ -133,6 +135,31 @@ export function ExploreExperience({
     if (legacyListHref) replace(`${legacyListHref}${window.location.hash}`, { scroll: false });
   }, [legacyListHref, replace]);
   const routeSearch = params.get('q') ?? '';
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!listing) return;
+    function focusSearch(event: KeyboardEvent) {
+      if (
+        event.key !== '/' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            event.target.closest(
+              'input, textarea, select, [role="textbox"], [role="dialog"], [role="menu"]'
+            )))
+      )
+        return;
+      event.preventDefault();
+      searchInput.current?.focus();
+    }
+    document.addEventListener('keydown', focusSearch);
+    return () => document.removeEventListener('keydown', focusSearch);
+  }, [listing]);
   const [searchText, setSearchText] = useState(routeSearch);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterReset, setFilterReset] = useState(0);
@@ -404,6 +431,8 @@ export function ExploreExperience({
               <form className={styles.search} onSubmit={submit}>
                 <Search size={17} aria-hidden="true" />
                 <input
+                  ref={searchInput}
+                  aria-keyshortcuts="/"
                   aria-label="Search the public catalog"
                   placeholder={
                     library
@@ -956,14 +985,9 @@ function SchemaCard({
       ? item.identity.canonicalName
       : undefined;
   const label = canonical ? `${name} (${canonical})` : name;
-  const covers: Record<string, string> = {
-    't3x/compose-services': 'compose',
-    't3x/care-checklist': 'care',
-    't3x/product-brief': 'product',
-  };
   const cover =
-    !item.identity.ownerProjectId && item.identity.visibility === 'official'
-      ? covers[item.identity.canonicalName]
+    item.identity.visibility === 'official'
+      ? builtinSchemaCover(item.identity.canonicalName, item.identity.ownerProjectId)
       : undefined;
   return (
     <article
@@ -973,7 +997,7 @@ function SchemaCard({
         <div className={styles.cover}>
           {cover ? (
             <Image
-              src={`/schema-covers/${cover}.jpg`}
+              src={cover}
               alt=""
               fill
               sizes="(max-width: 560px) 100vw, (max-width: 1100px) 50vw, (max-width: 1800px) 55vw, 880px"
@@ -1428,7 +1452,7 @@ function PublicProjectReading({
             {project.repositoryPath && project.access.actions.includes('edit-repository') && (
               <Link
                 className={styles.primaryLink}
-                href={`${project.repositoryPath}?tab=workspaces`}
+                href={workspaceShellLocation(project.repositoryPath)}
               >
                 Edit in workspace <ArrowRight size={16} />
               </Link>

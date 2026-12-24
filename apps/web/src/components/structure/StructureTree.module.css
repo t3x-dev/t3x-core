@@ -39,9 +39,12 @@
   font-size: 13px;
 }
 
-.row[data-selected="true"],
 .row:hover {
   background: var(--surface-app);
+}
+
+.row[data-selected="true"] {
+  background: var(--action-soft);
 }
 
 .row[data-picking="true"] {
@@ -209,8 +212,8 @@
   height: 28px;
   border-radius: var(--radius-md);
   padding: 0 10px;
-  background: var(--text-primary);
-  color: var(--surface-card);
+  background: var(--action);
+  color: var(--on-accent);
   font-size: 12px;
   font-weight: 600;
 }

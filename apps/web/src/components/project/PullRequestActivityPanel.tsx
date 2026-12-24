@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowRight, ArrowUp, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { shortHash } from '@/domain/format/formatters';
 import {
   type ActivityVersion,
@@ -175,7 +176,7 @@ function ActivityRow({ event, location }: { event: PullRequestActivity; location
             <span>Details</span>
           </summary>
           {facts.summarized && <p>{event.detail}</p>}
-          <pre>{JSON.stringify(event.audit, null, 2)}</pre>
+          {factsOpen && <JsonBlock value={event.audit} />}
         </details>
       )}
     </li>

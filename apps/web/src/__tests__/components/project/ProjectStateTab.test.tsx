@@ -9,7 +9,6 @@ import { RepositoryAddressContext } from '@/components/project/RepositoryRouteCo
 import { PRD_CORE_ARTIFACT, PRD_MODULE_ARTIFACTS } from '@/data/schemaModules';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import type { CommittedSchemaState } from '@/hooks/commits/useCommittedSchema';
-import { useCanvasStore } from '@/store/canvasStore';
 import type { ProjectSummary } from '@/store/projectStore';
 import type { ApiCommit, SkillArtifact } from '@/types/api';
 import type { SchemaArtifactPreview } from '@/types/schemaModules';
@@ -30,7 +29,6 @@ const hookMocks = vi.hoisted(() => ({
   createBranch: vi.fn(),
   fetchStateExport: vi.fn(),
   downloadStateExport: vi.fn(),
-  loadCanvas: vi.fn(),
   loadCommit: vi.fn(),
   loadCommits: vi.fn(),
   loadOperations: vi.fn(),
@@ -101,32 +99,6 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     ),
 }));
 
-vi.mock('@/components/canvas', () => ({
-  CanvasWorkspace: ({
-    embedded,
-    focusedBranch,
-    focusedCommitHash,
-    projectName,
-    stateHref,
-  }: {
-    embedded?: boolean;
-    focusedBranch?: string;
-    focusedCommitHash?: string;
-    projectName: string;
-    stateHref?: string;
-  }) => (
-    <div
-      data-embedded={String(embedded)}
-      data-focused-branch={focusedBranch}
-      data-focused-commit={focusedCommitHash}
-      data-testid="state-canvas-workspace"
-    >
-      {projectName}
-      {stateHref ? <a href={stateHref}>Back to State</a> : null}
-    </div>
-  ),
-}));
-
 const navigationMocks = vi.hoisted(() => ({
   pathname: '/t3x-dev/test-project',
   router: { push: vi.fn(), replace: vi.fn() },
@@ -179,10 +151,6 @@ vi.mock('@/hooks/commits/useCommitByHash', () => ({
 
 vi.mock('@/hooks/commits/useCommitOperations', () => ({
   useCommitOperations: () => ({ loadOperations: hookMocks.loadOperations }),
-}));
-
-vi.mock('@/hooks/canvas/useCanvasNodeActions', () => ({
-  useCanvasNodeActions: () => ({ load: hookMocks.loadCanvas }),
 }));
 
 vi.mock('@/hooks/projects/useSkillArtifact', () => ({
@@ -1411,28 +1379,28 @@ describe('ProjectStateTab', () => {
     localStorage.removeItem(key);
   });
 
-  it('remembers Canvas separately from the last Snapshot view and opens an addressed field in Structure', async () => {
-    const element = <ProjectStateTab projectId="proj_test" projectName="Test Project" />;
+  it('ignores a retired surface preference and opens a linked field without replacing the saved view', async () => {
+    localStorage.setItem('t3x.state-surface:proj_test', 'canvas');
     localStorage.setItem('t3x.state-view:proj_test', 'code');
-    navigationMocks.search = '';
-    const page = render(element);
-    fireEvent.click(await screen.findByRole('tab', { name: /Canvas/ }));
-    await screen.findByTestId('state-canvas-workspace');
-    page.unmount();
+    const element = <ProjectStateTab projectId="proj_test" projectName="Test Project" />;
     navigationMocks.search = 'field=network%2Ftimeout';
-    const link = render(element);
-    expect(await screen.findByRole('tab', { name: 'Structure' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-    link.unmount();
-    navigationMocks.search = '';
-    render(element);
-    expect(await screen.findByTestId('state-canvas-workspace')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /Snapshot/ }));
+    const page = render(element);
     await waitFor(() =>
-      expect(document.querySelector('[data-state-view]')).toHaveAttribute('data-state-view', 'code')
+      expect(page.container.querySelector('[data-state-view]')).toHaveAttribute(
+        'data-state-view',
+        'structure'
+      )
     );
+    page.unmount();
+    navigationMocks.search = '';
+    const reopened = render(element);
+    await waitFor(() =>
+      expect(reopened.container.querySelector('[data-state-view]')).toHaveAttribute(
+        'data-state-view',
+        'code'
+      )
+    );
+    expect(localStorage.getItem('t3x.state-view:proj_test')).toBe('code');
   });
 
   it('defaults to Overview and keeps legacy Render links on the same revision', async () => {
@@ -1447,8 +1415,7 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('tablist', { name: 'State views' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'History' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Propose change' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Snapshot/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /Canvas/ })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.queryByRole('tab', { name: /Snapshot|Canvas/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Render/ })).toBeNull();
     const overview = screen.getByRole('tab', { name: 'Overview' });
     const structure = screen.getByRole('tab', { name: 'Structure' });
@@ -1544,13 +1511,6 @@ describe('ProjectStateTab', () => {
       data: { source: 'authoring', actions: [], nextBeforeSequence: null },
     };
     hookMocks.projectWorkspaces = [];
-    useCanvasStore.setState({
-      edges: [],
-      loadError: null,
-      loading: false,
-      nodes: [],
-      projectId: 'proj_test',
-    } as never);
   });
 
   it.each([
@@ -1771,6 +1731,31 @@ describe('ProjectStateTab', () => {
     );
   });
 
+  it('keeps fields removed since the parent out of the current tree, links and search', async () => {
+    const root = PARENT_COMMIT.content.trees[0]!;
+    hookMocks.loadCommit.mockResolvedValue({
+      ...PARENT_COMMIT,
+      content: {
+        ...PARENT_COMMIT.content,
+        trees: [{ ...root, slots: { ...root.slots, retired: 'Parent only' } }],
+      },
+    });
+    navigationMocks.search = 'view=structure&field=prd%2Fretired';
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const title = tree.getByTitle('prd/title').closest('tr')!;
+    await waitFor(() =>
+      expect(title.querySelector('time')).toHaveAttribute('datetime', PARENT_COMMIT.committed_at)
+    );
+    expect(tree.getByText(/requested field is unavailable/)).toBeVisible();
+    expect(tree.queryByTitle('prd/retired')).toBeNull();
+    expect(tree.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
+    fireEvent.change(tree.getByRole('textbox', { name: 'Find a field or value' }), {
+      target: { value: 'retired' },
+    });
+    expect(tree.getByText('No matching fields.')).toBeVisible();
+  });
+
   it('leaves last modified unknown when the first parent is unavailable', async () => {
     hookMocks.loadCommit.mockRejectedValue(new Error('Parent unavailable'));
     renderStateTab();
@@ -1864,7 +1849,7 @@ describe('ProjectStateTab', () => {
     expect(action).toHaveTextContent('Published by');
     expect(action).toHaveTextContent('You');
     fireEvent.click(within(action).getByText('View exact YOps · 1 operation'));
-    expect(action).toHaveTextContent('"prd/summary/problem"');
+    expect(await within(action).findByText('"prd/summary/problem"')).toBeVisible();
   });
 
   it('traces the selected parent and leaf with their stored values', async () => {
@@ -2010,8 +1995,6 @@ describe('ProjectStateTab', () => {
     renderStateTab();
     const data = await screen.findByRole('region', { name: 'State structure' });
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'Snapshot',
-      'Canvas',
       'Overview',
       'Structure',
     ]);
@@ -2029,22 +2012,6 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('complementary', { name: 'Field trace' })).toHaveTextContent('problem');
     expect(screen.queryByRole('complementary', { name: 'Source information' })).toBeNull();
     expect(hookMocks.loadCommits).toHaveBeenCalledTimes(loads);
-  });
-
-  it('uses branch metadata without loading snapshot commits in Canvas mode', () => {
-    navigationMocks.search = 'view=canvas&branch=main';
-    hookMocks.branchHeads = { main: PRD_COMMIT.hash };
-
-    renderStateTab();
-
-    expect(screen.getByTestId('state-canvas-workspace')).toHaveAttribute(
-      'data-focused-branch',
-      'main'
-    );
-    expect(screen.queryByText('main has no HEAD commit.')).not.toBeInTheDocument();
-    expect(hookMocks.loadCommits).not.toHaveBeenCalled();
-    expect(hookMocks.loadCommit).not.toHaveBeenCalled();
-    expect(hookMocks.loadOperations).not.toHaveBeenCalled();
   });
 
   it('keeps key and value adjacent and collapses parent-managed state rows', async () => {
@@ -2630,61 +2597,6 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('dialog', { name: 'Export State' })).toHaveTextContent(PRD_COMMIT.hash);
   });
 
-  it('opens Canvas as a separate State mode without leaving the repository route', async () => {
-    navigationMocks.search = 'view=canvas';
-    renderStateTab();
-
-    await screen.findByTestId('state-canvas-workspace');
-    expect(screen.queryByRole('region', { name: 'State overview' })).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Multi-commit state canvas' })).toHaveClass(
-      'h-full',
-      'min-h-0',
-      'flex-1',
-      'overflow-hidden'
-    );
-    expect(screen.getByTestId('state-canvas-workspace')).toHaveAttribute(
-      'data-focused-branch',
-      'main'
-    );
-    expect(screen.queryByRole('tab', { name: /Structure/ })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('tab', { name: /Snapshot/ }));
-
-    expect(navigationMocks.router.replace).toHaveBeenLastCalledWith(
-      '/t3x-dev/test-project?view=structure',
-      {
-        scroll: false,
-      }
-    );
-    expect(screen.getByRole('tab', { name: /Structure/ })).toHaveAttribute('aria-selected', 'true');
-  });
-
-  it('clarifies that an empty focused branch does not own commits shown on the all-branch canvas', async () => {
-    hookMocks.loadCommits.mockResolvedValue([]);
-    navigationMocks.search = 'view=canvas';
-    renderStateTab();
-
-    expect(await screen.findByRole('status')).toHaveTextContent('main has no HEAD commit.');
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Canvas shows the evolution of all branches'
-    );
-    expect(screen.getByRole('status')).toHaveTextContent('cannot serve as the main PR base');
-  });
-
-  it('passes a deep-linked commit to Canvas for selection and centering', async () => {
-    navigationMocks.search = `view=canvas&branch=main&commit=${encodeURIComponent(PRD_COMMIT.hash)}`;
-
-    renderStateTab();
-
-    const canvas = await screen.findByTestId('state-canvas-workspace');
-    expect(canvas).toHaveAttribute('data-focused-branch', 'main');
-    expect(canvas).toHaveAttribute('data-focused-commit', PRD_COMMIT.hash);
-    expect(screen.getByRole('link', { name: 'Back to State' })).toHaveAttribute(
-      'href',
-      `/t3x-dev/test-project?view=structure&branch=main&commit=${encodeURIComponent(PRD_COMMIT.hash)}`
-    );
-  });
-
   it('uses committed workspace draft operations when the commit has no stored YOps log', async () => {
     hookMocks.loadCommits.mockResolvedValue([{ ...PRD_COMMIT, parents: [], yops_log_ids: [] }]);
     hookMocks.loadOperations.mockResolvedValue({ commit_hash: PRD_COMMIT.hash, operations: [] });
@@ -2894,38 +2806,6 @@ describe('ProjectStateTab', () => {
     expect(
       await screen.findByText('Commit response does not match the selected project and branch.')
     ).toBeInTheDocument();
-  });
-
-  it('ignores stale Canvas data from another project', async () => {
-    hookMocks.loadCommits.mockResolvedValue([]);
-    useCanvasStore.setState({
-      edges: [{ id: 'stale-edge', source: 'stale-parent', target: 'stale-commit' }],
-      nodes: [
-        {
-          data: {
-            branchName: 'stale-canvas-branch',
-            branchType: 'branch',
-            commitHash: 'sha256:stale-canvas-commit',
-            commitStatus: 'committed',
-            kind: 'unit',
-            timestamp: '2026-07-01T00:00:00.000Z',
-          },
-          id: 'stale-commit',
-          position: { x: 0, y: 0 },
-          type: 'unit',
-        },
-      ],
-      projectId: 'another-project',
-    } as never);
-
-    renderStateTab();
-
-    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'History' })).toHaveTextContent('History');
-    expect(screen.queryByText('stale-canvas-branch')).not.toBeInTheDocument();
-    expect(screen.queryByText(/stale-canvas-commit/)).not.toBeInTheDocument();
-
-    expect(screen.queryByRole('complementary', { name: 'Selected node' })).not.toBeInTheDocument();
   });
 
   it('keeps an empty main branch selected instead of redirecting to another branch', async () => {

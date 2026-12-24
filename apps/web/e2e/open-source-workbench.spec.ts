@@ -183,21 +183,19 @@ test.describe('Open-source workbench visual smoke', () => {
           },
         },
         {
-          name: 'canvas',
-          path: () => `/project/${projectId}?view=canvas`,
+          name: 'history',
+          path: () => `${repoRoot}/history`,
           ready: async (p) => {
-            await expect(p.locator('.react-flow')).toBeVisible({ timeout: 15000 });
-            await expect(p.locator('.react-flow__node').first()).toBeVisible({ timeout: 15000 });
+            await expect(p.locator(`[data-commit-hash="${promptTargetHash}"]`)).toBeVisible({ timeout: 15000 });
           },
         },
         {
-          name: 'canvas-focused-commit',
-          path: () => `/project/${projectId}?view=canvas&commit=${encodeHash(promptTargetHash)}`,
+          name: 'state-focused-commit',
+          path: () => `${repoRoot}?view=structure&commit=${encodeHash(promptTargetHash)}`,
           ready: async (p) => {
-            await expect(p.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible({
+            await expect(p.getByRole('region', { name: 'State structure', exact: true })).toBeVisible({
               timeout: 15000,
             });
-            await expect(p.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0);
             await expect(p.getByText('Commit Audit', { exact: true })).toHaveCount(0);
           },
         },

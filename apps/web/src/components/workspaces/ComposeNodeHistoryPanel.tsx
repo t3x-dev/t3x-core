@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   activityChannelLabel,
@@ -170,11 +171,17 @@ export function ComposeDetailValue({
         </section>
       ) : (
         <div className={styles.currentValue} data-type={type}>
-          <ExpandableText
-            text={unknown ? 'Unavailable' : valueLabel(value, Boolean(fields))}
-            expandedText={unknown ? 'Unavailable' : valueLabel(value, true)}
-            label={label}
-          />
+          {fields && raw ? (
+            <section aria-label={label}>
+              <JsonBlock value={value} />
+            </section>
+          ) : (
+            <ExpandableText
+              text={unknown ? 'Unavailable' : valueLabel(value)}
+              expandedText={unknown ? 'Unavailable' : valueLabel(value, true)}
+              label={label}
+            />
+          )}
         </div>
       )}
     </>
@@ -516,13 +523,17 @@ export function ComposeChangeReason({
         )}
       </dl>
       {operationNames.length > 0 && (
-        <details className={styles.yops}>
-          <summary>
-            View exact YOps · {operations.length}{' '}
-            {operations.length === 1 ? 'operation' : 'operations'}
-          </summary>
-          <pre>{JSON.stringify(operations, null, 2)}</pre>
-        </details>
+        <JsonDetails
+          className={styles.yops}
+          summary={
+            <>
+              View exact YOps · {operations.length}{' '}
+              {operations.length === 1 ? 'operation' : 'operations'}
+            </>
+          }
+        >
+          <JsonBlock value={operations} />
+        </JsonDetails>
       )}
     </section>
   );

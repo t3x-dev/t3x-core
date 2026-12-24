@@ -1,5 +1,9 @@
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
+export function branchWorkspaceId(branch: string, ownerId?: string | null) {
+  return `workspace_branch:${encodeURIComponent(branch)}${ownerId ? `:human:${encodeURIComponent(ownerId)}` : ''}`;
+}
+
 /**
  * Resolve the current working state of a branch. Persisted candidates should
  * be checked before preview fixtures.

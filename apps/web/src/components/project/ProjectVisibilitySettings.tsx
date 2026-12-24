@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import linkStyles from '@/components/settings/SettingsLink.module.css';
 import { Button } from '@/components/ui/button';
+import { exploreProjectHref } from '@/domain/project/exploreLocation';
 import { useProjectVisibility } from '@/hooks/projects/useProjectVisibility';
 import type { ProjectVisibility } from '@/types/api';
 import { SettingsSection } from './settings/SettingsSection';
@@ -135,10 +136,7 @@ function VisibilityForm({
           {saving ? 'Saving…' : 'Save visibility'}
         </Button>
         {currentVisibility === 'public' ? (
-          <Link
-            className={linkStyles.link}
-            href={`/explore/browse?project=${encodeURIComponent(projectId)}`}
-          >
+          <Link className={linkStyles.link} href={exploreProjectHref(projectId)}>
             Open public introduction <ArrowUpRight className="size-3.5" aria-hidden="true" />
           </Link>
         ) : null}

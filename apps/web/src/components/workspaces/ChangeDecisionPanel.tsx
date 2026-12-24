@@ -454,8 +454,8 @@ const STATUS_TONE: Record<Tone, { header: string; icon: string }> = {
     icon: 'text-[var(--status-warning)]',
   },
   done: {
-    header: 'border-[var(--accent-commit)]/15 bg-[var(--accent-commit)]/6',
-    icon: 'text-[var(--accent-commit)]',
+    header: 'border-[var(--commit)]/15 bg-[var(--commit)]/6',
+    icon: 'text-[var(--commit)]',
   },
   rejected: {
     header: 'border-[var(--status-error)]/15 bg-[var(--status-error-muted)]',
