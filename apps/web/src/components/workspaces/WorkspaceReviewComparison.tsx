@@ -27,6 +27,7 @@ export function WorkspaceReviewComparison({
   inlineDetails = false,
   changedFields,
   showEvidence = true,
+  committed = false,
 }: {
   before: unknown;
   after: unknown;
@@ -37,6 +38,7 @@ export function WorkspaceReviewComparison({
   inlineDetails?: boolean;
   changedFields?: ReviewComparisonRow[];
   showEvidence?: boolean;
+  committed?: boolean;
 }) {
   const design = useSettingsStore((state) => state.designVariant);
   const rows = useMemo(
@@ -45,9 +47,9 @@ export function WorkspaceReviewComparison({
   );
   const rowId = useId();
   const { value: fullTree, select: setFullTree } = useViewPreference({
-    key: 't3x.workspace.review-full-tree',
+    key: committed ? 't3x.history.full-tree' : 't3x.workspace.review-full-tree',
     options: [false, true],
-    defaultValue: false,
+    defaultValue: committed,
   });
   const affected = useMemo(() => {
     const paths = new Set<string>();
@@ -110,7 +112,11 @@ export function WorkspaceReviewComparison({
   const details = (
     <>
       {selected ? (
-        <aside className={styles.comparisonDetails} aria-label={`${subject} field Details`}>
+        <aside
+          className={styles.comparisonDetails}
+          data-compact={(committed && !expandValues) || undefined}
+          aria-label={`${subject} field Details`}
+        >
           {showEvidence && (
             <>
               <header>
@@ -270,9 +276,11 @@ export function WorkspaceReviewComparison({
                     <td>
                       <div
                         className={styles.comparisonField}
-                        style={{ paddingInlineStart: Math.min(row.node.depth, 4) * 6 }}
+                        style={{
+                          paddingInlineStart: Math.min(row.node.depth, 4) * (committed ? 12 : 6),
+                        }}
                       >
-                        {row.node.expandable ? (
+                        {row.node.expandable || (committed && row.before?.expandable) ? (
                           <button
                             type="button"
                             data-toggle=""
@@ -293,6 +301,8 @@ export function WorkspaceReviewComparison({
                               <ChevronDown aria-hidden="true" size={14} />
                             )}
                           </button>
+                        ) : committed ? (
+                          <span aria-hidden="true" className={styles.commitLeaf} />
                         ) : null}
                         <button
                           type="button"

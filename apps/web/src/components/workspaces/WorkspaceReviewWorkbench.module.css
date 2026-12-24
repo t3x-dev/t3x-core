@@ -910,6 +910,18 @@
   border: 0;
   border-radius: 0;
 }
+.commitLeaf {
+  flex: 0 0 28px;
+}
+.inlineDetails .comparisonDetails[data-compact] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 4px 12px;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+}
 .comparison[data-layout="inline"] .comparisonField button:not([data-toggle]) {
   min-height: 32px;
   color: var(--text-primary);

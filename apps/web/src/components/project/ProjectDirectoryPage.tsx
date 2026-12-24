@@ -244,7 +244,7 @@ function repositoryTasks(project: ProjectSummary) {
       {
         label: 'History',
         icon: Clock3,
-        href: getProjectIdHistoryPath(project.id, { repositoryPath: base, branch: 'main' }),
+        href: getProjectIdHistoryPath(project.id, { repositoryPath: base }),
       },
     ],
     edit: [

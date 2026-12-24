@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo } from 'react';
+import { WorkspaceReviewComparison } from '@/components/workspaces/WorkspaceReviewComparison';
 import type { CommittedStateDiff } from '@/domain/diff/committedStateDiff';
 import {
   alignStateYamlReview,
@@ -9,11 +9,13 @@ import {
   type StateYamlPair,
 } from '@/domain/diff/stateYamlReview';
 import { shortHash } from '@/domain/format/formatters';
-import { stateVersionHref } from '@/domain/project/objectLocation';
+import { revisionLabel } from '@/domain/history/historySearch';
+import { semanticContentToPlain } from '@/domain/project/stateViewModel';
+import { schemaFieldRows, schemaRecord } from '@/domain/schemas/schemaFieldEditing';
 import type { ApiCommit } from '@/types/api';
-import { withReturnTo } from '@/utils/navigationReturn';
-import { ChangeValues } from './ChangeValues';
 import styles from './CommittedChanges.module.css';
+import { CommittedFields } from './CommittedFields';
+import { CommittedSchemaChanges, type SchemaPair } from './CommittedSchemaChanges';
 
 function lineMatches(linePath: string | null, changePath: string): boolean {
   if (!linePath) return false;
@@ -121,7 +123,12 @@ export function CommittedChanges({
   returnTo,
   field,
   yaml = false,
+  tree = false,
+  tracing = false,
   parent = false,
+  previewHref,
+  schema,
+  onTrace,
 }: {
   diff: CommittedStateDiff;
   before: ApiCommit | null;
@@ -130,9 +137,42 @@ export function CommittedChanges({
   returnTo: string;
   field?: string;
   yaml?: boolean;
+  tree?: boolean;
+  tracing?: boolean;
   parent?: boolean;
+  previewHref?: string;
+  schema?: SchemaPair;
+  onTrace?: (path: string) => void;
 }) {
   const { changes, relations } = diff;
+  const schemaFirst =
+    !changes.length && relations?.length === 0 && !tree && !yaml && !field && !!schema;
+  const removed =
+    changes.length === 1 && changes[0]?.kind === 'removed'
+      ? (changes[0].structurePath ?? changes[0].path)
+      : null;
+  const retained = useMemo(
+    () =>
+      removed &&
+      [schema?.before, schema?.after].every(
+        (snapshot) =>
+          snapshot?.status === 'bound' &&
+          schemaFieldRows(schemaRecord(snapshot.definition)).some(
+            (row) => row.kind === 'slot' && row.semanticPath === removed.replace(/^candidate\//, '')
+          )
+      ),
+    [schema?.before, schema?.after, removed]
+  );
+  const plain = useMemo(
+    () =>
+      tree
+        ? {
+            before: before ? semanticContentToPlain(before.content) : {},
+            after: semanticContentToPlain(after.content),
+          }
+        : null,
+    [tree, before, after]
+  );
   const rows = useMemo(
     () =>
       yaml
@@ -142,105 +182,80 @@ export function CommittedChanges({
         : [],
     [before?.content, after.content, yaml]
   );
-  const matching = (path: string) =>
-    field && (path === field || path.startsWith(field + '/') || field.startsWith(path + '/'));
-  const exact = changes.findIndex((change) => (change.structurePath ?? change.path) === field);
-  const first =
-    exact >= 0
-      ? exact
-      : changes.findIndex((change) => matching(change.structurePath ?? change.path));
-  const compact =
-    !field &&
-    changes.length <= 2 &&
-    changes.every(({ beforeValue, afterValue }) =>
-      [beforeValue, afterValue].every(
-        (value) => !value || (value.length <= 60 && !value.includes('\n'))
-      )
-    );
-  function valueLink(commit: ApiCommit | null, path: string) {
-    if (!commit) return null;
-    return (
-      <Link
-        prefetch={false}
-        title={commit.hash}
-        href={withReturnTo(stateVersionHref(repositoryPath, commit, 'structure', path), returnTo)}
-      >
-        View in {shortHash(commit.hash)}
-      </Link>
-    );
-  }
   return (
     <>
-      <div className={styles.changesHeading}>
-        <h3>Changes</h3>
-        <span>
-          {changes.length} structure {changes.length === 1 ? 'change' : 'changes'}
-        </span>
-        <span>
-          {relations === null
-            ? 'Relations unavailable'
-            : relations.length + ' relation ' + (relations.length === 1 ? 'change' : 'changes')}
-        </span>
-      </div>
-      {field && (
-        <p className={styles.fieldLocation}>
-          <code>{field}</code>
-          {first < 0
-            ? 'No structure change at this path in this comparison.'
-            : exact < 0
-              ? 'Included in a related change.'
-              : 'Selected field'}
-        </p>
+      {schemaFirst && (
+        <CommittedSchemaChanges schema={schema} preview={!!previewHref} yaml={false} />
       )}
-      {yaml ? (
-        <div className={styles.yaml} data-history-scroll>
-          <YamlPane
-            label={parent ? 'Parent' : 'Base'}
-            digest={before ? shortHash(before.hash) : 'empty'}
-            rows={rows}
-            side="before"
-            changes={changes}
-          />
-          <YamlPane
-            label={parent ? 'Commit' : 'Target'}
-            digest={shortHash(after.hash)}
-            rows={rows}
-            side="after"
-            changes={changes}
-          />
-        </div>
-      ) : changes.length === 0 ? (
-        <p className={styles.scope}>No changes to tree nodes or stored fields.</p>
+      {schemaFirst ? (
+        <p className={styles.scope}>No changes to content or relations.</p>
       ) : (
-        <div className={styles.changeList}>
-          {changes.map((change, index) => {
-            const path = change.structurePath ?? change.path;
-            const added = change.kind === 'added',
-              removed = change.kind === 'removed';
-            return (
-              <details
-                key={change.id}
-                data-change-id={path}
-                className={styles.changeCard}
-                data-focused-change={field && index === first ? 'true' : undefined}
-                aria-current={field && index === first ? 'location' : undefined}
-                open={compact || index === (field ? first : 0)}
-              >
-                <summary title={'Generated summary · ' + change.summary}>
-                  <span className={styles.changeKind} data-kind={change.kind}>
-                    {change.kind}
-                  </span>
-                  <code>{path}</code>
-                </summary>
-                <ChangeValues
-                  before={added ? undefined : change.beforeValue}
-                  after={removed ? undefined : change.afterValue}
-                  beforeNote={!added && valueLink(before, path)}
-                  afterNote={!removed && valueLink(after, path)}
-                />
-              </details>
-            );
-          })}
+        <>
+          <div className={styles.changesHeading}>
+            <h3>Content</h3>
+            <span>
+              {changes.length} structure {changes.length === 1 ? 'change' : 'changes'}
+            </span>
+            <span>
+              {relations === null
+                ? 'Relations unavailable'
+                : relations.length + ' relation ' + (relations.length === 1 ? 'change' : 'changes')}
+            </span>
+          </div>
+          {plain ? (
+            <WorkspaceReviewComparison
+              key={JSON.stringify([before?.hash, after.hash])}
+              before={plain.before}
+              after={plain.after}
+              subject="Content"
+              versionLabel={
+                (before ? revisionLabel(before) : 'Empty') + ' → ' + revisionLabel(after)
+              }
+              inlineDetails
+              committed
+              showEvidence={false}
+            />
+          ) : yaml ? (
+            <div className={styles.yaml} data-history-scroll>
+              <YamlPane
+                label={parent ? 'Parent' : 'Base'}
+                digest={before ? shortHash(before.hash) : 'empty'}
+                rows={rows}
+                side="before"
+                changes={changes}
+              />
+              <YamlPane
+                label={parent ? 'Commit' : 'Target'}
+                digest={shortHash(after.hash)}
+                rows={rows}
+                side="after"
+                changes={changes}
+              />
+            </div>
+          ) : (
+            <CommittedFields
+              changes={changes}
+              before={before}
+              after={after}
+              repositoryPath={repositoryPath}
+              returnTo={returnTo}
+              field={field}
+              tracing={tracing}
+              previewHref={previewHref}
+              onTrace={onTrace}
+            />
+          )}
+          {retained && (
+            <p className={styles.scope}>
+              The value was removed. The Schema still defines{' '}
+              <code>{removed?.split('/').at(-1)}</code>.
+            </p>
+          )}
+        </>
+      )}
+      {schema && !schemaFirst && (
+        <div className={styles.schema}>
+          <CommittedSchemaChanges schema={schema} preview={!!previewHref} yaml={yaml} />
         </div>
       )}
       {relations === null ? (

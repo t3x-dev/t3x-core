@@ -350,7 +350,7 @@ export interface StateTreeContent {
   trees: StateTreeNode[];
 }
 
-function semanticContentToPlain(content: StateTreeContent): Record<string, unknown> {
+export function semanticContentToPlain(content: StateTreeContent): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const tree of content.trees ?? []) {
     const [key, value] = treeNodeToPlain(tree);

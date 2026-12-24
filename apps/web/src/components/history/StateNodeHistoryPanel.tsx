@@ -12,13 +12,8 @@ import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
 import { Badge } from '@/components/ui/badge';
-import {
-  commitByline,
-  commitTitle,
-  historyTime,
-  relativeTime,
-  shortHash,
-} from '@/domain/format/formatters';
+import { commitByline, historyTime, relativeTime, shortHash } from '@/domain/format/formatters';
+import { historyTitle, revisionLabel } from '@/domain/history/historySearch';
 import type {
   StateNodeHistoryEntry,
   StateNodeHistoryValue,
@@ -39,7 +34,7 @@ export function StateNodeHistoryPanel({
   name: string;
   onBack: () => void;
   field?: {
-    href: (revision: ApiCommit) => string;
+    href: (revision: ApiCommit) => string | undefined;
     readParent?: (hash: string, projectId: string) => Promise<ApiCommit>;
     remember: (hash: string, scanned: number, scroll?: number) => void;
     scroll?: number;
@@ -114,7 +109,7 @@ export function StateNodeHistoryPanel({
             <History aria-hidden="true" className="size-3.5 text-[var(--text-tertiary)]" />
             {field ? 'First-parent changes through' : 'Through'}{' '}
             <span title={commit.hash} className="font-mono">
-              {shortHash(commit.hash)}
+              {field ? revisionLabel(commit) : shortHash(commit.hash)}
             </span>
           </p>
         </div>
@@ -130,6 +125,8 @@ export function StateNodeHistoryPanel({
               <HistoryEntry
                 key={entry.commit.hash}
                 entry={entry}
+                path={path}
+                compact={!!field && entry.commit.hash === commit.hash}
                 href={field?.href(entry.commit)}
                 remember={
                   field
@@ -201,8 +198,8 @@ export function StateNodeHistoryPanel({
             />
           </summary>
           <p className="mt-2 text-[13px] leading-5 text-[var(--text-secondary)]">
-            First-parent history through {shortHash(commit.hash)}. Same path only; renames are not
-            followed.
+            First-parent history through {field ? revisionLabel(commit) : shortHash(commit.hash)}.
+            Only this path is tracked and renames are not followed.
           </p>
         </details>
       </footer>
@@ -212,13 +209,17 @@ export function StateNodeHistoryPanel({
 
 function HistoryEntry({
   entry,
+  path,
   selected,
+  compact,
   href,
   remember,
   focus,
 }: {
   entry: StateNodeHistoryEntry;
+  path: string;
   selected: boolean;
+  compact: boolean;
   href?: string;
   remember?: (hash: string) => void;
   focus?: boolean;
@@ -233,7 +234,7 @@ function HistoryEntry({
     <article
       aria-label={`Node change ${shortHash(entry.commit.hash)}`}
       data-returned={focus || undefined}
-      className="relative min-w-0 pb-6 pl-6 last:pb-0"
+      className={cn('relative min-w-0 pl-6 last:pb-0', compact ? 'pb-4' : 'pb-6')}
     >
       <span
         aria-hidden="true"
@@ -250,14 +251,14 @@ function HistoryEntry({
             className="text-[13px] font-medium text-[var(--accent-commit)] hover:underline"
             onNavigate={() => remember?.(entry.commit.hash)}
           >
-            View commit <code>{shortHash(entry.commit.hash)}</code>
+            View commit <code>{revisionLabel(entry.commit)}</code>
           </Link>
         ) : (
           <span
             title={entry.commit.hash}
             className="font-mono text-xs font-medium text-[var(--accent-commit)]"
           >
-            {shortHash(entry.commit.hash)}
+            {compact ? revisionLabel(entry.commit) : shortHash(entry.commit.hash)}
           </span>
         )}
         <Badge
@@ -270,44 +271,50 @@ function HistoryEntry({
               ? '− Removed'
               : '~ Modified'}
         </Badge>
-        {href ? (
-          selected && <span className="text-xs text-[var(--text-secondary)]">Selected version</span>
+        {compact ? (
+          <span className="text-xs text-[var(--text-secondary)]">Selected version</span>
         ) : (
-          <time
-            className="ml-auto shrink-0 text-xs italic tabular-nums text-[var(--text-tertiary)]"
-            dateTime={entry.commit.committed_at}
-            title={entry.commit.committed_at}
-          >
-            {relativeTime(entry.commit.committed_at)}
-          </time>
+          !href && (
+            <time
+              className="ml-auto shrink-0 text-xs italic tabular-nums text-[var(--text-tertiary)]"
+              dateTime={entry.commit.committed_at}
+              title={entry.commit.committed_at}
+            >
+              {relativeTime(entry.commit.committed_at)}
+            </time>
+          )
         )}
       </div>
-      {(entry.commit.message || entry.commit.operation_count !== undefined) && (
-        <p className="mt-2 text-[13px] font-medium leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere]">
-          {commitTitle(entry.commit.message, entry.commit.operation_count)}
-        </p>
+      {!compact && (
+        <>
+          {(entry.commit.message || entry.commit.operation_count !== undefined) && (
+            <p className="mt-2 text-[13px] font-medium leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere]">
+              {historyTitle(entry.commit, [{ path, kind: entry.kind }])}
+            </p>
+          )}
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-[var(--text-tertiary)]">
+            <span className="min-w-0 truncate" title={commitByline(entry.commit)}>
+              {commitByline(entry.commit)}
+            </span>
+            {href ? (
+              <time dateTime={entry.commit.committed_at} title={entry.commit.committed_at}>
+                {historyTime(entry.commit.committed_at)}
+              </time>
+            ) : (
+              selected && <span className="text-[var(--accent-commit)]">· Selected version</span>
+            )}
+          </div>
+          <div className="mt-3 overflow-hidden rounded-lg">
+            <HistoryValue
+              label="Before"
+              value={entry.before}
+              absent="No parent value"
+              removed={entry.kind === 'removed'}
+            />
+            <HistoryValue label="Result" value={entry.after} absent="Removed" />
+          </div>
+        </>
       )}
-      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-[var(--text-tertiary)]">
-        <span className="min-w-0 truncate" title={commitByline(entry.commit)}>
-          {commitByline(entry.commit)}
-        </span>
-        {href ? (
-          <time dateTime={entry.commit.committed_at} title={entry.commit.committed_at}>
-            {historyTime(entry.commit.committed_at)}
-          </time>
-        ) : (
-          selected && <span className="text-[var(--accent-commit)]">· Selected version</span>
-        )}
-      </div>
-      <div className="mt-3 overflow-hidden rounded-lg">
-        <HistoryValue
-          label="Before"
-          value={entry.before}
-          absent="No parent value"
-          removed={entry.kind === 'removed'}
-        />
-        <HistoryValue label="Result" value={entry.after} absent="Removed" />
-      </div>
     </article>
   );
 }

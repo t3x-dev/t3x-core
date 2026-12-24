@@ -48,15 +48,14 @@ export function buildStructuredStateDiff(
   );
 }
 
-/** Use the same structural scope as the detail, without serializing values for every list row. */
-export function structuredChangeCounts(baseline: StateTreeContent, head: StateTreeContent) {
-  const stats = { addedCount: 0, modifiedCount: 0, removedCount: 0 };
-  for (const { kind } of rawChangesFor({ baseline, head, literalValues: true })) {
-    if (kind === 'added') stats.addedCount++;
-    else if (kind === 'removed') stats.removedCount++;
-    else stats.modifiedCount++;
-  }
-  return stats;
+/** The timeline can search paths and describe changes without serializing every value. */
+export function structuredChangeIndex(baseline: StateTreeContent, head: StateTreeContent) {
+  return rawChangesFor({ baseline, head, literalValues: true }).map(
+    ({ kind, path, structurePath }) => ({
+      kind,
+      path: structurePath ?? path,
+    })
+  );
 }
 
 function rawChangesFor({

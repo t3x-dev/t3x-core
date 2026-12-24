@@ -46,6 +46,18 @@ it('keeps foreign list URLs out of the branch filter and falls back safely on an
   );
 });
 
+it('preserves the inspected field or comparison as the caller of a numbered commit', () => {
+  const from = (returnTo: string) =>
+    historyLocation(base, base + '/history/5', new URLSearchParams({ returnTo }).toString(), true);
+  const trace = base + '/history?commit=sha256%3Ab&trace=title';
+  expect(from(trace)).toMatchObject({ backLabel: 'Back to field history', returnHref: trace });
+  const comparison = base + '/branches/notes%2Fjan/diff?base=a&target=b';
+  expect(from(comparison)).toMatchObject({
+    backLabel: 'Back to comparison',
+    returnHref: comparison,
+  });
+});
+
 it('pins both ends of a branch comparison and can return to an encoded branch', () => {
   const caller = base + '/branches/feature%2Fone/workspace-shell';
   const result = new URL(

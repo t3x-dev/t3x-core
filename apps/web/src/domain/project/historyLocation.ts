@@ -23,7 +23,7 @@ function callerLabel(suffix: string | null, tab: string | null) {
   if (/^\/checks(\/|$)/.test(suffix) || tab === 'checks') return 'Back to Run';
   if (suffix === '/community' || tab === 'community') return 'Back to Community';
   if (suffix === '/pull-requests' || tab === 'pull-requests') return 'Back to pull request';
-  if (suffix === '/diff') return 'Back to comparison';
+  if (/^\/(?:branches\/[^/]+\/)?diff\/?$/.test(suffix)) return 'Back to comparison';
   if (!tab && /^(?:\/branches\/[^/]+|\/commits\/\d+)?\/?$/.test(suffix)) return 'Back to State';
   return 'Back to previous page';
 }
@@ -39,7 +39,10 @@ export function historyLocation(base: string, pathname: string, query: string, n
   const params = new URLSearchParams(query);
   const previous = safeInternalReturnTo(params.get('returnTo'), '');
   const source = new URL(previous || base, origin);
-  const fromList = numbered && listPattern.test(repositorySuffix(base, source) ?? '');
+  const fromList =
+    numbered &&
+    !source.searchParams.has('commit') &&
+    listPattern.test(repositorySuffix(base, source) ?? '');
   const branch =
     repositoryBranch(pathname, params) ??
     (fromList ? repositoryBranch(source.pathname, source.searchParams) : null) ??
@@ -58,7 +61,11 @@ export function historyLocation(base: string, pathname: string, query: string, n
   const target = new URL(returnHref, origin);
   const suffix = repositorySuffix(base, target);
   const tab = target.searchParams.get('tab');
-  const backLabel = callerLabel(suffix, tab);
+  const label = callerLabel(suffix, tab);
+  const backLabel =
+    label === 'Back to History' && target.searchParams.has('trace')
+      ? 'Back to field history'
+      : label;
   return { branch, listPath, caller, returnHref, backLabel };
 }
 

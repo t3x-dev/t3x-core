@@ -6,6 +6,12 @@
   color: var(--text-primary);
   font-size: 13px;
 }
+.currentRange {
+  font-size: 13px;
+  margin-bottom: 10px;
+  color: var(--text-secondary);
+}
+.currentRange,
 .header,
 .range,
 .panel,
@@ -30,6 +36,7 @@
   justify-content: space-between;
 }
 .header h1 {
+  color: var(--text-primary);
   font-size: 24px;
   line-height: 1.25;
   font-weight: 700;
@@ -90,7 +97,7 @@
 .endpoint strong {
   font-size: 13px;
 }
-.endpoint a {
+.endpoint a:last-child {
   margin-left: auto;
 }
 .endpoint h2 {
@@ -210,4 +217,29 @@
 }
 .stats > div + div {
   margin-top: 18px;
+}
+.page {
+  padding-inline: var(--page-inline-gutter, 16px);
+}
+@media (max-width: 760px) {
+  .range {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .direction {
+    flex-direction: row;
+    border-inline: 0;
+    border-block: 1px solid var(--stroke-divider);
+  }
+  .direction > svg {
+    transform: rotate(90deg);
+  }
+  .workbench {
+    overflow: auto;
+  }
+  .yaml {
+    min-width: 320px;
+  }
+  .stats {
+    flex: none;
+  }
 }

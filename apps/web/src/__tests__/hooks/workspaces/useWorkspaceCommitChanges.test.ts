@@ -21,6 +21,24 @@ const view = (commitDigest: string, projectId = 'p'): WorkspaceCommitChanges => 
   schemaReview: null,
 });
 beforeEach(() => mocks.read.mockReset());
+it('does not read the archive before a version is known', () => {
+  const { result } = renderHook(() => useWorkspaceCommitChanges('p', null));
+  expect(result.current.loading).toBe(false);
+  expect(mocks.read).not.toHaveBeenCalled();
+});
+it('stops on a non-advancing action cursor while keeping the first page for retry', async () => {
+  mocks.read
+    .mockResolvedValueOnce({ ...view('first'), nextBeforeSequence: 5 })
+    .mockResolvedValueOnce({ ...view('first'), nextBeforeSequence: 5 })
+    .mockResolvedValueOnce(view('first'));
+  const { result } = renderHook(() => useWorkspaceCommitChanges('p', 'first'));
+  await waitFor(() => expect(result.current.data?.nextBeforeSequence).toBe(5));
+  act(() => result.current.loadMore());
+  await waitFor(() => expect(result.current.error).toMatch(/did not advance/));
+  expect(result.current.data?.nextBeforeSequence).toBe(5);
+  act(() => result.current.retry());
+  await waitFor(() => expect(result.current.data?.nextBeforeSequence).toBeNull());
+});
 it('discards a late response from the previously selected Commit', async () => {
   let old!: (data: WorkspaceCommitChanges) => void;
   mocks.read

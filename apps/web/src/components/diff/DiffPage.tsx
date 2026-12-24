@@ -15,6 +15,8 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { CommitRangeList } from '@/components/history/CommitRangeList';
+import { ChangeVersions } from '@/components/history/HistoryComparison';
 import {
   FeatureTourOverlay,
   type FeatureTourStep,
@@ -22,10 +24,12 @@ import {
 import { JsonDocument } from '@/components/shared/JsonView';
 import { TreeGraphView } from '@/components/tree-graph';
 import { committedStateDiff } from '@/domain/diff/committedStateDiff';
+import { structuredChangeIndex } from '@/domain/diff/structuredStateDiff';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { commitByline, commitTitle, historyTime, shortHash } from '@/domain/format/formatters';
+import { commitByline, historyTime, shortHash } from '@/domain/format/formatters';
+import { historyTitle, revisionLabel } from '@/domain/history/historySearch';
 import { comparisonReturnLabel } from '@/domain/project/historyLocation';
-import { stateVersionHref } from '@/domain/project/objectLocation';
+import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
@@ -33,12 +37,14 @@ import {
   pullRequestsHref,
   repositoryBranch,
 } from '@/domain/project/repoPath';
+import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useHistoryPosition } from '@/hooks/commits/useHistoryPosition';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
 import { useTreeDiff } from '@/hooks/shared/useTreeDiff';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit, DiffResponse } from '@/types/api';
 import { buildReturnTo, safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import { CommittedChanges } from './CommittedChanges';
@@ -157,21 +163,38 @@ function RelationChangesBlock({ diff }: { diff: TreeDiff }) {
 function Endpoint({
   label,
   commit,
+  archive,
   repositoryPath,
   back,
 }: {
   label: 'Base' | 'Target';
   commit: ApiCommit;
+  archive: ReturnType<typeof useWorkspaceCommitChanges>;
   repositoryPath?: string;
   back: string;
 }) {
+  const title = useMemo(() => {
+    const parent = authoringSemanticContent(archive.data?.base);
+    return historyTitle(
+      commit,
+      parent ? structuredChangeIndex(parent, commit.content) : undefined,
+      archive.data?.schemaReview
+    );
+  }, [archive.data, commit]);
+  const history = getProjectIdHistoryPath(commit.project_id, { repositoryPath, returnTo: back });
   return (
     <section className={styles.endpoint} aria-label={label + ' version'}>
       <div className={styles.line}>
         <strong>{label}</strong>
-        {commit.address_number && <span>#{commit.address_number}</span>}
+        <Link
+          className={styles.revision}
+          href={historyCommitHref(history, commit)}
+          prefetch={false}
+        >
+          {commit.address_number ? '#' + commit.address_number : 'Full record'}
+        </Link>
         <code title={commit.hash}>{shortHash(commit.hash)}</code>
-        {commit.branch && (
+        {commit.branch && !commit.branchUnavailable && (
           <span>
             <GitBranch aria-hidden="true" size={13} />
             {commit.branch}
@@ -184,7 +207,7 @@ function Endpoint({
           View {label.toLowerCase()} State
         </Link>
       </div>
-      <h2>{commitTitle(commit.message, commit.operation_count)}</h2>
+      <h2 title={commit.message ?? undefined}>{title}</h2>
       <div className={styles.line}>
         {commitByline(commit)}
         <time dateTime={commit.committed_at} title={commit.committed_at}>
@@ -197,6 +220,7 @@ function Endpoint({
 
 const tabs = [
   { id: 'structure', label: 'Structure' },
+  { id: 'tree', label: 'Tree' },
   { id: 'yaml', label: 'YAML' },
   { id: 'graph', label: 'Target graph' },
   { id: 'json', label: 'JSON' },
@@ -229,12 +253,15 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
   const returnHref = safeInternalReturnTo(params.get('returnTo'), historyHref);
   const backLabel = comparisonReturnLabel(repo, returnHref);
   const address = buildReturnTo(pathname, params);
+  const [choosing, setChoosing] = useState(false);
   const { loadCommit } = useCommitByHash();
   const { loadDiff } = useTreeDiff();
   const intro = useIntroDemoQueryFlag();
   const { completeIntroDemo } = useIntroDemoCompletion(projectId);
   const [tourOpen, setTourOpen] = useState(false);
   const [data, setData] = useState<Comparison>();
+  const baseSchema = useWorkspaceCommitChanges(projectId, data?.base.hash ?? null);
+  const targetSchema = useWorkspaceCommitChanges(projectId, data?.target.hash ?? null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const format = useViewPreference({
@@ -336,7 +363,18 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
   return (
     <div className={styles.page} ref={position} data-diff-view="">
       <header className={styles.header} data-intro-target="diff-header">
-        <h1>Compare versions</h1>
+        <div className={styles.line}>
+          <h1>Compare versions</h1>
+          <button
+            type="button"
+            aria-expanded={choosing}
+            onClick={() => setChoosing((value) => !value)}
+            className={styles.button}
+          >
+            <GitCompareArrows size={14} aria-hidden="true" />
+            {choosing ? 'Cancel selection' : 'Change versions'}
+          </button>
+        </div>
         <div className={styles.line}>
           <Link href={repo} prefetch={false}>
             Repository
@@ -356,6 +394,14 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
           </button>
         </div>
       </header>
+      {choosing && (
+        <ChangeVersions
+          projectId={projectId}
+          address={address}
+          base={baseHash}
+          target={targetHash}
+        />
+      )}
       {error ? (
         <section className={styles.feedback} role="alert">
           <h2>Comparison unavailable</h2>
@@ -373,31 +419,40 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
         </output>
       ) : (
         <>
-          <div className={styles.range}>
-            <Endpoint
-              label="Base"
-              commit={data.base}
-              repositoryPath={repositoryPath}
-              back={address}
-            />
-            <div className={styles.direction}>
-              <ArrowRight aria-label="to" size={20} />
-              <button
-                type="button"
-                onClick={() => change({ base: targetHash, target: baseHash, node: null }, true)}
-                disabled={baseHash === targetHash}
-              >
-                <ArrowLeftRight aria-hidden="true" size={15} />
-                Swap
-              </button>
+          {choosing ? (
+            <p className={styles.currentRange}>
+              Showing {revisionLabel(data.base)} → {revisionLabel(data.target)} until you apply the
+              new comparison.
+            </p>
+          ) : (
+            <div className={styles.range}>
+              <Endpoint
+                label="Base"
+                archive={baseSchema}
+                commit={data.base}
+                repositoryPath={repositoryPath}
+                back={address}
+              />
+              <div className={styles.direction}>
+                <ArrowRight aria-label="to" size={20} />
+                <button
+                  type="button"
+                  onClick={() => change({ base: targetHash, target: baseHash, node: null }, true)}
+                  disabled={baseHash === targetHash}
+                >
+                  <ArrowLeftRight aria-hidden="true" size={15} />
+                  Swap
+                </button>
+              </div>
+              <Endpoint
+                label="Target"
+                archive={targetSchema}
+                commit={data.target}
+                repositoryPath={repositoryPath}
+                back={address}
+              />
             </div>
-            <Endpoint
-              label="Target"
-              commit={data.target}
-              repositoryPath={repositoryPath}
-              back={address}
-            />
-          </div>
+          )}
           <div className={styles.panel}>
             <div className={styles.tabs} data-intro-target="diff-tabs">
               {tabs.map((item) => (
@@ -432,17 +487,34 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
                 </button>
               </p>
             )}
-            {tab === 'structure' && (
+            {(tab === 'structure' || tab === 'tree') && (
               <section className={styles.structure} aria-label="Net changes">
                 <p>
                   {diff.changes.length === 0 && diff.relations?.length === 0
-                    ? 'No net changes to structure or relations. Intermediate edits may still appear in History.'
-                    : 'Net changes from base to target. Intermediate edits are not shown.'}
+                    ? 'No net changes to structure or relations. The versions may still have edits in between.'
+                    : 'Net changes from base to target.'}
                 </p>
                 <CommittedChanges
                   diff={diff}
+                  tree={tab === 'tree'}
                   before={data.base}
                   after={data.target}
+                  repositoryPath={repositoryPath}
+                  returnTo={address}
+                  schema={{
+                    before: baseSchema.data?.schemaReview?.draft,
+                    after: targetSchema.data?.schemaReview?.draft,
+                    loading: baseSchema.loading || targetSchema.loading,
+                    error: baseSchema.error || targetSchema.error,
+                    retry: () => {
+                      if (baseSchema.error) baseSchema.retry();
+                      if (targetSchema.error) targetSchema.retry();
+                    },
+                  }}
+                />
+                <CommitRangeList
+                  base={data.base}
+                  target={data.target}
                   repositoryPath={repositoryPath}
                   returnTo={address}
                 />
