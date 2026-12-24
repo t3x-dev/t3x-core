@@ -1,9 +1,11 @@
 'use client';
 
-import * as yaml from 'js-yaml';
-import { Check, Code2, Copy, GitBranch, Search } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type StateYamlReviewLine, stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
+import { Check, ChevronDown, ChevronUp, Code2, Copy, GitBranch, Search } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { JsonCodeView } from '@/components/shared/JsonView';
+import type { StateYamlReviewLine } from '@/domain/diff/stateYamlReview';
+import { jsonFromYaml, jsonLinePaths, matchingCodeLines } from '@/domain/format/json';
+import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 import styles from './WorkspaceReviewCode.module.css';
@@ -54,41 +56,45 @@ export function WorkspaceReviewCodeView({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const jsonText = useMemo(() => {
-    try {
-      return JSON.stringify(yaml.load(yamlText) ?? null, null, 2);
-    } catch {
-      return JSON.stringify({ error: 'Unable to parse canonical YAML.' }, null, 2);
-    }
-  }, [yamlText]);
-  const reviewLines = useMemo(() => {
-    if (!review) return undefined;
-    if (codeMode !== 'json') return review.lines;
-    const paths = stateYamlLinePaths(jsonText);
-    return jsonText.split('\n').map((text, index) => ({
-      text,
-      path: paths[index],
-      kind: 'unchanged' as const,
-    }));
-  }, [codeMode, jsonText, review?.lines]);
-  const displayText = reviewLines
-    ? reviewLines.map((line) => line.text).join('\n')
-    : codeMode === 'json'
-      ? jsonText
-      : yamlText;
-  const lines = displayText.split('\n');
+  const jsonMode = codeMode === 'json';
+  const jsonText = useMemo(() => (jsonMode ? jsonFromYaml(yamlText) : null), [jsonMode, yamlText]);
+  const unavailable = jsonMode && jsonText === null;
+  const reviewLines = jsonMode ? undefined : review?.lines;
+  const displayText = useMemo(
+    () =>
+      jsonMode
+        ? (jsonText ?? '')
+        : reviewLines
+          ? reviewLines.map((line) => line.text).join('\n')
+          : yamlText,
+    [jsonMode, jsonText, reviewLines, yamlText]
+  );
+  const lines = useMemo(() => displayText.split('\n'), [displayText]);
+  const hasReview = !!review;
+  const jsonPaths = useMemo(
+    () => (hasReview && jsonMode ? jsonLinePaths(lines) : undefined),
+    [hasReview, jsonMode, lines]
+  );
   const selectedIndex =
     reviewLines?.findIndex(
       (line) => line.path === review?.selectedPath && line.kind !== 'removed'
     ) ?? -1;
-  const activeLine =
-    selectedIndex >= 0
+  const activeLine = jsonPaths
+    ? jsonPaths.indexOf(review?.selectedPath ?? '')
+    : selectedIndex >= 0
       ? selectedIndex
       : (reviewLines?.findIndex((line) => line.path === review?.selectedPath) ?? -1);
-  const normalizedSearchQuery = searchQuery.trim().toLowerCase();
-  const matchCount = normalizedSearchQuery
-    ? lines.filter((line) => line.toLowerCase().includes(normalizedSearchQuery)).length
-    : 0;
+  const normalizedSearchQuery = searchOpen ? searchQuery.trim().toLowerCase() : '';
+  const matches = useMemo(
+    () => matchingCodeLines(lines, normalizedSearchQuery),
+    [lines, normalizedSearchQuery]
+  );
+  const matchCount = matches.length;
+  const [matchIndex, setMatchIndex] = useState(0);
+  const position = matchCount ? matchIndex % matchCount : 0;
+  const move = (step: number) => {
+    if (matchCount) setMatchIndex((position + step + matchCount) % matchCount);
+  };
   const fileName = `${rootKey}-state.${codeMode === 'json' ? 'json' : 'yaml'}`;
   const codeKindLabel =
     review && codeMode !== 'json'
@@ -103,12 +109,30 @@ export function WorkspaceReviewCodeView({
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
 
-  const handleCopyCode = useCallback(async () => {
-    // A unified diff is not valid YAML. Copy the actual result, never the merged before/after lines.
-    await navigator.clipboard.writeText(codeMode === 'json' ? jsonText : yamlText);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1500);
-  }, [codeMode, jsonText, yamlText]);
+  const { copy } = useClipboard();
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copySequence = useRef(0);
+  useEffect(() => {
+    copySequence.current++;
+    setCopied(false);
+    setCopyFailed(false);
+    setMatchIndex(0);
+  }, [codeMode, yamlText]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  async function handleCopyCode() {
+    // A unified diff is not valid YAML. Always copy the actual result.
+    const result = jsonMode ? jsonText : yamlText;
+    if (result === null) return;
+    const sequence = ++copySequence.current;
+    const success = await copy(result);
+    if (sequence !== copySequence.current) return;
+    setCopied(success);
+    setCopyFailed(!success);
+  }
 
   return (
     <section
@@ -184,6 +208,7 @@ export function WorkspaceReviewCodeView({
                   : `Copy ${codeMode === 'json' ? 'JSON' : 'YAML'} ${review ? 'result' : 'code'}`
               }
               className="inline-flex size-8 items-center justify-center rounded-[5px] border border-[var(--stroke-divider)] bg-[var(--surface-card)] text-[var(--text-secondary)] shadow-[var(--fx-shadow-sm)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50"
+              disabled={unavailable}
               onClick={() => void handleCopyCode()}
               title={copied ? 'Copied' : review ? 'Copy result' : 'Copy code'}
               type="button"
@@ -212,24 +237,66 @@ export function WorkspaceReviewCodeView({
 
         {searchOpen ? (
           <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-5 py-2">
-            <label className="group relative h-8 w-[min(360px,42vw)] min-w-[220px] rounded-[5px] bg-[var(--surface-app)] p-[2px] transition-colors focus-within:bg-[var(--accent-commit)]/10">
+            <label className="group relative h-8 w-[min(360px,42vw)] min-w-0 rounded-[5px] bg-[var(--surface-app)] p-[2px] transition-colors focus-within:bg-[var(--accent-commit)]/10">
               <Search
                 aria-hidden="true"
                 className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-tertiary)] transition-colors group-focus-within:text-[var(--accent-commit)]"
               />
               <input
                 className="h-full w-full rounded-[4px] border border-[var(--stroke-divider)] bg-[var(--surface-card)] pl-8 pr-3 font-mono text-[12px] text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-commit)]"
-                onChange={(event) => setSearchQuery(event.target.value)}
+                aria-label="Find in code"
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setMatchIndex(0);
+                }}
+                onKeyDown={(event) => {
+                  if (jsonMode && event.key === 'Enter') move(event.shiftKey ? -1 : 1);
+                  if (event.key === 'Escape') setSearchOpen(false);
+                }}
                 placeholder="Find in code..."
                 ref={searchInputRef}
                 value={searchQuery}
               />
             </label>
             <span className="font-mono text-xs leading-4 text-[var(--text-tertiary)]">
-              {normalizedSearchQuery ? `${String(matchCount)} matches` : 'No query'}
+              {normalizedSearchQuery
+                ? jsonMode && matchCount
+                  ? `${position + 1} of ${matchCount}`
+                  : `${String(matchCount)} matches`
+                : 'No query'}
             </span>
+            {jsonMode && (
+              <>
+                <button
+                  type="button"
+                  disabled={!matchCount}
+                  aria-label="Previous match"
+                  onClick={() => move(-1)}
+                >
+                  <ChevronUp size={16} />
+                </button>
+                <button
+                  type="button"
+                  disabled={!matchCount}
+                  aria-label="Next match"
+                  onClick={() => move(1)}
+                >
+                  <ChevronDown size={16} />
+                </button>
+              </>
+            )}
           </div>
         ) : null}
+        {unavailable && (
+          <p role="alert" className="p-3">
+            Cannot display this version as JSON. YAML and Raw remain available.
+          </p>
+        )}
+        {copyFailed && (
+          <p role="alert" className="p-3">
+            Could not copy the code.
+          </p>
+        )}
 
         <section
           className={cn(styles.codeViewport, embedded && 'grow')}
@@ -237,68 +304,78 @@ export function WorkspaceReviewCodeView({
           // biome-ignore lint/a11y/noNoninteractiveTabindex: Long code lines remain keyboard-scrollable horizontally.
           tabIndex={0}
         >
-          <code className="block min-w-max py-4 pr-6">
-            {lines.map((line, index) => {
-              const highlightedBySearch =
-                Boolean(normalizedSearchQuery) &&
-                line.toLowerCase().includes(normalizedSearchQuery);
-              const meta = reviewLines?.[index];
-              const selectable = Boolean(meta?.path && review);
-              const Line = selectable ? 'button' : 'span';
-              return (
-                <Line
-                  aria-label={
-                    selectable ? `Select code path ${meta?.path}, line ${index + 1}` : undefined
-                  }
-                  aria-pressed={selectable ? activeLine === index : undefined}
-                  data-selected={review && activeLine === index ? 'true' : undefined}
-                  data-diff-kind={meta?.kind}
-                  type={selectable ? 'button' : undefined}
-                  onClick={
-                    selectable
-                      ? () => {
-                          if (meta?.path) review?.onSelectPath(meta.path);
-                        }
-                      : undefined
-                  }
-                  className={cn(
-                    'group grid min-h-[22px] grid-cols-[52px_max-content] transition-colors hover:bg-[var(--surface-hover)]',
-                    meta?.kind === 'added' && 'bg-[var(--diff-added-bg)]',
-                    meta?.kind === 'removed' && 'bg-[var(--diff-removed-bg)]',
-                    selectable &&
-                      'w-full cursor-pointer text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--accent-commit)]',
-                    (highlightedBySearch || (review && activeLine === index)) &&
-                      'bg-[var(--accent-commit-soft)]'
-                  )}
-                  key={String(index)}
-                >
-                  <span className="sticky left-0 z-10 select-none border-r border-[var(--stroke-divider)] bg-[var(--editor-gutter)] px-3 text-right text-[var(--text-quaternary)] transition-colors group-hover:text-[var(--text-tertiary)]">
-                    {index + 1}
-                  </span>
-                  <span className="relative whitespace-pre pl-5 pr-8">
-                    {meta && meta.kind !== 'unchanged' ? (
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          'absolute left-1',
-                          meta.kind === 'added'
-                            ? 'text-[var(--diff-added-text)]'
-                            : 'text-[var(--diff-removed-text)]'
-                        )}
-                      >
-                        {meta.kind === 'added' ? '+' : '−'}
-                      </span>
-                    ) : null}
-                    {codeMode === 'raw'
-                      ? line
-                      : codeMode === 'json'
-                        ? renderHighlightedJsonLine(line, index)
-                        : renderHighlightedYamlLine(line, index)}
-                  </span>
-                </Line>
-              );
-            })}
-          </code>
+          {jsonMode ? (
+            !unavailable && (
+              <JsonCodeView
+                text={displayText}
+                lines={lines}
+                search={normalizedSearchQuery}
+                matchLine={matches[position]}
+                paths={jsonPaths}
+                selectedLine={activeLine >= 0 ? activeLine : undefined}
+                onSelectPath={review?.onSelectPath}
+              />
+            )
+          ) : (
+            <code className="block min-w-max py-4 pr-6">
+              {lines.map((line, index) => {
+                const highlightedBySearch =
+                  Boolean(normalizedSearchQuery) &&
+                  line.toLowerCase().includes(normalizedSearchQuery);
+                const meta = reviewLines?.[index];
+                const selectable = Boolean(meta?.path && review);
+                const Line = selectable ? 'button' : 'span';
+                return (
+                  <Line
+                    aria-label={
+                      selectable ? `Select code path ${meta?.path}, line ${index + 1}` : undefined
+                    }
+                    aria-pressed={selectable ? activeLine === index : undefined}
+                    data-selected={review && activeLine === index ? 'true' : undefined}
+                    data-diff-kind={meta?.kind}
+                    type={selectable ? 'button' : undefined}
+                    onClick={
+                      selectable
+                        ? () => {
+                            if (meta?.path) review?.onSelectPath(meta.path);
+                          }
+                        : undefined
+                    }
+                    className={cn(
+                      'group grid min-h-[22px] grid-cols-[52px_max-content] transition-colors hover:bg-[var(--surface-hover)]',
+                      meta?.kind === 'added' && 'bg-[var(--diff-added-bg)]',
+                      meta?.kind === 'removed' && 'bg-[var(--diff-removed-bg)]',
+                      selectable &&
+                        'w-full cursor-pointer text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--accent-commit)]',
+                      (highlightedBySearch || (review && activeLine === index)) &&
+                        'bg-[var(--accent-commit-soft)]'
+                    )}
+                    key={String(index)}
+                  >
+                    <span className="sticky left-0 z-10 select-none border-r border-[var(--stroke-divider)] bg-[var(--editor-gutter)] px-3 text-right text-[var(--text-quaternary)] transition-colors group-hover:text-[var(--text-tertiary)]">
+                      {index + 1}
+                    </span>
+                    <span className="relative whitespace-pre pl-5 pr-8">
+                      {meta && meta.kind !== 'unchanged' ? (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'absolute left-1',
+                            meta.kind === 'added'
+                              ? 'text-[var(--diff-added-text)]'
+                              : 'text-[var(--diff-removed-text)]'
+                          )}
+                        >
+                          {meta.kind === 'added' ? '+' : '−'}
+                        </span>
+                      ) : null}
+                      {codeMode === 'raw' ? line : renderHighlightedYamlLine(line, index)}
+                    </span>
+                  </Line>
+                );
+              })}
+            </code>
+          )}
         </section>
 
         <footer className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--stroke-divider)] bg-[var(--surface-card)] px-5 py-1 text-xs leading-4 text-[var(--text-tertiary)]">
@@ -321,11 +398,13 @@ export function WorkspaceReviewCodeView({
           </span>
           <span className="hidden h-4 w-px bg-[var(--stroke-divider)] sm:block" />
           <span>Indentation: 2 spaces</span>
-          <span className="hidden sm:inline">{String(lines.length)} lines</span>
+          <span className="hidden sm:inline">{unavailable ? '—' : String(lines.length)} lines</span>
           <span className="ml-auto rounded-[4px] bg-[var(--surface-app)] px-2 py-0.5 font-mono text-xs font-semibold leading-4 text-[var(--text-tertiary)]">
             {codeKindLabel}
           </span>
-          <span className="font-mono text-xs">{formatCodeSize(displayText)}</span>
+          <span className="font-mono text-xs">
+            {unavailable ? '—' : formatCodeSize(displayText)}
+          </span>
         </footer>
       </div>
     </section>
@@ -398,45 +477,6 @@ function renderHighlightedYamlValue(value: string, keyPrefix: string): ReactNode
   );
 }
 
-function renderHighlightedJsonLine(line: string, lineIndex: number): ReactNode {
-  if (!line) return null;
-  const keyLine = line.match(/^(\s*)("[^"]+")(:)(\s*)(.*)$/);
-  if (keyLine) {
-    const [, indent, key, colon, gap, value] = keyLine;
-    return (
-      <>
-        {indent}
-        <span className="font-semibold text-[var(--yaml-key)]">{key}</span>
-        <span className="text-[var(--yaml-punctuation)]">{colon}</span>
-        {gap}
-        {renderHighlightedJsonValue(value, `json-${String(lineIndex)}`)}
-      </>
-    );
-  }
-  return renderHighlightedJsonValue(line, `json-line-${String(lineIndex)}`);
-}
-
-function renderHighlightedJsonValue(value: string, keyPrefix: string): ReactNode {
-  const leadingSpace = value.match(/^\s*/)?.[0] ?? '';
-  const rawValue = value.slice(leadingSpace.length);
-  if (!rawValue) return leadingSpace;
-  const hasComma = rawValue.endsWith(',');
-  const valueBody = hasComma ? rawValue.slice(0, -1) : rawValue;
-  return (
-    <>
-      {leadingSpace}
-      <span className={jsonValueClassName(valueBody)} key={`${keyPrefix}-value`}>
-        {valueBody}
-      </span>
-      {hasComma ? (
-        <span className="text-[var(--yaml-punctuation)]" key={`${keyPrefix}-comma`}>
-          ,
-        </span>
-      ) : null}
-    </>
-  );
-}
-
 function splitInlineComment(value: string): { code: string; comment: string } {
   if (value.trimStart().startsWith('#')) return { code: '', comment: value };
   const match = value.match(/(\s+#.*)$/);
@@ -465,25 +505,8 @@ function yamlValueClassName(value: string): string {
   return 'text-[var(--yaml-string)]';
 }
 
-function jsonValueClassName(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return 'text-[var(--text-primary)]';
-  if (/^".*"$/.test(trimmed)) return 'text-[var(--yaml-string)]';
-  if (/^-?\d+(\.\d+)?$/.test(trimmed)) return 'text-[var(--yaml-number)]';
-  if (/^(true|false|null)$/i.test(trimmed)) return 'text-[var(--yaml-ref)]';
-  const first = trimmed.at(0);
-  const last = trimmed.at(-1);
-  if (
-    ['[', ']', '{', '}'].includes(trimmed) ||
-    ((first === '[' || first === '{') && (last === ']' || last === '}'))
-  ) {
-    return 'text-[var(--yaml-bracket)]';
-  }
-  return 'text-[var(--text-primary)]';
-}
-
 function formatCodeSize(value: string): string {
-  const bytes = value.length;
+  const bytes = new TextEncoder().encode(value).byteLength;
   if (bytes < 1024) return `${String(bytes)} B`;
   const size = bytes / 1024;
   return `${size < 10 ? size.toFixed(1) : size.toFixed(0)} KB`;

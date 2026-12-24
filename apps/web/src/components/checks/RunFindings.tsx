@@ -2,8 +2,9 @@ import { ArrowRight, Braces, FileText } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import type { CheckFinding } from '@/domain/project/checks';
-import { findingText, type LocatedFinding } from '@/domain/project/runFindings';
+import type { LocatedFinding } from '@/domain/project/runFindings';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import { FindingValue } from './FindingValue';
 import s from './RunFindings.module.css';
 
 function severityOf(finding: CheckFinding) {
@@ -100,13 +101,13 @@ export function FindingDetails({
           <div>
             <dt>Expected</dt>
             <dd>
-              <pre>{findingText(finding.expected)}</pre>
+              <FindingValue value={finding.expected} />
             </dd>
           </div>
           <div>
             <dt>Actual</dt>
             <dd>
-              <pre>{findingText(finding.actual)}</pre>
+              <FindingValue value={finding.actual} />
             </dd>
           </div>
         </dl>

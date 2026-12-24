@@ -3967,7 +3967,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(controller.prepareReview).toHaveBeenCalledOnce();
   });
 
-  it('shows the matching saved action and original YOps beside a selected Review diff', () => {
+  it('shows the matching saved action and original YOps beside a selected Review diff', async () => {
     enableComposeActivity();
     const candidate = getProjectWorkspaceStarterCandidate('proj_1');
     const action = {
@@ -4046,12 +4046,13 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(details).toHaveTextContent('Before');
     expect(details).toHaveTextContent('After');
     const actionDetails = within(details).getByRole('region', { name: 'Action details' });
+    fireEvent.click(within(details).getByText('Latest action · A1'));
     expect(actionDetails).toHaveTextContent('Latest saved action affecting this path · A1');
     expect(actionDetails).toHaveTextContent('T3X proposal generator / AI');
     expect(actionDetails).toHaveTextContent('Published by');
     expect(actionDetails).toHaveTextContent('Clarify the intended outcome.');
     fireEvent.click(within(actionDetails).getByText('View exact YOps · 1 operation'));
-    expect(actionDetails).toHaveTextContent('"prd/summary/outcome"');
+    expect(await within(actionDetails).findByText('"prd/summary/outcome"')).toBeVisible();
     fireEvent.click(
       within(screen.getByRole('table')).getByTitle('prd/summary/title').closest('tr')!
     );

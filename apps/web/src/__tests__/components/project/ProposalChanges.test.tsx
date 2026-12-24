@@ -100,7 +100,11 @@ describe('Shell proposal lists', () => {
     expect(screen.getByRole('cell', { name: '已打扫会议室' })).toBeVisible();
     expect(container.querySelector('pre')).toBeNull();
     fireEvent.click(screen.getByText('Raw JSON'));
-    expect(await screen.findByText(/"excludes":/)).toBeVisible();
+    const raw = (await screen.findByText('"excludes"')).closest('pre');
+    expect(raw).toBeVisible();
+    expect(JSON.parse(raw!.textContent!)).toEqual({
+      after: [{ matches: '检查投影设备' }, { excludes: '已打扫会议室' }],
+    });
   });
 
   it('keeps typed values distinct, including empty strings and null', () => {

@@ -113,7 +113,9 @@ it('keeps Schema choices editable and blocks publication until the exact edits a
   fireEvent.change(screen.getByRole('textbox', { name: `Custom Schema value ${path}` }), {
     target: { value: '20' },
   });
-  expect(screen.getByText('20', { selector: 'pre' })).toBeVisible();
+  const proposed = screen.getByText('Proposed value').parentElement!.querySelector('pre');
+  expect(proposed).toBeVisible();
+  expect(JSON.parse(proposed!.textContent!)).toBe(20);
   fireEvent.click(screen.getByRole('button', { name: 'Save & recheck Schema and content' }));
   await waitFor(() => expect(rerun).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(saveState).toHaveBeenLastCalledWith('saved', 5));

@@ -1,5 +1,6 @@
 import { ArrowRight, Code2, Loader2, RotateCcw, Save } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { T3XDiff } from '@/components/shared/T3XDiff';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -390,9 +391,13 @@ function ProposalDetail({
             </strong>
             <span className="text-[var(--text-tertiary)]">Recommendation · not applied</span>
           </div>
-          <pre className="whitespace-pre-wrap break-words p-3 font-mono text-xs leading-5 text-[var(--text-primary)]">
-            {formatDisplayValue(operation.afterValue)}
-          </pre>
+          {operation.afterValue === undefined || typeof operation.afterValue === 'string' ? (
+            <pre className="whitespace-pre-wrap break-words p-3 font-mono text-xs leading-5 text-[var(--text-primary)]">
+              {formatDisplayValue(operation.afterValue)}
+            </pre>
+          ) : (
+            <JsonBlock className="p-3" value={operation.afterValue} />
+          )}
           <div className="flex flex-wrap items-center gap-2 border-t border-[var(--status-success)]/20 px-3 py-2">
             <Badge variant="outline">{operation.op.toUpperCase()}</Badge>
             <Badge variant="outline">affects 1 field</Badge>

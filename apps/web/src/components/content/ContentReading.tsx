@@ -5,6 +5,7 @@ import { canonicalJson, type YValue } from '@t3x-dev/yops';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { StateSemanticReader, StateValueReader } from '@/components/project/StateValueReader';
+import { JsonBlock } from '@/components/shared/JsonView';
 import {
   exploreListHref,
   exploreReleasePath,
@@ -119,7 +120,7 @@ export function ContentReading({
             Copy JSON
           </button>
           {copyStatus && <output>{copyStatus}</output>}
-          <pre>{rawPayload}</pre>
+          <JsonBlock text={rawPayload} copy={false} />
         </details>
       </section>
     </article>

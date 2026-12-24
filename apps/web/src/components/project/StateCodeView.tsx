@@ -1,15 +1,14 @@
 'use client';
 
-import { JSON_SCHEMA, load } from 'js-yaml';
 import { Check, ChevronDown, ChevronUp, Copy, FileText, Info, Search, X } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import styles from '@/components/project/StateCodeView.module.css';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
+import { JsonCodeView } from '@/components/shared/JsonView';
+import { jsonFromYaml, matchingCodeLines } from '@/domain/format/json';
 import type { StateReading } from '@/hooks/commits/useStateReading';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
-
-type CodeMode = 'yaml' | 'json' | 'raw';
 
 /** Read-only formats of the selected State. Never reads HEAD or runs validation. */
 export function StateCodeView({
@@ -81,40 +80,22 @@ export function StateCodeView({
   const input = useRef<HTMLInputElement>(null);
   const copySequence = useRef(0);
   const codeElement = useRef<HTMLElement>(null);
-  const json = useMemo(() => {
-    try {
-      return {
-        text: JSON.stringify(load(yamlText, { schema: JSON_SCHEMA }) ?? null, null, 2),
-        error: null,
-      };
-    } catch {
-      return {
-        text: '',
-        error: 'This State cannot be represented as JSON. YAML and Raw remain available.',
-      };
-    }
-  }, [yamlText]);
-  const text = mode === 'json' ? json.text : yamlText;
-  const error = mode === 'json' ? json.error : null;
+  const json = useMemo(() => (mode === 'json' ? jsonFromYaml(yamlText) : null), [mode, yamlText]);
+  const text = mode === 'json' ? (json ?? '') : yamlText;
+  const error =
+    mode === 'json' && json === null
+      ? 'This State cannot be represented as JSON. YAML and Raw remain available.'
+      : null;
   const lines = useMemo(() => text.split('\n'), [text]);
   const search = searchOpen ? query.trim().toLowerCase() : '';
-  const matchingLines = useMemo(
-    () =>
-      search
-        ? lines.reduce<number[]>((results, line, index) => {
-            if (line.toLowerCase().includes(search)) results.push(index);
-            return results;
-          }, [])
-        : [],
-    [lines, search]
-  );
+  const matchingLines = useMemo(() => matchingCodeLines(lines, search), [lines, search]);
   const matches = matchingLines.length;
   useEffect(() => {
-    if (!search || !matches) return;
+    if (mode === 'json' || !search || !matches) return;
     codeElement.current
       ?.querySelector(`[data-line="${matchingLines[activeMatch % matches]}"]`)
       ?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeMatch, matches, matchingLines, search]);
+  }, [mode, activeMatch, matches, matchingLines, search]);
 
   useEffect(() => {
     if (searchOpen) input.current?.focus({ preventScroll: true });
@@ -203,8 +184,9 @@ export function StateCodeView({
           </button>
           <button
             aria-label="Find in code"
-            className={cn(styles.findButton, searchOpen && 'sr-only')}
-            onClick={() => setSearchOpen(true)}
+            aria-expanded={searchOpen}
+            className={styles.findButton}
+            onClick={() => setSearchOpen((open) => !open)}
             type="button"
           >
             <Search aria-hidden="true" />
@@ -232,6 +214,10 @@ export function StateCodeView({
               aria-label="Find in code"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') moveMatch(event.shiftKey ? -1 : 1);
+                if (event.key === 'Escape') setSearchOpen(false);
+              }}
               placeholder="Find in code…"
             />
           </div>
@@ -290,9 +276,19 @@ export function StateCodeView({
           className={cn(styles.codeArea, 'min-h-0 flex-1')}
           viewportClassName={styles.viewport}
         >
-          <code ref={codeElement} className={cn(styles.code, wrapLines && styles.wrapped)}>
-            {!error &&
-              lines.map((line, index) => (
+          {mode === 'json' ? (
+            !error && (
+              <JsonCodeView
+                text={text}
+                lines={lines}
+                search={search}
+                matchLine={matchingLines[activeMatch % matches]}
+                wrap={wrapLines}
+              />
+            )
+          ) : (
+            <code ref={codeElement} className={cn(styles.code, wrapLines && styles.wrapped)}>
+              {lines.map((line, index) => (
                 <div
                   data-line={index}
                   className={cn(
@@ -311,11 +307,12 @@ export function StateCodeView({
                       wrapLines && styles.lineTextWrapped
                     )}
                   >
-                    {mode === 'raw' ? markSearch(line, search) : highlightLine(line, mode, search)}
+                    {mode === 'raw' ? markSearch(line, search) : highlightLine(line, search)}
                   </span>
                 </div>
               ))}
-          </code>
+            </code>
+          )}
         </StateScrollArea>
 
         <div className={styles.statusRow}>
@@ -371,8 +368,7 @@ export function StateCodeView({
   );
 }
 
-function highlightLine(line: string, mode: CodeMode, search: string): ReactNode {
-  if (mode === 'json') return highlightJsonLine(line, search);
+function highlightLine(line: string, search: string): ReactNode {
   const match = line.match(/^(\s*(?:-\s+)?)("(?:[^"\\]|\\.)*"|[^:#]+)(:)(\s*)(.*)$/);
   if (!match) return markSearch(line, search);
   return (
@@ -381,21 +377,6 @@ function highlightLine(line: string, mode: CodeMode, search: string): ReactNode 
       <span className={styles.key}>{markSearch(`${match[2]}${match[3]}`, search)}</span>
       {match[4]}
       <span className={valueClass(match[5])}>{markSearch(match[5], search)}</span>
-    </>
-  );
-}
-
-function highlightJsonLine(line: string, search: string): ReactNode {
-  const match = line.match(/^(\s*)("(?:[^"\\]|\\.)*")(\s*:\s*)?(.*)$/);
-  if (!match) return markSearch(line, search);
-  return (
-    <>
-      {match[1]}
-      <span className={match[3] ? styles.key : styles.stringValue}>
-        {markSearch(match[2], search)}
-      </span>
-      {match[3]}
-      <span className={valueClass(match[4])}>{markSearch(match[4], search)}</span>
     </>
   );
 }

@@ -9,6 +9,7 @@ import {
   type PreparationValue,
   preparationCommands,
 } from '@/components/schemas/SchemaPreparationFields';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
 import { walkDraftStructure } from '@/domain/workspaces/draftStructure';
 import styles from './PullRequestMergeReview.module.css';
@@ -20,9 +21,10 @@ function preview(
   choice: MergeSchemaResolution['choices'][string] | undefined,
   sides: { source?: unknown; target?: unknown }
 ) {
-  if (!choice) return 'No choice yet';
-  if (choice === 'source' || choice === 'target') return json(sides[choice]);
-  return 'value' in choice ? json(choice.value) : 'Remove';
+  if (!choice) return <pre>No choice yet</pre>;
+  if (choice === 'source' || choice === 'target')
+    return <JsonBlock value={sides[choice]} fallback="Absent" />;
+  return 'value' in choice ? <JsonBlock value={choice.value} /> : <pre>Remove</pre>;
 }
 function editableValue(value: unknown): PreparationValue {
   if (Array.isArray(value))
@@ -131,23 +133,23 @@ export function MergeSchemaEditor({
           <div className={styles.schemaSides}>
             <div>
               <b>Common ancestor</b>
-              <pre>{json(conflict.base)}</pre>
+              <JsonBlock value={conflict.base} fallback="Absent" />
             </div>
             <div>
               <b>{targetBranch}</b>
-              <pre>{json(conflict.target)}</pre>
+              <JsonBlock value={conflict.target} fallback="Absent" />
             </div>
             <div>
               <b>{sourceBranch}</b>
-              <pre>{json(conflict.source)}</pre>
+              <JsonBlock value={conflict.source} fallback="Absent" />
             </div>
             <div className={styles.schemaResult}>
               <b>Proposed value</b>
-              <pre>
-                {invalidPaths.has(conflict.path)
-                  ? 'Invalid JSON'
-                  : preview(resolution.choices[conflict.path], conflict)}
-              </pre>
+              {invalidPaths.has(conflict.path) ? (
+                <pre>Invalid JSON</pre>
+              ) : (
+                preview(resolution.choices[conflict.path], conflict)
+              )}
             </div>
           </div>
           <div className={styles.bulkActions}>
@@ -292,14 +294,15 @@ export function MergeSchemaEditor({
         </ul>
       )}
       {review.after != null && (
-        <details>
-          <summary>
-            {stale
+        <JsonDetails
+          summary={
+            stale
               ? 'Previous checked preview · recheck after editing'
-              : 'Complete merged content preview'}
-          </summary>
-          <pre>{json(review.after)}</pre>
-        </details>
+              : 'Complete merged content preview'
+          }
+        >
+          <JsonBlock value={review.after} fallback="Absent" />
+        </JsonDetails>
       )}
     </section>
   );

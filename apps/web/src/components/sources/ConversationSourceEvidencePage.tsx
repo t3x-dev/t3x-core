@@ -23,6 +23,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import { Breadcrumb } from '@/components/shared/Breadcrumb';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { getProjectIdCanvasCommitPath } from '@/domain/project/repoPath';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { useSourceEvidenceReader } from '@/hooks/sources/useSourceEvidenceReader';
@@ -180,9 +181,10 @@ function TurnCard({
             {turn.content_blocks.length} structured content block
             {turn.content_blocks.length === 1 ? '' : 's'}
           </summary>
-          <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[10px] text-[var(--text-tertiary)]">
-            {JSON.stringify(turn.content_blocks, null, 2)}
-          </pre>
+          <JsonBlock
+            className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[10px] text-[var(--text-tertiary)]"
+            value={turn.content_blocks}
+          />
         </details>
       )}
       <div className="mt-3 border-t border-[var(--stroke-divider)] pt-2 font-mono text-[10px] text-[var(--text-tertiary)]">

@@ -1,5 +1,6 @@
 import { ArrowRight, Clock3, GitCommitHorizontal } from 'lucide-react';
 import Link from 'next/link';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { historyTime, shortHash } from '@/domain/format/formatters';
 import {
   type CheckRecord,
@@ -249,10 +250,9 @@ export function RunSummary({
         </dl>
 
         {review ? (
-          <details>
-            <summary>Review snapshot JSON</summary>
-            <pre>{JSON.stringify(snapshot, null, 2)}</pre>
-          </details>
+          <JsonDetails summary="Review snapshot JSON">
+            <JsonBlock value={snapshot} />
+          </JsonDetails>
         ) : null}
       </details>
     </section>

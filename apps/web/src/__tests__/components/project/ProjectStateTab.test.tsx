@@ -1864,7 +1864,7 @@ describe('ProjectStateTab', () => {
     expect(action).toHaveTextContent('Published by');
     expect(action).toHaveTextContent('You');
     fireEvent.click(within(action).getByText('View exact YOps · 1 operation'));
-    expect(action).toHaveTextContent('"prd/summary/problem"');
+    expect(await within(action).findByText('"prd/summary/problem"')).toBeVisible();
   });
 
   it('traces the selected parent and leaf with their stored values', async () => {

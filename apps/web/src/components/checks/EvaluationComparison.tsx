@@ -10,10 +10,10 @@ import {
   reportInPair,
 } from '@/domain/project/evaluationComparison';
 import { getProjectIdRepoPath, getProjectRepoPath } from '@/domain/project/repoPath';
-import { findingText } from '@/domain/project/runFindings';
 import { useEvaluation } from '@/hooks/projects/useEvaluations';
 import { useProjectDetail } from '@/hooks/projects/useProjectDetail';
 import s from './EvaluationComparison.module.css';
+import { FindingValue } from './FindingValue';
 
 export function EvaluationComparison({
   project,
@@ -181,13 +181,13 @@ function ComparedEvidence({
           <Row label="Failures" left={failures(left)} right={failures(right)} />
           <Row
             label="Input"
-            left={<pre>{findingText(left.input)}</pre>}
-            right={<pre>{findingText(right.input)}</pre>}
+            left={<FindingValue value={left.input} />}
+            right={<FindingValue value={right.input} />}
           />
           <Row
             label="Output"
-            left={<pre>{findingText(left.output)}</pre>}
-            right={<pre>{findingText(right.output)}</pre>}
+            left={<FindingValue value={left.output} />}
+            right={<FindingValue value={right.output} />}
           />
         </tbody>
       </table>

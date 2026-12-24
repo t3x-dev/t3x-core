@@ -3,6 +3,7 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { Copy } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { useClipboard } from '@/hooks/shared/useClipboard';
@@ -10,7 +11,7 @@ import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './StateInspection.module.css';
 import { StateValueReader } from './StateValueReader';
 
-function FieldValue({ value }: { value: unknown }) {
+function FieldValue({ value, copy = true }: { value: unknown; copy?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const { value: raw, select: setRaw } = useViewPreference({
     key: 't3x.state.field-raw',
@@ -27,7 +28,7 @@ function FieldValue({ value }: { value: unknown }) {
         </button>
       ) : null}
       {raw ? (
-        <pre>{JSON.stringify(value, null, 2)}</pre>
+        <JsonBlock value={value} copy={copy} />
       ) : long && !expanded ? (
         <span>
           {Array.from(value.slice(0, 480))
@@ -114,7 +115,7 @@ export function StateFieldDetails({
             <Copy aria-hidden="true" /> Copy JSON
           </button>
         </div>
-        <FieldValue value={current} />
+        <FieldValue value={current} copy={false} />
       </section>
       <section className={styles.big}>
         <h4>{genesis ? 'Genesis → Result' : 'Parent → Result'}</h4>

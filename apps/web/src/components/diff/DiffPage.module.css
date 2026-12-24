@@ -211,8 +211,3 @@
 .stats > div + div {
   margin-top: 18px;
 }
-.json {
-  padding: 14px 16px;
-  overflow: auto;
-  font-size: 12px;
-}

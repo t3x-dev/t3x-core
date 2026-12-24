@@ -19,6 +19,7 @@ import {
   FeatureTourOverlay,
   type FeatureTourStep,
 } from '@/components/onboarding/FeatureTourOverlay';
+import { JsonDocument } from '@/components/shared/JsonView';
 import { TreeGraphView } from '@/components/tree-graph';
 import { committedStateDiff } from '@/domain/diff/committedStateDiff';
 import { formatUserFacingError } from '@/domain/format/errors';
@@ -510,11 +511,7 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
                 </div>
               </section>
             )}
-            {tab === 'json' && frame && (
-              <pre className={styles.json} data-history-scroll>
-                {JSON.stringify(frame, null, 2)}
-              </pre>
-            )}
+            {tab === 'json' && frame && <JsonDocument className={styles.json} value={frame} />}
             <FeatureTourOverlay
               open={tourOpen}
               title="Diff"

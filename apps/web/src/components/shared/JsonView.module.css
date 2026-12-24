@@ -1,0 +1,180 @@
+.block,
+.code,
+.lines,
+.viewport {
+  display: block;
+  min-width: 0;
+  font-family: var(--font-mono);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.block {
+  position: relative;
+  max-width: 100%;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.block.withCopy {
+  min-height: 28px;
+  padding-inline-end: 32px;
+}
+/* A direct disclosure already controls the root. Keep its child gutters aligned. */
+details > .block .row[data-line="0"] .fold {
+  visibility: hidden;
+}
+.code {
+  padding-block: 10px;
+  font-size: 13px;
+  line-height: 23px;
+}
+.unwrapped {
+  width: max-content;
+  min-width: 100%;
+}
+.lines .row {
+  display: grid;
+  align-items: start;
+  grid-template-columns: 5ch 20px minmax(0, 1fr);
+  padding-right: 12px;
+}
+.compact .row {
+  grid-template-columns: 18px minmax(0, 1fr);
+  padding: 0;
+}
+.row[data-match],
+.row[data-selected] {
+  background: var(--accent-commit-soft);
+}
+.row[data-selected] {
+  outline: 1px solid var(--accent-commit);
+  outline-offset: -1px;
+}
+.row .gutter {
+  color: var(--text-tertiary);
+  user-select: none;
+  text-align: right;
+  font-size: 12px;
+}
+.lines .row .line {
+  display: block;
+  min-width: 0;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font: inherit;
+  background: none;
+  padding: 0;
+  border: 0;
+}
+.unwrapped .row .line {
+  white-space: pre;
+}
+.lines .key {
+  color: var(--yaml-key);
+}
+.lines .string {
+  color: var(--yaml-string);
+}
+.lines .number {
+  color: var(--yaml-number);
+}
+.lines .bool {
+  color: var(--yaml-ref);
+}
+.lines .nil,
+.lines .summary {
+  color: var(--text-secondary);
+}
+.lines mark {
+  background: color-mix(in srgb, var(--status-warning) 28%, var(--surface-card));
+  color: var(--text-primary);
+}
+.lines .row .fold,
+.block .copy,
+.toolbar button,
+.lines .page {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 0;
+  min-width: 0;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+.lines .row .fold {
+  width: 100%;
+  height: 1lh;
+  color: var(--text-tertiary);
+}
+.block .copy {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.lines .page {
+  width: auto;
+  height: auto;
+  padding: 4px 8px;
+  font: 12px / 1.5 var(--font-mono);
+  color: var(--accent-commit);
+  white-space: normal;
+}
+.block button:hover,
+.code button:hover,
+.toolbar button:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.lines button:focus-visible,
+.copy:focus-visible,
+.toolbar button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.failure {
+  white-space: normal;
+  color: var(--status-error);
+}
+.document {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--stroke-divider);
+  color: var(--text-secondary);
+}
+.toolbar input {
+  padding: 5px 8px;
+  max-width: 100%;
+  border: 1px solid var(--stroke-divider);
+  border-radius: 6px;
+  color: var(--text-primary);
+  background: var(--surface-card);
+}
+.toolbar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.toolbar .copy {
+  margin-left: auto;
+}
+.viewport {
+  overflow: auto;
+  flex: 1;
+}

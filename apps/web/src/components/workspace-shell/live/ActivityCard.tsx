@@ -5,6 +5,7 @@ import type {
 } from '@t3x-dev/api-client';
 import { ChevronRight } from 'lucide-react';
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { activityChannelLabel } from '@/domain/composeActivity';
 import { formatDate } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
@@ -165,12 +166,17 @@ export function ActionRecord({
               ? body.path
               : undefined;
           return (
-            <details key={action.actionId + '-' + (index + 1)} className={styles.operation}>
-              <summary>
-                {index + 1}. {name || 'Operation'} {path && (authoringSemanticPath(path) ?? path)}
-              </summary>
-              <pre>{JSON.stringify(op, null, 2)}</pre>
-            </details>
+            <JsonDetails
+              key={action.actionId + '-' + (index + 1)}
+              className={styles.operation}
+              summary={
+                <>
+                  {index + 1}. {name || 'Operation'} {path && (authoringSemanticPath(path) ?? path)}
+                </>
+              }
+            >
+              <JsonBlock value={op} />
+            </JsonDetails>
           );
         })}
       </details>

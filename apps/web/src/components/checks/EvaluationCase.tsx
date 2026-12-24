@@ -1,6 +1,6 @@
 import type { evaluationFor } from '@/domain/project/evaluation';
-import { findingText } from '@/domain/project/runFindings';
 import s from './EvaluationCase.module.css';
+import { FindingValue } from './FindingValue';
 
 type Report = ReturnType<typeof evaluationFor>;
 
@@ -61,11 +61,11 @@ function Pair({
     <div className={s.pair}>
       <div>
         <h3>{left}</h3>
-        <pre>{findingText(values[0])}</pre>
+        <FindingValue value={values[0]} />
       </div>
       <div>
         <h3>{right}</h3>
-        <pre>{findingText(values[1])}</pre>
+        <FindingValue value={values[1]} />
       </div>
     </div>
   );
