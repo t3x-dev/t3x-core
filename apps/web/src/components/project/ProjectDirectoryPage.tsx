@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Braces,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -42,7 +43,9 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -144,13 +147,8 @@ function useOpenDirectoryRepository() {
   };
 }
 
-function metricValue(value: number | undefined): number {
-  return value ?? 0;
-}
-
 function ProjectMetrics({ project }: { project: ProjectSummary }) {
-  const commits = metricValue(project.commitsCount);
-  const branches = metricValue(project.branchesCount);
+  const { commitsCount: commits, branchesCount: branches } = project;
   return (
     <div className={styles.metrics}>
       <span className={styles.commitMetric}>
@@ -166,12 +164,12 @@ function ProjectMetrics({ project }: { project: ProjectSummary }) {
 }
 
 function ProjectActions({
-  className,
+  card,
   onDelete,
   onRename,
   project,
 }: {
-  className?: string;
+  card: boolean;
   onDelete: (project: ProjectSummary) => void;
   onRename: (project: ProjectSummary) => void;
   project: ProjectSummary;
@@ -182,7 +180,7 @@ function ProjectActions({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          className={className}
+          className={card ? cards.more : undefined}
           aria-label={`Actions for ${project.name}`}
           size="icon-sm"
           variant="ghost"
@@ -190,7 +188,11 @@ function ProjectActions({
           <Ellipsis aria-hidden="true" size={16} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className={cn(palette.scope, styles.menu)}>
+      <DropdownMenuContent
+        align="end"
+        side={card ? 'top' : 'bottom'}
+        className={cn(palette.scope, styles.menu)}
+      >
         {project.canEdit === true && (
           <>
             <DropdownMenuItem
@@ -247,7 +249,7 @@ function repositoryTasks(project: ProjectSummary) {
     ],
     edit: [
       {
-        label: 'Compose',
+        label: project.canEdit === true ? 'Compose' : 'Workspace',
         icon: Pencil,
         href: workspaceShellLocation(base),
       },
@@ -263,6 +265,56 @@ function repositoryTasks(project: ProjectSummary) {
       { label: 'Runs', icon: CheckCircle2, href: section('checks') },
     ],
   };
+}
+
+function RepositoryTaskLinks({
+  project,
+  menu = false,
+}: {
+  project: ProjectSummary;
+  menu?: boolean;
+}) {
+  const links = repositoryTasks(project);
+  return directoryTasks.map(({ id, label, icon: GroupIcon }, index) => {
+    const title = id === 'edit' && project.canEdit !== true ? 'Open' : label;
+    const items = links[id].map(({ label, icon: Icon, href }) => {
+      const link = (
+        <Link
+          key={label}
+          href={href}
+          prefetch={false}
+          onNavigate={() => recordRecentProjectOpen(project.id)}
+        >
+          <Icon size={15} aria-hidden="true" />
+          {label}
+          {!menu && <ArrowRight size={13} aria-hidden="true" />}
+        </Link>
+      );
+      return menu ? (
+        <DropdownMenuItem key={label} asChild>
+          {link}
+        </DropdownMenuItem>
+      ) : (
+        link
+      );
+    });
+    if (menu)
+      return (
+        <DropdownMenuGroup key={id} aria-label={title}>
+          {index > 0 && <DropdownMenuSeparator />}
+          {items}
+        </DropdownMenuGroup>
+      );
+    return (
+      <section key={id} aria-label={title} className={styles.taskGroup} data-task={id}>
+        <h4>
+          <GroupIcon size={18} aria-hidden="true" />
+          {title}
+        </h4>
+        <div className={styles.taskLinks}>{items}</div>
+      </section>
+    );
+  });
 }
 
 function ProjectRow({
@@ -336,12 +388,7 @@ function ProjectRow({
     </div>
   );
   const actions = (
-    <ProjectActions
-      className={card ? cards.more : undefined}
-      onDelete={onDelete}
-      onRename={onRename}
-      project={project}
-    />
+    <ProjectActions card={card} onDelete={onDelete} onRename={onRename} project={project} />
   );
 
   if (card) {
@@ -367,13 +414,23 @@ function ProjectRow({
         <div className={cards.metadata}>
           {showCounts && <RepositoryCardMetrics entry={project} />}
           <span>Created {project.updatedAt}</span>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className={cn(cards.shortcuts, focusRing)}
+              aria-label={`Shortcuts for ${project.name}`}
+            >
+              Shortcuts <ChevronDown size={14} aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className={cn(palette.scope, styles.menu)}>
+              <RepositoryTaskLinks project={project} menu />
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         {actions}
       </article>
     );
   }
 
-  const links = repositoryTasks(project);
   return (
     <article className={styles.repositoryRow} data-layout={design}>
       <div className={styles.repositoryCover}>
@@ -395,28 +452,7 @@ function ProjectRow({
         </div>
       </div>
       <div className={styles.taskGroups}>
-        {directoryTasks.map(({ id, label, icon: GroupIcon }) => (
-          <section key={id} aria-label={label} className={styles.taskGroup} data-task={id}>
-            <h4>
-              <GroupIcon size={18} aria-hidden="true" />
-              {label}
-            </h4>
-            <div className={styles.taskLinks}>
-              {links[id].map(({ label, icon: Icon, href }) => (
-                <Link
-                  key={label}
-                  href={href}
-                  prefetch={false}
-                  onNavigate={() => recordRecentProjectOpen(project.id)}
-                >
-                  <Icon size={15} aria-hidden="true" />
-                  {label}
-                  <ArrowRight size={13} aria-hidden="true" />
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
+        <RepositoryTaskLinks project={project} />
       </div>
       {actions}
     </article>
@@ -569,8 +605,6 @@ function ProjectDirectoryContent({
         tags: selectedTags,
       }
     : {};
-  const countScope = JSON.stringify([namespace, filters]);
-  const [requestedCounts, setRequestedCounts] = useState<string>();
   const {
     error,
     hasMore,
@@ -587,21 +621,22 @@ function ProjectDirectoryContent({
     ...filters,
   });
   // Keep the prefetched first page usable immediately. Later cursor pages already include counts.
-  const showFirstPageCounts = cardLayout
-    ? projects
-        .slice(0, REPOSITORIES_PER_PAGE)
-        .some((item) => item.commits_count === undefined || item.branches_count === undefined)
-    : requestedCounts === countScope;
+  const showFirstPageCounts = projects
+    .slice(0, REPOSITORIES_PER_PAGE)
+    .some((item) => item.commits_count === undefined || item.branches_count === undefined);
   const counts = useProjects(REPOSITORIES_PER_PAGE, namespace, 'on-demand', {
     directoryUserId,
     enabled: !deletedView && showFirstPageCounts,
     ...filters,
   });
   const countedProjects = useMemo(() => {
-    const byId = new Map<string, ProjectSummary>();
+    const byId = new Map<string, Pick<ProjectSummary, 'commitsCount' | 'branchesCount'>>();
     for (const item of [...projects, ...counts.projects]) {
       if (item.commits_count !== undefined && item.branches_count !== undefined)
-        byId.set(item.project_id, apiProjectToSummary(item));
+        byId.set(item.project_id, {
+          commitsCount: item.commits_count,
+          branchesCount: item.branches_count,
+        });
     }
     return byId;
   }, [projects, counts.projects]);
@@ -821,6 +856,42 @@ function ProjectDirectoryContent({
     setPage(1);
   }
 
+  const boardPicker = design === 'design3' && selectedProject;
+  const pagination = (
+    <>
+      <span>
+        {error && !hasLoadedProjects
+          ? 'List unavailable'
+          : resultsPending || (loading && !hasLoadedProjects)
+            ? 'Loading…'
+            : `${filteredProjects.length ? (currentPage - 1) * REPOSITORIES_PER_PAGE + 1 : 0}–${Math.min(currentPage * REPOSITORIES_PER_PAGE, filteredProjects.length)} of ${filteredProjects.length}${hasMore ? '+' : ''} repositories`}
+      </span>
+      <nav aria-label="Repository pagination">
+        <Button
+          aria-label="Previous page"
+          disabled={loading || currentPage === 1}
+          variant="outline"
+          size="icon-sm"
+          onClick={() => setPage(currentPage - 1)}
+        >
+          <ChevronLeft aria-hidden="true" size={16} />
+        </Button>
+        <span>
+          Page {currentPage}
+          {!hasMore && ` of ${totalPages}`}
+        </span>
+        <Button
+          aria-label="Next page"
+          disabled={loading || resultsPending || (currentPage >= totalPages && !hasMore)}
+          variant="outline"
+          size="icon-sm"
+          onClick={() => void nextPage()}
+        >
+          <ChevronRight aria-hidden="true" size={16} />
+        </Button>
+      </nav>
+    </>
+  );
   const namespacePicker = !accessible && namespaceOptions.length > 1 && (
     <RepositorySelect
       label="Namespace"
@@ -949,13 +1020,13 @@ function ProjectDirectoryContent({
                     )}
                     <div className={styles.titleRow}>{heading}</div>
                   </div>
-                  {selectedProject && design === 'design3' && (
+                  {boardPicker && (
                     <div className={styles.boardPicker}>
                       <PanelsTopLeft size={17} aria-hidden="true" />
                       <label htmlFor="directory-board-project">Repository</label>
                       <select
                         id="directory-board-project"
-                        value={selectedProject.id}
+                        value={boardPicker.id}
                         onChange={(event) => setSelectedId(event.target.value)}
                       >
                         {displayed.map((item) => (
@@ -964,6 +1035,7 @@ function ProjectDirectoryContent({
                           </option>
                         ))}
                       </select>
+                      <div className={styles.boardPagination}>{pagination}</div>
                     </div>
                   )}
                   <div className={styles.titleActions}>
@@ -1152,7 +1224,10 @@ function ProjectDirectoryContent({
                     cardLayout ? (hasFilter ? cards.matches : 'sr-only') : styles.resultLine
                   }
                 >
-                  <output aria-live="polite">
+                  <output
+                    aria-live="polite"
+                    className={boardPicker && !hasFilter ? 'sr-only' : undefined}
+                  >
                     {resultsPending || (loading && !hasLoadedProjects)
                       ? 'Loading repositories…'
                       : error && !hasLoadedProjects
@@ -1160,46 +1235,22 @@ function ProjectDirectoryContent({
                         : `${filteredProjects.length}${hasMore ? '+' : ''} ${hasFilter ? 'matching ' : ''}repositories`}
                   </output>
                   {cardLayout && activeTags}
-                  <div className="flex flex-wrap items-center gap-3">
-                    {!cardLayout &&
-                      currentPage === 1 &&
-                      displayed.some((project) => !countedProjects.has(project.id)) &&
-                      directoryView === 'all' &&
-                      sort === 'created' &&
-                      !resultsPending && (
-                        <Button
-                          onClick={() => {
-                            if (showFirstPageCounts) void counts.refresh();
-                            else setRequestedCounts(countScope);
-                          }}
-                          disabled={showFirstPageCounts && counts.loading}
-                          variant="ghost"
-                          size="sm"
-                        >
-                          {showFirstPageCounts && counts.loading
-                            ? 'Loading commits and branches…'
-                            : 'Show commit and branch counts'}
-                        </Button>
-                      )}
-                    {hasFilter && (
-                      <button type="button" onClick={clearFilters}>
-                        Clear filters
-                      </button>
-                    )}
-                  </div>
+                  {hasFilter && (
+                    <button type="button" onClick={clearFilters}>
+                      Clear filters
+                    </button>
+                  )}
                 </div>
                 {showFirstPageCounts && counts.error && !error && (
-                  <div role="alert" className={cardLayout ? cards.matches : undefined}>
+                  <div role="alert" className={cards.matches}>
                     <span>{counts.error}</span>
-                    {cardLayout && (
-                      <button
-                        type="button"
-                        disabled={counts.loading}
-                        onClick={() => void counts.refresh()}
-                      >
-                        Retry commit and branch counts
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={counts.loading}
+                      onClick={() => void counts.refresh()}
+                    >
+                      Retry commit and branch counts
+                    </button>
                   </div>
                 )}
                 {resultsPending || (loading && !hasLoadedProjects) ? (
@@ -1240,14 +1291,7 @@ function ProjectDirectoryContent({
                         <ProjectRow
                           key={project.id}
                           design={design}
-                          project={{
-                            ...project,
-                            commitsCount:
-                              countedProjects.get(project.id)?.commitsCount ?? project.commitsCount,
-                            branchesCount:
-                              countedProjects.get(project.id)?.branchesCount ??
-                              project.branchesCount,
-                          }}
+                          project={{ ...project, ...countedProjects.get(project.id) }}
                           showCounts={countedProjects.has(project.id)}
                           onDelete={openDeleteDialog}
                           onOpen={openDirectoryRepository}
@@ -1294,41 +1338,11 @@ function ProjectDirectoryContent({
                     )}
                   </div>
                 )}
-                <footer className={cardLayout ? cards.footer : styles.pagination}>
-                  <span>
-                    {error && !hasLoadedProjects
-                      ? 'List unavailable'
-                      : resultsPending || (loading && !hasLoadedProjects)
-                        ? 'Loading…'
-                        : `${filteredProjects.length ? (currentPage - 1) * REPOSITORIES_PER_PAGE + 1 : 0}–${Math.min(currentPage * REPOSITORIES_PER_PAGE, filteredProjects.length)} of ${filteredProjects.length}${hasMore ? '+' : ''} repositories`}
-                  </span>
-                  <nav aria-label="Repository pagination">
-                    <Button
-                      aria-label="Previous page"
-                      disabled={loading || currentPage === 1}
-                      variant="outline"
-                      size="icon-sm"
-                      onClick={() => setPage(currentPage - 1)}
-                    >
-                      <ChevronLeft aria-hidden="true" size={16} />
-                    </Button>
-                    <span>
-                      Page {currentPage}
-                      {!hasMore && ` of ${totalPages}`}
-                    </span>
-                    <Button
-                      aria-label="Next page"
-                      disabled={
-                        loading || resultsPending || (currentPage >= totalPages && !hasMore)
-                      }
-                      variant="outline"
-                      size="icon-sm"
-                      onClick={() => void nextPage()}
-                    >
-                      <ChevronRight aria-hidden="true" size={16} />
-                    </Button>
-                  </nav>
-                </footer>
+                {!boardPicker && (
+                  <footer className={cardLayout ? cards.footer : styles.pagination}>
+                    {pagination}
+                  </footer>
+                )}
               </div>
             </>
           )}

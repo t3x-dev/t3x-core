@@ -656,9 +656,31 @@
 }
 .boardPicker {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 8px;
   align-items: center;
   color: var(--text-secondary);
+}
+.boardPagination {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 12px;
+}
+.boardPagination nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  gap: 8px;
+  white-space: nowrap;
+}
+.boardPagination button {
+  color: var(--text-primary);
+  background: var(--surface-card);
 }
 .boardPicker label {
   font-size: 12px;
@@ -866,10 +888,6 @@
   }
   .desktop[data-layout="design3"] .page > .viewTabs {
     margin-top: 0;
-  }
-  .desktop[data-layout="design3"] .pagination {
-    margin-top: 4px;
-    background: transparent;
   }
 }
 @media (max-width: 760px) {

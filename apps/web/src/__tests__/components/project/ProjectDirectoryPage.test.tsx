@@ -235,6 +235,56 @@ describe('ProjectDirectoryPage', () => {
     }
   });
 
+  it.each([
+    true,
+    false,
+  ])('offers the same seven destinations in every layout (canonical=%s)', (canonical) => {
+    hookProjects = [
+      { ...projects[0], canonical_path: canonical ? projects[0].canonical_path : null },
+    ];
+    const base = canonical ? '/t3x-dev/prd-workflow' : '/project/proj_prd';
+    const destinations = (links: HTMLElement[]) =>
+      Object.fromEntries(
+        links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])
+      );
+    const card = render(<ProjectDirectoryPage scope="accessible" />);
+    const trigger = screen.getByRole('button', { name: 'Shortcuts for prd-workflow' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const menu = screen.getByRole('menu');
+    const links = within(menu).getAllByRole('menuitem');
+    const shortcuts = destinations(links);
+    expect(links).toHaveLength(7);
+    expect(shortcuts).toEqual({
+      Structure: base + (canonical ? '?view=structure' : '?view=structure&branch=main'),
+      History: expect.stringContaining(base + '/'),
+      Compose: base + (canonical ? '/workspace-shell' : '?tab=workspace-shell'),
+      Schema: base + (canonical ? '/branches/main/schemas' : '?tab=schemas'),
+      'Review draft':
+        base + (canonical ? '/workspace-shell?tool=review' : '?tool=review&tab=workspace-shell'),
+      'Pull requests': base + (canonical ? '/pull-requests' : '?tab=pull-requests'),
+      Runs: base + (canonical ? '/checks' : '?tab=checks'),
+    });
+    expect(shortcuts.History).toMatch(/\/history(?:\?|$)/);
+    expect(preloadHead).not.toHaveBeenCalled();
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    card.unmount();
+    try {
+      for (const designVariant of ['design2', 'design3'] as const) {
+        useSettingsStore.setState({ designVariant });
+        const board = render(<ProjectDirectoryPage scope="accessible" />);
+        const row = screen.getByRole('article');
+        const inline = within(row)
+          .getAllByRole('link')
+          .filter((link) => link.textContent !== 'prd-workflow');
+        expect(destinations(inline)).toEqual(shortcuts);
+        board.unmount();
+      }
+    } finally {
+      useSettingsStore.setState({ designVariant: 'design1' });
+    }
+  });
+
   it('opens each card directly and reserves its menu for management actions', () => {
     render(<ProjectDirectoryPage scope="accessible" />);
     expect(screen.queryByRole('group', { name: 'Repository tasks' })).toBeNull();
@@ -527,29 +577,40 @@ describe('ProjectDirectoryPage', () => {
     expect(loadMore).not.toHaveBeenCalled();
   });
 
-  it.each(['design2', 'design3'] as const)('leaves statistics on demand for %s', (design) => {
+  it.each([
+    'design2',
+    'design3',
+  ] as const)('fills in first-page counts automatically for %s', (design) => {
     useSettingsStore.setState({ designVariant: design });
     try {
       hookProjects = [{ ...projects[1], commits_count: undefined, branches_count: undefined }];
       countPage = [projects[1]];
       render(<ProjectDirectoryPage />);
-      expect(screen.queryByText('18 commits')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Show commit and branch counts' }));
+      expect(screen.queryByRole('button', { name: 'Show commit and branch counts' })).toBeNull();
       expect(screen.getByText('18 commits')).toBeVisible();
     } finally {
       useSettingsStore.setState({ designVariant: 'design1' });
     }
   });
 
-  it('keeps the directory usable when the count request fails and offers a retry', () => {
-    hookProjects = [{ ...projects[0], commits_count: undefined, branches_count: undefined }];
-    countPage = [];
-    countError = 'Could not load counts';
-    render(<ProjectDirectoryPage />);
-    expect(screen.getByRole('link', { name: 'prd-workflow' })).toBeVisible();
-    expect(screen.getByRole('alert')).toHaveTextContent(countError);
-    fireEvent.click(screen.getByRole('button', { name: 'Retry commit and branch counts' }));
-    expect(refreshProjects).toHaveBeenCalledOnce();
+  it.each([
+    'design1',
+    'design2',
+    'design3',
+  ] as const)('keeps %s usable when counts fail and offers a retry', (designVariant) => {
+    useSettingsStore.setState({ designVariant });
+    try {
+      hookProjects = [{ ...projects[0], commits_count: undefined, branches_count: undefined }];
+      countPage = [];
+      countError = 'Could not load counts';
+      render(<ProjectDirectoryPage />);
+      expect(screen.getByRole('link', { name: 'prd-workflow' })).toBeVisible();
+      expect(screen.getByRole('alert')).toHaveTextContent(countError);
+      fireEvent.click(screen.getByRole('button', { name: 'Retry commit and branch counts' }));
+      expect(refreshProjects).toHaveBeenCalledOnce();
+    } finally {
+      useSettingsStore.setState({ designVariant: 'design1' });
+    }
   });
 
   it('filters project rows without leaving the directory', () => {
@@ -691,6 +752,34 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
+  it('pages the board selector and its task links together', () => {
+    useSettingsStore.setState({ designVariant: 'design3' });
+    try {
+      hookProjects = Array.from({ length: 21 }, (_, index) => ({
+        ...projects[0],
+        project_id: `repo-${index}`,
+        name: `repo-${index}`,
+        canonical_path: `/team/repo-${index}`,
+      }));
+      render(<ProjectDirectoryPage />);
+      const selector = screen.getByRole('combobox', { name: 'Repository', exact: true });
+      const picker = within(selector.parentElement!);
+      expect(picker.getByText('1–20 of 21 repositories')).toBeVisible();
+      fireEvent.click(picker.getByRole('button', { name: 'Next page' }));
+      expect(selector).toHaveValue('repo-20');
+      expect(picker.getByText('21–21 of 21 repositories')).toBeVisible();
+      expect(picker.getByRole('button', { name: 'Next page' })).toBeDisabled();
+      expect(screen.getByRole('link', { name: 'Compose' })).toHaveAttribute(
+        'href',
+        '/team/repo-20/workspace-shell'
+      );
+      fireEvent.click(picker.getByRole('button', { name: 'Previous page' }));
+      expect(selector).toHaveValue('repo-0');
+    } finally {
+      useSettingsStore.setState({ designVariant: 'design1' });
+    }
+  });
+
   it('paginates in fixed groups of 20 with the correct final page', () => {
     hookProjects = Array.from({ length: 42 }, (_, index) => ({
       ...projects[0],
@@ -747,6 +836,17 @@ describe('ProjectDirectoryPage', () => {
       '/t3x-dev/prd-workflow'
     );
     expect(screen.queryByRole('button', { name: 'Actions for prd-workflow' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Shortcuts for prd-workflow' }), {
+      key: 'Enter',
+    });
+    expect(screen.getByRole('menuitem', { name: 'Workspace' })).toHaveAttribute(
+      'href',
+      '/t3x-dev/prd-workflow/workspace-shell'
+    );
+    expect(screen.queryByRole('menuitem', { name: 'Compose' })).toBeNull();
+    expect(
+      screen.queryByRole('menuitem', { name: /Rename|Delete|Repository settings/ })
+    ).toBeNull();
   });
 
   it('allows editors to rename without offering deletion', () => {

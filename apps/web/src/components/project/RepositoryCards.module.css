@@ -461,6 +461,25 @@
   line-height: 18px;
   color: var(--text-secondary);
 }
+.metadata:has(.shortcuts) {
+  justify-content: flex-start;
+}
+.shortcuts {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -6px -6px -6px auto;
+  padding: 6px;
+  border-radius: 6px;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+.shortcuts:is(:hover, [data-state="open"]) {
+  background: var(--accent-commit-soft);
+  color: var(--accent-commit);
+}
 .metadata > :only-child {
   margin-left: auto;
 }
