@@ -21,7 +21,7 @@ export function GraphIllustration({ className }: { className?: string }) {
       {/* Dashed connections */}
       <path
         d="M38 50 L70 50"
-        stroke="var(--accent-commit)"
+        stroke="var(--swatch-blue)"
         strokeWidth="1.2"
         strokeDasharray="4 3"
         strokeOpacity="0.5"
@@ -88,7 +88,7 @@ export function GraphIllustration({ className }: { className?: string }) {
         r="16"
         fill="var(--surface-card)"
         fillOpacity="0.5"
-        stroke="var(--accent-commit)"
+        stroke="var(--swatch-blue)"
         strokeWidth="1.5"
       />
       <circle
@@ -96,14 +96,14 @@ export function GraphIllustration({ className }: { className?: string }) {
         cy="50"
         r="16"
         fill="none"
-        stroke="var(--accent-commit)"
+        stroke="var(--swatch-blue)"
         strokeWidth="4"
         strokeOpacity="0.08"
       />
       {/* Checkmark in commit */}
       <path
         d="M78 50 L82 54 L90 46"
-        stroke="var(--accent-commit)"
+        stroke="var(--swatch-blue)"
         strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"

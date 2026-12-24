@@ -787,7 +787,7 @@ export function SchemaDataEditor({
             <strong>This workspace has no schema</strong>
             <p>Start from scratch or import a published schema.</p>
             <div className={styles.emptyActions}>
-              <Button size="sm" variant="commit" onClick={onCreateBlank}>
+              <Button size="sm" onClick={onCreateBlank}>
                 Create schema
               </Button>
               {browseHref ? (
@@ -1009,7 +1009,6 @@ export function SchemaDataEditor({
                 <Button
                   size="sm"
                   disabled={!addParent || busy || !!validationError || stale}
-                  variant="commit"
                   onClick={() => {
                     const parent = rows.find((row) => row.path === addParent);
                     if (parent && addKind) {
@@ -1738,9 +1737,7 @@ export function SchemaDataEditor({
               onChange={(event) => setIntent(event.target.value)}
             />
           </label>
-          <Button variant="commit" onClick={() => setIntentOpen(false)}>
-            Done
-          </Button>
+          <Button onClick={() => setIntentOpen(false)}>Done</Button>
         </DialogContent>
       </Dialog>
       {navigation.dialog}
@@ -1783,9 +1780,7 @@ export function SchemaDataEditor({
               <Button type="button" variant="outline" onClick={() => setConflict(undefined)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="commit">
-                Rename and continue
-              </Button>
+              <Button type="submit">Rename and continue</Button>
             </div>
           </form>
         </DialogContent>

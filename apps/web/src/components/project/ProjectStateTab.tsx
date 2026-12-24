@@ -1344,12 +1344,7 @@ function StateUpdateBanner({
         >
           Dismiss
         </Button>
-        <Button
-          className="h-7 text-xs font-medium px-2.5"
-          onClick={onViewLatest}
-          size="sm"
-          variant="commit"
-        >
+        <Button className="h-7 text-xs font-medium px-2.5" onClick={onViewLatest} size="sm">
           View latest
         </Button>
       </div>
@@ -3090,7 +3085,7 @@ function StateChangeReviewPanel({
                 <button
                   aria-controls={technicalDetailsId}
                   aria-expanded={technicalOpen}
-                  className="rounded-[4px] px-1 font-medium text-[var(--accent-commit)] transition-colors hover:text-[var(--commit-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/35"
+                  className="rounded-[4px] px-1 font-medium text-[var(--accent-commit)] transition-colors hover:text-[var(--action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/35"
                   onClick={() => setTechnicalOpen((open) => !open)}
                   type="button"
                 >
@@ -3124,7 +3119,7 @@ function StateChangeReviewPanel({
               type="button"
               disabled={!row || row.virtualGroup}
               onClick={onViewNodeHistory}
-              className="mb-2 inline-flex h-8 w-full items-center justify-center gap-2 rounded-[5px] bg-[var(--accent-commit)] px-3 text-[13px] font-medium text-[var(--on-accent)] hover:bg-[var(--commit-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50"
+              className="mb-2 inline-flex h-8 w-full items-center justify-center gap-2 rounded-[5px] bg-[var(--accent-commit)] px-3 text-[13px] font-medium text-[var(--on-accent)] hover:bg-[var(--action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50"
             >
               <History aria-hidden="true" className="size-3.5" /> View node history
             </button>
@@ -3134,7 +3129,7 @@ function StateChangeReviewPanel({
       ) : (
         <footer className="grid shrink-0 grid-cols-[1fr_96px] gap-2 border-t border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-2">
           <button
-            className="h-8 rounded-[5px] bg-[var(--accent-commit)] px-3 text-[13px] font-semibold leading-5 text-[var(--on-accent)] shadow-[var(--fx-shadow-sm)] transition-colors hover:bg-[var(--commit-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-8 rounded-[5px] bg-[var(--accent-commit)] px-3 text-[13px] font-semibold leading-5 text-[var(--on-accent)] shadow-[var(--fx-shadow-sm)] transition-colors hover:bg-[var(--action-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!row}
             onClick={onEdit}
             type="button"

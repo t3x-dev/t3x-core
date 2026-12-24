@@ -278,7 +278,7 @@ export function SchemaContentPreparationDialog({
               <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
                 {embedded ? 'Back to schema' : 'Close'}
               </Button>
-              <Button variant="commit" disabled={busy} onClick={() => void prepare()}>
+              <Button disabled={busy} onClick={() => void prepare()}>
                 Retry review
               </Button>
             </div>
@@ -769,7 +769,6 @@ export function SchemaContentPreparationDialog({
           aria-describedby={saved ? undefined : `${headingId}-effect`}
           disabled={busy || (!saved && (superseded || !review?.data.canPrepare))}
           onClick={() => void prepare()}
-          variant="commit"
         >
           {saved
             ? 'Refresh Draft'

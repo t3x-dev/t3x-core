@@ -163,7 +163,7 @@ export function SourceTransitionTab({
               Run configuration checks
             </Button>
           ) : (
-            <Button onClick={() => onViewChange?.('preview')} type="button" variant="commit">
+            <Button onClick={() => onViewChange?.('preview')} type="button">
               Review before and after
               <ArrowRight aria-hidden="true" className="size-4" />
             </Button>
@@ -325,7 +325,7 @@ function SourceTaskEditor({
           </p>
         ) : null}
         <div className="mt-4 flex justify-end">
-          <Button disabled={!ready || busy} onClick={onReview} type="button" variant="commit">
+          <Button disabled={!ready || busy} onClick={onReview} type="button">
             {busy ? (
               <Loader2 aria-hidden="true" className="size-4 animate-spin" />
             ) : (
@@ -421,7 +421,7 @@ function SourceChangePreview({
           </div>
         )}
         <div className="mt-4 flex justify-end">
-          <Button onClick={onContinue} type="button" variant="commit">
+          <Button onClick={onContinue} type="button">
             Continue to decision
             <ArrowRight aria-hidden="true" className="size-4" />
           </Button>

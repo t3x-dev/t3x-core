@@ -140,7 +140,6 @@ export function ProposalReviewView({
             onClick={onContinueToValidation}
             size="sm"
             type="button"
-            variant="commit"
           >
             Continue to Validation
             <ArrowRight aria-hidden="true" className="size-4" />
@@ -187,7 +186,6 @@ export function ProposalReviewView({
               onClick={onGenerateProposal}
               size="sm"
               type="button"
-              variant="commit"
             >
               {proposalGenerationBusy ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -555,7 +553,6 @@ function YOpsScriptPanel({
             onClick={() => void handleSave()}
             size="sm"
             type="button"
-            variant="commit"
           >
             {saving ? (
               <Loader2 aria-hidden="true" className="size-4 animate-spin" />

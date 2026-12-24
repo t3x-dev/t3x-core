@@ -87,7 +87,7 @@ export function SealAnimation({
         <motion.path
           d={path}
           fill="none"
-          stroke="var(--accent-commit)"
+          stroke="var(--commit)"
           strokeWidth={2}
           strokeLinecap="round"
           strokeDasharray={perimeter}

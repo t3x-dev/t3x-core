@@ -121,7 +121,6 @@ export function StateExportButton({
         {downloaded && <output className="text-sm">Download started.</output>}
         <Button
           type="button"
-          variant="commit"
           className="rounded-[var(--radius-md)]"
           onClick={() => download(format)}
           disabled={pending}

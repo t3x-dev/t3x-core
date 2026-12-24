@@ -320,7 +320,6 @@ export function SchemaSourceComposition({
               : null}
         </output>
         <Button
-          variant="commit"
           size="sm"
           disabled={saving || !ready || !ids.length || !workspaceId}
           onClick={async () => {

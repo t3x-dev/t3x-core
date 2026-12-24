@@ -1641,7 +1641,6 @@ export function ProjectReviewsTab({
               setView('create');
             }}
             type="button"
-            variant="commit"
           >
             <Plus aria-hidden="true" />
             New pull request
@@ -2525,7 +2524,7 @@ function PullRequestCreateView({
           </div>
           {existingNumber ? (
             <div className={createStyles.existing}>
-              <Button variant="commit" onClick={() => onOpenExisting(existingNumber)} type="button">
+              <Button onClick={() => onOpenExisting(existingNumber)} type="button">
                 View PR #{existingNumber}
                 <ArrowRight aria-hidden="true" />
               </Button>
@@ -2597,7 +2596,6 @@ function PullRequestCreateView({
               disabled={!canCreate || creating || fieldPreview.loading}
               onClick={onCreate}
               type="button"
-              variant="commit"
             >
               {creating ? (
                 <RefreshCw aria-hidden="true" className={createStyles.spinning} />

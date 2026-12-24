@@ -425,7 +425,7 @@ export function SchemaModuleRegistry({
             {TAG_GROUPS.map((group) => (
               <button
                 aria-selected={activeTagGroup === group.id}
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${activeTagGroup === group.id ? 'bg-[var(--text-primary)] text-[var(--surface-card)]' : 'text-[var(--text-secondary)] hover:bg-[var(--hover-bg)]'}`}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${activeTagGroup === group.id ? 'bg-[var(--action)] text-[var(--on-accent)]' : 'text-[var(--text-secondary)] hover:bg-[var(--hover-bg)]'}`}
                 key={group.id}
                 onClick={() => setActiveTagGroup(group.id)}
                 role="tab"
@@ -596,7 +596,7 @@ export function SchemaModuleRegistry({
                   onClick={() => toggleModule(module)}
                   size="icon-sm"
                   type="button"
-                  variant={selected ? 'commit' : 'canvas-outline'}
+                  variant={selected ? 'default' : 'canvas-outline'}
                 >
                   {selected ? <Check className="size-4" /> : <Plus className="size-4" />}
                 </Button>
@@ -634,7 +634,7 @@ export function SchemaModuleRegistry({
             <Badge
               variant={
                 previewState.result?.report.valid
-                  ? 'commit'
+                  ? 'success'
                   : autoSaveError
                     ? 'destructive'
                     : workspace && (autoSavePending || dirty)
@@ -732,7 +732,6 @@ export function SchemaModuleRegistry({
               }
               onClick={() => setPublishOpen(true)}
               type="button"
-              variant="commit"
             >
               <PackageCheck className="size-4" /> Publish Schema version
             </Button>
@@ -842,7 +841,6 @@ export function SchemaModuleRegistry({
               }
               onClick={publishSchemaVersion}
               type="button"
-              variant="commit"
             >
               <PackageCheck className="size-4" />
               {publishPending ? 'Publishing…' : `Publish ${publishVersion || 'version'}`}

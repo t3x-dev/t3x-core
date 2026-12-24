@@ -409,7 +409,6 @@ function ProposalVerification({
             onClick={() => onAction?.('prepare_changes')}
             size="sm"
             type="button"
-            variant="commit"
           >
             {actionBusy ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
             {actionState === 'ready_for_changes' ? 'Ready for Changes' : 'Prepare Changes review'}

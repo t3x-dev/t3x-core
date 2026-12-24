@@ -44,7 +44,7 @@ const DETAIL_ENTER = 1.2;
 const DETAIL_EXIT = 1.0;
 
 export const constellationColors: Record<string, string> = {
-  committed: 'var(--accent-commit)',
+  committed: 'var(--commit)',
   staging: 'var(--accent-pending)',
   conversation: 'var(--accent-conversation)',
   leaf: 'var(--accent-leaf)',

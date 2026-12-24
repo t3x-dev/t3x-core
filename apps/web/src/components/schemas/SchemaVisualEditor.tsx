@@ -409,7 +409,6 @@ export function SchemaVisualEditor({
                   </Button>
                   <Button
                     size="sm"
-                    variant="commit"
                     disabled={disabled || !canMove}
                     onClick={() => {
                       if (!canMove) return;

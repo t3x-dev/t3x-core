@@ -34,9 +34,8 @@ const KIND_META: Record<
     label: 'Commit',
     shape: 'solid-circle',
     icon: GitCommit,
-    iconClassName: 'text-[var(--accent-commit)]',
-    iconFrame:
-      'rounded-full border border-solid border-[var(--accent-commit)]/55 bg-[var(--accent-commit-soft)]',
+    iconClassName: 'text-[var(--commit)]',
+    iconFrame: 'rounded-full border border-solid border-[var(--commit)]/55 bg-[var(--commit-soft)]',
   },
   leaf: {
     label: 'Leaf',

@@ -193,7 +193,6 @@ export function SchemaStudioSurface({
                   <TooltipTrigger asChild>
                     <span className="inline-flex" tabIndex={editorInvalid ? 0 : undefined}>
                       <Button
-                        variant="commit"
                         className={s.reviewButton}
                         size="sm"
                         disabled={!canReview}

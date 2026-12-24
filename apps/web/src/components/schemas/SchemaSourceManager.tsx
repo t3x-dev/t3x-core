@@ -285,7 +285,7 @@ export function SchemaSourceManager({
                   ) : null}
                   {combineReason ? <span id={`${id}-combine-reason`}>{combineReason}</span> : null}
                   <Button
-                    variant={selectionChanged && !combineReason ? 'commit' : 'canvas-outline'}
+                    variant={selectionChanged && !combineReason ? 'default' : 'canvas-outline'}
                     size="sm"
                     disabled={!!combineReason}
                     aria-describedby={combineReason ? `${id}-combine-reason` : undefined}

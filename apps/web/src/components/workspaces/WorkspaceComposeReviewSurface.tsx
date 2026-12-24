@@ -3987,7 +3987,7 @@ function ComposeReviewAction({
       ) : null}
       <Button
         size="sm"
-        variant={inspectionReason || openReviewId ? 'canvas-outline' : 'commit'}
+        variant={inspectionReason || openReviewId ? 'canvas-outline' : 'default'}
         aria-describedby={inspectionReason ? reasonId : undefined}
         disabled={
           busy ||
@@ -4688,7 +4688,7 @@ function WorkspaceReviewSummary({
       ) : null}
       <div className={workbenchStyles.draftActions}>
         {fixedReviewHref ? (
-          <Button asChild size="sm" variant="commit">
+          <Button asChild size="sm">
             <NextLink
               href={fixedReviewHref}
               onClick={(event) => {
@@ -4710,7 +4710,7 @@ function WorkspaceReviewSummary({
         ) : null}
         <Button
           size="sm"
-          variant={fixedReviewHref ? 'canvas-outline' : 'commit'}
+          variant={fixedReviewHref ? 'canvas-outline' : 'default'}
           disabled={
             controller.isBusy ||
             preparing ||

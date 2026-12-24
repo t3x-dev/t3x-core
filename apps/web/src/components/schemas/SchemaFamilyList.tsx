@@ -51,7 +51,7 @@ export function SchemaFamilyList({
                   {formatTemplateName(family.name)}
                 </span>
                 <Badge
-                  variant={isSelected ? 'commit' : getSourceBadgeVariant(latestRelease.source)}
+                  variant={isSelected ? 'selected' : getSourceBadgeVariant(latestRelease.source)}
                 >
                   {latestRelease.source}
                 </Badge>

@@ -62,7 +62,7 @@ export function AddToStudio(props: Props) {
     return (
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
-          <Button variant="commit" disabled={props.disabled}>
+          <Button disabled={props.disabled}>
             Review import <ArrowRight className="size-4" />
           </Button>
         </DialogTrigger>
@@ -83,7 +83,7 @@ export function AddToStudio(props: Props) {
   }
   return (
     <>
-      <Button variant="commit" disabled={props.disabled} onClick={() => setOpen(true)}>
+      <Button disabled={props.disabled} onClick={() => setOpen(true)}>
         Use Schema <ArrowRight className="size-4" />
       </Button>
       <Sheet
@@ -216,7 +216,6 @@ function WorkspaceImportConfirmation({
           </>
         ) : (
           <Button
-            variant="commit"
             disabled={pending || destination.isLoading || !checked}
             onClick={() => void submit()}
           >

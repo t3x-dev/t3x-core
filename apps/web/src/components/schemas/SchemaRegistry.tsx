@@ -412,7 +412,6 @@ export function SchemaRegistry({
               }
               onClick={() => void saveIdentity()}
               type="button"
-              variant="commit"
             >
               {identityPending ? 'Saving…' : 'Save metadata'}
             </Button>
@@ -473,7 +472,7 @@ function SchemaRegistryHeader({
         className="h-[36px] rounded-[var(--radius-md)] px-3 text-[13px]"
         onClick={() => onViewChange(registryView === 'versions' ? 'compose' : 'versions')}
         type="button"
-        variant={registryView === 'versions' ? 'commit' : 'canvas-outline'}
+        variant={registryView === 'versions' ? 'default' : 'canvas-outline'}
       >
         {registryView === 'versions' ? <FilePlus2 /> : <ArrowLeft />}
         <span>

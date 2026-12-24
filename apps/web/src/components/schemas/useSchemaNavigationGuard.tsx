@@ -199,7 +199,6 @@ export function useSchemaNavigationGuard(options: {
             </Button>
             {options.invalid ? (
               <Button
-                variant="commit"
                 disabled={saving}
                 onClick={() => {
                   returnToError.current = true;
@@ -211,7 +210,6 @@ export function useSchemaNavigationGuard(options: {
               </Button>
             ) : (
               <Button
-                variant="commit"
                 disabled={saving || options.pending || !options.canSave}
                 onClick={() => void continueNavigation(true)}
               >
