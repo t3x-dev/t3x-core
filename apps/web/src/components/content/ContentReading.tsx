@@ -8,6 +8,7 @@ import { StateSemanticReader, StateValueReader } from '@/components/project/Stat
 import { JsonBlock } from '@/components/shared/JsonView';
 import {
   exploreListHref,
+  exploreProjectHref,
   exploreReleasePath,
   exploreTagHref,
 } from '@/domain/project/exploreLocation';
@@ -99,9 +100,7 @@ export function ContentReading({
         {sourceProject && (
           <p>
             Public project ·{' '}
-            <Link href={`/explore/browse?project=${encodeURIComponent(sourceProject.projectId)}`}>
-              {sourceProject.name}
-            </Link>
+            <Link href={exploreProjectHref(sourceProject.projectId)}>{sourceProject.name}</Link>
           </p>
         )}
         <details>

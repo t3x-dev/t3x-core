@@ -32,6 +32,7 @@ import {
   exploreReleasePath,
   exploreTagHref,
 } from '@/domain/project/exploreLocation';
+import { workspaceShellLocation } from '@/domain/project/repoPath';
 import { useBrowseReturn } from '@/hooks/explore/useBrowseReturn';
 import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import {
@@ -1451,7 +1452,7 @@ function PublicProjectReading({
             {project.repositoryPath && project.access.actions.includes('edit-repository') && (
               <Link
                 className={styles.primaryLink}
-                href={`${project.repositoryPath}?tab=workspaces`}
+                href={workspaceShellLocation(project.repositoryPath)}
               >
                 Edit in workspace <ArrowRight size={16} />
               </Link>

@@ -9,7 +9,11 @@ import { SchemaDefinitionReader } from '@/components/schemas/SchemaDefinitionRea
 import { Button } from '@/components/ui/button';
 import { accountAccessHref } from '@/domain/authCallback';
 import type { ExploreViewer } from '@/domain/exploreViewer';
-import { exploreContentPath, exploreTagHref } from '@/domain/project/exploreLocation';
+import {
+  exploreContentPath,
+  exploreProjectHref,
+  exploreTagHref,
+} from '@/domain/project/exploreLocation';
 import { useSchemaIntroduction } from '@/hooks/schemas/useSchemaCatalog';
 import { useLibraryProject } from '@/hooks/schemas/useSchemaLibrary';
 import styles from './SchemaReleasePage.module.css';
@@ -287,7 +291,7 @@ function ReleaseReading({
                 <Link href={exploreContentPath(example.snapshotId)}>{example.title}</Link>
                 <p className={styles.lede}>{example.summary}</p>
                 {example.sourceProject ? (
-                  <Link href={`/project/${encodeURIComponent(example.sourceProject.projectId)}`}>
+                  <Link href={exploreProjectHref(example.sourceProject.projectId)}>
                     Source repository · {example.sourceProject.name}
                   </Link>
                 ) : null}
