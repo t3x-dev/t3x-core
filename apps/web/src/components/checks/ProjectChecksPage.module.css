@@ -8,9 +8,6 @@
   font-size: 14px;
   line-height: 1.5;
 }
-.checks {
-  max-width: 1216px;
-}
 .header,
 .toolbar,
 .pagination {
@@ -22,7 +19,7 @@
 .header {
   justify-content: space-between;
   align-items: flex-start;
-  padding: 12px 0 20px;
+  padding: var(--page-top-space) 0 var(--page-section-gap);
 }
 .header > div:first-child {
   display: flex;
@@ -45,9 +42,6 @@
   line-height: 1.5;
   margin: 0;
   overflow-wrap: anywhere;
-}
-.checks .header {
-  padding-block: 24px 16px;
 }
 .checks .detailHeader {
   padding-bottom: 6px;
@@ -234,9 +228,6 @@
   .toolbar select {
     width: 100%;
   }
-  .checks .header {
-    padding-top: 16px;
-  }
   .checks .detailHeader {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -272,7 +263,7 @@
   }
 }
 :global(html[data-design="design2"]) .page {
-  padding: var(--repo-page-space);
+  padding-block: var(--repo-page-space);
 }
 :global(html[data-design="design2"]) .header,
 :global(html[data-design="design2"]) .empty {

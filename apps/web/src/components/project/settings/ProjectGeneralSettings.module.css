@@ -12,7 +12,7 @@
   min-height: 100%;
   max-width: var(--project-page-max-width, 1560px);
   margin-inline: auto;
-  padding: var(--settings-gap) var(--settings-gap) 56px;
+  padding-block: var(--page-top-space) 56px;
   color: var(--text-primary);
   background: var(--design-page-fill, var(--design-panel, var(--surface-canvas)));
 }
@@ -318,7 +318,6 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto 1fr;
     grid-template-areas: "title" "nav" "content";
-    padding-inline: 12px;
   }
   .sidebar {
     position: static;

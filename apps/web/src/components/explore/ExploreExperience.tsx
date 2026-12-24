@@ -393,7 +393,12 @@ export function ExploreExperience({
           backLabel={backLabel}
         />
       ) : (
-        <main ref={browseReturn.scroller} className={styles.scroll} aria-label={viewLabel}>
+        <main
+          ref={browseReturn.scroller}
+          data-page-scroll
+          className={styles.scroll}
+          aria-label={viewLabel}
+        >
           <div className={styles.page} data-view={view} data-page-frame>
             <header className={styles.toolbar} data-library={!!library}>
               <form className={styles.search} onSubmit={submit}>
@@ -1340,7 +1345,7 @@ function PublicProjectReading({
   const result = usePublicProject(projectId, viewer);
   const project = result.data;
   return (
-    <main className={styles.scroll}>
+    <main data-page-scroll className={styles.scroll}>
       <div className={styles.projectDetail} data-page-frame>
         <button className={styles.textLink} type="button" onClick={onBack}>
           <ArrowLeft size={15} />

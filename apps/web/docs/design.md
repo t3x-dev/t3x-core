@@ -183,6 +183,43 @@ can wrap. The body chooses its width independently. When checking navigation
 between pages, compare the brand position and right inset at the same viewport
 width, including on pages with scrolling content.
 
+### Responsive page spacing
+
+Center the body in the space left after persistent navigation. Measure that
+pane before scrollbars consume space. Use the [shared spacing variables](../src/app/globals.css)
+for every appearance. Give one region responsibility for the outer margins
+so that nested panels only add their own internal padding. Use
+`data-page-frame` for centered content or `--page-reading-inset` for the
+horizontal padding of a full-width region. If the page scrolls inside a
+fixed shell, put `data-page-scroll` on the scroll region around the frame.
+Reserve equal scrollbar space on both sides.
+
+- **Reading and browsing.** State, Schema reading, History, Run, pull requests,
+  Community, settings, Explore, repository lists, source evidence, evaluation
+  reports, invitations and shared results use a 1220px maximum.
+  Reserve 2.5% of the pane on each side, clamped to 16–32px. Once the body
+  reaches the maximum, divide the remaining space equally between the sides.
+  Align page headings, filters, content and footers to the same edges. A
+  settings sidebar is part of that body. Keep card columns stable on short
+  result pages.
+- **Short forms.** Use the same margins and allow a narrower centered column
+  for a single task, such as the 760px repository creation form.
+- **Editing and comparison.** Schema Studio, Canvas, side-by-side Diff and
+  Workspace can use the available pane width. Keep horizontal overflow local
+  to the editor, table or comparison that needs it.
+
+Use 12–16px between adjacent sections and 16–24px above the first heading
+where the page owns that space. Let available width drive wrapping and
+column changes. For example, State Overview places its information sidebar
+below the index when the body is 800px wide or less.
+
+For a spacing change, compare the outer edges at the same width across
+affected views, including short and scrolling content. A 1539px pane leaves
+159.5px on each side, a 960px pane leaves 24px and a 390px pane leaves 16px.
+Check the relevant narrow layout for clipped controls and page-level overflow.
+
+### State page layout
+
 For State, keep Header above the scroll region and place Content and Footer
 inside it. Let Content fill the available height when short. As Content
 grows, Footer moves to its actual end. Overview and Structure share the
@@ -192,6 +229,13 @@ Content. At narrower widths, let the header reflow.
 [State scroll and footer](../src/components/project/StatePageFrame.tsx)
 
 ### Workspace Shell layout
+
+Keep chat centered at up to 800px when tools are hidden. In card and panel
+layouts, center the open conversation sidebar and chat together. Use compact
+side margins of 1.25% of the pane, clamped to 12–20px. Continuous keeps its
+edge-to-edge surface and applies that spacing inside it. Split and focused
+views use the available width for tools. Preserve user-adjusted pane sizes
+and switch between chat and tools when the inner width is 720px or less.
 
 Start with chat alone. Users can bring tools alongside it, focus on a tool
 and return to chat. An incoming reply keeps hidden tools hidden and preserves

@@ -61,7 +61,7 @@ export function SchemaReleasePage({
           {backLabel ?? (projectId ? 'Browse schemas' : 'Back to Explore')}
         </button>
       </header>
-      <div className={styles.scroll}>
+      <div data-page-scroll className={styles.scroll}>
         {loading && !release ? <output className={styles.feedback}>Loading schema…</output> : null}
         {error && !release ? (
           <p className={styles.feedback} role="alert">

@@ -67,7 +67,11 @@ export default function DeployPage() {
 function DeployPageContent() {
   const searchParams = useSearchParams();
   const projectId = searchParams.get('project')?.trim() || undefined;
-  return <DeployProjectContent key={projectId} projectId={projectId} />;
+  return (
+    <div data-page-scroll className="h-full">
+      <DeployProjectContent key={projectId} projectId={projectId} />
+    </div>
+  );
 }
 
 function DeployProjectContent({ projectId }: { projectId?: string }) {
@@ -212,7 +216,10 @@ function DeployProjectContent({ projectId }: { projectId?: string }) {
   }
 
   return (
-    <div className="flex h-full flex-col gap-[var(--space-section)] overflow-auto p-[var(--space-page)]">
+    <div
+      data-page-frame
+      className="flex flex-col gap-[var(--page-section-gap)] py-[var(--page-top-space)]"
+    >
       {projectId && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm">
@@ -435,8 +442,8 @@ function RecentRunsSection({
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between border-b pb-4">
-        <div className="flex items-center gap-4">
+      <CardHeader className="flex flex-wrap items-center justify-between border-b pb-4">
+        <div className="flex flex-wrap items-center gap-4">
           <CardTitle>Recent Runs</CardTitle>
           {/* Filter dropdown */}
           <Select value={filterModel || 'all'} onValueChange={handleModelChange}>
@@ -453,15 +460,16 @@ function RecentRunsSection({
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-center gap-2">
-          <KeyboardHintBar
-            hints={[
-              { key: 'j k', label: 'navigate' },
-              { key: 'o', label: 'open' },
-              { key: 'esc', label: 'deselect' },
-            ]}
-          />
-          <span className="h-4 w-px bg-[var(--stroke-divider)]" />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="hidden border-r border-[var(--stroke-divider)] pr-2 lg:block">
+            <KeyboardHintBar
+              hints={[
+                { key: 'j k', label: 'navigate' },
+                { key: 'o', label: 'open' },
+                { key: 'esc', label: 'deselect' },
+              ]}
+            />
+          </div>
           <Button
             variant="outline"
             size="sm"

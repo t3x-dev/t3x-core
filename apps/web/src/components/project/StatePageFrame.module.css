@@ -27,21 +27,18 @@
   display: flex;
   flex-direction: column;
   flex: 1;
-  min-height: 0;
-  overflow: auto;
   color: var(--text-primary);
   background: var(--state-scroll-bg, var(--surface-canvas));
 }
-.scroll,
 .toolbarViewport {
-  scrollbar-gutter: var(--design-scrollbar-gutter, stable both-edges);
-}
-.toolbarViewport {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
   flex: none;
   overflow: hidden;
   background: var(--state-scroll-bg, var(--surface-canvas));
 }
 .bounds {
+  container: state-page / inline-size;
   width: 100%;
   max-width: var(--project-page-max-width, 1264px);
   margin-inline: auto;

@@ -10,7 +10,7 @@
 }
 
 .page h2 {
-  padding: 16px 0;
+  padding: var(--page-top-space) 0 var(--page-section-gap);
   font-size: 22px;
   font-weight: 600;
   line-height: 32px;

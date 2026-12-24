@@ -198,7 +198,7 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
     void status.edit.refresh();
   };
   return (
-    <div className={s.scroll}>
+    <div data-page-scroll className={s.scroll}>
       <div className={s.page}>
         <header className={s.header}>
           <div>

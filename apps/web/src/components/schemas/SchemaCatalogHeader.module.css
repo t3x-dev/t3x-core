@@ -16,6 +16,7 @@
   width: 100%;
   min-width: 0;
   overflow: hidden;
+  scrollbar-width: thin;
   scrollbar-gutter: var(--design-scrollbar-gutter, stable both-edges);
   padding-block: 16px 18px;
   min-height: 88px;

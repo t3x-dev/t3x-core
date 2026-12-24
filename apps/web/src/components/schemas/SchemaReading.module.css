@@ -1,7 +1,5 @@
 .scroll {
-  min-height: 0;
   flex: 1;
-  overflow: auto;
   background: var(--surface-app);
   color: var(--text-primary);
   font-size: 13px;
@@ -9,7 +7,7 @@
 .page {
   max-width: var(--project-page-max-width, 1264px);
   margin-inline: auto;
-  padding: 16px var(--project-page-gutter, 24px) 20px;
+  padding: var(--page-top-space) var(--project-page-gutter, 24px) 20px;
 }
 .header,
 .actions,

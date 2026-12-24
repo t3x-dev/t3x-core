@@ -2,21 +2,16 @@
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  padding: 32px 32px 0;
-}
-.page:not(.deletedPage) {
-  max-width: 1200px;
+  padding-top: var(--page-top-space);
 }
 .deletedPage {
-  max-width: 1060px;
   padding-bottom: 24px;
 }
 .deletedSurface {
   background: var(--surface-app);
 }
 .directoryScroll {
-  --pagination-height: 70px;
-  scroll-padding-block: 8px calc(var(--pagination-height) + 8px);
+  scroll-padding-block: 8px;
 }
 .namespaceContext {
   display: flex;
@@ -245,9 +240,6 @@
   color: var(--status-error);
 }
 .pagination {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
   background: var(--surface-panel);
   display: flex;
   align-items: center;
@@ -256,7 +248,7 @@
   gap: 12px;
   margin-top: auto;
   padding: 17px 0 20px;
-  min-height: var(--pagination-height);
+  min-height: 70px;
   border-top: 1px solid var(--stroke-divider);
   color: var(--text-secondary);
   font-size: 12px;
@@ -377,9 +369,6 @@
   gap: 16px;
 }
 @media (max-width: 760px) {
-  .page {
-    padding: 24px 20px 0;
-  }
   .deletedPage {
     padding-bottom: 24px;
   }
@@ -408,9 +397,6 @@
   }
 }
 @media (max-width: 420px) {
-  .page {
-    padding-inline: 16px;
-  }
   .titleActions {
     justify-content: space-between;
     width: 100%;
@@ -447,9 +433,6 @@
 .desktop,
 .desktop > div {
   background: var(--design-page-fill, var(--design-ground));
-}
-.desktop .page {
-  max-width: 1336px;
 }
 .directoryHeading {
   display: flex;
@@ -489,24 +472,15 @@
 .desktop .repositories {
   display: grid;
   align-content: start;
-  gap: 16px;
+  gap: var(--page-section-gap);
   border: 0;
 }
-/* Align the directory controls with whole card columns, even on a short last page. */
-.desktop[data-layout="design1"] .directoryScroll .page {
-  --card-width: 320px;
-  --card-gap: 16px;
-  --available-width: calc(100% - 2 * var(--design-page-inset));
-  max-width: max(
-    var(--card-width),
-    round(down, var(--available-width) + var(--card-gap), var(--card-width) + var(--card-gap)) -
-    var(--card-gap)
-  );
+/* Reserve empty columns so a short last page keeps the same card widths. */
+.desktop[data-layout="design1"] .page {
+  --directory-columns: repeat(auto-fill, minmax(min(100%, 288px), 1fr));
 }
 .repositories[data-layout="design1"] {
-  grid-template-columns: repeat(auto-fill, min(100%, var(--card-width)));
-  gap: var(--card-gap);
-  justify-content: center;
+  grid-template-columns: var(--directory-columns);
 }
 .desktop .repositoryRow {
   position: relative;
@@ -1021,18 +995,11 @@
     margin-top: 0;
   }
   .desktop[data-layout="design3"] .pagination {
-    position: static;
     margin-top: 4px;
     background: transparent;
   }
-  .desktop[data-layout="design3"] .directoryScroll {
-    scroll-padding-block-end: 8px;
-  }
 }
 @media (max-width: 760px) {
-  .directoryScroll {
-    scroll-padding-block-end: 8px;
-  }
   .toolbar .filterToggle {
     display: inline-flex;
     order: -1;
@@ -1054,7 +1021,6 @@
     margin-top: 0;
   }
   .desktop .pagination {
-    position: static;
     min-height: 48px;
     background: transparent;
   }
@@ -1121,6 +1087,10 @@
 @media (min-width: 761px) {
   .desktop .recentLinks {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  }
+  .desktop[data-layout="design1"] .recentLinks {
+    grid-template-columns: var(--directory-columns);
+    gap: var(--page-section-gap);
   }
   .desktop[data-layout="design2"] .recent {
     display: grid;

@@ -5,7 +5,7 @@
 }
 .page {
   min-width: 0;
-  margin-block: 16px 24px;
+  margin-block: var(--page-section-gap) var(--spacing-xl);
   overflow: clip;
   border: 1px solid var(--stroke-default);
   border-radius: var(--state-frame-radius, var(--radius-md));
@@ -21,7 +21,7 @@
   min-width: 0;
 }
 .headingRow {
-  margin-block: 16px 8px;
+  margin-block: var(--page-top-space) var(--spacing-sm);
 }
 .repositoryTitle {
   display: flex;
@@ -91,7 +91,7 @@
   color: var(--state-tab-accent, var(--accent-commit));
   text-decoration: underline;
 }
-@media (max-width: 600px) {
+@container state-page (max-width: 600px) {
   .headingRow > div {
     margin-inline-start: 0;
   }
@@ -149,7 +149,7 @@
 .stateNotices {
   display: grid;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: var(--page-section-gap);
 }
 .revisionContext svg,
 .commitSummary svg {

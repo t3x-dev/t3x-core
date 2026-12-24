@@ -1753,7 +1753,7 @@ describe('ProjectReviewsTab', () => {
     );
     const { rerender } = render(detail('chk_conflict'));
     const row = await screen.findByRole('link', { name: 'Inspect Conflict resolution in Run' });
-    expect(row).toHaveFocus();
+    await waitFor(() => expect(row).toHaveFocus());
     expect(row.closest('article')).toHaveAttribute('aria-current', 'location');
     rerender(detail('replaced'));
     expect(screen.getByText(/linked result is no longer in this PR summary/)).toBeVisible();

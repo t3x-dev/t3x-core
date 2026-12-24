@@ -767,6 +767,7 @@ function ProjectDirectoryContent({
       )}
 
       <div
+        data-page-scroll
         className={cn(
           management.content,
           deletedView ? styles.deletedSurface : styles.directoryScroll
@@ -775,12 +776,7 @@ function ProjectDirectoryContent({
       >
         <main
           data-page-frame="directory"
-          className={cn(
-            management.scope,
-            management.container,
-            styles.page,
-            deletedView && styles.deletedPage
-          )}
+          className={cn(management.scope, styles.page, deletedView && styles.deletedPage)}
         >
           {deletedView ? (
             <DeletedRepositoriesView namespace={ownerSlug} backHref={activeHref} />

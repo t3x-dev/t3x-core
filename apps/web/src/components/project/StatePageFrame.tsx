@@ -82,7 +82,7 @@ export function StatePageFrame({
     };
   }, [reading, view]);
   return (
-    <div className={styles.scroll} ref={scrollRef} data-testid="state-page-scroll">
+    <div data-page-scroll className={styles.scroll} ref={scrollRef} data-testid="state-page-scroll">
       {(['overview', 'structure'] as const).map((panel) => (
         <TabsContent
           key={panel}
