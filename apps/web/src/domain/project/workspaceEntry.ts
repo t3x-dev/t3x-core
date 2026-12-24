@@ -1,4 +1,19 @@
+import { branchWorkspaceId } from '@/domain/workspaces/navigation';
 import { workspaceShellLocation } from './repoPath';
+
+/** Shell resolves the signed-in user's branch draft. A named legacy workspace
+ * needs its exact editor instead of silently opening another draft. */
+export function isBranchDraft(
+  workspaceId: string,
+  branch: string | undefined,
+  userId: string | null
+) {
+  return !!branch && workspaceId === branchWorkspaceId(branch, userId);
+}
+
+export function draftReviewHref(base: string, branch: string) {
+  return workspaceShellLocation(base, branch, new URLSearchParams({ tool: 'review' }));
+}
 
 export type StateEntry = {
   intent: 'propose' | 'share';

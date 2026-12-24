@@ -442,7 +442,18 @@ function OpeningShell({
   const settings = useAppearanceTool(appearance);
   const { workspace, forProject, threads } = useChatNavigation(controls, session);
   const branches = branchTool(controls);
-  const repository = useRepositoryTools(workspace, controls);
+  const tools = openingTools(
+    session.scope,
+    controls.branch,
+    controls.inventory.branchHeads[controls.branch],
+    opening
+  );
+  const repository = useRepositoryTools(
+    workspace,
+    controls,
+    undefined,
+    tools.find((tool) => tool.id === 'opening:review')
+  );
   return (
     <WorkspaceShell
       {...forProject(session.scope.projectId)}
@@ -462,17 +473,7 @@ function OpeningShell({
       toolsPreference={toolsPreference}
       threads={threads}
       onLayoutChange={onLayoutChange}
-      tools={[
-        ...openingTools(
-          session.scope,
-          controls.branch,
-          controls.inventory.branchHeads[controls.branch],
-          opening
-        ),
-        ...(repository.share ? [repository.share] : []),
-        branches,
-        settings,
-      ]}
+      tools={[...tools, ...(repository.share ? [repository.share] : []), branches, settings]}
       renderConversation={render}
     />
   );

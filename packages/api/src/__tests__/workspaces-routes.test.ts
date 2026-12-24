@@ -611,8 +611,9 @@ describe('Workspace routes', () => {
     expect(transitionMock.decideWorkspaceTransition).not.toHaveBeenCalled();
   });
 
-  it('resolves a numbered fixed Review to the exact snapshot and its Workspace', async () => {
+  it('resolves a numbered fixed Review to the exact snapshot, Workspace and reviewed branch', async () => {
     const stored = mockStoredReviewSnapshot('committed');
+    stored.snapshot.review.precondition.refName = 'feature/release';
     storageMock.findRepositoryObjectAddress.mockResolvedValueOnce({
       id: stored.snapshotId,
       number: '17',
@@ -624,6 +625,7 @@ describe('Workspace routes', () => {
       id: stored.snapshotId,
       number: '17',
       workspaceId: stored.workspaceId,
+      branch: 'feature/release',
     });
     expect(storageMock.findRepositoryObjectAddress).toHaveBeenCalledWith(
       expect.anything(),

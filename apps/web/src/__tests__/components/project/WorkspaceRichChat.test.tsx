@@ -619,6 +619,17 @@ describe('Workspace Shell before the first message', () => {
       expect(fn).not.toHaveBeenCalled();
   });
 
+  it('opens a linked review scope without initializing an empty branch', async () => {
+    api.heads.main = null;
+    api.search = 'tool=review';
+    await open();
+    expect(await screen.findByRole('tabpanel')).toHaveTextContent(
+      'Save changes to review them here.'
+    );
+    for (const fn of [api.draft, api.initialize, api.prepareReview, api.decide])
+      expect(fn).not.toHaveBeenCalled();
+  });
+
   it('keeps empty cards usable on an empty branch and never writes on inspection', async () => {
     api.heads.main = null;
     await open();
@@ -2306,6 +2317,15 @@ describe('live Workspace Shell replies', () => {
       bindings: [],
     },
   };
+  it('opens the linked current review scope without preparing or deciding a snapshot', async () => {
+    api.read.mockResolvedValue(inspected);
+    api.search = 'tool=review';
+    await open();
+    expect(await screen.findByText('Changed from the draft base.')).toBeVisible();
+    expect(api.snapshot).not.toHaveBeenCalled();
+    expect(api.prepareReview).not.toHaveBeenCalled();
+    expect(api.decide).not.toHaveBeenCalled();
+  });
   it('keeps a draft review distinct from a decision and opens only the selected fixed snapshot', async () => {
     const fixedReview = { snapshotId: 'snapshot-one', number: '1' };
     api.read.mockResolvedValue({ ...inspected, fixedReview });

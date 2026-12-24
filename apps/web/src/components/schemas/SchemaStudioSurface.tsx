@@ -38,6 +38,7 @@ export function SchemaStudioSurface({
   data,
   onEditDefinition,
   onCompose,
+  classic = false,
   onPublish,
   publishBlocker,
   onReview,
@@ -74,6 +75,7 @@ export function SchemaStudioSurface({
   data?: StudioPreview;
   onEditDefinition?: () => void;
   onCompose?: () => void;
+  classic?: boolean;
   onPublish?: () => void;
   publishBlocker?: string;
   onReview?: () => void;
@@ -180,14 +182,14 @@ export function SchemaStudioSurface({
                     <Button
                       variant="canvas-outline"
                       size="sm"
-                      aria-label="Continue in Compose"
                       disabled={!onCompose || pending}
                       onClick={onCompose}
                     >
-                      Workspace <ArrowUpRight size={14} aria-hidden="true" />
+                      {classic ? 'Classic workspace' : 'Workspace'}{' '}
+                      <ArrowUpRight size={14} aria-hidden="true" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>Continue editing content in Compose.</TooltipContent>
+                  <TooltipContent>Continue editing content in this workspace.</TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>

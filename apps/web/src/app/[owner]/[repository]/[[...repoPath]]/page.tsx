@@ -226,7 +226,13 @@ function OwnerRepoProjectPageContent() {
       namespaceIdOverride={address.namespace_id}
       projectIdOverride={address.project_id}
       directoryProject={directoryStateEntry?.project}
-      workspaceBranch={view === 'workspaces' ? routeBranch : null}
+      workspaceBranch={
+        numbered?.kind === 'review'
+          ? object.data?.branch
+          : view === 'workspaces'
+            ? routeBranch
+            : null
+      }
       commitAddress={numbered?.kind === 'commit' && object.data ? object.data : undefined}
       fixedReview={
         numbered?.kind === 'review' && object.data?.workspaceId

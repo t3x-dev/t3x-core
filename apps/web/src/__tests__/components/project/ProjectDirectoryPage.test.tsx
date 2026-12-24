@@ -207,6 +207,12 @@ describe('ProjectDirectoryPage', () => {
       '/project/proj_prd?tab=workspace-shell',
     ],
     [
+      'design2',
+      'Review draft',
+      '/t3x-dev/prd-workflow/workspace-shell?tool=review',
+      '/project/proj_prd?tool=review&tab=workspace-shell',
+    ],
+    [
       'design3',
       'Pull requests',
       '/t3x-dev/prd-workflow/pull-requests',

@@ -51,7 +51,6 @@ import {
   DEFAULT_OWNER_SLUG,
   getProjectIdHistoryPath,
   getProjectRepoPath,
-  workspaceLocation,
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
@@ -61,6 +60,7 @@ import {
   repositoryTagsByKey,
   toggleRepositoryTag,
 } from '@/domain/project/repositoryTags';
+import { draftReviewHref } from '@/domain/project/workspaceEntry';
 import { namespaceSettingsHref } from '@/domain/settingsLocation';
 import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
 import { subscribeProjectCommits } from '@/hooks/commits/commitEvents';
@@ -257,7 +257,7 @@ function repositoryTasks(project: ProjectSummary) {
       {
         label: 'Review draft',
         icon: FileDiff,
-        href: workspaceLocation(base, 'main', new URLSearchParams({ workspaceMode: 'review' })),
+        href: draftReviewHref(base, 'main'),
       },
       { label: 'Pull requests', icon: GitPullRequest, href: section('pull-requests') },
       { label: 'Runs', icon: CheckCircle2, href: section('checks') },

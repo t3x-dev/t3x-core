@@ -62,7 +62,7 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     await expect(page.getByRole('region', { name: 'Schema review' })).toContainText('system_architecture');
     await expect(page.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('studio-review.png'), animations: 'disabled' });
-    await page.getByRole('link', { name: 'Edit in Compose', exact: true }).click();
+    await page.getByRole('link', { name: 'Edit in Classic workspace', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
     const applied = (await (await request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`)).json()).data.workspace;
     expect(applied.schemaBindings[0]).toMatchObject({ mode: 'draft_override', compositionRevision: 1 });

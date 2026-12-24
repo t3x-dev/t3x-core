@@ -507,11 +507,12 @@ it('passes the exact stored object behind a numbered Review address to the revie
   mocks.resolveObject.mockResolvedValueOnce({
     id,
     number: '17',
-    workspaceId: 'workspace_branch:main',
+    workspaceId: 'workspace_branch:feature%2Frelease',
+    branch: 'feature/release',
   });
   render(<OwnerRepoProjectPage />);
   expect(await screen.findByTestId('detail')).toHaveTextContent(
-    `workspaces review=${id} workspace=workspace_branch:main`
+    `workspaces branch=feature/release review=${id} workspace=workspace_branch:feature%2Frelease`
   );
   expect(mocks.resolveObject).toHaveBeenCalledWith('proj_outside_list', 'review', '17');
 });

@@ -1237,6 +1237,19 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     return { ...rendered, refreshActivity: () => rendered.rerender(surface()) };
   }
 
+  it('offers the Shell from Classic only for the same branch draft', () => {
+    const draft = getProjectWorkspaceStarterCandidate('proj_1', [], 'feature/release');
+    const classic = renderCompose(draft);
+    expect(screen.getByText('Classic workspace')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
+      'href',
+      '/t3x-dev/test-project/branches/feature%2Frelease/workspace-shell'
+    );
+    classic.unmount();
+    renderCompose({ ...draft, id: 'another-draft' });
+    expect(screen.queryByRole('link', { name: 'Open Workspace' })).toBeNull();
+  });
+
   it('connects the Draft preview tab to its panel and keeps the conversation through keyboard navigation', async () => {
     renderCompose();
     const input = screen.getByRole('textbox', { name: 'Workspace instruction' });
