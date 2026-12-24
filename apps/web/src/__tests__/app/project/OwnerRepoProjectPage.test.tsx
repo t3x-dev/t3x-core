@@ -918,6 +918,37 @@ it('resolves an old graph commit digest to numbered State without opening the br
   expect(screen.queryByTestId('detail')).not.toBeInTheDocument();
 });
 
+it.each([
+  ['branch list', ['Repo', 'branches', 'main', 'history']],
+  ['shared preview', ['Repo', 'history', '43']],
+] as const)('keeps History mounted from a %s across preview selections and Back', async (_, segments) => {
+  mocks.params.repoPath = [...segments];
+  mocks.query = 'view=list';
+  const view = render(<OwnerRepoProjectPage />);
+  const list = await screen.findByTestId('nested');
+  expect(mocks.listBranches).toHaveBeenCalledTimes(1);
+  // The mounted catch-all params stay on the original route as the URL changes.
+  for (const path of ['history/42', 'history/41', 'branches/main/history']) {
+    mocks.pathname = '/alice/Repo/' + path;
+    view.rerender(<OwnerRepoProjectPage />);
+    expect(screen.getByTestId('nested')).toBe(list);
+    expect(list).toHaveTextContent('proj_outside_list ' + path.replace('branches/main/', ''));
+  }
+  expect(mocks.resolveObject).not.toHaveBeenCalled();
+  expect(mocks.listBranches).toHaveBeenCalledTimes(1);
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+
+it('still resolves an exact History record outside the list', async () => {
+  mocks.params.repoPath = ['Repo', 'history', '42'];
+  mocks.query = 'view=record';
+  mocks.resolveObject.mockResolvedValueOnce({ id: 'sha256:' + 'a'.repeat(64), number: '42' });
+  render(<OwnerRepoProjectPage />);
+  expect(await screen.findByTestId('nested')).toHaveTextContent('history/42');
+  expect(mocks.resolveObject).toHaveBeenCalledWith('proj_outside_list', 'commit', '42');
+  expect(mocks.listBranches).not.toHaveBeenCalled();
+});
+
 it('redirects a graph bookmark to History before rendering State', async () => {
   mocks.query = 'view=canvas&zoom=2';
   render(<OwnerRepoProjectPage />);

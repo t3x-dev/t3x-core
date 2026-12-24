@@ -7,6 +7,7 @@ import Settings from '@/app/project/[projectId]/settings/page';
 import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import { repositoryBranch } from '@/domain/project/repoPath';
 import { RepositoryRouteContext } from '@/hooks/projects/repositoryRouteContext';
+import type { UseBranchesResult } from '@/hooks/shared/useBranches';
 import { ProjectRouteShell } from './ProjectRouteShell';
 
 const Diff = dynamic(() => import('@/app/project/[projectId]/diff/page'));
@@ -22,10 +23,12 @@ const Source = dynamic(() =>
 
 export function RepositoryNestedPage({
   commitHash,
+  historyBranches,
   projectId,
   segments,
 }: {
   commitHash?: string;
+  historyBranches?: UseBranchesResult;
   projectId: string;
   segments: string[];
 }) {
@@ -56,7 +59,14 @@ export function RepositoryNestedPage({
       content = <Changes />;
       break;
     case 'history':
-      content = <History projectId={projectId} commitHash={commitHash} />;
+      content = (
+        <History
+          projectId={projectId}
+          commitHash={commitHash}
+          historyBranches={historyBranches}
+          previewNumber={commitHash ? undefined : first || undefined}
+        />
+      );
       break;
     case 'sources':
       content = (

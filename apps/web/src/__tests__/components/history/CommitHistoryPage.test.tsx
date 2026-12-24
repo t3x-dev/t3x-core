@@ -4,12 +4,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommitHistoryPage } from '@/components/history/CommitHistoryPage';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
+import { invalidateSessionReads } from '@/infrastructure/session';
 import type { ApiCommit } from '@/types/api';
 
 const mocks = vi.hoisted(() => ({
   checks: vi.fn(),
   archive: vi.fn(),
   pullRequests: vi.fn(),
+  resolveAddress: vi.fn(),
   loadCommit: vi.fn(),
   loadCommits: vi.fn(),
   loadBranches: vi.fn(),
@@ -24,19 +26,15 @@ vi.mock('next/navigation', async () => {
   const { useSyncExternalStore } = await import('react');
   return {
     useRouter: () => ({ replace: mocks.routerReplace, push: mocks.routerPush }),
-    usePathname: () => mocks.pathname,
-    useSearchParams: () => {
-      const search = useSyncExternalStore(
-        (listener) => {
-          mocks.listeners.add(listener);
-          return () => mocks.listeners.delete(listener);
-        },
-        () => mocks.search
-      );
-      return new URLSearchParams(search);
-    },
+    usePathname: () => useSyncExternalStore(subscribe, () => mocks.pathname),
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => mocks.search)),
   };
 });
+
+function subscribe(listener: () => void) {
+  mocks.listeners.add(listener);
+  return () => mocks.listeners.delete(listener);
+}
 
 function navigate(href: string) {
   const url = new URL(href, 'http://localhost');
@@ -44,6 +42,9 @@ function navigate(href: string) {
   mocks.search = url.search.slice(1);
   for (const listener of mocks.listeners) listener();
 }
+vi.mock('@/queries/repositoryObjectAddresses', () => ({
+  getRepositoryObjectAddress: mocks.resolveAddress,
+}));
 vi.mock('@/hooks/workspaces/useWorkspaceCommitChanges', () => ({
   useWorkspaceCommitChanges: mocks.archive,
 }));
@@ -57,8 +58,9 @@ vi.mock('@/hooks/commits/useCommitByHash', () => ({
 vi.mock('@/hooks/commits/useCommitsList', () => ({
   useCommitsList: () => ({ loadCommits: mocks.loadCommits }),
 }));
-vi.mock('@/hooks/shared/useBranchesList', () => ({
-  useBranchesList: () => ({ loadBranches: mocks.loadBranches }),
+vi.mock('@/infrastructure/branches', () => ({
+  listBranches: mocks.loadBranches,
+  createBranch: vi.fn(),
 }));
 vi.mock('@/hooks/shared/useDiffRaw', () => ({ useDiffRaw: () => ({ loadDiff: mocks.loadDiff }) }));
 vi.mock('@/hooks/shared/useKeyboardNavigation', () => ({
@@ -105,6 +107,9 @@ describe('History node navigation', () => {
     mocks.search = 'branch=main&view=list';
     mocks.routerReplace.mockImplementation(navigate);
     mocks.routerPush.mockImplementation(navigate);
+    vi.spyOn(window.history, 'pushState').mockImplementation((_state, _title, href) =>
+      navigate(String(href))
+    );
     vi.spyOn(window.history, 'replaceState').mockImplementation((_state, _title, href) =>
       navigate(String(href))
     );
@@ -895,39 +900,108 @@ describe('History node navigation', () => {
     expect(await screen.findByRole('option', { name: 'feature' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
-});
 
-it('preserves a branch History source across numbered detail and back, and returns All to the repository list', async () => {
-  mocks.pathname = '/team/repo/branches/feature%2Frelease/history';
-  mocks.search = 'view=list&q=Update';
-  mocks.loadCommits.mockResolvedValue([
-    { ...selected, address_number: '42', branch: 'feature/release' },
-  ]);
-  mocks.loadBranches.mockResolvedValue({
-    branches: [{ name: 'feature/release' }, { name: 'main' }],
+  it('switches numbered previews without a route navigation or reloading the history', async () => {
+    mocks.pathname = '/team/repo/history';
+    mocks.search = 'view=list';
+    mocks.loadCommits.mockResolvedValue([
+      { ...selected, address_number: '42' },
+      { ...root, address_number: '41' },
+    ]);
+    const view = render(<CommitHistoryPage projectId="proj_test" />);
+    const row = await screen.findByRole('button', { name: /Initial state/ });
+    const list = screen.getByRole('region', { name: 'Commit list' });
+    for (const number of ['41', '42']) {
+      fireEvent.click(number === '41' ? row : screen.getByRole('button', { name: /Update title/ }));
+      expect(window.history.pushState).toHaveBeenLastCalledWith(
+        null,
+        '',
+        '/team/repo/history/' + number + '?view=list'
+      );
+      view.rerender(<CommitHistoryPage projectId="proj_test" previewNumber={number} />);
+      expect(screen.getByRole('region', { name: 'Commit list' })).toBe(list);
+      expect(
+        screen.getByRole('heading', { name: number === '41' ? 'Initial state' : 'Update title' })
+      ).toBeVisible();
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Update title/ }));
+    expect(window.history.pushState).toHaveBeenCalledTimes(2);
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
+    expect(mocks.loadCommits).toHaveBeenCalledTimes(1);
+    expect(mocks.loadBranches).toHaveBeenCalledTimes(1);
+    expect(mocks.resolveAddress).not.toHaveBeenCalled();
+    expect(mocks.loadCommit).not.toHaveBeenCalled();
   });
-  const view = render(<CommitHistoryPage projectId="proj_test" />);
-  fireEvent.click(await screen.findByRole('button', { name: /Update title/ }));
-  const url = new URL(mocks.routerPush.mock.lastCall![0], 'http://local');
-  expect(url.pathname).toBe('/team/repo/history/42');
-  expect(url.searchParams.has('branch')).toBe(false);
-  expect(url.searchParams.get('returnTo')).toBe(
-    '/team/repo/branches/feature%2Frelease/history?view=list&q=Update'
-  );
-  view.rerender(<CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />);
-  expect(await screen.findByRole('combobox', { name: 'History branch filter' })).toHaveValue(
-    'feature/release'
-  );
-  fireEvent.keyDown(window, { key: 'Escape' });
-  expect(mocks.routerReplace).toHaveBeenLastCalledWith(
-    '/team/repo/branches/feature%2Frelease/history?view=list&q=Update',
-    { scroll: false }
-  );
-  view.rerender(<CommitHistoryPage projectId="proj_test" />);
-  fireEvent.change(screen.getByRole('combobox', { name: 'History branch filter' }), {
-    target: { value: 'all' },
+
+  it('keeps a missing numbered preview pinned and retries its exact lookup without replacing the list', async () => {
+    mocks.pathname = '/team/repo/history/41';
+    mocks.search = 'view=list';
+    mocks.loadCommits.mockResolvedValue([{ ...selected, address_number: '42' }]);
+    mocks.resolveAddress
+      .mockRejectedValueOnce(new Error('Commit unavailable'))
+      .mockResolvedValueOnce({ number: '41', id: root.hash });
+    render(<CommitHistoryPage projectId="proj_test" previewNumber="41" />);
+    const list = screen.getByRole('region', { name: 'Commit list' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load commit #41');
+    expect(mocks.resolveAddress).toHaveBeenCalledWith('proj_test', 'commit', '41');
+    expect(mocks.archive).not.toHaveBeenCalled();
+    expect(mocks.loadCommit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading commit' }));
+    expect(await screen.findByRole('heading', { name: 'Initial state' })).toBeVisible();
+    expect(mocks.loadCommit).toHaveBeenCalledWith(root.hash, 'proj_test');
+    expect(screen.getByRole('region', { name: 'Commit list' })).toBe(list);
+    expect(mocks.loadCommits).toHaveBeenCalledTimes(1);
   });
-  expect(mocks.routerReplace).toHaveBeenLastCalledWith('/team/repo/history?view=list&q=Update', {
-    scroll: false,
+
+  it('drops the loaded history on access invalidation without automatically retrying a denied request', async () => {
+    mocks.pathname = '/team/repo/history/42';
+    mocks.search = 'view=list';
+    mocks.loadCommits.mockResolvedValue([{ ...selected, address_number: '42' }, root]);
+    render(<CommitHistoryPage projectId="proj_test" previewNumber="42" />);
+    expect(await screen.findByRole('heading', { name: 'Update title' })).toBeVisible();
+    act(() => invalidateSessionReads());
+    expect(screen.queryByRole('region', { name: 'Commit list' })).toBeNull();
+    expect(screen.queryByText('Update title')).toBeNull();
+    expect(mocks.loadCommits).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Update title' })).toBeVisible();
+    expect(mocks.loadCommits).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves a branch History source across numbered detail and back, and returns All to the repository list', async () => {
+    mocks.pathname = '/team/repo/branches/feature%2Frelease/history';
+    mocks.search = 'view=list&q=Update';
+    mocks.loadCommits.mockResolvedValue([
+      { ...selected, address_number: '42', branch: 'feature/release' },
+    ]);
+    mocks.loadBranches.mockResolvedValue({
+      branches: [{ name: 'feature/release' }, { name: 'main' }],
+    });
+    const view = render(<CommitHistoryPage projectId="proj_test" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Update title/ }));
+    const url = new URL(mocks.pathname + '?' + mocks.search, 'http://local');
+    expect(url.pathname).toBe('/team/repo/history/42');
+    expect(url.searchParams.has('branch')).toBe(false);
+    expect(url.searchParams.get('returnTo')).toBe(
+      '/team/repo/branches/feature%2Frelease/history?view=list&q=Update'
+    );
+    view.rerender(<CommitHistoryPage projectId="proj_test" previewNumber="42" />);
+    expect(await screen.findByRole('combobox', { name: 'History branch filter' })).toHaveValue(
+      'feature/release'
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(
+      null,
+      '',
+      '/team/repo/branches/feature%2Frelease/history?view=list&q=Update'
+    );
+    view.rerender(<CommitHistoryPage projectId="proj_test" />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'History branch filter' }), {
+      target: { value: 'all' },
+    });
+    expect(mocks.routerReplace).toHaveBeenLastCalledWith('/team/repo/history?view=list&q=Update', {
+      scroll: false,
+    });
   });
 });

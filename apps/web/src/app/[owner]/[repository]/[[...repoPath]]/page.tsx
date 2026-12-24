@@ -43,9 +43,15 @@ function OwnerRepoProjectPageContent() {
       state.projects.find((project) => project.canonical_path === repositoryPath)
   );
   const branchRoute = repositoryBranchRoute(suffix);
-  const pageSegments = branchRoute ? segments.slice(2) : segments;
   const routeBranch = branchRoute?.branch ?? null;
   const numbered = numberedRepositoryObject(suffix);
+  // Native History selections update the pathname without replacing the mounted
+  // Next route. Its catch-all params can still describe the original branch list.
+  const viewIndex = branchRoute ? 2 : 0;
+  const pageSegments = (suffixSegments[viewIndex] === 'history' ? suffixSegments : segments).slice(
+    viewIndex
+  );
+  const historyPreview = numbered?.section === 'history' && params.get('view') === 'list';
   const view =
     numbered?.section === 'reviews'
       ? 'workspaces'
@@ -75,9 +81,13 @@ function OwnerRepoProjectPageContent() {
         (!numbered && legacyView === 'state' && !search.get('commit')
           ? search.get('branch')?.trim() || 'main'
           : null));
+  // The picker and the branch route share an inventory across selections.
+  // Only a branch route requires its branch to exist.
+  const historyList =
+    view === 'history' && (historyPreview || (!numbered && !search.has('commit')));
   const branches = useRepositoryBranches(
     address?.project_id ?? null,
-    Boolean(supported && branchForPage && address)
+    Boolean(supported && address && (branchForPage || historyList))
   );
   const legacySnapshot =
     legacyView === 'workspaces' && search.get('reviewPane') !== 'checks'
@@ -92,7 +102,7 @@ function OwnerRepoProjectPageContent() {
   const object = useRepositoryObjectAddress(
     supported && address?.canonical_path ? address.project_id : undefined,
     numbered?.kind ?? (exactSnapshot ? 'review' : 'commit'),
-    numbered?.number ?? exactSnapshot ?? exactCommit
+    historyPreview ? undefined : (numbered?.number ?? exactSnapshot ?? exactCommit)
   );
   const resolvingExactObject = Boolean((exactSnapshot || exactCommit) && object.isLoading);
   let target =
@@ -198,21 +208,23 @@ function OwnerRepoProjectPageContent() {
         </p>
       );
   }
-  if (numbered && object.isLoading)
-    return <LoadingSpinner message="Loading repository object..." />;
-  if (numbered && (!object.data || (numbered.kind === 'review' && !object.data.workspaceId)))
-    return (
-      <ErrorMessage
-        error={object.error ?? new Error('Repository object not found.')}
-        onRetry={object.refetch}
-      />
-    );
+  if (numbered && !historyPreview) {
+    if (object.isLoading) return <LoadingSpinner message="Loading repository object..." />;
+    if (!object.data || (numbered.kind === 'review' && !object.data.workspaceId))
+      return (
+        <ErrorMessage
+          error={object.error ?? new Error('Repository object not found.')}
+          onRetry={object.refetch}
+        />
+      );
+  }
   if (['settings', 'diff', 'merge', 'changes', 'checks', 'history', 'sources'].includes(view))
     return (
       <RepositoryNestedPage
         key={address.project_id}
         projectId={address.project_id}
         segments={pageSegments}
+        historyBranches={historyList ? branches : undefined}
         commitHash={numbered?.kind === 'commit' ? object.data?.id : undefined}
       />
     );
