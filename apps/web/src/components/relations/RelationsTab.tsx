@@ -102,7 +102,7 @@ export function RelationsTab({ commitHash, nodes }: RelationsTabProps) {
                   type="checkbox"
                   checked={typeFilters.has(type)}
                   onChange={() => toggleType(type)}
-                  className="accent-blue-500 w-3 h-3"
+                  className="w-3 h-3"
                 />
                 <span className="text-[var(--text-secondary)]">{type.replace('_', ' ')}</span>
               </label>

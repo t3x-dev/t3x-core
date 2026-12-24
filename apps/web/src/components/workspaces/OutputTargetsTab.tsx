@@ -46,7 +46,7 @@ function WorkspaceDeliveryPanel({ candidate }: { candidate: WorkspaceCandidate }
             className={cn(
               'mb-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm',
               selected?.id === target.id
-                ? 'bg-[var(--surface-subtle)] text-[var(--text-primary)]'
+                ? 'bg-[var(--action-soft)] text-[var(--action)]'
                 : 'text-[var(--text-secondary)]'
             )}
           >

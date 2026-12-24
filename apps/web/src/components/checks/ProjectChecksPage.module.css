@@ -214,7 +214,7 @@
   font-weight: 500;
 }
 .page :is(a, button, select, summary):focus-visible {
-  outline: 2px solid var(--text-primary);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 @media (max-width: 800px) {

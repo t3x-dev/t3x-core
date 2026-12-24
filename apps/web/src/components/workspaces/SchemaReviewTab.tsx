@@ -67,7 +67,7 @@ export function SchemaReviewTab({
         >
           <div className="flex items-center justify-between border-b border-[var(--stroke-divider)] bg-[var(--editor-gutter)] px-3 py-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
                 Candidate tree
               </p>
               <h4 className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
@@ -130,7 +130,7 @@ export function SchemaReviewTab({
 
           {yopsOperations.length > 0 ? (
             <div className="rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
                 Current YOps proposal
               </p>
               <ul className="mt-3 flex flex-col gap-2">
@@ -167,7 +167,7 @@ export function SchemaReviewTab({
                 : 'Generate YOps proposal'}
           </Button>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
             <Badge variant={candidate.schemaReview.verdict === 'ready' ? 'success' : 'warning'}>
               {candidate.schemaReview.verdict === 'ready' ? 'Ready' : 'Needs review'}
             </Badge>

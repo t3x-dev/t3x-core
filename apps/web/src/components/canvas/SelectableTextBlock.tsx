@@ -469,9 +469,7 @@ export function SourceBox({
         <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
           {typeLabel}:
         </span>
-        <span className="text-sm font-medium text-[var(--color-text-primary)] truncate">
-          {title}
-        </span>
+        <span className="text-sm font-medium text-[var(--text-primary)] truncate">{title}</span>
       </div>
 
       {/* Box Content */}

@@ -88,8 +88,8 @@
   color: var(--text-primary);
 }
 .evidence mark {
-  background: var(--surface-selected, #dbeafe);
-  color: inherit;
+  background: var(--action-soft);
+  color: var(--action);
 }
 .name {
   white-space: nowrap;
