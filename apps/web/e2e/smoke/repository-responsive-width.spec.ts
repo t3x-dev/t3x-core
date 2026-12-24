@@ -172,6 +172,50 @@ test('Workspace centers chat alone and gives split tools the remaining width', a
   }
 });
 
+test('Repository cards keep their size across rows and short search results', async ({ page }) => {
+  const names = ['alpha', 'beta', 'gamma', 'deployment-configuration-staging-and-production'];
+  const items = names.map((name, index) => ({
+    project_id: `repo-${index}`,
+    name,
+    namespace: 't3x-dev',
+    canonical_path: `/t3x-dev/${name}`,
+    created_at: '2026-01-01T00:00:00Z',
+    visibility: 'private',
+    can_edit: true,
+    commits_count: index,
+    branches_count: 1,
+    ...(index === 3 && {
+      metadata: { description: 'Environment overrides and release configuration.' },
+      repository_profile: { tags: ['release', 'production'] },
+    }),
+  }));
+  await page.route('**/api/v1/projects?**', (route) =>
+    route.fulfill({ json: { success: true, data: { items, next_cursor: null, has_more: false } } })
+  );
+  await page.setViewportSize({ width: 1169, height: 1258 });
+  await page.goto('/repositories');
+  const cards = page.getByRole('article');
+  await expect(cards).toHaveCount(items.length);
+  const boxes = await cards.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { width, height, top } = element.getBoundingClientRect();
+      return { width, height, top, overflow: element.scrollHeight - element.clientHeight };
+    })
+  );
+  expect(boxes[2].top).toBe(boxes[0].top);
+  expect(boxes[3].top).toBeGreaterThan(boxes[0].top);
+  for (const box of boxes) {
+    expect(box.height).toBe(boxes[0].height);
+    expect(box.width).toBeCloseTo(boxes[0].width, 0);
+    expect(box.overflow).toBe(0);
+  }
+  await page.getByRole('searchbox', { name: 'Find a repository' }).fill('deployment');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.getByRole('button', { name: 'release', exact: true })).toBeVisible();
+  expect((await bounds(cards)).width).toBeCloseTo(boxes[0].width, 0);
+  expect(await cards.evaluate((card) => card.getBoundingClientRect().height)).toBe(boxes[0].height);
+});
+
 test('Browsing, account and report pages share the same edges', async ({ page }) => {
   for (const path of [
     '/repositories',

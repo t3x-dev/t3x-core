@@ -47,6 +47,8 @@ let hookError: string | null = null;
 let hookLoading = false;
 let hookHasMore = false;
 let hookProjects: Project[] = [];
+let countPage: Project[] | undefined;
+let countError: string | null = null;
 let currentPath = '/';
 let currentQuery = '';
 
@@ -102,15 +104,19 @@ vi.mock('next/link', () => ({
 }));
 
 vi.mock('@/hooks/projects/useProjects', () => ({
-  useProjects: (...args: [unknown, unknown, unknown, { enabled?: boolean }]) => {
+  useProjects: (
+    ...args: [unknown, unknown, unknown, { enabled?: boolean; deferCounts?: boolean }]
+  ) => {
     useProjectsArgs(...args);
+    const counts = !args[3].deferCounts;
     return {
       create: createProject,
-      error: hookError,
+      error: counts ? countError : hookError,
       hasMore: hookHasMore,
       loadMore,
       loading: hookLoading,
-      projects: args[3].enabled === false ? [] : hookProjects,
+      projects:
+        args[3].enabled === false ? [] : counts ? (countPage ?? hookProjects) : hookProjects,
       refresh: refreshProjects,
       remove: removeProject,
       rename: renameProject,
@@ -179,6 +185,8 @@ describe('ProjectDirectoryPage', () => {
     hookLoading = false;
     hookHasMore = false;
     hookProjects = projects;
+    countPage = undefined;
+    countError = null;
     preloadHead.mockReset().mockResolvedValue([]);
     useProjectStore.setState({
       directoryStateEntry: null,
@@ -303,7 +311,14 @@ describe('ProjectDirectoryPage', () => {
     currentPath = '/t3x-dev';
     render(<ProjectDirectoryPage />);
 
-    expect(screen.getAllByText('t3x-dev')).toHaveLength(2);
+    expect(screen.getByText('t3x-dev').closest('a')).toHaveAttribute('href', '/t3x-dev');
+    const banner = screen.getByRole('heading', { name: 'Repositories 2' }).closest('header')!;
+    expect(banner.querySelector('svg[aria-hidden="true"] defs')).toBeInTheDocument();
+    expect(
+      within(banner)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href'))
+    ).toEqual(['/t3x-dev/new', '/t3x-dev?view=deleted']);
     expect(screen.queryByRole('heading', { name: 'Recently opened' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Pinned repositories' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Repositories/ })).toBeInTheDocument();
@@ -346,7 +361,7 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.queryByText('People')).not.toBeInTheDocument();
     expect(screen.queryByText('Topics')).not.toBeInTheDocument();
     expect(screen.queryByText('Outputs 2')).not.toBeInTheDocument();
-    expect(screen.getByText('18 commits')).toBeInTheDocument();
+    expect(screen.getByTitle('18 commits')).toHaveTextContent('18 commits');
     expect(screen.getAllByText(/^Created /).length).toBe(projects.length);
     expect(screen.queryByText(/^Updated /)).not.toBeInTheDocument();
     expect(screen.queryByText('3 members')).not.toBeInTheDocument();
@@ -364,7 +379,7 @@ describe('ProjectDirectoryPage', () => {
     currentPath = '/lqw905';
     render(<ProjectDirectoryPage ownerSlug="lqw905" />);
 
-    expect(screen.getAllByText('lqw905')).toHaveLength(2);
+    expect(screen.getByText('lqw905').closest('a')).toHaveAttribute('href', '/lqw905');
     expect(screen.queryByText('3 members')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
@@ -446,6 +461,89 @@ describe('ProjectDirectoryPage', () => {
     const recentLinks = within(recentSection as HTMLElement).getAllByRole('link');
     expect(recentLinks[0]).toHaveAttribute('href', '/t3x-dev/t3x-core');
     expect(recentLinks[1]).toHaveAttribute('href', '/t3x-dev/prd-workflow');
+    expect(recentSection?.compareDocumentPosition(screen.getByRole('searchbox'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Recently opened' }));
+    expect(screen.getAllByRole('article')[0]).toHaveTextContent('t3x-core');
+    expect(
+      screen.queryByRole('region', { name: 'Recently opened repositories' })?.querySelector('a')
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'All repositories' }));
+    expect(screen.getAllByRole('article')[0]).toHaveTextContent('prd-workflow');
+  });
+
+  it('keeps recent repositories beyond the loaded page reachable without an eager scan', async () => {
+    window.localStorage.setItem('t3x:recent-projects', JSON.stringify(['proj_core']));
+    hookHasMore = true;
+    hookProjects = [projects[0]];
+    loadMore.mockImplementation(async () => {
+      hookHasMore = false;
+      hookProjects = projects;
+      view.rerender(<ProjectDirectoryPage />);
+      return true;
+    });
+    const view = render(<ProjectDirectoryPage />);
+    expect(loadMore).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Recently opened' }));
+    expect(await screen.findByRole('article')).toHaveTextContent('t3x-core');
+    expect(loadMore).toHaveBeenCalledOnce();
+  });
+
+  it('fills in card metrics by ID after the lean page, without delaying links or showing false zeros', () => {
+    hookProjects = [];
+    hookLoading = true;
+    const view = render(<ProjectDirectoryPage />);
+    expect(useProjectsArgs).not.toHaveBeenCalledWith(20, 't3x-dev', 'on-demand', {
+      directoryUserId: undefined,
+      enabled: true,
+    });
+
+    hookLoading = false;
+    hookProjects = projects.map((item) => ({
+      ...item,
+      commits_count: undefined,
+      branches_count: undefined,
+    }));
+    countPage = [];
+    view.rerender(<ProjectDirectoryPage />);
+    const card = screen.getByRole('link', { name: 't3x-core' }).closest('article')!;
+    expect(card).not.toHaveTextContent('0 commits');
+    expect(useProjectsArgs).toHaveBeenCalledWith(20, 't3x-dev', 'on-demand', {
+      directoryUserId: undefined,
+      enabled: true,
+    });
+    countPage = [{ ...projects[1], name: 'old-name', can_edit: false }, projects[0]];
+    view.rerender(<ProjectDirectoryPage />);
+    expect(within(card).getByTitle('18 commits')).toHaveTextContent('18 commits');
+    expect(within(card).getByTitle('1 branch')).toHaveTextContent('1 branch');
+    expect(within(card).getByRole('button', { name: 'Actions for t3x-core' })).toBeVisible();
+    expect(loadMore).not.toHaveBeenCalled();
+  });
+
+  it.each(['design2', 'design3'] as const)('leaves statistics on demand for %s', (design) => {
+    useSettingsStore.setState({ designVariant: design });
+    try {
+      hookProjects = [{ ...projects[1], commits_count: undefined, branches_count: undefined }];
+      countPage = [projects[1]];
+      render(<ProjectDirectoryPage />);
+      expect(screen.queryByText('18 commits')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Show commit and branch counts' }));
+      expect(screen.getByText('18 commits')).toBeVisible();
+    } finally {
+      useSettingsStore.setState({ designVariant: 'design1' });
+    }
+  });
+
+  it('keeps the directory usable when the count request fails and offers a retry', () => {
+    hookProjects = [{ ...projects[0], commits_count: undefined, branches_count: undefined }];
+    countPage = [];
+    countError = 'Could not load counts';
+    render(<ProjectDirectoryPage />);
+    expect(screen.getByRole('link', { name: 'prd-workflow' })).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(countError);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry commit and branch counts' }));
+    expect(refreshProjects).toHaveBeenCalledOnce();
   });
 
   it('filters project rows without leaving the directory', () => {

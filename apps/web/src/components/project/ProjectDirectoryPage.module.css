@@ -13,6 +13,21 @@
 .directoryScroll {
   scroll-padding-block: 8px;
 }
+.cardTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  max-width: 100%;
+}
+.cardTitle button {
+  max-width: min(100%, 190px);
+}
+@media (max-width: 440px) {
+  .cardTitle[data-scope="accessible"] h1 {
+    font-size: clamp(20px, 6.2vw, 27px);
+  }
+}
 .namespaceContext {
   display: flex;
   align-items: center;
@@ -312,12 +327,15 @@
   flex: none;
   color: var(--text-secondary);
 }
+.page > .activeTags {
+  padding-top: 16px;
+}
 .activeTags {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding-top: 16px;
+  min-width: 0;
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -475,13 +493,6 @@
   gap: var(--page-section-gap);
   border: 0;
 }
-/* Reserve empty columns so a short last page keeps the same card widths. */
-.desktop[data-layout="design1"] .page {
-  --directory-columns: repeat(auto-fill, minmax(min(100%, 288px), 1fr));
-}
-.repositories[data-layout="design1"] {
-  grid-template-columns: var(--directory-columns);
-}
 .desktop .repositoryRow {
   position: relative;
   display: grid;
@@ -507,124 +518,6 @@
   display: grid;
   place-items: center start;
 }
-.repositoryRow[data-layout="design1"] {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  height: 220px;
-  gap: 10px;
-  padding: 14px 16px;
-  min-width: 0;
-  isolation: isolate;
-  box-shadow: none;
-}
-.repositoryRow[data-layout="design1"] .repositoryCover {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.repositoryRow[data-layout="design1"]:has(> button) .repositoryCover {
-  padding-right: 34px;
-}
-.repositoryRow[data-layout="design1"] .repositoryCover > span {
-  padding: 0;
-  border: 0;
-}
-.repositoryRow[data-layout="design1"] .repositoryCover > [data-tone] {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--identity-bg) 70%, var(--surface-card));
-}
-.repositoryRow[data-layout="design1"] .repositoryCover > [data-tone] svg {
-  width: 16px;
-  height: 16px;
-}
-.repositoryCover .owner {
-  flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.repositoryRow[data-layout="design1"] > button:last-child {
-  top: 12px;
-  color: var(--text-secondary);
-  background: transparent;
-  border-color: transparent;
-}
-.repositoryRow[data-layout="design1"] > button:last-child:is(:hover, [data-state="open"]) {
-  background: var(--surface-panel);
-  color: var(--text-primary);
-}
-.repositoryRow[data-layout="design1"] .rowContent {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.repositoryRow[data-layout="design1"] .rowHeading {
-  flex-wrap: nowrap;
-}
-.repositoryRow[data-layout="design1"] .readOnly {
-  flex: none;
-}
-.repositoryRow[data-layout="design1"] .rowMeta {
-  margin-top: auto;
-  gap: 4px 14px;
-}
-.repositoryRow[data-layout="design1"] .metrics {
-  flex-basis: 100%;
-  order: 1;
-}
-.repositoryRow[data-layout="design1"] :is(.repositoryLink h3, .description) {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-.repositoryRow[data-layout="design1"] .description {
-  font-size: 13px;
-  line-height: 18px;
-}
-.repositoryRow[data-layout="design1"] .rowContent:has(.metrics) .description {
-  -webkit-line-clamp: 1;
-}
-.repositoryRow[data-layout="design1"] .rowTags {
-  position: relative;
-  z-index: 1;
-  align-self: flex-start;
-  max-width: 100%;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  gap: 4px;
-}
-.repositoryRow[data-layout="design1"] .rowTags button {
-  --identity-fg: var(--accent-commit);
-  --identity-bg: var(--accent-commit-soft);
-  flex: none;
-  max-width: none;
-  white-space: nowrap;
-  min-height: 24px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  font-weight: 400;
-}
-.repositoryRow[data-layout="design1"] .rowTags button:focus-visible {
-  outline-offset: -2px;
-}
-.repositoryRow[data-layout="design1"] .rowTags button:not(:hover, [aria-pressed="true"]) {
-  background: var(--surface-panel);
-  color: var(--text-secondary);
-}
-.repositoryRow[data-layout="design1"] .rowTags svg {
-  display: none;
-}
-.repositoryRow[data-layout="design1"] .commitMetric {
-  color: inherit;
-}
 .repositoryCover,
 .rowContent,
 .taskGroups {
@@ -634,24 +527,6 @@
   font-size: 19px;
   letter-spacing: -0.025em;
   line-height: 1.35;
-}
-.repositoryRow[data-layout="design1"] .repositoryLink h3 {
-  font-family: var(--design-display);
-  letter-spacing: -0.02em;
-  line-height: 1.3;
-}
-/* One native link covers the card. Tags and the menu sit above its hit area. */
-.repositoryRow[data-layout="design1"] .repositoryLink::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--design-radius);
-}
-.repositoryRow[data-layout="design1"]:has(.repositoryLink:is(:hover, :focus-visible)) {
-  border-color: var(--design-link);
-}
-.repositoryRow[data-layout="design1"] .repositoryLink:hover {
-  text-decoration: none;
 }
 .taskGroups,
 .taskGroup {
@@ -890,9 +765,6 @@
   color: var(--design-on-solid);
   border-color: var(--design-on-solid);
 }
-.desktop[data-layout="design1"] .directoryHeading {
-  min-height: 126px;
-}
 .desktop[data-layout="design2"] .directoryHeading {
   min-height: 75px;
   border-radius: 8px;
@@ -1065,9 +937,6 @@
   border-color: var(--design-link);
   background: var(--accent-commit-soft);
 }
-.desktop[data-layout="design1"] .recent h2 {
-  font: 600 21px / 1.3 var(--design-display);
-}
 .desktop[data-layout="design2"] .recent {
   padding: 12px 16px;
   border: 1px solid var(--design-line);
@@ -1087,10 +956,6 @@
 @media (min-width: 761px) {
   .desktop .recentLinks {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
-  }
-  .desktop[data-layout="design1"] .recentLinks {
-    grid-template-columns: var(--directory-columns);
-    gap: var(--page-section-gap);
   }
   .desktop[data-layout="design2"] .recent {
     display: grid;
