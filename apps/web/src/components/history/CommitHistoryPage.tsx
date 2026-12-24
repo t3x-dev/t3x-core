@@ -708,7 +708,7 @@ export function CommitHistoryPage({ projectId, commitHash }: CommitHistoryPagePr
                     <button
                       type="button"
                       onClick={() => handleBranchChange('all')}
-                      className="mt-2 text-xs text-[var(--status-info)] hover:underline"
+                      className="mt-2 text-xs text-[var(--action)] hover:underline"
                     >
                       Show all branches
                     </button>

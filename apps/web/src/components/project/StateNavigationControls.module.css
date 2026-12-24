@@ -7,7 +7,7 @@
   gap: 2px;
   border: 0;
   border-radius: 10px;
-  background: #f1f1f3;
+  background: var(--surface-panel);
   box-shadow: none;
 }
 .segments.segments button {
@@ -22,7 +22,7 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: #5b606b;
+  color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
@@ -30,8 +30,8 @@
   box-shadow: none;
 }
 .segments.segments button[aria-selected="true"] {
-  background: #fff;
-  color: #16181d;
+  background: var(--action-soft);
+  color: var(--action);
   box-shadow:
     0 1px 2px rgba(15, 18, 30, 0.1),
     0 0 0 1px rgba(15, 18, 30, 0.04);
@@ -54,14 +54,14 @@
   gap: 8px;
   border: 0;
   border-radius: 8px;
-  background: #f1f1f3;
-  color: #16181d;
+  background: var(--surface-panel);
+  color: var(--text-primary);
   font-size: 13px;
   font-weight: 500;
   box-shadow: none;
 }
 .branch.branch.branch:hover {
-  background: #e9eaee;
+  background: var(--action-soft);
 }
 .branchIcon {
   color: var(--accent-branch);
@@ -149,7 +149,7 @@
   color: var(--text-secondary);
 }
 .search:focus-within {
-  outline: 2px solid var(--identity-teal);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .search input {
@@ -167,8 +167,8 @@
   color: var(--text-secondary);
 }
 .tabs button[aria-selected="true"] {
-  color: var(--text-primary);
-  background: var(--surface-panel);
+  color: var(--action);
+  background: var(--action-soft);
   font-weight: 600;
 }
 .list {
@@ -193,8 +193,8 @@
   min-width: 0;
 }
 .list button[aria-checked="true"] {
-  background: var(--identity-teal-muted);
-  color: var(--identity-teal);
+  background: var(--action-soft);
+  color: var(--action);
 }
 .list small {
   margin-left: auto;
@@ -207,7 +207,7 @@
 }
 .list .create {
   border: 1px dashed var(--stroke-default);
-  color: var(--identity-teal);
+  color: var(--action);
 }
 .hint,
 .list p {

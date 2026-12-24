@@ -252,7 +252,7 @@
 
 .badgeRepeat {
   background: var(--status-info-muted);
-  color: var(--accent-commit);
+  color: var(--status-info);
 }
 
 .fields {

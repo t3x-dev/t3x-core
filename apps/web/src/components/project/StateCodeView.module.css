@@ -65,8 +65,8 @@
   border-left: 1px solid var(--stroke-default);
 }
 .formatButtonActive {
-  background: var(--surface-panel);
-  color: var(--text-primary);
+  background: var(--action-soft);
+  color: var(--action);
   font-weight: 600;
 }
 .separator {

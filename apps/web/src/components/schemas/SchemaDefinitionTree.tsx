@@ -76,7 +76,7 @@ function SchemaPreviewNode({
           aria-hidden="true"
           className={`size-3.5 shrink-0 text-[var(--text-tertiary)] transition-transform ${expanded ? 'rotate-90' : ''}`}
         />
-        <FolderIcon aria-hidden="true" className="size-4 shrink-0 text-[var(--accent-commit)]" />
+        <FolderIcon aria-hidden="true" className="size-4 shrink-0 text-[var(--identity-sky)]" />
         <span className="font-mono font-medium">{name}</span>
         <SchemaPreviewTags value={attributes} />
       </button>

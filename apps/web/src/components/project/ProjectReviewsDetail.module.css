@@ -710,12 +710,12 @@
   background: var(--surface-hover);
 }
 .mergeButton {
-  border-color: var(--accent-commit);
-  background: var(--accent-commit);
-  color: white;
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-accent);
 }
 .mergeButton:hover:not(:disabled) {
-  filter: brightness(0.94);
+  background: var(--action-hover);
 }
 .footerActions svg {
   width: 15px;

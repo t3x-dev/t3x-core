@@ -92,7 +92,7 @@
 .actions > a.primary {
   background: var(--state-primary-bg, var(--accent-commit));
   border-color: var(--state-primary-bg, var(--accent-commit));
-  color: var(--state-primary-fg, var(--text-on-accent, #fff));
+  color: var(--state-primary-fg, var(--on-accent));
 }
 .actions > a.primary:hover {
   background: color-mix(
@@ -271,9 +271,7 @@
   padding: 0;
   border: 0;
 }
-.tags > [data-tone] {
-  color: var(--state-accent-text, var(--accent-commit));
-  background: var(--accent-commit-soft);
+.tags > [data-repository-tag] {
   min-height: 22px;
   padding: 1px 7px;
 }
@@ -392,7 +390,7 @@ button.structureRow:hover {
   font-weight: 500;
 }
 .entryName svg {
-  color: var(--accent-commit);
+  color: var(--identity-sky);
   flex: none;
   fill: color-mix(in srgb, currentColor 50%, var(--surface-card));
   stroke-width: 1.2;
@@ -447,10 +445,13 @@ button.structureRow:hover .entryName {
   color: var(--state-success, var(--text-primary));
 }
 .metadata a {
-  color: var(--accent-commit);
+  color: var(--action);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  text-underline-offset: 3px;
 }
 .metadata a:hover {
-  text-decoration: underline;
+  text-decoration-color: currentColor;
 }
 .historyLinks {
   display: flex;

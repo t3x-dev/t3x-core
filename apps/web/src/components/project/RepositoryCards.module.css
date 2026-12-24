@@ -65,8 +65,8 @@
 }
 .actions .create {
   font-size: 14px;
-  background: var(--text-primary);
-  color: var(--surface-card);
+  background: var(--action);
+  color: var(--on-accent);
   padding-inline: 15px;
   min-height: 38px;
   font-weight: 550;
@@ -77,7 +77,10 @@
   height: 17px;
 }
 .actions .create:hover {
-  filter: brightness(1.22);
+  background: var(--action-hover);
+}
+.actions .create:active {
+  background: var(--action-pressed);
 }
 .heading.illustrated {
   isolation: isolate;
@@ -110,10 +113,6 @@
 }
 .illustrated h1 {
   font-size: clamp(32px, 3.25vw, 44px);
-}
-.illustrated .actions .create {
-  background: #1958d8;
-  color: white;
 }
 .art {
   position: absolute;
