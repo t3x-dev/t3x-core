@@ -223,6 +223,48 @@
   width: 100%;
   height: 100%;
 }
+.stackArtwork,
+.branchArtwork {
+  --art-highlight: white;
+}
+.stackArtwork {
+  --stack-grid: #5483d7;
+  --stack-grid-point: #6398e1;
+  --stack-edge-light: #75aeff;
+  --stack-edge-face: #1b56dc;
+  --stack-edge-glint: #448aff;
+  --stack-edge-shadow: #143da7;
+  --stack-edge-base: #377dfa;
+  --stack-lid-light: #a1ebff;
+  --stack-lid-face: #549cff;
+  --stack-lid-shade: #2759f1;
+  --stack-lid-base: #1640d1;
+  --stack-glass-light: #bdddff;
+  --stack-glass-face: #5294ff;
+  --stack-glass-rim: #fbfdff;
+  --stack-shadow-core: #1b4ff8;
+  --stack-shadow-fade: #406fff;
+  --stack-satellite-rim: #b2cbff;
+  --stack-pin-rim: #5489ed;
+  --stack-pin-center: #2f6dfa;
+  --stack-connection: #548cff;
+  --stack-mark-dot: #abf4ff;
+  --stack-lid-glint: #a2edff;
+}
+.branchArtwork {
+  --branch-grid: #c0deff;
+  --branch-ribbon-start: #2168ee;
+  --branch-ribbon-center: #61eaff;
+  --branch-ribbon-end: #6997ff;
+  --branch-glow: #8aaaff;
+  --branch-node-fill: #101f49;
+  --branch-upper-line: #9c93ff;
+  --branch-lower-line: #559aff;
+  --branch-guide: #65eeff;
+  --branch-main-node: #6cf3ff;
+  --branch-upper-node: #c3adff;
+  --branch-lower-node: #65acff;
+}
 
 .recent {
   gap: clamp(16px, 2.3vw, 32px);

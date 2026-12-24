@@ -1,37 +1,49 @@
 import { useId } from 'react';
+import s from './Preview.module.css';
 
 // Decorative only. Neither the layers nor the paths represent repository data.
 export function StackArtwork() {
   const uid = useId();
   return (
-    <svg aria-hidden="true" viewBox="0 0 680 180" preserveAspectRatio="xMaxYMid slice" fill="none">
+    <svg
+      className={s.stackArtwork}
+      aria-hidden="true"
+      viewBox="0 0 680 180"
+      preserveAspectRatio="xMaxYMid slice"
+      fill="none"
+    >
       <defs>
         <pattern id={`${uid}-iso-grid`} width="64" height="32" patternUnits="userSpaceOnUse">
-          <path d="M0 0 64 32M64 0 0 32" stroke="#5483d7" strokeOpacity=".18" strokeWidth=".75" />
-          <circle cx="32" cy="16" r="1.1" fill="#6398e1" fillOpacity=".55" />
+          <path
+            d="M0 0 64 32M64 0 0 32"
+            stroke="var(--stack-grid)"
+            strokeOpacity=".18"
+            strokeWidth=".75"
+          />
+          <circle cx="32" cy="16" r="1.1" fill="var(--stack-grid-point)" fillOpacity=".55" />
         </pattern>
         <linearGradient id={`${uid}-edge`}>
-          <stop stopColor="#75aeff" />
-          <stop offset=".47" stopColor="#1b56dc" />
-          <stop offset=".5" stopColor="#448aff" />
-          <stop offset=".55" stopColor="#143da7" />
-          <stop offset="1" stopColor="#377dfa" />
+          <stop stopColor="var(--stack-edge-light)" />
+          <stop offset=".47" stopColor="var(--stack-edge-face)" />
+          <stop offset=".5" stopColor="var(--stack-edge-glint)" />
+          <stop offset=".55" stopColor="var(--stack-edge-shadow)" />
+          <stop offset="1" stopColor="var(--stack-edge-base)" />
         </linearGradient>
         <linearGradient id={`${uid}-lid`} x2=".9" y2="1">
-          <stop stopColor="#a1ebff" />
-          <stop offset=".34" stopColor="#549cff" />
-          <stop offset=".76" stopColor="#2759f1" />
-          <stop offset="1" stopColor="#1640d1" />
+          <stop stopColor="var(--stack-lid-light)" />
+          <stop offset=".34" stopColor="var(--stack-lid-face)" />
+          <stop offset=".76" stopColor="var(--stack-lid-shade)" />
+          <stop offset="1" stopColor="var(--stack-lid-base)" />
         </linearGradient>
         <linearGradient id={`${uid}-glass`} x2=".8" y2="1">
-          <stop stopColor="white" />
-          <stop offset=".38" stopColor="#bdddff" />
-          <stop offset=".8" stopColor="#5294ff" />
-          <stop offset="1" stopColor="#fbfdff" />
+          <stop stopColor="var(--art-highlight)" />
+          <stop offset=".38" stopColor="var(--stack-glass-light)" />
+          <stop offset=".8" stopColor="var(--stack-glass-face)" />
+          <stop offset="1" stopColor="var(--stack-glass-rim)" />
         </linearGradient>
         <radialGradient id={`${uid}-shade`}>
-          <stop stopColor="#1b4ff8" stopOpacity=".42" />
-          <stop offset="1" stopColor="#406fff" stopOpacity="0" />
+          <stop stopColor="var(--stack-shadow-core)" stopOpacity=".42" />
+          <stop offset="1" stopColor="var(--stack-shadow-fade)" stopOpacity="0" />
         </radialGradient>
         <path
           id={`${uid}-slab`}
@@ -44,11 +56,21 @@ export function StackArtwork() {
         />
         <g id={`${uid}-layer`}>
           <use href={`#${uid}-side`} />
-          <use href={`#${uid}-slab`} fill={`url(#${uid}-glass)`} stroke="white" strokeWidth="1.4" />
-          <use href={`#${uid}-slab`} transform="scale(.88)" stroke="white" strokeOpacity=".7" />
+          <use
+            href={`#${uid}-slab`}
+            fill={`url(#${uid}-glass)`}
+            stroke="var(--art-highlight)"
+            strokeWidth="1.4"
+          />
+          <use
+            href={`#${uid}-slab`}
+            transform="scale(.88)"
+            stroke="var(--art-highlight)"
+            strokeOpacity=".7"
+          />
           <path
             d="M-74 16 -58 24 M-52 27 -48 29"
-            stroke="white"
+            stroke="var(--art-highlight)"
             strokeWidth="2"
             strokeLinecap="round"
           />
@@ -56,16 +78,21 @@ export function StackArtwork() {
         <g id={`${uid}-satellite`}>
           <ellipse cy="23" rx="40" ry="18" fill={`url(#${uid}-shade)`} />
           <use href={`#${uid}-layer`} transform="translate(0 7) scale(.34)" />
-          <use href={`#${uid}-slab`} fill="white" stroke="#b2cbff" transform="scale(.34)" />
+          <use
+            href={`#${uid}-slab`}
+            fill="var(--art-highlight)"
+            stroke="var(--stack-satellite-rim)"
+            transform="scale(.34)"
+          />
           <use href={`#${uid}-slab`} fill={`url(#${uid}-lid)`} transform="scale(.17)" />
         </g>
         <g id={`${uid}-pin`}>
-          <ellipse rx="9" ry="4.5" stroke="#5489ed" fill="white" />
-          <ellipse rx="4.5" ry="2.25" fill="#2f6dfa" />
+          <ellipse rx="9" ry="4.5" stroke="var(--stack-pin-rim)" fill="var(--art-highlight)" />
+          <ellipse rx="4.5" ry="2.25" fill="var(--stack-pin-center)" />
         </g>
       </defs>
       <path fill={`url(#${uid}-iso-grid)`} d="M0 0h680v180H0z" />
-      <g stroke="#548cff" strokeWidth="1.4" strokeLinejoin="round">
+      <g stroke="var(--stack-connection)" strokeWidth="1.4" strokeLinejoin="round">
         <path d="M20 158 178 79Q190 73 202 79L260 108Q272 114 284 108L366 67M436 75 541 22Q552 17 564 23L700 91" />
         <path d="M150 -5 208 24 247 5M472 109 544 145Q552 149 560 145L622 114Q632 109 642 114L700 143" />
         <path
@@ -89,15 +116,30 @@ export function StackArtwork() {
         <use href={`#${uid}-layer`} y="58" />
         <use href={`#${uid}-layer`} y="30" opacity=".94" />
         <use href={`#${uid}-side`} />
-        <use href={`#${uid}-slab`} fill={`url(#${uid}-lid)`} stroke="white" strokeWidth="1.4" />
-        <use href={`#${uid}-slab`} transform="scale(.9)" stroke="white" strokeOpacity=".43" />
-        <g transform="matrix(1 .5 -1 .5 0 0)" stroke="white" strokeWidth="8" strokeLinecap="round">
+        <use
+          href={`#${uid}-slab`}
+          fill={`url(#${uid}-lid)`}
+          stroke="var(--art-highlight)"
+          strokeWidth="1.4"
+        />
+        <use
+          href={`#${uid}-slab`}
+          transform="scale(.9)"
+          stroke="var(--art-highlight)"
+          strokeOpacity=".43"
+        />
+        <g
+          transform="matrix(1 .5 -1 .5 0 0)"
+          stroke="var(--art-highlight)"
+          strokeWidth="8"
+          strokeLinecap="round"
+        >
           <path d="M-19 -16H19M0 -16V18" />
-          <circle cx="18" cy="14" r="6" fill="#abf4ff" stroke="none" />
+          <circle cx="18" cy="14" r="6" fill="var(--stack-mark-dot)" stroke="none" />
         </g>
         <path
           d="M24 40 40 32 M46 29 50 27"
-          stroke="#a2edff"
+          stroke="var(--stack-lid-glint)"
           strokeWidth="2"
           strokeLinecap="round"
         />
@@ -109,24 +151,30 @@ export function StackArtwork() {
 export function BranchArtwork() {
   const uid = useId();
   return (
-    <svg aria-hidden="true" viewBox="0 0 680 180" preserveAspectRatio="xMaxYMid slice" fill="none">
+    <svg
+      className={s.branchArtwork}
+      aria-hidden="true"
+      viewBox="0 0 680 180"
+      preserveAspectRatio="xMaxYMid slice"
+      fill="none"
+    >
       <defs>
         <pattern id={`${uid}-dots`} width="16" height="16" patternUnits="userSpaceOnUse">
-          <circle r=".85" cx="8" cy="8" fill="#c0deff" opacity=".27" />
+          <circle r=".85" cx="8" cy="8" fill="var(--branch-grid)" opacity=".27" />
         </pattern>
         <linearGradient id={`${uid}-ribbon`}>
-          <stop stopColor="#2168ee" />
-          <stop offset=".48" stopColor="#61eaff" />
-          <stop offset="1" stopColor="#6997ff" />
+          <stop stopColor="var(--branch-ribbon-start)" />
+          <stop offset=".48" stopColor="var(--branch-ribbon-center)" />
+          <stop offset="1" stopColor="var(--branch-ribbon-end)" />
         </linearGradient>
         <radialGradient id={`${uid}-glow`}>
-          <stop stopColor="#8aaaff" stopOpacity=".38" />
-          <stop offset="1" stopColor="#8aaaff" stopOpacity="0" />
+          <stop stopColor="var(--branch-glow)" stopOpacity=".38" />
+          <stop offset="1" stopColor="var(--branch-glow)" stopOpacity="0" />
         </radialGradient>
         <g id={`${uid}-commit`}>
           <circle r="18" fill={`url(#${uid}-glow)`} />
-          <circle r="6" fill="#101f49" stroke="currentColor" strokeWidth="2" />
-          <circle r="2.3" fill="white" />
+          <circle r="6" fill="var(--branch-node-fill)" stroke="currentColor" strokeWidth="2" />
+          <circle r="2.3" fill="var(--art-highlight)" />
         </g>
       </defs>
       <path d="M0 0h680v180H0z" fill={`url(#${uid}-dots)`} />
@@ -143,24 +191,24 @@ export function BranchArtwork() {
       <g strokeWidth="2">
         <path
           d="M0 104H215C289 104 288 42 362 42H428C503 42 503 104 578 104H700"
-          stroke="#9c93ff"
+          stroke="var(--branch-upper-line)"
         />
-        <path d="M0 104H374C453 104 449 151 520 151H700" stroke="#559aff" />
+        <path d="M0 104H374C453 104 449 151 520 151H700" stroke="var(--branch-lower-line)" />
         <path d="M0 104H435C527 104 501 18 611 18H700" stroke={`url(#${uid}-ribbon)`} />
-        <path d="M295 104H700" stroke="#65eeff" strokeDasharray="3 6" opacity=".6" />
+        <path d="M295 104H700" stroke="var(--branch-guide)" strokeDasharray="3 6" opacity=".6" />
       </g>
-      <g color="#6cf3ff">
+      <g color="var(--branch-main-node)">
         <use href={`#${uid}-commit`} x="215" y="104" />
         <use href={`#${uid}-commit`} x="374" y="104" />
         <use href={`#${uid}-commit`} x="528" y="53" />
         <use href={`#${uid}-commit`} x="611" y="18" />
       </g>
-      <g color="#c3adff">
+      <g color="var(--branch-upper-node)">
         <use href={`#${uid}-commit`} x="337" y="45" />
         <use href={`#${uid}-commit`} x="428" y="42" />
         <use href={`#${uid}-commit`} x="578" y="104" />
       </g>
-      <g color="#65acff">
+      <g color="var(--branch-lower-node)">
         <use href={`#${uid}-commit`} x="520" y="151" />
         <use href={`#${uid}-commit`} x="646" y="151" />
       </g>
