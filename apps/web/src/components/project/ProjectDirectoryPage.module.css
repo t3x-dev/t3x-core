@@ -11,8 +11,7 @@
   background: var(--surface-app);
 }
 .directoryScroll {
-  --pagination-height: 70px;
-  scroll-padding-block: 8px calc(var(--pagination-height) + 8px);
+  scroll-padding-block: 8px;
 }
 .namespaceContext {
   display: flex;
@@ -241,9 +240,6 @@
   color: var(--status-error);
 }
 .pagination {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
   background: var(--surface-panel);
   display: flex;
   align-items: center;
@@ -252,7 +248,7 @@
   gap: 12px;
   margin-top: auto;
   padding: 17px 0 20px;
-  min-height: var(--pagination-height);
+  min-height: 70px;
   border-top: 1px solid var(--stroke-divider);
   color: var(--text-secondary);
   font-size: 12px;
@@ -999,18 +995,11 @@
     margin-top: 0;
   }
   .desktop[data-layout="design3"] .pagination {
-    position: static;
     margin-top: 4px;
     background: transparent;
   }
-  .desktop[data-layout="design3"] .directoryScroll {
-    scroll-padding-block-end: 8px;
-  }
 }
 @media (max-width: 760px) {
-  .directoryScroll {
-    scroll-padding-block-end: 8px;
-  }
   .toolbar .filterToggle {
     display: inline-flex;
     order: -1;
@@ -1032,7 +1021,6 @@
     margin-top: 0;
   }
   .desktop .pagination {
-    position: static;
     min-height: 48px;
     background: transparent;
   }
