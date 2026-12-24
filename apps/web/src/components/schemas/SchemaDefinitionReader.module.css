@@ -43,6 +43,26 @@
   border-color: var(--accent-commit);
   color: var(--accent-commit);
 }
+.actions .copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-inline-size: 9em;
+  background: var(--surface-card);
+  white-space: nowrap;
+}
+.copy:hover {
+  border-color: var(--text-tertiary);
+}
+.copy[data-success="true"] {
+  color: var(--status-success);
+  background: var(--status-success-muted);
+}
+.copy[data-success="false"] {
+  color: var(--status-error);
+  background: var(--status-error-muted);
+}
 .body {
   display: grid;
   gap: 14px;

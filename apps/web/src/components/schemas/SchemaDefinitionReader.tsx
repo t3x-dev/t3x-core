@@ -1,7 +1,9 @@
 'use client';
 
 import { dump } from 'js-yaml';
-import { useId, useMemo, useState } from 'react';
+import { Check, CircleAlert, Copy } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './SchemaDefinitionReader.module.css';
 
@@ -30,6 +32,41 @@ function display(value: unknown): string {
   return JSON.stringify(value);
 }
 
+function CopyYamlButton({ yaml }: { yaml: string }) {
+  const { copy } = useClipboard();
+  const sequence = useRef(0);
+  const [feedback, setFeedback] = useState<{ success: boolean }>();
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(undefined), 2000);
+    return () => clearTimeout(timer);
+  }, [feedback]);
+
+  const Icon = !feedback ? Copy : feedback.success ? Check : CircleAlert;
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.copy}
+        aria-label="Copy YAML"
+        data-success={feedback?.success}
+        onClick={async () => {
+          const id = ++sequence.current;
+          const success = await copy(yaml);
+          if (id === sequence.current) setFeedback({ success });
+        }}
+      >
+        <Icon aria-hidden="true" size={14} />
+        {!feedback ? 'Copy YAML' : feedback.success ? 'Copied' : 'Copy failed'}
+      </button>
+      <output className="sr-only">
+        {feedback &&
+          (feedback.success ? 'YAML copied' : 'Copy failed. Try again or copy the YAML manually.')}
+      </output>
+    </>
+  );
+}
+
 /** Exact-version definition only. The caller owns navigation and all write actions. */
 export function SchemaDefinitionReader({
   definition,
@@ -48,7 +85,6 @@ export function SchemaDefinitionReader({
     options: ['structured', 'yaml'],
     defaultValue: 'structured',
   });
-  const [copyStatus, setCopyStatus] = useState('');
   const id = useId().replaceAll(':', '');
   const nodes = useMemo(() => nodesOf(definition.nodes), [definition]);
   const yaml = useMemo(
@@ -98,20 +134,7 @@ export function SchemaDefinitionReader({
           <button aria-pressed={view === 'yaml'} onClick={() => setView('yaml')} type="button">
             YAML
           </button>
-          <button
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(yaml);
-                setCopyStatus('Copied');
-              } catch {
-                setCopyStatus('Copy unavailable');
-              }
-            }}
-            type="button"
-          >
-            Copy YAML
-          </button>
-          {copyStatus ? <output>{copyStatus}</output> : null}
+          <CopyYamlButton key={yaml} yaml={yaml} />
         </div>
       </header>
       {view === 'yaml' ? (
