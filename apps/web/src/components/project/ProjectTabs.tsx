@@ -40,8 +40,7 @@ export function ProjectTabs({
         const selected =
           activeTab === tab.id ||
           (tab.id === 'workspace-shell' && activeTab === 'workspaces') ||
-          (tab.id === 'state' && activeTab === 'history') ||
-          (tab.id === 'discover' && activeTab === 'browse');
+          (tab.id === 'state' && activeTab === 'history');
         const visibleLabel = tab.id === 'reviews' ? 'PRs' : tab.label;
         const href = projectTabHref(tab.id, {
           repoPath,

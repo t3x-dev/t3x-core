@@ -38,9 +38,7 @@ export function RepositoryNavigation({
   function renderTab(tab: (typeof PROJECT_TABS)[number]) {
     const Icon = tabIcons[tab.id];
     const selected =
-      tab.id === activeTab ||
-      (tab.id === 'workspace-shell' && activeTab === 'workspaces') ||
-      (tab.id === 'discover' && activeTab === 'browse');
+      tab.id === activeTab || (tab.id === 'workspace-shell' && activeTab === 'workspaces');
     const href = projectTabHref(tab.id, {
       repoPath,
       settingsHref,
