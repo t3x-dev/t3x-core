@@ -95,6 +95,9 @@ function PaneDivider({
   );
 }
 
+// Keep the visibility decision in sync with the workspace container query.
+const singlePane = (width: number) => width > 0 && width <= 720;
+
 export function usePanelLayout(
   sizing: PaneSizing | undefined,
   appearance: Appearance,
@@ -103,23 +106,31 @@ export function usePanelLayout(
 ) {
   const copy = useShellCopy();
   const ref = useRef<HTMLElement>(null);
+  const resizable = !!sizing?.enabled;
   const [{ width, viewport }, setSize] = useState({ width: 0, viewport: 0 });
-  const enabled = sizing?.enabled;
   useLayoutEffect(() => {
     const shell = ref.current;
-    if (!shell || !enabled) return;
+    if (!shell) return;
     const observer = new ResizeObserver(([entry]) => {
-      setSize({ width: Math.floor(entry.contentRect.width), viewport: window.innerWidth });
+      const width = entry.contentRect.width;
+      // Even with dragging off, the shell can switch to one visible pane.
+      setSize((previous) => {
+        if (!resizable && singlePane(previous.width) === singlePane(width)) return previous;
+        const viewport = window.innerWidth;
+        if (previous.width === width && previous.viewport === viewport) return previous;
+        return { width, viewport };
+      });
     });
     observer.observe(shell);
     return () => observer.disconnect();
-  }, [enabled]);
-  if (!sizing?.enabled || !width) return { ref };
+  }, [resizable]);
+  const narrow = singlePane(width);
+  if (!sizing?.enabled || !width) return { ref, narrow };
 
   const docked = sidebarOpen && viewport >= 1000;
   const gap = appearance === 'continuous' ? 0 : viewport <= 960 ? 12 : 16;
   const dockGap = appearance === 'inset' || (appearance === 'cards' && space === 'focus') ? gap : 0;
-  const split = space === 'split' && width > 720 && (!docked || width >= 200 + dockGap + 640 + gap);
+  const split = space === 'split' && !narrow && (!docked || width >= 200 + dockGap + 640 + gap);
   const sidebarMax = Math.max(200, Math.min(480, width - dockGap - (split ? 640 + gap : 320)));
   const sidebar = Math.round(
     clamp(sizing.sidebar ?? clamp(viewport * 0.19, 230, 284), 200, sidebarMax)
@@ -128,6 +139,7 @@ export function usePanelLayout(
   const chat = clamp(available * (sizing.chat ?? 0.42), 300, available - 340);
   return {
     ref,
+    narrow,
     style: {
       '--custom-sidebar': `${sidebar}px`,
       '--chat-share': sizing.chat ?? 0.42,

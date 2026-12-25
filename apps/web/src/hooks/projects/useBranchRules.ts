@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { listBranches, updateBranchRules } from '@/infrastructure/branches';
 import type { Branch, BranchRules, BranchRulesUpdate } from '@/infrastructure/types';
@@ -17,6 +16,7 @@ export function useBranchRules(projectId: string) {
   const [loading, setLoading] = useState(true);
   const [savingBranch, setSavingBranch] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ branch: string; error?: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -39,15 +39,18 @@ export function useBranchRules(projectId: string) {
   const save = useCallback(
     async (branchName: string, rules: BranchRulesUpdate) => {
       setSavingBranch(branchName);
-      setError(null);
+      setFeedback(null);
       try {
         const saved = await updateBranchRules(projectId, branchName, rules);
         setBranches((current) =>
           current.map((branch) => (branch.name === saved.name ? saved : branch))
         );
-        toast.success(`Branch rules for ${branchName} updated`);
+        setFeedback({ branch: saved.name });
       } catch (saveError) {
-        setError(formatUserFacingError(saveError, 'Failed to update the branch rules.'));
+        setFeedback({
+          branch: branchName,
+          error: formatUserFacingError(saveError, 'Failed to update the branch rules.'),
+        });
       } finally {
         setSavingBranch(null);
       }
@@ -55,5 +58,13 @@ export function useBranchRules(projectId: string) {
     [projectId]
   );
 
-  return { branches, error, loading, save, savingBranch };
+  return {
+    branches,
+    error,
+    loading,
+    save,
+    savingBranch,
+    feedback,
+    clearFeedback: () => setFeedback(null),
+  };
 }

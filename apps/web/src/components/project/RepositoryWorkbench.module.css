@@ -1,6 +1,4 @@
 .shell {
-  --project-page-max-width: 100%;
-  --repo-page-max-width: 100%;
   --design-panel-width: 100%;
   --repo-main-with-inspector: minmax(0, 1fr) var(--repo-inspector-track);
   --repo-navigation-with-main: var(--repo-navigation-track) minmax(0, 1fr);
@@ -9,21 +7,36 @@
   --repo-frame-top: 8px;
 }
 
-/* Size the working pane against the space left by repository navigation. */
-.shell > main {
-  --design-scrollbar-gutter: auto;
+/* This pane is the space left after navigation. Keep the scrollbars inside it
+   so all page regions measure the same width, including during loading. */
+.pane {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.pane > main {
+  --project-page-max-width: var(--page-reading-width);
+  --repo-page-max-width: var(--project-page-max-width);
   --design-panel-inset: 0px;
   --project-page-gutter: var(--design-panel-inset);
-  --design-toolbar-inset: clamp(10px, 1vw, 16px);
-  width: calc(100% - 2 * var(--design-page-inset, 0px));
+  width: 100%;
   min-width: 0;
   margin-inline: auto;
-  scrollbar-gutter: auto;
 }
 
-/* Workspace Shell owns the inset for its chat, sidebar and tool panel. */
-.shell > main[data-project-view="workspace-shell"] {
-  --design-page-inset: 0px;
+/* Editors and side-by-side comparisons can grow beyond the reading column. */
+.pane > main[data-project-view="workspaces"],
+.pane > main:has([data-schema-studio], [data-diff-view]) {
+  --project-page-max-width: 100%;
+  --design-scrollbar-gutter: auto;
+  --design-toolbar-inset: clamp(10px, 1vw, 16px);
+  width: calc(100% - 2 * var(--design-page-inset, 0px));
+}
+.pane > main[data-project-view="workspaces"] {
+  --design-page-inset: var(--workspace-inline-gutter);
 }
 
 /* Only the working pane gets a frame; navigation and context sit on the page. */
@@ -42,12 +55,6 @@
   }
 }
 
-@media (max-width: 800px) {
-  .shell {
-    --project-page-gutter: 16px;
-  }
-}
-
 :global([data-design="design3"]) .shell > header > nav {
   gap: 4px;
   border-top: 1px solid var(--stroke-default);
@@ -57,7 +64,8 @@
   padding-inline: 12px;
 }
 :global([data-design="design3"]) .shell > header > nav a[aria-current] {
-  background: var(--accent-commit-soft);
+  background: var(--action-soft);
+  color: var(--action);
 }
 @media (min-width: 1200px) {
   :global([data-design="design2"]) .shell {
@@ -91,20 +99,16 @@
     border: 0;
     border-radius: 6px;
   }
-  :global([data-design="design2"]) .shell > header > nav a[aria-current] {
-    background: var(--accent-commit-soft);
-    color: var(--accent-commit);
-  }
   :global([data-design="design2"]) .shell > output {
     grid-area: 2 / 2;
   }
-  :global([data-design="design2"]) .shell > main {
+  :global([data-design="design2"]) .pane {
     grid-area: 3 / 2;
   }
 }
 
 :global(html[data-design]) .shell,
-:global(html[data-design]) .shell > main {
+:global(html[data-design]) .pane > main {
   background: var(--design-page-fill, var(--surface-panel));
 }
 :global([data-design="design3"]) .shell > header > nav {
@@ -123,8 +127,8 @@
     color: var(--text-secondary);
   }
   :global([data-design="design2"]) .shell > header > nav a[aria-current] {
-    background: var(--repo-selected);
-    color: var(--design-banner-ink);
+    background: var(--action);
+    color: var(--on-accent);
   }
 }
 

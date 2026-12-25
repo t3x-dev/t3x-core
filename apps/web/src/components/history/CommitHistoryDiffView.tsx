@@ -1,235 +1,297 @@
 'use client';
 
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, GitBranch, GitMerge } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import { stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
-import { buildStructuredStateDiff } from '@/domain/diff/structuredStateDiff';
-import { commitByline, commitTitle, formatDate, shortHash } from '@/domain/format/formatters';
-import { buildCanonicalStateYaml } from '@/domain/project/stateViewModel';
+import { useMemo } from 'react';
+import { CommittedChanges } from '@/components/diff/CommittedChanges';
+import { committedStateDiff } from '@/domain/diff/committedStateDiff';
+import { commitByline, historyTime, shortHash } from '@/domain/format/formatters';
+import { containsCommit, mergeRange } from '@/domain/history/commitRange';
+import {
+  type HistoryRow,
+  historyTitle,
+  participantName,
+  revisionLabel,
+} from '@/domain/history/historySearch';
+import { useRecordedUser } from '@/hooks/accounts/useActorLabel';
+import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit } from '@/types/api';
-import styles from './CommitHistoryDiffView.module.css';
-import { CommitReviewLink } from './CommitReviewLink';
-import listStyles from './HistoryList.module.css';
+import { CommitEvidence } from './CommitEvidence';
+import { CommitFieldTrace } from './CommitFieldTrace';
+import { CommitPullRequests } from './CommitPullRequests';
+import { CommitRangeList } from './CommitRangeList';
+import styles from './HistoryList.module.css';
 
 const EMPTY_CONTENT: ApiCommit['content'] = { relations: [], trees: [] };
+type ViewMode = 'structure' | 'tree' | 'yaml';
 
-type ViewMode = 'structure' | 'yaml';
-
-function lineMatches(linePath: string | null, changePath: string): boolean {
-  if (!linePath) return false;
-  return linePath === changePath || linePath.startsWith(`${changePath}/`);
-}
-
-function yamlLine(line: string) {
-  const pair = /^(\s*)(-\s+)?([^:]+):(.*)$/.exec(line);
-  if (!pair) return line || ' ';
-  const [, indent, listMarker = '', key, value] = pair;
-  const valueClass = /^(\s*(true|false|null|[-+]?\d+(\.\d+)?))\s*$/.test(value)
-    ? styles.yamlLiteral
-    : styles.yamlValue;
-  return (
-    <>
-      {indent}
-      {listMarker}
-      <span className={styles.yamlKey}>{key}</span>:<span className={valueClass}>{value}</span>
-    </>
-  );
-}
-
-function YamlPane({
-  label,
-  digest,
-  content,
-  side,
-  changes,
-}: {
-  label: string;
-  digest: string;
-  content: ApiCommit['content'];
-  side: 'before' | 'after';
-  changes: ReturnType<typeof buildStructuredStateDiff>;
-}) {
-  const text = buildCanonicalStateYaml(content);
-  const lines = text.split('\n');
-  const paths = stateYamlLinePaths(text);
-
-  return (
-    <section className={styles.yamlPane} aria-label={`${label} YAML`}>
-      <header className={styles.yamlHeader}>
-        <strong>{label}</strong>
-        <code>{digest}</code>
-      </header>
-      <div className={styles.codeScroller}>
-        {lines.map((line, index) => {
-          const path = paths[index] ?? null;
-          const change = changes.find((candidate) =>
-            lineMatches(path, candidate.structurePath ?? candidate.path)
-          );
-          const changed =
-            change &&
-            ((side === 'before' && change.kind !== 'added') ||
-              (side === 'after' && change.kind !== 'removed'));
-          return (
-            <div
-              className={styles.codeLine}
-              data-change={changed ? side : undefined}
-              key={`${side}-${index}-${line}`}
-            >
-              <span className={styles.lineNumber}>{index + 1}</span>
-              <span className={styles.marker} aria-hidden="true">
-                {changed ? (side === 'before' ? '−' : '+') : ''}
-              </span>
-              <code>{yamlLine(line)}</code>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
+function fullRecordUrl(url: URL) {
+  const record = new URL(url);
+  record.searchParams.set('view', 'record');
+  for (const key of ['format', 'compareFrom', 'compareTo', 'trace'])
+    record.searchParams.delete(key);
+  return record.pathname + record.search;
 }
 
 export function CommitHistoryDiffCard({
   commit,
+  comparing,
+  preview,
+  loaded,
+  mainHead,
   structureHref,
+  repositoryPath,
+  historyHref,
+  mode,
+  onModeChange,
   parentCommit,
   parentError,
+  onRetryParent,
   onParentSelect,
   onListFocus,
+  onTrace,
 }: {
   commit: ApiCommit;
+  comparing?: boolean;
+  preview: boolean;
+  loaded: HistoryRow[];
+  mainHead?: string | null;
   structureHref: string;
+  repositoryPath?: string;
+  historyHref: string;
+  mode: ViewMode;
+  onModeChange: (mode: ViewMode) => void;
   parentCommit: ApiCommit | null;
   parentError?: string;
+  onRetryParent: () => void;
   onParentSelect: (hash: string) => void;
   onListFocus: () => void;
+  onTrace: (path: string | null) => void;
 }) {
-  const [mode, setMode] = useState<ViewMode>('structure');
-  const parentHash = commit.parents[0];
-  const baseline = parentCommit?.content ?? (parentHash ? null : EMPTY_CONTENT);
-  const changes = useMemo(
-    () =>
-      baseline
-        ? buildStructuredStateDiff({ baseline, head: commit.content, literalValues: true })
-        : [],
-    [baseline, commit.content]
+  const actor = commit.committed_by ?? commit.decided_by;
+  const account = useRecordedUser(actor?.kind === 'human' ? actor.id : undefined);
+  const archive = useWorkspaceCommitChanges(commit.project_id, commit.hash);
+  const schema = archive.data?.schemaReview;
+  const [parent, ...others] = commit.parents;
+  const baseline = parent ? parentCommit?.content : EMPTY_CONTENT;
+  const incomplete = commit.contentUnavailable || parentCommit?.contentUnavailable;
+  const diff = useMemo(
+    () => (baseline && !incomplete ? committedStateDiff(baseline, commit.content) : null),
+    [baseline, commit.content, incomplete]
   );
+  const url = new URL(historyHref, 'https://t3x.local');
+  const trace = !preview && mode === 'structure' ? url.searchParams.get('trace') : null;
+  const field = trace || url.searchParams.get('field') || undefined;
+  const merge = others.length > 0;
+  const record = preview ? fullRecordUrl(url) : undefined;
+  const parentLabel = parentCommit ? revisionLabel(parentCommit) : parent ? shortHash(parent) : '';
+  const context =
+    commit.branchUnavailable || commit.branch === 'unknown' ? undefined : commit.branch;
+  const { includedIn, inMain } = useMemo(() => {
+    const known = new Map(loaded.map((row) => [row.commit.hash, row.commit]));
+    const includedIn = loaded.filter(
+      ({ commit: merge }) =>
+        merge.parents.length > 1 &&
+        mergeRange(known, merge).revisions.some((item) => item.hash === commit.hash)
+    );
+    const inMain =
+      mainHead && context && context !== 'main'
+        ? containsCommit(known, mainHead, commit.hash)
+        : undefined;
+    return { includedIn, inMain };
+  }, [loaded, commit.hash, context, mainHead]);
   return (
     <>
-      <header className={listStyles.detailHeader}>
-        <div className={listStyles.detailActions}>
-          <details className={listStyles.commitId}>
-            <summary>
-              Commit <code>{shortHash(commit.hash)}</code>
-            </summary>
-            <code>{commit.hash}</code>
-          </details>
-          <Link className={listStyles.textAction} href={structureHref}>
-            View Structure
-          </Link>
-          <CommitReviewLink commit={commit} className={listStyles.textAction} />
-          <button className={listStyles.mobileListLink} type="button" onClick={onListFocus}>
-            <ArrowUpRight aria-hidden="true" size={14} /> Commit list
-          </button>
-        </div>
-        <h2>{commitTitle(commit.message, commit.operation_count)}</h2>
-        <div className={listStyles.commitMeta}>
-          <span>{commitByline(commit)}</span>
-          <time dateTime={commit.committed_at}>{formatDate(commit.committed_at)}</time>
-          <span>{commit.branch || 'Detached'}</span>
-        </div>
-      </header>
-      <div className={listStyles.detailBody}>
-        <div className={listStyles.baseline}>
-          <strong>Compared with</strong>
-          {parentHash ? (
-            <button
-              className={listStyles.textAction}
-              type="button"
-              title={parentHash}
-              onClick={() => onParentSelect(parentHash)}
+      <header className={styles.detailHeader}>
+        <div className={styles.context}>
+          <span>{revisionLabel(commit)}</span>
+          {context && (
+            <span>
+              <GitBranch size={13} aria-hidden="true" />
+              {context}
+            </span>
+          )}
+          <div className={styles.detailActions}>
+            {record && (
+              <Link className={styles.textAction} href={record} prefetch={false}>
+                Full record <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            )}
+            <Link
+              prefetch={false}
+              className={styles.textAction}
+              href={structureHref}
+              aria-label={'View State at ' + shortHash(commit.hash)}
             >
-              First parent <code>{shortHash(parentHash)}</code>
+              View State <ArrowUpRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+        <h2>{historyTitle(commit, diff?.changes, schema)}</h2>
+        <div className={styles.commitMeta}>
+          <span title={commitByline(commit)}>
+            {commit.committed_by
+              ? merge
+                ? 'Merged by '
+                : 'Committed by '
+              : commit.decided_by
+                ? 'Decided by '
+                : ''}
+            {account || participantName(commit)}
+          </span>
+          <time dateTime={commit.committed_at} title={commit.committed_at}>
+            {historyTime(commit.committed_at).replace(/:\d\d$/, '')}
+          </time>
+          {preview && (
+            <button type="button" className={styles.mobileListLink} onClick={onListFocus}>
+              Commit list
             </button>
+          )}
+        </div>
+        <div className={styles.baseline}>
+          {comparing ? (
+            <strong>
+              Single commit · {revisionLabel(commit)}{' '}
+              {parent ? 'vs ' + parentLabel : 'vs empty State'}
+            </strong>
+          ) : parent ? (
+            <>
+              {merge && <GitMerge size={15} aria-hidden="true" />}
+              <span>{merge ? 'Merge · first parent' : 'Compared with'}</span>
+              <button
+                type="button"
+                title={parent}
+                className={styles.textAction}
+                onClick={() => onParentSelect(parent)}
+              >
+                {parentLabel}
+              </button>
+              <ArrowRight size={14} aria-label="to" />
+              <span>{revisionLabel(commit)}</span>
+            </>
           ) : (
             <span>Empty base · initial commit</span>
           )}
+          {merge && !preview && <span>Baseline: first parent only.</span>}
         </div>
+        {inMain === false && <p className={styles.scopeNote}>Not included in main</p>}
+        {inMain &&
+          !includedIn.some(
+            (row) => row.commit.branch === 'main' && !row.commit.branchUnavailable
+          ) && <p className={styles.scopeNote}>Included in main</p>}
+        {includedIn.map(({ commit: merged }) => (
+          <button
+            key={merged.hash}
+            className={styles.textAction}
+            type="button"
+            onClick={() => onParentSelect(merged.hash)}
+          >
+            Merged in {revisionLabel(merged)}
+            {merged.branch && !merged.branchUnavailable ? ' · ' + merged.branch : ''}
+          </button>
+        ))}
+        {(merge || !preview) && (
+          <CommitPullRequests commit={commit} returnTo={historyHref} preview={preview} />
+        )}
+        {merge && parentCommit && (
+          <CommitRangeList
+            base={parentCommit}
+            target={commit}
+            loaded={loaded}
+            repositoryPath={repositoryPath}
+            returnTo={historyHref}
+          />
+        )}
+      </header>
+      <div className={styles.detailBody}>
         {parentError ? (
-          <p role="alert">Comparison unavailable. {parentError}</p>
-        ) : !baseline ? (
+          <div className={styles.readError}>
+            <p role="alert">Comparison unavailable. {parentError}</p>
+            <button type="button" className={styles.textAction} onClick={onRetryParent}>
+              Retry comparison
+            </button>
+          </div>
+        ) : incomplete ? (
+          <p role="alert">
+            Comparison unavailable. State content is missing for{' '}
+            {shortHash(commit.contentUnavailable ? commit.hash : parent)}.
+          </p>
+        ) : !diff ? (
           <output>Loading parent commit…</output>
         ) : (
           <>
-            <fieldset className={listStyles.diffFormats} aria-label="Diff format">
-              <button
-                type="button"
-                aria-pressed={mode === 'structure'}
-                onClick={() => setMode('structure')}
-              >
-                Structure diff
-              </button>
-              <button type="button" aria-pressed={mode === 'yaml'} onClick={() => setMode('yaml')}>
-                Structure YAML
-              </button>
-            </fieldset>
-            <p className={listStyles.scope}>
-              Shows tree nodes and stored fields. Relations are outside this comparison.
-            </p>
-            {mode === 'yaml' ? (
-              <div className={listStyles.yaml}>
-                <YamlPane
-                  label="Parent"
-                  digest={parentHash ? shortHash(parentHash) : 'empty'}
-                  content={baseline}
-                  side="before"
-                  changes={changes}
-                />
-                <YamlPane
-                  label="Commit"
-                  digest={shortHash(commit.hash)}
-                  content={commit.content}
-                  side="after"
-                  changes={changes}
+            {(!preview || mode !== 'structure') && (
+              <fieldset className={styles.diffFormats} aria-label="Diff format">
+                <button
+                  type="button"
+                  aria-pressed={mode === 'structure'}
+                  onClick={() => onModeChange('structure')}
+                >
+                  Structure diff
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mode === 'tree'}
+                  onClick={() => onModeChange('tree')}
+                >
+                  Structure tree
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mode === 'yaml'}
+                  onClick={() => onModeChange('yaml')}
+                >
+                  Structure YAML
+                </button>
+              </fieldset>
+            )}
+            <div className={styles.reader} data-tracing={!!trace || undefined}>
+              <div>
+                <CommittedChanges
+                  parent
+                  diff={diff}
+                  before={parentCommit}
+                  after={commit}
+                  tree={mode === 'tree'}
+                  tracing={!!trace}
+                  yaml={mode === 'yaml'}
+                  repositoryPath={repositoryPath}
+                  returnTo={historyHref}
+                  field={field}
+                  previewHref={record}
+                  onTrace={onTrace}
+                  schema={{
+                    before: schema?.base,
+                    after: schema?.draft,
+                    error: archive.error,
+                    loading: archive.loading,
+                    retry: archive.retry,
+                  }}
                 />
               </div>
-            ) : (
-              <>
-                <div className={listStyles.changesHeading}>
-                  <h3>Changes</h3>
-                  <span>
-                    {changes.length} {changes.length === 1 ? 'change' : 'changes'}
-                  </span>
-                </div>
-                {changes.length === 0 && (
-                  <p className={listStyles.scope}>No structural changes in this commit.</p>
-                )}
-                {changes.map((change, index) => (
-                  <details className={listStyles.changeCard} key={change.id} open={index === 0}>
-                    <summary>
-                      <span className={listStyles.changeKind} data-kind={change.kind}>
-                        {change.kind}
-                      </span>
-                      <code>{change.structurePath ?? change.path}</code>
-                    </summary>
-                    <div className={listStyles.values}>
-                      <div data-side={change.kind !== 'added' ? 'before' : undefined}>
-                        <b>Before</b>
-                        <pre>{change.kind === 'added' ? 'Absent' : change.beforeValue}</pre>
-                      </div>
-                      <div data-side={change.kind !== 'removed' ? 'after' : undefined}>
-                        <b>After</b>
-                        <pre>{change.kind === 'removed' ? 'Absent' : change.afterValue}</pre>
-                      </div>
-                    </div>
-                    <p className={listStyles.generated}>
-                      <strong>Generated summary</strong> · {change.summary}
-                    </p>
-                  </details>
-                ))}
-              </>
-            )}
+              {trace && (
+                <aside className={styles.trace}>
+                  <CommitFieldTrace
+                    path={trace}
+                    commit={commit}
+                    parent={parentCommit}
+                    repositoryPath={repositoryPath}
+                    returnTo={historyHref}
+                    onBack={() => onTrace(null)}
+                  />
+                </aside>
+              )}
+            </div>
           </>
+        )}
+        {!preview && (
+          <CommitEvidence
+            archive={archive}
+            commit={commit}
+            repositoryPath={repositoryPath}
+            historyHref={historyHref}
+            onParentSelect={onParentSelect}
+          />
         )}
       </div>
     </>

@@ -162,6 +162,9 @@ test('saved Schema candidate, read-only stdio preview, explicit Web adoption, an
     expect(await activity()).toEqual(unattached);
 
     await page.goto(studioUrl);
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Confirm Schema adoption' })).toBeVisible();
+    expect(await activity()).toEqual(unattached);
     await submitPreparation(page, preparePath, initialPreview.previewHash, 'Apply schema and review');
     const adopted = await activity();
     expect(adopted.currentSchema.schemaHash).toBe(initialPreview.schemaHash);
@@ -265,7 +268,7 @@ test('saved Schema candidate, read-only stdio preview, explicit Web adoption, an
     expect(confirmedPreview.after).toMatchObject({ candidate: { item: { title: 'Retained' } } });
 
     await page.goto(studioUrl);
-    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
     const save = page.getByRole('button', { name: 'Apply changes and review', exact: true });
     await expect(page.getByRole('heading', { name: 'Update content for this schema' })).toBeVisible();
     await expect(save).toBeDisabled();

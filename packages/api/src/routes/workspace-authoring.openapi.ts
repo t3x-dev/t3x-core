@@ -140,6 +140,29 @@ const restoreContent = createRoute({
   },
   responses,
 });
+const ManualOperations = z
+  .array(
+    z.unknown().superRefine((op, context) => {
+      if (
+        !DraftYOpSchema.safeParse(op).success ||
+        (op !== null && typeof op === 'object' && Object.hasOwn(op, 'source'))
+      )
+        context.addIssue({
+          code: 'custom',
+          message: 'Expected a native YOps operation without client-supplied source claims',
+        });
+    })
+  )
+  .max(1000);
+const LocalChanges = z
+  .object({
+    expected_revision: z.number().int().nonnegative(),
+    expected_ref_head: RefHead,
+    operations: ManualOperations.min(1),
+    reason: z.string().trim().max(2000).optional(),
+  })
+  .strict();
+
 const publish = createRoute({
   method: 'post',
   path: '/v1/projects/{projectId}/workspaces/{workspaceId}/authoring/actions',
@@ -155,21 +178,7 @@ const publish = createRoute({
               expected_workspace_revision: z.number().int().positive(),
               expected_revision: z.number().int().nonnegative(),
               expected_ref_head: RefHead,
-              operations: z
-                .array(
-                  z.unknown().superRefine((op, context) => {
-                    if (
-                      !DraftYOpSchema.safeParse(op).success ||
-                      (op !== null && typeof op === 'object' && Object.hasOwn(op, 'source'))
-                    )
-                      context.addIssue({
-                        code: 'custom',
-                        message:
-                          'Expected a native YOps operation without client-supplied source claims',
-                      });
-                  })
-                )
-                .max(1000),
+              operations: ManualOperations,
               reason: z.string().trim().max(2000).optional(),
             })
             .strict(),
@@ -241,6 +250,7 @@ const prepareReconciliation = createRoute({
           schema: z
             .object({
               expected_workspace_revision: z.number().int().positive(),
+              local_changes: LocalChanges.optional(),
               expected_ref_head: RefHead,
             })
             .strict(),
@@ -264,6 +274,7 @@ const decideReconciliation = createRoute({
             .object({
               request_id: Identity,
               expected_workspace_revision: z.number().int().positive(),
+              local_changes: LocalChanges.optional(),
               expected_ref_head: RefHead,
               preparation_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
               action: z.enum(['adopt', 'cancel', 'discard', 'resolve', 'reset_content']),
@@ -614,6 +625,14 @@ workspaceAuthoringRoutes.openapi(prepareReconciliation, async (c) => {
     projectId,
     workspaceId,
     expectedWorkspaceRevision: body.expected_workspace_revision,
+    ...(body.local_changes
+      ? {
+          localChanges: {
+            ...body.local_changes,
+            operations: body.local_changes.operations as DraftYOp[],
+          },
+        }
+      : {}),
     expectedRefHead: body.expected_ref_head,
   });
   return c.json({ success: true as const, data }, 200);
@@ -636,6 +655,14 @@ workspaceAuthoringRoutes.openapi(decideReconciliation, async (c) => {
     actor: principal.actor,
     requestId: body.request_id,
     expectedWorkspaceRevision: body.expected_workspace_revision,
+    ...(body.local_changes
+      ? {
+          localChanges: {
+            ...body.local_changes,
+            operations: body.local_changes.operations as DraftYOp[],
+          },
+        }
+      : {}),
     expectedRefHead: body.expected_ref_head,
     preparationDigest: body.preparation_digest,
     action: body.action,

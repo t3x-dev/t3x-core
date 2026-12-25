@@ -23,16 +23,15 @@
   margin: 0 0 2px;
   font-size: 9px;
   line-height: 1.4;
-  color: var(--text-tertiary, #858895);
+  color: var(--text-tertiary);
 }
 .card {
   margin: 0;
   padding: 8px 10px;
-  border: 1px solid
-    color-mix(in srgb, var(--color-brand, #7354da) 30%, var(--stroke-default, #e3e4e9));
-  border-left: 2px solid var(--color-brand, #7354da);
+  border: 1px solid color-mix(in srgb, var(--action) 30%, var(--stroke-default));
+  border-left: 2px solid var(--action);
   border-radius: 7px;
-  background: color-mix(in srgb, var(--color-brand, #7354da) 5%, var(--surface-panel, white));
+  background: color-mix(in srgb, var(--action) 5%, var(--surface-panel));
   font-size: 11px;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -42,22 +41,22 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
   font-size: 10px;
 }
 .header svg {
   width: 12px;
   height: 12px;
   flex-shrink: 0;
-  color: var(--color-brand, #7354da);
+  color: var(--action);
 }
 .badge,
 .tag {
   display: inline-block;
   border-radius: 4px;
   padding: 1px 6px;
-  background: color-mix(in srgb, var(--color-brand, #7354da) 12%, transparent);
-  color: var(--color-brand, #7354da);
+  background: color-mix(in srgb, var(--action) 12%, transparent);
+  color: var(--action);
 }
 .card h3 {
   min-width: 0;
@@ -65,10 +64,10 @@
   font-weight: 500;
   line-height: 1.4;
   margin: 0;
-  color: var(--text-primary, #20212b);
+  color: var(--text-primary);
 }
 .path {
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
   font-family: monospace;
   font-size: 10px;
 }
@@ -79,18 +78,18 @@
   gap: 6px;
   margin: 5px 0;
   padding: 2px 6px;
-  border: 1px solid var(--stroke-default, #e3e4e9);
+  border: 1px solid var(--stroke-default);
   border-radius: 4px;
-  background: var(--surface-panel, white);
+  background: var(--surface-panel);
 }
 .comparison p {
   margin: 0;
 }
 .comparison > svg {
-  color: var(--text-tertiary, #858895);
+  color: var(--text-tertiary);
 }
 .comparison small {
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
 }
 .tag {
   margin-left: 4px;
@@ -105,7 +104,7 @@
   align-items: center;
 }
 .footer a {
-  color: var(--color-brand, #7354da);
+  color: var(--action);
 }
 .card .footer button {
   height: 24px;
@@ -129,11 +128,11 @@
   gap: 6px;
   align-items: center;
   margin-top: 12px;
-  color: var(--color-brand, #7354da);
+  color: var(--action);
 }
 .warning {
   margin: 5px 0;
-  color: var(--color-warning, #946000);
+  color: var(--status-warning);
 }
 .confirmationCard {
   display: grid;
@@ -177,7 +176,7 @@
 }
 .scope {
   margin: 0;
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
   font-size: 10px;
 }
 .confirmationActions {
@@ -206,12 +205,12 @@
   padding: 4px 6px;
   min-height: 73px;
   overflow: hidden;
-  background: var(--surface-card, white);
+  background: var(--surface-card);
   box-shadow: 0 2px 8px rgb(24 24 40 / 3%);
 }
 .resultCard[data-selected="true"] {
-  border-color: var(--color-brand, #7354da);
-  box-shadow: 0 0 0 1px var(--color-brand, #7354da);
+  border-color: var(--action);
+  box-shadow: 0 0 0 1px var(--action);
 }
 .resultInspect {
   position: absolute;
@@ -224,7 +223,7 @@
   cursor: pointer;
 }
 .resultInspect:focus-visible {
-  outline: 2px solid var(--color-brand, #7354da);
+  outline: 2px solid var(--action);
   outline-offset: -2px;
 }
 .resultHeader {
@@ -250,7 +249,7 @@
   font-weight: 500;
 }
 .resultStatus[data-applied="true"] {
-  color: var(--status-success, #168449);
+  color: var(--status-success);
 }
 .resultStatus svg {
   width: 13px;
@@ -270,7 +269,7 @@
 .resultProperties {
   min-width: 0;
   padding: 1px 4px;
-  border: 1px solid var(--stroke-default, #e3e4e9);
+  border: 1px solid var(--stroke-default);
   border-radius: 4px;
 }
 .resultPath {
@@ -279,7 +278,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-tertiary, #858895);
+  color: var(--text-tertiary);
   font-size: 10px;
 }
 .resultProperties .attributeRows {
@@ -330,7 +329,7 @@
   white-space: nowrap;
 }
 .attributeName {
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
 }
 .attributeValue {
   display: flex;
@@ -341,26 +340,26 @@
 }
 .attributeValue svg {
   flex-shrink: 0;
-  color: var(--text-tertiary, #858895);
+  color: var(--text-tertiary);
 }
 .beforeValue {
   flex-shrink: 2;
-  color: var(--text-tertiary, #858895);
+  color: var(--text-tertiary);
 }
 .afterValue {
   min-width: 0;
   padding: 0 3px;
   border-radius: 3px;
-  color: var(--color-brand, #7354da);
-  background: color-mix(in srgb, var(--color-brand, #7354da) 8%, transparent);
+  color: var(--action);
+  background: color-mix(in srgb, var(--action) 8%, transparent);
 }
 .resultCard[data-applied="true"] .afterValue {
-  color: var(--status-success, #168449);
-  background: color-mix(in srgb, var(--status-success, #168449) 12%, transparent);
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 12%, transparent);
 }
 .resultDescription {
   margin: 5px 0 0;
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
   font-size: 11px;
 }
 .contentGaps {
@@ -368,7 +367,7 @@
 }
 .contentGaps .affectedItems > summary {
   font-size: 9px;
-  color: var(--status-warning, #b07b15);
+  color: var(--status-warning);
 }
 .contentGaps:has(details[open]) {
   flex-basis: 100%;
@@ -376,7 +375,7 @@
 .gapDescription {
   margin: 2px 0 0;
   font-size: 11px;
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
 }
 .affectedItems summary,
 .technicalDetails summary {
@@ -396,7 +395,7 @@
 }
 .affectedItems summary:focus-visible,
 .technicalDetails summary:focus-visible {
-  outline: 2px solid var(--color-brand, #7354da);
+  outline: 2px solid var(--action);
   outline-offset: 4px;
   border-radius: 2px;
 }
@@ -416,7 +415,7 @@
   flex-basis: 100%;
 }
 .affectedItems summary {
-  color: var(--text-primary, #353640);
+  color: var(--text-primary);
 }
 .affectedItems ul {
   max-height: 240px;
@@ -432,17 +431,17 @@
   flex-wrap: wrap;
   gap: 2px 12px;
   padding: 7px 0;
-  border-top: 1px solid color-mix(in srgb, var(--status-warning, #b07b15) 13%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--status-warning) 13%, transparent);
   font-size: 12px;
-  color: var(--text-primary, #353640);
+  color: var(--text-primary);
 }
 .affectedItems small {
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
   font-size: 11px;
 }
 .technicalDetails {
   margin-top: 5px;
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
 }
 .technicalDetails dl {
   display: grid;
@@ -450,7 +449,7 @@
   margin: 12px 0 0;
   padding: 12px;
   border-radius: 6px;
-  background: var(--surface-panel, #f8f9fb);
+  background: var(--surface-panel);
   font-size: 11px;
 }
 .technicalDetails dl > div {
@@ -459,7 +458,7 @@
   gap: 8px;
 }
 .technicalDetails dt {
-  color: var(--text-tertiary, #858895);
+  color: var(--text-tertiary);
 }
 .technicalDetails dd {
   min-width: 0;
@@ -477,11 +476,11 @@
   display: grid;
   gap: 2px;
   padding: 8px 0;
-  border-top: 1px solid var(--stroke-divider, #ededf2);
+  border-top: 1px solid var(--stroke-divider);
   font-size: 11px;
 }
 .validationDetails small {
-  color: var(--text-tertiary, #858895);
+  color: var(--text-tertiary);
 }
 .resultFooter {
   margin: 0;
@@ -508,7 +507,7 @@
 }
 .resultScope {
   flex: 1 1 160px;
-  color: var(--text-tertiary, #858895);
+  color: var(--text-tertiary);
 }
 .resultFooter a {
   display: inline-flex;

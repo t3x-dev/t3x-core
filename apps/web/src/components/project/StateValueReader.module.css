@@ -40,6 +40,10 @@
   overflow-wrap: anywhere;
   max-width: 420px;
 }
+.table .scalar[data-type="boolean"],
+.table .scalar[data-type="null"] {
+  white-space: nowrap;
+}
 .table th {
   font-size: 12px;
   color: var(--text-secondary);
@@ -64,5 +68,32 @@
   }
   .children {
     padding-left: 8px;
+  }
+}
+
+.scalar {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.scalar:not([data-type="string"]) {
+  font: 13px / 1.6 var(--font-mono);
+}
+.scalar[data-type="absent"] {
+  color: var(--text-secondary);
+}
+
+@container (max-width: 390px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 5px 0;
+    overflow-wrap: anywhere;
+  }
+  .disclosure {
+    padding: 6px 0;
+    overflow-wrap: anywhere;
   }
 }

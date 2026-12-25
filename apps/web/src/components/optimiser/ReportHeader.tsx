@@ -12,6 +12,7 @@ interface ReportHeaderProps {
   description: string | null;
   tags: string[];
   status: string;
+  context?: string;
   createdAt: string;
   onUpdate: (patch: { title?: string; description?: string; tags?: string[] }) => Promise<void>;
   /** Project ID for lineage breadcrumb */
@@ -39,6 +40,7 @@ export function ReportHeader({
   description,
   tags,
   status,
+  context,
   createdAt,
   onUpdate,
   projectId,
@@ -150,7 +152,11 @@ export function ReportHeader({
       {/* Lineage breadcrumb */}
       {projectId && (
         <nav aria-label="Lineage" className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Link href={`/project/${projectId}`} className="hover:text-foreground transition-colors">
+          <Link
+            href={`/project/${projectId}`}
+            draggable={false}
+            className="hover:text-foreground transition-colors"
+          >
             Project
           </Link>
           {leafId && (
@@ -175,28 +181,20 @@ export function ReportHeader({
             onBlur={handleTitleBlur}
             onKeyDown={(e) => e.key === 'Enter' && titleRef.current?.blur()}
             maxLength={200}
-            className="flex-1 border-b border-border bg-transparent text-lg font-semibold outline-none focus:border-[var(--accent-primary)]"
+            className="flex-1 border-b border-border bg-transparent text-lg font-semibold outline-none focus:border-ring"
             placeholder="Untitled Report"
           />
         ) : (
           <h1
             onClick={() => setEditingTitle(true)}
             className={cn(
-              'flex-1 cursor-pointer text-lg font-semibold hover:text-[var(--accent-primary)] transition-colors',
+              'flex-1 cursor-pointer text-lg font-semibold hover:text-[var(--action)] transition-colors',
               !title && 'text-muted-foreground'
             )}
           >
             {title || 'Untitled Report'}
           </h1>
         )}
-
-        {/* Status badge */}
-        <Badge variant="outline" className={cn('shrink-0', statusColor)}>
-          {status === 'completed' && <CheckCircle className="mr-1 h-3 w-3" />}
-          {status === 'failed' && <XCircle className="mr-1 h-3 w-3" />}
-          {status === 'running' && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
-          {status}
-        </Badge>
 
         {/* Saving indicator */}
         {saving && (
@@ -208,8 +206,17 @@ export function ReportHeader({
       </div>
 
       {/* Run ID + time */}
-      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <code className="rounded bg-muted px-1.5 py-0.5">{runId}</code>
+        {/* Status badge */}
+        <Badge variant="outline" className={cn('shrink-0', statusColor)}>
+          {status === 'completed' && <CheckCircle className="mr-1 h-3 w-3" />}
+          {status === 'failed' && <XCircle className="mr-1 h-3 w-3" />}
+          {status === 'running' && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+          Run status · {status}
+        </Badge>
+
+        {context ? <strong className="text-foreground">{context}</strong> : null}
         <span>Created {formatRelativeTime(createdAt)}</span>
       </div>
 
@@ -222,14 +229,14 @@ export function ReportHeader({
           onBlur={handleDescBlur}
           maxLength={2000}
           rows={2}
-          className="w-full resize-none border-b border-border bg-transparent text-sm outline-none focus:border-[var(--accent-primary)]"
+          className="w-full resize-none border-b border-border bg-transparent text-sm outline-none focus:border-ring"
           placeholder="Add a description..."
         />
       ) : (
         <p
           onClick={() => setEditingDesc(true)}
           className={cn(
-            'cursor-pointer text-sm hover:text-[var(--accent-primary)] transition-colors',
+            'cursor-pointer text-sm hover:text-[var(--action)] transition-colors',
             !description && 'text-muted-foreground italic'
           )}
         >

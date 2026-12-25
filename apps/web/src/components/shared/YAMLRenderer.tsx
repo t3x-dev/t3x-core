@@ -371,9 +371,7 @@ export function YAMLRenderer({
         const borderLeft =
           line.isNodeHeader && changeType ? changeTypeBorder[changeType] : undefined;
 
-        const bg = isHighlighted
-          ? 'color-mix(in srgb, var(--status-info) 10%, transparent)'
-          : 'transparent';
+        const bg = isHighlighted ? 'var(--action-soft)' : 'transparent';
 
         return (
           <div

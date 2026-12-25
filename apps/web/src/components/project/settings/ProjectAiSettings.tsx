@@ -45,11 +45,11 @@ const ROLE_LABELS: Record<RoleGroup, string> = {
 function SortableProviderCard({
   provider,
   isDraggable,
-  isOverridden,
+  position,
 }: {
   provider: ProviderInfo;
   isDraggable: boolean;
-  isOverridden: boolean;
+  position?: number;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: provider.id,
@@ -66,15 +66,12 @@ function SortableProviderCard({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'flex items-center justify-between rounded-lg border px-4 py-3',
-        'border-[var(--stroke-divider)]',
-        provider.configured
-          ? 'bg-[var(--surface-primary)]'
-          : 'bg-[var(--surface-secondary)] opacity-60',
-        isDragging && 'opacity-50 shadow-lg ring-2 ring-[var(--accent-blue)]'
+        'flex items-center justify-between px-3 py-2',
+        provider.configured ? 'bg-[var(--surface-primary)]' : 'bg-[var(--surface-secondary)]',
+        isDragging && 'opacity-50 shadow-lg ring-2 ring-[var(--accent-commit)]'
       )}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         {isDraggable ? (
           <button
             aria-label={`Reorder ${provider.name}`}
@@ -88,20 +85,18 @@ function SortableProviderCard({
         ) : (
           <div className="w-4" />
         )}
+        {position && (
+          <span className="w-4 text-center text-xs tabular-nums text-[var(--text-secondary)]">
+            {position}
+          </span>
+        )}
         {provider.configured ? (
           <CheckCircle2 className="h-4 w-4 text-[var(--status-success)] shrink-0" />
         ) : (
           <Circle className="h-4 w-4 text-[var(--text-tertiary)] shrink-0" />
         )}
         <div>
-          <div className="text-sm font-medium text-[var(--text-primary)]">
-            {provider.name}
-            {!isOverridden && (
-              <span className="ml-2 text-xs font-normal text-[var(--text-tertiary)]">
-                Global Default
-              </span>
-            )}
-          </div>
+          <div className="text-sm font-medium text-[var(--text-primary)]">{provider.name}</div>
           <div className="text-xs text-[var(--text-tertiary)]">
             {provider.configured ? (
               provider.default_model && <span>Default: {provider.default_model}</span>
@@ -123,11 +118,15 @@ function SortableRoleGroup({
   role,
   providers,
   isOverridden,
+  saving,
+  feedback,
   onReorder,
 }: {
   role: RoleGroup;
   providers: ProviderInfo[];
   isOverridden: boolean;
+  saving: boolean;
+  feedback?: { error?: string };
   onReorder: (role: RoleGroup, oldIndex: number, newIndex: number) => void;
 }) {
   const sensors = useSensors(
@@ -150,47 +149,48 @@ function SortableRoleGroup({
   };
 
   return (
-    <section>
-      <div className="mb-3">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+    <section aria-labelledby={`provider-order-${role}`}>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h4
+          className="text-sm font-semibold text-[var(--text-primary)]"
+          id={`provider-order-${role}`}
+        >
           {ROLE_LABELS[role]}
-          {isOverridden && (
-            <span className="ml-2 text-xs font-normal text-[var(--status-warning)]">
-              Overridden
-            </span>
-          )}
-        </h2>
-        {configured.length > 1 && (
-          <p className="text-xs text-[var(--text-tertiary)] mt-1 italic">
-            Drag to reorder fallback priority
-          </p>
-        )}
+        </h4>
+        <span className="text-xs text-[var(--text-secondary)]">
+          {isOverridden ? 'Repository order' : 'Global order'}
+        </span>
+        {feedback &&
+          (feedback.error ? (
+            <p role="alert" className="text-xs text-[var(--status-error)]">
+              {feedback.error}
+            </p>
+          ) : (
+            <output className="text-xs text-[var(--status-success)]">
+              {saving ? 'Saving order…' : 'Order saved.'}
+            </output>
+          ))}
       </div>
 
-      <div className="space-y-2">
+      <div className="divide-y divide-[var(--stroke-divider)] overflow-hidden rounded-[var(--radius-workbench-group)] border border-[var(--stroke-divider)]">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext
             items={configured.map((p) => p.id)}
             strategy={verticalListSortingStrategy}
           >
-            {configured.map((provider) => (
+            {configured.map((provider, index) => (
               <SortableProviderCard
                 key={provider.id}
                 provider={provider}
-                isDraggable={configured.length > 1}
-                isOverridden={isOverridden}
+                isDraggable={!saving && configured.length > 1}
+                position={index + 1}
               />
             ))}
           </SortableContext>
         </DndContext>
 
         {unconfigured.map((provider) => (
-          <SortableProviderCard
-            key={provider.id}
-            provider={provider}
-            isDraggable={false}
-            isOverridden={isOverridden}
-          />
+          <SortableProviderCard key={provider.id} provider={provider} isDraggable={false} />
         ))}
       </div>
     </section>
@@ -213,6 +213,7 @@ export function ProjectAiSettings({
     provider: string | null;
     model: string | null;
   } | null>(null);
+  const [modelSaving, setModelSaving] = useState(false);
   const [modelVersion, setModelVersion] = useState(0);
   const { setModel: updateProjectModel } = useProjectCrud();
   const projectModel =
@@ -225,6 +226,8 @@ export function ProjectAiSettings({
       : null);
 
   const handleModelChange = async (provider: string | null, model: string | null) => {
+    if (modelSaving) return;
+    setModelSaving(true);
     setModelError(null);
     try {
       await updateProjectModel(projectId, provider, model);
@@ -232,6 +235,8 @@ export function ProjectAiSettings({
     } catch (error) {
       setModelError(error instanceof Error ? error.message : 'Failed to save model settings.');
       setModelVersion((version) => version + 1);
+    } finally {
+      setModelSaving(false);
     }
   };
 
@@ -243,10 +248,11 @@ export function ProjectAiSettings({
       title="AI defaults"
     >
       <div className="grid gap-6">
-        <div>
-          <h3 className="text-base font-semibold text-[var(--text-primary)]">Default model</h3>
+        <div className="max-w-[560px]">
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">Default model</h3>
           <p className="mb-3 mt-0.5 text-xs text-[var(--text-tertiary)]">
-            Used for AI operations in this project unless a run picks another model.
+            Changes save immediately. Choosing a provider resets the model to its default. Runs can
+            select another model.
           </p>
           {modelError ? (
             <p className="mb-3 text-xs text-[var(--status-error)]" role="alert">
@@ -260,16 +266,22 @@ export function ProjectAiSettings({
           ) : projectModel ? (
             <ModelSelector
               contentClassName={palette.scope}
+              disabled={modelSaving}
               initialModel={projectModel.model}
               initialProvider={projectModel.provider}
               key={modelVersion}
               onChange={handleModelChange}
             />
           ) : null}
+          {!modelError && (modelSaving || savedModel) && (
+            <output className="mt-2 block text-xs text-[var(--status-success)]">
+              {modelSaving ? 'Saving model settings…' : 'Model settings saved.'}
+            </output>
+          )}
         </div>
 
         <div className="border-t border-[var(--stroke-divider)] pt-5">
-          <h3 className="text-base font-semibold text-[var(--text-primary)]">Provider overrides</h3>
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">Provider overrides</h3>
           {canAdministerProviderCredentials ? (
             <ProjectProviderOverrides projectId={projectId} />
           ) : (
@@ -296,6 +308,9 @@ function ProjectProviderOverrides({ projectId }: { projectId: string }) {
   const [overriddenRoles, setOverriddenRoles] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ role: RoleGroup | 'reset'; error?: string } | null>(
+    null
+  );
   const [providerError, setProviderError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -344,13 +359,15 @@ function ProjectProviderOverrides({ projectId }: { projectId: string }) {
   }, [loadData]);
 
   const handleReorder = async (role: RoleGroup, oldIndex: number, newIndex: number) => {
+    if (saving) return;
+    setFeedback({ role });
     setProviderError(null);
     const configured = providers.filter((p) => p.role === role && p.configured);
     const reordered = arrayMove(configured, oldIndex, newIndex);
 
     // Update state optimistically
     setProviders((prev) => {
-      const others = prev.filter((p) => p.role !== role || !p.configured);
+      const others = prev.filter((p) => p.role !== role);
       const unconfigured = prev.filter((p) => p.role === role && !p.configured);
       return [...others, ...reordered, ...unconfigured].sort((a, b) => {
         const roleOrder = Object.keys(ROLE_LABELS);
@@ -392,14 +409,18 @@ function ProjectProviderOverrides({ projectId }: { projectId: string }) {
       await saveProjectProviderConfig(projectId, { roles: projectRoles });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save provider overrides.';
+      setProviders(providers);
+      setOverriddenRoles(overriddenRoles);
       await loadData();
-      setProviderError(message);
+      setFeedback({ role, error: message });
     } finally {
       setSaving(false);
     }
   };
 
   const handleResetToGlobal = async () => {
+    if (saving) return;
+    setFeedback({ role: 'reset' });
     try {
       setSaving(true);
       setProviderError(null);
@@ -411,6 +432,7 @@ function ProjectProviderOverrides({ projectId }: { projectId: string }) {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to reset provider overrides.';
       await loadData();
+      setFeedback(null);
       setProviderError(message);
     } finally {
       setSaving(false);
@@ -423,8 +445,13 @@ function ProjectProviderOverrides({ projectId }: { projectId: string }) {
     <>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
-          Override the global fallback order for this project only.
-          {saving && <output className="ml-2">Saving…</output>}
+          Providers are listed in fallback order, first choice at the top. Drag to save a new order
+          for this repository.
+          {feedback?.role === 'reset' && (
+            <output className="ml-2 text-[var(--status-success)]">
+              {saving ? 'Resetting…' : 'Global order restored.'}
+            </output>
+          )}
         </p>
         {overriddenRoles.size > 0 ? (
           <button
@@ -435,7 +462,7 @@ function ProjectProviderOverrides({ projectId }: { projectId: string }) {
               'hover:bg-[var(--hover-bg)] transition-colors',
               'disabled:cursor-not-allowed disabled:opacity-50'
             )}
-            disabled={saving}
+            disabled={saving || loading}
             onClick={handleResetToGlobal}
             type="button"
           >
@@ -461,6 +488,8 @@ function ProjectProviderOverrides({ projectId }: { projectId: string }) {
             return (
               <SortableRoleGroup
                 isOverridden={overriddenRoles.has(role)}
+                saving={saving}
+                feedback={feedback?.role === role ? feedback : undefined}
                 key={role}
                 onReorder={handleReorder}
                 providers={roleProviders}

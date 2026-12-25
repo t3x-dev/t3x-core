@@ -354,7 +354,7 @@
   border-radius: 999px;
 }
 .dotRequests {
-  background: var(--accent-commit);
+  background: var(--swatch-blue);
 }
 .dotInput {
   background: var(--text-secondary);
@@ -589,7 +589,7 @@
 .share b {
   display: block;
   height: 100%;
-  background: var(--accent-commit);
+  background: var(--swatch-blue);
   border-radius: inherit;
 }
 .tableCard td.emptyRow {

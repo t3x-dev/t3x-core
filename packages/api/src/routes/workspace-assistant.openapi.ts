@@ -213,6 +213,7 @@ workspaceAssistantRoutes.post(
     return streamSSE(c, async (stream) => {
       const controller = new AbortController();
       stream.onAbort(() => controller.abort());
+      const signal = AbortSignal.any([controller.signal, c.req.raw.signal]);
       try {
         await deliverWorkspaceReply(
           {
@@ -266,22 +267,19 @@ workspaceAssistantRoutes.post(
                     ...(binding.generationModel
                       ? {
                           resolveModel: async () =>
-                            createWorkspaceProposalModel(
-                              binding.generationModel!,
-                              controller.signal
-                            ),
+                            createWorkspaceProposalModel(binding.generationModel!, signal),
                         }
                       : {}),
                   }
                 : undefined,
-            signal: controller.signal,
+            signal,
           },
           async (event) => {
             await stream.writeSSE({ event: 'assistant', data: JSON.stringify(event) });
           }
         );
       } catch (error) {
-        if (!controller.signal.aborted)
+        if (!signal.aborted)
           await stream.writeSSE({
             event: 'assistant',
             data: JSON.stringify({

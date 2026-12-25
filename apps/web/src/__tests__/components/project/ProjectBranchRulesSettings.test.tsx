@@ -9,14 +9,12 @@ import type { Branch } from '@/infrastructure/types';
 const mocks = vi.hoisted(() => ({
   listBranches: vi.fn(),
   updateBranchRules: vi.fn(),
-  toastSuccess: vi.fn(),
 }));
 
 vi.mock('@/infrastructure/branches', () => ({
   listBranches: mocks.listBranches,
   updateBranchRules: mocks.updateBranchRules,
 }));
-vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess } }));
 
 function branch(name: string, rules?: Branch['rules']): Branch {
   return {
@@ -79,7 +77,15 @@ describe('ProjectBranchRulesSettings', () => {
     expect(mocks.updateBranchRules).toHaveBeenCalledWith('project-1', 'main', {
       commit: { require_independent_review: true },
     });
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('Branch rules for main updated');
+    expect(screen.getByRole('status')).toHaveTextContent('Commit rule saved for main.');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Branch' }), {
+      target: { value: 'release' },
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Commit rule' })).toHaveAccessibleDescription(
+      /saves it immediately for release/
+    );
+    expect(mocks.updateBranchRules).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the saved rule and shows the error when saving fails', async () => {
@@ -89,7 +95,11 @@ describe('ProjectBranchRulesSettings', () => {
     const rule = await screen.findByRole('combobox', { name: 'Commit rule' });
     fireEvent.change(rule, { target: { value: 'review' } });
 
-    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the rule for main.');
     expect(rule).toHaveValue('direct');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Branch' }), {
+      target: { value: 'release' },
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

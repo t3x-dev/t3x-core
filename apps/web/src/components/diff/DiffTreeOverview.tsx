@@ -65,7 +65,7 @@ function TreeNodeLine({
           <span
             className="select-none shrink-0"
             style={{
-              color: 'var(--stroke-pane-border)',
+              color: 'var(--stroke-strong)',
               fontSize: '8px',
               minWidth: '10px',
             }}
@@ -87,7 +87,9 @@ function TreeNodeLine({
         </span>
         <span
           style={{
-            fontSize: '9.5px',
+            fontSize: '11px',
+            minWidth: 0,
+            overflowWrap: 'anywhere',
             color: isRemoved
               ? undefined
               : isAdded
@@ -186,7 +188,7 @@ export function DiffTreeOverview({ diff, baseContent, targetContent }: DiffTreeO
               fontSize: '9px',
             }}
           >
-            {baseRootId === (targetRootId ?? baseRootId) ? '(unchanged)' : `\u2192 ${targetRootId}`}
+            {baseRootId === targetRootId ? '(unchanged)' : `\u2192 ${targetRootId ?? '(none)'}`}
           </span>
         </div>
       </div>
@@ -210,7 +212,7 @@ export function DiffTreeOverview({ diff, baseContent, targetContent }: DiffTreeO
         >
           Structure
         </div>
-        <div className="flex gap-2">
+        <div className="grid gap-3">
           <TreeColumn label="Base" labelColor="var(--dy-removed-accent)" trees={baseTree} />
           <TreeColumn label="Target" labelColor="var(--dy-added-accent)" trees={targetTree} />
         </div>

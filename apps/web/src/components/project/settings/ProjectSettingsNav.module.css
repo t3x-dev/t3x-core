@@ -55,7 +55,7 @@
   left: -5px;
   width: 3px;
   border-radius: 2px;
-  background: var(--accent-commit);
+  background: var(--action);
   content: "";
 }
 .danger {
@@ -107,23 +107,58 @@
   .desktop {
     gap: var(--settings-gap, 16px);
   }
-  :global([data-design="design1"]) .groupTitle {
-    font: 600 15px / 1.4 var(--design-display);
-    color: var(--design-link);
+  :global([data-design="design1"]) .desktop {
+    gap: 0;
+    border: 1px solid var(--stroke-default);
+    border-radius: var(--radius-workbench-group);
+    background: var(--surface-card);
+    padding-inline: 8px;
+  }
+  :global([data-design="design1"]) .group {
+    padding: 12px 0;
+    border: 0;
+    border-radius: 0;
+  }
+  :global([data-design="design1"]) .group + .group {
+    border-top: 1px solid var(--stroke-divider);
+  }
+  :global([data-design="design1"]) .link {
+    min-height: 32px;
+    padding: 6px 10px;
+    font-size: 13px;
+    border-radius: var(--radius-workbench-control);
+  }
+  :global([data-design="design1"]) .link.active {
+    background: var(--action-soft);
+    color: var(--action);
+  }
+  :global([data-design="design1"]) .active svg {
+    color: inherit;
+  }
+  :global([data-design="design1"]) .active::before {
+    left: -8px;
+    inset-block: 5px;
   }
   :global([data-design="design2"]) .group {
-    background: #1c2722;
-    border-color: #415248;
+    background: var(--design-banner);
+    border-color: var(--design-line);
   }
   :global([data-design="design2"]) .groupTitle {
-    color: #a8c4b1;
+    color: color-mix(in srgb, var(--design-banner-ink) 75%, transparent);
   }
   :global([data-design="design2"]) .link,
   :global([data-design="design2"]) .link svg {
-    color: #eaf5ed;
+    color: var(--design-banner-ink);
   }
-  :global([data-design="design2"]) :is(.link:hover, .active) {
-    background: #334d3d;
+  :global([data-design="design2"]) .link:hover {
+    background: color-mix(in srgb, var(--design-banner-ink) 12%, transparent);
+  }
+  :global([data-design="design2"]) .link.active {
+    background: var(--action-soft);
+    color: var(--action);
+  }
+  :global([data-design="design2"]) .link.active svg {
+    color: inherit;
   }
   :global([data-design="design2"]) .danger,
   :global([data-design="design2"]) .danger svg {
@@ -149,8 +184,8 @@
     font-size: 13px;
   }
   :global([data-design="design3"]) .active {
-    color: white;
-    background: var(--design-banner);
+    color: var(--on-accent);
+    background: var(--action);
   }
   :global([data-design="design3"]) .active svg {
     color: inherit;

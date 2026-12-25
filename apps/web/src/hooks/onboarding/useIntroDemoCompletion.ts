@@ -3,7 +3,6 @@ import { useCallback, useState } from 'react';
 import { deleteProject } from '@/commands/projects';
 import { fetchProject } from '@/queries/project';
 import { fetchProjects } from '@/queries/projects';
-import { useCanvasStore } from '@/store/canvasStore';
 import { useChatStore } from '@/store/chatStore';
 import { useProjectStore } from '@/store/projectStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
@@ -28,11 +27,6 @@ export function useIntroDemoCompletion(projectId?: string | null) {
       workspaceStore.setActiveProject(null);
     }
     workspaceStore.reset();
-
-    const canvasStore = useCanvasStore.getState();
-    if (canvasStore.projectId === targetProjectId) {
-      canvasStore.clearCanvas();
-    }
   }, []);
 
   const completeIntroDemo = useCallback(async () => {

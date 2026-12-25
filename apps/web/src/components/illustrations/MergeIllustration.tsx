@@ -18,7 +18,7 @@ export function MergeIllustration({ className }: { className?: string }) {
       {/* Source branch top */}
       <path
         d="M30 30 Q60 30 80 50"
-        stroke="var(--accent-commit)"
+        stroke="var(--swatch-blue)"
         strokeWidth="1.5"
         strokeDasharray="5 3"
         strokeOpacity="0.5"
@@ -47,7 +47,7 @@ export function MergeIllustration({ className }: { className?: string }) {
         r="8"
         fill="var(--surface-card)"
         fillOpacity="0.6"
-        stroke="var(--accent-commit)"
+        stroke="var(--swatch-blue)"
         strokeWidth="1.2"
       />
       <text
@@ -55,7 +55,7 @@ export function MergeIllustration({ className }: { className?: string }) {
         y="33"
         textAnchor="middle"
         fontSize="9"
-        fill="var(--accent-commit)"
+        fill="var(--swatch-blue)"
         fontWeight="600"
       >
         A

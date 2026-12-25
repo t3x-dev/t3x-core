@@ -7,8 +7,10 @@ import {
   type RepositoryIconSelection,
   RepositoryIconSelectionSchema,
 } from '@t3x-dev/api-client';
-import { Shapes } from 'lucide-react';
+import { ArrowUpRight, Shapes } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
+import linkStyles from '@/components/settings/SettingsLink.module.css';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -19,6 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { leaveRepositorySettings } from '@/utils/repositorySettingsReturn';
 import { RepositoryMark, repositoryGlyphs } from '../RepositoryIdentity';
 import { SettingsSection } from './SettingsSection';
 
@@ -28,7 +31,9 @@ export function RepositoryIconSettings({
   icon,
   canEdit,
   onSave,
+  preferencesHref,
 }: {
+  preferencesHref?: string;
   projectId: string;
   name: string;
   icon?: RepositoryIcon | null;
@@ -39,24 +44,37 @@ export function RepositoryIconSettings({
   const [draft, setDraft] = useState<RepositoryIconSelection | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
   const dirty = draft?.key !== icon?.key || draft?.color !== icon?.color;
 
   return (
     <SettingsSection
       id="appearance"
+      action={
+        preferencesHref && (
+          <Link
+            className={linkStyles.link}
+            href={preferencesHref}
+            onNavigate={() => leaveRepositorySettings(projectId, preferencesHref)}
+          >
+            Personal appearance <ArrowUpRight size={14} aria-hidden="true" />
+          </Link>
+        )
+      }
       icon={Shapes}
       title="Appearance"
       description="Set the icon shown in the repository header, directory, and Explore."
     >
       <div className="flex flex-wrap items-center gap-3">
         <RepositoryMark id={projectId} icon={icon} />
-        <span className="text-base font-semibold">Repository icon</span>
+        <span className="text-sm font-semibold">Repository icon</span>
         {canEdit && (
           <Dialog
             open={open}
             onOpenChange={(next) => {
               if (busy) return;
               if (next) {
+                setSaved(false);
                 setDraft(
                   icon ? (RepositoryIconSelectionSchema.safeParse(icon).data ?? null) : null
                 );
@@ -86,6 +104,7 @@ export function RepositoryIconSettings({
                   setError('');
                   try {
                     await onSave(draft);
+                    setSaved(true);
                     setOpen(false);
                   } catch (cause) {
                     setError(cause instanceof Error ? cause.message : 'Could not save the icon.');
@@ -169,6 +188,9 @@ export function RepositoryIconSettings({
               </form>
             </DialogContent>
           </Dialog>
+        )}
+        {saved && (
+          <output className="text-xs text-[var(--status-success)]">Repository icon saved.</output>
         )}
       </div>
     </SettingsSection>

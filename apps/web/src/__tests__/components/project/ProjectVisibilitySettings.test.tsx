@@ -8,7 +8,6 @@ import { ProjectVisibilitySettings } from '@/components/project/ProjectVisibilit
 const mocks = vi.hoisted(() => ({
   changeProjectVisibility: vi.fn(),
   fetchProject: vi.fn(),
-  toastSuccess: vi.fn(),
 }));
 
 vi.mock('@/commands/projects/changeProjectVisibility', () => ({
@@ -17,10 +16,6 @@ vi.mock('@/commands/projects/changeProjectVisibility', () => ({
 
 vi.mock('@/queries/projects', () => ({
   fetchProject: mocks.fetchProject,
-}));
-
-vi.mock('sonner', () => ({
-  toast: { success: mocks.toastSuccess },
 }));
 
 const privateProject = {
@@ -61,6 +56,10 @@ describe('ProjectVisibilitySettings', () => {
     fireEvent.change(select, { target: { value: 'public' } });
     const save = screen.getByRole('button', { name: 'Save visibility' });
     expect(save).toBeDisabled();
+    expect(select).toHaveAccessibleDescription(
+      /Anyone can see the introduction.*State, branches, history and Workspace still requires permission/
+    );
+    expect(screen.getByText(/Currently Private/)).toBeVisible();
 
     fireEvent.click(
       screen.getByLabelText(/I understand this publishes the project and records immutable/)
@@ -75,8 +74,13 @@ describe('ProjectVisibilitySettings', () => {
         confirm_publication: true,
       })
     );
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('Project visibility updated');
     expect(select).toHaveValue('public');
+    expect(await screen.findByText('Visibility saved as Public.')).toBeVisible();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Project visibility' }), {
+      target: { value: 'private' },
+    });
+    expect(screen.queryByText('Visibility saved as Public.')).not.toBeInTheDocument();
+    expect(screen.getByText('Currently Public')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Open public introduction' })).toHaveAttribute(
       'href',
       '/explore/browse?project=project-1'
@@ -101,6 +105,31 @@ describe('ProjectVisibilitySettings', () => {
       'This workspace has reached its private and unlisted project capacity.'
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('3/3');
+  });
+
+  it('never claims a failed conflict refresh succeeded and lets the user reload', async () => {
+    mocks.changeProjectVisibility.mockRejectedValue(
+      Object.assign(new Error('Conflict'), { code: 'CONFLICT' })
+    );
+    mocks.fetchProject
+      .mockResolvedValueOnce(privateProject)
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({ ...privateProject, visibility: 'unlisted' });
+    render(<ProjectVisibilitySettings projectId="project-1" />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Project visibility' }), {
+      target: { value: 'unlisted' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save visibility' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Reload visibility before trying again.'
+    );
+    expect(screen.queryByRole('combobox', { name: 'Project visibility' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload visibility' }));
+    expect(await screen.findByRole('combobox', { name: 'Project visibility' })).toHaveValue(
+      'unlisted'
+    );
+    expect(mocks.changeProjectVisibility).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('refreshes after a compare-and-set conflict', async () => {

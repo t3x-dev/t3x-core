@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   activityChannelLabel,
@@ -42,6 +43,7 @@ import {
 import type { DraftYOp } from '@/domain/workspaces/draftStructure';
 import { MANUAL_STAGING_EVENT_ID } from '@/domain/workspaces/manualStaging';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import { ComposeDraftObjectEditor } from './ComposeDraftObjectEditor';
 import { ComposeDraftValueEditor, isSimpleDraftValue } from './ComposeDraftValueEditor';
@@ -111,7 +113,11 @@ export function ComposeDetailValue({
   unknown: boolean;
   label?: string;
 }) {
-  const [raw, setRaw] = useState(false);
+  const { value: raw, select: setRaw } = useViewPreference({
+    key: 't3x.workspace.history-raw',
+    options: [false, true],
+    defaultValue: false,
+  });
   const type = unknown ? 'unknown' : valueType(value);
   const structured = !unknown && isPlainRecord(value);
   const fields = structured ? currentValueFields(value) : null;
@@ -125,7 +131,7 @@ export function ComposeDetailValue({
               type="button"
               aria-pressed={raw}
               className={styles.rawToggle}
-              onClick={() => setRaw((next) => !next)}
+              onClick={() => setRaw(!raw)}
             >
               <Code2 aria-hidden="true" /> {raw ? 'Fields' : 'JSON'}
             </button>
@@ -165,11 +171,17 @@ export function ComposeDetailValue({
         </section>
       ) : (
         <div className={styles.currentValue} data-type={type}>
-          <ExpandableText
-            text={unknown ? 'Unavailable' : valueLabel(value, Boolean(fields))}
-            expandedText={unknown ? 'Unavailable' : valueLabel(value, true)}
-            label={label}
-          />
+          {fields && raw ? (
+            <section aria-label={label}>
+              <JsonBlock value={value} />
+            </section>
+          ) : (
+            <ExpandableText
+              text={unknown ? 'Unavailable' : valueLabel(value)}
+              expandedText={unknown ? 'Unavailable' : valueLabel(value, true)}
+              label={label}
+            />
+          )}
         </div>
       )}
     </>
@@ -511,13 +523,17 @@ export function ComposeChangeReason({
         )}
       </dl>
       {operationNames.length > 0 && (
-        <details className={styles.yops}>
-          <summary>
-            View exact YOps · {operations.length}{' '}
-            {operations.length === 1 ? 'operation' : 'operations'}
-          </summary>
-          <pre>{JSON.stringify(operations, null, 2)}</pre>
-        </details>
+        <JsonDetails
+          className={styles.yops}
+          summary={
+            <>
+              View exact YOps · {operations.length}{' '}
+              {operations.length === 1 ? 'operation' : 'operations'}
+            </>
+          }
+        >
+          <JsonBlock value={operations} />
+        </JsonDetails>
       )}
     </section>
   );
@@ -534,7 +550,11 @@ function DraftStructure({
   onOpen: (view: 'structure' | 'yaml') => void;
   disabled: boolean;
 }) {
-  const [view, setView] = useState<'structure' | 'yaml'>('structure');
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.workspace.history-view',
+    options: ['structure', 'yaml'],
+    defaultValue: 'structure',
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const fields = useMemo(() => composeDraftFields(document), [document]);
   const renderedYaml = useMemo(

@@ -124,7 +124,7 @@ export function SourceArtifactRoleEditor({
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {isRoot || resource ? (
           <>
-            <Button disabled={roleDisabled} onClick={updateRolePath} type="button" variant="commit">
+            <Button disabled={roleDisabled} onClick={updateRolePath} type="button">
               Update path
             </Button>
             <Button
@@ -138,7 +138,7 @@ export function SourceArtifactRoleEditor({
           </>
         ) : null}
         {!isRoot ? (
-          <Button disabled={roleDisabled} onClick={useAsRoot} type="button" variant="commit">
+          <Button disabled={roleDisabled} onClick={useAsRoot} type="button">
             Use as root configuration
           </Button>
         ) : null}

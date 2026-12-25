@@ -1,16 +1,6 @@
 /**
  * domain/commitAnchors — pure parsers converting snake_case API anchor
  * shapes into camelCase domain shapes.
- *
- * v2 §2.2 — pure functions, no React, no I/O. Same input always
- * produces same output. Lives in @/domain so it can be unit-tested
- * without mocking, and so canvas/store helpers can call it without
- * dragging an @/infrastructure dependency through @/queries.
- *
- * Previously lived in @/infrastructure/leaves.ts; the canvasStoreUtils
- * consumer used to reach it via @/infrastructure/commits re-export — that path
- * was a doc §2.5 violation (store -> queries) covered only by a biome
- * exempt list. Moving here lets that exemption shrink.
  */
 
 import type {
@@ -108,7 +98,6 @@ export function parseApiNodeWithAnchors(api: ApiNodeWithAnchors): NodeWithAnchor
 
 /**
  * Convert API commit anchors (snake_case) to internal format (camelCase).
- * Use this when you need CommitAnchors type for CanvasNodeData.anchors.
  */
 export function parseApiCommitAnchors(api: ApiCommitAnchors | null): CommitAnchors | null {
   if (!api) return null;

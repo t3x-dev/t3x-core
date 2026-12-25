@@ -88,3 +88,21 @@ it('derives source metadata from the selected format and navigates between match
   expect(within(info).getByText('4')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Propose change' })).toBeNull();
 });
+
+it('reveals folded JSON matches and returns to the folded view using the same search control', async () => {
+  const { container } = render(<StateCodeView {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
+  fireEvent.click(screen.getByRole('button', { name: /Collapse lines 2–/ }));
+  expect(container).not.toHaveTextContent('app:v1');
+  const find = screen.getByRole('button', { name: 'Find in code' });
+  fireEvent.click(find);
+  expect(find).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'app:v1' } });
+  expect(container.querySelector('[data-match]')).toHaveTextContent('app:v1');
+  fireEvent.click(find);
+  expect(find).toHaveAttribute('aria-expanded', 'false');
+  expect(container).not.toHaveTextContent('app:v1');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy JSON code' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+  expect(JSON.parse(writeText.mock.calls[0][0]).service.image).toBe('app:v1');
+});

@@ -49,6 +49,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useSchemaArtifactRegistry } from '@/hooks/schemas/useSchemaArtifactRegistry';
 import { useSchemaCompositionDraft } from '@/hooks/schemas/useSchemaCompositionDraft';
 import { useSchemaCompositionPreview } from '@/hooks/schemas/useSchemaCompositionPreview';
+import { useFilterSelection, useViewPreference } from '@/hooks/shared/useViewPreference';
 import type {
   SchemaArtifactPreview,
   SchemaCompositionDraft,
@@ -108,8 +109,21 @@ export function SchemaModuleRegistry({
   const { publish, save } = useSchemaCompositionDraft();
   const previewState = useSchemaCompositionPreview();
   const [nameQuery, setNameQuery] = useState('');
-  const [activeTagGroup, setActiveTagGroup] = useState<TagGroupId>('main');
-  const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
+  const tagScope = workspace ? { projectId: workspace.projectId } : 'user';
+  const { value: activeTagGroup, select: setActiveTagGroup } = useViewPreference({
+    key: 't3x.schema.module-group',
+    scope: tagScope,
+    options: TAG_GROUPS.map((group) => group.id),
+    defaultValue: 'main',
+  });
+  const { value: tags, select: setSelectedTags } = useFilterSelection({
+    key: 't3x.schema.module-tags',
+    scope: tagScope,
+  });
+  const selectedTags = useMemo(() => {
+    const available = new Set(artifacts.flatMap((item) => item.tags ?? []));
+    return new Set(tags.filter((item) => available.has(item)));
+  }, [artifacts, tags]);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
   const [selectedArtifactName, setSelectedArtifactName] = useState(initialArtifactName ?? '');
   const [compositionModules, setCompositionModules] = useState<SchemaArtifactPreview[]>([]);
@@ -281,12 +295,10 @@ export function SchemaModuleRegistry({
   ]);
 
   function toggleTag(tag: string) {
-    setSelectedTags((current) => {
-      const next = new Set(current);
-      if (next.has(tag)) next.delete(tag);
-      else next.add(tag);
-      return next;
-    });
+    const next = new Set(selectedTags);
+    if (next.has(tag)) next.delete(tag);
+    else next.add(tag);
+    setSelectedTags([...next]);
   }
 
   function toggleModule(module: SchemaArtifactPreview) {
@@ -402,7 +414,7 @@ export function SchemaModuleRegistry({
             {selectedTags.size > 0 ? (
               <button
                 className="text-[11px] font-medium text-[var(--accent-commit)] hover:underline"
-                onClick={() => setSelectedTags(new Set())}
+                onClick={() => setSelectedTags([])}
                 type="button"
               >
                 Clear all
@@ -413,7 +425,7 @@ export function SchemaModuleRegistry({
             {TAG_GROUPS.map((group) => (
               <button
                 aria-selected={activeTagGroup === group.id}
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${activeTagGroup === group.id ? 'bg-[var(--text-primary)] text-[var(--surface-card)]' : 'text-[var(--text-secondary)] hover:bg-[var(--hover-bg)]'}`}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${activeTagGroup === group.id ? 'bg-[var(--action)] text-[var(--on-accent)]' : 'text-[var(--text-secondary)] hover:bg-[var(--hover-bg)]'}`}
                 key={group.id}
                 onClick={() => setActiveTagGroup(group.id)}
                 role="tab"
@@ -584,7 +596,7 @@ export function SchemaModuleRegistry({
                   onClick={() => toggleModule(module)}
                   size="icon-sm"
                   type="button"
-                  variant={selected ? 'commit' : 'canvas-outline'}
+                  variant={selected ? 'default' : 'canvas-outline'}
                 >
                   {selected ? <Check className="size-4" /> : <Plus className="size-4" />}
                 </Button>
@@ -622,7 +634,7 @@ export function SchemaModuleRegistry({
             <Badge
               variant={
                 previewState.result?.report.valid
-                  ? 'commit'
+                  ? 'success'
                   : autoSaveError
                     ? 'destructive'
                     : workspace && (autoSavePending || dirty)
@@ -720,7 +732,6 @@ export function SchemaModuleRegistry({
               }
               onClick={() => setPublishOpen(true)}
               type="button"
-              variant="commit"
             >
               <PackageCheck className="size-4" /> Publish Schema version
             </Button>
@@ -830,7 +841,6 @@ export function SchemaModuleRegistry({
               }
               onClick={publishSchemaVersion}
               type="button"
-              variant="commit"
             >
               <PackageCheck className="size-4" />
               {publishPending ? 'Publishing…' : `Publish ${publishVersion || 'version'}`}

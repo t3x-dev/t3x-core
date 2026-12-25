@@ -1,40 +1,66 @@
-import { ArrowUp, Square } from 'lucide-react';
-import { GenerationModelSelector } from '@/components/generation/GenerationModelSelector';
-import { providerSupports } from '@/domain/providerCapabilities';
+import { useContext, useRef } from 'react';
 import { savedAction } from '@/domain/workspaces/richMessages';
 import {
   useSourceThreadSessionRef,
   useSourceThreadSessionState,
 } from '@/hooks/sourceThreads/sourceThreadSession';
 import type { LiveContext, LiveSession } from '@/hooks/workspaces/useLiveWorkspaceChat';
+import { ChatHistory } from '../ChatHistory';
 import shell from '../Shell.module.css';
-import { useReadingPosition } from '../useReadingPosition';
 import type { ConversationSurface } from '../WorkspaceShell';
-import { AttachmentTray, SentAttachments, useChatAttachments } from './ChatAttachments';
+import { SentAttachments, type Uploads } from './ChatAttachments';
+import { ChatComposer, ChatWelcome } from './ChatComposer';
+import { syncTool } from './Continuation';
+import { LiveEditing } from './FieldEditor';
+import { LiveDraft } from './LiveDraft';
 import type { LiveTools } from './liveTools';
+import { manageTool } from './ManageChanges';
 import { proposalWrite } from './ProposalControls';
-import { ProposalMode } from './ProposalMode';
 import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
 import styles from './RichMessage.module.css';
-import { ComposerFiles } from './SourcePicker';
 
 export function LiveConversation({
   session,
+  uploads,
+  notice,
   context,
   name,
   catalog,
   inputRef,
+  visibleTool,
   open,
 }: ConversationSurface & {
   session: LiveSession;
+  uploads: Uploads;
+  notice?: string;
   context: LiveContext;
   name: string;
   catalog: LiveTools;
 }) {
-  const { chat, proposal, replies, model, setInput, active } = session;
+  const { chat, proposal, replies, setInput, active } = session;
   const { activity, view } = context;
-  const uploads = useChatAttachments(session, context.canEdit);
+  const { reconciliation } = useContext(LiveDraft)!;
+  const pendingReset = reconciliation.pending?.action === 'reset_content';
+  const { saving, dirty } = useContext(LiveEditing)!;
+  // A failed refresh belongs to the visible action. Keep a way back from chat
+  // when that card is hidden, or when its footer is resolving another choice.
+  const cardHasRefresh =
+    (visibleTool === 'save' && saving.refreshPending) ||
+    ((visibleTool === 'sync' || visibleTool === 'manage') &&
+      !!activity.error &&
+      !dirty &&
+      !saving.frozen &&
+      !reconciliation.blocked &&
+      !(visibleTool === 'manage' && (activity.newActivity ?? view).synchronization?.required));
+  const blank =
+    context.canEdit &&
+    !chat.messages.length &&
+    !chat.isStreaming &&
+    !chat.pendingMessage &&
+    !session.history.restoring &&
+    !chat.isLoading &&
+    !chat.error;
   const sendable = session.ready && !uploads.reading && (!!chat.input.trim() || uploads.hasFiles);
   const last = chat.messages.at(-1);
   const [answer, setAnswer] = useSourceThreadSessionState<
@@ -54,7 +80,7 @@ export function LiveConversation({
     'shell.scroll',
     undefined
   );
-  const history = useReadingPosition(true, bookmark);
+  const jumpToLatest = useRef<(() => void) | null>(null);
   function choose(option: string) {
     const before = original ?? chat.input;
     const after = before ? before + '\n' + option : option;
@@ -67,114 +93,145 @@ export function LiveConversation({
     setAnswer(undefined);
     chat.sendMessage(undefined, uploads.hasFiles ? uploads.options : undefined);
     uploads.clear();
-    if (history.current) history.current.scrollTop = history.current.scrollHeight;
+    jumpToLatest.current?.();
   }
   return (
-    <div className={shell.conversation}>
-      <div ref={history} className={shell.history} role="log" aria-label={name}>
-        <div className={shell.messages}>
-          {chat.hasMore && (
-            <button
-              type="button"
-              className={styles.link}
-              disabled={chat.isLoadingMore}
-              onClick={chat.loadMore}
-            >
-              Earlier messages
-            </button>
-          )}
-          {!chat.messages.length && (
+    <div className={shell.conversation} data-blank={blank || undefined}>
+      <ChatHistory name={name} bookmark={bookmark} jumpToLatest={jumpToLatest}>
+        {chat.hasMore && (
+          <button
+            type="button"
+            className={styles.link}
+            disabled={chat.isLoadingMore}
+            onClick={chat.loadMore}
+          >
+            Earlier messages
+          </button>
+        )}
+        {blank ? (
+          <ChatWelcome branch={view.basis.refName} />
+        ) : (
+          !chat.messages.length && (
             <p className={shell.welcome}>
-              {chat.isLoading ? 'Loading chat…' : 'What would you like to change?'}
+              {session.history.restoring || chat.isLoading ? 'Loading chat…' : 'No messages yet'}
             </p>
-          )}
-          {chat.messages.map((message) => {
-            if (message.role === 'user')
-              return (
-                <div key={message.id} className={shell.question}>
-                  <SentAttachments message={message} />
-                  {message.content}
-                </div>
-              );
-            const reply = replies.get(message.id) ?? {};
-            const block = reply.block;
-            const recorded =
-              block?.kind === 'proposal'
-                ? (savedAction(block, activity.actions) ?? proposalWrite(proposal, block)?.action)
-                : undefined;
+          )
+        )}
+        {chat.messages.map((message) => {
+          if (message.role === 'user')
             return (
-              <RichMessage
-                key={message.id}
-                text={message.content}
-                progress={!reply.unavailable && <ReplyProgress rings={message.rings} />}
-                reply={reply}
-                tools={catalog}
-                active={active && last === message && (block?.kind !== 'input' || context.canEdit)}
-                proposal={proposal}
-                saved={recorded}
-                open={open}
-                answer={{
-                  value,
-                  setValue: (text) => setAnswer({ ...pending, turn, value: text }),
-                  choose,
-                }}
-              />
+              <div key={message.id} className={shell.question}>
+                <SentAttachments message={message} />
+                {message.content}
+              </div>
             );
-          })}
-          {(chat.isStreaming ||
-            (last?.role === 'user' &&
-              !chat.pendingMessage &&
-              chat.workspaceActivity?.turnId === last.id &&
-              chat.workspaceActivity.phase === 'error')) && (
+          const reply = replies.get(message.id) ?? {};
+          const block = reply.block;
+          const recorded =
+            block?.kind === 'proposal'
+              ? (savedAction(block, activity.actions) ?? proposalWrite(proposal, block)?.action)
+              : undefined;
+          return (
             <RichMessage
-              text={chat.streamingContent}
-              progress={
-                <ReplyProgress
-                  activity={chat.workspaceActivity}
-                  uploading={
-                    chat.workspaceActivity?.phase === 'saving' &&
-                    !!chat.pendingMessage?.attachments.length
-                  }
-                />
-              }
-              reply={{}}
+              key={message.id}
+              messageId={message.id}
+              visibleTool={visibleTool}
+              text={message.content}
+              progress={!reply.unavailable && <ReplyProgress rings={message.rings} />}
+              reply={reply}
               tools={catalog}
-              active={false}
+              active={active && last === message && (block?.kind !== 'input' || context.canEdit)}
               proposal={proposal}
+              saved={recorded}
               open={open}
-              streaming
+              answer={{
+                value,
+                setValue: (text) => setAnswer({ ...pending, turn, value: text }),
+                choose,
+              }}
             />
-          )}
-        </div>
-      </div>
-      {session.sources.error && (
-        <div className={styles.feedback} role="alert">
-          {session.sources.error}
-          <button type="button" onClick={() => session.sources.report('')}>
-            Dismiss
+          );
+        })}
+        {(chat.isStreaming ||
+          (last?.role === 'user' &&
+            !chat.pendingMessage &&
+            chat.workspaceActivity?.turnId === last.id &&
+            chat.workspaceActivity.phase === 'error')) && (
+          <RichMessage
+            text={chat.streamingContent}
+            progress={
+              <ReplyProgress
+                activity={chat.workspaceActivity}
+                uploading={
+                  chat.workspaceActivity?.phase === 'saving' &&
+                  !!chat.pendingMessage?.attachments.length
+                }
+              />
+            }
+            reply={{}}
+            tools={catalog}
+            active={false}
+            proposal={proposal}
+            open={open}
+            streaming
+          />
+        )}
+      </ChatHistory>
+      {notice && <output className={styles.feedback}>{notice}</output>}
+      {(activity.newActivity ?? view).synchronization?.required && (
+        <output className={styles.feedback}>
+          The branch has moved. Your draft is still on its original base.
+          <button type="button" onClick={(event) => open(syncTool(true), event.currentTarget)}>
+            View branch changes
           </button>
-        </div>
+        </output>
       )}
-      {context.canEdit && (session.sources.loadError || session.sources.inventoryError) && (
+      {context.unavailable && (
         <div className={styles.feedback} role="alert">
-          Some sources are unavailable.
-          <button type="button" onClick={session.sources.retry}>
-            Retry sources
-          </button>
-        </div>
-      )}
-      {session.historyError && (
-        <div className={styles.feedback} role="alert">
-          Chat list unavailable.{' '}
-          <button type="button" onClick={session.refreshHistory}>
+          {context.unavailable.message}{' '}
+          <button type="button" onClick={context.unavailable.retry}>
             Retry
           </button>
         </div>
       )}
-      {session.blocked && (
+      {reconciliation.restoreError ? (
+        <div className={styles.feedback} role="alert">
+          {reconciliation.error}
+          <button
+            type="button"
+            disabled={reconciliation.busy}
+            onClick={reconciliation.retryRestore}
+          >
+            Retry session check
+          </button>
+        </div>
+      ) : (
+        reconciliation.pending && (
+          <output className={styles.feedback}>
+            {pendingReset
+              ? 'The previous draft reset is unconfirmed.'
+              : 'The previous branch sync is unconfirmed.'}
+            <button
+              type="button"
+              onClick={(event) =>
+                open(pendingReset ? manageTool() : syncTool(true), event.currentTarget)
+              }
+            >
+              {pendingReset ? 'Review reset' : 'Review sync'}
+            </button>
+          </output>
+        )
+      )}
+      {!cardHasRefresh && (session.newer || activity.awaitingPublishRefresh || activity.error) && (
         <output className={styles.feedback}>
           {activity.awaitingPublishRefresh
-            ? 'Draft saved. Refresh to see the result.'
+            ? activity.loading
+              ? 'Refreshing the draft…'
+              : !activity.error && activity.newActivity
+                ? 'A newer draft is available. Your receipt still shows the original save.'
+                : activity.savedOutcome === 'no_change'
+                  ? 'No change needed. The draft couldn’t refresh.'
+                  : 'Saved to draft. The draft couldn’t refresh.'
             : session.newer
               ? 'A newer draft is available.'
               : activity.error}
@@ -183,7 +240,7 @@ export function LiveConversation({
             disabled={activity.loading || proposal.busy}
             onClick={() => activity.refresh()}
           >
-            Load latest
+            Refresh draft
           </button>
         </output>
       )}
@@ -236,92 +293,19 @@ export function LiveConversation({
           </button>
         </div>
       )}
-      {context.canEdit && !model.loading && !model.isSelectionReady && (
-        <output className={styles.feedback}>
-          {model.availabilityError || 'No chat model available.'}{' '}
-          <button type="button" onClick={model.refresh}>
-            Retry models
-          </button>
-        </output>
-      )}
-      <form
-        className={shell.composer + ' ' + styles.liveComposer}
-        {...uploads.dropZone}
-        data-drag={uploads.drag || undefined}
-        onSubmit={(event) => {
-          event.preventDefault();
-          send();
+      <ChatComposer
+        session={session}
+        uploads={uploads}
+        inputRef={inputRef}
+        canEdit={context.canEdit}
+        blank={blank}
+        syncRequired={view.synchronization?.required}
+        send={send}
+        sendable={sendable}
+        onType={() => {
+          if (pending?.undo) setAnswer({ turn, value });
         }}
-      >
-        <AttachmentTray uploads={uploads} />
-        <textarea
-          ref={inputRef}
-          rows={2}
-          aria-label="Message"
-          value={chat.input}
-          readOnly={!context.canEdit}
-          placeholder={
-            context.canEdit ? 'Message T3X…' : 'Edit access is required to send messages.'
-          }
-          onChange={(event) => {
-            if (pending?.undo) setAnswer({ turn, value });
-            setInput(event.currentTarget.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              if (!event.repeat) send();
-            }
-          }}
-        />
-        <div>
-          {context.canEdit && (
-            <ComposerFiles
-              uploads={uploads}
-              sources={session.sources}
-              sourcesDisabled={
-                chat.isLoading ||
-                chat.isStreaming ||
-                !!chat.pendingMessage ||
-                session.blocked ||
-                session.history.busy ||
-                proposal.busy
-              }
-            />
-          )}
-          <span>
-            {!context.canEdit
-              ? 'Read only'
-              : view.synchronization?.required
-                ? 'Sync required'
-                : null}
-          </span>
-          {context.canEdit && (
-            <ProposalMode
-              value={session.posture}
-              change={session.setPosture}
-              disabled={chat.isLoading || chat.isStreaming || !!chat.pendingMessage}
-            />
-          )}
-          <GenerationModelSelector
-            compact
-            availability={model}
-            selectedProvider={model.selectedProvider ?? ''}
-            selectedModel={model.selectedModel ?? ''}
-            onModelChange={model.handleModelChange}
-            supportsThinking={providerSupports(model.selectedProvider ?? '', 'thinking')}
-          />
-          {chat.isStreaming ? (
-            <button type="button" aria-label="Stop reply" onClick={chat.stopGenerating}>
-              <Square size={14} />
-            </button>
-          ) : (
-            <button type="submit" disabled={!sendable} aria-label="Send message">
-              <ArrowUp size={18} />
-            </button>
-          )}
-        </div>
-      </form>
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { WorkspaceAuthoringCard, WorkspaceGenerationPreview } from '@t3x-dev/api-client';
 import { ArrowRight, GitCompareArrows } from 'lucide-react';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
 import {
   type OpenChatTarget,
@@ -204,11 +205,10 @@ export function WorkspaceReplyTool({
               <p>Detailed changes are unavailable for this reply.</p>
             )}
             {action && (
-              <details>
-                <summary>Recorded operations ({action.operations.length})</summary>
+              <JsonDetails summary={<>Recorded operations ({action.operations.length})</>}>
                 <code>{action.actionId}</code>
-                <pre>{JSON.stringify(action.operations, null, 2)}</pre>
-              </details>
+                <JsonBlock value={action.operations} />
+              </JsonDetails>
             )}
           </>
         )}

@@ -278,7 +278,7 @@
 .status b {
   width: 7px;
   height: 7px;
-  background: var(--accent-commit);
+  background: var(--status-info);
   border-radius: 50%;
 }
 .status[data-status="suspended"] {

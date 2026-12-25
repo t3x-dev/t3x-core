@@ -1,5 +1,9 @@
 import * as yaml from 'js-yaml';
-import type { StateTreeContent, StateTreeNode } from '@/domain/project/stateViewModel';
+import {
+  type StateTreeContent,
+  type StateTreeNode,
+  semanticContentToPlain,
+} from '@/domain/project/stateViewModel';
 import type {
   SourceBundleItem,
   WorkspaceCandidate,
@@ -40,16 +44,51 @@ interface RawChange {
   path: string;
 }
 
-export function buildStructuredStateDiff({
+export function buildStructuredStateDiff(
+  input: BuildStructuredStateDiffInput
+): StructuredDiffChange[] {
+  return rawChangesFor(input).map((change) =>
+    enrichChange(change, input.workspace, input.literalValues ?? false)
+  );
+}
+
+/** The timeline can search paths and describe changes without serializing every value. */
+export function structuredChangeIndex(baseline: StateTreeContent, head: StateTreeContent) {
+  return rawChangesFor({ baseline, head, literalValues: true }).map(
+    ({ kind, path, structurePath }) => ({
+      kind,
+      path: structurePath ?? path,
+    })
+  );
+}
+
+function rawChangesFor({
   baseline,
   head,
   includeEmptyArrayParent = false,
   literalValues = false,
-  workspace,
-}: BuildStructuredStateDiffInput): StructuredDiffChange[] {
-  const baselineNodes = flattenNodes(baseline.trees ?? []);
-  const headNodes = flattenNodes(head.trees ?? []);
+}: BuildStructuredStateDiffInput): RawChange[] {
   const rawChanges: RawChange[] = [];
+  // A root can switch between a mapping and a scalar. Compare the whole value
+  // once in that case, including false, null and empty lists.
+  const roots = new Set([
+    ...Object.keys(baseline.rootValues ?? {}),
+    ...Object.keys(head.rootValues ?? {}),
+  ]);
+  if (roots.size) {
+    const before = semanticContentToPlain(baseline);
+    const after = semanticContentToPlain(head);
+    for (const path of [...roots].sort()) {
+      const beforeValue = Object.hasOwn(before, path) ? before[path] : undefined;
+      const afterValue = Object.hasOwn(after, path) ? after[path] : undefined;
+      if (stableValue(beforeValue) === stableValue(afterValue)) continue;
+      const kind =
+        beforeValue === undefined ? 'added' : afterValue === undefined ? 'removed' : 'modified';
+      rawChanges.push({ beforeValue, afterValue, path, kind, id: `${kind}:${path}` });
+    }
+  }
+  const baselineNodes = flattenNodes((baseline.trees ?? []).filter((tree) => !roots.has(tree.key)));
+  const headNodes = flattenNodes((head.trees ?? []).filter((tree) => !roots.has(tree.key)));
   const nodePaths = Array.from(new Set([...baselineNodes.keys(), ...headNodes.keys()])).sort();
 
   for (const nodePath of nodePaths) {
@@ -115,7 +154,7 @@ export function buildStructuredStateDiff({
     }
   }
 
-  return rawChanges.map((change) => enrichChange(change, workspace, literalValues));
+  return rawChanges;
 }
 
 function flattenNodes(trees: StateTreeNode[], prefix = ''): Map<string, StateTreeNode> {
@@ -184,8 +223,8 @@ function enrichChange(
           ),
         }
       : {}),
-    afterValue: formatValue(change.afterValue, literalValues),
-    beforeValue: formatValue(change.beforeValue, literalValues),
+    afterValue: formatChangeValue(change.afterValue, literalValues),
+    beforeValue: formatChangeValue(change.beforeValue, literalValues),
     evidence: source ? sourceExcerpt(source) : undefined,
     evidenceSource: source?.title,
     id: change.id,
@@ -283,7 +322,7 @@ function defaultOp(kind: StructuredDiffKind): string {
   return 'SET';
 }
 
-function formatValue(value: unknown, literalValues: boolean): string {
+export function formatChangeValue(value: unknown, literalValues = true): string {
   if (value === undefined) return 'No value recorded';
   if (typeof value === 'string') return literalValues ? JSON.stringify(value) : value || 'Empty';
   return yaml.dump(value, { lineWidth: -1, noRefs: true, sortKeys: true }).trimEnd();

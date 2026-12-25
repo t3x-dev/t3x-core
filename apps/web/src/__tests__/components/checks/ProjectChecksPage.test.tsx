@@ -6,10 +6,11 @@ import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import type { CheckRecord } from '@/domain/project/checks';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import { prefetchProjectCheckList, useProjectChecks } from '@/hooks/projects/useProjectChecks';
-import { useRunPagination } from '@/hooks/projects/useRunPagination';
+import { useRunLogSearch, useRunPagination } from '@/hooks/projects/useRunPagination';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const mocks = vi.hoisted(() => ({
+  address: vi.fn(),
   list: vi.fn(),
   detail: vi.fn(),
   push: vi.fn(),
@@ -21,6 +22,9 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
   useSearchParams: () => new URLSearchParams(mocks.query),
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
+}));
+vi.mock('@/queries/repositoryObjectAddresses', () => ({
+  getRepositoryObjectAddress: mocks.address,
 }));
 vi.mock('@/queries/checks', () => ({
   fetchProjectChecks: mocks.list,
@@ -65,6 +69,7 @@ const record: CheckRecord = {
 
 describe('Repository Checks', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.resetAllMocks();
     clearQueryCache();
     window.history.replaceState(null, '', '/');
@@ -117,6 +122,26 @@ describe('Repository Checks', () => {
     }
   });
 
+  it('restores Run filters on plain entry and leaves targeted PR results unconstrained', async () => {
+    const page = <ProjectChecksPage projectId="p" />;
+    const first = render(page);
+    const type = () => screen.findByRole('combobox', { name: 'Record type' });
+    fireEvent.change(await type(), { target: { value: 'review' } });
+    first.unmount();
+    mocks.query = 'pr=17';
+    const scoped = render(page);
+    expect(await type()).toHaveValue('');
+    expect(mocks.list).toHaveBeenCalledWith('p', 'pr=17', expect.any(AbortSignal));
+    scoped.unmount();
+    mocks.query = '';
+    const returned = render(page);
+    expect(await type()).toHaveValue('review');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    returned.unmount();
+    render(page);
+    expect(await type()).toHaveValue('');
+  });
+
   it('clears the empty result scope and retains the Run tab and source navigation', async () => {
     mocks.pathname = '/project/p';
     mocks.query =
@@ -136,21 +161,57 @@ describe('Repository Checks', () => {
     mocks.list.mockResolvedValue({ records: [], next_cursor: null });
     render(<ProjectChecksPage projectId="p" />);
     expect(await screen.findByRole('heading', { name: 'No run records yet' })).toBeVisible();
-    expect(screen.getByText(/Prepare a review/)).toBeVisible();
+    expect(screen.getByText('Prepare a review in Workspace.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
+      'href',
+      '/owner/repo/workspace-shell'
+    );
+    expect(screen.queryByLabelText('Search run records')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+  it.each([
+    [
+      '/owner/repo/checks',
+      'returnTo=%2Fowner%2Frepo%2Fbranches%2Fwork%252Fone%2Fworkspaces%3Fworkspace%3Dprivate',
+      '/owner/repo/branches/work%2Fone/workspace-shell',
+    ],
+    [
+      '/project/p',
+      'tab=checks&branch=work%2Fone&candidate=private',
+      '/project/p?tab=workspace-shell&branch=work%2Fone',
+    ],
+    [
+      '/owner/repo/checks',
+      'returnTo=%2Fowner%2Fother%2Fbranches%2Fdev%2Fworkspaces',
+      '/owner/repo/workspace-shell',
+    ],
+  ])('opens the repository chat without passing private scope from %s?%s', async (path, query, href) => {
+    mocks.pathname = path;
+    mocks.query = query;
+    mocks.list.mockResolvedValue({ records: [], next_cursor: null });
+    render(<ProjectChecksPage projectId="p" />);
+    expect(await screen.findByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
+      'href',
+      href
+    );
   });
   it('opens the exact record and preserves list filters in its return link', async () => {
     mocks.query = 'workspace=ws%3Amain&kind=review';
     render(<ProjectChecksPage projectId="p" />);
     const link = await screen.findByRole('link', { name: /Snapshot r12/ });
+    expect(link).toHaveProperty('draggable', true);
+    for (const name of ['Checks', 'Evaluations']) {
+      expect(screen.getByRole('link', { name })).toHaveAttribute('draggable', 'false');
+    }
     const url = new URL(link.getAttribute('href') ?? '', 'http://localhost');
     expect(url.pathname).toBe('/owner/repo/checks/review%3Ar12');
     expect(url.searchParams.get('returnTo')).toBe(
       '/owner/repo/checks?workspace=ws%3Amain&kind=review'
     );
-    expect(screen.getByRole('link', { name: 'Open Workspaces' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      '/owner/repo/branches/main/workspaces'
+      '/owner/repo/workspace-shell'
     );
     fireEvent.click(screen.getByRole('button', { name: /Older records/ }));
     await waitFor(() =>
@@ -212,6 +273,21 @@ describe('Repository Checks', () => {
     expect(window.location.search).toBe('?check=evidence');
     expect(result.current.returnToPrevious).toBe(true);
   });
+  it('keeps a log search in this tab and only on the same project, run and excerpt', () => {
+    const open = (project = 'p', run = 'v1', excerpt = 'step:1') =>
+      renderHook(() => useRunLogSearch(project, run, excerpt));
+    const first = open();
+    act(() => first.result.current[1]('a private query'));
+    first.unmount();
+    expect(open('elsewhere').result.current[0]).toBe('');
+    expect(open('p', 'v2').result.current[0]).toBe('');
+    expect(open('p', 'v1', 'step:2').result.current[0]).toBe('');
+    const same = open();
+    expect(same.result.current[0]).toBe('a private query');
+    act(() => same.result.current[1](''));
+    expect(open().result.current[0]).toBe('');
+    expect(window.location.href).not.toContain('private');
+  });
   it('opens an unfiltered Run record without encoding the default return path', async () => {
     const { rerender } = render(<ProjectChecksPage projectId="p" />);
     const path = '/owner/repo/checks/review%3Ar12';
@@ -224,7 +300,54 @@ describe('Repository Checks', () => {
       '/owner/repo/checks'
     );
   });
-  it('groups only review snapshots with the same Workspace and revision on the page', async () => {
+  it('finds a matching outcome after an empty server page and preserves filters on return', async () => {
+    mocks.query = 'kind=review&result=failed';
+    const other = {
+      ...record,
+      id: 'review:passed',
+      payload: { ...record.payload, snapshot: { transition: { checks: {} } } },
+    };
+    mocks.list
+      .mockResolvedValueOnce({ records: [other], next_cursor: 'second' })
+      .mockResolvedValueOnce({ records: [record], next_cursor: 'more' });
+    render(<ProjectChecksPage projectId="p" />);
+    const row = await screen.findByRole('link', { name: /Snapshot r12/ });
+    expect(mocks.list.mock.calls.map(([, query]) => query)).toEqual([
+      'kind=review',
+      'kind=review&cursor=second',
+    ]);
+    expect(mocks.detail).not.toHaveBeenCalled();
+    expect(
+      new URL(row.getAttribute('href')!, 'http://localhost').searchParams.get('returnTo')
+    ).toBe('/owner/repo/checks?kind=review&result=failed');
+    expect(screen.getByRole('combobox', { name: 'Check result' })).toHaveValue('failed');
+    expect(screen.getByRole('button', { name: 'Older records' })).toBeEnabled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Check result' }), {
+      target: { value: 'passed' },
+    });
+    expect(window.location.search).toBe('?kind=review&result=passed');
+  });
+  it('resolves a repository commit number after access and never drops an existing scope', async () => {
+    mocks.query = 'q=Commit+%2310&workspace=ws%3Amain';
+    mocks.address.mockResolvedValue({ id: 'sha256:recorded', number: '10' });
+    render(<ProjectChecksPage projectId="p" />);
+    await screen.findByRole('link', { name: /Snapshot r12/ });
+    expect(mocks.address).toHaveBeenCalledWith('p', 'commit', '10');
+    expect(mocks.list).toHaveBeenCalledWith(
+      'p',
+      'workspace=ws%3Amain&commit=sha256%3Arecorded',
+      expect.any(AbortSignal)
+    );
+  });
+  it('does not mistake an unsuccessful page read or a repeated cursor for no matches', async () => {
+    mocks.query = 'result=passed';
+    mocks.list.mockResolvedValue({ records: [record], next_cursor: 'loop' });
+    render(<ProjectChecksPage projectId="p" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Runs unavailable');
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('No runs match this scope')).not.toBeInTheDocument();
+  });
+  it('keeps distinct Transitions at the same revision in their original positions', async () => {
     const committed = {
       ...record,
       id: 'review:second',
@@ -246,15 +369,228 @@ describe('Repository Checks', () => {
     };
     mocks.list.mockResolvedValue({ records: [committed, other, record], next_cursor: 'older' });
     render(<ProjectChecksPage projectId="p" />);
-    const heading = await screen.findByText('ws:main · r12');
-    const group = heading.closest('details');
-    expect(group).toHaveAttribute('open');
-    expect(group).toHaveTextContent('2 snapshots on this page');
-    expect(group).toHaveTextContent('Committed');
-    expect(group).toHaveTextContent('No decision recorded');
-    expect(group).toHaveTextContent('Transition differen');
-    expect(group).not.toHaveTextContent('Snapshot other');
-    expect(screen.getByText('ws:other · r12')).toBeVisible();
+    const rows = (await screen.findAllByRole('row')).slice(1);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent('Snapshot second');
+    expect(rows[0]).toHaveTextContent('Committed');
+    expect(rows[1]).toHaveTextContent('ws:other · r12');
+    expect(rows[2]).toHaveTextContent('Snapshot r12');
+    expect(rows[2]).toHaveTextContent('No decision recorded');
+    expect(screen.getAllByText('ws:main · r12')).toHaveLength(2);
+    expect(screen.queryByText(/Earlier/)).not.toBeInTheDocument();
+  });
+  it('links both snapshots in one row and keeps a recorded override separate from the failure', async () => {
+    const before = structuredClone(record);
+    before.address = 'review-19';
+    before.payload.transition_id = 'trn_same';
+    before.payload.review_digest = 'fixed';
+    before.payload.operation_preview = { name: 'set', path: 'list/title', total: 1 };
+    const snapshot = before.payload.snapshot as {
+      review: { precondition: object };
+      transition: object;
+    };
+    Object.assign(snapshot.review.precondition, {
+      proposalDigest: 'proposal',
+      statementDigests: ['one'],
+    });
+    Object.assign(snapshot, { objects: { result: { digest: 'sha256:result' } } });
+    Object.assign(snapshot.transition, { decision: { observation: 'not_supplied' } });
+    const receipt = structuredClone(before);
+    receipt.id = 'review:second';
+    receipt.address = 'review-20';
+    receipt.payload.snapshot_id = 'second';
+    Object.assign((receipt.payload.snapshot as typeof snapshot).transition, {
+      decision: { outcome: 'overridden' },
+    });
+    mocks.list.mockResolvedValue({ records: [receipt, before], next_cursor: null });
+    render(<ProjectChecksPage projectId="p" />);
+    const row = await screen.findByRole('row', { name: /Review #20/ });
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+    expect(row).toHaveTextContent('Set list/title');
+    expect(row).toHaveTextContent('Failed');
+    expect(row).toHaveTextContent('Schema validation');
+    expect(row).toHaveTextContent('Overridden');
+    expect(screen.getByRole('link', { name: /Review #20/ })).toHaveAttribute(
+      'href',
+      '/owner/repo/checks/review-20'
+    );
+    expect(screen.getByRole('link', { name: /Review #19/ })).toHaveAttribute(
+      'href',
+      '/owner/repo/checks/review-19'
+    );
+  });
+  it('opens the failing check with its findings and the explicit override reason', async () => {
+    const receipt = structuredClone(record);
+    Object.assign((receipt.payload.snapshot as { transition: object }).transition, {
+      decision: { outcome: 'overridden', rationale: { value: 'Manual exception' } },
+    });
+    mocks.detail.mockResolvedValue(receipt);
+    render(<ProjectChecksPage projectId="p" recordId="review:r12" />);
+    const target = await screen.findByRole('region', { name: 'Checked target' });
+    expect(target).toHaveTextContent('Failed');
+    expect(target).toHaveTextContent('Overridden');
+    expect(screen.getByText(/Manual exception/, { selector: 'p' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Selected check' })).toHaveTextContent(
+      'Accepted evidence is required.'
+    );
+    expect(screen.getByRole('tab', { name: /Findings/ })).toBeVisible();
+    expect(screen.queryByRole('tab', { name: /Trace|Logs/ })).toBeNull();
+  });
+  it('keeps a stale version and its original outcome visible together in the list', async () => {
+    mocks.query = 'result=stale';
+    mocks.list.mockResolvedValue({
+      records: [
+        {
+          kind: 'validation',
+          id: 'validation:v',
+          address: 'validation-4',
+          created_at: record.created_at,
+          payload: {
+            workflow_name: 'Checklist',
+            workspace_id: 'workspace_branch:main',
+            status: 'failed',
+            gate_status: 'stale',
+            draft_revision: { workspace_revision: 30, composition_revision: 12 },
+          },
+        },
+      ],
+      next_cursor: null,
+    });
+    render(<ProjectChecksPage projectId="p" />);
+    const row = await screen.findByRole('row', { name: /Checklist/ });
+    expect(row).toHaveTextContent('Failed');
+    expect(row).toHaveTextContent('Stale');
+    expect(row).toHaveTextContent('main · r30 · Content r12');
+    expect(screen.queryByRole('columnheader', { name: /Decision/ })).toBeNull();
+  });
+  it('opens a passed snapshot directly on evidence even if the last log tab is unavailable', async () => {
+    localStorage.setItem('t3x.run.panel:p', 'logs');
+    const passed = structuredClone(record);
+    passed.address = 'review-12';
+    passed.payload.operation_preview = { name: 'set', path: 'list/title', total: 1 };
+    const snapshot = passed.payload.snapshot as { transition: object };
+    Object.assign(snapshot.transition, {
+      change: { operations: [{ set: { path: 'list/title' } }] },
+      checks: {
+        replay: {
+          observation: 'observed',
+          outcomes: ['verified'],
+          runs: [
+            {
+              predicate: { result: { digest: 'sha256:c0ffee1234' }, tool: { name: 'Replay tool' } },
+            },
+          ],
+        },
+        validation: { observation: 'observed', outcomes: ['passed'] },
+        objectIntegrity: 'verified',
+      },
+    });
+    mocks.detail.mockResolvedValue(passed);
+    render(<ProjectChecksPage projectId="p" recordId="review:r12" />);
+    const detail = await screen.findByRole('region', { name: 'Selected check' });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Set list/title');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Review #12');
+    expect(detail).toHaveTextContent('Replayed State');
+    expect(detail).toHaveTextContent('c0ffee1');
+    expect(detail).toHaveTextContent('Replay tool');
+    expect(screen.getByText('3 of 3 passed')).toBeVisible();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(screen.queryByText(/No overall duration|Snapshot saved/)).toBeNull();
+    expect(localStorage.getItem('t3x.run.panel:p')).toBe('logs');
+  });
+  it('still explains an empty trace when opened by an explicit older link', async () => {
+    mocks.query = 'panel=trace';
+    render(<ProjectChecksPage projectId="p" recordId="review:r12" />);
+    expect(await screen.findByRole('tab', { name: 'Trace', selected: true })).toBeVisible();
+    expect(screen.getByText(/No execution steps recorded/)).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Overview' })).toBeVisible();
+  });
+  it('shows missing fields once in Overview and preserves the diagnostic in Findings', async () => {
+    const path = 'items/reviewing_setup/done';
+    const failed = {
+      id: 'schema:test',
+      address: 'schema-4',
+      kind: 'schema',
+      created_at: record.created_at,
+      payload: {
+        schema_name: 'Checklist',
+        status: 'failed',
+        commit_hash: 'sha256:abcdef00',
+        gap_count: 1,
+        result_json: {
+          validation: {
+            gaps: [
+              {
+                code: 'REQUIRED_SLOT_MISSING',
+                path,
+                message: path + ' is required before commit.',
+              },
+            ],
+          },
+        },
+      },
+    };
+    mocks.detail.mockResolvedValue(failed);
+    const page = render(<ProjectChecksPage projectId="p" recordId="schema-4" />);
+    expect(await screen.findByText('Missing required field')).toBeVisible();
+    expect(screen.getByText(path)).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: 'Checks in this record' })).toBeNull();
+    expect(screen.queryByText('REQUIRED_SLOT_MISSING')).toBeNull();
+    expect(screen.getByRole('link', { name: /View commit changes abcdef0/ })).toBeVisible();
+    mocks.query = 'panel=findings';
+    page.rerender(<ProjectChecksPage projectId="p" recordId="schema-4" />);
+    expect(await screen.findByText('REQUIRED_SLOT_MISSING')).toBeVisible();
+    expect(screen.getByRole('button', { name: /View check · Schema validation/ })).toBeVisible();
+  });
+  it('keeps available step traces and referenced logs even without a readable excerpt', async () => {
+    const step = { id: 'step', name: 'Verify', status: 'failed', log_artifact_id: 'log-ref' };
+    mocks.detail.mockResolvedValue({
+      id: 'validation:test',
+      address: 'validation-4',
+      kind: 'validation',
+      created_at: record.created_at,
+      payload: { workflow_name: 'Checklist', status: 'failed', details: { steps: [step] } },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="validation-4" />);
+    expect(await screen.findByRole('tab', { name: /Trace/ })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Logs' })).toBeVisible();
+    expect(screen.queryByRole('tab', { name: /Findings/ })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Verify' })).toBeVisible();
+  });
+  it('returns from the recorded result to the same Run and keeps its fixed snapshot distinct', async () => {
+    mocks.pathname += '/review%3Ar12';
+    mocks.query = 'check=replay&returnTo=%2Fowner%2Frepo%2Fhistory';
+    mocks.detail.mockResolvedValue({
+      ...record,
+      payload: {
+        ...record.payload,
+        workspace_id: 'workspace_branch:main',
+        snapshot: {
+          ...(record.payload.snapshot as Record<string, unknown>),
+          objects: { commit: { digest: 'sha256:actual' } },
+        },
+      },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="review%3Ar12" />);
+    const result = await screen.findByRole('link', { name: /Result commit actual/ });
+    const target = new URL(result.getAttribute('href')!, location.href);
+    expect(target.pathname).toBe('/owner/repo/branches/main/history');
+    expect(target.searchParams.get('commit')).toBe('sha256:actual');
+    expect(target.searchParams.get('returnTo')).toBe(mocks.pathname + '?check=replay');
+    expect(screen.getByRole('link', { name: 'Open Review snapshot' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('reviewSnapshot=r12')
+    );
+    fireEvent.click(screen.getByText('Version and evidence'));
+    expect(screen.getByRole('link', { name: 'Open current Workspace' })).toHaveAttribute(
+      'href',
+      '/owner/repo/workspace-shell'
+    );
+    expect(screen.getByRole('link', { name: 'View result actual in State' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('commit=sha256%3Aactual')
+    );
   });
   it('reads immutable evidence, shows its gaps, and separates current editing from saved content', async () => {
     mocks.pathname += '/review%3Ar12';
@@ -266,7 +602,8 @@ describe('Repository Checks', () => {
       'href',
       '/owner/repo/branches/main/workspaces?workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=r12&returnTo=%2Fowner%2Frepo%2Fchecks%2Freview%253Ar12'
     );
-    expect(screen.getByRole('link', { name: 'Open current Workspace' })).toHaveAttribute(
+    fireEvent.click(screen.getByText('Version and evidence'));
+    expect(screen.getByRole('link', { name: 'Open Classic workspace' })).toHaveAttribute(
       'href',
       '/owner/repo/branches/main/workspaces?workspace=ws%3Amain'
     );
@@ -290,8 +627,9 @@ describe('Repository Checks', () => {
     render(<ProjectChecksPage projectId="p" recordId="review:r12" />);
     await screen.findByRole('button', { name: /Content validation/ });
     expect(screen.getByText(/no business content is being submitted/)).toBeInTheDocument();
-    expect(screen.getAllByText('not applicable').length).toBeGreaterThan(0);
-    expect(screen.queryByText('not observed')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Not applicable').length).toBeGreaterThan(0);
+    expect(screen.getByText('2 of 2 passed')).toBeVisible();
+    expect(screen.queryByText('Not observed')).not.toBeInTheDocument();
   });
 
   it('never leaves a previous record visible when the requested record fails to load', async () => {
@@ -301,6 +639,56 @@ describe('Repository Checks', () => {
     view.rerender(<ProjectChecksPage projectId="p" recordId="review:missing" />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Record unavailable'));
     expect(screen.queryByText('EVIDENCE_MISSING')).not.toBeInTheDocument();
+  });
+  it('returns to the originating PR check with one link and separates overall and item status', async () => {
+    const source = '/owner/repo/pull-requests?pr=1&prTab=checks&prCheck=test';
+    mocks.pathname = '/owner/repo/checks/pr-1';
+    mocks.query = new URLSearchParams({ check: 'test', returnTo: source }).toString();
+    mocks.detail.mockResolvedValue({
+      id: 'pull-request:pr1',
+      kind: 'pull-request',
+      created_at: record.created_at,
+      payload: {
+        number: 1,
+        title: 'Change',
+        source_branch: 'dev',
+        target_branch: 'main',
+        checks: [
+          { checkId: 'test', title: 'Source commit', status: 'passed', message: 'Matches' },
+          { checkId: 'other', title: 'Other check', status: 'failed', message: 'Needs attention' },
+        ],
+      },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="pr-1" repositoryPath="/owner/repo" />);
+    expect(await screen.findByText('1 of 2 passed')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Back to PR #1 checks' })).toHaveAttribute(
+      'href',
+      source
+    );
+    expect(screen.queryByRole('link', { name: 'Open PR checks' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Source commit' })).toBeVisible();
+    expect(screen.getByText('Overall check result')).toBeVisible();
+  });
+
+  it('never substitutes a new check for a replaced PR check ID', async () => {
+    mocks.query = 'check=old';
+    mocks.pathname = '/owner/repo/checks/pr-1';
+    mocks.detail.mockResolvedValue({
+      id: 'pull-request:pr1',
+      kind: 'pull-request',
+      created_at: record.created_at,
+      payload: {
+        number: 1,
+        title: 'Change',
+        source_branch: 'dev',
+        target_branch: 'main',
+        checks: [{ checkId: 'new', title: 'New check', status: 'passed', message: 'New result' }],
+      },
+    });
+    render(<ProjectChecksPage projectId="p" recordId="pr-1" repositoryPath="/owner/repo" />);
+    expect(await screen.findByText(/no longer in the saved PR summary/)).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'New check' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New check/ })).not.toHaveAttribute('aria-current');
   });
   it('labels PR data as replaceable current readiness', async () => {
     mocks.detail.mockResolvedValue({
@@ -320,15 +708,17 @@ describe('Repository Checks', () => {
     expect(await screen.findByText(/Rerunning replaces these results/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open PR checks' })).toHaveAttribute(
       'href',
-      '/project/p?tab=pull-requests&pr=1&prTab=checks'
+      '/project/p?tab=pull-requests&pr=1&prTab=checks&returnTo=' +
+        encodeURIComponent(mocks.pathname)
     );
     const href = new URL(
       screen.getByRole('link', { name: 'Open PR checks' }).getAttribute('href') ?? '',
       'http://localhost'
     );
     expect(href.pathname).toBe('/project/p');
+    expect(href.searchParams.get('returnTo')).toBe(mocks.pathname);
     expect(repositoryLocation('/owner/repo', '', href.searchParams.toString())).toBe(
-      '/owner/repo/pull-requests?pr=1&prTab=checks'
+      '/owner/repo/pull-requests?pr=1&prTab=checks&returnTo=' + encodeURIComponent(mocks.pathname)
     );
   });
 });

@@ -3,7 +3,7 @@ import type { SchemaCatalogPage, SchemaReleasePresentationReference } from '@t3x
 import { useEffect, useRef, useState } from 'react';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import { useQuery } from '@/hooks/shared/useQuery';
-import { useSessionUserId } from '@/hooks/shared/useSession';
+import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import {
   fetchGuestCatalog,
   fetchGuestCollections,
@@ -19,7 +19,14 @@ export function useSchemaCatalog(
   enabled = true,
   viewer: ExploreViewer = 'member'
 ) {
-  const key = `${viewer}:${projectId}:${query}`;
+  const user = useSessionUserId();
+  const session = useSessionReadEpoch();
+  const key = JSON.stringify([
+    viewer,
+    viewer === 'member' ? [user, session] : null,
+    projectId,
+    query,
+  ]);
   const [result, setResult] = useState<{ key: string; data?: SchemaCatalogPage; error?: string }>();
   const [retry, setRetry] = useState(0);
   const [morePending, setMorePending] = useState(false);

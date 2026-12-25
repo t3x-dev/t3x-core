@@ -1,4 +1,74 @@
-import type { StatePointRow } from './stateViewModel';
+import {
+  type BuildStatePointRowsOptions,
+  buildStatePointRows,
+  indexStatePointValues,
+  type StatePointRow,
+  type StateTreeContent,
+} from './stateViewModel';
+
+/** Only quote strings which could be mistaken for a non-string or a UI placeholder. */
+export function stateScalarLabel(value: unknown): string {
+  if (value === undefined) return 'Absent';
+  if (typeof value !== 'string') return String(value);
+  if (
+    !value.trim() ||
+    value.trim() !== value ||
+    /^(?:true|false|null|undefined|empty(?: object| list)?|absent|missing|unavailable|[-—]|[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?|[0-9]+ (?:items?|fields?))$/i.test(
+      value
+    ) ||
+    /^["[{]/.test(value)
+  ) {
+    return JSON.stringify(value);
+  }
+  return value;
+}
+
+export function stateValueType(value: unknown): string {
+  if (value === undefined) return 'absent';
+  if (value === null) return 'null';
+  return Array.isArray(value) ? 'array' : typeof value;
+}
+
+/** State inspects stored types. Other consumers retain their own legacy summaries. */
+export function buildStoredStateRows(
+  content: StateTreeContent,
+  options: BuildStatePointRowsOptions = {}
+): StatePointRow[] {
+  const values = indexStatePointValues(content);
+  return buildStatePointRows(content, options).map((row, index) => {
+    const entry = values.get(row.path);
+    if (!entry) {
+      return {
+        ...row,
+        id: `ambiguous:${index}:${row.path}`,
+        expandable: false,
+        type: 'unknown',
+        value: 'Unavailable',
+      };
+    }
+    const { value } = entry;
+    const type = stateValueType(value);
+    if (value === null || typeof value !== 'object') {
+      return { ...row, type, value: stateScalarLabel(value) };
+    }
+    const count = Object.keys(value).length;
+    const unit = Array.isArray(value) ? 'item' : 'field';
+    return {
+      ...row,
+      type,
+      expandable: count > 0,
+      value: count
+        ? `${count} ${unit}${count === 1 ? '' : 's'}`
+        : type === 'array'
+          ? 'Empty list'
+          : 'Empty object',
+    };
+  });
+}
+
+export function isOverviewFolder(row: StatePointRow): boolean {
+  return row.depth === 1 && (row.type === 'object' || row.type === 'array');
+}
 
 export interface StateFieldTreeRow extends StatePointRow {
   parentPath: string | null;
@@ -49,8 +119,7 @@ export function filterCollapsedStateRows<Row extends StateFieldTreeRow>(
 
 export function isStateStructureRowExpanded(
   row: StateFieldTreeRow,
-  overrides: Record<string, boolean>,
-  expandChanged = false
+  overrides: Record<string, boolean>
 ): boolean {
-  return overrides[row.id] ?? (expandChanged || !row.collapseByDefault);
+  return overrides[row.id] ?? !row.collapseByDefault;
 }

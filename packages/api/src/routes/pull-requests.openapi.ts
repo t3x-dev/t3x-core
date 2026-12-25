@@ -1,9 +1,11 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
+import { MergePathError, uniqueMergePaths, validateMergePaths } from '@t3x-dev/application';
 import {
   collectResult,
   diffCommits,
   type MergeDecision,
   type MergeResult,
+  mergeRelations,
   runOperation,
   type SemanticContent,
 } from '@t3x-dev/core';
@@ -19,14 +21,15 @@ import {
   findActivePullRequestByBranches,
   findBranchByName,
   findBranchesByProject,
-  findPendingMergeDraft,
   findPullRequestByNumber,
   getMergeDraft,
+  getVerifiedTransitionCommitGraph,
   getYOpsForTransitionCommit,
   listPullRequestActivity,
   listPullRequestChecks,
   listPullRequestPage,
   listPullRequestsByProject,
+  listRepositoryObjectAddresses,
   type PullRequestStatus,
   replacePullRequestChecks,
   type PullRequest as StoredPullRequest,
@@ -49,10 +52,13 @@ import {
   RepositorySchemaMigrationRequiredError,
 } from '../lib/repository-schema-merge';
 import {
+  getRepositoryMergeCommit,
   getRepositorySemanticCommit,
   inspectRepositoryYOpsMergeSchema,
   RepositoryMergeCommitNotFoundError,
+  RepositoryMergeInvalidError,
   RepositoryStateDecisionDeniedError,
+  RepositoryStateDomainUnsupportedError,
   reviewRepositoryYOpsMerge,
   TransitionReviewStaleError,
 } from '../lib/repository-state-transition';
@@ -64,6 +70,7 @@ import {
   toTrustedTransitionAuthor,
   transitionApiKey,
 } from '../lib/transition-authority';
+import { webhookDispatcher } from '../lib/webhook-dispatcher';
 import { synchronizeCleanBranchWorkspaces } from '../lib/workspace-reconciliation';
 import { buildPipelineContext } from '../ops/context';
 import { MergeError, mergeExecuteOp, mergePrepareOp } from '../ops/merge';
@@ -169,13 +176,17 @@ const PullRequestDiffSummarySchema = z.object({
 });
 
 const PullRequestDetailSchema = PullRequestSchema.extend({
+  current_heads: z.object({
+    source_commit_id: z.string().nullable(),
+    target_commit_id: z.string().nullable(),
+  }),
   diff_summary: PullRequestDiffSummarySchema,
   checks: z.array(PullRequestCheckSchema),
   activity: z.array(PullRequestActivitySchema),
   required_action: z.object({ kind: z.literal('schema_migration'), branch: z.string() }).nullable(),
 });
 
-const PullRequestCompareCandidateSchema = z.object({
+const ComparedBranchSchema = z.object({
   id: z.string(),
   branch: z.string(),
   base_branch: z.string(),
@@ -184,6 +195,9 @@ const PullRequestCompareCandidateSchema = z.object({
   head_commit_id: z.string(),
   base_commit_id: z.string().nullable(),
   merge_base_commit_id: z.string().nullable(),
+  head_commit_number: z.string().optional(),
+  base_commit_number: z.string().optional(),
+  merge_base_commit_number: z.string().optional(),
   updated_at: z.string(),
   ahead_by: z.number().int().nonnegative(),
   behind_by: z.number().int().nonnegative(),
@@ -197,8 +211,30 @@ const PullRequestCompareCandidateSchema = z.object({
   open_pull_request_number: z.number().int().positive().nullable(),
 });
 
+// A branch may point at a verified State which this comparison codec cannot read.
+// Never describe a missing comparison as zero changes or hide other candidates.
+const PullRequestCompareCandidateSchema = z.union([
+  ComparedBranchSchema,
+  ComparedBranchSchema.extend({
+    status: z.literal('unavailable'),
+    ahead_by: z.null(),
+    behind_by: z.null(),
+    changed_nodes: z.null(),
+    yops_changes: z.null(),
+    output_impacts: z.null(),
+    source_refs: z.null(),
+    merge_base_commit_id: z.null(),
+  }),
+]);
+
 const PullRequestListResponseSchema = z.object({
-  pull_requests: z.array(PullRequestSchema),
+  pull_requests: z.array(
+    PullRequestSchema.extend({
+      check_states: z
+        .array(z.object({ kind: z.string(), status: PullRequestCheckStatusSchema }))
+        .optional(),
+    })
+  ),
   counts: z.object({
     active: z.number().int().nonnegative(),
     merged: z.number().int().nonnegative(),
@@ -295,6 +331,10 @@ async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest) {
   return {
     ...toApiPullRequest(pullRequest),
     readiness_current: readinessCurrent,
+    current_heads: {
+      source_commit_id: source?.headCommitHash ?? null,
+      target_commit_id: target?.headCommitHash ?? null,
+    },
     diff_summary: pullRequest.diffSummary,
     checks: checks.map(toApiCheck),
     activity: activity.map(toApiActivity),
@@ -340,6 +380,20 @@ function pullRequestAuthorActor(pullRequest: StoredPullRequest): ActorRef {
   };
 }
 
+function matchesReview(
+  pr: StoredPullRequest,
+  draft: NonNullable<Awaited<ReturnType<typeof getMergeDraft>>>
+) {
+  return (
+    draft.draftId === pr.mergeDraftId &&
+    draft.projectId === pr.projectId &&
+    draft.sourceBranch === pr.sourceBranch &&
+    draft.targetBranch === pr.targetBranch &&
+    draft.sourceHash === pr.sourceCommitHash &&
+    draft.targetHash === pr.targetBaseCommitHash
+  );
+}
+
 async function requireProject(c: Parameters<typeof assertProjectAccess>[0], projectId: string) {
   const db = await getDB();
   const access = await assertProjectAccess(c, db, projectId);
@@ -347,6 +401,7 @@ async function requireProject(c: Parameters<typeof assertProjectAccess>[0], proj
 }
 
 interface RepositoryCommitView {
+  format: NonNullable<Awaited<ReturnType<typeof getRepositoryMergeCommit>>>['format'];
   hash: string;
   project_id: string;
   parents: string[];
@@ -361,10 +416,11 @@ async function loadRepositoryCommit(
   projectId: string,
   digest: string
 ): Promise<RepositoryCommitView | null> {
-  const commit = await getRepositorySemanticCommit(db, digest, projectId);
+  const commit = await getRepositoryMergeCommit(db, digest, projectId);
   if (commit === null) return null;
   const yopsRows = await getYOpsForTransitionCommit(db, projectId, digest);
   return {
+    format: commit.format,
     hash: commit.digest,
     project_id: commit.projectId,
     parents: commit.parents,
@@ -388,11 +444,11 @@ async function collectAncestorDistances(db: AnyDB, projectId: string, startHash:
   while (queue.length > 0) {
     const current = queue.shift();
     if (!current || distances.has(current.hash)) continue;
-    const commit = await loadRepositoryCommit(db, projectId, current.hash);
+    const commit = await getVerifiedTransitionCommitGraph(db, projectId, current.hash);
     if (!commit) continue;
     distances.set(current.hash, current.distance);
-    for (const parent of commit.parents) {
-      queue.push({ hash: parent, distance: current.distance + 1 });
+    for (const parent of commit.commit.parents) {
+      queue.push({ hash: parent.digest, distance: current.distance + 1 });
     }
   }
   return distances;
@@ -442,17 +498,21 @@ async function summarizeBranchChanges(
     mergeBase === null || mergeBase === targetCommit.hash
       ? targetCommit
       : await loadRepositoryCommit(db, projectId, mergeBase);
-  const summary = summarizeCommitChanges(sourceCommit, baseCommit ?? targetCommit);
+  if (
+    !baseCommit ||
+    sourceCommit.format !== targetCommit.format ||
+    baseCommit.format !== sourceCommit.format ||
+    (sourceCommit.format === 'document' && mergeBase === null)
+  )
+    throw new RepositoryStateDomainUnsupportedError(
+      'Branches must share a compatible merge base and document format.'
+    );
+  const summary = summarizeCommitChanges(sourceCommit, baseCommit);
   return {
     ...summary,
     hasChanges:
       summary.hasChanges ||
-      (await hasRepositorySchemaChanges(
-        db,
-        projectId,
-        sourceCommit.hash,
-        (baseCommit ?? targetCommit).hash
-      )),
+      (await hasRepositorySchemaChanges(db, projectId, sourceCommit.hash, baseCommit.hash)),
   };
 }
 
@@ -474,13 +534,10 @@ async function buildCompareCandidates(
   const requiresSemanticComparison = comparisonBranches.some(
     (branch) => branch.headCommitHash !== baseBranch.headCommitHash
   );
-  const targetCommit =
+  const targetRead =
     baseBranch.headCommitHash && requiresSemanticComparison
-      ? await loadRepositoryCommit(db, projectId, baseBranch.headCommitHash)
+      ? loadRepositoryCommit(db, projectId, baseBranch.headCommitHash)
       : null;
-  if (baseBranch.headCommitHash && requiresSemanticComparison && !targetCommit) {
-    return [];
-  }
 
   const openByBranch = new Map(
     activePullRequests.map((pullRequest) => [
@@ -492,22 +549,24 @@ async function buildCompareCandidates(
   const candidates = await Promise.all(
     comparisonBranches.map(async (branch): Promise<PullRequestCompareCandidate | null> => {
       const openPullRequestNumber = openByBranch.get(`${baseBranch.name}:${branch.name}`) ?? null;
-      if (
-        baseBranch.headCommitHash !== null &&
-        branch.headCommitHash === baseBranch.headCommitHash
-      ) {
+      if (!branch.headCommitHash) return null;
+      const refs = {
+        id: `${projectId}:compare:${branch.branchId}`,
+        branch: branch.name,
+        base_branch: baseBranch.name,
+        title: branch.description?.trim() || `Merge ${branch.name}`,
+        description:
+          branch.description?.trim() ||
+          `Review ${branch.name} before merging into ${baseBranch.name}.`,
+        head_commit_id: branch.headCommitHash,
+        base_commit_id: baseBranch.headCommitHash,
+        updated_at: branch.updatedAt.toISOString(),
+        open_pull_request_number: openPullRequestNumber,
+      };
+      if (branch.headCommitHash === baseBranch.headCommitHash) {
         return {
-          id: `${projectId}:compare:${branch.branchId}`,
-          branch: branch.name,
-          base_branch: baseBranch.name,
-          title: branch.description?.trim() || `Merge ${branch.name}`,
-          description:
-            branch.description?.trim() ||
-            `Review ${branch.name} before merging into ${baseBranch.name}.`,
-          head_commit_id: branch.headCommitHash,
-          base_commit_id: baseBranch.headCommitHash,
+          ...refs,
           merge_base_commit_id: baseBranch.headCommitHash,
-          updated_at: branch.updatedAt.toISOString(),
           ahead_by: 0,
           behind_by: 0,
           yops_changes: 0,
@@ -519,76 +578,80 @@ async function buildCompareCandidates(
           status_label: openPullRequestNumber
             ? `PR #${openPullRequestNumber} already open`
             : 'No semantic changes',
-          open_pull_request_number: openPullRequestNumber,
         };
       }
-      const sourceCommit = await loadRepositoryCommit(
-        db,
-        projectId,
-        branch.headCommitHash as string
-      );
-      if (!sourceCommit) return null;
-      const distances = targetCommit
-        ? await commitDistances(db, projectId, sourceCommit.hash, targetCommit.hash)
-        : {
-            ahead: (await collectAncestorDistances(db, projectId, sourceCommit.hash)).size,
-            behind: 0,
-            mergeBase: null,
-          };
-      const { changedNodes, hasChanges: hasSemanticChanges } = targetCommit
-        ? await summarizeBranchChanges(
-            db,
-            projectId,
-            sourceCommit,
-            targetCommit,
-            distances.mergeBase
-          )
-        : summarizeCommitChanges(sourceCommit, {
-            ...sourceCommit,
-            content: { trees: [], relations: [] },
-          });
-      const hasChanges = distances.ahead > 0 && hasSemanticChanges;
-      const status = !targetCommit
-        ? 'base_empty'
-        : openPullRequestNumber
-          ? 'already_open'
-          : hasChanges
-            ? 'ready'
-            : 'no_changes';
-      return {
-        id: `${projectId}:compare:${branch.branchId}`,
-        branch: branch.name,
-        base_branch: baseBranch.name,
-        title: branch.description?.trim() || `Merge ${branch.name}`,
-        description:
-          branch.description?.trim() ||
-          `Review ${branch.name} before merging into ${baseBranch.name}.`,
-        head_commit_id: sourceCommit.hash,
-        base_commit_id: targetCommit?.hash ?? null,
-        merge_base_commit_id: distances.mergeBase,
-        updated_at: branch.updatedAt.toISOString(),
-        ahead_by: distances.ahead,
-        behind_by: distances.behind,
-        yops_changes: sourceCommit.yops_log_ids.length,
-        changed_nodes: changedNodes,
-        output_impacts: 0,
-        source_refs: sourceCommit.sources?.length ?? 0,
-        schema: sourceCommit.schema,
-        status,
-        status_label:
-          status === 'already_open'
-            ? `PR #${openPullRequestNumber} already open`
-            : status === 'ready'
-              ? 'Available'
-              : status === 'base_empty'
-                ? 'Base has no commit'
-                : distances.ahead === 0 && distances.behind > 0
-                  ? 'Behind base'
-                  : hasSemanticChanges
-                    ? 'No changes'
-                    : 'No semantic changes',
-        open_pull_request_number: openPullRequestNumber,
-      };
+      try {
+        const targetCommit = await targetRead;
+        if (baseBranch.headCommitHash && !targetCommit) return null;
+        const sourceCommit = await loadRepositoryCommit(db, projectId, branch.headCommitHash);
+        if (!sourceCommit) return null;
+        const distances = targetCommit
+          ? await commitDistances(db, projectId, sourceCommit.hash, targetCommit.hash)
+          : {
+              ahead: (await collectAncestorDistances(db, projectId, sourceCommit.hash)).size,
+              behind: 0,
+              mergeBase: null,
+            };
+        const { changedNodes, hasChanges: hasSemanticChanges } = targetCommit
+          ? await summarizeBranchChanges(
+              db,
+              projectId,
+              sourceCommit,
+              targetCommit,
+              distances.mergeBase
+            )
+          : summarizeCommitChanges(sourceCommit, {
+              ...sourceCommit,
+              content: { trees: [], relations: [] },
+            });
+        const hasChanges = distances.ahead > 0 && hasSemanticChanges;
+        const status = !targetCommit
+          ? 'base_empty'
+          : openPullRequestNumber
+            ? 'already_open'
+            : hasChanges
+              ? 'ready'
+              : 'no_changes';
+        return {
+          ...refs,
+          merge_base_commit_id: distances.mergeBase,
+          ahead_by: distances.ahead,
+          behind_by: distances.behind,
+          yops_changes: sourceCommit.yops_log_ids.length,
+          changed_nodes: changedNodes,
+          output_impacts: 0,
+          source_refs: sourceCommit.sources?.length ?? 0,
+          schema: sourceCommit.schema,
+          status,
+          status_label:
+            status === 'already_open'
+              ? `PR #${openPullRequestNumber} already open`
+              : status === 'ready'
+                ? 'Available'
+                : status === 'base_empty'
+                  ? 'Base has no commit'
+                  : distances.ahead === 0 && distances.behind > 0
+                    ? 'Behind base'
+                    : hasSemanticChanges
+                      ? 'No changes'
+                      : 'No semantic changes',
+        };
+      } catch (error) {
+        if (!(error instanceof RepositoryStateDomainUnsupportedError)) throw error;
+        return {
+          ...refs,
+          merge_base_commit_id: null,
+          ahead_by: null,
+          behind_by: null,
+          yops_changes: null,
+          changed_nodes: null,
+          output_impacts: null,
+          source_refs: null,
+          schema: 't3x/commit/v2',
+          status: 'unavailable',
+          status_label: 'State format unavailable for comparison',
+        };
+      }
     })
   );
   return candidates.filter(
@@ -673,7 +736,10 @@ pullRequestRoutes.openapi(listPullRequestsRoute, async (c) => {
       {
         success: true as const,
         data: {
-          pull_requests: result.items.map((item) => toPullRequestListItem(item, branchesByName)),
+          pull_requests: result.items.map((item) => ({
+            ...toPullRequestListItem(item, branchesByName),
+            check_states: item.checkStates,
+          })),
           counts: {
             active: result.stateCounts.open,
             merged: result.stateCounts.merged + result.stateCounts.closed,
@@ -770,12 +836,33 @@ pullRequestRoutes.openapi(comparePullRequestsRoute, async (c) => {
     return c.json(errorBody('BASE_BRANCH_NOT_FOUND', `Branch ${base} not found.`), 404);
   const active = await listPullRequestsByProject(db, projectId, ACTIVE_STATUSES);
   const candidates = await buildCompareCandidates(db, projectId, baseBranch, branches, active);
+  const addresses = await listRepositoryObjectAddresses(
+    db,
+    projectId,
+    'commit',
+    candidates
+      .flatMap((candidate) => [
+        candidate.head_commit_id,
+        candidate.base_commit_id,
+        candidate.merge_base_commit_id,
+      ])
+      .filter((id): id is string => id !== null)
+  );
   return c.json(
     {
       success: true as const,
       data: {
         base_branches: branches.map((branch) => branch.name),
-        compare_branches: candidates,
+        compare_branches: candidates.map((candidate) => ({
+          ...candidate,
+          head_commit_number: addresses.get(candidate.head_commit_id),
+          base_commit_number: candidate.base_commit_id
+            ? addresses.get(candidate.base_commit_id)
+            : undefined,
+          merge_base_commit_number: candidate.merge_base_commit_id
+            ? addresses.get(candidate.merge_base_commit_id)
+            : undefined,
+        })),
       },
     },
     200
@@ -893,37 +980,46 @@ pullRequestRoutes.openapi(createPullRequestRoute, async (c) => {
       409
     );
   }
-  const [sourceCommit, targetCommit] = await Promise.all([
-    loadRepositoryCommit(db, projectId, sourceBranch.headCommitHash),
-    loadRepositoryCommit(db, projectId, targetBranch.headCommitHash),
-  ]);
-  if (!sourceCommit || !targetCommit) {
-    return c.json(
-      errorBody(
-        'PULL_REQUEST_COMMIT_NOT_FOUND',
-        'A branch head does not resolve to a project commit.'
-      ),
-      404
+  let sourceCommit: RepositoryCommitView | null;
+  let targetCommit: RepositoryCommitView | null;
+  let changedNodes: number;
+  try {
+    [sourceCommit, targetCommit] = await Promise.all([
+      loadRepositoryCommit(db, projectId, sourceBranch.headCommitHash),
+      loadRepositoryCommit(db, projectId, targetBranch.headCommitHash),
+    ]);
+    if (!sourceCommit || !targetCommit) {
+      return c.json(
+        errorBody(
+          'PULL_REQUEST_COMMIT_NOT_FOUND',
+          'A branch head does not resolve to a project commit.'
+        ),
+        404
+      );
+    }
+    const distances = await commitDistances(db, projectId, sourceCommit.hash, targetCommit.hash);
+    const summary = await summarizeBranchChanges(
+      db,
+      projectId,
+      sourceCommit,
+      targetCommit,
+      distances.mergeBase
     );
+    changedNodes = summary.changedNodes;
+    if (distances.ahead === 0 || !summary.hasChanges) {
+      return c.json(
+        errorBody(
+          'PULL_REQUEST_NO_CHANGES',
+          'The source branch has no changes against the target branch.'
+        ),
+        400
+      );
+    }
+  } catch (error) {
+    if (error instanceof RepositoryStateDomainUnsupportedError)
+      return c.json(errorBody(error.code, error.message), 400);
+    throw error;
   }
-  const distances = await commitDistances(db, projectId, sourceCommit.hash, targetCommit.hash);
-  const { changedNodes, hasChanges } = await summarizeBranchChanges(
-    db,
-    projectId,
-    sourceCommit,
-    targetCommit,
-    distances.mergeBase
-  );
-  if (distances.ahead === 0 || !hasChanges) {
-    return c.json(
-      errorBody(
-        'PULL_REQUEST_NO_CHANGES',
-        'The source branch has no changes against the target branch.'
-      ),
-      400
-    );
-  }
-
   let createAuthority: Awaited<ReturnType<typeof resolveCompatibilityTransitionAuthority>>;
   try {
     createAuthority = await resolveCompatibilityTransitionAuthority({
@@ -1047,10 +1143,17 @@ pullRequestRoutes.openapi(getPullRequestRoute, async (c) => {
   const { number, projectId } = c.req.valid('param');
   const { access, db } = await requireProject(c, projectId);
   if (access instanceof Response) return access;
-  const pullRequest = await findPullRequestByNumber(db, projectId, number);
-  if (!pullRequest)
-    return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
-  return c.json({ success: true as const, data: await toApiDetail(db, pullRequest) }, 200);
+  // The checks are replaced by a rerun. Read their inputs and both heads from one snapshot.
+  const detail = await db.transaction(
+    async (tx) => {
+      const reader = tx as AnyDB;
+      const pullRequest = await findPullRequestByNumber(reader, projectId, number);
+      return pullRequest ? toApiDetail(reader, pullRequest) : null;
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' }
+  );
+  if (!detail) return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
+  return c.json({ success: true as const, data: detail }, 200);
 });
 
 const listChecksRoute = createRoute({
@@ -1174,25 +1277,11 @@ async function runPullRequestReadiness(
         )
       );
 
+      // Identical branch heads can also belong to a previous PR or a retired standalone draft.
       let draft = pullRequest.mergeDraftId
         ? await getMergeDraft(tx, pullRequest.mergeDraftId)
-        : await findPendingMergeDraft(
-            tx,
-            projectId,
-            pullRequest.sourceCommitHash,
-            pullRequest.targetBaseCommitHash,
-            pullRequest.sourceBranch,
-            pullRequest.targetBranch
-          );
-
-      if (
-        draft &&
-        (draft.status !== 'pending' ||
-          draft.sourceHash !== pullRequest.sourceCommitHash ||
-          draft.targetHash !== pullRequest.targetBaseCommitHash)
-      ) {
-        draft = null;
-      }
+        : null;
+      if (draft && (draft.status !== 'pending' || !matchesReview(pullRequest, draft))) draft = null;
 
       if (draft) {
         draft = await updateMergeDraft(tx, draft.draftId, {
@@ -1372,7 +1461,9 @@ async function runPullRequestReadiness(
       if (!failed) throw new MergeError('PULL_REQUEST_NOT_FOUND', 'Pull request not found.');
       const now = failed.updatedAt;
       const failureMessage =
-        error instanceof MergeError || error instanceof RepositorySchemaMergeError
+        error instanceof MergePathError ||
+        error instanceof MergeError ||
+        error instanceof RepositorySchemaMergeError
           ? error.message
           : 'Deterministic merge preparation failed unexpectedly.';
       const requiredAction =
@@ -1464,6 +1555,66 @@ const MergeReviewSlotSchema = z.object({
   conflict: z.boolean(),
 });
 
+const RelationEndpointSchema = z.object({
+  path: z.string(),
+  project_id: z.string().nullable(),
+  status: z.enum(['local', 'verified', 'unverified']),
+});
+
+// External references name a project and path, not a revision. Their live status is
+// scoped to this reader and never enters a cached plan, Effect or replay.
+async function reviewRelations(
+  c: Parameters<typeof assertProjectAccess>[0],
+  db: AnyDB,
+  projectId: string,
+  prepared: MergeResult,
+  decisions?: MergeDecision
+) {
+  const snapshots = new Map<string, ReadonlySet<string> | null>();
+  async function endpoint(path: string, project?: string) {
+    if (!project || project === projectId)
+      return { path, project_id: null, status: 'local' as const };
+    // Bound cross-repository reads even for commits containing many distinct links.
+    if (!snapshots.has(project) && snapshots.size < 32) {
+      snapshots.set(project, null);
+      try {
+        const access = await assertProjectAccess(c, db, project, 'project:read');
+        if (!(access instanceof Response)) {
+          const branch = await findBranchByName(db, project, 'main');
+          const head =
+            branch?.headCommitHash &&
+            (await getRepositorySemanticCommit(db, branch.headCommitHash, project));
+          if (head)
+            snapshots.set(project, uniqueMergePaths(head.semanticContent, 'external reference'));
+        }
+      } catch {
+        // Unavailable or ambiguous content is indistinguishable from a private reference.
+      }
+    }
+    return {
+      path,
+      project_id: project,
+      status: snapshots.get(project)?.has(path) ? ('verified' as const) : ('unverified' as const),
+    };
+  }
+  const result = [];
+  const shared = new Set(prepared.relationsInBoth);
+  const source = new Set(prepared.relationsOnlyInSource);
+  for (const relation of mergeRelations(prepared, decisions)) {
+    result.push({
+      origin: shared.has(relation)
+        ? ('both' as const)
+        : source.has(relation)
+          ? ('source' as const)
+          : ('target' as const),
+      type: relation.type,
+      from: await endpoint(relation.from, relation.from_project),
+      to: await endpoint(relation.to, relation.to_project),
+    });
+  }
+  return result;
+}
+
 const MergeReviewSchema = z.object({
   schema_merge: z
     .object({
@@ -1497,6 +1648,14 @@ const MergeReviewSchema = z.object({
   source_commit_id: z.string(),
   target_commit_id: z.string(),
   merge_base_commit_id: z.string().nullable(),
+  relations: z.array(
+    z.object({
+      origin: z.enum(['source', 'target', 'both']),
+      type: z.string(),
+      from: RelationEndpointSchema,
+      to: RelationEndpointSchema,
+    })
+  ),
   nodes: z.array(
     z.object({
       path: z.string(),
@@ -1507,18 +1666,132 @@ const MergeReviewSchema = z.object({
   ),
 });
 
+const reviewParams = z.object({
+  projectId: z.string().min(1),
+  number: z.coerce.number().int().positive(),
+});
+
+const saveReviewRoute = createRoute({
+  method: 'patch',
+  path: '/v1/projects/{projectId}/pull-requests/{number}/merge-review',
+  tags: ['Pull requests'],
+  summary: 'Save conflict choices for the current pull request review',
+  request: {
+    params: reviewParams,
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              draft_id: z.string().min(1),
+              expected_decision_revision: z.number().int().nonnegative(),
+              decisions: FrameMergeDecisionSchema,
+            })
+            .strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Saved decision revision',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(z.object({ decision_revision: z.number().int() })),
+        },
+      },
+    },
+    403: {
+      description: 'Project access denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Pull request not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'Review or decision changed',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+pullRequestRoutes.openapi(saveReviewRoute, async (c) => {
+  const { number, projectId } = c.req.valid('param');
+  const { draft_id, expected_decision_revision, decisions } = c.req.valid('json');
+  const { access, db } = await requireProject(c, projectId);
+  if (access instanceof Response) return access;
+  const result = await db.transaction(async (tx) => {
+    await acquirePullRequestLock(tx, projectId, number);
+    const pr = await findPullRequestByNumber(tx, projectId, number);
+    if (!pr) return 'missing';
+    if (!ACTIVE_STATUSES.includes(pr.status as PullRequestStatus) || pr.mergeDraftId !== draft_id)
+      return 'stale';
+    const draft = await getMergeDraft(tx, draft_id);
+    if (!draft || draft.status !== 'pending' || !matchesReview(pr, draft)) return 'stale';
+    const source = await findBranchByName(tx, projectId, pr.sourceBranch);
+    const target = await findBranchByName(tx, projectId, pr.targetBranch);
+    if (source?.headCommitHash !== draft.sourceHash || target?.headCommitHash !== draft.targetHash)
+      return 'stale';
+    if (draft.decisionRevision !== expected_decision_revision) return 'conflict';
+    // Autosave uses the pinned server plan. Only finalization needs to walk ancestry again.
+    const sourceCommit = await getRepositoryMergeCommit(tx, draft.sourceHash, projectId);
+    const targetCommit = await getRepositoryMergeCommit(tx, draft.targetHash, projectId);
+    if (!sourceCommit || !targetCommit) return 'stale';
+    try {
+      validateMergePaths(
+        JSON.parse(draft.preparedJson) as MergeResult,
+        uniqueMergePaths(sourceCommit.semanticContent, 'source'),
+        uniqueMergePaths(targetCommit.semanticContent, 'target'),
+        decisions,
+        projectId
+      );
+    } catch (error) {
+      if (error instanceof MergePathError) return error;
+      throw error;
+    }
+    const saved = await updateMergeDraft(tx, draft_id, {
+      decision: decisions,
+      expectedDecisionRevision: expected_decision_revision,
+    });
+    return saved?.decisionRevision ?? 'conflict';
+  });
+  if (result instanceof MergePathError) return c.json(errorBody(result.code, result.message), 409);
+  if (result === 'missing')
+    return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
+  if (result === 'stale')
+    return c.json(
+      errorBody('PULL_REQUEST_MERGE_NOT_PREPARED', 'This review changed. Rerun readiness.'),
+      409
+    );
+  if (result === 'conflict')
+    return c.json(
+      errorBody(
+        'DECISION_REVISION_CONFLICT',
+        'The merge decisions changed elsewhere. Reload the review before saving.'
+      ),
+      409
+    );
+  return c.json({ success: true as const, data: { decision_revision: result } }, 200);
+});
+
 const mergeReviewRoute = createRoute({
   method: 'get',
   path: '/v1/projects/{projectId}/pull-requests/{number}/merge-review',
   tags: ['Pull requests'],
   summary: 'Explain the prepared merge per node, including every conflicting slot',
   request: {
-    params: z.object({ projectId: z.string().min(1), number: z.coerce.number().int().positive() }),
+    params: reviewParams,
   },
   responses: {
     200: {
       description: 'Per-node merge review for the prepared draft',
       content: { 'application/json': { schema: SuccessResponseSchema(MergeReviewSchema) } },
+    },
+    403: {
+      description: 'Project access denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
     },
     404: {
       description: 'Project, pull request, or commit not found',
@@ -1553,11 +1826,7 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
       409
     );
   const draft = pullRequest.mergeDraftId ? await getMergeDraft(db, pullRequest.mergeDraftId) : null;
-  if (
-    !draft ||
-    draft.sourceHash !== pullRequest.sourceCommitHash ||
-    draft.targetHash !== pullRequest.targetBaseCommitHash
-  ) {
+  if (!draft || !matchesReview(pullRequest, draft)) {
     return c.json(
       errorBody('PULL_REQUEST_MERGE_NOT_PREPARED', 'Run readiness to prepare this merge.'),
       409
@@ -1589,6 +1858,13 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
           target_commit_id: pullRequest.targetBaseCommitHash,
           merge_base_commit_id: review.mergeBaseDigest,
           nodes: review.nodes,
+          relations: await reviewRelations(
+            c,
+            db,
+            projectId,
+            review.prepared,
+            readMergeDraftDecision(draft) ?? undefined
+          ),
           ...(review.schemaMerge
             ? {
                 schema_merge: {
@@ -1615,6 +1891,8 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
       200
     );
   } catch (error) {
+    if (error instanceof MergePathError || error instanceof RepositoryMergeInvalidError)
+      return c.json(errorBody(error.code, error.message), 409);
     if (error instanceof RepositoryMergeCommitNotFoundError) {
       return c.json(errorBody('PULL_REQUEST_COMMIT_NOT_FOUND', error.message), 404);
     }
@@ -1630,6 +1908,8 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
       );
     if (error instanceof RepositorySchemaEvidenceError)
       return c.json(errorBody('SCHEMA_EVIDENCE_INVALID', error.message), 409);
+    if (error instanceof RepositorySchemaMergeError)
+      return c.json(errorBody('INVALID_REQUEST', error.message), 409);
     throw error;
   }
 });
@@ -1796,6 +2076,13 @@ const mergePullRequestRoute = createRoute({
           schema: z.object({
             expected_source_commit_id: z.string().min(1),
             expected_target_commit_id: z.string().min(1),
+            expected_review: z
+              .object({
+                draft_id: z.string().min(1),
+                decision_revision: z.number().int().nonnegative(),
+                check_ids: z.array(z.string().min(1)),
+              })
+              .optional(),
             strategy: z.literal('deterministic_merge').default('deterministic_merge'),
             message: z.string().trim().min(1).optional(),
             decisions: FrameMergeDecisionSchema.optional(),
@@ -1950,18 +2237,31 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
         });
         return { kind: 'stale' as const };
       }
-      if (
-        draft.status !== 'pending' ||
-        draft.projectId !== projectId ||
-        draft.sourceHash !== pullRequest.sourceCommitHash ||
-        draft.targetHash !== pullRequest.targetBaseCommitHash ||
-        draft.sourceBranch !== pullRequest.sourceBranch ||
-        draft.targetBranch !== pullRequest.targetBranch
-      ) {
+      if (draft.status !== 'pending' || !matchesReview(pullRequest, draft)) {
         throw new MergeError(
           'PULL_REQUEST_MERGE_NOT_PREPARED',
           'The merge draft does not match this pull request. Rerun readiness.'
         );
+      }
+
+      // The same two heads may have been rechecked, or another reviewer may
+      // have changed the shared choices since the confirmation was opened.
+      // Compare under the same PR lock as autosave and readiness replacement.
+      if (body.expected_review) {
+        const expected = body.expected_review;
+        const checks = new Set(expected.check_ids);
+        if (
+          expected.draft_id !== draft.draftId ||
+          expected.decision_revision !== draft.decisionRevision ||
+          checks.size !== recordedChecks.length ||
+          checks.size !== expected.check_ids.length ||
+          recordedChecks.some((check) => !checks.has(check.checkId))
+        ) {
+          throw new MergeError(
+            'PULL_REQUEST_EXPECTATION_MISMATCH',
+            'The checks or saved decisions changed. Refresh this PR and review the latest version before merging.'
+          );
+        }
       }
 
       const prepared = JSON.parse(draft.preparedJson) as MergeResult;
@@ -2051,7 +2351,11 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
         },
         createdAt: mergedAt,
       });
-      return { kind: 'merged' as const, pullRequest: updated };
+      return {
+        kind: 'merged' as const,
+        pullRequest: updated,
+        frameCount: result.merge_summary.total_nodes,
+      };
     });
 
     if (outcome.kind === 'stale') {
@@ -2063,6 +2367,18 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
         409
       );
     }
+    webhookDispatcher.dispatch(
+      'merge.completed',
+      {
+        commit_hash: outcome.pullRequest.mergeCommitHash,
+        project_id: projectId,
+        branch: outcome.pullRequest.targetBranch,
+        source_hash: outcome.pullRequest.sourceCommitHash,
+        target_hash: outcome.pullRequest.targetBaseCommitHash,
+        frame_count: outcome.frameCount,
+      },
+      projectId
+    );
     return c.json(
       { success: true as const, data: await toApiDetail(db, outcome.pullRequest) },
       200
@@ -2091,6 +2407,8 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
         return c.json(errorBody(error.code, error.message), 404);
       }
       if (
+        error.code === 'INVALID_MERGE_PATH' ||
+        error.code === 'INVALID_MERGE_RELATION' ||
         error.code === 'PULL_REQUEST_NOT_READY' ||
         error.code === 'PULL_REQUEST_EXPECTATION_MISMATCH' ||
         error.code === 'PULL_REQUEST_HEAD_CHANGED' ||

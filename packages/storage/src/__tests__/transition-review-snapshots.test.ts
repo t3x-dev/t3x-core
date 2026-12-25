@@ -219,6 +219,70 @@ describe('Transition review snapshots', () => {
     expect(await listProjectCheckRecords(db, { ...input, projectId: 'other' })).toEqual([]);
   });
 
+  it('projects only the frozen operation name, path and count for Run headings', async () => {
+    const projectId = 'proj_review_snapshots';
+    const {
+      membership: { workspaceId, transitionId },
+    } = await transitionMembership(projectId, 'heading');
+    const scope = { projectId, workspaceId, transitionId };
+    const driver = { protocol: 't3x.dev/yops', protocolVersion: '1' };
+    async function read(suffix: string, change: object) {
+      const { reviewSnapshot, changeProjection } = snapshot({ ...scope, suffix });
+      await saveTransitionReviewSnapshot(db, {
+        ...scope,
+        changeProjection,
+        snapshot: { ...reviewSnapshot, transition: { ...reviewSnapshot.transition, change } },
+      });
+      const input = { projectId, id: 'review:' + reviewSnapshot.snapshotId, limit: 1 };
+      const [summary] = await listProjectCheckRecords(db, { ...input, summary: true });
+      const [detail] = await listProjectCheckRecords(db, input);
+      expect(summary.payload.review_digest).toBe(REVIEW_DIGEST);
+      expect(JSON.stringify(summary.payload)).not.toContain('private value');
+      expect(summary.payload.operation_preview).toEqual(detail.payload.operation_preview);
+      return summary.payload.operation_preview;
+    }
+    const path =
+      'content/trees/[key=candidate]/children/[key=items]/children/[key=slots]/slots/title';
+    const operations = [
+      { set: { path, value: 'private value' } },
+      { unset: { path: 'list/tags' } },
+    ];
+    expect(await read('e', { driver, operations })).toEqual({
+      name: 'set',
+      path,
+      location: 'items/slots/title',
+      total: 2,
+    });
+    const search = (q: string) =>
+      listProjectCheckRecords(db, {
+        projectId,
+        workspace: workspaceId,
+        summary: true,
+        q,
+        limit: 10,
+      });
+    const children = 'content/trees/[key=candidate]/children/[key=items]/children';
+    expect(await read('b', { driver, operations: [{ assert: { path: children } }] })).toMatchObject(
+      {
+        location: 'items/children',
+      }
+    );
+    const quoted = 'content/trees/[key=candidate]/children/[key="a/b"]/slots/name';
+    expect(await read('a', { driver, operations: [{ set: { path: quoted } }] })).toMatchObject({
+      location: quoted,
+    });
+    expect(await read('f', { driver, operations: [] })).toBeNull();
+    expect(await read('9', { driver: { ...driver, protocol: 'other' }, operations })).toBeNull();
+    expect(
+      await read('0', { driver, operations: [{ set: { path: 'a'.repeat(321) } }] })
+    ).toBeNull();
+    expect(await search('Set items/slots/title +1 more')).toHaveLength(1);
+    expect(await search('items/children')).toHaveLength(1);
+    expect(await search(path)).toHaveLength(1);
+    expect(await search('private value')).toHaveLength(0);
+    expect(await search('list/tags')).toHaveLength(0);
+  });
+
   it('only identifies an unambiguous pre-decision review for the exact History commit', async () => {
     const projectId = 'proj_review_snapshots';
     const {

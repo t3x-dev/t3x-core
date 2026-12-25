@@ -1,36 +1,21 @@
 /* Scoped to the shell and its portalled controls. Follow the host color-scheme. */
 .scope {
-  --surface-app: var(--workbench-ground);
-  --surface-card: var(--workbench-paper);
-  --surface-soft: var(--workbench-panel);
-  --surface-hover: light-dark(#e9ecf1, #30353c);
-  --stroke-default: var(--workbench-line);
-  --stroke-divider: light-dark(#e6e9ed, #333941);
-  --text-primary: var(--workbench-ink);
-  --text-secondary: var(--workbench-muted);
-  --text-tertiary: light-dark(#626b78, #a6b0bd);
-  --accent-commit: var(--workbench-link);
-  --accent-commit-soft: light-dark(#eaf3ff, #193450);
-  --on-accent: light-dark(white, #091a2f);
-  --purple: light-dark(#7351c7, #bea9ff);
-  --teal: light-dark(#087969, #66d4c7);
-  --orange: light-dark(#a45606, #fbb36a);
-  --danger: light-dark(#c22534, #ff959e);
-  --design-link: var(--accent-commit);
-  --management-header-bg: var(--surface-card);
-  --ring: var(--accent-commit);
-  --background: var(--surface-card);
-  --popover: var(--surface-card);
-  --popover-foreground: var(--text-primary);
-  --border: var(--stroke-default);
+  --surface-soft: var(--surface-panel);
+  --surface-hover: color-mix(in srgb, var(--text-primary) 6%, var(--surface-card));
+  --teal: var(--status-success);
+  --orange: var(--status-warning);
+  --danger: var(--status-error);
   color: var(--text-primary);
   font-size: 0.875rem;
   line-height: 1.5;
 }
 
-.scope :where(button, input, textarea) {
-  color: inherit;
-  font: inherit;
+/* Native controls inherit from the page. Shared buttons own their foreground. */
+.scope :global([data-slot="button"]) {
+  border-radius: 7px;
+}
+.scope :global([data-slot="button"][data-variant="default"]) {
+  color: var(--primary-foreground);
 }
 
 .scope button {
@@ -42,8 +27,8 @@
 }
 
 .scope :where(button, input, textarea):focus-visible {
-  outline: 2px solid var(--accent-commit);
-  outline-offset: -2px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .scope svg {
@@ -52,10 +37,10 @@
 }
 
 .scope [data-tone="blue"] {
-  color: var(--accent-commit);
+  color: var(--identity-sky);
 }
 .scope [data-tone="purple"] {
-  color: var(--purple);
+  color: var(--identity-violet);
 }
 .scope [data-tone="teal"] {
   color: var(--teal);

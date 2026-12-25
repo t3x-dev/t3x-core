@@ -1,0 +1,190 @@
+import type {
+  WorkspaceAuthoringAction as Action,
+  WorkspaceAuthoringCard,
+  WorkspaceAuthoringView,
+} from '@t3x-dev/api-client';
+import { ChevronRight } from 'lucide-react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
+import { activityChannelLabel } from '@/domain/composeActivity';
+import { formatDate } from '@/domain/format/formatters';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { proposalChanges } from '@/domain/workspaces/proposalChanges';
+import { sameDraft } from '@/domain/workspaces/richMessages';
+import { useActorLabel } from '@/hooks/accounts/useActorLabel';
+import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
+import type { Tool } from '../shell';
+import { ActionSources } from './ActionSources';
+import styles from './ActivityCard.module.css';
+import { LiveEditing } from './FieldEditor';
+import { ProposalList } from './ProposalChanges';
+import ui from './RichMessage.module.css';
+
+export const LiveActivity = createContext<LiveContext['activity'] | null>(null);
+
+export function actionRange(action: Action) {
+  return 'Content r' + action.beforeRevision + ' → r' + action.afterRevision;
+}
+
+const subscribeToLocale = () => () => {};
+export function ActionTime({ value }: { value: string }) {
+  // Render the exact timestamp for SSR and hydration, then localize in the viewer.
+  const local = useSyncExternalStore(
+    subscribeToLocale,
+    () => true,
+    () => false
+  );
+  return (
+    <time dateTime={value} title={value}>
+      {local ? formatDate(value) : value}
+    </time>
+  );
+}
+
+function Byline({ action, label }: { action: Action; label: (id: string) => string }) {
+  const { actor, publishedAt } = action;
+  return (
+    <span className={styles.byline}>
+      <span>
+        {actor?.id ? label(actor.id) : 'Unknown author'} · {activityChannelLabel(action.channel)}
+        {actor?.delegator?.id && ' · via ' + label(actor.delegator.id)}
+      </span>
+      {publishedAt && <ActionTime value={publishedAt} />}
+    </span>
+  );
+}
+function authors(action: Action) {
+  return [action.actor?.id, action.actor?.delegator?.id];
+}
+
+export function ActivityCard({
+  view,
+  actions,
+  cards,
+  targets,
+  changes,
+}: {
+  view: WorkspaceAuthoringView;
+  actions: Action[];
+  cards: Record<string, WorkspaceAuthoringCard[]>;
+  targets: Map<string, Tool>;
+  changes: Tool;
+}) {
+  const live = useContext(LiveActivity);
+  const editing = useContext(LiveEditing);
+  const label = useActorLabel(actions.flatMap(authors));
+  const current = live?.view && sameDraft(view, live.view);
+  return (
+    <>
+      <div className={styles.title}>
+        <span>Draft actions · Newest first</span>
+        <button type="button" className={ui.link} onClick={() => editing?.open(changes)}>
+          View net changes
+        </button>
+      </div>
+      {!actions.length && !live?.loading && <p>No recorded actions.</p>}
+      <ol className={styles.timeline}>
+        {[...actions]
+          .sort((a, b) => b.sequence - a.sequence)
+          .map((action) => {
+            const details = cards[action.actionId];
+            const tool = targets.get(action.actionId);
+            const fields = details && proposalChanges(details).total;
+            const count = action.operations.length;
+            return (
+              <li key={action.actionId}>
+                <button type="button" disabled={!tool} onClick={() => tool && editing?.open(tool)}>
+                  <span className={styles.title}>
+                    <strong>
+                      {action.reason || activityChannelLabel(action.channel) + ' change'}
+                    </strong>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </span>
+                  <Byline action={action} label={label} />
+                  <span className={styles.range}>
+                    {actionRange(action)}
+                    {fields !== undefined && (
+                      <span>
+                        {fields} {fields === 1 ? 'field' : 'fields'}
+                      </span>
+                    )}
+                    <span>
+                      {count} {count === 1 ? 'operation' : 'operations'}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+      </ol>
+      {current && live.error && (
+        <p role="alert">
+          {live.error}{' '}
+          <button type="button" className={ui.link} onClick={() => live.refresh(true)}>
+            Retry activity
+          </button>
+        </p>
+      )}
+      {current && live.newActivity && (
+        <p>Newer activity is available. Load the latest draft to see it.</p>
+      )}
+      {current && !live.error && !live.newActivity && live.cursor !== null && (
+        <button className={ui.link} type="button" disabled={live.loading} onClick={live.loadOlder}>
+          {live.loading ? 'Loading…' : 'Load older actions'}
+        </button>
+      )}
+    </>
+  );
+}
+
+export function ActionRecord({
+  action,
+  cards,
+  projectId,
+}: {
+  action: Action;
+  cards: WorkspaceAuthoringCard[];
+  projectId: string;
+}) {
+  const label = useActorLabel(authors(action));
+  const changes = proposalChanges(cards);
+  return (
+    <>
+      <Byline action={action} label={label} />
+      {action.reason && <p>{action.reason}</p>}
+      <ProposalList changes={changes} />
+      <ActionSources projectId={projectId} action={action} />
+      <details>
+        <summary>Recorded operations · {action.operations.length}</summary>
+        {action.operations.map((op, index) => {
+          const [name, body] =
+            op && typeof op === 'object'
+              ? (Object.entries(op).find(([name]) => name !== 'source') ?? [])
+              : [];
+          const path =
+            body && typeof body === 'object' && 'path' in body && typeof body.path === 'string'
+              ? body.path
+              : undefined;
+          return (
+            <JsonDetails
+              key={action.actionId + '-' + (index + 1)}
+              className={styles.operation}
+              summary={
+                <>
+                  {index + 1}. {name || 'Operation'} {path && (authoringSemanticPath(path) ?? path)}
+                </>
+              }
+            >
+              <JsonBlock value={op} />
+            </JsonDetails>
+          );
+        })}
+      </details>
+      <details>
+        <summary>Recorded action</summary>
+        <code>{action.actionId}</code>
+        {action.actor?.id && <p>{action.actor.id}</p>}
+      </details>
+    </>
+  );
+}

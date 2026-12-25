@@ -20,7 +20,6 @@ export interface StagedManualCard {
   operation: DraftYOp;
   card: WorkspaceAuthoringCard;
   reason: string;
-  selected: boolean;
   createdAt: string;
   beforeDocument?: unknown;
 }
@@ -28,12 +27,6 @@ export interface StagedManualCard {
 export interface ManualStagingControls {
   items: StagedManualCard[];
   current?: TransitionProtocolValue;
-  pending?: boolean;
-  blocked?: boolean;
-  retryOriginal?: boolean;
-  error?: string | null;
-  onToggle: (id: string) => void;
-  onSaveSelected: () => void;
 }
 
 export const MANUAL_STAGING_EVENT_ID = 'manual-staging';
@@ -100,7 +93,6 @@ export function stageDraftOp(
       beforeDocument: current,
       card: cardFromDraftOp(current, next, operation),
       reason,
-      selected: true,
       createdAt: new Date().toISOString(),
     },
   };
@@ -133,10 +125,6 @@ export function previewStagedCurrent<T>(
     : published;
 }
 
-export function selectedStagedItems(items: readonly StagedManualCard[]) {
-  return items.filter((item) => item.selected);
-}
-
 /** Keep browser-only edits, but never apply stale values over a changed branch silently. */
 export function assertStagedEditsCurrent<T>(published: T, items: readonly StagedManualCard[]): T {
   let current: unknown = published;
@@ -161,10 +149,6 @@ export function assertStagedEditsCurrent<T>(published: T, items: readonly Staged
   return current as T;
 }
 
-export function remainingStagedItems(items: readonly StagedManualCard[]) {
-  return items.filter((item) => !item.selected);
-}
-
 export function stagedManualReason(items: readonly StagedManualCard[]) {
   if (items.length === 1) return items[0]!.reason;
   return `Manual edits (${items.length})`;
@@ -174,7 +158,7 @@ export function stagedActivityOperation(item: StagedManualCard): WorkspaceYOpsDr
   return activityOperation(item.card, item.reason);
 }
 
-/** Group display only; the original items remain the units of selection and saving. */
+/** Group display only; the original items remain the ordered operations sent together. */
 export function stagedObjectGroups(
   items: readonly StagedManualCard[],
   current?: TransitionProtocolValue
@@ -197,7 +181,7 @@ export function stagedObjectGroups(
       (card.objectChange?.sources ?? card.sourceCards ?? [card]).includes(item.card)
     ),
   }));
-  // Even canceled or legacy operations remain selectable and saveable.
+  // Even canceled or legacy operations remain visible.
   for (const item of items)
     if (!groups.some((group) => group.items.includes(item)))
       groups.push({ card: item.card, items: [item] });
@@ -205,4 +189,4 @@ export function stagedObjectGroups(
 }
 
 export const UNGROUPED_MANUAL_HINT =
-  'Save every ungrouped manual change as a P before asking the assistant to add changes.';
+  'Wait for your local changes to save before asking the assistant to add changes.';

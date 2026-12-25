@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   applyDraftOpsToCurrent,
   cardFromDraftOp,
-  remainingStagedItems,
-  selectedStagedItems,
   stageDraftOps,
   stagedManualReason,
   stagedObjectGroups,
@@ -27,22 +25,15 @@ describe('manualStaging', () => {
     ]);
     expect(staged.items[0]?.card).toMatchObject({ before: 25, after: 30 });
     expect(staged.items[1]?.card).toMatchObject({ after: 'us' });
-    expect(staged.items.every((item) => item.selected)).toBe(true);
   });
 
-  it('splits selected cards from leftover ungrouped cards', () => {
+  it('describes single edits and combined batches', () => {
     const staged = stageDraftOps(current, [
       { set: { path: 'rollout/allocation', value: 30 } },
       { unset: { path: 'rollout/channel' } },
     ]);
-    staged.items[1]!.selected = false;
-    expect(selectedStagedItems(staged.items).map((item) => item.card.path)).toEqual([
-      'rollout/allocation',
-    ]);
-    expect(remainingStagedItems(staged.items).map((item) => item.card.path)).toEqual([
-      'rollout/channel',
-    ]);
-    expect(stagedManualReason(selectedStagedItems(staged.items))).toBe('set rollout/allocation');
+    expect(stagedManualReason(staged.items)).toBe('Manual edits (2)');
+    expect(stagedManualReason(staged.items.slice(0, 1))).toBe('set rollout/allocation');
   });
 
   it('records rename before and after paths', () => {
@@ -94,10 +85,10 @@ describe('manualStaging', () => {
     expect(
       groups.every((group) => group.items.length === 1 && group.items[0] === staged.items[0])
     ).toBe(true);
-    expect(selectedStagedItems(staged.items)).toHaveLength(1);
+    expect(staged.items).toHaveLength(1);
   });
 
-  it('groups an object without changing its original selection or save units, including net-zero edits', () => {
+  it('groups an object without changing its original operations, including net-zero edits', () => {
     const document = {
       tasks: [{ key: 'plane', slots: { goal: '开飞机', done: false }, children: [] }],
     };
@@ -106,14 +97,11 @@ describe('manualStaging', () => {
       { set: { path: 'tasks/[key=plane]/slots/goal', value: '学习开飞机' } },
     ] as const;
     const staged = stageDraftOps(document, operations);
-    staged.items[1].selected = false;
     const groups = stagedObjectGroups(staged.items, document);
     expect(groups).toHaveLength(1);
     expect(groups[0].card.path).toBe('tasks/[key=plane]');
     expect(groups[0].items).toEqual(staged.items);
-    expect(selectedStagedItems(staged.items).map((item) => item.operation)).toEqual([
-      operations[0],
-    ]);
+    expect(staged.items.map((item) => item.operation)).toEqual(operations);
     const canceled = stageDraftOps(document, [
       operations[0],
       { set: { path: operations[0].set.path, value: false } },

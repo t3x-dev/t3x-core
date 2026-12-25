@@ -1,8 +1,9 @@
 'use client';
 
 import { CheckCircle2, CircleDashed, Loader2, XCircle } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { ChangeCheckRow } from '@/domain/workspaces/changeDecision';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './WorkspaceReviewWorkbench.module.css';
 
 const statusLabel: Record<ChangeCheckRow['status'], string> = {
@@ -27,7 +28,11 @@ export function WorkspaceReviewValidation({
   actions?: ReactNode;
   children?: ReactNode;
 }) {
-  const [failedOnly, setFailedOnly] = useState(false);
+  const { value: failedOnly, select: setFailedOnly } = useViewPreference({
+    key: 't3x.workspace.failed-only',
+    options: [false, true],
+    defaultValue: false,
+  });
   const failed = checks.filter((check) => check.status === 'failed').length;
   const completed = checks.filter(
     (check) => check.status === 'passed' || check.status === 'failed'

@@ -8,7 +8,7 @@ export function T3XMark() {
         strokeWidth="2.2"
         strokeLinecap="round"
       />
-      <circle cx="19" cy="17.5" r="2.2" fill="var(--accent-commit)" />
+      <circle cx="19" cy="17.5" r="2.2" fill="var(--swatch-blue)" />
     </svg>
   );
 }

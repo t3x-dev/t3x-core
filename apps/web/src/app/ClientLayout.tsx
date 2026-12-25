@@ -13,7 +13,6 @@ import { isExplorePath } from '@/domain/exploreViewer';
 import { schemaDocumentRoute } from '@/domain/schemas/schemaDocumentRoute';
 import { InvitationInboxProvider } from '@/hooks/accounts/usePendingInvitations';
 import { useRepositoryDirectoryIdlePrefetch } from '@/hooks/projects/repositoryDirectory';
-import { useCanvasStore } from '@/store/canvasStore';
 import { usePinsStore } from '@/store/pinsStore';
 import { useProjectStore } from '@/store/projectStore';
 import { useSessionStore } from '@/store/sessionStore';
@@ -47,7 +46,6 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
     !publicEntry && pathname !== '/repositories' && !schemaDocumentRoute(pathname, '')
   );
   const setProjectNotify = useProjectStore((state) => state.setNotifyCallback);
-  const setCanvasNotify = useCanvasStore((state) => state.setNotifyCallback);
   const setPinsNotify = usePinsStore((state) => state.setNotifyCallback);
   const design = useSettingsStore((s) => s.designVariant);
   const density = useSettingsStore((s) => s.density);
@@ -80,14 +78,12 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
   // Register toast callback with stores
   useEffect(() => {
     setProjectNotify(showToast);
-    setCanvasNotify(showToast);
     setPinsNotify(showToast);
     return () => {
       setProjectNotify(null);
-      setCanvasNotify(null);
       setPinsNotify(null);
     };
-  }, [setProjectNotify, setCanvasNotify, setPinsNotify]);
+  }, [setProjectNotify, setPinsNotify]);
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>

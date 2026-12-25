@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { expect, it, vi } from 'vitest';
+import { SchemaRelations } from '@/components/schemas/SchemaRelations';
+import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
+import { changeRelation, relationEndpoints } from '@/domain/schemas/schemaRelations';
+
+const tasks = {
+  nodes: { tasks: { repeated: true }, project: {} },
+  relationTypes: {
+    depends_on: {
+      from: 'tasks/*',
+      to: 'tasks/*',
+      acyclic: true,
+      description: 'Wait for another task.',
+      contentGuidance: 'Resolve prerequisites first.',
+    },
+    belongs_to: { from: 'tasks/*', to: 'project' },
+  },
+  rules: [
+    {
+      id: 'needs_link',
+      kind: 'required_relation',
+      relationType: 'belongs_to',
+      from: 'tasks/*',
+      to: 'project',
+    },
+  ],
+};
+it('explains the direction and affected rules without exposing controls in a read-only version', () => {
+  const { rerender } = render(<SchemaRelations definition={tasks} />);
+  fireEvent.click(screen.getByText('depends_on'));
+  expect(screen.getByText('Wait for another task.')).toBeVisible();
+  expect(screen.getByText('Resolve prerequisites first.')).toBeVisible();
+  expect(screen.getByText(/A → B means task A waits/)).toBeVisible();
+  fireEvent.click(screen.getByText('belongs_to'));
+  expect(screen.getByText(/Required by needs_link/)).toBeVisible();
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  rerender(<SchemaRelations definition={{}} />);
+  expect(screen.getByText('This version has no relationship types')).toBeVisible();
+  rerender(<SchemaRelations definition={{}} onChange={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Add relationship type' })).toBeDisabled();
+});
+
+it('distinguishes a collection from its members and only changes the selected type', () => {
+  expect(relationEndpoints(tasks).sort()).toEqual(['project', 'tasks', 'tasks/*']);
+  const update = vi.fn();
+  function Editor() {
+    const [definition, setDefinition] = useState<SchemaDefinition>(tasks);
+    return (
+      <SchemaRelations
+        definition={definition}
+        onChange={(next) => {
+          setDefinition(next);
+          update(next);
+        }}
+      />
+    );
+  }
+  render(<Editor />);
+  fireEvent.click(screen.getByText('depends_on'));
+  fireEvent.change(screen.getByLabelText('from for relation depends_on'), {
+    target: { value: 'tasks' },
+  });
+  fireEvent.change(screen.getByLabelText('acyclic for relation depends_on'), {
+    target: { value: 'false' },
+  });
+  expect(update).toHaveBeenLastCalledWith({
+    ...tasks,
+    relationTypes: {
+      ...tasks.relationTypes,
+      depends_on: { ...tasks.relationTypes.depends_on, from: 'tasks', acyclic: false },
+    },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add relationship type' }));
+  expect(screen.getByLabelText('Relationship type name new_relation')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove relationship type new_relation' }));
+  expect(screen.queryByText('new_relation')).not.toBeInTheDocument();
+});
+it('preserves references for review and refuses to overwrite a different relationship', () => {
+  expect(changeRelation(tasks, 'belongs_to', tasks.relationTypes.belongs_to, 'depends_on')).toBe(
+    tasks
+  );
+  const renamed = changeRelation(tasks, 'belongs_to', tasks.relationTypes.belongs_to, 'owned_by');
+  expect(renamed.rules).toEqual(tasks.rules);
+  expect(renamed.relationTypes).toEqual({
+    depends_on: tasks.relationTypes.depends_on,
+    owned_by: tasks.relationTypes.belongs_to,
+  });
+});

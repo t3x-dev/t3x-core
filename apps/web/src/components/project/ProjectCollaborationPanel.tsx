@@ -1,36 +1,38 @@
 'use client';
 
-import type {
-  CollaborationUserSearchResult,
-  ProjectGrant,
-  ProjectGrantRole,
-} from '@t3x-dev/api-client';
-import { Loader2, Search, Trash2, UserPlus, UserRoundCog } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import type { ProjectGrant, ProjectGrantRole } from '@t3x-dev/api-client';
+import { ArrowUpRight, UserRoundCog } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import linkStyles from '@/components/settings/SettingsLink.module.css';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { formatUserFacingError } from '@/domain/format/errors';
+import { collaborators } from '@/domain/project/community';
+import { useActorProfiles } from '@/hooks/accounts/useActorLabel';
 import { useProjectCollaboration } from '@/hooks/accounts/useProjectCollaboration';
-import palette from '@/styles/management-palette.module.css';
+import { useProjectNamespaceMembers } from '@/hooks/accounts/useProjectNamespaceMembers';
+import { withReturnTo } from '@/utils/navigationReturn';
+import { leaveRepositorySettings } from '@/utils/repositorySettingsReturn';
+import { CollaboratorIdentity } from './CollaboratorIdentity';
+import styles from './ProjectCollaborationPanel.module.css';
+import {
+  ProjectGuestRoleSelect,
+  ProjectInvitationDialog,
+} from './settings/ProjectInvitationDialog';
 import { SettingsSection } from './settings/SettingsSection';
 
-const PROJECT_ROLES: readonly ProjectGrantRole[] = ['admin', 'editor', 'viewer'];
+const expiryDate = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+function Expiry({ at }: { at: string }) {
+  return (
+    <time dateTime={at} title={new Date(at).toLocaleString()}>
+      {expiryDate.format(new Date(at))}
+    </time>
+  );
+}
 
 function isForbidden(error: unknown): boolean {
   return Boolean(
@@ -41,359 +43,382 @@ function isForbidden(error: unknown): boolean {
   );
 }
 
-function principalLabel(guest: ProjectGrant): string {
-  if (guest.principal.kind === 'human') {
-    return guest.principal.display_name ?? guest.principal.email ?? guest.principal.principal_id;
-  }
-  return guest.principal.display_name ?? guest.principal.principal_id;
+type Feedback = { text: string; error?: boolean };
+function Result({ value }: { value: Feedback | null }) {
+  if (!value) return null;
+  return value.error ? (
+    <p role="alert" className={styles.error}>
+      {value.text}
+    </p>
+  ) : (
+    <output className={styles.success}>{value.text}</output>
+  );
 }
 
-function inviteeName(user: CollaborationUserSearchResult): string {
-  return user.display_name || user.username || user.user_id;
+interface AccessProps {
+  projectId: string;
+  namespaceId?: string | null;
+  returnTo?: string;
 }
 
-function inviteeLabel(user: CollaborationUserSearchResult): string {
-  return user.username ? `@${user.username}` : inviteeName(user);
-}
-
-export function ProjectCollaborationPanel({ projectId }: { projectId: string }) {
+export function ProjectCollaborationPanel({ projectId, namespaceId, returnTo }: AccessProps) {
   const {
     guestsQuery,
     invitationsQuery,
     canManageGuests,
     updateGuestRole,
-    revokeGuest: revokeGuestCommand,
-    createInvitation: createInvitationCommand,
+    revokeGuest,
+    createInvitation,
     searchUsers,
-    revokeInvitation: revokeInvitationCommand,
-  } = useProjectCollaboration(projectId);
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteQuery, setInviteQuery] = useState('');
-  const [inviteResults, setInviteResults] = useState<CollaborationUserSearchResult[]>([]);
-  const [selectedInvitee, setSelectedInvitee] = useState<CollaborationUserSearchResult | null>(
+    revokeInvitation,
+  } = useProjectCollaboration(projectId, { guestsStaleTime: 0 });
+  const [busyGuest, setBusyGuest] = useState<string | null>(null);
+  const [busyInvite, setBusyInvite] = useState<string | null>(null);
+  const [guestFeedback, setGuestFeedback] = useState<(Feedback & { grantId?: string }) | null>(
     null
   );
-  const [inviteRole, setInviteRole] = useState<ProjectGrantRole>('editor');
-  const [isSearching, setIsSearching] = useState(false);
-  const [busyGuestId, setBusyGuestId] = useState<string | null>(null);
-  const [busyInvitationId, setBusyInvitationId] = useState<string | null>(null);
-  const [isInviting, setIsInviting] = useState(false);
+  const [invited, setInvited] = useState(new Map<string, string>());
+  const [invitationFeedback, setInvitationFeedback] = useState<Feedback | null>(null);
+  const scope = guestsQuery.data;
+  const verified =
+    !guestsQuery.error &&
+    scope?.project_id === projectId &&
+    (!namespaceId || namespaceId === scope.namespace_id);
+  const canManage = verified && canManageGuests;
+  const confirmedId = canManage ? scope.namespace_id : null;
+  const { members, loading: membersLoading, namespace } = useProjectNamespaceMembers(confirmedId);
 
-  useEffect(() => {
-    if (!inviteOpen || selectedInvitee || inviteQuery.trim().length < 2) {
-      setInviteResults([]);
-      setIsSearching(false);
-      return;
-    }
-    let active = true;
-    setIsSearching(true);
-    const timeout = window.setTimeout(() => {
-      void searchUsers(inviteQuery.trim())
-        .then((users) => {
-          if (active) setInviteResults(users);
-        })
-        .catch((error) => {
-          if (active) toast.error(formatUserFacingError(error, 'Failed to search users.'));
-        })
-        .finally(() => {
-          if (active) setIsSearching(false);
-        });
-    }, 200);
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-    };
-  }, [inviteOpen, inviteQuery, searchUsers, selectedInvitee]);
-
+  const direct = canManage
+    ? scope.guests.filter((g) => g.project_id === projectId && g.status === 'active')
+    : [];
+  const people = collaborators(members ?? [], direct);
+  const invitationList = invitationsQuery.data;
+  const pending =
+    canManage &&
+    !invitationsQuery.error &&
+    invitationList?.project_id === projectId &&
+    invitationList.namespace_id === confirmedId &&
+    invitationList.authorized_actions.includes('project:guests:manage')
+      ? invitationList.invitations.filter(
+          (item) =>
+            item.status === 'pending' &&
+            item.target.project_id === projectId &&
+            item.target.namespace_id === confirmedId
+        )
+      : null;
+  const profiles = useActorProfiles(
+    pending?.flatMap(({ recipient }) =>
+      recipient.user_id && !recipient.email && !invited.has(recipient.user_id)
+        ? ['user:' + recipient.user_id]
+        : []
+    ) ?? []
+  );
+  function recipientName({ email, user_id: id }: { email: string | null; user_id: string | null }) {
+    if (email) return email;
+    if (!id) return 'Unknown recipient';
+    const profile = profiles?.find((user) => user.user_id === id);
+    return (
+      invited.get(id) ??
+      (profile?.username ? '@' + profile.username : profile?.display_name || 'User ID · ' + id)
+    );
+  }
   if (isForbidden(guestsQuery.error)) return null;
+  const membersHref =
+    members && namespace && returnTo
+      ? withReturnTo(`/settings/members?namespace=${encodeURIComponent(namespace)}`, returnTo)
+      : null;
 
-  async function changeGuestRole(guest: ProjectGrant, role: ProjectGrantRole) {
-    if (guest.role === role) return;
-    setBusyGuestId(guest.grant_id);
+  async function changeRole(guest: ProjectGrant, name: string, role: ProjectGrantRole) {
+    if (!canManage || busyGuest || role === guest.role) return;
+    setBusyGuest(guest.grant_id);
+    setInvitationFeedback(null);
+    setGuestFeedback(null);
     try {
       await updateGuestRole(guest, role);
-      toast.success('Project guest role updated');
+      setGuestFeedback({
+        grantId: guest.grant_id,
+        text: `Project guest role for ${name} updated to ${role}.`,
+      });
     } catch (error) {
-      toast.error(formatUserFacingError(error, 'Failed to update project guest.'));
+      setGuestFeedback({
+        error: true,
+        grantId: guest.grant_id,
+        text: `Role change not confirmed. ${formatUserFacingError(error, 'Reload current roles before trying again.')}`,
+      });
     } finally {
-      setBusyGuestId(null);
+      setBusyGuest(null);
     }
   }
-
-  async function revokeGuest(guest: ProjectGrant) {
-    if (!window.confirm(`Remove ${principalLabel(guest)} from this project?`)) return;
-    setBusyGuestId(guest.grant_id);
+  async function remove(guest: ProjectGrant, name: string) {
+    if (
+      !canManage ||
+      busyGuest ||
+      !window.confirm(
+        `Remove the project guest role for ${name}? This does not change namespace membership.`
+      )
+    )
+      return;
+    setBusyGuest(guest.grant_id);
+    setInvitationFeedback(null);
+    setGuestFeedback(null);
     try {
-      await revokeGuestCommand(guest.grant_id);
-      toast.success('Project guest removed');
+      await revokeGuest(guest.grant_id);
+      setGuestFeedback({
+        text: `Project guest role removed for ${name}. Namespace membership is unchanged.`,
+      });
     } catch (error) {
-      toast.error(formatUserFacingError(error, 'Failed to remove project guest.'));
+      setGuestFeedback({
+        error: true,
+        grantId: guest.grant_id,
+        text: `Removal not confirmed. ${formatUserFacingError(error, 'Reload current roles before trying again.')}`,
+      });
     } finally {
-      setBusyGuestId(null);
+      setBusyGuest(null);
     }
   }
-
-  async function createInvitation() {
-    if (!selectedInvitee) return;
-    setIsInviting(true);
+  async function cancel(id: string, name: string) {
+    if (
+      !canManage ||
+      busyInvite ||
+      !window.confirm(`Revoke the pending project invitation for ${name}?`)
+    )
+      return;
+    setBusyInvite(id);
+    setGuestFeedback(null);
+    setInvitationFeedback(null);
     try {
-      await createInvitationCommand(selectedInvitee.user_id, inviteRole);
-      toast.success(`Invitation sent to ${inviteeLabel(selectedInvitee)}`);
-      setInviteOpen(false);
-      setInviteQuery('');
-      setSelectedInvitee(null);
+      await revokeInvitation(id);
+      setInvitationFeedback({ text: `Invitation revoked for ${name}.` });
     } catch (error) {
-      toast.error(formatUserFacingError(error, 'Failed to create project invitation.'));
+      setInvitationFeedback({
+        error: true,
+        text: `${name} · ${formatUserFacingError(error, 'Failed to revoke the invitation.')}`,
+      });
     } finally {
-      setIsInviting(false);
+      setBusyInvite(null);
     }
   }
-
-  async function revokeInvitation(invitationId: string) {
-    if (!window.confirm('Revoke this pending project invitation?')) return;
-    setBusyInvitationId(invitationId);
-    try {
-      await revokeInvitationCommand(invitationId);
-      toast.success('Project invitation revoked');
-    } catch (error) {
-      toast.error(formatUserFacingError(error, 'Failed to revoke project invitation.'));
-    } finally {
-      setBusyInvitationId(null);
-    }
-  }
-
+  const busy = Boolean(busyGuest) || guestsQuery.isLoading;
   return (
     <SettingsSection
-      description="Grant access to this project without adding someone to the whole workspace."
-      icon={UserRoundCog}
       id="access"
       title="Project access"
+      icon={UserRoundCog}
+      description="Project guest role changes save immediately. Namespace roles are managed separately."
+      action={
+        canManage && (
+          <ProjectInvitationDialog
+            createInvitation={createInvitation}
+            searchUsers={searchUsers}
+            onStart={() => {
+              setGuestFeedback(null);
+              setInvitationFeedback(null);
+            }}
+            onInvited={(id, name, role) => {
+              setInvited((prev) => new Map(prev).set(id, name));
+              setInvitationFeedback({ text: `Invitation sent to ${name} for the ${role} role.` });
+            }}
+          />
+        )
+      }
     >
-      <div className="space-y-4">
-        {guestsQuery.error ? (
-          <p className="text-sm text-[var(--status-error)]">
-            {formatUserFacingError(guestsQuery.error, 'Failed to load project guests.')}
+      {guestsQuery.isLoading && !scope ? (
+        <output className={styles.hint}>Checking project access…</output>
+      ) : !verified ? (
+        <div className={styles.warning}>
+          <p role="alert">
+            {guestsQuery.error
+              ? formatUserFacingError(guestsQuery.error, 'Failed to load project guests.')
+              : 'Project access could not be verified.'}
           </p>
-        ) : guestsQuery.isLoading && !guestsQuery.data ? (
-          <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-            <Loader2 className="h-4 w-4 animate-spin" /> Checking project access
+          <Button type="button" size="sm" variant="outline" onClick={guestsQuery.refetch}>
+            Retry
+          </Button>
+        </div>
+      ) : !canManage ? (
+        <p className={styles.hint}>
+          Only project administrators can view and manage project guests.
+        </p>
+      ) : (
+        <>
+          <div className={styles.heading}>
+            <h3>Collaborators</h3>
+            {membersHref && (
+              <Link
+                className={linkStyles.link}
+                href={membersHref}
+                onNavigate={() => leaveRepositorySettings(projectId, membersHref)}
+              >
+                Namespace members <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            )}
           </div>
-        ) : canManageGuests ? (
-          <>
-            <div className="divide-y divide-[var(--stroke-divider)] rounded-xl border border-[var(--stroke-divider)] px-4">
-              {(guestsQuery.data?.guests ?? []).filter((guest) => guest.status === 'active')
-                .length === 0 ? (
-                <p className="py-4 text-sm text-[var(--text-tertiary)]">No project-only guests.</p>
-              ) : (
-                (guestsQuery.data?.guests ?? [])
-                  .filter((guest) => guest.status === 'active')
-                  .map((guest) => (
-                    <div key={guest.grant_id} className="flex items-center gap-3 py-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                          {principalLabel(guest)}
-                        </p>
-                        <p className="truncate text-xs text-[var(--text-tertiary)]">
-                          Project-only access
-                          {guest.expires_at
-                            ? ` · expires ${new Date(guest.expires_at).toLocaleDateString()}`
-                            : ''}
-                        </p>
-                      </div>
-                      <Select
-                        value={guest.role}
-                        disabled={busyGuestId === guest.grant_id}
-                        onValueChange={(role) =>
-                          void changeGuestRole(guest, role as ProjectGrantRole)
-                        }
-                      >
-                        <SelectTrigger className="w-28" size="sm" aria-label="Project guest role">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className={palette.scope}>
-                          {PROJECT_ROLES.map((role) => (
-                            <SelectItem key={role} value={role}>
-                              {role}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Remove ${principalLabel(guest)}`}
-                        disabled={busyGuestId === guest.grant_id}
-                        onClick={() => void revokeGuest(guest)}
-                      >
-                        {busyGuestId === guest.grant_id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-4 w-4" />
-                        )}
-                      </Button>
-                    </div>
-                  ))
-              )}
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-[var(--stroke-divider)] p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Manage access
-                  </h3>
-                  <p className="mt-1 text-xs text-[var(--text-tertiary)]">
-                    Invite registered users to collaborate on this project.
-                  </p>
-                </div>
-                <Button type="button" size="sm" onClick={() => setInviteOpen(true)}>
-                  <UserPlus className="h-4 w-4" /> Add people
-                </Button>
-              </div>
-
-              <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>Add people to this project</DialogTitle>
-                    <DialogDescription>
-                      Search by username or display name, then choose a role.
-                    </DialogDescription>
-                  </DialogHeader>
-                  {selectedInvitee ? (
-                    <button
-                      type="button"
-                      className="flex items-center gap-3 rounded-xl border border-[var(--accent-branch)] bg-[var(--accent-branch)]/10 p-3 text-left"
-                      onClick={() => setSelectedInvitee(null)}
-                    >
-                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--surface-tertiary)] text-sm font-semibold">
-                        {inviteeName(selectedInvitee)[0]?.toUpperCase()}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">
-                          {inviteeName(selectedInvitee)}
-                        </span>
-                        <span className="block truncate text-xs text-[var(--text-tertiary)]">
-                          {selectedInvitee.username
-                            ? `@${selectedInvitee.username}`
-                            : selectedInvitee.user_id}
-                        </span>
-                      </span>
-                      <span className="text-xs text-[var(--text-tertiary)]">Change</span>
-                    </button>
-                  ) : (
-                    <div className="space-y-2">
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-tertiary)]" />
-                        <Input
-                          autoFocus
-                          aria-label="Search users"
-                          className="pl-9"
-                          placeholder="Search by username or display name"
-                          value={inviteQuery}
-                          onChange={(event) => setInviteQuery(event.target.value)}
-                        />
-                      </div>
-                      <div className="max-h-64 overflow-y-auto rounded-xl border border-[var(--stroke-divider)]">
-                        {isSearching ? (
-                          <p className="flex items-center justify-center gap-2 p-4 text-sm text-[var(--text-secondary)]">
-                            <Loader2 className="h-4 w-4 animate-spin" /> Searching
-                          </p>
-                        ) : inviteQuery.trim().length < 2 ? (
-                          <p className="p-4 text-sm text-[var(--text-tertiary)]">
-                            Type at least two characters.
-                          </p>
-                        ) : inviteResults.length === 0 ? (
-                          <p className="p-4 text-sm text-[var(--text-tertiary)]">No users found.</p>
-                        ) : (
-                          inviteResults.map((user) => (
-                            <button
-                              key={user.user_id}
+          {membersLoading && !members ? (
+            <output className={styles.hint}>Loading namespace roles…</output>
+          ) : (
+            !members && (
+              <p role="alert" className={styles.hint}>
+                Namespace roles unavailable. Only project guests are shown.
+              </p>
+            )
+          )}
+          {people.size > 0 ? (
+            <div className={styles.scroll}>
+              <table className={styles.people} aria-label="Project access by collaborator">
+                <thead>
+                  <tr>
+                    <th scope="col">Collaborator</th>
+                    <th scope="col">Namespace role</th>
+                    <th scope="col">Project guest role</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from(people, ([key, person]) => {
+                    const guest = person.guest;
+                    const identity =
+                      person.duplicateName && person.name !== person.principal.principal_id
+                        ? `${person.name} (${person.principal.principal_id})`
+                        : person.name;
+                    return (
+                      <tr key={key}>
+                        <th scope="row">
+                          <CollaboratorIdentity person={person} />
+                          {guest && guestFeedback?.grantId === guest.grant_id && (
+                            <>
+                              <Result value={guestFeedback} />
+                              {guestFeedback.error && (
+                                <Button
+                                  type="button"
+                                  disabled={busy}
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setGuestFeedback(null);
+                                    guestsQuery.refetch();
+                                  }}
+                                >
+                                  Reload roles
+                                </Button>
+                              )}
+                            </>
+                          )}
+                        </th>
+                        <td>
+                          {members
+                            ? (person.namespaceRole ?? '—')
+                            : membersLoading
+                              ? '…'
+                              : 'Unavailable'}
+                        </td>
+                        <td>
+                          {guest ? (
+                            <>
+                              <ProjectGuestRoleSelect
+                                label={`Project guest role for ${identity}`}
+                                disabled={busy}
+                                value={guest.role}
+                                onChange={(role) => void changeRole(guest, identity, role)}
+                              />
+                              {guest.expires_at && (
+                                <small>
+                                  Expires <Expiry at={guest.expires_at} />
+                                </small>
+                              )}
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td>
+                          {guest ? (
+                            <Button
+                              className={styles.remove}
                               type="button"
-                              className="flex w-full items-center gap-3 border-b border-[var(--stroke-divider)] p-3 text-left last:border-b-0 hover:bg-[var(--hover-bg)]"
-                              onClick={() => setSelectedInvitee(user)}
+                              size="sm"
+                              disabled={busy}
+                              aria-label={`Remove guest role for ${identity}`}
+                              variant="outline"
+                              onClick={() => void remove(guest, identity)}
                             >
-                              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--surface-tertiary)] text-sm font-semibold">
-                                {inviteeName(user)[0]?.toUpperCase()}
-                              </span>
-                              <span className="min-w-0">
-                                <span className="block truncate text-sm font-medium">
-                                  {inviteeName(user)}
-                                </span>
-                                <span className="block truncate text-xs text-[var(--text-tertiary)]">
-                                  {user.username ? `@${user.username}` : user.user_id} · Invite
-                                  collaborator
-                                </span>
-                              </span>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  )}
-                  <DialogFooter>
-                    <Select
-                      value={inviteRole}
-                      onValueChange={(role) => setInviteRole(role as ProjectGrantRole)}
-                    >
-                      <SelectTrigger className="w-28" aria-label="Project invitation role">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className={palette.scope}>
-                        {PROJECT_ROLES.map((role) => (
-                          <SelectItem key={role} value={role}>
-                            {role}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      type="button"
-                      disabled={!selectedInvitee || isInviting}
-                      onClick={() => void createInvitation()}
-                    >
-                      {isInviting && <Loader2 className="h-4 w-4 animate-spin" />}
-                      {selectedInvitee ? `Add ${inviteeLabel(selectedInvitee)}` : 'Add to project'}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-
-              {invitationsQuery.error && (
-                <p className="text-sm text-[var(--status-error)]">
-                  {formatUserFacingError(
+                              {busyGuest === guest.grant_id ? 'Updating…' : 'Remove guest role'}
+                            </Button>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            !membersLoading && <p className={styles.hint}>No project-only guests.</p>
+          )}
+          {!guestFeedback?.grantId && <Result value={guestFeedback} />}
+          <div className={styles.heading}>
+            <h3>Pending invitations</h3>
+          </div>
+          <Result value={invitationFeedback} />
+          {invitationsQuery.isLoading && !pending ? (
+            <output className={styles.hint}>Loading invitations…</output>
+          ) : !pending ? (
+            <p role="alert" className={styles.error}>
+              {invitationsQuery.error
+                ? formatUserFacingError(
                     invitationsQuery.error,
                     'Failed to load project invitations.'
-                  )}
-                </p>
-              )}
-              {(invitationsQuery.data?.invitations ?? [])
-                .filter((invitation) => invitation.status === 'pending')
-                .map((invitation) => (
-                  <div key={invitation.invitation_id} className="flex items-center gap-3 text-sm">
-                    <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">
-                      {invitation.recipient.email ?? invitation.recipient.user_id} ·{' '}
-                      {invitation.role}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={busyInvitationId === invitation.invitation_id}
-                      onClick={() => void revokeInvitation(invitation.invitation_id)}
-                    >
-                      Revoke
-                    </Button>
-                  </div>
-                ))}
+                  )
+                : 'Project invitations could not be verified.'}
+            </p>
+          ) : !pending.length ? (
+            <p className={styles.hint}>No pending invitations.</p>
+          ) : (
+            <div className={styles.scroll}>
+              <table className={styles.people} aria-label="Pending project invitations">
+                <thead>
+                  <tr>
+                    <th scope="col">Recipient</th>
+                    <th scope="col">Expires</th>
+                    <th scope="col">Project guest role</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pending.map((invitation) => {
+                    const identity = recipientName(invitation.recipient);
+                    return (
+                      <tr key={invitation.invitation_id}>
+                        <th scope="row">{identity}</th>
+                        <td>
+                          <Expiry at={invitation.expires_at} />
+                        </td>
+                        <td>{invitation.role}</td>
+                        <td>
+                          <Button
+                            className={styles.remove}
+                            size="sm"
+                            variant="outline"
+                            type="button"
+                            aria-label={`Revoke invitation for ${identity}`}
+                            disabled={!!busyInvite || invitationsQuery.isLoading}
+                            onClick={() => void cancel(invitation.invitation_id, identity)}
+                          >
+                            {busyInvite === invitation.invitation_id
+                              ? 'Revoking…'
+                              : 'Revoke invitation'}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          </>
-        ) : (
-          <p className="text-[13px] text-[var(--text-secondary)]">
-            Only project administrators can view and manage project guests.
-          </p>
-        )}
-      </div>
+          )}
+        </>
+      )}
     </SettingsSection>
   );
 }

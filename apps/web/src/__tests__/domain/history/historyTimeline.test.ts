@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { containsCommit, firstParentRange, mergeRange } from '@/domain/history/commitRange';
+import { historyParticipants, historyRows, historyTitle } from '@/domain/history/historySearch';
+import { historyTimeline } from '@/domain/history/historyTimeline';
+import type { ApiCommit } from '@/types/api';
+
+function commit(n: number, parents: number[], branch = 'main'): ApiCommit {
+  return {
+    project_id: 'repo',
+    schema: 't3x/commit/v2',
+    hash: String(n),
+    address_number: String(n),
+    parents: parents.map(String),
+    branch,
+    author: { type: 'human', name: branch === 'main' ? 'Lin' : 'Jamie' },
+    committed_at: new Date(Date.UTC(2026, 11, 24, 0, n)).toISOString(),
+    content: {
+      trees: [{ key: 'goals', slots: n >= 43 ? { owner: 'Jamie' } : {}, children: [] }],
+      relations: [],
+    },
+    sources: null,
+    provenance: null,
+    message: 'Review 1 authoring Workspace changes.',
+  };
+}
+const root = commit(40, []),
+  base = commit(41, [40]),
+  fork = commit(42, [40], 'rules'),
+  tip = commit(43, [42], 'rules'),
+  merge = commit(44, [41, 43]),
+  next = commit(45, [43], 'rules');
+const graph = [next, merge, tip, fork, base, root];
+const known = new Map(graph.map((c) => [c.hash, c]));
+const main = historyRows(graph.slice(1));
+const none = { author: 'all', search: '', from: '', to: '' };
+const hashes = (t: ReturnType<typeof historyTimeline>) => t.rows.map((row) => row.item.commit.hash);
+
+describe('history timeline', () => {
+  it('holds the main rail through fork and merge and renders the shared starting point once', () => {
+    const view = historyTimeline(historyRows([...graph, root].reverse()), undefined, false, none);
+    expect(hashes(view)).toEqual(['45', '44', '43', '42', '41', '40']);
+    expect(view.rows.map((r) => r.rail.lane)).toEqual([1, 0, 1, 1, 0, 0]);
+    expect(view.rows[1].rail.segments.some((p) => p.d.includes('C'))).toBe(true);
+    expect(view.rows[4].rail.segments.some((p) => p.d.includes('C'))).toBe(true);
+    expect(view.rows[2].rail.continuations).toHaveLength(2);
+    expect(view.showBranch).toBe(true);
+  });
+  it('folds a branch by its actual head and searches the merged work without drawing false edges', () => {
+    const folded = historyTimeline(main, merge.hash, false, none);
+    expect(hashes(folded)).toEqual(['44', '41', '40']);
+    expect(folded.showBranch).toBe(false);
+    expect(hashes(historyTimeline(main, merge.hash, true, none))).toEqual([
+      '44',
+      '43',
+      '42',
+      '41',
+      '40',
+    ]);
+    const filtered = historyTimeline(main, merge.hash, false, {
+      ...none,
+      search: 'goals/owner',
+      author: 'Jamie',
+    });
+    expect(hashes(filtered)).toEqual(['43']);
+    expect(filtered.rows[0].rail.segments).toEqual([]);
+    expect(filtered.rows[0].item.title).toBe('Added goals owner');
+    expect(hashes(historyTimeline(main, merge.hash, false, { ...none, search: '#42' }))).toEqual([
+      '42',
+    ]);
+  });
+  it('uses only confirmed field changes for the two system templates and keeps meaningful titles and raw records', () => {
+    const user = {
+      ...merge,
+      message: 'Review 1 authoring Workspace changes. Keep Friday.\nRationale',
+    };
+    expect(historyTitle(user, [{ kind: 'removed', path: 'candidate/list/title' }])).toBe(
+      'Review 1 authoring Workspace changes. Keep Friday.'
+    );
+    expect(historyTitle(merge, [{ kind: 'removed', path: 'candidate/list/title' }])).toBe(
+      'Removed list title'
+    );
+    expect(historyRows([merge, tip])[0]).toMatchObject({
+      title: 'Workspace submission',
+      paths: [],
+    });
+    expect(merge.message).toBe('Review 1 authoring Workspace changes.');
+  });
+  it('finds a decision maker without attributing the commit to them', () => {
+    const c = {
+      ...merge,
+      committed_by: { kind: 'human' as const, id: 'human:Lin' },
+      decided_by: { kind: 'human' as const, id: 'human:Jo' },
+    };
+    const [author, decider] = historyParticipants(c);
+    expect(author).toBe('Committed by human:Lin');
+    expect(decider).toBe('Decided by human:Jo');
+    expect(
+      hashes(historyTimeline(historyRows([c]), undefined, false, { ...none, author: decider }))
+    ).toEqual(['44']);
+  });
+});
+
+describe('immutable ranges', () => {
+  it('excludes shared ancestry and later source changes, even for multiple source parents', () => {
+    expect(mergeRange(known, { ...merge, parents: ['41', '43', '42'] }).revisions).toEqual([
+      tip,
+      fork,
+    ]);
+    const partial = new Map(known);
+    partial.delete('42');
+    expect(mergeRange(partial, merge)).toEqual({ revisions: [], missing: '42' });
+  });
+  it('only states absence on main once the whole reachable path has been inspected', () => {
+    expect(containsCommit(known, merge.hash, tip.hash)).toBe(true);
+    expect(containsCommit(known, merge.hash, next.hash)).toBe(false);
+    const partial = new Map(known);
+    partial.delete(tip.hash);
+    expect(containsCommit(partial, merge.hash, fork.hash)).toBeUndefined();
+    expect(containsCommit(partial, merge.hash, tip.hash)).toBe(true);
+  });
+  it('follows first parents in either direction and refuses to linearize parallel work', () => {
+    expect(firstParentRange(known, root, merge)).toEqual({
+      direction: 'forward',
+      revisions: [base, merge],
+    });
+    expect(firstParentRange(known, merge, root)).toEqual({
+      direction: 'reverse',
+      revisions: [merge, base],
+    });
+    expect(firstParentRange(known, next, merge)).toEqual({ direction: 'separate', revisions: [] });
+    expect(firstParentRange(known, base, base)).toEqual({ direction: 'forward', revisions: [] });
+  });
+  it('never fills an unknown gap with a guessed commit or loops on malformed data', () => {
+    const partial = new Map(known);
+    partial.delete('41');
+    expect(firstParentRange(partial, root, merge)).toEqual({ missing: '41', revisions: [] });
+    partial.set('41', { ...base, parents: ['44'] });
+    expect(() => firstParentRange(partial, root, merge)).toThrow(/cycle/);
+  });
+});

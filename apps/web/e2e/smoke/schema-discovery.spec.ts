@@ -51,9 +51,8 @@ test('discover real releases, filter, inspect an exact introduction and open Stu
     await page.screenshot({ path: testInfo.outputPath('browse-all-desktop.png'), animations: 'disabled' });
     await page.getByRole('searchbox', { name: 'Search the public catalog', exact: true }).fill('not-a-real-schema');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
-    await expect(
-      page.getByText('No schemas match these filters. Try another topic or clear the filters.')
-    ).toBeVisible();
+    await expect(page.getByText('No schemas match these filters.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Clear search' })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: testInfo.outputPath('browse-mobile.png'), animations: 'disabled' });
     await page.setViewportSize({ width: 1480, height: 900 });

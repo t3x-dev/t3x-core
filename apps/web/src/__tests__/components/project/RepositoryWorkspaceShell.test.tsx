@@ -27,7 +27,8 @@ describe('Repository Workspace Shell', () => {
   it('starts in English with local conversations and retains text across tool and layout changes', () => {
     mount();
     const shell = screen.getByRole('region', { name: 'Workspace' });
-    expect(shell).toHaveAttribute('data-appearance', 'inset');
+    expect(shell).toHaveAttribute('data-appearance', 'cards');
+    expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
     expect(shell).toHaveAttribute('data-space', 'chat');
     expect(shell).toHaveTextContent('Sample data');
     expect(shell).toHaveTextContent('Local preview');
@@ -60,12 +61,13 @@ describe('Repository Workspace Shell', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     choose('Edit content');
     enter('Timeout', '120');
-    click('Appearance');
-    fireEvent.click(screen.getByRole('radio', { name: 'Two cards' }));
-    expect(shell).toHaveAttribute('data-appearance', 'cards');
+    click('Add tool');
+    choose('Appearance');
+    fireEvent.click(screen.getByRole('radio', { name: 'Right panel' }));
+    expect(shell).toHaveAttribute('data-appearance', 'inset');
     click('Close Appearance');
     choose('Discard preview and close');
-    expect(shell).toHaveAttribute('data-appearance', 'inset');
+    expect(shell).toHaveAttribute('data-appearance', 'cards');
     expect(field('Timeout')).toHaveValue('120');
     click('Close Edit content');
     choose('Keep editing');
@@ -121,6 +123,33 @@ describe('Repository Workspace Shell', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     await waitFor(() => expect(button('All tabs')).toHaveFocus());
     expect(screen.getByRole('tab', { name: draft })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps a clipped close target out of the strip until its entire tab fits', () => {
+    mount();
+    click('Open tools');
+    const list = screen.getByRole('tablist');
+    const tab = screen.getByRole('tab').parentElement!;
+    const frame = (left: number, width: number) =>
+      ({ left, width, right: left + width }) as DOMRect;
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(frame(100, 300));
+    const bounds = vi.spyOn(tab, 'getBoundingClientRect').mockReturnValue(frame(0, 128));
+    fireEvent.scroll(list);
+    expect(tab).toHaveAttribute('data-clipped');
+    expect(tab).toHaveAttribute('data-fragment');
+    bounds.mockReturnValue(frame(40, 208));
+    fireEvent.scroll(list);
+    expect(tab).not.toHaveAttribute('data-fragment');
+    expect(tab.style.getPropertyValue('--tab-inset')).toBe('66px');
+    bounds.mockReturnValue(frame(280, 128));
+    fireEvent.scroll(list);
+    expect(tab.style.getPropertyValue('--tab-inset')).toBe('');
+    expect(tab).toHaveAttribute('data-clipped');
+    expect(tab).not.toHaveAttribute('data-fragment');
+    bounds.mockReturnValue(frame(120, 128));
+    fireEvent.scroll(list);
+    expect(tab).not.toHaveAttribute('data-clipped');
+    expect(tab).not.toHaveAttribute('data-fragment');
   });
 
   it('converts vertical wheel input only when the tab strip can move in that direction', () => {

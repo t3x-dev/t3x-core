@@ -6,7 +6,7 @@
   min-width: 32px;
   height: 32px;
   padding: 0 5px;
-  border-radius: 16px;
+  border-radius: 12px;
   gap: 4px;
   color: var(--text-secondary);
 }
@@ -24,7 +24,7 @@
   opacity: 0.6;
 }
 .menu[role="menu"] {
-  border-radius: 12px;
+  border-radius: 8px;
   padding: 5px;
   max-height: min(340px, var(--radix-dropdown-menu-content-available-height));
   overflow-y: auto;
@@ -48,6 +48,48 @@
 .menu .caption {
   font-size: 0.75rem;
   color: var(--text-tertiary);
+}
+.selected,
+.evidence {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  margin-block: 8px;
+}
+.selected > ul {
+  max-height: 92px;
+  overflow: auto;
+  list-style: disc inside;
+  padding-block: 4px;
+}
+.evidence summary,
+.selected summary {
+  cursor: pointer;
+  color: var(--accent-commit);
+}
+.evidence section {
+  border-top: 1px solid var(--stroke-divider);
+  padding: 12px 0;
+  margin-top: 10px;
+}
+.evidence strong,
+.evidence h4 {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.evidence h4 {
+  margin-top: 10px;
+}
+.evidence blockquote {
+  white-space: pre-wrap;
+  border-inline-start: 2px solid var(--stroke-default);
+  margin: 6px 0;
+  padding-inline-start: 10px;
+  color: var(--text-primary);
+}
+.evidence mark {
+  background: var(--action-soft);
+  color: var(--action);
 }
 .name {
   white-space: nowrap;

@@ -186,7 +186,12 @@ export interface WorkspaceReconciliationPreparation {
 export type WorkspaceReconciliationResolution =
   | { conflict_id: string; choice: 'base' | 'ours' | 'theirs' }
   | { conflict_id: string; choice: 'custom'; value: TransitionProtocolValue };
+export type WorkspaceLocalChanges = Pick<
+  PublishWorkspaceAuthoringInput,
+  'expected_revision' | 'expected_ref_head' | 'operations' | 'reason'
+>;
 export interface WorkspaceReconciliationDecisionInput {
+  local_changes?: WorkspaceLocalChanges;
   request_id: string;
   expected_workspace_revision: number;
   expected_ref_head: string | null;
@@ -221,6 +226,7 @@ export interface WorkspaceAuthoringCapability {
     projectId: string,
     workspaceId: string,
     input: {
+      local_changes?: WorkspaceLocalChanges;
       expected_workspace_revision: number;
       expected_ref_head: string | null;
     }

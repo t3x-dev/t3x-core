@@ -16,6 +16,10 @@ export function useWorkspaceContentNavigation({
   busy,
   canSave,
   retryOriginal,
+  selection,
+  dialogClassName,
+  recoveryRequired,
+  inspectRecoveredDraft,
   error,
   save,
   discard,
@@ -25,10 +29,16 @@ export function useWorkspaceContentNavigation({
   busy: boolean;
   canSave: boolean;
   retryOriginal: boolean;
+  dialogClassName?: string;
+  selection?: { branch: string; paths: string[]; total: number };
+  recoveryRequired: boolean;
+  inspectRecoveredDraft: () => void;
   error?: string | null;
   save: () => Promise<boolean>;
-  discard: () => void;
+  discard: () => boolean;
 }) {
+  const partial =
+    selection && selection.paths.length > 0 && selection.paths.length < selection.total;
   const pending = useRef<{ navigate: () => void; afterSave: () => void } | null>(null);
   const [open, setOpen] = useState(false);
   const [saveIncomplete, setSaveIncomplete] = useState(false);
@@ -126,16 +136,34 @@ export function useWorkspaceContentNavigation({
           setOpen(next);
         }}
       >
-        <DialogContent>
+        <DialogContent className={dialogClassName}>
           <DialogHeader>
-            <DialogTitle>Unsaved Content changes</DialogTitle>
+            <DialogTitle>{dirty || busy ? 'Unsaved Content changes' : 'Content saved'}</DialogTitle>
             <DialogDescription>
-              {unapplied
-                ? 'Return to the editor to apply your input, or discard it with any other local changes.'
-                : 'Save the selected changes, discard local changes, or keep editing.'}
-              {retryOriginal
-                ? ' Discard only removes local edits. The original save may have completed.'
-                : null}
+              {!dirty && !busy ? (
+                'Your Draft has been saved.'
+              ) : selection && recoveryRequired ? (
+                'Check the original save before leaving. Your remaining edits stay local.'
+              ) : recoveryRequired ? (
+                retryOriginal ? (
+                  'The original save may have completed. Check its receipt before continuing. If missing, the same save will be retried. Inspect the updated Draft before Review.'
+                ) : (
+                  (error ?? 'Checking the previous save…')
+                )
+              ) : unapplied ? (
+                'Return to the editor to apply your input, or discard it with any other local changes.'
+              ) : selection ? (
+                <>
+                  {selection.paths.length} of {selection.total} selected for your private draft on{' '}
+                  <bdi className="wrap-anywhere">{selection.branch}</bdi>.
+                  {selection.paths.length === 1 && (
+                    <bdi className="block wrap-anywhere">{selection.paths[0]}</bdi>
+                  )}
+                  {partial && ' Unselected changes stay local. You’ll stay in Workspace.'}
+                </>
+              ) : (
+                'Save all applied changes, discard local changes, or keep editing.'
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="sm:flex-wrap">
@@ -149,29 +177,58 @@ export function useWorkspaceContentNavigation({
             >
               {unapplied ? 'Return to editor to apply' : 'Keep editing'}
             </Button>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() => {
-                discard();
-                continueNavigation();
-              }}
-            >
-              Discard local changes and continue
-            </Button>
-            {!unapplied ? (
+            {!dirty && !busy ? (
+              <Button onClick={() => continueNavigation(true)}>Continue</Button>
+            ) : selection && recoveryRequired ? (
               <Button
-                disabled={busy || !canSave}
-                onClick={async () => {
-                  if (await save()) continueNavigation(true);
-                  else setSaveIncomplete(true);
+                disabled={busy}
+                onClick={() => {
+                  pending.current = null;
+                  setOpen(false);
+                  inspectRecoveredDraft();
                 }}
               >
-                {retryOriginal ? 'Retry original save and continue' : 'Save selected and continue'}
+                Check save status
               </Button>
-            ) : null}
+            ) : (
+              <>
+                <Button
+                  variant="ghost"
+                  disabled={busy || recoveryRequired}
+                  onClick={() => {
+                    if (discard()) continueNavigation();
+                  }}
+                >
+                  Discard local changes and continue
+                </Button>
+                {!unapplied ? (
+                  <Button
+                    disabled={busy || !canSave}
+                    onClick={async () => {
+                      if (!(await save())) {
+                        setSaveIncomplete(true);
+                      } else if (retryOriginal) {
+                        // A recovered write can change the inspected revision. Never resume
+                        // a Review action captured before its receipt was known.
+                        pending.current = null;
+                        setOpen(false);
+                        inspectRecoveredDraft();
+                      } else continueNavigation(true);
+                    }}
+                  >
+                    {retryOriginal
+                      ? 'Check and retry original save'
+                      : selection
+                        ? partial
+                          ? 'Save selected changes'
+                          : 'Save selected and continue'
+                        : 'Save and continue'}
+                  </Button>
+                ) : null}
+              </>
+            )}
           </DialogFooter>
-          {saveIncomplete ? (
+          {saveIncomplete && dirty ? (
             <output>{error ?? 'Local changes remain. Save them before continuing.'}</output>
           ) : null}
         </DialogContent>

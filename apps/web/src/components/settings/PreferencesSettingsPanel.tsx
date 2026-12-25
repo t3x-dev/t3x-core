@@ -12,6 +12,7 @@ import {
   type DesignVariant,
   useSettingsStore,
 } from '@/store/settingsStore';
+import { ACCENTS, DESIGNS } from './appearanceOptions';
 import styles from './PreferencesSettingsPanel.module.css';
 
 type ThemeChoice = 'light' | 'system' | 'dark';
@@ -21,12 +22,6 @@ const THEMES: Array<{ value: ThemeChoice; label: string; preview: string }> = [
   { value: 'system', label: 'System', preview: '/settings/appearance/theme-system.png' },
   { value: 'dark', label: 'Dark', preview: '/settings/appearance/theme-dark.png' },
 ];
-
-const DESIGNS: Record<DesignVariant, string> = {
-  design1: 'Card desk',
-  design2: 'Split browser',
-  design3: 'Workflow board',
-};
 
 const DENSITIES: Array<{ value: Density; label: string; preview: string }> = [
   {
@@ -39,12 +34,6 @@ const DENSITIES: Array<{ value: Density; label: string; preview: string }> = [
     label: 'Compact',
     preview: '/settings/appearance/density-compact.png',
   },
-];
-
-const ACCENTS: Array<{ value: AccentColor; label: string }> = [
-  { value: 'blue', label: 'Blue' },
-  { value: 'purple', label: 'Purple' },
-  { value: 'teal', label: 'Teal' },
 ];
 
 export function PreferencesSettingsPanel() {
@@ -89,7 +78,9 @@ export function PreferencesSettingsPanel() {
     <div className={styles.page}>
       <div className={styles.inner}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href="/settings">Settings</Link>
+          <Link href="/settings" draggable={false}>
+            Settings
+          </Link>
           <span>/</span>
           <span>Personal</span>
           <span>/</span>

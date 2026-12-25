@@ -29,7 +29,6 @@ import {
 import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
 import { decideWorkspaceTransition } from '../lib/workspace-transition';
 import { resolveWorkspaceYSchema } from '../lib/workspace-yschema';
-import { mergeRoutes } from '../routes/merge.openapi';
 import { pullRequestRoutes } from '../routes/pull-requests.openapi';
 import { setupTestDB } from './setup';
 
@@ -61,11 +60,11 @@ async function commit(
   projectId: string,
   branch: string,
   definition: YSchema,
-  document: SemanticContent
+  document: SemanticContent | { candidate: { requirements: { title: string } } }
 ) {
   const head = await getTransitionRefHead(db, { projectId, refName: branch });
   const hash = await sha256CompositionValue(definition);
-  const id = `fixture:${branch}:${hash}`;
+  const id = `fixture:${hash}`;
   await saveYSchemaCompositionSnapshot(db, {
     snapshot_id: `${projectId}:${id}`,
     project_id: projectId,
@@ -108,7 +107,11 @@ async function commit(
       actionId: `edit:${hash}`,
       actor,
       channel: 'manual',
-      operations: [{ set: { path: 'content', value: document as never } }],
+      operations: [
+        'candidate' in document
+          ? { set: { path: 'candidate', value: document.candidate } }
+          : { set: { path: 'content', value: document as never } },
+      ],
       expectedRevision: ledger.compositionRevision,
       expectedWorkspaceRevision: updated.draft.revision,
       expectedRefHead: head.head,
@@ -144,7 +147,10 @@ async function commit(
       actor,
       expectedWorkspaceRevision: saved.revision,
       expectedRefHead: head.head,
-      legacyDocument: createRepositorySemanticState(document).value as never,
+      legacyDocument:
+        'candidate' in document
+          ? document
+          : (createRepositorySemanticState(document).value as never),
     });
   }
   const draft = (await findWorkspaceDraft(db, projectId, ws))!;
@@ -205,6 +211,60 @@ describe('Schema/content merge across verified Commits', () => {
     keepRelationsFromSource: true,
     keepRelationsFromTarget: true,
   };
+
+  it('validates the native Workspace result before advancing main and restores its bound schema', async () => {
+    const projectId = (await insertProject(db, { name: 'Native Workspace merge' })).projectId;
+    await ensureMainBranch(db, projectId);
+    const targetDigest = await commit(projectId, 'main', base, {
+      candidate: { requirements: { title: 'Draft' } },
+    });
+    await insertBranch(db, { projectId, name: 'dev', parentBranch: 'main' });
+    const sourceDigest = await commit(projectId, 'dev', base, {
+      candidate: { requirements: { title: 'Approved' } },
+    });
+    const request = {
+      db,
+      projectId,
+      sourceDigest,
+      targetDigest,
+      refName: 'main',
+      actor,
+      decisions,
+      message: 'Native Workspace',
+    };
+    const invalid = {
+      ...decisions,
+      schemaResolution: {
+        choices: {},
+        commands: [{ kind: 'set', path: 'candidate/requirements/title', value: 123 }],
+      },
+    };
+    await expect(commitRepositoryYOpsMerge({ ...request, decisions: invalid })).rejects.toThrow(
+      /does not pass/
+    );
+    expect((await getTransitionRefHead(db, { projectId, refName: 'main' })).head).toBe(
+      targetDigest
+    );
+    const merged = await commitRepositoryYOpsMerge(request);
+    const head = await getTransitionRefHead(db, { projectId, refName: 'main' });
+    expect(head.state.value).toEqual({ candidate: { requirements: { title: 'Approved' } } });
+    const view = await getTransitionViewForCommit(db, {
+      projectId,
+      refName: 'main',
+      commitId: merged.commitDigest,
+    });
+    expect(view?.checks.validation.runs[0]?.predicate).toMatchObject({
+      outcome: 'passed',
+      valid: true,
+      ready: true,
+    });
+    const main = (await findWorkspaceDraft(db, projectId, 'fixture:main'))!;
+    expect(main.workspace_state!.authoringBasis.refHead).toBe(merged.commitDigest);
+    expect(
+      (await resolveWorkspaceYSchema(main.workspace_state!, db, projectId)).schema?.nodes
+        .requirements?.slots?.title
+    ).toMatchObject({ type: 'string' });
+  });
 
   it('merges both contracts, validates combined content, and recovers the exact snapshot on a new branch', async () => {
     const input = await branches();
@@ -323,7 +383,7 @@ describe('Schema/content merge across verified Commits', () => {
       schema({ owner: { type: 'string' }, title: { type: 'string', maxLength: 30 } }),
       schema({ advantage: { type: 'string' }, title: { type: 'string', maxLength: 40 } })
     );
-    const app = new Hono().route('/', pullRequestRoutes).route('/', mergeRoutes);
+    const app = new Hono().route('/', pullRequestRoutes);
     const prefix = `/v1/projects/${input.projectId}/pull-requests`;
     const post = (url: string, body: unknown, method = 'POST') =>
       app.request(url, {
@@ -359,16 +419,27 @@ describe('Schema/content merge across verified Commits', () => {
       ...decisions,
       schemaResolution: { choices: { [path]: { value: 3 } }, commands: [] },
     };
-    const saved = await post(
-      `/v1/merge/drafts/${review.data.draft_id}`,
+    const wrongDraft = await post(
+      `${url}/merge-review`,
       {
+        draft_id: 'another-draft',
+        decisions: decision,
+        expected_decision_revision: review.data.decision_revision,
+      },
+      'PATCH'
+    );
+    expect(wrongDraft.status).toBe(409);
+    const saved = await post(
+      `${url}/merge-review`,
+      {
+        draft_id: review.data.draft_id,
         decisions: decision,
         expected_decision_revision: review.data.decision_revision,
       },
       'PATCH'
     );
     expect(saved.status).toBe(200);
-    const revision = (await saved.json()).data.decisionRevision;
+    const revision = (await saved.json()).data.decision_revision;
     // Schema choices persist across reload, but invalid combined content still blocks merging.
     const invalid = await (await app.request(`${url}/merge-review`)).json();
     expect(invalid.data.decisions.schemaResolution).toEqual(decision.schemaResolution);
@@ -384,14 +455,14 @@ describe('Schema/content merge across verified Commits', () => {
       },
     ] as never;
     const updated = await post(
-      `/v1/merge/drafts/${review.data.draft_id}`,
-      { decisions: decision, expected_decision_revision: revision },
+      `${url}/merge-review`,
+      { draft_id: review.data.draft_id, decisions: decision, expected_decision_revision: revision },
       'PATCH'
     );
     expect(updated.status).toBe(200);
     const stale = await post(
-      `/v1/merge/drafts/${review.data.draft_id}`,
-      { decisions: decision, expected_decision_revision: revision },
+      `${url}/merge-review`,
+      { draft_id: review.data.draft_id, decisions: decision, expected_decision_revision: revision },
       'PATCH'
     );
     expect(stale.status).toBe(409);

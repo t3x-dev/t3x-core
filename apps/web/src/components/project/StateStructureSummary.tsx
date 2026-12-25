@@ -1,72 +1,100 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRight, ChevronRight, Folder } from 'lucide-react';
+import { useMemo } from 'react';
+import { formatDate } from '@/domain/format/formatters';
+import { isOverviewFolder } from '@/domain/project/stateFieldTable';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
 import styles from './StateOverviewView.module.css';
 
-/** The same committed rows as the full inspector, with a bounded sidebar viewport. */
+const folderDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
+// Structure supplies pre-order rows. Keep the full path only for navigation;
+// keys can contain separators, so use depth to group the preview labels.
+function directoryEntries(rows: StatePointRow[]) {
+  const entries: { row: StatePointRow; keys: string[] }[] = [];
+  let current: string[] | undefined;
+  for (const row of rows) {
+    if (row.depth <= 1) {
+      current = undefined;
+      if (isOverviewFolder(row)) {
+        current = [];
+        entries.push({ row, keys: current });
+      }
+    } else if (row.depth === 2 && current && current.length < 4) {
+      current.push(row.key || '(empty key)');
+    }
+  }
+  return entries;
+}
+
 export function StateStructureSummary({
   rows,
   onInspect,
+  modifiedTimes,
 }: {
-  rows: StatePointRow[];
+  rows: StatePointRow[] | null;
   onInspect?: (path?: string) => void;
+  modifiedTimes?: ReadonlyMap<string, string>;
 }) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const visible: StatePointRow[] = [];
-  let hiddenBelow: number | undefined;
-  for (const row of rows) {
-    if (hiddenBelow !== undefined && row.depth > hiddenBelow) continue;
-    hiddenBelow = undefined;
-    visible.push(row);
-    if (row.expandable && !(expanded[row.id] ?? row.depth === 0)) hiddenBelow = row.depth;
+  const entries = useMemo(() => (rows ? directoryEntries(rows) : []), [rows]);
+  if (!entries.length) {
+    return (
+      <div className={styles.directoryEmpty}>
+        <span>{rows ? 'No top-level folders' : 'Directory unavailable'}</span>
+        {onInspect && (
+          <button type="button" className={styles.sidebarLink} onClick={() => onInspect()}>
+            View in Structure <ArrowRight aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    );
   }
   return (
-    <div className={styles.structureTree}>
-      {visible.map((row) => (
-        <div
-          key={row.id}
-          className={styles.structureRow}
-          style={{ paddingLeft: Math.min(row.depth, 6) * 12 }}
-        >
-          {row.expandable ? (
-            <button
-              type="button"
-              className={styles.structureToggle}
-              aria-label={`${(expanded[row.id] ?? row.depth === 0) ? 'Collapse' : 'Expand'} ${row.path}`}
-              aria-expanded={expanded[row.id] ?? row.depth === 0}
-              onClick={() =>
-                setExpanded((current) => ({
-                  ...current,
-                  [row.id]: !(current[row.id] ?? row.depth === 0),
-                }))
-              }
-            >
-              <ChevronRight aria-hidden="true" />
-            </button>
-          ) : (
-            <span className={styles.structureSpacer} />
-          )}
-          {onInspect ? (
-            <button
-              type="button"
-              className={styles.structureKey}
-              title={row.path}
-              aria-label={`Inspect ${row.path}`}
-              onClick={() => onInspect(row.path)}
-            >
-              {row.key || '(empty key)'}
-            </button>
-          ) : (
-            <span className={styles.structureKey}>{row.key || '(empty key)'}</span>
-          )}
-          <span className={styles.structureValue} title={row.value}>
-            {row.expandable ? row.type : row.value}
-          </span>
-        </div>
-      ))}
-      {!rows.length ? <p className={styles.sidebarHint}>This State has no nodes.</p> : null}
+    <div className={styles.directory}>
+      {entries.map(({ row, keys }) => {
+        const name = row.key || '(empty key)';
+        const modified = modifiedTimes?.get(row.path);
+        const preview =
+          row.type === 'array'
+            ? 'Array'
+            : keys.slice(0, 3).join(', ') + (keys.length > 3 ? '…' : '');
+        const content = (
+          <>
+            <span className={styles.entryName}>
+              <Folder aria-hidden="true" />
+              {name}
+            </span>
+            <span className={styles.entryPreview} title={preview}>
+              {preview}
+            </span>
+            <span className={styles.entryCount}>{row.value}</span>
+            <span className={styles.entryDate}>
+              {modified && (
+                <time dateTime={modified} title={`Last modified ${formatDate(modified)}`}>
+                  {folderDate.format(new Date(modified))}
+                </time>
+              )}
+            </span>
+            {onInspect && <ChevronRight aria-hidden="true" />}
+          </>
+        );
+        return onInspect ? (
+          <button
+            key={row.id}
+            type="button"
+            className={styles.structureRow}
+            aria-label={`Open ${name} in Structure`}
+            onClick={() => onInspect(row.path)}
+          >
+            {content}
+          </button>
+        ) : (
+          <div key={row.id} className={styles.structureRow}>
+            {content}
+          </div>
+        );
+      })}
     </div>
   );
 }

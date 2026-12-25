@@ -18,6 +18,7 @@ import {
   type UsageSummaryRow,
   useUsageSettings,
 } from '@/hooks/settings/useUsageSettings';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './UsageSettingsDashboard.module.css';
 
 const RANGE_OPTIONS = [7, 30, 90] as const;
@@ -78,7 +79,11 @@ function chartRows(rows: UsageSummaryRow[], days: number): UsageSummaryRow[] {
 }
 
 export function UsageSettingsDashboard() {
-  const [days, setDays] = useState<(typeof RANGE_OPTIONS)[number]>(30);
+  const { value: days, select: setDays } = useViewPreference({
+    key: 't3x.usage.days',
+    options: RANGE_OPTIONS,
+    defaultValue: 30,
+  });
   const [rangeOpen, setRangeOpen] = useState(false);
   const { data, previousData, error, loading, retry } = useUsageSettings(days);
   const rows = useMemo(() => chartRows(data?.summary ?? [], days), [data?.summary, days]);
@@ -89,7 +94,9 @@ export function UsageSettingsDashboard() {
     <div className={styles.page}>
       <div className={styles.inner}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href="/settings">Settings</Link>
+          <Link href="/settings" draggable={false}>
+            Settings
+          </Link>
           <span>/</span>
           <strong>Usage</strong>
         </nav>
@@ -292,7 +299,7 @@ function UsageChart({
             <polyline
               points={points.join(' ')}
               fill="none"
-              stroke="var(--accent-commit)"
+              stroke="var(--swatch-blue)"
               strokeWidth="2.5"
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -305,7 +312,7 @@ function UsageChart({
                   cx={cx}
                   cy={cy}
                   r="3.5"
-                  fill="var(--accent-commit)"
+                  fill="var(--swatch-blue)"
                   stroke="var(--surface-card)"
                   strokeWidth="1.5"
                   vectorEffect="non-scaling-stroke"

@@ -218,20 +218,7 @@ test.describe('DiffDisplayView Integration', () => {
   // Test 4: UI loads project page
   // ─────────────────────────────────────────────────────────────────────────
   test('UI loads project page', async ({ page }) => {
-    // Navigate directly to project canvas view
-    await page.goto(`/project/${projectId}?view=canvas`);
-
-    // Wait for canvas to appear
-    const canvas = page.locator('.react-flow');
-    await expect(canvas).toBeVisible({ timeout: 15000 });
-
-    // Verify canvas loaded with nodes
-    const nodes = page.locator('.react-flow__node');
-    const hasNodes = await nodes
-      .first()
-      .isVisible({ timeout: 15000 })
-      .catch(() => false);
-    // Commits may take longer to render
-    test.skip(!hasNodes, 'Canvas nodes not visible — commits may not render as nodes');
+    await page.goto(`/project/${projectId}?view=structure&commit=${encodeURIComponent(commitHash2)}`);
+    await expect(page.getByRole('link', { name: `View commit ${commitHash2}` })).toBeVisible({ timeout: 15000 });
   });
 });

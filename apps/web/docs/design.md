@@ -3,7 +3,9 @@
 Apply these principles when designing, changing, or reviewing a WebUI surface.
 They describe the expected design for affected areas. The
 [architecture](architecture.md) and [business contracts](business.md) govern
-what the UI can do and what its states mean.
+what the UI can do and what its states mean. For an object shown across
+views, follow the [object rendering guide](object-rendering.md) to preserve
+the facts while adapting its presentation.
 
 ## 1. General principles
 
@@ -60,9 +62,96 @@ Follow the [product frame](../../../AGENTS.md#project-frame).
   to expand. Use concise labels that identify the action, such as **Save
   draft**, **Verify**, or **Commit**.
 - **Easy to enter.** Let navigation show where the user is and what is
-  available. Introduce an unfamiliar page through its primary task or empty
-  state. Use a skippable, reopenable walkthrough when a task genuinely needs
-  sequential instruction.
+  available. Introduce an unfamiliar page through its primary task or
+  [empty state](#empty-states). Use a skippable, reopenable walkthrough
+  when a task genuinely needs sequential instruction.
+
+### Information architecture
+
+Organize pages by task. Place actions with the objects they affect. Use the
+selected version and the user's permissions to decide which actions to offer.
+Apply these rules when adding, moving, combining, or removing entry points.
+
+#### Choose the destination
+
+Give a task its own page when people need to open it directly, work across
+several objects, or come back to it independently. A page can be reached
+from a related task, as History is from State. The questions below guide
+placement without prescribing a row of navigation tabs.
+
+| Destination | Primary question |
+| --- | --- |
+| State | What does this committed version contain? |
+| History | Who changed what between these versions, and when? |
+| Schema | Which definition and constraints apply to this field? |
+| Workspace | Which edits are local, which are saved, and what am I reviewing for commit? |
+| Run | What ran, what was checked, and where did it fail? |
+| Pull requests | What would merging these changes do to the target branch? |
+| Community | Who participates and what collaboration activity can I see? |
+| Settings | How do I manage repository configuration and access? |
+| [Explore](explore.md#e-01-public-project-introduction-and-navigation) | Which projects and published works can I discover and read? |
+
+Use a [Workspace tool card](workspace-shell.md#scope-a-tool-change) for one
+action that fits beside the conversation. Use an inspector for details
+that depend on the current selection. For example, show a failed check on a
+card, open Run to investigate it, and show the selected case's evidence
+beside its result.
+
+#### Decide what stays visible
+
+Give the main area to the content or decision. Keep the relevant
+[object and version](business.md#b-02-object-and-version-labels), scope,
+risks, and blocking findings visible where the user acts. Group related
+metadata in one place. A full log can open on demand while the failed check
+and its consequence stay visible. An infrequent action can move into a named
+menu on its object. For example, **Export State** belongs to the selected
+[committed version](../../../docs/architecture/state-export.md), even when
+the reader has filtered the tree to one field.
+
+#### Preserve context and capabilities
+
+- **Switching views.** Keep the same version, field path, and comparison
+  endpoints as applicable. Search changes the results, expansion reveals
+  children, and selection determines what the inspector explains. Label
+  [partial representations](business.md#b-06-content-representation-and-consistency)
+  and make their omissions clear.
+- **Reopening a view.** Apply the [selector preference rules](architecture.md#selector-preferences).
+  Make restored filters visible and easy to clear, including when they hide
+  every result.
+- **Changing tasks.** Name the destination and pass only the context it
+  accepts. A repository-wide Run list has no branch filter. On return,
+  restore the source selection, filters, reading position, and focus where
+  still valid. Keep a pinned version selected when the branch advances.
+  If the exact target is unavailable, explain the limitation and offer a
+  supported way back. Follow the
+  [navigation rules](architecture.md#url-and-navigation-rules).
+- **Taking action.** A link locates an object. Check access and require an
+  explicit action for a change. Keep the
+  [outcome and recovery options](architecture.md#a-03-write-acknowledgement-and-recovery)
+  with the affected object, including when the outcome is unknown.
+- **Removing an entry point.** Map each existing capability to its new
+  location, eligible users, prerequisites, and return path. Check that a
+  user with the same access can still find it and act on the same object
+  and version. Keep the entry until that holds or the capability is
+  explicitly retired. Check unavailable states and
+  [supported older links](architecture.md#a-05-supported-and-compatibility-paths).
+
+#### Design references
+
+Start with the [Workbench demo](references/README.md#workbench) for reading
+order and navigation. Use it as a comparison point. Improve the layout and
+interaction where the task benefits. Adapt examples to real data,
+permissions, and T3X contracts. Account for supported actions even when
+the demo omits them.
+Use the following patterns to resolve specific design questions.
+
+| Reference | Application in T3X |
+| --- | --- |
+| [GitHub permanent links](https://docs.github.com/en/repositories/working-with-files/using-files/getting-permanent-links-to-files) | Distinguish a link to a moving branch from one to the exact version being read. |
+| [lakeFS data versioning](https://docs.lakefs.io/guides/version-data/) | Make snapshots and comparisons easy to reach from data browsing. Keep private Workspace identity separate from the shared branch. |
+| [HCP Terraform saved plans](https://developer.hashicorp.com/terraform/cloud-docs/workspaces/run/modes-and-options#saved-plans) | Surface changes that invalidate a planned action. In T3X, retain [stale evidence](business.md#b-07-check-scope-and-readiness) with its original version and block its reuse for a new decision. |
+| [Confluent schema comparison](https://docs.confluent.io/cloud/current/sr/schemas-manage.html#compare-schema-versions) | Open the definition bound to the inspected field and identify both versions when comparing definitions. |
+| [GitLab diff versions](https://docs.gitlab.com/user/project/merge_requests/versions/) | Show which comparison a reviewer saw and which changes subsequent updates introduced, when the evidence supports it. |
 
 ## 3. Visual and interaction standards
 
@@ -94,6 +183,43 @@ can wrap. The body chooses its width independently. When checking navigation
 between pages, compare the brand position and right inset at the same viewport
 width, including on pages with scrolling content.
 
+### Responsive page spacing
+
+Center the body in the space left after persistent navigation. Measure that
+pane before scrollbars consume space. Use the [shared spacing variables](../src/app/globals.css)
+for every appearance. Give one region responsibility for the outer margins
+so that nested panels only add their own internal padding. Use
+`data-page-frame` for centered content or `--page-reading-inset` for the
+horizontal padding of a full-width region. If the page scrolls inside a
+fixed shell, put `data-page-scroll` on the scroll region around the frame.
+Reserve equal scrollbar space on both sides.
+
+- **Reading and browsing.** State, Schema reading, History, Run, pull requests,
+  Community, settings, Explore, repository lists, source evidence, evaluation
+  reports, invitations and shared results use a 1220px maximum.
+  Reserve 2.5% of the pane on each side, clamped to 16–32px. Once the body
+  reaches the maximum, divide the remaining space equally between the sides.
+  Align page headings, filters, content and footers to the same edges. A
+  settings sidebar is part of that body. Keep card columns stable on short
+  result pages.
+- **Short forms.** Use the same margins and allow a narrower centered column
+  for a single task, such as the 760px repository creation form.
+- **Editing and comparison.** Schema Studio, Canvas, side-by-side Diff and
+  Workspace can use the available pane width. Keep horizontal overflow local
+  to the editor, table or comparison that needs it.
+
+Use 12–16px between adjacent sections and 16–24px above the first heading
+where the page owns that space. Let available width drive wrapping and
+column changes. For example, State Overview places its information sidebar
+below the index when the body is 800px wide or less.
+
+For a spacing change, compare the outer edges at the same width across
+affected views, including short and scrolling content. A 1539px pane leaves
+159.5px on each side, a 960px pane leaves 24px and a 390px pane leaves 16px.
+Check the relevant narrow layout for clipped controls and page-level overflow.
+
+### State page layout
+
 For State, keep Header above the scroll region and place Content and Footer
 inside it. Let Content fill the available height when short. As Content
 grows, Footer moves to its actual end. Overview and Structure share the
@@ -103,6 +229,13 @@ Content. At narrower widths, let the header reflow.
 [State scroll and footer](../src/components/project/StatePageFrame.tsx)
 
 ### Workspace Shell layout
+
+Keep chat centered at up to 800px when tools are hidden. In card and panel
+layouts, center the open conversation sidebar and chat together. Use compact
+side margins of 1.25% of the pane, clamped to 12–20px. Continuous keeps its
+edge-to-edge surface and applies that spacing inside it. Split and focused
+views use the available width for tools. Preserve user-adjusted pane sizes
+and switch between chat and tools when the inner width is 720px or less.
 
 Start with chat alone. Users can bring tools alongside it, focus on a tool
 and return to chat. An incoming reply keeps hidden tools hidden and preserves
@@ -172,10 +305,11 @@ clear label and keep its content, feedback, and controls together. Inside a
 module, use aligned rows, lists, or light dividers for related fields. Add an
 inner boundary for a distinct child object when it communicates ownership.
 
-For example, State Overview groups README, repository information, structure
-preview, and current version into four modules. State Structure has one
-workbench with Details inside it. On narrow screens, secondary modules can
-stack while retaining their relationship to the main content.
+For example, State Overview can lead with a commit summary and a content
+index above the README. A compact side panel can group repository information
+and the Schema binding. Let an index entry open its group in Structure, where
+Details explains the selected field. On narrow screens, keep Details reachable
+from that field and restore the selection when the reader returns.
 
 In Workspace Shell, group a tool around one user action. An information card
 supports reading or comparison. An action card makes a change or records a
@@ -187,6 +321,27 @@ For a consequential two-step action, keep the evidence on the card. Replace
 the first button with a quiet way back and put the specific confirmation
 beside it. Use the accent for an ordinary decision and danger styling for
 discard. Repeating the original click or key must never confirm the action.
+
+#### Workspace Shell scrollbars
+
+When content overflows, reveal a thin scrollbar thumb on demand. Keep the
+track transparent and the text in place as the thumb appears and disappears.
+Wheel, touch and keyboard scrolling must work even when the thumb is hidden.
+
+| Region | When to show the thumb |
+| --- | --- |
+| Tool card | Show it on hover anywhere in the scrollable body to help readers discover more content. Hide it on pointer exit. Keep it in the right gutter, clear of text and above any fixed actions. |
+| Chat history | Show it while the reader scrolls or the pointer is near the right edge for dragging. Fade it once scrolling stops and the pointer is away from the edge. |
+
+Hovering over messages, restoring a conversation and following a streaming
+reply should not reveal the chat scrollbar. When readers scroll up, preserve
+their place as replies arrive and show **Scroll to latest message** above
+the composer until they return to the bottom.
+
+Check short and long content in a narrow split view. Hovering in the middle
+of each pane should reveal a thumb only in the overflowing tool card. Verify
+that the last row stays clear of fixed actions and that returning to the
+latest message resumes automatic following.
 
 #### Card recovery
 
@@ -220,14 +375,70 @@ For many items, choose grouping, pagination, or scrolling based on the task.
 Wrap or expand long values and offer a keyboard- and touch-accessible way to
 read any truncated information.
 
+### Empty states
+
+Let users scan their options before deciding which details to read. Where
+the content would normally appear, pair a short status with the next
+action in one row. For several ways to start, give each a labelled row
+or card. Keep actions usable with optional explanations and examples
+collapsed. Match the surrounding spacing and let the content set the height.
+
+- **Name the gap precisely.** Say only what the
+  [current read confirms](architecture.md#a-02-read-refresh-and-invalidation).
+  A branch with no commits can still have a private Draft. Offer to
+  continue it when available.
+- **Offer a step the user can take.** If work can begin in place, show
+  the control directly, as in [Workspace chat](workspace-shell.md#live-chat).
+  If a prerequisite is missing, guide the user to it. For example, in a
+  repository with no commits, Pull requests can direct an editor to
+  Workspace to make the first commit. A quiet status is enough when
+  there is no available action.
+- **Keep a way back to results.** When the whole collection is empty,
+  omit search and filter controls that serve no purpose. When only a
+  tab or query is empty, keep other tabs reachable and
+  [active filters](#preserve-context-and-capabilities) visible and easy
+  to clear.
+
+**Verify** with optional details closed. Can users tell what is missing
+and act from the visible labels alone? Compare an empty collection, a
+filtered result with no matches and a failed read. Check that each action
+respects access and carries the intended context.
+
+### Corner radius
+
+Choose a scale by component size and density across the WebUI. Use **Compact**
+for everyday workbench surfaces, including wide data tables. Use **Roomy**
+for larger, more generously padded components such as a standalone reading
+card or dialog. A compact toolbar inside a large card keeps its own scale.
+
+| Component | Compact | Roomy |
+| --- | --- | --- |
+| Panel, card, or table perimeter | 8px | 12px |
+| Button | 7px | 8px |
+| Input, selector, or control group | 6px | 8px |
+| Small inset element | 4px | 6px |
+| Shared edge or continuous data row | 0px | 0px |
+
+Round the exposed corners of a joined surface. Use dividers between rows
+and adjoining panes. For example, a tree and its inspector share one rounded
+perimeter with square corners along their seam. Check that adjacent surfaces
+meet cleanly and that clipping preserves focus indicators.
+
+Special components can define their own geometry when the shape serves a
+purpose, such as a pill badge or circular avatar. Discuss other exceptions
+in the context of the component and keep the same treatment across its uses.
+
 ### Color and tokens
 
 The default WebUI design, **Card desk**, and Workspace Shell share the
 [workbench colors](../src/styles/design-variants.css). Keep the page,
 repository header and cards neutral in both light and dark modes. Check
 that the default design preview in Settings matches the rendered page.
-Other selected designs may use their own surfaces. Warning and change
-indicators retain their semantic colors.
+Split browser and Workflow board keep their own surfaces and artwork.
+The saved **Accent color** controls interactions in every design. Light,
+Dark and the resolved System setting select the corresponding contrast
+pair. A named swatch always shows its own color, including while another
+accent is active.
 
 Build workbench surfaces and typography on a grayscale hierarchy. Use white
 and near-white grays in light mode, with dark grays in dark mode. Establish
@@ -240,7 +451,7 @@ the action or state needs additional emphasis.
 
 | Meaning | Color |
 | --- | --- |
-| Links, local selection, focus, and emphasized primary actions | Blue accent |
+| Links, local selection, focus, and emphasized primary actions | Selected accent (Blue by default, Purple or Teal) |
 | Commit action | Blue |
 | Push action | Green |
 | Successful outcome or passed verification | Green with a result label |
@@ -252,14 +463,46 @@ Use distinct action and result labels even when they share a hue. For
 example, **Push** names an action, **Pushed** reports its confirmed result,
 and **Verification passed** reports the outcome of a check.
 
-For shared light-theme mappings, the selected blue baseline is `#0969DA`
-for text and solid fill and `#DDF4FF` for soft fill. The green baseline is
-`#1A7F37` for text, `#1F883D` for solid fill, and `#DAFBE1` for soft fill.
-Use white on the specified solid fills. Choose dark-theme values for their
-actual foreground and background pairings. Select hover, pressed, selected,
-focus, and disabled treatments by control role. Check the existing mapping
-before applying these design baselines.
-[Primer color primitives](https://primer.style/product/primitives/color/)
+Use the [shared palette](../src/styles/design-variants.css) for pages,
+dialogs and portalled controls. Use the default Button for ordinary actions,
+including preparation and navigation. Reserve its `commit` variant for
+committing a change. Keep result labels, Diff, syntax, branch identities,
+avatars and illustrations independent of the selected accent.
+
+Use `--action` for links and solid fills, `--on-accent` for text on those
+fills, `--action-soft` for tinted surfaces and `--ring` for keyboard focus.
+Use `--action-hover` and `--action-pressed` on solid controls. Older
+`--accent-commit` names are interaction aliases. Use `--commit` and
+`--commit-soft` for the stable Commit color. Keep these roles shared
+across page and overlay boundaries. Compare the real components at
+`/dev/ui-components` in development, then check the affected page.
+
+These light-theme references describe Card desk with Blue selected.
+Give ordinary repository tags one neutral or softly tinted treatment.
+A difference in name alone carries no color meaning.
+
+| Role | Light-theme reference |
+| --- | --- |
+| Page background | `#F8F9FB` |
+| Card or reading surface | `#FFFFFF` |
+| Secondary surface or table header | `#F6F8FA` |
+| Outer border | `#D4DBE4` |
+| Inner divider | `#E2E7EE` |
+| Primary text | `#161B23` |
+| Secondary text | `#576172` |
+| Link, focus, or primary action | `#0759BA` |
+| Soft blue selection | `--action-soft` |
+| Neutral hover | `#EEF3F9` |
+| Green | `#06775C` |
+| Red | `#B62032` |
+| Amber | `#965305` |
+| Purple for distinct object types where useful | `#7351C7` |
+
+Adapt shades and fills to the actual background, content, and interaction
+state. For example, darken selected text on a tinted row if needed for
+contrast. Preserve the meaning of each color across themes. Choose dark-mode
+values against their own surfaces. Check legibility and distinguish hover,
+pressed, selected, focus, and disabled states in both modes.
 
 Reuse the closest matching [UI primitives](../src/components/ui/) or
 [shared components](../src/components/shared/). Get runtime values from
@@ -290,15 +533,26 @@ to adjust density before reducing type size.
 ## Design review
 
 1. Identify the task, primary action, object or version, and evidence the user
-   needs. Compare names across entry points and check the [interface language](#interface-language). Check that wording and available actions match the governing contracts.
-2. Review the affected states, including content extremes, loading, confirmed
-   empty, failed or stale reads, unconfirmed writes, and recovery where
+   needs. Check [information architecture](#information-architecture) by
+   following a task out and back. For example, start on a pinned commit,
+   open a group from Overview, select a field in Structure, switch between
+   Tree and Code, then visit History. Return after the branch advances.
+   Verify the original commit, field, and reading position. Check the
+   [interface language](#interface-language) and available actions against
+   the governing contracts across entry points.
+   When a sample covers the task, explain what you kept or improved and
+   check for regressions in access to actions and evidence.
+2. Review content extremes, loading, [confirmed empty states](#empty-states),
+   failed or stale reads, unconfirmed writes, and recovery where
    relevant. Check that retained data keeps its original identity and that
    recovery does not imply an unsupported server capability. In grayscale,
    check page and card boundaries and object and status recognition. With
    optional disclosure closed, check that the user can still complete the main
-   task. Check that layout and alignment survive longer content, narrower
-   widths, and larger text.
+   task. Check that layout and alignment survive longer content and larger text.
+   Match visual verification to the affected behavior. Use a representative
+   desktop viewport by default. Check additional widths only when the change
+   affects responsive behavior, addresses a known layout defect, or has explicit
+   acceptance requirements. Avoid routine device and viewport sweeps.
 3. Check affected interactions such as focus, keyboard navigation, and
    recovery. Follow the
    [repository verification policy](../../../AGENTS.md#verification) for code

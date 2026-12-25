@@ -1,0 +1,488 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-width: 0;
+  color: var(--text-primary);
+  background: var(--workbench-ground);
+  font-size: 14px;
+}
+.shell button:not(:disabled),
+.controls select {
+  cursor: pointer;
+}
+.shell :is(button, a, select):focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: 2px;
+}
+.secondary,
+.controls,
+.variants,
+.restore,
+.details {
+  display: flex;
+  align-items: center;
+}
+.secondary {
+  position: relative;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding-right: var(--header-gutter);
+}
+.controls {
+  min-width: 0;
+  gap: 14px;
+  margin: 4px 0 7px auto;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.controls select {
+  padding: 4px;
+  background: var(--surface-card);
+  border-radius: 5px;
+  font: inherit;
+}
+.variants {
+  background: var(--surface-panel);
+  border: 1px solid var(--stroke-divider);
+  padding: 2px;
+  border-radius: 8px;
+  gap: 2px;
+}
+.variants button {
+  padding: 5px 11px;
+  min-height: 28px;
+  white-space: nowrap;
+  border-radius: 6px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.variants button:hover {
+  color: var(--accent-commit);
+}
+.variants b {
+  font: 600 12px var(--font-mono);
+}
+.variants button[aria-pressed="true"] {
+  color: var(--accent-commit);
+  background: var(--surface-card);
+  box-shadow:
+    0 1px 4px #08204422,
+    0 0 0 1px var(--stroke-divider);
+  font-weight: 600;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scroll-padding-block: 10px;
+  scrollbar-gutter: stable;
+}
+.page {
+  width: min(1152px, 92%);
+  margin-inline: auto;
+  padding-top: 30px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.heading {
+  composes: heading from "../../../components/project/RepositoryCards.module.css";
+}
+.actions {
+  composes: actions from "../../../components/project/RepositoryCards.module.css";
+}
+.create {
+  composes: create from "../../../components/project/RepositoryCards.module.css";
+}
+.entries {
+  composes: entries from "../../../components/project/RepositoryCards.module.css";
+}
+.item {
+  composes: item from "../../../components/project/RepositoryCards.module.css";
+}
+.mark {
+  composes: mark from "../../../components/project/RepositoryCards.module.css";
+}
+.name {
+  composes: name from "../../../components/project/RepositoryCards.module.css";
+}
+.more {
+  composes: more from "../../../components/project/RepositoryCards.module.css";
+}
+.tags {
+  composes: tags from "../../../components/project/RepositoryCards.module.css";
+}
+.metadata {
+  composes: metadata from "../../../components/project/RepositoryCards.module.css";
+}
+.footer {
+  composes: footer from "../../../components/project/RepositoryCards.module.css";
+}
+.page[data-art="branches"] .heading {
+  color: #f9fbff;
+  background:
+    radial-gradient(ellipse at 86% 94%, #153770, transparent 60%),
+    linear-gradient(110deg, #111a30, #122856 70%, #101c48);
+  border-color: #23396a;
+}
+.page[data-art="branches"] .actions .create {
+  background: white;
+  color: #11203c;
+}
+.page[data-art="branches"] .actions .create:hover {
+  background: #d9e9ff;
+}
+.branchArtwork {
+  --art-highlight: white;
+}
+.branchArtwork {
+  --branch-grid: #c0deff;
+  --branch-ribbon-start: #2168ee;
+  --branch-ribbon-center: #61eaff;
+  --branch-ribbon-end: #6997ff;
+  --branch-glow: #8aaaff;
+  --branch-node-fill: #101f49;
+  --branch-upper-line: #9c93ff;
+  --branch-lower-line: #559aff;
+  --branch-guide: #65eeff;
+  --branch-main-node: #6cf3ff;
+  --branch-upper-node: #c3adff;
+  --branch-lower-node: #65acff;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 210px;
+  color: var(--text-secondary);
+}
+
+.page[data-layout="list"] .entries {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-card);
+}
+.page[data-layout="list"] .item {
+  block-size: auto;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 19%) 147px 26px;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "mark name tags meta more"
+    "mark description tags meta more";
+  align-items: center;
+  gap: 0 16px;
+  padding: 17px 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.page[data-layout="list"] .item:first-child {
+  border-radius: 12px 12px 0 0;
+}
+.page[data-layout="list"] .item:last-child {
+  border-radius: 0 0 12px 12px;
+}
+.page[data-layout="list"] .item:only-child {
+  border-radius: 12px;
+}
+.page[data-layout="list"] .item + .item {
+  border-top: 1px solid var(--stroke-divider);
+}
+.page[data-layout="list"] .item:is(:hover, :focus-within) {
+  background: var(--surface-panel);
+}
+.page[data-layout="list"] .name {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.page[data-layout="list"] .name h2 {
+  font-size: 16px;
+}
+.page[data-layout="list"] .name > span {
+  border: 1px solid var(--stroke-divider);
+  padding: 0 6px;
+  font-size: 11px;
+}
+.page[data-layout="list"] .item p {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.page[data-layout="list"] .tags {
+  margin: 0;
+}
+.page[data-layout="list"] .metadata {
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.page[data-layout="list"] .more {
+  top: 0;
+}
+.page[data-layout="list"] .mark {
+  width: 38px;
+  height: 38px;
+}
+.page[data-layout="list"] .item:not(:has(p)) .name {
+  grid-row: span 2;
+}
+.dialog {
+  max-height: 85dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--surface-card);
+}
+.dialog form {
+  display: grid;
+  gap: 16px;
+}
+.details,
+.restore {
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.restore {
+  justify-content: space-between;
+}
+
+@media (max-width: 1060px) {
+  .page[data-layout="list"] .item {
+    grid-template-columns: auto minmax(0, 1fr) 128px 26px;
+    grid-template-areas: "mark name meta more" "mark description meta more" ". tags meta more";
+  }
+  .page[data-layout="list"] .tags {
+    margin-top: 8px;
+  }
+}
+@media (min-width: 761px) and (max-width: 960px) {
+  .secondary > nav {
+    padding-right: 0;
+  }
+  .variants b,
+  .variants button > span {
+    display: none;
+  }
+  .controls {
+    gap: 4px;
+  }
+}
+@media (max-width: 900px) {
+  .variants button {
+    padding-inline: 6px;
+  }
+  .controls {
+    gap: 6px;
+  }
+}
+@media (max-width: 760px) {
+  .controls .artPicker {
+    position: absolute;
+    right: 14px;
+    top: 8px;
+  }
+  .secondary {
+    padding: 0;
+  }
+  .controls {
+    padding: 0 16px;
+    justify-content: space-between;
+    width: 100%;
+    margin-block: 6px 10px;
+  }
+  .variants {
+    overflow: auto;
+  }
+  .page {
+    padding-top: 18px;
+    width: calc(100% - 32px);
+  }
+  .page[data-layout="list"] .item {
+    padding: 15px;
+    gap: 0 12px;
+    grid-template-columns: auto minmax(0, 1fr) 24px;
+    grid-template-areas: "mark name more" "mark description description" ". tags tags" ". meta meta";
+  }
+  .page[data-layout="list"] .mark {
+    align-self: start;
+    grid-row: 1;
+  }
+  .page[data-layout="list"] .metadata {
+    margin-top: 9px;
+    flex-direction: row;
+    align-items: center;
+  }
+  .page[data-layout="list"] .item:not(:has(p)) .name {
+    grid-row: 1;
+  }
+  .page[data-layout="list"] .more {
+    align-self: start;
+  }
+}
+@media (max-width: 660px) {
+  .variants button > span {
+    display: none;
+  }
+  .controls {
+    font-size: 11px;
+    padding-inline: 10px;
+  }
+  .controls select {
+    padding: 3px 0;
+    max-width: 78px;
+  }
+  .variants button {
+    gap: 3px;
+    padding: 4px 5px;
+  }
+  .variants b {
+    font-size: 11px;
+  }
+}
+@media (max-width: 440px) {
+  .variants button {
+    padding: 4px 5px;
+  }
+  .variants b {
+    display: none;
+  }
+  .page[data-layout="list"] .item {
+    padding: 12px;
+    column-gap: 9px;
+  }
+  .page[data-layout="list"] .mark {
+    width: 30px;
+    height: 30px;
+  }
+  .page[data-layout="list"] .metadata {
+    font-size: 11px;
+    gap: 8px;
+  }
+}
+@media (max-width: 375px) {
+  .controls {
+    padding-inline: 6px;
+  }
+  .variants button {
+    padding-inline: 3px;
+  }
+  .controls select {
+    max-width: 68px;
+  }
+}
+
+.overview {
+  overflow: auto;
+  padding: 16px 20px;
+  flex: 1;
+  display: flex;
+  background: var(--surface-panel);
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 22px;
+  width: min(100%, clamp(900px, calc((100dvh - 224px) * 2.1), 1760px));
+  margin: auto;
+}
+.tile {
+  position: relative;
+  min-width: 0;
+}
+.tile > button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin-bottom: 7px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.tile > button b {
+  font: 600 13px var(--font-mono);
+  color: var(--accent-commit);
+}
+.tile > button svg {
+  color: var(--text-secondary);
+}
+.tile > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.tile:is(:hover, :focus-within) > button {
+  color: var(--accent-commit);
+}
+.tile:is(:hover, :focus-within) .snapshot {
+  border-color: var(--accent-commit);
+}
+.snapshot {
+  container-type: inline-size;
+  aspect-ratio: 2.08;
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: 12px;
+  background: var(--workbench-ground);
+  box-shadow: 0 1px 4px #192c4608;
+}
+.snapshot .page {
+  --sheet: 1200px;
+  width: var(--sheet);
+  transform-origin: 0 0;
+  transform: scale(tan(atan2(100cqw, var(--sheet))));
+  padding: 24px;
+}
+.snapshot .footer {
+  display: none;
+}
+@media (max-width: 1060px) {
+  .board {
+    width: min(100%, 780px);
+  }
+  .snapshot {
+    aspect-ratio: 1.5;
+  }
+  .snapshot .page {
+    --sheet: 900px;
+  }
+}
+@media (max-width: 760px) {
+  .overview {
+    padding: 12px;
+  }
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 520px);
+  }
+  .snapshot .page {
+    --sheet: 680px;
+    padding: 14px;
+  }
+  .snapshot {
+    aspect-ratio: 1.22;
+  }
+}
+@media (max-width: 660px) {
+  .snapshot .page {
+    --sheet: 460px;
+  }
+  .snapshot {
+    aspect-ratio: 1.04;
+  }
+}

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expectFixedSchemaReview } from '../fixtures/schema-review';
+import { confirmAdoption, expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 
@@ -25,15 +25,23 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     await page.setViewportSize({ width: 1480, height: 960 });
     await page.goto(`${branchUrl}/schemas?workspace=${workspaceId}&candidate=${candidates['t3x/prd-core']}`, { waitUntil: 'networkidle' });
     await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Apply schema and review', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Manage sources', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Preview candidate adoption', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Compose with modules', exact: true }).click();
     // Legacy V1 requires are suggestions in open V2 composition, not mandatory locks.
     await page.getByRole('checkbox', { name: 'Select Technology Stack for combination' }).check();
     await page.getByRole('checkbox', { name: 'Select System Architecture for combination' }).check();
     await expect(page.getByRole('checkbox', { name: 'Select System Architecture for combination' })).toBeEnabled();
     await page.getByRole('checkbox', { name: 'Select Technology Stack for combination' }).uncheck();
-    await page.getByRole('button', { name: 'Combine selected…', exact: true }).click();
-    await page.getByRole('button', { name: 'Save combined draft', exact: true }).click();
+    const combine = page.getByRole('button', { name: 'Combine selected…', exact: true });
+    await combine.click();
+    const saveCombination = page.getByRole('button', { name: 'Save combined candidate', exact: true });
+    await expect(saveCombination).toBeEnabled();
+    await expect(page.getByRole('dialog')).toContainText('Release planning');
+    await page.screenshot({ path: testInfo.outputPath('modules-preview.png'), animations:'disabled' });
+    await page.getByRole('button',{name:'Back',exact:true}).click();
+    await expect(page.getByRole('checkbox', { name: 'Select System Architecture for combination' })).toBeChecked();
+    await combine.click();
+    await saveCombination.click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect((await (await request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`)).json()).data.workspace.schemaBindings).toHaveLength(0);
     await page.screenshot({ path: testInfo.outputPath('studio-desktop.png'), animations: 'disabled' });
@@ -46,14 +54,15 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     for await (const chunk of stream!) yaml += chunk.toString();
     expect(yaml).toContain('system_architecture');
     await page.getByRole('dialog', { name: 'Schema YAML editor' }).getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    await confirmAdoption(page);
     await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
     await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Schema review' })).toContainText('system_architecture');
     await expect(page.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('studio-review.png'), animations: 'disabled' });
-    await page.getByRole('link', { name: 'Edit in Compose', exact: true }).click();
+    await page.getByRole('link', { name: 'Edit in Classic workspace', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
     const applied = (await (await request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`)).json()).data.workspace;
     expect(applied.schemaBindings[0]).toMatchObject({ mode: 'draft_override', compositionRevision: 1 });

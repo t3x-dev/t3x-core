@@ -28,6 +28,7 @@ export interface ArtifactProps {
 export function StateArtifactContent({
   children,
   primaryCopy = false,
+  cardLabels = false,
   projectId,
   projectName,
   projectDescription,
@@ -37,6 +38,7 @@ export function StateArtifactContent({
   href,
 }: ArtifactProps & {
   primaryCopy?: boolean;
+  cardLabels?: boolean;
   children: (parts: {
     copy: ReactNode;
     exportMenu: ReactNode;
@@ -61,7 +63,9 @@ export function StateArtifactContent({
     const copied = await copy(url);
     setFeedback({
       text: copied
-        ? 'Version link copied. Repository access is required.'
+        ? cardLabels
+          ? 'Card link copied. Recipients need repository access.'
+          : 'Version link copied. Repository access is required.'
         : 'Unable to copy the link.',
       error: !copied,
     });
@@ -100,14 +104,15 @@ export function StateArtifactContent({
         onClick={() => void share()}
         disabled={!data}
       >
-        <Link2 aria-hidden="true" /> Copy version link
+        <Link2 aria-hidden="true" /> {cardLabels ? 'Copy card link' : 'Copy version link'}
       </Button>
     ),
     exportMenu: (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="outline" disabled={!data || busy}>
-            <Download aria-hidden="true" /> {busy ? 'Exporting…' : 'Export'}
+            <Download aria-hidden="true" />{' '}
+            {busy ? 'Exporting…' : cardLabels ? 'Download card' : 'Export'}
             <ChevronDown aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>

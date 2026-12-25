@@ -10,6 +10,9 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/team/project/schemas',
   useRouter: () => ({ replace: mocks.replace }),
 }));
+vi.mock('@/components/schemas/SchemaReading', () => ({
+  SchemaReading: () => <div>Read definition</div>,
+}));
 vi.mock('@/components/schemas/SchemaStudioExperience', () => ({
   SchemaStudioExperience: () => <div>Project Studio</div>,
 }));
@@ -18,10 +21,11 @@ beforeEach(() => {
   mocks.query = '';
   mocks.replace.mockReset();
 });
-it('opens the editor even when the retired Bindings preference is stored', () => {
+it('opens the bound version read-only even with retired editor preferences', () => {
   localStorage.setItem('t3x.schemas-view:p', 'active');
   render(<SchemaCatalogExperience projectId="p">{null}</SchemaCatalogExperience>);
-  expect(screen.getByText('Project Studio')).toBeInTheDocument();
+  expect(screen.getByText('Read definition')).toBeInTheDocument();
+  expect(screen.queryByText('Project Studio')).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Bindings' })).not.toBeInTheDocument();
 });
 it.each([

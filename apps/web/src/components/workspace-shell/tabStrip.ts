@@ -16,6 +16,24 @@ export function watchTabStrip(trigger: HTMLButtonElement) {
 
   const updateEdges = () => {
     const remaining = list.scrollWidth - list.clientWidth - list.scrollLeft;
+    const frame = list.getBoundingClientRect();
+    const tabs = Array.from(list.children, (tab) => {
+      const { left, right, width } = tab.getBoundingClientRect();
+      const visible = Math.min(right, frame.right) - Math.max(left, frame.left);
+      // Leave room for a readable label beside the reserved, hidden close button.
+      const clipped = visible < width - 1;
+      const fragment = clipped && visible < 112;
+      const inset = !fragment && left < frame.left - 1 ? frame.left - left + 6 : 0;
+      return { tab, clipped, fragment, inset };
+    });
+    for (const { tab, clipped, fragment, inset } of tabs) {
+      if (tab instanceof HTMLElement) {
+        if (inset) tab.style.setProperty('--tab-inset', inset + 'px');
+        else tab.style.removeProperty('--tab-inset');
+      }
+      tab.toggleAttribute('data-clipped', clipped);
+      tab.toggleAttribute('data-fragment', fragment);
+    }
     list.toggleAttribute('data-overflow-left', list.scrollLeft > 1);
     list.toggleAttribute('data-overflow-right', remaining > 1);
   };

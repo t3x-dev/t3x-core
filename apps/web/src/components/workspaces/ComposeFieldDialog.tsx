@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { composeValueLabel } from '@/domain/composePresentation';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import type { DraftStructureNode, DraftYOp } from '@/domain/workspaces/draftStructure';
+import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { ComposeDraftValueEditor } from './ComposeDraftValueEditor';
@@ -50,6 +52,7 @@ export function ComposeFieldDialog({
   current,
   workingCopyError,
   onContentInputChange,
+  saveStatus,
   onSubmit,
   error,
   pending = false,
@@ -61,12 +64,13 @@ export function ComposeFieldDialog({
   focusSchemaPath,
 }: {
   activity: ReturnType<typeof useComposeActivity>;
-  initialView: 'structure' | 'yaml';
+  initialView?: 'structure' | 'yaml';
   title: string;
   onClose: () => void;
   onDiscuss: () => void;
   current?: TransitionProtocolValue;
   workingCopyError?: string | null;
+  saveStatus?: string;
   onContentInputChange?: (editing: boolean) => void;
   onSubmit?: (operations: DraftYOp[], reason: string) => Promise<boolean>;
   error?: string | null;
@@ -85,7 +89,12 @@ export function ComposeFieldDialog({
   const [contentReset, setContentReset] = useState(0);
   const schemaNavigation = useRef<SchemaEditorNavigation | null>(null);
   const [closeRequested, setCloseRequested] = useState(false);
-  const [view, setView] = useState(initialView);
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.workspace.edit-view',
+    options: ['structure', 'yaml'],
+    defaultValue: 'structure',
+    initialValue: initialView,
+  });
   const [selected, setSelected] = useState<DraftStructureNode | null>(null);
   const [saving, setSaving] = useState(false);
   const [editingStructure, setEditingStructure] = useState(false);
@@ -95,10 +104,9 @@ export function ComposeFieldDialog({
     onContentInputChange?.(contentInputOpen);
     return () => onContentInputChange?.(false);
   }, [contentInputOpen, onContentInputChange]);
-  const document =
-    workingCopyError || activity.awaitingPublishRefresh
-      ? undefined
-      : (current ?? activity.view?.current);
+  const document = workingCopyError
+    ? undefined
+    : (current ?? (activity.awaitingPublishRefresh ? undefined : activity.view?.current));
   const renderedYaml = useMemo(
     () =>
       document === undefined
@@ -155,6 +163,7 @@ export function ComposeFieldDialog({
             and Schema draft reviewed for commit. Changes remain in the draft until reviewed and
             committed.
           </DialogDescription>
+          {subject === 'content' && saveStatus ? <output>{saveStatus}</output> : null}
         </header>
         {candidate ? (
           <fieldset className={styles.tabs} aria-label="Editing subject">
@@ -172,7 +181,7 @@ export function ComposeFieldDialog({
               >
                 {item === 'content' ? 'Content' : 'Schema'}
                 {item === 'schema' && schemaDirty ? ' · Unsaved' : ''}
-                {item === 'content' && (selected || editingStructure) ? ' · Unsaved' : ''}
+                {item === 'content' && contentInputOpen ? ' · Unapplied input' : ''}
               </button>
             ))}
           </fieldset>
@@ -251,6 +260,7 @@ export function ComposeFieldDialog({
             ) : (
               <DraftStructureEditor
                 current={document}
+                rootKey={getWorkspaceYOpsRootKey(candidate?.schemaBindings ?? [])}
                 key={contentReset}
                 pending={saving || schemaSaving || pending}
                 onEditField={setSelected}

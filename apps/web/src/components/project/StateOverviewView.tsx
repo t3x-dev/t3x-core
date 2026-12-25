@@ -7,29 +7,29 @@ import {
 } from '@t3x-dev/api-client';
 import {
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
-  Braces,
-  FileCode2,
   GitCommitHorizontal,
   Globe2,
+  Info,
   List,
   LockKeyhole,
   Pencil,
+  Plus,
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
-import { StateValueReader } from '@/components/project/StateValueReader';
 import { Button } from '@/components/ui/button';
 import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
 import { historyCommitHref } from '@/domain/project/objectLocation';
-import { buildStatePointRows } from '@/domain/project/stateViewModel';
+import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
 import type { ApiCommit } from '@/types/api';
+import type { WorkspaceCandidate } from '@/types/workspaces';
 import { RepositoryDescriptionEditor } from './RepositoryDescriptionEditor';
 import { RepositoryTag } from './RepositoryIdentity';
 import { RepositoryProfileEditor } from './RepositoryProfileEditor';
+import { StateFirstChange } from './StateFirstChange';
 import styles from './StateOverviewView.module.css';
 import { StatePageFooter } from './StatePageFrame';
 import { StateReadmeEditor } from './StateReadmeEditor';
@@ -54,8 +54,11 @@ export function StateOverviewView({
   projectVisibility = 'private',
   schemaName,
   schemaHref,
+  modifiedTimes,
   onViewStructure,
+  runsHref,
   validationLabel,
+  validationPassed,
   refName,
   reader,
   navigation,
@@ -64,6 +67,7 @@ export function StateOverviewView({
   embedded = false,
   historyHref,
   workspaceHref,
+  branchWorkspace,
   introductionSource = 'repository',
   repositoryProfile = EMPTY_PROFILE,
   canEditRepository = false,
@@ -88,6 +92,7 @@ export function StateOverviewView({
   historyHref?: string;
   historyReturnTo?: string;
   workspaceHref?: string;
+  branchWorkspace?: WorkspaceCandidate;
   commits?: ApiCommit[];
   commit?: ApiCommit | null;
   projectId: string;
@@ -100,9 +105,12 @@ export function StateOverviewView({
   projectVisibility?: string;
   schemaName?: string;
   schemaHref?: string;
+  modifiedTimes?: ReadonlyMap<string, string>;
   onViewStructure?: (path?: string) => void;
   refName?: string;
+  runsHref?: string;
   validationLabel?: string;
+  validationPassed?: boolean;
   onAuthorRevision?: (digest: string) => void;
   reader?: (expanded: boolean, expand: () => void) => ReactNode;
 }) {
@@ -150,11 +158,12 @@ export function StateOverviewView({
   const canEditDescription = !version && canEditRepository && onSaveDescription;
   const showTags = shownTags.length > 0 || canEdit;
   const showAbout = shownDescription || canEditDescription || showTags;
-  const value = data?.render.model.value;
   const semantic =
     committedContent ?? (data?.reading?.kind === 'semantic-content' ? data.reading.value : null);
-  const structureRows = useMemo(() => (semantic ? buildStatePointRows(semantic) : []), [semantic]);
-  const rootCount = structureRows.filter((row) => row.depth === 0).length;
+  const structureRows = useMemo(
+    () => (semantic ? buildStoredStateRows(semantic) : null),
+    [semantic]
+  );
   const commitHref =
     historyHref && currentCommit ? historyCommitHref(historyHref, currentCommit) : undefined;
 
@@ -175,6 +184,15 @@ export function StateOverviewView({
   if (headerOnly) return <div className={styles.page}>{projectHeader}</div>;
 
   const failed = stateError || (!hasCommittedContent && (error || (!empty && !loading && !data)));
+  const showFacts =
+    !empty &&
+    !stateLoading &&
+    !failed &&
+    (schemaName || validationLabel || (runsHref && currentCommit));
+  const firstChange = empty && !stateLoading && !failed && !version;
+  const compactReadme =
+    !hasReadme && !(editing && canEdit) && !(version && (introductionLoading || introductionError));
+  const showSidebar = showAbout || showFacts || firstChange || (historyHref && !embedded);
   const retryContent = stateError ? onRetryState : error ? retry : undefined;
   return (
     <div
@@ -186,7 +204,7 @@ export function StateOverviewView({
         {!hideHeader ? projectHeader : null}
         {navigation !== undefined ? (
           navigation
-        ) : (
+        ) : firstChange ? null : (
           <div className={styles.toolbar}>
             <div className={styles.actions}>
               {workspaceHref && canEditRepository ? (
@@ -198,12 +216,104 @@ export function StateOverviewView({
           </div>
         )}
         <div className={styles.informationLayout}>
-          <div className={styles.mainColumn} data-design-card>
+          <div className={styles.mainColumn}>
+            <section aria-label="Committed State" className={styles.stateContent}>
+              {currentCommit && !stateLoading && !failed ? (
+                <section
+                  aria-label={version ? 'Viewed version' : 'Current version'}
+                  className={styles.version}
+                >
+                  <GitCommitHorizontal aria-hidden="true" />
+                  <dl>
+                    <div className={styles.commitMessage}>
+                      <dt className="sr-only">Message</dt>
+                      <dd>
+                        {commitHref ? (
+                          <Link href={commitHref}>
+                            {commitTitle(currentCommit.message, currentCommit.operation_count)}
+                          </Link>
+                        ) : (
+                          commitTitle(currentCommit.message, currentCommit.operation_count)
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="sr-only">Who</dt>
+                      <dd>{commitByline(currentCommit)}</dd>
+                    </div>
+                    <div>
+                      <dt className="sr-only">Commit</dt>
+                      <dd>
+                        <code title={currentCommit.hash}>{shortHash(currentCommit.hash)}</code>
+                      </dd>
+                    </div>
+                    {currentCommit.committed_at &&
+                    Number.isFinite(Date.parse(currentCommit.committed_at)) ? (
+                      <div>
+                        <dt className="sr-only">When</dt>
+                        <dd>
+                          <time
+                            dateTime={currentCommit.committed_at}
+                            title={new Date(currentCommit.committed_at).toLocaleString()}
+                          >
+                            {relativeTime(currentCommit.committed_at)}
+                          </time>
+                        </dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                </section>
+              ) : null}
+              <h2 className="sr-only">Structure</h2>
+              {stateLoading || (!hasCommittedContent && loading) ? (
+                <output className={styles.feedback}>Loading committed State…</output>
+              ) : failed ? (
+                <div role="alert" className={styles.feedback}>
+                  <h3>State unavailable</h3>
+                  <p>{stateError || error || 'This revision could not be loaded.'}</p>
+                  {retryContent ? (
+                    <Button size="sm" variant="outline" onClick={retryContent}>
+                      Retry State
+                    </Button>
+                  ) : null}
+                </div>
+              ) : empty ? (
+                <StateFirstChange
+                  canEdit={canEditRepository && !version}
+                  workspace={branchWorkspace}
+                  schemaHref={schemaHref}
+                  workspaceHref={workspaceHref}
+                />
+              ) : (
+                <StateStructureSummary
+                  rows={structureRows}
+                  onInspect={onViewStructure}
+                  modifiedTimes={currentCommit ? modifiedTimes : undefined}
+                />
+              )}
+            </section>
             <section
               aria-label={version ? 'Version introduction' : 'Repository information'}
-              className={styles.readmeContent}
+              className={compactReadme ? styles.compactReadme : styles.readmeContent}
+              data-design-card
             >
-              {editing && canEdit ? (
+              {compactReadme ? (
+                <header ref={readmeHeaderRef} tabIndex={-1} className={styles.readmeHeader}>
+                  <h2>
+                    <BookOpen aria-hidden="true" />
+                    {version ? 'Version introduction' : 'README'}
+                  </h2>
+                  {canEdit ? (
+                    <Button size="sm" variant="canvas-outline" onClick={() => setEditing(true)}>
+                      <Plus aria-hidden="true" /> Add README
+                    </Button>
+                  ) : (
+                    <span>
+                      {version ? 'No README published for this revision.' : 'No README added yet.'}
+                    </span>
+                  )}
+                </header>
+              ) : editing && canEdit ? (
                 <StateReadmeEditor
                   key={projectId}
                   initial={
@@ -227,6 +337,15 @@ export function StateOverviewView({
                       {version ? 'Version introduction' : 'README'}
                     </h2>
                     <div className={styles.readmeActions}>
+                      {onViewStructure && !empty && !stateLoading && !failed ? (
+                        <button
+                          type="button"
+                          className={styles.sidebarLink}
+                          onClick={() => onViewStructure()}
+                        >
+                          View in Structure <ArrowRight aria-hidden="true" />
+                        </button>
+                      ) : null}
                       {hasReadme ? (
                         <Button
                           type="button"
@@ -299,7 +418,7 @@ export function StateOverviewView({
                         embedded
                         markdownClassName={styles.markdown}
                       />
-                    ) : hasReadme ? (
+                    ) : (
                       <StateAuthorReadme
                         author={{ readme: repositoryProfile.readme, resources: [] }}
                         label="Repository README"
@@ -308,247 +427,93 @@ export function StateOverviewView({
                         embedded
                         markdownClassName={styles.markdown}
                       />
-                    ) : (
-                      <div className={styles.emptyReadme}>
-                        <h3>
-                          {canEdit ? 'Introduce your repository' : 'No repository introduction'}
-                        </h3>
-                        <p>No README added yet.</p>
-                        {canEdit ? (
-                          <>
-                            <p>Describe its purpose, how to use it, and where to start.</p>
-                            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                              Add README
-                            </Button>
-                          </>
-                        ) : null}
-                      </div>
                     )}
                   </div>
                 </>
               )}
             </section>
           </div>
-          <aside className={styles.sidebar} aria-label="State information">
-            {showAbout ? (
-              <section
-                className={styles.about}
-                aria-label={version ? 'About this version' : 'About this project'}
-              >
-                {canEditDescription ? (
-                  <RepositoryDescriptionEditor
-                    key={projectId}
-                    description={shownDescription ?? ''}
-                    onSave={canEditDescription}
-                  />
-                ) : shownDescription ? (
-                  <p className={styles.description}>{shownDescription}</p>
-                ) : null}
-                {showTags ? (
-                  <fieldset
-                    className={styles.tags}
-                    aria-label={version ? 'Version tags' : 'Repository tags'}
-                  >
-                    {shownTags.map((tag) => (
-                      <RepositoryTag key={tag} name={tag} />
-                    ))}
-                    {canEdit ? (
-                      <RepositoryProfileEditor
-                        key={projectId}
-                        suggestionsNamespace={repositoryNamespace}
-                        profile={repositoryProfile}
-                        onSave={canEdit}
-                      />
-                    ) : null}
-                  </fieldset>
-                ) : null}
-              </section>
-            ) : null}
-            <section aria-label="Committed State" className={styles.stateContent}>
-              <header className={styles.contentHeading}>
-                <h2>Structure</h2>
-                {rootCount > 0 && !stateLoading && !failed ? (
-                  <span className={styles.rootCount}>
-                    {rootCount} root {rootCount === 1 ? 'node' : 'nodes'}
-                  </span>
-                ) : null}
-              </header>
-              {stateLoading || (!hasCommittedContent && loading) ? (
-                <output className={styles.feedback}>Loading committed State…</output>
-              ) : failed ? (
-                <div role="alert" className={styles.feedback}>
-                  <h3>State unavailable</h3>
-                  <p>{stateError || error || 'This revision could not be loaded.'}</p>
-                  {retryContent ? (
-                    <Button size="sm" variant="outline" onClick={retryContent}>
-                      Retry State
-                    </Button>
-                  ) : null}
-                </div>
-              ) : empty ? (
-                <div className={styles.emptyState}>
-                  <div className={styles.yamlIllustration} aria-hidden="true">
-                    <FileCode2 />
-                    <div>
-                      <span>YAML</span>
-                      <i />
-                      <i />
-                      <i />
-                    </div>
-                  </div>
-                  <div className={styles.emptyContent}>
-                    <h3>No commits yet</h3>
-                    <p>
-                      Your committed data will appear here.{' '}
-                      {canEditRepository
-                        ? 'Choose how to start.'
-                        : 'Edit access is required to set up Schema or prepare a change. Ask a repository admin for access.'}
-                    </p>
-                  </div>
-                  <div className={styles.startActions}>
-                    {[
-                      {
-                        href: schemaHref,
-                        title: 'Set up Schema',
-                        Icon: Braces,
-                        description:
-                          'Choose a template or define data rules. You can skip this and start in Workspace.',
-                      },
-                      {
-                        href: workspaceHref,
-                        title: 'Open Workspace',
-                        Icon: Pencil,
-                        description:
-                          'Import data or start editing in Compose, then review and commit your first change.',
-                      },
-                    ].map(({ href, title, Icon, description }) => {
-                      const content = (
-                        <>
-                          <Icon className={styles.startIcon} aria-hidden="true" />
-                          <div>
-                            <h4>{title}</h4>
-                            <p>{description}</p>
-                          </div>
-                          {canEditRepository && href ? (
-                            <ArrowRight className={styles.startArrow} aria-hidden="true" />
-                          ) : null}
-                        </>
-                      );
-                      return canEditRepository && href ? (
-                        <Link
-                          key={title}
-                          href={href}
-                          className={styles.startCard}
-                          aria-label={title}
-                        >
-                          {content}
-                        </Link>
-                      ) : (
-                        <div key={title} className={styles.startCard} aria-disabled="true">
-                          {content}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : semantic ? (
-                <StateStructureSummary
-                  key={commitDigest}
-                  rows={structureRows}
-                  onInspect={onViewStructure}
-                />
-              ) : value !== undefined ? (
-                <div className={styles.structureTree}>
-                  <StateValueReader compact value={value} />
-                </div>
-              ) : (
-                <p className={styles.sidebarHint}>Open the full view to inspect this State.</p>
-              )}
-              {onViewStructure && !empty && !stateLoading && !failed ? (
-                <button
-                  type="button"
-                  className={styles.sidebarLink}
-                  onClick={() => onViewStructure()}
+          {showSidebar ? (
+            <aside className={styles.sidebar} aria-label="State information">
+              {showAbout || firstChange ? (
+                <section
+                  className={styles.about}
+                  aria-label={version ? 'About this version' : 'About this project'}
                 >
-                  Open full view <ArrowUpRight aria-hidden="true" />
-                </button>
+                  <h2 className={firstChange ? styles.firstHeading : undefined}>
+                    {firstChange && <Info size={16} aria-hidden="true" />}
+                    {version ? 'About this version' : 'About'}
+                  </h2>
+                  {canEditDescription ? (
+                    <RepositoryDescriptionEditor
+                      key={projectId}
+                      description={shownDescription ?? ''}
+                      onSave={canEditDescription}
+                    />
+                  ) : shownDescription ? (
+                    <p className={styles.description}>{shownDescription}</p>
+                  ) : firstChange ? (
+                    <p className={styles.sidebarHint}>No description</p>
+                  ) : null}
+                  {showTags ? (
+                    <fieldset
+                      className={styles.tags}
+                      aria-label={version ? 'Version tags' : 'Repository tags'}
+                    >
+                      {shownTags.map((tag) => (
+                        <RepositoryTag key={tag} name={tag} />
+                      ))}
+                      {canEdit ? (
+                        <RepositoryProfileEditor
+                          key={projectId}
+                          suggestionsNamespace={repositoryNamespace}
+                          profile={repositoryProfile}
+                          onSave={canEdit}
+                        />
+                      ) : null}
+                    </fieldset>
+                  ) : null}
+                </section>
               ) : null}
-            </section>
-            <section
-              aria-label={version ? 'Viewed version' : 'Current version'}
-              className={styles.version}
-            >
-              <h2>{version ? 'Viewed version' : 'Current version'}</h2>
-              {stateLoading ? (
-                <p className={styles.sidebarHint}>Loading version…</p>
-              ) : failed ? (
-                <p className={styles.sidebarHint}>Version unavailable.</p>
-              ) : currentCommit ? (
+              {showFacts ? (
                 <dl className={styles.metadata}>
-                  {currentCommit.committed_at &&
-                  Number.isFinite(Date.parse(currentCommit.committed_at)) ? (
+                  {schemaName ? (
                     <div>
-                      <dt>When</dt>
+                      <dt>Schema</dt>
                       <dd>
-                        <time
-                          dateTime={currentCommit.committed_at}
-                          title={new Date(currentCommit.committed_at).toLocaleString()}
-                        >
-                          {relativeTime(currentCommit.committed_at)}
-                        </time>
+                        {schemaHref ? <Link href={schemaHref}>{schemaName}</Link> : schemaName}
                       </dd>
                     </div>
                   ) : null}
-                  <div>
-                    <dt>Who</dt>
-                    <dd>{commitByline(currentCommit)}</dd>
-                  </div>
-                  <div>
-                    <dt>Message</dt>
-                    <dd>
-                      {commitHref ? (
-                        <Link href={commitHref}>
-                          {commitTitle(currentCommit.message, currentCommit.operation_count)}
+                  {validationLabel ? (
+                    <div>
+                      <dt>Validation</dt>
+                      <dd className={validationPassed ? styles.validated : undefined}>
+                        {validationLabel}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {runsHref && currentCommit ? (
+                    <div>
+                      <dt>Run</dt>
+                      <dd>
+                        <Link prefetch={false} href={runsHref}>
+                          Runs for <code>{shortHash(currentCommit.hash)}</code>
                         </Link>
-                      ) : (
-                        commitTitle(currentCommit.message, currentCommit.operation_count)
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Commit</dt>
-                    <dd className={styles.commitHash}>
-                      <GitCommitHorizontal aria-hidden="true" />
-                      <code title={currentCommit.hash}>{shortHash(currentCommit.hash)}</code>
-                    </dd>
-                  </div>
+                      </dd>
+                    </div>
+                  ) : null}
                 </dl>
-              ) : empty ? (
-                <p className={styles.sidebarHint}>No committed version yet.</p>
               ) : null}
-              <dl className={styles.metadata}>
-                {schemaName && !empty && !stateLoading && !failed ? (
-                  <div>
-                    <dt>Schema</dt>
-                    <dd>{schemaHref ? <Link href={schemaHref}>{schemaName}</Link> : schemaName}</dd>
-                  </div>
-                ) : null}
-                {validationLabel && !empty && !stateLoading && !failed ? (
-                  <div>
-                    <dt>Validation</dt>
-                    <dd>{validationLabel}</dd>
-                  </div>
-                ) : null}
-              </dl>
               {historyHref && !embedded ? (
                 <nav aria-label="History navigation" className={styles.historyLinks}>
-                  <Link href={historyHref} className={styles.sidebarLink}>
+                  <Link href={historyHref} draggable={false} className={styles.sidebarLink}>
                     History
                   </Link>
                 </nav>
               ) : null}
-            </section>
-          </aside>
+            </aside>
+          ) : null}
         </div>
         {!embedded ? (
           <StatePageFooter

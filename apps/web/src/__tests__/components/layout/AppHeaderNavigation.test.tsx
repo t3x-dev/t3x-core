@@ -46,6 +46,30 @@ describe('Application header navigation', () => {
     linkStatus.pending = false;
   });
 
+  it('keeps header links out of native drags without changing content links', () => {
+    const view = render(
+      <ProjectShell
+        project={{ name: 'release', namespace: 'orbit', canonical_path: '/orbit/release' }}
+        activeTab="state"
+      >
+        <a href="#notes">Release notes</a>
+      </ProjectShell>
+    );
+    const checkHeader = () => {
+      for (const link of within(screen.getByRole('banner')).getAllByRole('link')) {
+        expect(link).toHaveAttribute('draggable', 'false');
+        expect(fireEvent.contextMenu(link)).toBe(true);
+      }
+    };
+    checkHeader();
+    expect(screen.getByRole('link', { name: 'Release notes' })).toHaveProperty('draggable', true);
+
+    view.rerender(<NamespaceHeader owner="orbit" activeTab="settings" settingsHref="/settings" />);
+    checkHeader();
+    view.rerender(<ExploreHeader viewer="guest" view="discover" />);
+    checkHeader();
+  });
+
   it('shares one invitation read across navigation and removes the badge after decline', async () => {
     setSessionUser({ id: 'recipient', name: null, username: null });
     listReceivedCollaborationInvitations.mockResolvedValue({ invitations: [invitation] });
@@ -151,7 +175,7 @@ describe('Application header navigation', () => {
     expect(screen.queryByRole('link', { name: 'Invitations' })).not.toBeInTheDocument();
     expect(listReceivedCollaborationInvitations).not.toHaveBeenCalled();
   });
-  it('preserves the current branch and Workspace on canonical repository tabs', () => {
+  it('preserves the branch in Workspace and the exact draft in Schema from a classic tab', () => {
     const settingsHref = '/orbit/release/settings';
     render(
       <ProjectShell
@@ -169,26 +193,24 @@ describe('Application header navigation', () => {
       'State',
       'Schema',
       'Workspace',
-      'Workspace Shell',
       'Run',
       'Pull requests',
       'Community',
       'Settings',
     ]);
     expect(tabs.queryByRole('link', { name: 'Browse' })).not.toBeInTheDocument();
-    expect(tabs.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
+    expect(tabs.queryByRole('link', { name: 'Workspace Shell' })).toBeNull();
+    expect(tabs.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
       'href',
       '/orbit/release/branches/feature%2Frelease/workspace-shell'
     );
-    for (const label of ['Schema', 'Workspace']) {
-      const link = tabs.getByRole('link', { name: label });
-      const target = new URL(link.getAttribute('href')!, 'http://localhost');
-      expect(target.pathname).toBe(
-        `/orbit/release/branches/feature%2Frelease/${label === 'Workspace' ? 'workspaces' : 'schemas'}`
-      );
-      expect(target.searchParams.get('branch')).toBe(null);
-      expect(target.searchParams.get('workspace')).toBe('workspace_branch:feature/release');
-    }
+    const schema = new URL(
+      tabs.getByRole('link', { name: 'Schema' }).getAttribute('href')!,
+      'http://localhost'
+    );
+    expect(schema.pathname).toBe('/orbit/release/branches/feature%2Frelease/schemas');
+    expect(schema.searchParams.has('branch')).toBe(false);
+    expect(schema.searchParams.get('workspace')).toBe('workspace_branch:feature/release');
     const pullRequests = new URL(
       tabs.getByRole('link', { name: 'Pull requests' }).getAttribute('href')!,
       'http://localhost'

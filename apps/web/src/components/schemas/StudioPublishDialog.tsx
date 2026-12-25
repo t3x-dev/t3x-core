@@ -5,9 +5,9 @@ import {
   type StudioPublishPreview,
   type StudioPublishResult,
 } from '@t3x-dev/api-client';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Globe } from 'lucide-react';
 import Link from 'next/link';
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   normalizedTagDraft,
   PublicCatalogTagsInput,
@@ -22,14 +22,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { shortHash } from '@/domain/format/formatters';
 import { exploreContentPath } from '@/domain/project/exploreLocation';
 import { schemaSourceReleaseHref } from '@/domain/schemas/schemaProvenance';
 import { studioPublicationBlocker } from '@/domain/schemas/studioPublication';
 import { usePreviewStudioPublication } from '@/hooks/schemas/usePreviewStudioPublication';
 import { usePublishStudioSchema } from '@/hooks/schemas/usePublishStudioSchema';
 import { SchemaDefinitionReader } from './SchemaDefinitionReader';
-import { SchemaDefinitionTree } from './SchemaDefinitionTree';
 import { SchemaEditorSelect } from './SchemaEditorSelect';
+import s from './StudioPublishDialog.module.css';
 
 export function StudioPublishDialog({
   projectId,
@@ -37,6 +38,7 @@ export function StudioPublishDialog({
   preview,
   candidateIds,
   currentReviewHash,
+  onPublished,
   onOpenChange,
 }: {
   projectId: string;
@@ -44,6 +46,7 @@ export function StudioPublishDialog({
   preview: StudioPreview;
   candidateIds: string[];
   currentReviewHash?: string;
+  onPublished?: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const publish = usePublishStudioSchema(projectId, workspaceId);
@@ -51,13 +54,14 @@ export function StudioPublishDialog({
   const id = useId();
   const mounted = useRef(true);
   const submitting = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<'checking' | 'publishing'>();
+  const busy = !!operation;
   const [error, setError] = useState<string>();
   const [showValidation, setShowValidation] = useState(false);
   const [result, setResult] = useState<StudioPublishResult>();
-  const [name, setName] = useState(`projects/${projectId}/my-schema`);
+  const [name, setName] = useState('');
   const [version, setVersion] = useState('1.0.0');
-  const [title, setTitle] = useState('My Schema');
+  const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
   const [tags, setTags] = useState({ tags: [] as string[], input: '' });
@@ -70,7 +74,7 @@ export function StudioPublishDialog({
       'Apache-2.0'
     );
   const blocker =
-    preview.reviewHash !== currentReviewHash
+    preview.reviewHash !== currentReviewHash || preview.workspace?.id !== workspaceId
       ? 'This preview is stale. Check the current candidate again before publishing.'
       : studioPublicationBlocker(preview, candidateIds);
   const parsed = StudioPublishInputSchema.safeParse({
@@ -91,7 +95,9 @@ export function StudioPublishDialog({
     tags: normalizedTagDraft(tags),
   });
   const inputKey = parsed.success ? JSON.stringify(parsed.data) : '';
-  const currentPreview = visitorPreview?.inputKey === inputKey ? visitorPreview.data : undefined;
+  const currentPreview =
+    !blocker && visitorPreview?.inputKey === inputKey ? visitorPreview.data : undefined;
+  const changed = !blocker && !!visitorPreview && !currentPreview;
   const issues = showValidation && !parsed.success ? parsed.error.flatten().fieldErrors : {};
   useEffect(() => {
     mounted.current = true;
@@ -103,10 +109,15 @@ export function StudioPublishDialog({
     if (submitting.current || blocker) return;
     if (!parsed.success) {
       setShowValidation(true);
+      setError(
+        parsed.error.issues.find(
+          (issue) => !['canonicalName', 'version', 'title'].includes(String(issue.path[0]))
+        )?.message
+      );
       return;
     }
     submitting.current = true;
-    setBusy(true);
+    setOperation('checking');
     setError(undefined);
     try {
       const data = await previewPublication(parsed.data);
@@ -116,39 +127,28 @@ export function StudioPublishDialog({
         setError(cause instanceof Error ? cause.message : 'Could not preview this publication.');
     } finally {
       submitting.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) setOperation(undefined);
     }
   }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (submitting.current || blocker) return;
-    if (!parsed.success) {
-      setShowValidation(true);
-      setError(
-        parsed.error.issues.find(
-          (issue) => !['canonicalName', 'version', 'title'].includes(String(issue.path[0]))
-        )?.message
-      );
-      return;
-    }
-    if (!currentPreview) {
-      setError('Preview the current public details before publishing.');
-      return;
-    }
+  async function submit() {
+    if (submitting.current || blocker || !parsed.success || !currentPreview || result) return;
     submitting.current = true;
-    setBusy(true);
+    setOperation('publishing');
     setError(undefined);
     try {
       const release = await publish({
         ...parsed.data,
         expectedArtifactHash: currentPreview.artifactHash,
       });
-      if (mounted.current) setResult(release);
+      if (mounted.current) {
+        setResult(release);
+        onPublished?.();
+      }
     } catch (cause) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : 'Publication failed.');
     } finally {
       submitting.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) setOperation(undefined);
     }
   }
   const releaseHref = result ? schemaSourceReleaseHref(result.source) : '';
@@ -159,239 +159,329 @@ export function StudioPublishDialog({
         if (!busy) onOpenChange(open);
       }}
     >
-      <DialogContent className="max-h-[85vh] min-w-0 overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Publish schema to public catalog</DialogTitle>
+      <DialogContent
+        showCloseButton={!busy}
+        className={
+          result
+            ? 'sm:max-w-xl'
+            : 'h-[min(740px,88vh)] min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-[1040px]'
+        }
+      >
+        <DialogHeader className={result ? undefined : s.header}>
+          <DialogTitle className={s.heading}>
+            {result ? (
+              <CheckCircle2 size={18} aria-hidden="true" />
+            ) : (
+              <Globe size={18} aria-hidden="true" />
+            )}
+            {result ? 'Schema published' : 'Publish schema to public catalog'}
+          </DialogTitle>
           <DialogDescription>
-            Publish this definition to the shared catalog alongside Starters. Anyone can read and
-            reuse it without access to this repository. The immutable release survives repository
-            deletion; Workspace content is not published and remains unchanged.
+            {result
+              ? 'This public release is available to everyone. The Workspace draft and its binding are unchanged.'
+              : 'Anyone can read and reuse the definition and public details. The immutable release survives repository deletion.'}
           </DialogDescription>
         </DialogHeader>
         {result ? (
-          <section className="space-y-3" aria-label="Published Schema">
+          <section className={s.receipt} aria-label="Published Schema">
             <output>
               Published {result.source.canonicalName}@{result.source.version} · Public Schema
             </output>
-            <p className="break-all font-mono text-xs">Artifact Hash: {result.source.hash}</p>
-            <p className="break-all font-mono text-xs">Schema Hash: {result.schemaHash}</p>
-            <Button asChild>
-              <Link href={releaseHref}>
-                View published version <ArrowUpRight size={14} aria-hidden="true" />
-              </Link>
-            </Button>
-          </section>
-        ) : (
-          <form className="grid min-w-0 gap-3" noValidate onSubmit={(event) => void submit(event)}>
-            <p className="text-sm">
-              Schema candidate r{preview.freshness.candidateRevision} · Workspace r
-              {preview.workspace?.revision}
-            </p>
-            {preview.schema ? (
-              <details className="min-w-0 overflow-x-auto">
-                <summary className="text-sm underline">View checked definition</summary>
-                <SchemaDefinitionTree schema={preview.schema} />
-              </details>
-            ) : null}
-            <h3 className="text-sm font-semibold">Public details</h3>
-            <label htmlFor={`${id}-name`} className="grid gap-1 text-sm">
-              Schema identifier
-              <Input
-                id={`${id}-name`}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                disabled={busy}
-                aria-invalid={!!issues.canonicalName}
-                aria-describedby={issues.canonicalName ? `${id}-name-error` : undefined}
-                required
-              />
-            </label>
-            {issues.canonicalName ? (
-              <p
-                id={`${id}-name-error`}
-                role="alert"
-                className="text-xs text-[var(--status-error)]"
-              >
-                Enter a lowercase Schema identifier, such as projects/{projectId}/my-schema.
+            <details>
+              <summary>Release identifiers</summary>
+              <p>
+                Artifact hash · <code>{result.source.hash}</code>
               </p>
-            ) : null}
-            <label htmlFor={`${id}-version`} className="grid gap-1 text-sm">
-              Version
-              <Input
-                id={`${id}-version`}
-                value={version}
-                onChange={(event) => setVersion(event.target.value)}
-                disabled={busy}
-                aria-invalid={!!issues.version}
-                aria-describedby={issues.version ? `${id}-version-error` : undefined}
-                required
-              />
-            </label>
-            {issues.version ? (
-              <p
-                id={`${id}-version-error`}
-                role="alert"
-                className="text-xs text-[var(--status-error)]"
-              >
-                Enter a version such as 1.0.0 or 1.0.0-beta.1.
+              <p>
+                Schema hash · <code>{result.schemaHash}</code>
               </p>
-            ) : null}
-            <label htmlFor={`${id}-title`} className="grid gap-1 text-sm">
-              Display name
-              <Input
-                id={`${id}-title`}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                disabled={busy}
-                aria-invalid={!!issues.title}
-                aria-describedby={issues.title ? `${id}-title-error` : undefined}
-                required
-                maxLength={80}
-              />
-            </label>
-            {issues.title ? (
-              <p
-                id={`${id}-title-error`}
-                role="alert"
-                className="text-xs text-[var(--status-error)]"
-              >
-                Enter a display name of up to 80 characters.
-              </p>
-            ) : null}
-            <label htmlFor={`${id}-description`} className="grid gap-1 text-sm">
-              Description
-              <Textarea
-                id={`${id}-description`}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                disabled={busy}
-                maxLength={500}
-              />
-            </label>
-            <PublicCatalogTagsInput
-              type="schemas"
-              value={tags}
-              onChange={setTags}
-              maxCount={40}
-              maxLength={80}
-              disabled={busy}
-            />
-            <p className="text-xs text-[var(--text-secondary)]">
-              Publishing space is confirmed by the server in the visitor preview.
-            </p>
-            <label htmlFor={`${id}-notes`} className="grid gap-1 text-sm">
-              Release notes
-              <Textarea
-                id={`${id}-notes`}
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-                disabled={busy}
-                maxLength={1000}
-              />
-            </label>
-            <label htmlFor={`${id}-license`} className="grid gap-1 text-sm">
-              License
-              <SchemaEditorSelect
-                id={`${id}-license`}
-                value={license}
-                onChange={(event) => setLicense(event.target.value as typeof license)}
-                disabled={busy}
-              >
-                {['Apache-2.0', 'MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'CC0-1.0'].map(
-                  (item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  )
-                )}
-              </SchemaEditorSelect>
-            </label>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Publish only definitions you are authorized to share under the selected license.
-              Existing private releases are not made public by this action.
-            </p>
-            <p className="break-all text-xs text-[var(--text-secondary)]">
-              Reviewed Schema Hash: {preview.schemaHash}
-            </p>
-            {currentPreview ? (
-              <section
-                className="grid min-w-0 gap-3 overflow-x-auto rounded border border-[var(--stroke-divider)] p-3"
-                aria-label="Visitor preview"
-              >
-                <h3 className="text-sm font-semibold">Visitor preview</h3>
-                <p className="text-lg font-semibold">{currentPreview.title}</p>
-                <p className="text-sm text-[var(--text-secondary)]">
-                  {currentPreview.canonicalName} · {currentPreview.version} · Published by{' '}
-                  {currentPreview.publisher}
-                </p>
-                {currentPreview.description ? <p>{currentPreview.description}</p> : null}
-                <p className="text-xs">License · {currentPreview.license}</p>
-                {currentPreview.tags.length > 0 ? (
-                  <p className="text-xs">Tags · {currentPreview.tags.join(', ')}</p>
-                ) : null}
-                {currentPreview.releaseNotes ? <p>{currentPreview.releaseNotes}</p> : null}
-                <SchemaDefinitionReader
-                  key={currentPreview.artifactHash}
-                  definition={currentPreview.definition}
-                  version={currentPreview.version}
-                />
-                <div>
-                  <h4 className="text-sm font-semibold">Public Content cases</h4>
-                  {currentPreview.contentCases.length ? (
-                    <ul>
-                      {currentPreview.contentCases.map((item) => (
-                        <li key={item.snapshotId}>
-                          <Link href={exploreContentPath(item.snapshotId)}>{item.title}</Link>
-                          {item.sourceProject ? (
-                            <>
-                              {' '}
-                              ·{' '}
-                              <Link
-                                href={`/project/${encodeURIComponent(item.sourceProject.projectId)}`}
-                              >
-                                {item.sourceProject.name}
-                              </Link>
-                            </>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      No public Content cases for this exact release.
-                    </p>
-                  )}
-                </div>
-              </section>
-            ) : null}
-            {blocker ? <p role="alert">{blocker}</p> : null}
-            {error ? (
-              <p role="alert" className="text-sm text-[var(--status-error)]">
-                {error}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => onOpenChange(false)}
-              >
-                Cancel
+            </details>
+            <div className={s.actions}>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Done
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !!blocker}
-                onClick={() => void previewAsVisitor()}
-              >
-                {busy ? 'Checking…' : 'Preview as visitor'}
-              </Button>
-              <Button type="submit" disabled={busy || !!blocker || !currentPreview}>
-                {busy ? 'Publishing…' : 'Publish publicly'}
+              <Button asChild>
+                <Link href={releaseHref}>
+                  View published version <ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
               </Button>
             </div>
-          </form>
+          </section>
+        ) : (
+          <>
+            <div className={s.columns}>
+              <section
+                className={s.fields}
+                aria-label="Public details"
+                onChange={() => setError(undefined)}
+              >
+                <h3>Public details</h3>
+                <div className={s.pair}>
+                  <div>
+                    <label htmlFor={`${id}-name`} className="grid gap-1 text-sm">
+                      Schema identifier
+                      <Input
+                        id={`${id}-name`}
+                        placeholder="team/weekly-tasks"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        disabled={busy}
+                        aria-invalid={!!issues.canonicalName}
+                        aria-describedby={issues.canonicalName ? `${id}-name-error` : undefined}
+                        required
+                      />
+                    </label>
+                    {issues.canonicalName ? (
+                      <p
+                        id={`${id}-name-error`}
+                        role="alert"
+                        className="text-xs text-[var(--status-error)]"
+                      >
+                        Use 3–160 lowercase letters, digits, dots, underscores, slashes or hyphens.
+                        Start and end with a letter or digit.
+                      </p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <label htmlFor={`${id}-version`} className="grid gap-1 text-sm">
+                      Version
+                      <Input
+                        id={`${id}-version`}
+                        value={version}
+                        onChange={(event) => setVersion(event.target.value)}
+                        disabled={busy}
+                        aria-invalid={!!issues.version}
+                        aria-describedby={issues.version ? `${id}-version-error` : undefined}
+                        required
+                      />
+                    </label>
+                    {issues.version ? (
+                      <p
+                        id={`${id}-version-error`}
+                        role="alert"
+                        className="text-xs text-[var(--status-error)]"
+                      >
+                        Enter a version such as 1.0.0 or 1.0.0-beta.1.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <div className={s.pair}>
+                  <div>
+                    <label htmlFor={`${id}-title`} className="grid gap-1 text-sm">
+                      Display name
+                      <Input
+                        id={`${id}-title`}
+                        placeholder="Weekly tasks"
+                        value={title}
+                        onChange={(event) => setTitle(event.target.value)}
+                        disabled={busy}
+                        aria-invalid={!!issues.title}
+                        aria-describedby={issues.title ? `${id}-title-error` : undefined}
+                        required
+                        maxLength={80}
+                      />
+                    </label>
+                    {issues.title ? (
+                      <p
+                        id={`${id}-title-error`}
+                        role="alert"
+                        className="text-xs text-[var(--status-error)]"
+                      >
+                        Enter a display name of up to 80 characters.
+                      </p>
+                    ) : null}
+                  </div>{' '}
+                  <label htmlFor={`${id}-license`} className="grid gap-1 text-sm">
+                    License
+                    <SchemaEditorSelect
+                      id={`${id}-license`}
+                      value={license}
+                      onChange={(event) => setLicense(event.target.value as typeof license)}
+                      disabled={busy}
+                    >
+                      {['Apache-2.0', 'MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'CC0-1.0'].map(
+                        (item) => (
+                          <option key={item} value={item}>
+                            {item}
+                          </option>
+                        )
+                      )}
+                    </SchemaEditorSelect>
+                  </label>
+                </div>
+                <label htmlFor={`${id}-description`} className="grid gap-1 text-sm">
+                  Description
+                  <Textarea
+                    id={`${id}-description`}
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    disabled={busy}
+                    maxLength={500}
+                  />
+                </label>
+                <PublicCatalogTagsInput
+                  type="schemas"
+                  value={tags}
+                  onChange={setTags}
+                  maxCount={40}
+                  maxLength={80}
+                  disabled={busy}
+                />
+                <label htmlFor={`${id}-notes`} className="grid gap-1 text-sm">
+                  Release notes
+                  <Textarea
+                    id={`${id}-notes`}
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    disabled={busy}
+                    maxLength={1000}
+                  />
+                </label>
+
+                <p className={s.hint}>
+                  Publish only definitions you can share under the selected license. Private
+                  releases stay private.
+                </p>
+              </section>
+              <div className={s.preview} key={currentPreview?.artifactHash ?? 'checked'}>
+                <div className={s.identity}>
+                  <span>
+                    Schema candidate r{preview.freshness.candidateRevision} · Workspace r
+                    {preview.workspace?.revision}
+                  </span>
+                  <span>
+                    Definition{' '}
+                    <code title={preview.schemaHash}>{shortHash(preview.schemaHash)}</code>
+                  </span>
+                </div>
+                {currentPreview ? (
+                  <section aria-label="Visitor preview" className={s.visitor}>
+                    <h3>Visitor preview</h3>
+                    <div>
+                      <strong>{currentPreview.title}</strong>
+                      <p>
+                        {currentPreview.canonicalName} · {currentPreview.version}
+                      </p>
+                      <p className={s.hint}>
+                        Published by {currentPreview.publisher} · {currentPreview.license}
+                      </p>
+                    </div>
+                    {currentPreview.description && (
+                      <p className={s.prose}>{currentPreview.description}</p>
+                    )}
+                    {currentPreview.tags.length > 0 && (
+                      <p>Tags · {currentPreview.tags.join(', ')}</p>
+                    )}
+                    {currentPreview.releaseNotes && (
+                      <div>
+                        <h4>Release notes</h4>
+                        <p className={s.prose}>{currentPreview.releaseNotes}</p>
+                      </div>
+                    )}
+                    <SchemaDefinitionReader
+                      compact
+                      definition={currentPreview.definition}
+                      version={currentPreview.version}
+                    />
+                    <div>
+                      <h4 className="text-sm font-semibold">Public Content cases</h4>
+                      {currentPreview.contentCases.length ? (
+                        <ul>
+                          {currentPreview.contentCases.map((item) => (
+                            <li key={item.snapshotId}>
+                              <Link href={exploreContentPath(item.snapshotId)}>{item.title}</Link>
+                              {item.sourceProject ? (
+                                <>
+                                  {' '}
+                                  ·{' '}
+                                  <Link
+                                    href={`/project/${encodeURIComponent(item.sourceProject.projectId)}`}
+                                  >
+                                    {item.sourceProject.name}
+                                  </Link>
+                                </>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          No public Content cases for this exact release.
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                ) : (
+                  <>
+                    <h3>Checked definition</h3>
+                    <p className={s.hint}>
+                      {changed
+                        ? 'Details changed. Preview again to confirm what visitors will see.'
+                        : 'Preview as a visitor to check the public definition, release notes and publishing space.'}
+                    </p>
+                    {preview.schema && (
+                      <SchemaDefinitionReader
+                        compact
+                        definition={preview.schema}
+                        version={'candidate r' + preview.freshness.candidateRevision}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+            <footer className={s.footer}>
+              <div className={s.hint}>
+                {blocker || error ? (
+                  <p role="alert" className={s.error}>
+                    {blocker ?? error}
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      {currentPreview
+                        ? 'Public · ' +
+                          currentPreview.canonicalName +
+                          ' · ' +
+                          currentPreview.version
+                        : 'Only the definition and public details will be published.'}
+                    </p>
+                    <p>
+                      Workspace content and private source material stay private. No adoption or
+                      commit.
+                    </p>
+                  </>
+                )}
+              </div>
+              <div className={s.actions}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => onOpenChange(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant={currentPreview ? 'outline' : 'default'}
+                  disabled={busy || !!blocker}
+                  onClick={() => void previewAsVisitor()}
+                >
+                  {operation === 'checking' ? 'Checking…' : 'Preview as visitor'}
+                </Button>
+                <Button
+                  type="button"
+                  variant={currentPreview ? 'default' : 'outline'}
+                  disabled={busy || !!blocker || !currentPreview}
+                  onClick={() => void submit()}
+                >
+                  {operation === 'publishing' ? 'Publishing…' : 'Publish publicly'}
+                </Button>
+              </div>
+            </footer>
+          </>
         )}
       </DialogContent>
     </Dialog>

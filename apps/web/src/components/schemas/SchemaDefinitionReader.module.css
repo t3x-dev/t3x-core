@@ -2,7 +2,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--stroke-divider);
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--surface-card);
 }
 .toolbar {
@@ -42,6 +42,26 @@
 .actions button[aria-pressed="true"] {
   border-color: var(--accent-commit);
   color: var(--accent-commit);
+}
+.actions .copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-inline-size: 9em;
+  background: var(--surface-card);
+  white-space: nowrap;
+}
+.copy:hover {
+  border-color: var(--text-tertiary);
+}
+.copy[data-success="true"] {
+  color: var(--status-success);
+  background: var(--status-success-muted);
+}
+.copy[data-success="false"] {
+  color: var(--status-error);
+  background: var(--status-error-muted);
 }
 .body {
   display: grid;
@@ -152,4 +172,21 @@
     grid-template-columns: 1fr;
     gap: 2px;
   }
+}
+
+.attributes summary {
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+}
+.reader[data-compact] .toolbar,
+.reader[data-compact] .body {
+  gap: 9px;
+  padding: 12px;
+}
+.reader[data-compact] .toolbar h2 {
+  font-size: 14px;
+}
+.reader[data-compact] :is(.node, .field, .actions button, .search input) {
+  border-radius: var(--radius-sm);
 }

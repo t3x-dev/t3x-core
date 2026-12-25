@@ -919,6 +919,7 @@ export function ComposeAuthoringAssistant({
               <GenerationModelSelector
                 availability={model}
                 onModelChange={model.handleModelChange}
+                onModelReset={model.handleModelReset}
                 onThinkingChange={setThinking}
                 selectedModel={model.selectedModel ?? ''}
                 selectedProvider={model.selectedProvider ?? ''}

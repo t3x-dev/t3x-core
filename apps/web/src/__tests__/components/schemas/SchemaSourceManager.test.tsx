@@ -220,3 +220,18 @@ it('keeps the Sources sidebar visible even with no materials and no hide control
   rerender(<SchemaFieldTree {...props} disabled />);
   expect(screen.getByRole('complementary', { name: 'Available Schema sources' })).toBeVisible();
 });
+
+it('preselects versions when the Workspace resolves late without reversing manual choices', () => {
+  const props = managerProps();
+  const view = render(<SchemaSourceManager {...props} />);
+  const tasks = screen.getByRole('checkbox', { name: 'Select Tasks for combination' });
+  expect(tasks).not.toBeChecked();
+  view.rerender(<SchemaSourceManager {...props} selection={['tasks']} />);
+  expect(tasks).toBeChecked();
+  fireEvent.click(tasks);
+  view.rerender(<SchemaSourceManager {...props} selection={['tasks']} />);
+  expect(tasks).not.toBeChecked();
+  fireEvent.change(screen.getByLabelText('Filter sources'), { target: { value: 'test/tasks' } });
+  expect(tasks).toBeVisible();
+  expect(screen.queryByRole('checkbox', { name: 'Select People for combination' })).toBeNull();
+});

@@ -29,6 +29,7 @@ export function SchemaSourceManager({
   onOpenChange,
   projectId,
   returnFocusRef,
+  workspaceLabel,
   modules,
   selection,
   onRemove,
@@ -45,6 +46,7 @@ export function SchemaSourceManager({
   onOpenChange: (open: boolean) => void;
   projectId: string;
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
+  workspaceLabel?: string;
   modules: SourceOption[];
   selection: string[];
   onRemove: (id: string) => void;
@@ -64,15 +66,19 @@ export function SchemaSourceManager({
   const [importPending, setImportPending] = useState(false);
   const [detailsId, setDetailsId] = useState<string>();
   const wasOpen = useRef(false);
+  const touched = useRef(false);
   useEffect(() => {
-    if (open && !wasOpen.current) {
+    if (open && !loading && !wasOpen.current) {
+      touched.current = false;
       setIds(selection);
       setQuery('');
       setImporting(false);
       setDetailsId(undefined);
     }
-    wasOpen.current = open;
-  }, [open, selection]);
+    // The active binding may resolve after the catalog. Never undo a manual deselection.
+    if (open && !loading && !touched.current && !ids.length && selection.length) setIds(selection);
+    if (!open || !loading) wasOpen.current = open;
+  }, [open, loading, selection, ids.length]);
   const selected = ids.filter((sourceId) =>
     modules.some((item) => item.id === sourceId && item.candidate?.available)
   );
@@ -92,7 +98,15 @@ export function SchemaSourceManager({
             ? 'Select at least one source to combine.'
             : undefined);
   const visible = modules.filter((item) =>
-    `${item.title} ${item.source}`.toLowerCase().includes(query.toLowerCase())
+    [
+      item.title,
+      item.source,
+      item.candidate?.source?.canonicalName,
+      item.candidate?.source?.version,
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().toLowerCase())
   );
   return (
     <Dialog
@@ -102,7 +116,7 @@ export function SchemaSourceManager({
       }}
     >
       <DialogContent
-        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-[var(--radius-md)] bg-[var(--surface-card)] p-0 sm:max-w-[min(680px,96vw)]"
+        className="flex max-h-[90dvh] flex-col gap-0 overflow-clip rounded-[var(--radius-md)] bg-[var(--surface-card)] p-0 sm:max-w-[min(680px,96vw)]"
         showCloseButton={!busy}
         onCloseAutoFocus={(event) => {
           if (returnFocusRef?.current) {
@@ -114,11 +128,12 @@ export function SchemaSourceManager({
         <DialogHeader className="shrink-0 gap-1 border-b border-[var(--stroke-divider)] px-4 py-4 pr-12 text-left">
           <DialogTitle className="text-base font-semibold">Schema sources</DialogTitle>
           <DialogDescription className="text-sm">
+            {workspaceLabel && <span className={s.destination}>{workspaceLabel}</span>}
             {composition
-              ? 'Review the combination for this workspace.'
+              ? 'Save as a candidate for review. The Workspace keeps its current definition.'
               : importing
-                ? 'Choose a published version to add to this project’s sources.'
-                : 'Reusable schema versions saved in this project.'}
+                ? 'Add a published version to the repository. You can combine it after saving the source.'
+                : 'Select the versions to combine. You can review the result before saving.'}
           </DialogDescription>
         </DialogHeader>
         {composition ??
@@ -167,26 +182,31 @@ export function SchemaSourceManager({
                   const inputId = `${id}-source-${index}`;
                   return (
                     <div key={module.id}>
-                      <div className={s.row}>
+                      <div className={s.row} data-checked={selected.includes(module.id)}>
                         <input
                           id={inputId}
                           type="checkbox"
                           aria-label={`Select ${module.title} for combination`}
+                          aria-describedby={`${inputId}-version`}
                           checked={selected.includes(module.id)}
                           disabled={busy || !candidate?.available}
-                          onChange={() =>
+                          onChange={() => {
+                            touched.current = true;
                             setIds((current) =>
                               current.includes(module.id)
                                 ? current.filter((value) => value !== module.id)
                                 : [...current, module.id]
-                            )
-                          }
+                            );
+                          }}
                         />
                         <div className={s.identity}>
                           <label htmlFor={inputId}>{module.title}</label>
-                          <p className={s.meta}>
-                            {candidate?.source?.canonicalName ?? module.source} ·{' '}
-                            {candidate?.source?.version ?? 'Unavailable'}
+                          <p className={s.meta} id={`${inputId}-version`}>
+                            <span>
+                              {candidate?.source?.canonicalName ?? module.source} ·{' '}
+                              {candidate?.source?.version ?? 'Unavailable'}
+                            </span>
+                            {candidate?.kind && ' · ' + candidate.kind}
                           </p>
                           {candidate && !candidate.available ? (
                             <p className={s.meta}>{candidate.reason ?? 'Source unavailable'}</p>
@@ -265,7 +285,7 @@ export function SchemaSourceManager({
                   ) : null}
                   {combineReason ? <span id={`${id}-combine-reason`}>{combineReason}</span> : null}
                   <Button
-                    variant={selectionChanged ? 'commit' : 'canvas-outline'}
+                    variant={selectionChanged && !combineReason ? 'default' : 'canvas-outline'}
                     size="sm"
                     disabled={!!combineReason}
                     aria-describedby={combineReason ? `${id}-combine-reason` : undefined}

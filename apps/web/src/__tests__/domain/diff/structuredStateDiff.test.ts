@@ -17,6 +17,19 @@ function content(slots: Record<string, unknown>): SemanticContent {
 }
 
 describe('buildStructuredStateDiff', () => {
+  it('compares ordinary roots once, including changes to and from a mapping', () => {
+    const changes = buildStructuredStateDiff({
+      baseline: { trees: content({ x: 2 }).trees, rootValues: { title: '周会计划', old: null } },
+      head: { trees: [], rootValues: { title: '周会讲稿', prd: false, next: [] } },
+    });
+    expect(changes.map((c) => [c.path, c.kind, c.beforeValue, c.afterValue])).toEqual([
+      ['next', 'added', 'No value recorded', '[]'],
+      ['old', 'removed', 'null', 'No value recorded'],
+      ['prd', 'modified', 'x: 2', 'false'],
+      ['title', 'modified', '周会计划', '周会讲稿'],
+    ]);
+  });
+
   it('derives added, modified, and removed fields from parent and HEAD', () => {
     const changes = buildStructuredStateDiff({
       baseline: content({ audience: 'Travelers', obsolete: 'Remove me' }),

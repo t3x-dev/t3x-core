@@ -39,8 +39,8 @@ export function ProjectTabs({
       {PROJECT_TABS.map((tab) => {
         const selected =
           activeTab === tab.id ||
-          (tab.id === 'state' && activeTab === 'history') ||
-          (tab.id === 'discover' && activeTab === 'browse');
+          (tab.id === 'workspace-shell' && activeTab === 'workspaces') ||
+          (tab.id === 'state' && activeTab === 'history');
         const visibleLabel = tab.id === 'reviews' ? 'PRs' : tab.label;
         const href = projectTabHref(tab.id, {
           repoPath,
@@ -61,6 +61,7 @@ export function ProjectTabs({
                 : 'text-[var(--text-secondary)] hover:bg-[var(--hover-bg)] hover:text-[var(--text-primary)]'
             )}
             href={href}
+            draggable={false}
             prefetch={!selected && (tab.id === 'state' || tab.id === 'schemas') ? undefined : false}
             onNavigate={() => {
               if (selected) return;

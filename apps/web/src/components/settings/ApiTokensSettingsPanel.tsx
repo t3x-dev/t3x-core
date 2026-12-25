@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import type { CreatedT3xApiKey, T3xApiKey } from '@/domain/apiKeys';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { useAccessSettings } from '@/hooks/access/useAccessSettings';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './ApiTokensSettingsPanel.module.css';
 
 type ScopeFilter = 'all' | 'organization' | 'projects';
@@ -65,8 +66,16 @@ export function ApiTokensSettingsPanel() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<ScopeFilter>('all');
-  const [status, setStatus] = useState<StatusFilter>('all');
+  const { value: scope, select: setScope } = useViewPreference({
+    key: 't3x.tokens.scope',
+    options: ['all', 'organization', 'projects'],
+    defaultValue: 'all',
+  });
+  const { value: status, select: setStatus } = useViewPreference({
+    key: 't3x.tokens.status',
+    options: ['all', 'active', 'revoked'],
+    defaultValue: 'all',
+  });
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newProjectId, setNewProjectId] = useState('');
@@ -207,7 +216,9 @@ export function ApiTokensSettingsPanel() {
       />
       <div className={styles.content}>
         <nav aria-label="Breadcrumb" className={styles.breadcrumbs}>
-          <Link href="/settings">Settings</Link>
+          <Link href="/settings" draggable={false}>
+            Settings
+          </Link>
           <span>/</span>
           <strong>API tokens</strong>
         </nav>

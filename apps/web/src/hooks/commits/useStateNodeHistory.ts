@@ -3,7 +3,6 @@ import {
   type StateNodeHistoryEntry,
   stateNodeHistoryEntry,
 } from '@/domain/project/stateNodeHistory';
-import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import type { ApiCommit } from '@/types/api';
 
 const PAGE_SIZE = 20;
@@ -31,8 +30,11 @@ const INITIAL: HistoryState = {
 };
 
 /** Lazy, bounded first-parent traversal. Never compare against a missing parent as if it were empty. */
-export function useStateNodeHistory(commit: ApiCommit, path: string) {
-  const { loadCommit } = useCommitByHash();
+export function useStateNodeHistory(
+  commit: ApiCommit,
+  path: string,
+  readParent: (hash: string, projectId: string) => Promise<ApiCommit>
+) {
   const context = useRef<HistoryContext | null>(null);
   const [state, setState] = useState<HistoryState>(INITIAL);
   const loadMore = useCallback(async () => {
@@ -47,14 +49,18 @@ export function useStateNodeHistory(commit: ApiCommit, path: string) {
         if (current.seen.has(revision.hash)) throw new Error('History contains a cycle.');
         if (revision.project_id !== commit.project_id)
           throw new Error('History belongs to another project.');
+        if (revision.contentUnavailable)
+          throw new Error('State content is unavailable for this revision.');
         const parentHash: string | undefined = revision.parents[0];
         if (parentHash && (parentHash === revision.hash || current.seen.has(parentHash))) {
           throw new Error('History contains a cycle.');
         }
         const parent: ApiCommit | null = parentHash
-          ? await loadCommit(parentHash, commit.project_id)
+          ? await readParent(parentHash, commit.project_id)
           : null;
         if (current.cancelled) return;
+        if (parentHash && (!parent || parent.contentUnavailable))
+          throw new Error('Parent State is unavailable.');
         if (parent && (parent.hash !== parentHash || parent.project_id !== commit.project_id)) {
           throw new Error('The parent revision does not match this history.');
         }
@@ -84,7 +90,7 @@ export function useStateNodeHistory(commit: ApiCommit, path: string) {
           error,
         });
     }
-  }, [commit.project_id, loadCommit, path]);
+  }, [commit.project_id, readParent, path]);
 
   useEffect(() => {
     const current: HistoryContext = {

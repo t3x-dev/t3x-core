@@ -4,15 +4,17 @@ import { lazy, type ReactNode, Suspense, useState } from 'react';
 import type { ProposalBlock, Reply } from '@/domain/workspaces/richMessages';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
+import { actionRange } from './ActivityCard';
 import type { LiveTools, ReadTool } from './liveTools';
 import {
   applyButton,
   type Proposal,
   ProposalFeedback,
+  ProposalScope,
   ProposalWarnings,
   proposalWrite,
 } from './ProposalControls';
-import { actionRange, ToolLink } from './ReadCards';
+import { ToolLink } from './ReadCards';
 import styles from './RichMessage.module.css';
 
 const Markdown = lazy(() =>
@@ -98,8 +100,10 @@ function ProposalCard({
   action,
   open,
   active,
+  current,
 }: {
   tool: ReadTool;
+  current: boolean;
   proposal: Proposal;
   block: ProposalBlock;
   action?: WorkspaceAuthoringAction;
@@ -109,15 +113,15 @@ function ProposalCard({
   const write = proposalWrite(proposal, block);
   if (action)
     return (
-      <section aria-label="Draft receipt" className={styles.block}>
+      <section aria-label="Proposal receipt" className={styles.block}>
         <h3>
           <Check size={17} data-tone="teal" />
           Saved to draft
         </h3>
         <p className={styles.identity}>{actionRange(action)}</p>
         {tool.summary}
-        <ToolLink tool={tool} open={open}>
-          View this change
+        <ToolLink tool={tool} open={open} current={current}>
+          View save receipt
         </ToolLink>
       </section>
     );
@@ -130,22 +134,23 @@ function ProposalCard({
     return (
       <div className={styles.notice}>
         <span>{write?.phase === 'unconfirmed' ? 'Save unconfirmed.' : 'Earlier proposal'}</span>{' '}
-        <ToolLink tool={tool} open={open}>
+        <ToolLink tool={tool} open={open} current={current}>
           Check receipt
         </ToolLink>
       </div>
     );
   const { preview } = proposal;
   return (
-    <section aria-label="Draft preview" className={styles.block}>
+    <section aria-label="Proposal preview" className={styles.block}>
       <h3>
         <tool.icon size={17} data-tone="purple" />
-        Draft preview
+        Proposal preview
       </h3>
       {preview && (
         <>
           <p className={styles.identity}>{tool.identity}</p>
           {tool.summary}
+          <ProposalScope proposal={proposal} />
           <ProposalWarnings warnings={preview.warnings} />
         </>
       )}
@@ -163,6 +168,8 @@ function ProposalCard({
 }
 
 interface AnswerProps {
+  messageId?: string;
+  visibleTool?: string | null;
   text: string;
   reply: Reply;
   tools: LiveTools;
@@ -176,6 +183,8 @@ interface AnswerProps {
 }
 
 export function RichMessage({
+  messageId,
+  visibleTool,
   text,
   reply,
   tools,
@@ -205,7 +214,7 @@ export function RichMessage({
   const question = active && block?.kind === 'input' ? block.question : undefined;
   const unavailable = reply.unavailable || (block?.kind === 'display' && !display);
   return (
-    <div className={shell.answer}>
+    <div className={shell.answer} data-workspace-message={messageId} tabIndex={-1}>
       <strong>
         <Sparkles size={17} data-tone="purple" />
         T3X
@@ -253,6 +262,7 @@ export function RichMessage({
         ))}
       {block?.kind === 'proposal' && turn && (
         <ProposalCard
+          current={visibleTool === turn.id}
           active={active}
           tool={turn}
           proposal={proposal}

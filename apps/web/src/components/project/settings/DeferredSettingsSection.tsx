@@ -37,7 +37,7 @@ export function DeferredSettingsSection({
     <Suspense
       fallback={
         <SettingsSection id={id} icon={icon} title={title} description={null}>
-          <output>Loading {title.toLowerCase()} settings…</output>
+          <output data-settings-deferred>Loading {title.toLowerCase()} settings…</output>
         </SettingsSection>
       }
     >
@@ -45,7 +45,12 @@ export function DeferredSettingsSection({
     </Suspense>
   ) : (
     <SettingsSection id={id} icon={icon} title={title} description={null}>
-      <Button type="button" variant="outline" onClick={() => setOpened(true)}>
+      <Button
+        data-settings-deferred
+        type="button"
+        variant="outline"
+        onClick={() => setOpened(true)}
+      >
         Load {title.toLowerCase()} settings
       </Button>
     </SettingsSection>

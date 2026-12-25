@@ -1,11 +1,9 @@
 'use client';
 
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CanvasWorkspace } from '@/components/canvas';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
-import { ProjectDemoTourOverlay } from '@/components/onboarding/ProjectDemoTourOverlay';
 import { ProjectCommunityTab } from '@/components/project/ProjectCommunityTab';
 import { useRepositoryProjectDetail } from '@/components/project/ProjectDetailContext';
 import { ProjectReviewsTab } from '@/components/project/ProjectReviewsTab';
@@ -19,29 +17,16 @@ import {
   resolveProjectTab,
 } from '@/components/project/projectTabModel';
 import { WorkspaceReviewHistory } from '@/components/workspaces/WorkspaceReviewHistory';
-import { isRefHeadIntegrityInvalid } from '@/domain/format/errors';
-import { repositoryObjectHref } from '@/domain/project/objectLocation';
+import { checksReturnTo } from '@/domain/project/checks';
 import {
   getCanonicalRepositoryPath,
   getProjectRepoPath,
   repositoryBranch,
-  repositoryBranchHref,
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { toYSchemaValidationSummary } from '@/domain/project/yschemaValidation';
-import { useCanvasDeletionWiring } from '@/hooks/canvas/useCanvasDeletionWiring';
-import { useCanvasNodeActions } from '@/hooks/canvas/useCanvasNodeActions';
-import {
-  COMMIT_CREATED_EVENT,
-  COMMITS_BROADCAST_CHANNEL,
-  isCommitCreatedForProject,
-} from '@/hooks/commits/commitEvents';
-import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
-import { usePinsCrud } from '@/hooks/pins/usePinsCrud';
 import { fetchLatestYSchemaValidation, runYSchemaValidation } from '@/queries/yschemaValidation';
-import { useCanvasStore } from '@/store/canvasStore';
 import { type ProjectSummary, useProjectStore } from '@/store/projectStore';
-import { isIntroDemoQueryEnabled } from '@/utils/introDemo';
 import { recordRecentProjectOpen } from '@/utils/recentProjects';
 
 const RepositoryWorkspaceShell = lazy(
@@ -66,7 +51,6 @@ interface ProjectDetailPageContentProps {
   projectIdOverride?: string;
   ownerSlugOverride?: string;
   namespaceIdOverride?: string | null;
-  surface?: 'canvas' | 'repository';
   workspaceBranch?: string | null;
 }
 
@@ -84,7 +68,6 @@ export function ProjectDetailPageContent({
   projectIdOverride,
   ownerSlugOverride,
   namespaceIdOverride,
-  surface = 'repository',
   workspaceBranch,
 }: ProjectDetailPageContentProps = {}) {
   const params = useParams<{ projectId?: string }>();
@@ -94,7 +77,6 @@ export function ProjectDetailPageContent({
   const projectId = projectIdOverride ?? routeProjectId;
 
   const searchParams = useSearchParams();
-  const isCanvasSurface = surface === 'canvas';
   const activeTab = resolveProjectTab(
     initialTabOverride ?? parseProjectTab(searchParams.get('tab')),
     searchParams.get('schemaView')
@@ -103,21 +85,6 @@ export function ProjectDetailPageContent({
   const isHistoryRedirect = activeTab === 'history';
   const isSchemaStudio = activeTab === 'schemas';
   const isSchemaRelease = activeTab === 'browse' && searchParams.get('schemaView') === 'release';
-  const isEmbeddedCanvasSurface =
-    !isCanvasSurface && activeTab === 'state' && searchParams.get('view') === 'canvas';
-  const isCanvasActive = isCanvasSurface || isEmbeddedCanvasSurface;
-  const showIntroDemo = isIntroDemoQueryEnabled(searchParams);
-  const introDemoStage = searchParams.get('introDemoStage');
-  // Old Leaf-tour bookmarks now lead to State delivery.
-  const projectTourStage =
-    introDemoStage === 'leaf' || introDemoStage === 'delivery' ? 'delivery' : 'details';
-  const [projectTourOpen, setProjectTourOpen] = useState(showIntroDemo);
-  const { completeIntroDemo } = useIntroDemoCompletion(projectId);
-
-  useEffect(() => {
-    if (showIntroDemo) setProjectTourOpen(true);
-  }, [showIntroDemo]);
-
   useEffect(() => {
     if (!isSettingsRedirect && !isHistoryRedirect) return;
     const query = new URLSearchParams(searchParams.toString());
@@ -149,45 +116,14 @@ export function ProjectDetailPageContent({
     () => (projectBase ? { ...projectBase, yschemaValidation } : null),
     [projectBase, yschemaValidation]
   );
-  const { fetch: fetchPins } = usePinsCrud();
-  const { load: loadCanvas } = useCanvasNodeActions();
-  useCanvasDeletionWiring(isCanvasActive);
-
   useEffect(() => {
     if (project) {
       recordRecentProjectOpen(project.id);
     }
   }, [project?.id]);
 
-  // Canvas store for loading project data
-  const canvasLoading = useCanvasStore((state) => state.loading);
-  const canvasError = useCanvasStore((state) => state.loadError);
-  const canvasAutoRefreshBlocked = isRefHeadIntegrityInvalid(canvasError);
-  const loadedProjectId = useCanvasStore((state) => state.projectId);
-  const closeNodeModal = useCanvasStore((state) => state.closeNodeModal);
-
-  // Parse initial viewport from URL params
-  const initialViewport = useMemo(() => {
-    const zoom = searchParams.get('zoom');
-    const x = searchParams.get('x');
-    const y = searchParams.get('y');
-    if (zoom !== null && x !== null && y !== null) {
-      return { x: Number(x), y: Number(y), zoom: Number(zoom) };
-    }
-    return undefined;
-  }, []); // intentionally empty — only read once on mount
-
   useEffect(() => {
-    if (!isCanvasActive || !showIntroDemo) return;
-    closeNodeModal();
-  }, [closeNodeModal, isCanvasActive, showIntroDemo]);
-
-  const handleViewportChange = useCallback((_viewport: { x: number; y: number; zoom: number }) => {
-    // Viewport state is intentionally local to keep owner/repo URLs clean.
-  }, []);
-
-  useEffect(() => {
-    if (activeTab !== 'state' || isCanvasSurface || !projectBase?.id) {
+    if (activeTab !== 'state' || !projectBase?.id) {
       setYschemaValidation(null);
       setYschemaValidationLoading(false);
       return;
@@ -211,7 +147,7 @@ export function ProjectDetailPageContent({
     return () => {
       cancelled = true;
     };
-  }, [activeTab, isCanvasSurface, projectBase?.id]);
+  }, [activeTab, projectBase?.id]);
 
   const handleRunYSchemaValidation = useCallback(
     async (commitHash: string, schemaName: string) => {
@@ -234,78 +170,6 @@ export function ProjectDetailPageContent({
     },
     [projectBase?.id]
   );
-
-  // Load fresh project data whenever this page is entered. The canvas store
-  // persists across routes, so returning from Chat after a commit must not
-  // reuse a stale draft/staging view for the same project.
-  useEffect(() => {
-    if (isCanvasActive && projectId) {
-      void loadCanvas(projectId);
-    }
-  }, [isCanvasActive, projectId, loadCanvas]);
-
-  // Refresh project data when page becomes visible OR on a 30s polling interval.
-  // This ensures canvas stays up-to-date when commits are created from Chat.
-  const lastRefreshRef = useRef(0);
-  useEffect(() => {
-    if (!isCanvasActive || !projectId || canvasAutoRefreshBlocked) return;
-
-    const refreshIfStale = () => {
-      const now = Date.now();
-      if (now - lastRefreshRef.current > 5000) {
-        lastRefreshRef.current = now;
-        // Use incremental merge to avoid clearing existing edges/positions
-        void loadCanvas(projectId, { merge: true });
-      }
-    };
-
-    // Refresh on tab re-focus
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') refreshIfStale();
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-
-    const refreshForCommit = (payload: unknown) => {
-      if (!isCommitCreatedForProject(payload, projectId)) return;
-      lastRefreshRef.current = 0; // bypass throttle for explicit commit signals
-      refreshIfStale();
-    };
-
-    const onCommitCreated = (event: Event) => {
-      refreshForCommit((event as CustomEvent<unknown>).detail);
-    };
-    window.addEventListener(COMMIT_CREATED_EVENT, onCommitCreated);
-
-    // Poll every 30s while page is visible
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') refreshIfStale();
-    }, 30_000);
-
-    // Listen for commit broadcasts from chat page — refresh immediately
-    let channel: BroadcastChannel | null = null;
-    try {
-      channel = new BroadcastChannel(COMMITS_BROADCAST_CHANNEL);
-      channel.onmessage = (event: MessageEvent<unknown>) => {
-        refreshForCommit(event.data);
-      };
-    } catch {
-      // BroadcastChannel not supported
-    }
-
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener(COMMIT_CREATED_EVENT, onCommitCreated);
-      clearInterval(interval);
-      channel?.close();
-    };
-  }, [canvasAutoRefreshBlocked, isCanvasActive, projectId, loadCanvas]);
-
-  // Initialize pins store for the project
-  useEffect(() => {
-    if (isCanvasActive && projectId) {
-      void fetchPins(projectId);
-    }
-  }, [isCanvasActive, projectId, fetchPins]);
 
   // Show loading while projects list is still loading, or while confirming a
   // direct/new project URL that is not present in the list cache yet.
@@ -360,62 +224,6 @@ export function ProjectDetailPageContent({
     );
   }
 
-  if (isCanvasSurface) {
-    if (canvasLoading || loadedProjectId !== projectId) {
-      return (
-        <div className="flex h-full flex-col">
-          <LoadingSpinner message="Loading project data..." />
-        </div>
-      );
-    }
-
-    if (canvasError) {
-      return (
-        <div className="flex h-full flex-col">
-          <ErrorMessage
-            error={canvasError}
-            onRetry={() => projectId && void loadCanvas(projectId)}
-          />
-        </div>
-      );
-    }
-
-    return (
-      <div className="flex h-full min-h-0 flex-col">
-        <CanvasWorkspace
-          key={projectId}
-          projectName={project.name}
-          focusedCommitHash={commitAddress?.id}
-          stateHref={
-            commitAddress && project.canonical_path
-              ? repositoryObjectHref(
-                  project.canonical_path,
-                  'commits',
-                  commitAddress.number,
-                  new URLSearchParams({ view: 'overview' })
-                )
-              : repositoryBranchHref(
-                  getProjectRepoPath(project),
-                  '',
-                  repositoryBranch(pathname, searchParams) ?? 'main',
-                  new URLSearchParams({ view: 'overview' })
-                )
-          }
-          initialViewport={initialViewport}
-          onViewportChange={handleViewportChange}
-        />
-        <ProjectDemoTourOverlay
-          open={projectTourOpen}
-          onClose={() => setProjectTourOpen(false)}
-          onDone={() => setProjectTourOpen(false)}
-          onSkip={() => void completeIntroDemo()}
-          interactionMode="guided"
-          stage={projectTourStage}
-        />
-      </div>
-    );
-  }
-
   const renderStateTab = () => {
     return (
       <ProjectStateTab
@@ -444,6 +252,7 @@ export function ProjectDetailPageContent({
     );
   };
 
+  const canEdit = (projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true;
   const shellBranch = repositoryBranch(pathname, searchParams) ?? 'main';
   const activeContent = (() => {
     switch (activeTab) {
@@ -452,21 +261,22 @@ export function ProjectDetailPageContent({
       case 'schemas':
       case 'discover':
       case 'browse':
-        return <ProjectSchemasTab projectId={projectId} tab={activeTab} />;
+        return <ProjectSchemasTab projectId={projectId} tab={activeTab} canEdit={canEdit} />;
       case 'workspace-shell':
         return (
-          <Suspense fallback={<LoadingSpinner message="Loading Workspace Shell…" />}>
+          <Suspense fallback={<LoadingSpinner message="Loading workspace…" />}>
             <RepositoryWorkspaceShell
               key={JSON.stringify([projectId, shellBranch])}
               projectId={projectId}
               name={project.name}
+              description={project.description}
               branch={shellBranch}
               onBranchChange={(branch) =>
                 router.push(workspaceShellLocation(getProjectRepoPath(project), branch), {
                   scroll: false,
                 })
               }
-              canEdit={(projectIdOverride ? fetchedProject?.canEdit : project.canEdit) === true}
+              canEdit={canEdit}
             />
           </Suspense>
         );
@@ -481,18 +291,31 @@ export function ProjectDetailPageContent({
       case 'reviews':
         return (
           <ProjectReviewsTab
+            canEdit={canEdit}
+            reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
+            initialCheckId={
+              searchParams.get('prTab') === 'checks' && searchParams.getAll('prCheck').length === 1
+                ? searchParams.get('prCheck') || undefined
+                : undefined
+            }
             onDetailTabChange={(tab) => {
               const next = new URLSearchParams(searchParams.toString());
               next.set('prTab', tab);
+              if (tab !== 'checks') next.delete('prCheck');
               router.replace(`${pathname}?${next}`, { scroll: false });
             }}
             key={projectId}
             onPullRequestNumberChange={(number) => {
               const next = new URLSearchParams(searchParams.toString());
+              next.delete('prCheck');
               if (number) next.set('pr', String(number));
-              else next.delete('pr');
+              else {
+                next.delete('pr');
+                next.delete('prTab');
+                next.delete('returnTo');
+              }
               const query = next.toString();
               const href = query ? `${pathname}?${query}` : pathname;
               if (number) router.push(href, { scroll: false });
@@ -505,7 +328,6 @@ export function ProjectDetailPageContent({
       case 'community':
         return (
           <ProjectCommunityTab
-            branch={searchParams.get('branch')}
             projectId={projectId}
             namespaceId={
               fetchedProject?.namespaceId === undefined
@@ -520,40 +342,28 @@ export function ProjectDetailPageContent({
   })();
 
   return (
-    <>
-      <ProjectShell
-        activeTab={activeTab}
-        branch={workspaceBranch ?? repositoryBranch(pathname, searchParams)}
-        immersive={isSchemaStudio || isSchemaRelease}
-        ownerSlug={project.namespace ?? ownerSlugOverride}
-        pageTitle={
-          fixedReview
-            ? `Review #${fixedReview.number}`
-            : commitAddress
-              ? `Commit #${commitAddress.number}`
-              : activeTab === 'workspaces' && searchParams.get('reviewSnapshot')
-                ? 'Review'
-                : workspaceBranch
-                  ? `Workspace · ${workspaceBranch}`
-                  : undefined
-        }
-        project={project}
-        projectIdNavigation={!!routeProjectId}
-        pullRequestNumber={Number(searchParams.get('pr')) || undefined}
-        workspaceId={searchParams.get('workspace')}
-      >
-        {activeContent}
-      </ProjectShell>
-      {isEmbeddedCanvasSurface ? (
-        <ProjectDemoTourOverlay
-          interactionMode="guided"
-          onClose={() => setProjectTourOpen(false)}
-          onDone={() => setProjectTourOpen(false)}
-          onSkip={() => void completeIntroDemo()}
-          open={projectTourOpen}
-          stage={projectTourStage}
-        />
-      ) : null}
-    </>
+    <ProjectShell
+      activeTab={activeTab}
+      branch={workspaceBranch ?? repositoryBranch(pathname, searchParams)}
+      immersive={isSchemaStudio || isSchemaRelease}
+      ownerSlug={project.namespace ?? ownerSlugOverride}
+      pageTitle={
+        fixedReview
+          ? `Review #${fixedReview.number}`
+          : commitAddress
+            ? `Commit #${commitAddress.number}`
+            : activeTab === 'workspaces' && searchParams.get('reviewSnapshot')
+              ? 'Review'
+              : workspaceBranch
+                ? `Workspace · ${workspaceBranch}`
+                : undefined
+      }
+      project={project}
+      projectIdNavigation={!!routeProjectId}
+      pullRequestNumber={Number(searchParams.get('pr')) || undefined}
+      workspaceId={searchParams.get('workspace')}
+    >
+      {activeContent}
+    </ProjectShell>
   );
 }

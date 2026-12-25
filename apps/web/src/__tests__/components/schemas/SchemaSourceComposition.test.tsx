@@ -36,9 +36,13 @@ it('requires a decision before rebasing an overlapping field edit', async () => 
       onSavingChange={vi.fn()}
     />
   );
-  expect(screen.getByRole('button', { name: 'Save combined draft' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Save combined candidate' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Keep my changes' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save combined draft' }));
+  expect(screen.getByRole('button', { name: 'Save combined candidate' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  expect(screen.getByRole('button', { name: 'Save combined candidate' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep my changes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save combined candidate' }));
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(save.mock.calls[0]![3]).toEqual({
     name: 'new',
@@ -62,7 +66,7 @@ it('keeps unresolved source checks from saving and supports cancelling without m
       onSavingChange={vi.fn()}
     />
   );
-  expect(screen.getByRole('button', { name: 'Save combined draft' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Save combined candidate' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(close).toHaveBeenCalled();
   expect(save).not.toHaveBeenCalled();

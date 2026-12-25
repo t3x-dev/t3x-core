@@ -315,3 +315,22 @@ it('shares a pending preview when Retry is clicked twice', async () => {
   await act(async () => finish(definition));
   expect(result.current.data).toBe(definition);
 });
+
+it('keeps the current preview after an older save invokes its captured retry', async () => {
+  const read = vi.mocked(previewStudioSelection);
+  read.mockClear();
+  read
+    .mockResolvedValueOnce({ schemaHash: 'old', workspace: { id: 'w', revision: 2 } } as never)
+    .mockResolvedValueOnce({ schemaHash: 'new', workspace: { id: 'w', revision: 3 } } as never);
+  const { result, rerender } = renderHook(
+    ({ revision }) => useStudioPreview('p', { candidateIds: [], workspaceId: 'w' }, revision),
+    { initialProps: { revision: 2 } }
+  );
+  await waitFor(() => expect(result.current.data?.schemaHash).toBe('old'));
+  const old = result.current.refresh;
+  rerender({ revision: 3 });
+  await waitFor(() => expect(result.current.data?.schemaHash).toBe('new'));
+  act(() => old());
+  expect(result.current.data?.schemaHash).toBe('new');
+  expect(read).toHaveBeenCalledTimes(2);
+});

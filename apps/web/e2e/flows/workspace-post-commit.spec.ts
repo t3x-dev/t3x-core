@@ -67,8 +67,11 @@ test('post-commit: accepted change renews the main Workspace from the committed 
     await expect(page.getByRole('complementary', { name: 'Post-commit actions' })).toHaveCount(0);
 
     await page.goto(`${fixture.repoPath}?view=overview&commit=${encodeURIComponent(fixture.commitHash)}`);
+    const index = page.getByRole('region', { name: 'Committed State' });
+    await index.getByRole('button', { name: 'Open summary in Structure' }).click();
     await expect(
-      page.getByRole('region', { name: 'Committed State' }).getByText('Post-commit workspace smoke')
+      page.getByRole('region', { name: 'State structure rows' })
+        .getByText(WORKSPACE_PRD.title, { exact: true })
     ).toBeVisible();
   } finally {
     await cleanupProject(request, fixture.projectId);
@@ -148,7 +151,7 @@ test('post-commit: historical State creates an isolated branch Workspace pinned 
       })
       .click();
     await expect(page).toHaveURL(
-      (url) => url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspaces`)
+      (url) => url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspace-shell`)
     );
 
     const branchWorkspaceId = `workspace_branch:${encodeURIComponent(branchName)}`;
@@ -434,14 +437,14 @@ test('inline Review: preserve the chat on back and forward, resolve only the pin
     expect([...new Set(fixedReads)]).toEqual([id]);
     await direct.goto(legacy + '&reviewPane=checks');
     await expect(direct).toHaveURL((u) => u.pathname.endsWith('/checks/review-' + number));
-    await direct.getByRole('link', { name: 'Back to source' }).click();
+    await direct.getByRole('link', { name: 'Back to Review #' + number }).click();
     await expect(direct).toHaveURL((u) => u.pathname.endsWith('/reviews/' + number));
     await expect(directInspect).toBeVisible();
     await direct.goto(fixture.repoPath + '/reviews/' + number + '?reviewPane=checks');
     await expect(direct).toHaveURL((u) => u.pathname.endsWith('/checks/review-' + number));
     await direct.getByRole('link', { name: 'Open Review snapshot' }).click();
     await expect(directInspect).toBeVisible();
-    await direct.getByRole('link', { name: 'Back to source' }).click();
+    await direct.getByRole('link', { name: 'Back to Run' }).click();
     await expect(direct).toHaveURL((u) => u.pathname.endsWith('/checks/review-' + number));
     expect([...new Set(fixedReads)]).toEqual([id]);
     await direct.goto(
@@ -542,7 +545,11 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath('approved-title-in-structure.png'), animations: 'disabled' });
       await page.getByRole('tab', { name: 'Overview', exact: true }).click();
-      await expect(page.getByRole('region', { name: 'Committed State' }).getByText(newTitle)).toBeVisible();
+      const index = page.getByRole('region', { name: 'Committed State' });
+      await expect(index.getByRole('button', { name: 'Open summary in Structure' })).toBeVisible();
+      await expect(index.getByText(newTitle, { exact: true })).toHaveCount(0);
+      await index.getByRole('button', { name: 'Open summary in Structure' }).click();
+      await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
       expect(documentRequests).toEqual([]);
       expect(writes).toBe(1);
 

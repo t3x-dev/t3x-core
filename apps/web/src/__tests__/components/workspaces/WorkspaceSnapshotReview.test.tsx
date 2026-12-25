@@ -232,8 +232,11 @@ describe('WorkspaceSnapshotReview', () => {
     expect(back.searchParams.get('reviewPane')).toBe('yaml');
     expect(screen.queryByRole('link', { name: 'View History' })).not.toBeInTheDocument();
     expect(decide).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Review', current: 'page' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Compose' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Review', current: 'page' })).toHaveAttribute(
+      'draggable',
+      'false'
+    );
+    expect(screen.getByRole('link', { name: 'Classic workspace' })).toHaveAttribute(
       'href',
       '/project/proj_1?tab=workspaces&workspace=workspace_prd_handoff&workspaceMode=compose&branch=feature%2Frelease'
     );
@@ -338,6 +341,51 @@ describe('WorkspaceSnapshotReview', () => {
   });
 });
 
+it.each([
+  { branch: 'main', workspace: 'workspace_branch:main' },
+  { branch: 'feature/release', workspace: 'workspace_branch:feature%2Frelease' },
+  { branch: 'main', workspace: 'workspace_branch:main:human:owner%231', owner: 'owner#1' },
+])('returns from a fixed Review to the branch Shell for $workspace', ({
+  branch,
+  workspace,
+  owner,
+}) => {
+  if (owner) localStorage.setItem('t3x-user', JSON.stringify({ id: owner }));
+  route.pathname = '/owner/repo/reviews/1';
+  const data = snapshotResponse();
+  data.workspace_id = data.snapshot.workspaceId = workspace;
+  data.snapshot.review.precondition.refName = branch;
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: { data: data as never, deciding: false, error: null, loading: false },
+  });
+  render(
+    <WorkspaceSnapshotReview
+      projectId="proj_1"
+      reviewNumber="1"
+      workspaceId={data.workspace_id}
+      snapshotId={data.snapshot_id}
+    />
+  );
+  const shell =
+    branch === 'main'
+      ? '/owner/repo/workspace-shell'
+      : '/owner/repo/branches/feature%2Frelease/workspace-shell';
+  expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('href', shell);
+  expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute('href', shell);
+  expect(screen.getByRole('link', { name: 'Current draft' })).toHaveAttribute(
+    'href',
+    shell + '?tool=review'
+  );
+  expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
+    'href',
+    '/owner/repo/reviews/1?reviewPane=yaml'
+  );
+});
+
 it('keeps the original Review and links the committed result without offering State navigation', () => {
   route.pathname = '/owner/repo/workspaces';
   const data = snapshotResponse();
@@ -428,6 +476,10 @@ it('keeps the complete frozen Schema and content visible without loading a newer
     'title',
     expect.stringContaining('no conclusive validation result')
   );
+  const basis = screen.getByRole('region', { name: 'Schema comparison basis' });
+  expect(basis).toHaveTextContent('Branch base · No Schema → Reviewed Schema aaaaaaa');
+  expect(basis).not.toHaveTextContent('No base commit');
+  expect(basis).toHaveTextContent('Includes any earlier draft edits');
   expect(screen.getByRole('region', { name: 'Reviewed Content' })).toHaveTextContent(
     'Frozen complete Draft'
   );
@@ -579,6 +631,55 @@ it('keeps the fixed Review visible and offers refresh when its decision update f
   expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   expect(load).toHaveBeenCalledOnce();
+});
+
+it('rechecks the branch without replacing edits and distinguishes acceptance from a failed commit', () => {
+  const data = snapshotResponse();
+  const refreshDraft = vi.fn().mockResolvedValue(undefined);
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: {
+      data: {
+        ...data,
+        recorded_outcome: { outcome: 'accepted', decision_digest: 'sha256:' + 'a'.repeat(64) },
+      } as never,
+      staleReview: true,
+      deciding: false,
+      loading: false,
+      error: null,
+    },
+  });
+  const pane = (syncRequired: boolean) => (
+    <WorkspaceSnapshotReview
+      projectId={data.project_id}
+      workspaceId={data.workspace_id}
+      snapshotId={data.snapshot_id}
+      tool={{
+        hidden: false,
+        onEdit: vi.fn(),
+        refreshDraft,
+        syncRequired,
+        target: {
+          snapshotId: data.snapshot_id,
+          refName: 'main',
+          refHead: 'H1',
+          baseDigest: 'H1',
+          workspaceRevision: 3,
+          compositionRevision: 3,
+        },
+      }}
+    />
+  );
+  const rendered = render(pane(false));
+  expect(refreshDraft).toHaveBeenCalledWith(true);
+  expect(screen.getByText(/This Review is out of date/)).toBeVisible();
+  rendered.rerender(pane(true));
+  expect(screen.getByText(/No commit was made. Your Draft is preserved/)).toBeVisible();
+  expect(screen.queryByText(/Accepted. No commit/)).toBeNull();
+  expect(screen.queryByRole('link', { name: 'View commit in History' })).toBeNull();
 });
 
 it('keeps the confirmed commit visible alongside a failed latest-status refresh', () => {

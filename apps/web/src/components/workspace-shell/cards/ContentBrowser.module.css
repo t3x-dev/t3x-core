@@ -135,8 +135,8 @@
   color: var(--accent-commit);
 }
 .toolbar button[aria-pressed="true"] {
-  color: var(--text-primary);
-  background: var(--surface-card);
+  color: var(--action);
+  background: var(--action-soft);
   box-shadow: 0 1px 3px #121d3021;
 }
 

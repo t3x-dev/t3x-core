@@ -105,9 +105,14 @@ export interface ApiCommit extends CommitDisplayFields {
   author: { type: string; id?: string; name?: string };
   committed_at: string;
   content: SemanticContent;
+  /** A legacy projection may omit the content. Its compatibility placeholder
+   * must never be compared as though it were an actual empty State. */
+  contentUnavailable?: boolean;
   project_id: string;
   message: string | null;
   branch: string;
+  /** The routing fallback is not evidence of a commit's origin. */
+  branchUnavailable?: boolean;
   sources: Array<{ type: string; id: string; title?: string }> | null;
   provenance: {
     method: string;
@@ -174,7 +179,9 @@ function normalizeApiCommit(
       ...raw,
       author,
       branch: raw.branch || context.branch || 'main',
+      ...(!raw.branch ? { branchUnavailable: true } : {}),
       content: raw.content ?? emptySemanticContent(),
+      ...(raw.content == null ? { contentUnavailable: true } : {}),
       project_id: raw.project_id || context.projectId || '',
     };
   }
@@ -191,9 +198,11 @@ function normalizeApiCommit(
       operation_count: raw.operation_count,
       committed_at: raw.recordedAt,
       content: raw.content ?? emptySemanticContent(),
+      ...(raw.content == null ? { contentUnavailable: true } : {}),
       project_id: raw.project_id || context.projectId || '',
       message: raw.message ?? null,
       branch: raw.branch || context.branch || 'main',
+      ...(!raw.branch ? { branchUnavailable: true } : {}),
       sources: null,
       provenance: {
         method: 'transition_v2',
@@ -215,9 +224,11 @@ function normalizeApiCommit(
     author,
     committed_at: stored.committed_at ?? stored.recorded_at ?? new Date(0).toISOString(),
     content: stored.content ?? emptySemanticContent(),
+    ...(stored.content == null ? { contentUnavailable: true } : {}),
     project_id: stored.project_id || context.projectId || '',
     message: stored.message ?? null,
     branch: stored.branch || context.branch || 'main',
+    ...(!stored.branch ? { branchUnavailable: true } : {}),
     sources: stored.sources ?? null,
     provenance: stored.provenance ?? { method: 'transition_v2' },
   };
@@ -231,9 +242,10 @@ export async function listCommits(
   branch?: string,
   limit = 50,
   offset = 0,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  projection?: 'summary'
 ): Promise<ApiCommit[]> {
-  const query = buildQueryString({ branch, limit, offset });
+  const query = buildQueryString({ branch, limit, offset, projection });
   const res = await fetchWithTimeout(
     `${API_V1}/projects/${projectId}/commits?${query}`,
     undefined,
@@ -248,9 +260,10 @@ export function fetchCommits(
   projectId: string,
   branch?: string,
   limit = 100,
-  offset = 0
+  offset = 0,
+  signal?: AbortSignal
 ): Promise<ApiCommit[]> {
-  return listCommits(projectId, branch, limit, offset);
+  return listCommits(projectId, branch, limit, offset, signal);
 }
 
 /**

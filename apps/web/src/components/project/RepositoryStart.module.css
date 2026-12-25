@@ -1,0 +1,126 @@
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.choice + .choice,
+.row + .row {
+  border-top: 1px solid var(--stroke-divider);
+}
+.choice summary,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 16px;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.choice summary {
+  list-style: none;
+  cursor: pointer;
+}
+.choice summary::-webkit-details-marker {
+  display: none;
+}
+.choice summary:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -4px;
+}
+.choice strong,
+.row h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.choice summary svg,
+.row > svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.choice summary:hover,
+.choice summary:hover svg {
+  color: var(--accent-commit);
+}
+.choice details[open] .caret {
+  transform: rotate(90deg);
+}
+.choice summary span,
+.row > span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.choice details > p {
+  max-width: 76ch;
+  margin-top: -6px;
+  padding: 0 16px 16px 73px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.choice > :is(a, button),
+.row > div > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+}
+.choice > :is(a, button) {
+  margin: 13px 16px 13px 0;
+  min-width: var(--start-action-width, 116px);
+}
+.choice > :is(a, button):hover,
+.row > div > :is(a, button):hover {
+  background: var(--surface-hover);
+}
+.choice > .primary,
+.choice > button[data-primary],
+.row > div > [data-primary] {
+  border-color: transparent;
+  background: var(--accent-commit);
+  color: var(--on-accent);
+}
+.choice > a.primary:hover,
+.choice > button[data-primary]:enabled:hover,
+.row > div > [data-primary]:hover {
+  background: var(--accent-commit);
+  filter: brightness(0.93);
+}
+.row > div > button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.row {
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 64px;
+}
+.row > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.choice:has(> details:only-child) summary {
+  min-height: 46px;
+  color: var(--text-secondary);
+}
+.choice:has(> details:only-child) strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.choice > button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

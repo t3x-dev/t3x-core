@@ -1,9 +1,9 @@
 'use client';
 
-import { Bot, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, Bot, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { LoadingSpinner } from '@/components/layout/ApiStatus';
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
 import { DeferredSettingsSection } from '@/components/project/settings/DeferredSettingsSection';
@@ -27,6 +27,7 @@ import { projectDescription, useProjectSettings } from '@/hooks/projects/useProj
 import { useRepositoryProfile } from '@/hooks/projects/useRepositoryProfile';
 import { useProjectStore } from '@/store/projectStore';
 import palette from '@/styles/management-palette.module.css';
+import { withReturnTo } from '@/utils/navigationReturn';
 import { ensureSettingsNavigationTiming, markNavigationTiming } from '@/utils/navigationTiming';
 import { readRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
 
@@ -79,6 +80,16 @@ function ProjectSettingsPageContent() {
   const idPath = getProjectIdRepoPath(projectId);
   const repositoryPath = getCanonicalRepositoryPath(pathname) ?? idPath;
   const settings = useProjectSettings(projectId);
+  const [origin, setOrigin] = useState<{ projectId: string; href: string } | null>(null);
+  const source = origin?.projectId === projectId ? origin.href : '';
+  const backLabel = !source
+    ? 'Back to repository'
+    : source.split(/[?#]/, 1)[0].endsWith('/community')
+      ? 'Back to Community'
+      : 'Back to previous page';
+  const returnParams = new URLSearchParams(query);
+  returnParams.delete('returnTo');
+  const settingsHref = pathname + (returnParams.size ? '?' + returnParams.toString() : '');
   // Resolve an ID bookmark before validating its legacy source against the repository address.
   const awaitingAddress =
     repositoryPath === idPath &&
@@ -89,7 +100,8 @@ function ProjectSettingsPageContent() {
       const current = window.location;
       if (current.pathname !== pathname || new URLSearchParams(current.search).toString() !== query)
         return;
-      readRepositorySettingsReturn(projectId);
+      const href = readRepositorySettingsReturn(projectId);
+      setOrigin(href ? { projectId, href } : null);
     };
     restore();
     window.addEventListener('popstate', restore);
@@ -108,11 +120,17 @@ function ProjectSettingsPageContent() {
     markNavigationTiming('settings', 'shell');
   }, []);
   useEffect(() => {
-    if (!project) return;
+    if (!project || awaitingAddress) return;
     markNavigationTiming('settings', 'data');
     const frame = requestAnimationFrame(() => markNavigationTiming('settings', 'ready'));
     return () => cancelAnimationFrame(frame);
-  }, [project]);
+  }, [project, awaitingAddress]);
+
+  // The route shell replaces a legacy ID URL with the canonical address.
+  // Exposing an editable form here would discard input on that remount.
+  if (awaitingAddress && project?.canonical_path) {
+    return <LoadingSpinner message="Opening repository settings…" />;
+  }
 
   if (searchParams.get('view') === 'agent-access') {
     if (settings.loading) return <LoadingSpinner message="Loading repository access…" />;
@@ -144,16 +162,24 @@ function ProjectSettingsPageContent() {
 
   return (
     <div className={`${palette.scope} ${generalStyles.layout}`} data-repository-settings>
-      <header className={generalStyles.pageHeading} data-design-banner>
+      <header className={generalStyles.pageHeading}>
         <h1>Repository settings</h1>
         {project?.can_manage_agent_access && (
           <AgentAccessLink href={repositoryAgentAccessHref(repositoryPath)} />
         )}
       </header>
       <aside className={generalStyles.sidebar}>
-        <ProjectSettingsNav />
+        <Link
+          href={source || repositoryPath}
+          draggable={false}
+          className={generalStyles.returnLink}
+        >
+          <ArrowLeft aria-hidden="true" size={15} />
+          {backLabel}
+        </Link>
+        <ProjectSettingsNav projectId={projectId} />
       </aside>
-      <div className={generalStyles.content}>
+      <div className={generalStyles.content} key={projectId}>
         {settings.loading ? (
           <output className="flex min-h-32 items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -169,7 +195,8 @@ function ProjectSettingsPageContent() {
         ) : (
           <>
             <ProjectGeneralSettings
-              key={`${project.name}:${projectDescription(project)}`}
+              key={JSON.stringify([projectId, project.name, projectDescription(project)])}
+              saved={settings.generalSaved}
               onSave={settings.saveGeneral}
               project={project}
               hasStats={settings.hasStats}
@@ -178,7 +205,7 @@ function ProjectSettingsPageContent() {
               statsLoading={settings.statsLoading}
             />
             <RepositoryIconSettings
-              key={projectId}
+              preferencesHref={withReturnTo('/settings/preferences', settingsHref + '#appearance')}
               projectId={projectId}
               name={project.name}
               icon={(repositoryProfile ?? project.repository_profile)?.icon}
@@ -194,14 +221,17 @@ function ProjectSettingsPageContent() {
               <ProjectVisibilitySettings projectId={projectId} />
             </DeferredSettingsSection>
             <DeferredSettingsSection id="access" icon={Users} title="Access">
-              <ProjectCollaborationPanel projectId={projectId} />
+              <ProjectCollaborationPanel
+                projectId={projectId}
+                namespaceId={project.namespace_id}
+                returnTo={settingsHref + '#access'}
+              />
             </DeferredSettingsSection>
             <DeferredSettingsSection id="branch-rules" icon={GitBranch} title="Branch rules">
               <ProjectBranchRulesSettings projectId={projectId} />
             </DeferredSettingsSection>
             <DeferredSettingsSection id="ai" icon={Sparkles} title="AI defaults">
               <ProjectAiSettings
-                key={projectId}
                 projectId={projectId}
                 project={project}
                 projectLoading={settings.loading}
@@ -210,7 +240,7 @@ function ProjectSettingsPageContent() {
 
             <DeferredSettingsSection id="autopilot" icon={Bot} title="Autopilot">
               <SettingsSection
-                description="Review extraction threshold suggestions for this project."
+                description="Read-only extraction threshold suggestions use feedback from this repository."
                 icon={Bot}
                 id="autopilot"
                 title="Autopilot"

@@ -1,9 +1,5 @@
 /* Shared only by the repository directory, creation form, deleted list and
    their portals. Existing management neutrals and dark tokens remain intact. */
-:global(:root:not(.dark):not([data-design])) .scope {
-  --accent-commit-soft: #ddf4ff;
-  --status-success-muted: #dafbe1;
-}
 
 .scope :global([data-slot="button"]) {
   box-shadow: none;
@@ -17,6 +13,7 @@
 }
 
 .shell {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -27,16 +24,6 @@
 
 .content {
   flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-.container {
-  width: 100%;
-  max-width: 1120px;
-  min-width: 0;
-  margin-inline: auto;
-  padding: 32px 40px 64px;
 }
 
 .backLink {
@@ -171,16 +158,4 @@
   height: auto;
   min-height: 36px;
   white-space: normal;
-}
-
-@media (max-width: 720px) {
-  .container {
-    padding: 24px 24px 48px;
-  }
-}
-
-@media (max-width: 420px) {
-  .container {
-    padding-inline: 16px;
-  }
 }

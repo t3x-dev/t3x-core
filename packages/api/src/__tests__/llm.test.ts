@@ -97,6 +97,25 @@ describe('GET /v1/llm/models', () => {
     expect(google.available).toBe(false);
   });
 
+  it('advertises and resolves Astra by default when multiple providers are configured', async () => {
+    process.env.ANTHROPIC_API_KEY = 'test-anthropic';
+    process.env.OPENAI_API_KEY = 'test-openai';
+    process.env.GOOGLE_AI_STUDIO_KEY = 'test-google';
+
+    const res = await app.request('/v1/llm/models');
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({
+      generation_provider_order: ['openai', 'anthropic', 'google'],
+      default_provider: 'openai',
+      catalog: { defaultModelId: 'gpt-6.3-astra' },
+    });
+    expect(await resolveProviderAndModel()).toMatchObject({
+      ok: true,
+      providerId: 'openai',
+      model: 'gpt-6.3-astra',
+    });
+  });
+
   it('keeps a stored OpenAI preference when the built-in default changes', async () => {
     await storage.upsertProviderCredential(mockDB, {
       providerId: 'openai',

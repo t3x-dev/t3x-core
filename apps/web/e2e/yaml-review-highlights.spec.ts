@@ -21,6 +21,7 @@ test('YAML review preserves multiline text and aligns split rows through the rea
       parents: [base],
     });
     await page.goto(`/project/${projectId}/diff?base=${base}&target=${target}`);
+    await page.getByRole('button', { name: 'YAML', exact: true }).click();
     await page.getByRole('button', { name: 'Split', exact: true }).click();
     const values = page.locator('[data-review-value]');
     await expect(values).toHaveCount(2);

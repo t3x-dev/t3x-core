@@ -16,6 +16,7 @@ type Selection = { kind: 'conversation' | 'draft'; id: string };
 interface Navigation {
   drafts: WorkspaceChatDraft[];
   selected?: Selection;
+  lastConversationId?: string;
 }
 
 const changed = 't3x:workspace-chat-navigation';
@@ -49,7 +50,12 @@ function decode(value: string | null): Navigation {
       (selected.kind === 'conversation' ||
         (selected.kind === 'draft' && drafts.some((draft) => draft.key === selected.id)))
     )
-      return { drafts, selected };
+      return {
+        drafts,
+        selected,
+        lastConversationId:
+          typeof parsed.lastConversationId === 'string' ? parsed.lastConversationId : undefined,
+      };
     return { drafts };
   } catch {
     // Ignore a broken tab preference and open the normal initial view.
@@ -82,7 +88,13 @@ export function useWorkspaceChatNavigation(projectId: string, workspaceId: strin
       const previous = decode(read(key));
       const next = change(previous);
       if (next === previous) return;
-      const serialized = JSON.stringify(next);
+      const lastConversationId =
+        next.selected?.kind === 'conversation'
+          ? next.selected.id
+          : previous.selected?.kind === 'conversation'
+            ? previous.selected.id
+            : previous.lastConversationId;
+      const serialized = JSON.stringify({ ...next, lastConversationId });
       try {
         sessionStorage.setItem(key, serialized);
         fallback.delete(key);
@@ -187,6 +199,7 @@ export function useWorkspaceChatNavigation(projectId: string, workspaceId: strin
   return {
     scope: key,
     drafts: state.drafts,
+    lastConversationId: state.lastConversationId,
     selected,
     draftKey,
     folder: state.drafts.find((draft) => draft.key === draftKey)?.folder,

@@ -1,0 +1,219 @@
+.panel {
+  border: 1px solid var(--stroke-default);
+  border-radius: 8px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.panel header,
+.panel footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  color: var(--text-secondary);
+}
+.panel header {
+  border-radius: 8px 8px 0 0;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.panel footer {
+  border-top: 1px solid var(--stroke-divider);
+}
+.panel h2 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.panel button,
+.revision a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+.panel button {
+  margin-left: auto;
+  padding: 2px 0;
+}
+.panel button:hover,
+.revision a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.empty {
+  padding: 28px 16px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.panel ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px 0 40px;
+}
+.event {
+  position: relative;
+  padding: 13px 0;
+  scroll-margin-block: 126px;
+}
+.event + .event {
+  border-top: 1px solid var(--stroke-divider);
+}
+.event::before,
+.event::after {
+  content: "";
+  position: absolute;
+  background: var(--stroke-default);
+}
+.event::before {
+  top: 0;
+  bottom: 0;
+  left: -19px;
+  width: 1px;
+}
+.event:first-child::before {
+  top: 23px;
+}
+.event:last-child::before {
+  bottom: auto;
+  height: 23px;
+}
+.event:only-child::before {
+  display: none;
+}
+.event::after {
+  top: 19px;
+  left: -23px;
+  width: 9px;
+  height: 9px;
+  background: var(--surface-card);
+  border: 2px solid var(--stroke-strong);
+  border-radius: 50%;
+}
+.event:focus::after,
+.event:target::after {
+  border-color: var(--accent-commit);
+  background: var(--accent-commit);
+}
+.event:focus {
+  outline: none;
+}
+.event:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -1px;
+}
+.meta,
+.versions,
+.revision,
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  color: var(--text-secondary);
+  gap: 4px 10px;
+}
+.meta {
+  padding-right: 112px;
+}
+.meta strong,
+.meta h3,
+.revision b {
+  font-weight: 550;
+  color: var(--text-primary);
+}
+.meta h3 {
+  font-size: 13px;
+}
+.meta time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.status,
+.revision {
+  align-items: center;
+  gap: 6px;
+}
+.status b {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.status[data-status="blocked"] b {
+  color: var(--status-warning);
+}
+.status[data-status="ready"] b {
+  color: var(--status-success);
+}
+.event p {
+  color: var(--text-secondary);
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+.versions {
+  gap: 6px 22px;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.panel code,
+.panel pre {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.panel summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  width: fit-content;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+.panel summary::-webkit-details-marker {
+  display: none;
+}
+.panel summary:hover {
+  color: var(--accent-commit);
+}
+.panel details[open] > summary svg {
+  transform: rotate(90deg);
+}
+.facts summary {
+  position: absolute;
+  right: 0;
+  top: 13px;
+}
+.facts pre {
+  overflow: auto;
+  max-height: 320px;
+  background: var(--surface-panel);
+  border-radius: 6px;
+  margin: 10px 0 0;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.decisions {
+  margin-top: 5px;
+}
+.decisions dl {
+  font-size: 12px;
+  margin: 4px 0 0 18px;
+  display: grid;
+  gap: 2px;
+}
+.decisions dl div {
+  display: grid;
+  grid-template-columns: minmax(110px, 380px) minmax(100px, 1fr);
+  gap: 16px;
+}
+.decisions dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+}

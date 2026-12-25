@@ -1,51 +1,82 @@
 'use client';
 
 import { GitBranch } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useMemo, useRef } from 'react';
+import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from 'react';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
+import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorkspaceContentNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { selectWorkspaceForBranch } from '@/domain/workspaces/navigation';
+import type { ChatFolder } from '@/domain/workspaces/shellConversations';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
-import { type LiveContext, useLiveWorkspaceChat } from '@/hooks/workspaces/useLiveWorkspaceChat';
+import {
+  type ChatSession,
+  type LiveContext,
+  type LiveSession,
+  useLiveWorkspaceChat,
+} from '@/hooks/workspaces/useLiveWorkspaceChat';
+import { useShellEdits } from '@/hooks/workspaces/useShellEdits';
+import { useShellReconciliation } from '@/hooks/workspaces/useShellReconciliation';
+import { useShellSave } from '@/hooks/workspaces/useShellSave';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
-import { useAppearance } from '../appearance';
+import { type AppearanceState, defaultAppearance, useAppearance } from '../appearance';
 import { useAppearanceTool } from '../cards/AppearanceSettings';
-import { usePaneSizing } from '../paneSizing';
-import type { Thread } from '../shell';
+import palette from '../palette.module.css';
+import type { Layout, Thread, Tool } from '../shell';
 import { useShellNavigation } from '../useShellNavigation';
-import { WorkspaceShell, type WorkspaceShellHandle } from '../WorkspaceShell';
-import { type BranchControls, branchTool } from './BranchCard';
+import {
+  type ConversationSurface,
+  WorkspaceShell,
+  type WorkspaceShellHandle,
+} from '../WorkspaceShell';
+import { LiveActivity } from './ActivityCard';
+import { branchTool } from './BranchCard';
+import { type Uploads, useChatAttachments } from './ChatAttachments';
+import { OpeningConversation } from './ChatComposer';
+import { ContinueDraft, syncTool } from './Continuation';
 import { ConversationList } from './ConversationList';
+import { editTools, LiveEditing } from './FieldEditor';
 import { LiveConversation } from './LiveConversation';
+import { LiveDraft } from './LiveDraft';
+import { LiveSearch } from './LiveSearch';
 import { liveTools, withSuggestion } from './liveTools';
+import { manageTool } from './ManageChanges';
+import { type OpeningDraft, openingTools, resumeTools } from './OpeningTools';
 import { LiveProposals } from './ProposalCards';
+import { type EntryControls, useRepositoryTools } from './RepositoryTools';
 import styles from './RichMessage.module.css';
+import { saveTool } from './SaveChanges';
+import { useFirstMessage } from './useFirstMessage';
 
-type LiveProps = Omit<BranchControls, 'inventory' | 'blocked'>;
+type LiveProps = Omit<EntryControls, 'inventory' | 'blocked'>;
 
 const layouts = ['inset', 'cards', 'continuous'] as const;
 const visibility = ['closed', 'open'] as const;
 
 function useLiveLayout({ projectId, branch }: LiveProps) {
-  const [layout, rememberLayout] = useViewPreference(
-    't3x.workspace-shell:layout',
-    layouts,
-    'inset'
-  );
-  const [sidebar, rememberSidebar] = useViewPreference(
-    't3x.workspace-shell:sidebar',
-    visibility,
-    'closed'
-  );
-  const [tools, rememberTools, ready] = useViewPreference(
-    `t3x.workspace-shell:tools:${JSON.stringify([projectId, branch])}`,
-    visibility,
-    'closed'
-  );
+  const { value: layout, select: rememberLayout } = useViewPreference({
+    key: 't3x.workspace-shell:layout',
+    options: layouts,
+    defaultValue: defaultAppearance,
+  });
+  const { value: sidebar, select: rememberSidebar } = useViewPreference({
+    key: 't3x.workspace-shell:sidebar',
+    options: visibility,
+    defaultValue: 'closed',
+  });
+  const {
+    value: tools,
+    select: rememberTools,
+    ready,
+  } = useViewPreference({
+    key: `t3x.workspace-shell:tools:${JSON.stringify([projectId, branch])}`,
+    options: visibility,
+    defaultValue: 'closed',
+  });
   return {
     ready,
     layout,
@@ -84,6 +115,7 @@ function BranchWorkspace(props: LiveProps) {
   const user = useSessionUserId();
   const { branches: inventory, workspaces: list } = useRepositoryViewData(projectId, branch);
   const controls = { ...props, inventory };
+  const [continued, setContinued] = useState<WorkspaceCandidate>();
   const known = inventory.branches.includes(branch);
   const head = known ? (inventory.branchHeads[branch] ?? null) : null;
   const starter = useMemo(
@@ -96,6 +128,19 @@ function BranchWorkspace(props: LiveProps) {
   const active = candidates.filter((item) => item.status !== 'committed');
   const candidate =
     active.find((item) => item.id === starter.id) ?? selectWorkspaceForBranch(active, branch, head);
+  const completed =
+    selectWorkspaceForBranch(candidates, branch, head) ??
+    candidates.find((row) => row.id === starter.id) ??
+    candidates.find((row) => row.lastCommitHash && row.revision !== undefined) ??
+    candidates[0];
+  const resumed =
+    !candidate &&
+    continued &&
+    completed?.id === continued.id &&
+    (completed.revision ?? -1) <= (continued.revision ?? -1) &&
+    !list.error
+      ? continued
+      : undefined;
 
   if ((!known && inventory.loading) || (!candidate && list.loading))
     return (
@@ -103,7 +148,7 @@ function BranchWorkspace(props: LiveProps) {
         <output>Opening chat…</output>
       </ChatStart>
     );
-  if (inventory.error || list.error)
+  if ((inventory.error || list.error) && !(known && candidate?.authoringLedger))
     return (
       <ChatStart controls={controls} chooseBranch>
         <p role="alert">{inventory.error ?? list.error}</p>
@@ -125,17 +170,38 @@ function BranchWorkspace(props: LiveProps) {
         <p>Branch “{branch}” is unavailable.</p>
       </ChatStart>
     );
-  if (!candidate && candidates.length)
+  if (!candidate && !resumed && completed)
     return (
       <ChatStart controls={controls} chooseBranch>
-        <p>Start the next draft in Workspace to continue here.</p>
+        <ContinueDraft
+          key={JSON.stringify([completed.id, completed.revision, head])}
+          candidate={completed}
+          head={head}
+          canEdit={controls.canEdit}
+          onContinue={setContinued}
+          refresh={() => {
+            void inventory.refresh();
+            void list.refresh();
+          }}
+        />
       </ChatStart>
     );
 
   return (
     <Connected
-      key={candidate?.id ?? starter.id}
-      candidate={candidate ?? starter}
+      key={candidate?.id ?? resumed?.id ?? starter.id}
+      candidate={candidate ?? resumed ?? starter}
+      unavailable={
+        inventory.error || list.error
+          ? {
+              message: inventory.error || list.error || 'Could not refresh this workspace.',
+              retry: () => {
+                void list.refresh();
+                void inventory.refresh();
+              },
+            }
+          : undefined
+      }
       controls={controls}
     />
   );
@@ -144,15 +210,12 @@ function BranchWorkspace(props: LiveProps) {
 function BranchStatus({ branch, open }: { branch: string; open: () => void }) {
   if (branch === 'main') return null;
   return (
-    <button
-      type="button"
-      className={styles.connected}
-      onClick={open}
-      title={branch}
-      aria-label={`Switch branch, current branch ${branch}`}
-    >
-      <GitBranch size={14} />
-      <span>{branch}</span>
+    <button type="button" onClick={open} className={styles.connected} title={branch}>
+      <GitBranch size={14} aria-hidden="true" />
+      <span>
+        <span className="sr-only">Current branch </span>
+        {branch}
+      </span>
     </button>
   );
 }
@@ -163,26 +226,34 @@ function ChatStart({
   chooseBranch,
   children,
 }: {
-  controls: BranchControls;
+  controls: EntryControls;
   chooseBranch?: boolean;
   children: ReactNode;
 }) {
-  const { layout, toolsPreference } = useContext(LiveLayout)!;
-  const sizing = usePaneSizing(true);
+  const { layout, rememberLayout, toolsPreference } = useContext(LiveLayout)!;
+  const appearance = useAppearance(layout, rememberLayout);
+  const settings = useAppearanceTool(appearance);
   const workspace = useRef<WorkspaceShellHandle>(null);
   const branches = branchTool(controls);
+  const repository = useRepositoryTools(workspace, controls);
   const open = () => workspace.current?.openTool(branches.id);
   return (
     <WorkspaceShell
       ref={workspace}
-      title="Workspace Shell"
-      status={<BranchStatus branch={controls.branch} open={open} />}
-      appearance={layout}
-      sizing={sizing}
+      title="Workspace"
+      status={
+        <>
+          <BranchStatus branch={controls.branch} open={open} />
+          {repository.status}
+        </>
+      }
+      links={repository.links}
+      appearance={appearance.shown}
+      sizing={appearance.sizing}
       toolsPreference={toolsPreference}
-      threads={[{ id: 'new', name: 'New chat', messages: [] }]}
+      threads={[{ id: 'new', name: 'Workspace chat', messages: [] }]}
       current="new"
-      tools={[branches]}
+      tools={[...(repository.share ? [repository.share] : []), branches, settings]}
       renderConversation={() => (
         <div className={styles.start}>
           {children}
@@ -198,13 +269,18 @@ function ChatStart({
 }
 
 function Connected({
+  unavailable,
   candidate,
   controls,
 }: {
   candidate: WorkspaceCandidate;
-  controls: BranchControls;
+  controls: EntryControls;
+  unavailable?: LiveContext['unavailable'];
 }) {
   const { canEdit } = controls;
+  const { layout, rememberLayout } = useContext(LiveLayout)!;
+  const appearance = useAppearance(layout, rememberLayout);
+  const [opening, setOpening] = useState<Layout>();
   const { saveDraft } = useWorkspaceFlow();
   const saved = useRef<WorkspaceCandidate | null>(null);
   async function prepare() {
@@ -224,7 +300,19 @@ function Connected({
   }
   const draft = useWorkspaceAuthoringBootstrap(candidate, prepare);
   const activity = useComposeActivity(candidate, draft.active);
-  if (activity.view && activity.view.basis.refName !== controls.branch)
+  const { view } = activity;
+  const reconciliation = useShellReconciliation({ candidate, activity, canEdit });
+  const session = useLiveWorkspaceChat({
+    candidate,
+    activity,
+    view: view ?? undefined,
+    canEdit,
+    unavailable,
+    commandPending: reconciliation.blocked,
+  });
+  const uploads = useChatAttachments(session, canEdit && !draft.busy);
+  const first = useFirstMessage(session, uploads, draft, activity, controls.branch, canEdit);
+  if (view && view.basis.refName !== controls.branch)
     return (
       <ChatStart controls={controls} chooseBranch>
         <p role="alert">This draft belongs to another branch.</p>
@@ -233,143 +321,332 @@ function Connected({
         </button>
       </ChatStart>
     );
-  if (activity.view)
+  if (view && session.revision !== undefined)
     return (
       <LiveShell
-        context={{ candidate, canEdit, activity, view: activity.view }}
+        context={{ candidate, canEdit, activity, view, unavailable }}
         controls={controls}
+        session={{ ...session, revision: session.revision }}
+        reconciliation={reconciliation}
+        uploads={uploads}
+        notice={first.notice}
+        opening={opening}
+        appearance={appearance}
+      />
+    );
+  if (canEdit && (!draft.active || first.preparing || activity.error))
+    return (
+      <OpeningShell
+        controls={{
+          ...controls,
+          blocked: first.preparing ? 'Wait for the draft to finish loading.' : undefined,
+        }}
+        session={session}
+        appearance={appearance}
+        onLayoutChange={candidate.authoringLedger ? undefined : setOpening}
+        opening={{
+          draft,
+          activity,
+          preparing: first.preparing,
+          hasEdits: candidate.yopsDraft.operations.length > 0,
+        }}
+        render={({ inputRef, visibleTool }) => (
+          <OpeningConversation
+            session={session}
+            uploads={uploads}
+            inputRef={inputRef}
+            visibleTool={visibleTool}
+            branch={controls.branch}
+            draft={draft}
+            first={first}
+            activity={activity}
+          />
+        )}
       />
     );
   return (
-    <ChatStart
-      controls={{
-        ...controls,
-        blocked: draft.busy ? 'Wait for the draft to finish loading.' : undefined,
-      }}
-    >
-      {(activity.loading || draft.busy) && <output>Loading draft…</output>}
-      {(activity.error || draft.error) && <p role="alert">{activity.error ?? draft.error}</p>}
-      {!draft.active ? (
-        canEdit ? (
-          <>
-            <p>
-              {draft.importSnapshot !== undefined
-                ? 'Import this branch’s existing edits into the draft?'
-                : 'Start a chat with a private draft on this branch.'}
-            </p>
-            <button
-              className={styles.primary}
-              type="button"
-              disabled={draft.busy}
-              onClick={() => void draft.start()}
-            >
-              {draft.importSnapshot !== undefined ? 'Confirm import' : 'Start chat'}
-            </button>
-          </>
-        ) : (
-          <p>Starting a draft requires edit access.</p>
-        )
-      ) : (
-        !activity.loading && (
+    <ChatStart controls={controls}>
+      {activity.error ? (
+        <>
+          <p role="alert">{activity.error}</p>
           <button type="button" className={styles.link} onClick={() => activity.refresh()}>
             Retry
           </button>
-        )
+        </>
+      ) : draft.active ? (
+        <output>Loading draft…</output>
+      ) : (
+        <p>Starting a draft requires edit access.</p>
       )}
     </ChatStart>
   );
 }
 
-function LiveShell({ context, controls }: { context: LiveContext; controls: BranchControls }) {
-  const { activity, view } = context;
-  const session = useLiveWorkspaceChat(context);
-  const user = useSessionUserId();
-  const { current, conversations, scope, revision, proposal, latest } = session;
-  const { layout, rememberLayout, toolsPreference, sidebarPreference } = useContext(LiveLayout)!;
-  const appearance = useAppearance(layout, rememberLayout);
-  const settings = useAppearanceTool(appearance);
-  const branches = branchTool({
-    ...controls,
-    blocked:
-      proposal.busy || session.history.busy || session.sources.busy
-        ? 'Wait for the current save to finish.'
-        : session.chat.isStreaming
-          ? 'Wait for the reply to finish or stop it first.'
-          : undefined,
-  });
+function useChatNavigation(controls: EntryControls, session: ChatSession) {
+  const { sidebarPreference } = useContext(LiveLayout)!;
+  // A new chat starts closed even if the last conversation was left open.
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>();
+  function startChat(folder?: ChatFolder) {
+    setSidebarOpen(false);
+    workspace.current?.showConversation();
+    session.history.start(folder);
+  }
+  const { scope, current, conversations } = session;
   const threads: Thread[] = conversations.map((thread) => ({ ...thread, messages: [] }));
   const active = useMemo(() => ({ project: scope.projectId, thread: current }), [scope, current]);
   const { workspace, forProject } = useShellNavigation({
     active,
     projects: [{ id: scope.projectId, name: controls.projectName, threads }],
-    select: session.select,
-    allowCreate: context.canEdit,
+    select: (project, id) => {
+      if (!id) startChat();
+      else session.select(project, id);
+    },
+    allowCreate: controls.canEdit && !controls.blocked,
     renderList: (query, visit) => (
       <ConversationList
         history={session.history}
         query={query}
         current={current}
         onSelect={(id) => visit(() => session.select(scope.projectId, id))}
-        onStart={(folder) => visit(() => session.history.start(folder))}
+        onStart={(folder) => visit(() => startChat(folder))}
       />
     ),
-    sidebarPreference,
+    sidebarPreference: {
+      open: sidebarOpen ?? (!!session.conversationId && sidebarPreference.open),
+      setOpen: (open) => {
+        setSidebarOpen(open);
+        sidebarPreference.setOpen(open);
+      },
+    },
   });
-  const catalog = useMemo(
-    () =>
-      liveTools({
-        scope,
-        view,
-        rows: session.fields,
-        actions: activity.actions,
-        cards: activity.cards,
-        revision,
-      }),
-    [scope, view, session.fields, activity.actions, activity.cards, revision]
-  );
-  const suggestion =
-    session.active && latest?.block?.kind === 'display'
-      ? catalog.display(latest.block.target, latest)
-      : session.active &&
-          latest?.block?.kind === 'proposal' &&
-          proposal.preview &&
-          proposal.canApply
-        ? catalog.proposal(latest.block, proposal.preview)
-        : undefined;
   const name = threads.find((thread) => thread.id === current)?.name ?? 'Workspace chat';
-  const shell = (
+  return { workspace, forProject, threads, name };
+}
+
+function OpeningShell({
+  controls,
+  session,
+  render,
+  appearance,
+  opening,
+  onLayoutChange,
+}: {
+  appearance: AppearanceState;
+  opening: OpeningDraft;
+  onLayoutChange?: (layout: Layout) => void;
+  controls: EntryControls;
+  session: ChatSession;
+  render: (surface: ConversationSurface) => ReactNode;
+}) {
+  const { toolsPreference } = useContext(LiveLayout)!;
+  const settings = useAppearanceTool(appearance);
+  const { workspace, forProject, threads } = useChatNavigation(controls, session);
+  const branches = branchTool(controls);
+  const tools = openingTools(
+    session.scope,
+    controls.branch,
+    controls.inventory.branchHeads[controls.branch],
+    opening
+  );
+  const repository = useRepositoryTools(
+    workspace,
+    controls,
+    undefined,
+    tools.find((tool) => tool.id === 'opening:review')
+  );
+  return (
     <WorkspaceShell
-      {...forProject(scope.projectId)}
-      title="Workspace Shell"
+      {...forProject(session.scope.projectId)}
+      title="Workspace"
       status={
         <>
           <BranchStatus
             branch={controls.branch}
             open={() => workspace.current?.openTool(branches.id)}
           />
-          <button
-            type="button"
-            className={styles.appearance}
-            onClick={() => workspace.current?.openTool(settings.id)}
-          >
-            <settings.icon size={15} />
-            {settings.label}
-          </button>
+          {repository.status}
         </>
       }
+      links={repository.links}
+      appearance={appearance.shown}
+      sizing={appearance.sizing}
+      toolsPreference={toolsPreference}
+      threads={threads}
+      onLayoutChange={onLayoutChange}
+      tools={[...tools, ...(repository.share ? [repository.share] : []), branches, settings]}
+      renderConversation={render}
+    />
+  );
+}
+
+function LiveShell({
+  context,
+  controls,
+  session,
+  reconciliation,
+  uploads,
+  notice,
+  opening,
+  appearance,
+}: {
+  opening?: Layout;
+  appearance: AppearanceState;
+  context: LiveContext;
+  controls: EntryControls;
+  session: LiveSession;
+  reconciliation: ReturnType<typeof useShellReconciliation>;
+  uploads: Uploads;
+  notice?: string;
+}) {
+  const { activity, view } = context;
+  const edits = useShellEdits(
+    view,
+    context.canEdit,
+    session.blocked || session.proposal.busy || !!view.synchronization?.required
+  );
+  const saving = useShellSave(
+    edits,
+    activity,
+    session.scope,
+    session.revision,
+    reconciliation.blocked ||
+      !!context.unavailable ||
+      session.newer ||
+      session.proposal.busy ||
+      session.sources.busy ||
+      session.history.busy ||
+      session.chat.isStreaming
+  );
+  const leave = useWorkspaceContentNavigation({
+    dialogClassName: palette.scope + ' sm:max-w-2xl',
+    dirty: edits.dirty || !!saving.attempt || saving.restoring || !!saving.restoreError,
+    selection: {
+      branch: view.basis.refName,
+      paths: saving.selected.map(({ card }) => authoringSemanticPath(card.path) ?? card.path),
+      total: edits.items.length,
+    },
+    recoveryRequired: !!saving.attempt || saving.restoring || !!saving.restoreError,
+    inspectRecoveredDraft: () => open('save'),
+    unapplied: !!edits.inputs.size,
+    busy: saving.busy,
+    canSave: saving.canSave,
+    retryOriginal: !!saving.attempt,
+    error: saving.error,
+    save: saving.save,
+    discard: saving.discard,
+  });
+  const open = (id: string | Tool) => workspace.current?.openTool(id);
+  const user = useSessionUserId();
+  const { current, scope, revision, proposal, latest } = session;
+  const { toolsPreference } = useContext(LiveLayout)!;
+  const settings = useAppearanceTool(appearance);
+  const branches = branchTool({
+    ...controls,
+    change: (next) => leave.requestNavigation(() => controls.change(next)),
+    blocked:
+      reconciliation.busy ||
+      saving.busy ||
+      proposal.busy ||
+      session.history.busy ||
+      session.sources.busy
+        ? 'Wait for the current save to finish.'
+        : session.chat.isStreaming
+          ? 'Wait for the reply to finish or stop it first.'
+          : undefined,
+  });
+  const { workspace, forProject, threads, name } = useChatNavigation(controls, session);
+  const catalog = useMemo(
+    () =>
+      liveTools({
+        scope,
+        view,
+        local: { items: edits.items, preview: edits.preview },
+        savedManual: saving.receipt,
+        rows: session.fields,
+        actions: activity.actions,
+        cards: activity.cards,
+        revision,
+      }),
+    [
+      scope,
+      view,
+      session.fields,
+      activity.actions,
+      activity.cards,
+      revision,
+      edits.items,
+      edits.preview,
+      saving.receipt,
+    ]
+  );
+  const repository = useRepositoryTools(workspace, controls, {
+    catalog,
+    base: view.basis.refHead,
+    workspaceId: scope.workspaceId,
+    revision: view.workspaceRevision,
+    schemaHash: view.currentSchema?.schemaHash,
+  });
+  const suggestion =
+    session.active && latest?.block?.kind === 'display'
+      ? catalog.display(latest.block.target, latest)
+      : session.active &&
+          latest?.block?.kind === 'proposal' &&
+          proposal.preview &&
+          proposal.canApply &&
+          !edits.dirty &&
+          !saving.frozen
+        ? catalog.proposal(latest.block, proposal.preview)
+        : undefined;
+  const tools = withSuggestion(catalog.tools, suggestion, session.chat.messages.at(-1)?.id);
+  const afterBrowse = tools.findIndex((tool) => tool.id === catalog.browse?.id) + 1;
+  const shell = (
+    <WorkspaceShell
+      {...forProject(scope.projectId)}
+      title="Workspace"
+      status={
+        <>
+          <BranchStatus branch={controls.branch} open={() => open(branches.id)} />
+          {repository.status}
+        </>
+      }
+      links={repository.links}
+      searchChanges={(query, select) => (
+        <LiveSearch
+          key={JSON.stringify([current, view.workspaceRevision])}
+          catalog={catalog}
+          query={query}
+          select={select}
+          conversation={session.conversationId}
+        />
+      )}
       appearance={appearance.shown}
       sizing={appearance.sizing}
       tabSession={{
         key: JSON.stringify([user, scope.projectId, controls.branch, scope.workspaceId]),
         restoreRead: catalog.restoreRead,
+        initial: opening && resumeTools(opening, catalog),
       }}
       toolsPreference={toolsPreference}
       threads={threads}
-      tools={[...withSuggestion(catalog.tools, suggestion), branches, settings]}
+      tools={[
+        ...tools.slice(0, afterBrowse),
+        ...editTools(edits),
+        ...tools.slice(afterBrowse),
+        ...(edits.canEdit
+          ? [saveTool(edits.items.length, !!saving.attempt || !!saving.restoreError)]
+          : []),
+        ...(repository.share ? [repository.share] : []),
+        ...(context.canEdit ? [manageTool()] : []),
+        syncTool((activity.newActivity ?? view).synchronization?.required),
+        branches,
+        settings,
+      ]}
       renderConversation={(surface) => (
         <LiveConversation
           key={current}
           session={session}
+          uploads={uploads}
+          notice={notice}
           context={context}
           name={name}
           catalog={catalog}
@@ -383,12 +660,35 @@ function LiveShell({ context, controls }: { context: LiveContext; controls: Bran
       value={{
         proposal,
         actions: activity.actions,
-        refreshPending: activity.awaitingPublishRefresh,
+        refreshPending: activity.awaitingPublishRefresh ? activity.savedRequestId : undefined,
         loadLatest: () => activity.refresh(),
         loading: activity.loading,
       }}
     >
-      {shell}
+      <LiveEditing.Provider value={{ ...edits, open, saving }}>
+        <LiveDraft.Provider
+          value={{
+            ...context,
+            stateEntry: controls.entry === 'invalid' ? undefined : controls.entry,
+            revision,
+            reconciliation,
+            commit: catalog.commit,
+            history: catalog.history,
+            review: catalog.review,
+            browse: catalog.browse,
+            working:
+              reconciliation.blocked ||
+              !!context.unavailable ||
+              proposal.busy ||
+              session.history.busy ||
+              session.sources.busy ||
+              session.chat.isStreaming,
+          }}
+        >
+          <LiveActivity.Provider value={activity}>{shell}</LiveActivity.Provider>
+        </LiveDraft.Provider>
+        {leave.dialog}
+      </LiveEditing.Provider>
     </LiveProposals.Provider>
   );
 }

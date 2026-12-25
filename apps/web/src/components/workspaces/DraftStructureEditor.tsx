@@ -76,6 +76,7 @@ const OP_LABELS: Record<DraftYOpName, string> = {
 
 export function DraftStructureEditor({
   current,
+  rootKey,
   error,
   onEditField,
   onEditingChange,
@@ -83,6 +84,7 @@ export function DraftStructureEditor({
   pending = false,
 }: {
   current: unknown;
+  rootKey?: string;
   error?: string | null;
   onEditField: (node: DraftStructureNode) => void;
   onEditingChange: (editing: boolean) => void;
@@ -215,6 +217,7 @@ export function DraftStructureEditor({
       {intent ? (
         <IntentEditor
           intent={intent}
+          rootKey={rootKey}
           key={`${intent.kind}:${intent.node.path}:${'op' in intent ? intent.op : ''}`}
           pending={pending}
           onCancel={() => setIntent(null)}
@@ -346,11 +349,13 @@ function structureType(node: DraftStructureNode) {
 
 function IntentEditor({
   intent,
+  rootKey,
   onCancel,
   onPublish,
   pending,
 }: {
   intent: Intent;
+  rootKey?: string;
   onCancel: () => void;
   onPublish: (operations: DraftYOp[]) => void;
   pending: boolean;
@@ -365,6 +370,13 @@ function IntentEditor({
   const [second, setSecond] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [keys, setKeys] = useState<string[]>([]);
+  const initialRoot =
+    intent.kind === 'add' &&
+    !intent.node.path &&
+    !intent.node.childKeys.length &&
+    name.trim() !== rootKey
+      ? rootKey
+      : undefined;
   const parse = () => {
     try {
       return parseDraftValue(value);
@@ -375,6 +387,15 @@ function IntentEditor({
 
   const submit = () => {
     if (intent.kind === 'add') {
+      if (!name.trim() && kind !== 'item') throw new TypeError('Enter a name.');
+      // One edit creates the missing bound mapping and its first child together.
+      // Unbound drafts and explicit root names keep their literal document paths.
+      if (initialRoot) {
+        onPublish([
+          { set: { path: initialRoot, value: { [name.trim()]: kind === 'node' ? {} : parse() } } },
+        ]);
+        return;
+      }
       onPublish([createDraftChildOp(intent.node, name, kind, value ? parse() : '')]);
       return;
     }
@@ -469,9 +490,9 @@ function IntentEditor({
       <header className={styles.editorHeading}>
         <strong>
           {intent.kind === 'edit' ? 'Edit value' : intent.kind === 'add' ? 'Add inside' : 'Update'}{' '}
-          {intent.node.key}
+          {initialRoot || intent.node.key}
         </strong>
-        <code>{intent.node.path || 'root'}</code>
+        <code>{initialRoot || intent.node.path || 'root'}</code>
       </header>
       {error ? (
         <p className={styles.status} data-tone="error" role="alert">

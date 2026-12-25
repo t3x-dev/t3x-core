@@ -25,7 +25,7 @@ describe('mcp server boot', () => {
 
     expect(server).toBeDefined();
     const names = tools.map((tool) => tool.name);
-    expect(names.sort()).toEqual([...CORE_TOOLS, 't3x_diff', 't3x_merge', 't3x_admin'].sort());
+    expect(names.sort()).toEqual([...CORE_TOOLS, 't3x_diff', 't3x_admin'].sort());
   });
 
   it('filters to the core toolset when advanced is omitted', () => {

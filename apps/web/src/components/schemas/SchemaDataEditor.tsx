@@ -8,10 +8,12 @@ import {
   Braces,
   Check,
   ChevronDown,
+  FilePlus2,
   FileText,
   Hash,
   Layers2,
   List,
+  ListTree,
   MoreHorizontal,
   Plus,
   Search,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { StartChoice, StartRow } from '@/components/project/RepositoryStart';
 import { StructureTreeRow, visibleTreeRows } from '@/components/structure/StructureTree';
 import tree from '@/components/structure/StructureTree.module.css';
 import { Alert } from '@/components/ui/alert';
@@ -52,6 +55,7 @@ import {
   schemaFieldRows,
 } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSourcePin, schemaNodeProvenance } from '@/domain/schemas/schemaProvenance';
+import type { SchemaSection } from '@/domain/schemas/schemaSections';
 import {
   pruneSchemaMappings,
   type SchemaSourceMappings,
@@ -59,6 +63,7 @@ import {
 } from '@/domain/schemas/schemaSourceMappings';
 import { schemaSourceRelations } from '@/domain/schemas/schemaSourceRelations';
 import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdentities';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
 import styles from './SchemaDataEditor.module.css';
@@ -74,8 +79,10 @@ import overlay from './SchemaEditorOverlay.module.css';
 import { SchemaEditorSelect } from './SchemaEditorSelect';
 import { SchemaFieldTree } from './SchemaFieldTree';
 import { SchemaFieldValueTest } from './SchemaFieldValueTest';
+import { SchemaRelations } from './SchemaRelations';
+import { SchemaRules } from './SchemaRules';
 import { SchemaSourceBadge } from './SchemaSourceBadge';
-import { type ParentLineMode, SchemaVisualEditor } from './SchemaVisualEditor';
+import { SchemaVisualEditor } from './SchemaVisualEditor';
 import type { SchemaSourceItem } from './SchemaVisualSources';
 import { type SchemaEditorNavigation, useSchemaNavigationGuard } from './useSchemaNavigationGuard';
 
@@ -116,6 +123,13 @@ function schemaEditorValueKey(definition: SchemaDefinition, mappings: SchemaSour
 export function SchemaDataEditor({
   navigationRef,
   focusSemanticPath,
+  onActiveField,
+  onRevealError,
+  studioSection,
+  onShowRules,
+  onShowStructure,
+  ruleField,
+  onInvalidArea,
   showSaveAction = true,
   externalActions = false,
   workbenchFooter = false,
@@ -129,6 +143,7 @@ export function SchemaDataEditor({
   sources,
   browseHref,
   sourceManagement,
+  sourceFeedback,
   provenance,
   sourceIdentities = {},
   wholeSchemaSource,
@@ -155,6 +170,13 @@ export function SchemaDataEditor({
 }: {
   navigationRef?: RefObject<SchemaEditorNavigation | null>;
   focusSemanticPath?: string;
+  onRevealError?: () => void;
+  studioSection?: SchemaSection;
+  onShowRules?: (path?: string) => void;
+  onShowStructure?: () => void;
+  ruleField?: string;
+  onInvalidArea?: (area: SchemaSection) => void;
+  onActiveField?: (field: string | undefined) => void;
   showSaveAction?: boolean;
   externalActions?: boolean;
   workbenchFooter?: boolean;
@@ -173,6 +195,7 @@ export function SchemaDataEditor({
   sources?: StudioCandidate[];
   browseHref?: string;
   sourceManagement?: ReactNode;
+  sourceFeedback?: string;
   provenance?: Pick<StudioPreview, 'schema' | 'origins' | 'sources' | 'nodeProvenance'>;
   sourceIdentities?: Record<string, SchemaSourceIdentity>;
   wholeSchemaSource?: SchemaSourcePin;
@@ -204,12 +227,19 @@ export function SchemaDataEditor({
   const [definition, setDefinition] = useState<SchemaDefinition>();
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState<string>();
-  const [parentLineMode, setParentLineMode] = useState<ParentLineMode>('focus');
+  const { value: parentLineMode, select: setParentLineMode } = useViewPreference({
+    key: 't3x.schema.parent-lines',
+    options: ['focus', 'off', 'all'],
+    defaultValue: 'focus',
+  });
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<'properties' | 'rules'>('properties');
   const [fieldError, setFieldError] = useState<string>();
   const [rulesError, setRulesError] = useState<string>();
+  const [relationError, setRelationError] = useState<string>();
+  const inRelations = studioSection === 'Relations';
+  const inRules = studioSection === 'Rules';
   const editorRoot = useRef<HTMLElement>(null);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState('');
@@ -239,7 +269,12 @@ export function SchemaDataEditor({
   const loaded = useRef<string | undefined>(undefined);
   const acknowledgedFrom = useRef<string | undefined>(undefined);
   const savedValue = useRef<{ key: string; needsInitialSave: boolean } | undefined>(undefined);
-  const validationError = fieldError || rulesError;
+  const validationError = fieldError || rulesError || relationError;
+  useEffect(() => {
+    onInvalidArea?.(
+      relationError ? 'Relations' : rulesError && studioSection ? 'Rules' : 'Structure'
+    );
+  }, [relationError, rulesError, studioSection, onInvalidArea]);
   const busy = pending || (!autoSave && saving) || !definition;
   const stale = dirty && !(autoSave && loading) && loaded.current !== revisionKey;
   const saveConflict = stale || saveFailure?.status === 'conflict';
@@ -361,18 +396,37 @@ export function SchemaDataEditor({
       if (matches.has(row.path) && row.parentPath) matches.add(row.parentPath);
     return rows.filter((row) => matches.has(row.path));
   }, [rows, collapsed, query]);
+  const revealField = useRef<string | undefined>(undefined);
   const lastFocus = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!focusSemanticPath || lastFocus.current === focusSemanticPath) return;
     const row = rows.find((item) => item.semanticPath === focusSemanticPath);
     if (!row) return;
     lastFocus.current = focusSemanticPath;
+    revealField.current = row.path;
     setSelected(row.path);
     setPanel('properties');
     setQuery('');
     setCollapsed({});
   }, [focusSemanticPath, rows]);
   const active = rows.find((row) => row.path === selected);
+  useEffect(() => {
+    if (
+      (!studioSection || studioSection === 'Structure') &&
+      selected &&
+      revealField.current === selected
+    ) {
+      const element = editorRoot.current?.querySelector<HTMLElement>(
+        '[aria-selected="true"][data-selected]'
+      );
+      if (element) {
+        element.scrollIntoView?.({ block: 'nearest' });
+        revealField.current = undefined;
+      }
+    }
+    if (definition && (!focusSemanticPath || active || !lastFocus.current || !revealField.current))
+      onActiveField?.(active?.semanticPath);
+  }, [selected, active?.semanticPath, onActiveField, definition, focusSemanticPath, studioSection]);
   const firstEditableField = visible.find((row) => row.kind === 'slot') ?? visible[0];
 
   function transfer(
@@ -425,6 +479,29 @@ export function SchemaDataEditor({
     setPanel('properties');
   }
 
+  function inspectField(path: string) {
+    if (validationError) {
+      onRevealError?.();
+      return;
+    }
+    const row = rows.find((item) => item.semanticPath === path);
+    if (!row) return;
+    if (!visible.includes(row)) {
+      setQuery('');
+      setCollapsed((prev) => {
+        const next = { ...prev };
+        let parent = row.parentPath;
+        while (parent) {
+          delete next[parent];
+          parent = rows.find((item) => item.path === parent)?.parentPath ?? null;
+        }
+        return next;
+      });
+    }
+    revealField.current = row.path;
+    select(row);
+    onShowStructure?.();
+  }
   function change(next: SchemaDefinition, mappings = sourceMappings) {
     if (definition)
       setHistory((current) => [
@@ -564,6 +641,7 @@ export function SchemaDataEditor({
     setDirty(false);
     setFieldError(undefined);
     setRulesError(undefined);
+    setRelationError(undefined);
     setError(undefined);
     setSaveFailure(undefined);
     setNotice('');
@@ -615,7 +693,20 @@ export function SchemaDataEditor({
   useEffect(() => {
     onActionsAvailabilityChange?.({ undo: canUndo, rules: canOpenRules, discard: canDiscard });
   }, [canUndo, canOpenRules, canDiscard, onActionsAvailabilityChange]);
+  function focusError() {
+    const input = editorRoot.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!input) return;
+    for (let parent = input.parentElement; parent; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    }
+    input.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    input.focus({ preventScroll: true });
+  }
   const navigation = useSchemaNavigationGuard({
+    conflict: saveConflict,
+    invalid: validationError
+      ? { message: validationError, locate: onRevealError ?? focusError }
+      : undefined,
     dirty: dirty || Boolean(validationError) || saving,
     canSave,
     save,
@@ -627,20 +718,12 @@ export function SchemaDataEditor({
     navigationRef.current = {
       requestNavigation: navigation.requestNavigation,
       save,
-      focusError: () => {
-        const input = editorRoot.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-        if (!input) return;
-        for (let parent = input.parentElement; parent; parent = parent.parentElement) {
-          if (parent instanceof HTMLDetailsElement) parent.open = true;
-        }
-        input.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-        input.focus({ preventScroll: true });
-      },
+      focusError,
       undo: () => {
         if (canUndo) undo();
       },
       openRules: () => {
-        if (canOpenRules) setPanel('rules');
+        if (canOpenRules) onShowRules ? onShowRules() : setPanel('rules');
       },
       describeChanges: () => {
         if (workbenchFooter) {
@@ -661,77 +744,88 @@ export function SchemaDataEditor({
   const schemaUnavailable = workbenchFooter && !definition;
   const schemaEmpty =
     workbenchFooter && !!definition && !rows.length && view === 'data' && panel === 'properties';
-  const emptyContent = !definition ? (
-    <div className={styles.emptyState}>
-      {workbenchFooter ? (
-        <span className={styles.emptyIcon}>
-          <Braces size={22} aria-hidden="true" />
-        </span>
-      ) : null}
-      {previewError ? (
-        <Alert
-          title="Could not load Schema"
-          tone="error"
-          actions={
-            previewErrorAction ??
-            (onRetry ? (
-              <Button size="sm" variant="outline" onClick={onRetry}>
+  const emptyContent =
+    !definition &&
+    workbenchFooter &&
+    !previewError &&
+    !loading &&
+    !disabledReason &&
+    onCreateBlank ? (
+      <StartRow icon={FilePlus2} title="Blank Schema">
+        {browseHref && (
+          <Link href={browseHref} prefetch={false}>
+            Import schema
+          </Link>
+        )}
+        <button type="button" data-primary onClick={onCreateBlank}>
+          Create schema
+        </button>
+      </StartRow>
+    ) : !definition ? (
+      <div className={styles.emptyState}>
+        {previewError ? (
+          <Alert
+            title="Could not load Schema"
+            tone="error"
+            actions={
+              previewErrorAction ??
+              (onRetry ? (
+                <Button size="sm" variant="outline" onClick={onRetry}>
+                  Retry
+                </Button>
+              ) : undefined)
+            }
+          >
+            <p>{previewError}</p>
+          </Alert>
+        ) : loading ? (
+          <output>Loading Schema definition…</output>
+        ) : disabledReason ? (
+          <output>{disabledReason}</output>
+        ) : onCreateBlank ? (
+          <>
+            <strong>This workspace has no schema</strong>
+            <p>Start from scratch or import a published schema.</p>
+            <div className={styles.emptyActions}>
+              <Button size="sm" onClick={onCreateBlank}>
+                Create schema
+              </Button>
+              {browseHref ? (
+                <Button size="sm" variant="canvas-outline" asChild>
+                  <Link href={browseHref}>Import schema</Link>
+                </Button>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <>
+            <p>Schema definition unavailable.</p>
+            {onRetry ? (
+              <Button size="sm" variant="canvas-outline" onClick={onRetry}>
                 Retry
               </Button>
-            ) : undefined)
-          }
-        >
-          <p>{previewError}</p>
-        </Alert>
-      ) : loading ? (
-        <output>Loading Schema definition…</output>
-      ) : disabledReason ? (
-        <output>{disabledReason}</output>
-      ) : onCreateBlank ? (
-        <>
-          <strong>This workspace has no schema</strong>
-          <p>Start from scratch or import a published schema.</p>
-          <div className={styles.emptyActions}>
-            <Button size="sm" variant="commit" onClick={onCreateBlank}>
-              Create schema
-            </Button>
-            {browseHref ? (
-              <Button size="sm" variant="canvas-outline" asChild>
-                <Link href={browseHref}>Import schema</Link>
-              </Button>
             ) : null}
-          </div>
-        </>
-      ) : (
-        <>
-          <p>Schema definition unavailable.</p>
-          {onRetry ? (
-            <Button size="sm" variant="canvas-outline" onClick={onRetry}>
-              Retry
-            </Button>
-          ) : null}
-        </>
-      )}
-    </div>
-  ) : schemaEmpty ? (
-    <div className={styles.emptyState}>
-      <span className={styles.emptyIcon}>
-        <Braces size={22} aria-hidden="true" />
-      </span>
-      <strong>No nodes yet</strong>
-      <p>Add a node, or reuse one from Schema sources.</p>
-      <div className={styles.emptyActions}>
-        <Button
-          size="sm"
-          variant="commit"
-          disabled={busy || !!disabledReason || !!validationError || stale}
-          onClick={() => add(null, 'node')}
-        >
-          Add node
-        </Button>
+          </>
+        )}
       </div>
-    </div>
-  ) : undefined;
+    ) : schemaEmpty ? (
+      <StartChoice
+        icon={ListTree}
+        title="No nodes yet"
+        control={
+          <button
+            type="button"
+            data-primary
+            disabled={busy || !!disabledReason || !!validationError || stale}
+            onClick={() => add(null, 'node')}
+          >
+            Add node
+          </button>
+        }
+      >
+        A node groups related fields, such as a task’s title and owner.
+      </StartChoice>
+    ) : undefined;
   const toolbar = (
     <header className={styles.toolbar} hidden={schemaUnavailable}>
       {workbenchFooter && view === 'data' ? <h2 className={styles.fieldsTitle}>Fields</h2> : null}
@@ -915,7 +1009,6 @@ export function SchemaDataEditor({
                 <Button
                   size="sm"
                   disabled={!addParent || busy || !!validationError || stale}
-                  variant="commit"
                   onClick={() => {
                     const parent = rows.find((row) => row.path === addParent);
                     if (parent && addKind) {
@@ -1020,7 +1113,58 @@ export function SchemaDataEditor({
           </details>
         </Alert>
       ) : null}
-      <fieldset className={styles.content} disabled={pending || (!autoSave && saving)}>
+      {studioSection && (
+        <fieldset
+          hidden={!inRelations}
+          className={styles.schemaSettings}
+          disabled={busy || Boolean(fieldError || rulesError || disabledReason) || stale}
+        >
+          {definition ? (
+            <SchemaFieldValidation key={resetKey} onValidationChange={setRelationError}>
+              <SchemaRelations definition={definition} onChange={change} />
+            </SchemaFieldValidation>
+          ) : (
+            <output>
+              {loading
+                ? 'Loading definition…'
+                : 'Choose or create a definition in Structure to edit relationships.'}
+            </output>
+          )}
+        </fieldset>
+      )}
+      {studioSection && (
+        <fieldset
+          hidden={!inRules}
+          className={styles.schemaSettings}
+          disabled={busy || Boolean(fieldError || relationError || disabledReason) || stale}
+        >
+          {definition ? (
+            <SchemaFieldValidation key={resetKey} onValidationChange={setRulesError}>
+              <SchemaRules
+                definition={definition}
+                onChange={change}
+                onInspectField={inspectField}
+                ruleField={ruleField}
+                onRuleField={onShowRules}
+                invalid={!!rulesError}
+              />
+            </SchemaFieldValidation>
+          ) : (
+            <output>
+              {loading
+                ? 'Loading definition…'
+                : 'Choose or create a definition in Structure to edit rules.'}
+            </output>
+          )}
+        </fieldset>
+      )}
+      <fieldset
+        hidden={inRelations || inRules}
+        className={styles.content}
+        disabled={
+          pending || (!autoSave && saving) || !!relationError || (!!studioSection && !!rulesError)
+        }
+      >
         <SchemaFieldValidation key={resetKey} onValidationChange={setFieldError}>
           <div className={styles.list} hidden={view !== 'data'}>
             <SchemaFieldTree
@@ -1068,8 +1212,9 @@ export function SchemaDataEditor({
               disabled={busy || !!disabledReason || !!validationError || stale}
               projectId={projectId}
               sources={view === 'data' ? sources : undefined}
+              sourceFeedback={sourceFeedback}
               sourceManagement={
-                view === 'data' && (browseHref || sourceManagement) ? (
+                view === 'data' && ((!workbenchFooter && browseHref) || sourceManagement) ? (
                   <>
                     {browseHref ? (
                       <Button variant="canvas-ghost" size="sm" asChild>
@@ -1316,7 +1461,7 @@ export function SchemaDataEditor({
                 if (!validationError) setSelected(undefined);
               }}
               onRules={() => {
-                if (!validationError) setPanel('rules');
+                if (!validationError) onShowRules ? onShowRules() : setPanel('rules');
               }}
               renderSource={renderSource}
               sources={sources}
@@ -1417,6 +1562,16 @@ export function SchemaDataEditor({
                       </label>
                     </div>
                   ) : null}
+                  {onShowRules && (
+                    <button
+                      className={styles.relatedRules}
+                      type="button"
+                      disabled={!!validationError}
+                      onClick={() => onShowRules(active.semanticPath)}
+                    >
+                      View related rules
+                    </button>
+                  )}
                   <SchemaFieldProperties
                     studio={workbenchFooter}
                     ruleTest={
@@ -1538,7 +1693,7 @@ export function SchemaDataEditor({
               )}
             </div>
             <div hidden={panel !== 'rules'}>
-              {definition ? (
+              {definition && !studioSection ? (
                 <SchemaDefinitionStructure
                   value={definition}
                   onChange={change}
@@ -1552,7 +1707,7 @@ export function SchemaDataEditor({
           </SchemaDetailsPanel>
         </SchemaFieldValidation>
       </fieldset>
-      {workbenchFooter && !schemaUnavailable ? (
+      {workbenchFooter && !schemaUnavailable && !inRelations && !inRules ? (
         <footer className={styles.workbenchFooter}>
           <span>
             {nodeCount} {nodeCount === 1 ? 'node' : 'nodes'} · {fieldCount}{' '}
@@ -1582,9 +1737,7 @@ export function SchemaDataEditor({
               onChange={(event) => setIntent(event.target.value)}
             />
           </label>
-          <Button variant="commit" onClick={() => setIntentOpen(false)}>
-            Done
-          </Button>
+          <Button onClick={() => setIntentOpen(false)}>Done</Button>
         </DialogContent>
       </Dialog>
       {navigation.dialog}
@@ -1627,9 +1780,7 @@ export function SchemaDataEditor({
               <Button type="button" variant="outline" onClick={() => setConflict(undefined)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="commit">
-                Rename and continue
-              </Button>
+              <Button type="submit">Rename and continue</Button>
             </div>
           </form>
         </DialogContent>

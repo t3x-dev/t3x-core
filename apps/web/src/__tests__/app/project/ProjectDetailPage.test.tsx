@@ -3,7 +3,6 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COMMIT_CREATED_EVENT } from '@/hooks/commits/commitEvents';
 
 const stateHookMocks = vi.hoisted(() => ({
   loadCommits: vi.fn(),
@@ -13,12 +12,6 @@ const stateHookMocks = vi.hoisted(() => ({
   loadOperations: vi.fn(),
   refreshBranches: vi.fn(),
   refreshWorkspaces: vi.fn(),
-}));
-
-const canvasSurfaceMocks = vi.hoisted(() => ({
-  fetchPins: vi.fn(),
-  loadCanvas: vi.fn(),
-  wireDeletion: vi.fn(),
 }));
 
 const replaceMock = vi.fn();
@@ -57,44 +50,6 @@ vi.mock('@/hooks/materials/useProjectMaterials', async (importOriginal) => ({
     materials: [],
     refresh: vi.fn(),
   }),
-}));
-
-vi.mock('@/components/canvas', () => ({
-  CanvasWorkspace: ({
-    embedded,
-    focusedBranch,
-    projectName,
-  }: {
-    embedded?: boolean;
-    focusedBranch?: string;
-    projectName: string;
-  }) => (
-    <div
-      data-embedded={String(embedded)}
-      data-focused-branch={focusedBranch}
-      data-testid="canvas-workspace"
-    >
-      {projectName}
-    </div>
-  ),
-}));
-
-vi.mock('@/components/onboarding/ProjectDemoTourOverlay', () => ({
-  ProjectDemoTourOverlay: ({ open }: { open: boolean }) => (
-    <div data-open={String(open)} data-testid="project-demo-tour" />
-  ),
-}));
-
-vi.mock('@/hooks/canvas/useCanvasDeletionWiring', () => ({
-  useCanvasDeletionWiring: canvasSurfaceMocks.wireDeletion,
-}));
-
-vi.mock('@/hooks/canvas/useCanvasNodeActions', () => ({
-  useCanvasNodeActions: () => ({ load: canvasSurfaceMocks.loadCanvas }),
-}));
-
-vi.mock('@/hooks/pins/usePinsCrud', () => ({
-  usePinsCrud: () => ({ fetch: canvasSurfaceMocks.fetchPins }),
 }));
 
 vi.mock('@/hooks/shared/useBranches', () => ({
@@ -152,10 +107,20 @@ vi.mock('@/queries/yschemaValidation', () => ({
 import ProjectDetailPage, { ProjectDetailPageContent } from '@/app/project/[projectId]/page';
 import { fetchProject } from '@/queries/project';
 import { fetchLatestYSchemaValidation, runYSchemaValidation } from '@/queries/yschemaValidation';
-import { useCanvasStore } from '@/store/canvasStore';
 import { useChatStore } from '@/store/chatStore';
 import { useProjectStore } from '@/store/projectStore';
 import type { ApiCommit } from '@/types/api';
+
+const TEST_PROJECT = {
+  project_id: 'proj_test',
+  name: 'Test Project',
+  created_at: '2026-05-28T00:00:00.000Z',
+  conversations_count: 0,
+  commits_count: 0,
+  turns_count: 0,
+  branches_count: 0,
+  metadata: {},
+};
 
 const STATE_COMMIT: ApiCommit = {
   author: { type: 'agent', name: 'T3X' },
@@ -191,8 +156,6 @@ const STATE_COMMIT: ApiCommit = {
 beforeEach(() => {
   vi.clearAllMocks();
   window.history.replaceState({}, '', '/');
-  canvasSurfaceMocks.fetchPins.mockResolvedValue(undefined);
-  canvasSurfaceMocks.loadCanvas.mockResolvedValue(undefined);
   stateHookMocks.branchHeads = { main: null };
   stateHookMocks.loadCommit.mockReset();
   stateHookMocks.loadCommits.mockResolvedValue([]);
@@ -206,16 +169,7 @@ beforeEach(() => {
   pathnameValue = '/t3x-dev/test-project';
   routeParamsValue = { projectId: 'proj_test' };
   useChatStore.setState({ activeProjectId: null, activeConversationId: null });
-  vi.mocked(fetchProject).mockResolvedValue({
-    project_id: 'proj_test',
-    name: 'Test Project',
-    created_at: '2026-05-28T00:00:00.000Z',
-    conversations_count: 0,
-    commits_count: 0,
-    turns_count: 0,
-    branches_count: 0,
-    metadata: {},
-  } as never);
+  vi.mocked(fetchProject).mockResolvedValue(TEST_PROJECT as never);
   vi.mocked(fetchLatestYSchemaValidation).mockResolvedValue(null);
   vi.mocked(runYSchemaValidation).mockReset();
   useProjectStore.setState({
@@ -224,30 +178,12 @@ beforeEach(() => {
     initialized: true,
     loading: false,
   });
-  useCanvasStore.setState({
-    nodes: [],
-    edges: [],
-    loading: false,
-    loadError: null,
-    projectId: 'proj_test',
-    openNodeId: null,
-    modalViewMode: null,
-  });
 });
 
 afterEach(() => {
   window.history.replaceState({}, '', '/');
   useChatStore.setState({ activeProjectId: null, activeConversationId: null });
   useProjectStore.setState({ details: {}, projects: [], initialized: false, loading: false });
-  useCanvasStore.setState({
-    nodes: [],
-    edges: [],
-    loading: false,
-    loadError: null,
-    projectId: null,
-    openNodeId: null,
-    modalViewMode: null,
-  });
 });
 
 describe('ProjectDetailPage — project-first shell states', () => {
@@ -324,7 +260,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
       'aria-current',
       'page'
     );
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -334,115 +270,23 @@ describe('ProjectDetailPage — project-first shell states', () => {
     );
 
     expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('region', { name: 'Schema Studio' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Schema experience' })).toBeInTheDocument();
 
     view.rerender(
       <ProjectDetailPageContent initialTabOverride="workspaces" projectIdOverride="proj_test" />
     );
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('region', { name: 'Schema experience' })).not.toBeInTheDocument();
     await act(() => vi.dynamicImportSettled());
     expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
   });
 
-  it('renders Canvas only on the independent Canvas surface', async () => {
-    render(<ProjectDetailPageContent projectIdOverride="proj_test" surface="canvas" />);
-
-    expect(screen.getByTestId('canvas-workspace')).toHaveTextContent('Test Project');
-    expect(screen.getByTestId('project-demo-tour')).toHaveAttribute('data-open', 'false');
-    expect(screen.queryByRole('region', { name: 'State overview' })).not.toBeInTheDocument();
-    expect(canvasSurfaceMocks.wireDeletion).toHaveBeenLastCalledWith(true);
-    await waitFor(() => {
-      expect(canvasSurfaceMocks.loadCanvas).toHaveBeenCalledWith('proj_test');
-      expect(canvasSurfaceMocks.fetchPins).toHaveBeenCalledWith('proj_test');
-    });
-  });
-
-  it('refreshes Canvas when a same-window commit event targets this project', async () => {
-    render(<ProjectDetailPageContent projectIdOverride="proj_test" surface="canvas" />);
-
-    await waitFor(() => {
-      expect(canvasSurfaceMocks.loadCanvas).toHaveBeenCalledWith('proj_test');
-    });
-    canvasSurfaceMocks.loadCanvas.mockClear();
-
-    window.dispatchEvent(
-      new CustomEvent(COMMIT_CREATED_EVENT, {
-        detail: {
-          type: 'commit.created',
-          projectId: 'proj_test',
-          branch: 'main',
-          payload: { hash: 'sha256:new', branch: 'main' },
-        },
-      })
-    );
-
-    await waitFor(() => {
-      expect(canvasSurfaceMocks.loadCanvas).toHaveBeenCalledWith('proj_test', { merge: true });
-    });
-  });
-
-  it('does not start Canvas I/O on repository surfaces', async () => {
+  it('opens the requested Structure tab in the repository', async () => {
     renderProjectContent();
 
     expect(await screen.findByRole('tab', { name: 'Structure' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Structure' })).toHaveAttribute('aria-selected', 'true');
-    expect(canvasSurfaceMocks.wireDeletion).toHaveBeenLastCalledWith(false);
-    expect(canvasSurfaceMocks.loadCanvas).not.toHaveBeenCalled();
-    expect(canvasSurfaceMocks.fetchPins).not.toHaveBeenCalled();
-  });
-
-  it('renders Canvas inside State and starts Canvas I/O from the canonical repository route', async () => {
-    searchParamsValue = new URLSearchParams('view=canvas&branch=main');
-
-    renderProjectContent();
-
-    expect(screen.queryByRole('region', { name: 'State overview' })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Canvas/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('canvas-workspace')).toHaveAttribute('data-embedded', 'true');
-    expect(screen.getByTestId('canvas-workspace')).toHaveAttribute('data-focused-branch', 'main');
-    expect(canvasSurfaceMocks.wireDeletion).toHaveBeenLastCalledWith(true);
-    await waitFor(() => {
-      expect(canvasSurfaceMocks.loadCanvas).toHaveBeenCalledWith('proj_test');
-      expect(canvasSurfaceMocks.fetchPins).toHaveBeenCalledWith('proj_test');
-    });
-  });
-
-  it('stops automatic Canvas reloads for an unverifiable CommitV2 ref but keeps manual retry', async () => {
-    searchParamsValue = new URLSearchParams('view=canvas&branch=main');
-    const intervalSpy = vi.spyOn(globalThis, 'setInterval');
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      value: 'visible',
-    });
-    useCanvasStore.setState({
-      nodes: [],
-      edges: [],
-      loading: false,
-      loadError: Object.assign(new Error('Ref main points to an unverifiable commit'), {
-        code: 'REF_HEAD_INTEGRITY_INVALID',
-      }),
-      projectId: 'proj_test',
-    });
-
-    renderProjectContent();
-
-    expect(
-      await screen.findByText(
-        "This repository's branch head cannot be verified as CommitV2. For a pre-cut local database, use a fresh database or reset local development data."
-      )
-    ).toBeInTheDocument();
-    await waitFor(() => expect(canvasSurfaceMocks.loadCanvas).toHaveBeenCalledWith('proj_test'));
-    canvasSurfaceMocks.loadCanvas.mockClear();
-
-    document.dispatchEvent(new Event('visibilitychange'));
-
-    expect(canvasSurfaceMocks.loadCanvas).not.toHaveBeenCalled();
-    expect(intervalSpy.mock.calls.some(([, delay]) => delay === 30_000)).toBe(false);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(canvasSurfaceMocks.loadCanvas).toHaveBeenCalledWith('proj_test');
-    intervalSpy.mockRestore();
   });
 
   it('renders a verified YSchema badge from the latest validation run', async () => {
@@ -479,6 +323,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
   });
 
   it('shows failed YSchema gaps and can rerun validation from State', async () => {
+    vi.mocked(fetchProject).mockResolvedValue({ ...TEST_PROJECT, can_edit: true } as never);
     searchParamsValue = new URLSearchParams('tab=state&view=structure');
     stateHookMocks.branchHeads = { main: STATE_COMMIT.hash };
     stateHookMocks.loadCommit.mockResolvedValue(STATE_COMMIT);
@@ -541,6 +386,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(screen.getByRole('link', { name: 'State' })).toHaveAttribute('aria-current', 'page');
     expect((await screen.findAllByText('Validation pending')).length).toBeGreaterThan(0);
     expect((await screen.findAllByText(/^missing$/i)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Run validation' })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'State overview' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Run validation' }));
@@ -575,15 +421,12 @@ describe('ProjectDetailPage — project-first shell states', () => {
       'aria-current',
       'page'
     );
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Structure/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
-    expect(replaceMock).not.toHaveBeenCalled();
-
     expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
       'href',
-      '/project/proj_test?tab=workspaces'
+      '/project/proj_test?tab=workspace-shell'
     );
   });
 
@@ -597,21 +440,17 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     renderProjectContent();
 
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Structure' })).toBeInTheDocument();
-    expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
     expect(pushMock).not.toHaveBeenCalled();
   });
 
-  it('mounts the English shell independently of the live Workspace on a project ID link', async () => {
+  it('mounts the live Workspace on its project ID link without opening an example', async () => {
     searchParamsValue = new URLSearchParams('tab=workspace-shell');
     renderProjectContent();
-    expect(screen.getByRole('link', { name: 'Workspace Shell' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    );
-    expect(screen.getByRole('link', { name: 'Workspace' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('link', { name: 'Workspace Shell' })).toBeNull();
     await act(() => vi.dynamicImportSettled());
     const shell = await screen.findByRole('region', { name: 'Workspace' });
     expect(shell.closest('main')).toHaveClass('overflow-hidden');
@@ -641,13 +480,29 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('opens Studio directly from the Schemas project tab', () => {
+  it('opens the Schema reader with five views and explicit setup when there is no commit', async () => {
+    vi.mocked(fetchProject).mockResolvedValue({ ...TEST_PROJECT, can_edit: true } as never);
     searchParamsValue = new URLSearchParams('tab=schemas');
     renderProjectContent();
     expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute('aria-current', 'page');
-    const studio = screen.getByRole('region', { name: 'Schema Studio' });
-    expect(studio.closest('main')).toHaveClass('overflow-hidden');
-    expect(screen.queryByRole('navigation', { name: 'Schema views' })).not.toBeInTheDocument();
+    const reader = screen.getByRole('region', { name: 'Schema experience' });
+    expect(reader.closest('main')).toHaveClass('overflow-hidden');
+    const views = within(reader).getByRole('tablist', { name: 'Schema views' });
+    expect(
+      within(views)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent)
+    ).toEqual(['Structure', 'Relations', 'Rules', 'Changes', 'Versions']);
+    expect(within(views).getByRole('tab', { name: 'Structure', selected: true })).toBeVisible();
+    expect(await within(reader).findByText('Blank Schema')).toBeVisible();
+    expect(within(reader).getByRole('link', { name: 'Open Studio' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('schemaMode=edit')
+    );
+    expect(within(reader).getByRole('link', { name: 'Browse library' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('studioTarget=proj_test')
+    );
     expect(screen.queryByRole('heading', { name: 'Curated schemas' })).not.toBeInTheDocument();
   });
 
@@ -662,107 +517,15 @@ describe('ProjectDetailPage — project-first shell states', () => {
     const destination = `${view === 'browse' ? '/explore/browse' : '/explore'}?type=schemas&studioTarget=proj_test`;
     expect(replaceMock).toHaveBeenCalledWith(destination);
     expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute('href', destination);
-    expect(screen.queryByRole('region', { name: 'Schema Studio' })).not.toBeInTheDocument();
-  });
-
-  it('keeps repository State visible while Canvas is loading', async () => {
-    useCanvasStore.setState({
-      nodes: [],
-      edges: [],
-      loading: true,
-      loadError: null,
-      projectId: 'proj_test',
-    });
-
-    renderProjectContent();
-
-    expect(await screen.findByRole('tab', { name: 'Structure' })).toBeInTheDocument();
-    expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
-    expect(replaceMock).not.toHaveBeenCalled();
-  });
-
-  it('keeps the committed State view when legacy canvas nodes exist', async () => {
-    useCanvasStore.setState({
-      nodes: [
-        { id: 'n1', type: 'unit', position: { x: 0, y: 0 }, data: { kind: 'unit' } },
-      ] as never,
-      edges: [],
-      loading: false,
-      loadError: null,
-      projectId: 'proj_test',
-    });
-
-    renderProjectContent();
-
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Structure/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
-    expect(replaceMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Schema experience' })).not.toBeInTheDocument();
   });
 
   it('ignores selected-node deep links while the intro demo opens committed State', async () => {
     searchParamsValue = new URLSearchParams('view=structure&introDemo=1&selected=sha256%3Aabc123');
-    useCanvasStore.setState({
-      nodes: [
-        { id: 'sha256:abc123', type: 'unit', position: { x: 0, y: 0 }, data: { kind: 'unit' } },
-      ] as never,
-      edges: [],
-      loading: false,
-      loadError: null,
-      projectId: 'proj_test',
-      openNodeId: null,
-      modalViewMode: null,
-    });
-
     renderProjectContent();
 
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Structure' })).toBeInTheDocument();
-    expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
-    expect(useCanvasStore.getState().openNodeId).toBeNull();
-    expect(useCanvasStore.getState().modalViewMode).toBeNull();
-  });
-
-  it('does not revive commit details from a retired selected-node deep link', async () => {
-    searchParamsValue = new URLSearchParams('view=canvas&selected=sha256%3Aabc123');
-    useCanvasStore.setState({
-      nodes: [
-        {
-          id: 'sha256:abc123',
-          type: 'unit',
-          position: { x: 0, y: 0 },
-          data: { kind: 'unit', commitStatus: 'committed' },
-        },
-      ] as never,
-      edges: [],
-      loading: false,
-      loadError: null,
-      projectId: 'proj_test',
-      openNodeId: null,
-      modalViewMode: null,
-    });
-
-    renderProjectContent();
-
-    expect(await screen.findByTestId('canvas-workspace')).toBeInTheDocument();
-    expect(useCanvasStore.getState().openNodeId).toBeNull();
-    expect(useCanvasStore.getState().modalViewMode).toBeNull();
-  });
-
-  it('waits for matching project data before rendering Canvas', () => {
-    useCanvasStore.setState({
-      nodes: [],
-      edges: [],
-      loading: false,
-      loadError: null,
-      projectId: 'proj_other', // load completed for a different project
-    });
-
-    render(<ProjectDetailPageContent projectIdOverride="proj_test" surface="canvas" />);
-
-    expect(screen.getByText('Loading project data...')).toBeInTheDocument();
-    expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
-    expect(replaceMock).not.toHaveBeenCalled();
   });
 
   it('confirms a direct empty project before showing not found', async () => {
@@ -780,8 +543,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
       expect(fetchProject).toHaveBeenCalledWith('proj_test');
       expect(screen.getByRole('tab', { name: 'Structure' })).toBeInTheDocument();
     });
-    expect(await screen.findByText('No commit on this branch')).toBeInTheDocument();
-    expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
+    expect(await screen.findByText('No committed structure')).toBeInTheDocument();
     expect(screen.queryByText(/Project not found/i)).toBeNull();
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -824,6 +586,5 @@ describe('ProjectDetailPage — project-first shell states', () => {
       )
     );
     expect(screen.queryByRole('tab', { name: 'Structure' })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('canvas-workspace')).not.toBeInTheDocument();
   });
 });

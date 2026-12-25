@@ -2,6 +2,7 @@ import { Download, FileText, Loader2, Rocket, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useWorkspaceDelivery } from '@/hooks/workspaces/useWorkspaceDelivery';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { cn } from '@/utils/cn';
@@ -18,7 +19,11 @@ function WorkspaceDeliveryPanel({ candidate }: { candidate: WorkspaceCandidate }
     candidate.revision
   );
   const [selectedId, setSelectedId] = useState('t3x:committed-state');
-  const [format, setFormat] = useState<'json' | 'yaml'>('yaml');
+  const { value: format, select: setFormat } = useViewPreference({
+    key: 't3x.workspace.delivery-format',
+    options: ['json', 'yaml'],
+    defaultValue: 'yaml',
+  });
   const selected = data?.targets.find((target) => target.id === selectedId) ?? data?.targets[0];
   const effectiveFormat = selected?.configurable ? format : selected?.format;
   return (
@@ -41,7 +46,7 @@ function WorkspaceDeliveryPanel({ candidate }: { candidate: WorkspaceCandidate }
             className={cn(
               'mb-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm',
               selected?.id === target.id
-                ? 'bg-[var(--surface-subtle)] text-[var(--text-primary)]'
+                ? 'bg-[var(--action-soft)] text-[var(--action)]'
                 : 'text-[var(--text-secondary)]'
             )}
           >

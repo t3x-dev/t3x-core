@@ -18,6 +18,7 @@
   min-width: 160px;
 }
 .scroll {
+  overscroll-behavior: contain;
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
@@ -31,7 +32,22 @@
   border-top: 1px solid var(--stroke-divider);
   font-size: 13px;
 }
+.destination {
+  display: block;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.row[data-checked="true"] {
+  background: var(--accent-commit-soft);
+}
+.row {
+  margin-inline: -16px;
+  padding-inline: 16px;
+}
 .row input {
+  accent-color: var(--accent-commit);
   width: 16px;
   height: 16px;
   margin-top: 2px;
@@ -80,4 +96,108 @@
 }
 .footer > :last-child {
   margin-left: auto;
+}
+
+.combination {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 0;
+}
+.combination summary,
+.decisions button {
+  cursor: pointer;
+  color: var(--accent-commit);
+  font-size: 13px;
+}
+.combination summary:hover,
+.decisions button:hover {
+  text-decoration: underline;
+}
+.summary h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.summary li,
+.decisions li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--stroke-divider);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.summary li small,
+.summary li span:last-child {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.instructions {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.conflict {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.conflict select {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--surface-card);
+}
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  font-size: 12px;
+}
+.compare pre,
+.combination details > pre {
+  background: var(--surface-panel);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin: 6px 0 10px;
+  font-size: 12px;
+}
+.changes {
+  min-width: 0;
+}
+.changes summary {
+  margin-bottom: 6px;
+}
+
+.differences {
+  min-width: 0;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.pair b {
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+.pair:first-child {
+  background: var(--surface-panel);
+}
+.pair code,
+.compare pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.differences summary {
+  margin-top: 6px;
 }

@@ -136,11 +136,11 @@
 }
 .previewOption[aria-pressed="true"] {
   color: var(--text-primary);
-  border-color: var(--accent-commit);
-  box-shadow: inset 0 0 0 1px var(--accent-commit);
+  border-color: var(--action);
+  box-shadow: inset 0 0 0 1px var(--action);
 }
 .previewOption[aria-pressed="true"] > i {
-  border: 5px solid var(--accent-commit);
+  border: 5px solid var(--action);
 }
 .designOptions .previewOption strong {
   margin-top: 0;
@@ -175,20 +175,21 @@
 .accentOption > i {
   width: 36px;
   height: 36px;
+  background: var(--sample);
   border: 0 solid transparent;
   border-radius: 50%;
 }
 .accentOption > i[data-color="blue"] {
-  background: var(--accent-commit);
+  --sample: var(--swatch-blue);
 }
 .accentOption > i[data-color="purple"] {
-  background: #6d28d9;
+  --sample: var(--swatch-purple);
 }
 .accentOption > i[data-color="teal"] {
-  background: #0ea5a5;
+  --sample: var(--swatch-teal);
 }
 .accentOption[aria-pressed="true"] > i {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--sample);
   outline-offset: 4px;
 }
 .motionRow {
@@ -216,13 +217,13 @@
   left: 3px;
   width: 19px;
   height: 19px;
-  background: var(--primary-foreground);
+  background: var(--on-accent);
   border-radius: 50%;
   box-shadow: 0 1px 3px rgb(15 23 42 / 18%);
   transition: transform 150ms ease;
 }
 .switch[aria-checked="true"] {
-  background: var(--color-brand);
+  background: var(--action);
 }
 .switch[aria-checked="true"] i {
   transform: translateX(22px);
@@ -238,11 +239,11 @@
 .saveRow button {
   width: 129px;
   height: 37px;
-  color: var(--primary-foreground);
+  color: var(--on-accent);
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  background: var(--color-brand);
+  background: var(--action);
   border: 0;
   border-radius: 7px;
   cursor: pointer;
@@ -330,7 +331,7 @@
 }
 .designSample span {
   border-radius: 2px;
-  background: var(--accent-commit-soft);
+  background: var(--action-soft);
   border: 1px solid var(--stroke-default);
 }
 .designSample[data-variant="design2"] {
@@ -344,7 +345,7 @@
 }
 .designSample[data-variant="design3"] span:last-child {
   grid-area: 2 / 2 / 5 / 3;
-  background: var(--accent-commit-soft);
+  background: var(--action-soft);
 }
 .designName {
   font-weight: 600;
@@ -373,7 +374,7 @@
   grid-template: 8px 1fr 1fr / 1fr 1fr;
 }
 .designSample[data-variant="design1"] b {
-  background: var(--workbench-link);
+  background: var(--action);
 }
 .designSample[data-variant="design1"] span {
   background: var(--workbench-paper);
@@ -418,7 +419,13 @@
   }
 }
 
-:global(html[data-design]) .saveRow button {
-  background: var(--design-solid);
-  color: var(--design-on-solid);
+.saveRow button:hover {
+  background: var(--action-hover);
+}
+.saveRow button:active {
+  background: var(--action-pressed);
+}
+.page button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
 }

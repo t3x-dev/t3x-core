@@ -1,0 +1,60 @@
+.timeline {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.timeline li {
+  border-top: 1px solid var(--stroke-divider);
+}
+.timeline button {
+  width: 100%;
+  padding: 14px 10px;
+  border-radius: 7px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.timeline button:hover {
+  background: var(--surface-hover);
+}
+.title,
+.byline,
+.range {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.title,
+.byline {
+  justify-content: space-between;
+}
+.title strong {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.title svg {
+  flex: none;
+}
+.byline {
+  margin: 6px 0 8px;
+}
+.range {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.range span {
+  color: var(--text-secondary);
+}
+.operation {
+  margin-inline-start: 12px;
+  padding-block: 5px;
+}
+.operation pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

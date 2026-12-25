@@ -33,6 +33,7 @@ export async function* readProviderSse(response: Response): AsyncGenerator<Provi
       if (done) break;
     }
   } finally {
+    await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }

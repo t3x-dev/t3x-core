@@ -208,12 +208,9 @@ export interface RowProps {
 export function DraftRow(props: RowProps & { draftKey: string }) {
   const { projectId, workspaceId } = props.history;
   const summary = useWorkspaceChatDraftSummary(projectId, workspaceId, props.draftKey);
+  if (!summary.title) return null;
   return (
-    <ChatRow
-      {...props}
-      item={{ ...props.item, name: summary.title || 'Untitled draft' }}
-      sending={summary.sending}
-    />
+    <ChatRow {...props} item={{ ...props.item, name: summary.title }} sending={summary.sending} />
   );
 }
 
@@ -248,7 +245,7 @@ export function ChatRow({
         <ConfirmRemoval
           name={name}
           verb={draftKey ? 'Discard' : 'Delete'}
-          note={draftKey ? 'Discard this unsent draft?' : 'Permanently delete this chat?'}
+          note={draftKey ? 'Discard this unsent chat?' : 'Permanently delete this chat?'}
           busy={busy}
           confirm={() => h.discard(item)}
           cancel={cancel}
@@ -271,7 +268,7 @@ export function ChatRow({
           type="button"
           aria-current={active ? 'page' : undefined}
           className={sidebar.thread}
-          title={name}
+          title={draftKey ? 'Unsent · ' + name : name}
           aria-label={name}
           onClick={select}
         >
@@ -326,7 +323,7 @@ export function ChatRow({
           )}
           <DropdownMenuItem className={styles.destructive} onSelect={() => setEdit('delete')}>
             <Trash2 size={15} />
-            {draftKey ? 'Discard draft' : 'Delete'}
+            {draftKey ? 'Discard unsent chat' : 'Delete'}
           </DropdownMenuItem>
         </Actions>
       )}

@@ -69,9 +69,9 @@ export function InvitationsPageContent() {
   }
 
   return (
-    <main className="min-h-screen bg-background px-4 py-12">
-      <div className="mx-auto w-full max-w-3xl space-y-6">
-        <div className="flex items-center justify-between gap-4">
+    <main className="min-h-screen bg-background [container-type:inline-size]">
+      <div data-page-frame className="space-y-[var(--page-section-gap)] py-[var(--page-top-space)]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold text-[var(--text-primary)]">Invitations</h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">

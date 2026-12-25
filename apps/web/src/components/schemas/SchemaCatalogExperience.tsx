@@ -4,8 +4,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
 import { legacyExploreLocation } from '@/domain/project/exploreLocation';
 import { getCanonicalRepositoryPath, repositoryBranch } from '@/domain/project/repoPath';
+import { opensStudio } from '@/domain/schemas/schemaReading';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import headerStyles from './SchemaCatalogHeader.module.css';
+import { SchemaReading } from './SchemaReading';
 import { SchemaStudioExperience } from './SchemaStudioExperience';
 import { SchemaToolbarContext } from './SchemaToolbarSlot';
 
@@ -13,13 +15,19 @@ export function SchemaCatalogExperience({
   projectId,
   children,
   tab = 'schemas',
+  canEdit = false,
 }: {
   projectId: string;
   children: ReactNode;
+  canEdit?: boolean;
   tab?: 'schemas' | 'discover' | 'browse';
 }) {
   if (tab !== 'schemas') return <LegacyCatalogRedirect projectId={projectId} tab={tab} />;
-  return <ProjectSchemas projectId={projectId}>{children}</ProjectSchemas>;
+  return (
+    <ProjectSchemas projectId={projectId} canEdit={canEdit}>
+      {children}
+    </ProjectSchemas>
+  );
 }
 function LegacyCatalogRedirect({
   projectId,
@@ -41,9 +49,18 @@ function LegacyCatalogRedirect({
     </p>
   );
 }
-function ProjectSchemas({ projectId, children }: { projectId: string; children: ReactNode }) {
+function ProjectSchemas({
+  projectId,
+  children,
+  canEdit,
+}: {
+  projectId: string;
+  children: ReactNode;
+  canEdit: boolean;
+}) {
   const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null);
   const params = useSearchParams();
+  const studio = opensStudio(params);
   if (params.get('schemaView') === 'review')
     return <LegacySchemaReviewRedirect projectId={projectId} />;
   return (
@@ -51,13 +68,23 @@ function ProjectSchemas({ projectId, children }: { projectId: string; children: 
       <section
         className={`${headerStyles.page} flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-[var(--text-primary)]`}
         aria-label="Schema experience"
+        data-schema-studio={studio || undefined}
       >
         <header className={headerStyles.header}>
           <div className={headerStyles.slot} ref={setToolbarTarget} />
         </header>
-        <SchemaStudioExperience key={projectId} projectId={projectId} navigation={null}>
-          {children}
-        </SchemaStudioExperience>
+        {studio ? (
+          <SchemaStudioExperience
+            key={projectId}
+            projectId={projectId}
+            canEdit={canEdit}
+            navigation={null}
+          >
+            {children}
+          </SchemaStudioExperience>
+        ) : (
+          <SchemaReading key={projectId} projectId={projectId} canEdit={canEdit} />
+        )}
       </section>
     </SchemaToolbarContext.Provider>
   );

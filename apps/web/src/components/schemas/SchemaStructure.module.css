@@ -1,0 +1,310 @@
+.structure {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+}
+.heading,
+.modes,
+.toolbar,
+.toolbar label,
+.name,
+.structure button,
+.yaml header,
+.details h4,
+.details a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.heading,
+.toolbar,
+.yaml header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.heading h2,
+.details h4 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.heading span,
+.toolbar output,
+.details span,
+.details small,
+.details dt,
+.metadata summary {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.structure button,
+.metadata summary {
+  cursor: pointer;
+}
+.structure button:hover,
+.metadata summary:hover {
+  color: var(--accent-commit);
+}
+.structure button:focus-visible,
+.details a:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
+}
+.modes {
+  margin-left: auto;
+  gap: 0;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel);
+  padding: 2px;
+}
+.modes button {
+  font-size: 12px;
+  padding: 4px 10px;
+  color: var(--text-secondary);
+  border-radius: 4px;
+}
+.modes button[aria-pressed="true"] {
+  background: var(--action-soft);
+  color: var(--action);
+  box-shadow: 0 0 0 1px var(--stroke-default);
+  font-weight: 600;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 29%, 440px);
+  min-height: 340px;
+}
+.list,
+.table,
+.details,
+.yaml {
+  min-width: 0;
+}
+.toolbar {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.toolbar label {
+  gap: 6px;
+  margin-right: auto;
+  width: min(370px, 62%);
+  height: 32px;
+  padding-inline: 9px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+}
+.toolbar label:focus-within {
+  border-color: var(--accent-commit);
+}
+.toolbar input {
+  width: 100%;
+  min-width: 0;
+  outline: none;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.toolbar input::-webkit-search-cancel-button {
+  display: none;
+}
+.toolbar button,
+.yaml button {
+  padding: 4px 6px;
+}
+.table,
+.details,
+.yaml pre {
+  overflow: auto;
+  scrollbar-gutter: auto;
+  max-height: max(350px, calc(100dvh - 438px));
+}
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+.table :is(th, td) {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--stroke-divider);
+  overflow-wrap: anywhere;
+  line-height: 20px;
+}
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-panel);
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.table thead th:nth-child(1) {
+  width: 48%;
+  padding-left: 18px;
+}
+.table thead th:nth-child(2) {
+  width: 22%;
+}
+.table :is(th, td):last-child {
+  text-align: right;
+  padding-right: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.table tbody tr {
+  cursor: pointer;
+  scroll-margin-top: 42px;
+}
+.table tbody th {
+  font-weight: 500;
+  padding-block: 2px;
+}
+.table tbody tr:hover {
+  background: var(--hover-bg);
+}
+.table tbody tr[aria-selected="true"] {
+  background: var(--accent-commit-soft);
+  box-shadow: inset 3px 0 0 var(--accent-commit);
+}
+.table tbody tr[aria-selected="true"] th {
+  color: var(--accent-commit);
+}
+.name {
+  gap: 1px;
+}
+.name :is(span, button):first-child {
+  flex: none;
+  justify-content: center;
+  width: 24px;
+  height: 30px;
+}
+.name span:first-child {
+  display: inline-flex;
+  align-items: center;
+}
+.name span:first-child svg,
+.name button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.name button:last-child {
+  font-family: var(--font-mono);
+  min-height: 30px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.name svg,
+.details a svg {
+  flex-shrink: 0;
+}
+.name button:last-child svg {
+  color: var(--text-secondary);
+}
+.name button:last-child svg.folder,
+.details a,
+.details button {
+  color: var(--accent-commit);
+}
+.details {
+  border-left: 1px solid var(--stroke-divider);
+  max-height: max(403px, calc(100dvh - 385px));
+  background:
+    linear-gradient(var(--surface-panel), var(--surface-panel)) bottom / 100% 14px local no-repeat,
+    linear-gradient(transparent, color-mix(in srgb, var(--text-primary) 9%, transparent)) bottom /
+    100% 12px scroll no-repeat,
+    var(--surface-panel);
+  overflow-wrap: anywhere;
+}
+.details section,
+.metadata {
+  padding: 16px;
+}
+.details section {
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.details h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.details h4 {
+  margin-bottom: 6px;
+}
+.details p,
+.details dl,
+.details code {
+  margin-top: 5px;
+  font-size: 12px;
+}
+.details section > code,
+.metadata code {
+  color: var(--text-secondary);
+}
+.details dl > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 32%) minmax(0, 1fr);
+  gap: 5px;
+  padding-block: 4px;
+}
+.reveal {
+  font-size: 12px;
+  margin-top: 5px;
+}
+.details li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 0;
+}
+.details li + li {
+  border-top: 1px solid var(--stroke-divider);
+}
+.details li[data-origin] {
+  border-left: 2px solid var(--accent-commit);
+  padding-inline-start: 9px;
+}
+.details a {
+  justify-content: space-between;
+}
+.details a:hover {
+  text-decoration: underline;
+}
+.details a code {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.details small {
+  color: var(--accent-commit);
+}
+.yaml header output {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+.yaml pre {
+  padding: 16px 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.empty {
+  display: block;
+  padding: 16px;
+  color: var(--text-secondary);
+}
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .details {
+    border-left: none;
+    border-top: 1px solid var(--stroke-divider);
+  }
+}
+
+.details .origin {
+  font-size: 12px;
+  color: var(--text-secondary);
+}

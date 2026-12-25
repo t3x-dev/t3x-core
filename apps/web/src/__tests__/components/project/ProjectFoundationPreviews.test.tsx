@@ -8,7 +8,10 @@ import { ProjectWorkspacesTab } from '@/components/project/ProjectWorkspacesTab'
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
-const mocks = vi.hoisted(() => ({ workspaces: [] as WorkspaceCandidate[] }));
+const mocks = vi.hoisted(() => ({
+  workspaces: [] as WorkspaceCandidate[],
+  query: 'tab=workspaces',
+}));
 
 vi.mock('@/hooks/schemas/useSchemaCatalog', () => ({
   useSchemaCatalog: () => ({ data: { items: [], has_more: false }, loading: false }),
@@ -19,7 +22,7 @@ vi.mock('@/hooks/schemas/useSchemaCatalog', () => ({
 vi.mock('next/navigation', () => ({
   usePathname: () => '/t3x-dev/test-project/workspaces',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams('tab=workspaces'),
+  useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 
 vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
@@ -35,6 +38,7 @@ vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
 describe('project foundation previews', () => {
   beforeEach(() => {
     mocks.workspaces = [];
+    mocks.query = 'tab=workspaces';
   });
 
   it('renders a clean main Workspaces workbench for any project id during W1', async () => {
@@ -51,7 +55,15 @@ describe('project foundation previews', () => {
     expect(screen.queryByRole('tablist', { name: 'Workspace stage' })).toBeNull();
   });
 
+  it('opens Schema in reading mode until editing is requested', () => {
+    mocks.query = 'tab=schemas';
+    render(<ProjectSchemasTab projectId="proj_other" />);
+    expect(screen.getByRole('heading', { name: 'Schema' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Schema Studio' })).toBeNull();
+  });
+
   it('opens Schema Studio without applying a definition', () => {
+    mocks.query = 'tab=schemas&schemaMode=edit';
     render(<ProjectSchemasTab projectId="proj_other" />);
 
     expect(screen.getByRole('region', { name: 'Schema Studio' })).toBeInTheDocument();

@@ -1,13 +1,14 @@
 .shell {
   position: relative;
-  --gutter: 28px;
+  --gutter: var(--workspace-inline-gutter);
   --edge: 24px;
-  --space: clamp(18px, 2.6vw, 42px);
+  --space: clamp(18px, 2vw, 32px);
   --chat-width: 800px;
   --toolbar: 52px;
   --gap: 16px;
   --inset-bar: 46px;
-  --corner: 14px;
+  --corner: 12px;
+  --heading-inset: 20px;
   container: workspace / inline-size;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -15,8 +16,6 @@
   flex: 1;
   min-height: 420px;
   min-width: 0;
-  max-width: 1760px;
-  margin-inline: auto;
   padding: 0 var(--gutter) var(--edge);
   background: var(--surface-app);
 }
@@ -34,7 +33,9 @@
   display: flex;
   align-items: center;
   min-height: 50px;
-  gap: 9px;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  padding-block: 6px;
   font-weight: 600;
 }
 
@@ -91,6 +92,7 @@
 .tools,
 .tabRoot,
 .conversation,
+.historyArea,
 .sheet,
 .card {
   display: flex;
@@ -194,14 +196,79 @@
   font-weight: 550;
 }
 
+.conversation[data-blank] {
+  justify-content: safe center;
+  overflow-y: auto;
+  padding-block: 20px;
+}
+
+.conversation[data-blank] .historyArea {
+  flex: none;
+}
+
+.conversation[data-blank] .messages {
+  padding-block: 0;
+}
+
+.shell .conversation[data-blank] .composer {
+  margin-block: 0;
+}
+
+.historyArea {
+  position: relative;
+}
+
 .history {
-  composes: chat-scrollbar from global;
   position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--history-thumb, transparent) transparent;
+}
+
+.history[data-show-scrollbar] {
+  --history-thumb: var(--scrollbar-thumb);
+}
+
+.history::-webkit-scrollbar {
+  width: var(--scrollbar-width);
+  height: var(--scrollbar-width);
+}
+
+.history::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.historyArea .history::-webkit-scrollbar-thumb {
+  background: var(--history-thumb, transparent);
+  border-radius: 9999px;
+}
+
+.history::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+.latest {
+  position: absolute;
+  bottom: 12px;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--stroke-default);
+  border-radius: 50%;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  box-shadow: var(--fx-shadow-sm);
+}
+
+.latest:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 .messages {
@@ -220,7 +287,7 @@
   align-self: flex-end;
   max-width: 88%;
   background: var(--surface-soft);
-  border-radius: 16px;
+  border-radius: 12px;
   padding: 10px 16px;
 }
 
@@ -275,7 +342,7 @@
   margin: 0 20px 20px;
   padding: 14px 14px 10px 16px;
   border: 1px solid var(--stroke-default);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface-card);
   box-shadow: 0 2px 5px color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
@@ -368,17 +435,47 @@
 .tab {
   display: flex;
   flex: none;
-  max-width: 100%;
+  max-width: min(100%, 24rem);
   align-items: center;
-  gap: 3px;
-  padding: 0 6px 0 8px;
+  padding: 0 4px 0 3px;
   color: var(--text-secondary);
   border-bottom: 2px solid transparent;
+}
+
+.tab [role="tab"] [data-tone],
+.tabMenu [role="menuitemradio"] [data-tone] {
+  color: var(--text-secondary);
+}
+
+.tab [aria-selected="true"] [data-tone],
+.tabMenu [aria-checked="true"] [data-tone] {
+  color: var(--accent-commit);
+}
+
+/* Keep the beginning of a partially visible tab readable without changing its scroll width. */
+.tab[data-clipped] {
+  overflow: clip;
+  mask-image: linear-gradient(to left, transparent 8px, black 18px);
+}
+
+.tab[data-clipped] [role="tab"] {
+  transform: translateX(var(--tab-inset, 0));
+}
+
+/* Do not offer a detached close target for a tab extending beyond the strip. */
+.tab[data-clipped] .closeTab {
+  visibility: hidden;
+}
+
+.tab[data-fragment]:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .tab [role="tab"] {
   display: flex;
   min-width: 0;
+  padding-inline: 5px;
   align-items: center;
   gap: 8px;
   align-self: stretch;
@@ -390,6 +487,46 @@
   overflow: hidden;
   direction: rtl;
   text-overflow: ellipsis;
+}
+
+.fieldTab {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  max-width: 8.5rem;
+}
+
+.fieldTab bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fieldTab bdi:first-child {
+  flex-shrink: 0;
+  max-width: 7rem;
+}
+
+.fieldTab .context,
+.fieldTab small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.pending {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-commit);
+}
+
+.pendingText {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--accent-commit);
+  font-size: 12px;
 }
 
 .tab[data-selected="true"] {
@@ -432,12 +569,12 @@
 }
 
 .tabMenu[role="menu"] {
-  width: min(18rem, calc(100vw - 24px));
+  width: min(27rem, calc(100vw - 24px));
   max-height: min(24rem, var(--radix-dropdown-menu-content-available-height, 70vh));
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--stroke-default);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface-card);
 }
 
@@ -505,7 +642,6 @@
 .shell[data-appearance="continuous"] {
   --gap: 0px;
   --dock-row: 1 / -1;
-  max-width: none;
   padding: 0;
   background: var(--surface-card);
 }
@@ -526,7 +662,7 @@
 
 .shell[data-appearance="inset"] {
   --inset-join: -1px;
-  --tab-corner: 13px;
+  --tab-corner: 8px;
 }
 
 .shell:not([data-appearance="cards"]) :is(.chat, .tools) {
@@ -578,7 +714,7 @@
 }
 
 .shell[data-appearance="inset"] .tab {
-  padding-inline: 13px 7px;
+  padding-inline: 8px 5px;
   border: 1px solid transparent;
   border-radius: var(--tab-corner) var(--tab-corner) 0 0;
 }
@@ -605,6 +741,7 @@
   .shell {
     --edge: 16px;
     --toolbar: 46px;
+    --heading-inset: 16px;
   }
   .status {
     min-height: 42px;
@@ -629,7 +766,6 @@
 
 @media (max-width: 960px) {
   .shell {
-    --gutter: 16px;
     --space: 18px;
     --gap: 12px;
   }
@@ -652,7 +788,7 @@
     display: flex;
     margin: 4px var(--gutter) 10px;
     padding: 3px;
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--surface-hover);
   }
   .switcher button {
@@ -664,8 +800,8 @@
     color: var(--text-secondary);
   }
   .switcher [aria-pressed="true"] {
-    background: var(--surface-card);
-    color: var(--text-primary);
+    background: var(--action-soft);
+    color: var(--action);
   }
   .messages {
     gap: 16px;
@@ -722,6 +858,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .history {
+    transition: scrollbar-color var(--duration-fast) var(--ease-out);
+  }
+
   .iconButton,
   .open,
   .threadPicker,
@@ -799,4 +939,14 @@
   width: 2px;
   background: var(--accent-commit);
   opacity: 0.45;
+}
+
+.missing {
+  padding: 8px 16px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.answer:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
 }

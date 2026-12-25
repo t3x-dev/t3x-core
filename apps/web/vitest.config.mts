@@ -32,15 +32,14 @@ export default defineConfig({
     // this switch. Cost: small worker-startup overhead;
     // benefit: CI stability.
     isolate: true,
-    // The full UI suite runs four isolated workers in CI. Complex interaction
-    // tests can exceed 10 seconds under shared-runner contention even though
-    // their assertions complete normally when run alone.
+    // Complex interaction tests can exceed 10 seconds on a shared runner.
     testTimeout: 30000,
     // Setup file for test utilities
     setupFiles: ['./src/__tests__/setup.ts'],
-    // Limit parallel workers
+    // Full CI runs WebUI alongside the API and storage suites on one runner.
+    // PR shards have dedicated runners and can use all four workers.
     minWorkers: 1,
-    maxWorkers: 4,
+    maxWorkers: process.env.CI === 'true' && !process.env.T3X_TEST_SHARD ? 1 : 4,
   },
   resolve: {
     alias: {

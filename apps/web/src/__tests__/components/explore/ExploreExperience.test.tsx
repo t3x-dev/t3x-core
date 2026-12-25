@@ -63,6 +63,7 @@ const item = {
   license: 'MIT',
 };
 beforeEach(() => {
+  localStorage.clear();
   vi.clearAllMocks();
   mocks.query = '';
   mocks.picks.mockResolvedValue({
@@ -140,6 +141,43 @@ it('uses real editorial releases and public projects while retaining visual card
   expect(route.pathname).toBe('/explore/schemas/t3x/care-checklist/1.0.0');
   expect(route.search).toBe('');
 });
+it.each([
+  'discover',
+  'browse',
+] as const)('focuses search with / in %s without intercepting typing', (pageView) => {
+  const view = render(<ExploreExperience viewer="member" pageView={pageView} />);
+  const input = screen.getByRole('searchbox', { name: 'Search the public catalog' });
+  expect(fireEvent.keyDown(document, { key: '/', ctrlKey: true })).toBe(true);
+  expect(fireEvent.keyDown(document, { key: '/', isComposing: true })).toBe(true);
+  expect(input).not.toHaveFocus();
+  expect(fireEvent.keyDown(document, { key: '/' })).toBe(false);
+  expect(input).toHaveFocus();
+  expect(fireEvent.keyDown(input, { key: '/' })).toBe(true);
+  fireEvent.change(input, { target: { value: '  team/service  ' } });
+  fireEvent.submit(input.closest('form')!);
+  expect(mocks.push).toHaveBeenCalledWith('/explore/browse?q=team%2Fservice', { scroll: false });
+  view.unmount();
+  expect(fireEvent.keyDown(document, { key: '/' })).toBe(true);
+});
+
+it('restores the chosen Browse category and layout without overriding an explicit catalog link', () => {
+  const page = <ExploreExperience viewer="member" pageView="browse" />;
+  const first = render(page);
+  const category = (name: string) =>
+    within(screen.getByRole('group', { name: 'Catalog type' })).getByRole('button', { name });
+  fireEvent.click(category('Schemas'));
+  fireEvent.click(screen.getByRole('button', { name: 'List view' }));
+  first.unmount();
+  mocks.query = 'type=projects&layout=grid';
+  const link = render(page);
+  expect(category('Projects')).toHaveAttribute('aria-pressed', 'true');
+  link.unmount();
+  mocks.query = '';
+  render(page);
+  expect(category('Schemas')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'List view' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('takes Discover category choices to typed Browse results', () => {
   render(<ExploreExperience viewer="member" />);
   fireEvent.click(
@@ -148,6 +186,145 @@ it('takes Discover category choices to typed Browse results', () => {
     })
   );
   expect(mocks.push).toHaveBeenCalledWith('/explore/browse?type=content', { scroll: false });
+});
+it.each([
+  'discover',
+  'browse',
+] as const)('uses the current search text for type and view changes in %s, including an explicit clear', (pageView) => {
+  mocks.query = 'type=projects&q=old&projectTag=plants&layout=list';
+  const view = render(<ExploreExperience viewer="member" pageView={pageView} />);
+  const input = screen.getByRole('searchbox', { name: 'Search the public catalog' });
+  const types = within(screen.getByRole('group', { name: 'Catalog type' }));
+  const other = pageView === 'discover' ? 'Browse' : 'Discover';
+  const destination = pageView === 'discover' ? '/explore/browse' : '/explore';
+  fireEvent.change(input, { target: { value: '  A+B & 花  ' } });
+  expect(mocks.push).not.toHaveBeenCalled();
+  const link = screen.getByRole('link', { name: other });
+  const next = new URL(link.getAttribute('href')!, 'http://local');
+  expect(next.pathname).toBe(destination);
+  expect(next.searchParams.get('q')).toBe('A+B & 花');
+  fireEvent.click(types.getByRole('button', { name: 'All' }));
+  const all = new URL(mocks.push.mock.lastCall![0], 'http://local');
+  expect(all.pathname).toBe('/explore/browse');
+  expect(Object.fromEntries(all.searchParams)).toEqual({
+    q: 'A+B & 花',
+    projectTag: 'plants',
+    layout: 'list',
+  });
+  fireEvent.change(input, { target: { value: '' } });
+  fireEvent.click(types.getByRole('button', { name: 'Schemas' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/explore/browse?type=schemas&projectTag=plants&layout=list',
+    { scroll: false }
+  );
+  expect(link.getAttribute('href')).not.toContain('q=');
+  mocks.query = 'q=restored';
+  view.rerender(<ExploreExperience viewer="member" pageView={pageView} />);
+  expect(input).toHaveValue('restored');
+});
+it('carries a new Discover search into a topic and exposes removable scoped filters on return', () => {
+  mocks.query = 'type=schemas&collection=work-life&projectTag=plants';
+  render(<ExploreExperience viewer="member" />);
+  const filters = within(screen.getByRole('group', { name: 'Active filters' }));
+  expect(filters.queryByText(/plants/)).toBeNull();
+  fireEvent.click(filters.getByRole('button', { name: 'Remove Schema topic: Work & Life' }));
+  expect(mocks.push).toHaveBeenLastCalledWith('/explore?type=schemas&projectTag=plants', {
+    scroll: false,
+  });
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Care checklist' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Work & Life' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/explore/browse?type=schemas&collection=work-life&projectTag=plants&q=Care+checklist',
+    { scroll: false }
+  );
+});
+it.each([
+  'discover',
+  'browse',
+] as const)('distinguishes no matches from an empty directory by object type in %s', async (pageView) => {
+  mocks.query = 'projectTag=plants';
+  mocks.publicProjects.mockResolvedValue({ items: [], next_cursor: null, has_more: false });
+  mocks.catalog.mockReturnValue({ loading: false, data: { items: [], has_more: false } });
+  const view = render(<ExploreExperience viewer="member" pageView={pageView} />);
+  expect(await screen.findByText('No public projects match these filters.')).toBeVisible();
+  expect(screen.getByText('No public schemas yet.')).toBeVisible();
+  expect(await screen.findByText('No public Content snapshots yet.')).toBeVisible();
+  expect(screen.queryByText(/No public projects yet/)).toBeNull();
+  mocks.query = 'q=Release+definition&projectTag=plants';
+  view.rerender(<ExploreExperience viewer="member" pageView={pageView} />);
+  expect(await screen.findByText('No public snapshots match these filters.')).toBeVisible();
+  expect(screen.getByText(/No schemas match these filters/)).toBeVisible();
+  expect(await screen.findByText('No public projects match these filters.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear project tag' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    pageView === 'browse'
+      ? '/explore/browse?q=Release+definition'
+      : '/explore?q=Release+definition',
+    { scroll: false }
+  );
+});
+it('links filtered All results to the matching section and distinguishes partial counts', async () => {
+  mocks.query = 'projectTag=plants';
+  mocks.publicProjects.mockResolvedValue({
+    items: [{ projectId: 'garden', name: 'Garden', tags: ['plants'] }],
+    has_more: true,
+    next_cursor: 'more',
+  });
+  render(<ExploreExperience viewer="member" pageView="browse" />);
+  const links = within(screen.getByRole('navigation', { name: 'Jump to results' }));
+  const link = await links.findByRole('link', { name: 'Projects 1+' });
+  const section = screen.getByRole('region', { name: 'Project results' });
+  expect(link).toHaveAttribute('href', '#' + section.id);
+  expect(section).toHaveAttribute('tabindex', '-1');
+  const sidebar = within(screen.getByRole('complementary', { name: 'Filters' }));
+  expect(sidebar.getByRole('link', { name: 'Projects 1+' })).toHaveAttribute(
+    'href',
+    '#' + section.id
+  );
+  fireEvent.change(sidebar.getByLabelText('Tag · projects'), { target: { value: 'another' } });
+  expect(sidebar.queryByRole('link', { name: 'Projects 1+' })).toBeNull();
+  fireEvent.click(sidebar.getByRole('button', { name: 'Apply tag · projects' }));
+  expect(mocks.push).toHaveBeenLastCalledWith('/explore/browse?projectTag=another', {
+    scroll: false,
+  });
+});
+it.each([
+  ['discover', 'grid'],
+  ['browse', 'grid'],
+  ['browse', 'list'],
+] as const)('distinguishes identically named schemas in %s (%s) without merging releases', (pageView, layout) => {
+  mocks.query = `type=schemas&layout=${layout}`;
+  const releases = ['garden', 'wildlife'].map((source) => ({
+    ...item,
+    identity: {
+      ...item.identity,
+      displayName: 'Release definition',
+      canonicalName: source + '/definition',
+      description: null,
+    },
+    release: { ...item.release, artifactVersionId: source },
+  }));
+  mocks.catalog.mockReturnValue({
+    loading: false,
+    data: { items: [...releases, item], has_more: false },
+  });
+  render(<ExploreExperience viewer="member" pageView={pageView} />);
+  const section = within(
+    screen.getByRole('region', {
+      name: pageView === 'discover' ? 'Recently published schemas' : 'Schema results',
+    })
+  );
+  expect(section.getAllByRole('article')).toHaveLength(3);
+  expect(section.queryByText('t3x/care-checklist')).toBeNull();
+  for (const release of releases) {
+    const name = release.identity.canonicalName;
+    expect(section.getByText(name)).toBeVisible();
+    expect(section.getByRole('button', { name: `Release definition (${name})` })).toBeVisible();
+    fireEvent.click(section.getByRole('button', { name: `Explore Release definition (${name})` }));
+    expect(new URL(mocks.push.mock.lastCall![0], 'http://local').pathname).toBe(
+      `/explore/schemas/${name}/1.0.0`
+    );
+  }
 });
 it('sends filters to the schema server while keeping public project paging independent', async () => {
   mocks.query = 'view=browse&type=all&q=garden&publisher=alice&projectTag=plants';
@@ -286,6 +463,9 @@ it('shows a public introduction without inventing permission to open project con
   expect(await screen.findByText('# A public introduction')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Open project' })).not.toBeInTheDocument();
   const views = within(screen.getByRole('navigation', { name: 'Public project views' }));
+  for (const link of views.getAllByRole('link')) {
+    expect(link).toHaveAttribute('draggable', 'false');
+  }
   expect(views.getByRole('link', { name: 'Published Schema' })).toHaveAttribute(
     'href',
     '#schema-versions'
@@ -418,6 +598,60 @@ it('asks guests to sign in for the exact published release and keeps filters', a
   expect(mocks.release).not.toHaveBeenCalled();
 });
 
+it.each([
+  'guest',
+  'member',
+] as const)('routes disclosed Schema examples through the public introduction for a %s', async (viewer) => {
+  const load = viewer === 'guest' ? mocks.guestRelease : mocks.release;
+  load.mockResolvedValueOnce({
+    item,
+    artifactHash: item.release.hash,
+    manifest: {},
+    contentCases: [
+      {
+        snapshotId: 'example',
+        title: 'Public example',
+        sourceProject: { projectId: 'a/b', name: 'Garden' },
+      },
+      { snapshotId: 'hidden', title: 'Private source', sourceProject: null },
+    ],
+  });
+  render(
+    <ExploreExperience
+      viewer={viewer}
+      releaseAddress={{
+        canonicalName: item.identity.canonicalName,
+        version: item.release.version,
+        pathname: '/explore/schemas/t3x/care-checklist/1.0.0',
+      }}
+    />
+  );
+  const examples = within(await screen.findByRole('region', { name: 'Public Content examples' }));
+  expect(examples.getByRole('link', { name: 'Source repository · Garden' })).toHaveAttribute(
+    'href',
+    '/explore/browse?project=a%2Fb'
+  );
+  expect(examples.getAllByRole('link', { name: /Source repository/ })).toHaveLength(1);
+  expect(examples.getByRole('link', { name: 'Private source' })).toHaveAttribute(
+    'href',
+    '/explore/content/hidden'
+  );
+});
+
+it('does not offer editing to a reader with repository access alone', async () => {
+  mocks.query = 'project=public';
+  mocks.publicProject.mockResolvedValueOnce({
+    projectId: 'public',
+    name: 'Garden',
+    tags: [],
+    repositoryPath: '/project/public',
+    access: { readable: ['overview', 'state'], actions: [] },
+  });
+  render(<ExploreExperience viewer="member" />);
+  expect(await screen.findByRole('link', { name: 'State & branches' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Edit in workspace' })).toBeNull();
+});
+
 it('clears the member project and keeps guests within the public introduction', async () => {
   mocks.query = 'project=public';
   mocks.publicProject.mockResolvedValue({
@@ -460,10 +694,11 @@ it('clears the member project and keeps guests within the public introduction', 
   );
   expect(screen.getByRole('link', { name: 'Edit in workspace' })).toHaveAttribute(
     'href',
-    '/project/public?tab=workspaces'
+    '/project/public?tab=workspace-shell'
   );
   view.rerender(<ExploreExperience viewer="guest" />);
   expect(screen.queryByText('Member introduction')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Edit in workspace' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'State & branches' })).toBeNull();
   finish({
     projectId: 'public',
@@ -533,4 +768,62 @@ it('opens fixed Content and project recommendations and scopes both tag links to
   expect(mocks.push).toHaveBeenLastCalledWith('/explore/browse?type=projects&projectTag=plants', {
     scroll: false,
   });
+});
+
+it('keeps the source project and exact hash when changing a restricted release version', async () => {
+  mocks.query =
+    'type=schemas&studioTarget=destination&branch=main&scope=mine&catalogName=t3x%2Fcare-checklist&catalogVersion=1.0.0&catalogHash=sha256%3Aexact&sourceProjectId=owner';
+  const owned = {
+    ...item,
+    identity: {
+      ...item.identity,
+      ownerProjectId: 'owner',
+      artifactId: 'same',
+      visibility: 'private',
+    },
+  };
+  const older = { ...owned, release: { ...item.release, version: '0.9.0', hash: 'older' } };
+  const unrelated = {
+    ...older,
+    identity: { ...owned.identity, ownerProjectId: 'other' },
+    release: { ...older.release, version: '0.8.0' },
+  };
+  mocks.catalog.mockReturnValue({
+    loading: false,
+    data: { items: [owned, older, unrelated], has_more: false },
+    retry: vi.fn(),
+  });
+  mocks.release.mockResolvedValue({
+    item: owned,
+    manifest: { schema: {} },
+    artifactHash: item.release.hash,
+  });
+  render(<ExploreExperience viewer="member" pageView="browse" />);
+  const select = await screen.findByRole('combobox', { name: 'Version' });
+  expect(mocks.catalog).toHaveBeenCalledWith(
+    'owner',
+    'canonical_name=t3x%2Fcare-checklist&limit=100',
+    true,
+    'member'
+  );
+  expect(within(select).queryByText('0.8.0')).toBeNull();
+  fireEvent.change(select, { target: { value: '0.9.0' } });
+  const params = new URL(mocks.push.mock.calls[0][0], 'http://local').searchParams;
+  expect(Object.fromEntries(params)).toMatchObject({
+    scope: 'mine',
+    catalogVersion: '0.9.0',
+    catalogHash: 'older',
+    sourceProjectId: 'owner',
+    studioTarget: 'destination',
+  });
+});
+it('never opens a repository library for a guest following a saved member URL', () => {
+  mocks.query = 'type=schemas&studioTarget=private&scope=mine&branch=main&workspace=draft';
+  render(<ExploreExperience viewer="guest" pageView="browse" />);
+  expect(screen.queryByRole('heading', { name: 'Schema library' })).toBeNull();
+  expect(
+    mocks.catalog.mock.calls.every(
+      ([project, , , viewer]) => project === null && viewer === 'guest'
+    )
+  ).toBe(true);
 });

@@ -1,0 +1,166 @@
+.views {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel);
+}
+.views a {
+  font-size: 13px;
+  color: var(--text-secondary);
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+}
+.views a[aria-current="page"] {
+  background: var(--action-soft);
+  color: var(--action);
+  box-shadow: 0 0 0 1px var(--stroke-default);
+}
+.views a:hover,
+.records td a {
+  color: var(--accent-commit);
+}
+.records {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  overflow: clip;
+  background: var(--surface-card);
+  font-size: 13px;
+}
+.records header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.records h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.records header span,
+.records small {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.records table {
+  table-layout: fixed;
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  overflow-wrap: anywhere;
+}
+.records td,
+.records th {
+  padding: 12px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  vertical-align: top;
+}
+.records th {
+  color: var(--text-secondary);
+  background: var(--surface-panel);
+  font-size: 12px;
+  font-weight: 550;
+  padding-block: 8px;
+}
+.records th:first-child {
+  width: 66px;
+}
+.records th:nth-child(2) {
+  width: 29%;
+}
+.records th:nth-child(3) {
+  width: 19%;
+}
+.records th:nth-child(6) {
+  width: 9%;
+}
+.records th:last-child {
+  width: 18%;
+}
+.records tbody tr:hover {
+  background: var(--surface-hover);
+}
+.records a {
+  font-weight: 600;
+}
+.records a:hover {
+  text-decoration: underline;
+}
+.records a svg {
+  display: inline;
+}
+.records small {
+  display: block;
+  margin-top: 2px;
+}
+.records td[data-result="Failed"] {
+  color: var(--status-error);
+  font-weight: 600;
+}
+.records td[data-result="Passed"] {
+  color: var(--status-success);
+  font-weight: 600;
+}
+
+.records input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-commit);
+  cursor: pointer;
+}
+.records tr[data-picked="true"] {
+  background: color-mix(in srgb, var(--accent-commit) 5%, var(--surface-card));
+}
+.selection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.selection button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface-panel);
+  border: 1px solid var(--stroke-default);
+  color: var(--text-primary);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.selection button span {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selection > :last-child {
+  margin-left: auto;
+}
+.records .selection a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--accent-commit);
+  color: var(--on-accent);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.pick strong {
+  font-size: 12px;
+  color: var(--accent-commit);
+}

@@ -1,17 +1,10 @@
 'use client';
 
-/**
- * DiffPage — Tree-based diff comparison page.
- *
- * 3-column layout:
- *   Left (160px):  TreeDiffIndex — tree list with diff status icons
- *   Center (flex):  Tabbed content — Diff | Graph | JSON
- *   Right (240px):  Comparison metadata sidebar
- */
-
 import type { TreeDiff } from '@t3x-dev/core';
 import {
   ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
   Columns3,
   GitBranch,
   GitCompareArrows,
@@ -19,42 +12,53 @@ import {
   Loader2,
   PanelRight,
 } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { relativeTime, shortHash } from '@/components/commit/CommitDetailHelpers';
+import { useEffect, useMemo, useState } from 'react';
+import { CommitRangeList } from '@/components/history/CommitRangeList';
+import { ChangeVersions } from '@/components/history/HistoryComparison';
 import {
   FeatureTourOverlay,
   type FeatureTourStep,
 } from '@/components/onboarding/FeatureTourOverlay';
-import { Breadcrumb } from '@/components/shared/Breadcrumb';
+import { JsonDocument } from '@/components/shared/JsonView';
 import { TreeGraphView } from '@/components/tree-graph';
+import { committedStateDiff } from '@/domain/diff/committedStateDiff';
+import { structuredChangeIndex } from '@/domain/diff/structuredStateDiff';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { getProjectIdHistoryPath } from '@/domain/project/repoPath';
+import { commitByline, historyTime, shortHash } from '@/domain/format/formatters';
+import { historyTitle, revisionLabel } from '@/domain/history/historySearch';
+import { comparisonReturnLabel } from '@/domain/project/historyLocation';
+import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
+import {
+  getCanonicalRepositoryPath,
+  getProjectIdHistoryPath,
+  getProjectIdRepoPath,
+  pullRequestsHref,
+  repositoryBranch,
+} from '@/domain/project/repoPath';
+import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
-import { useMergeWorkspaceActions } from '@/hooks/merge/useMergeWorkspaceActions';
+import { useHistoryPosition } from '@/hooks/commits/useHistoryPosition';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
 import { useTreeDiff } from '@/hooks/shared/useTreeDiff';
-import { useProjectStore } from '@/store/projectStore';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit, DiffResponse } from '@/types/api';
 import { buildReturnTo, safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
-import { PAGE_ANIMATION_STYLES } from '@/utils/pageAnimations';
+import { CommittedChanges } from './CommittedChanges';
 import { TreeDiffIndex } from './DiffIndex';
+import styles from './DiffPage.module.css';
 import { DiffTreeOverview } from './DiffTreeOverview';
 import { DiffYAMLSplitView } from './DiffYAMLSplitView';
 import { DiffYAMLUnifiedView } from './DiffYAMLUnifiedView';
-
-// ============================================================================
-// Types
-// ============================================================================
 
 interface DiffPageProps {
   projectId: string;
   baseHash: string;
   targetHash: string;
 }
-
-type TabId = 'diff' | 'graph' | 'json';
 
 const DIFF_TOUR_STEPS: FeatureTourStep[] = [
   {
@@ -79,67 +83,21 @@ const DIFF_TOUR_STEPS: FeatureTourStep[] = [
     id: 'tabs',
     label: 'Views',
     title: 'Switch diff views',
-    description: 'Inspect text diff, graph, or JSON.',
+    description: 'Review net changes, YAML, the target graph, or JSON.',
     target: 'diff-tabs',
     tone: 'commit',
     icon: Columns3,
   },
   {
     id: 'side',
-    label: 'Merge',
-    title: 'Use summary rail',
-    description: 'Review counts or merge.',
+    label: 'Pull requests',
+    title: 'Open pull requests',
+    description: 'Merge through a pull request after review.',
     target: 'diff-sidebar',
     tone: 'pending',
     icon: PanelRight,
   },
 ];
-
-// ============================================================================
-// CommitInfoBlock — metadata block for base/target in sidebar
-// ============================================================================
-
-function CommitInfoBlock({
-  label,
-  meta,
-  accentColor,
-}: {
-  label: string;
-  meta: ApiCommit;
-  accentColor: string;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <div
-        className="text-[10px] font-semibold uppercase tracking-wide"
-        style={{ color: accentColor }}
-      >
-        {label}
-      </div>
-      <div className="space-y-1 text-[11px]">
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-[var(--text-tertiary)]">{shortHash(meta.hash)}</span>
-          {meta.branch && (
-            <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--stroke-divider)] px-1.5 py-px text-[10px] text-[var(--text-tertiary)]">
-              <GitBranch className="h-2.5 w-2.5" />
-              {meta.branch}
-            </span>
-          )}
-        </div>
-        {meta.message && (
-          <div className="text-[var(--text-secondary)] line-clamp-2">{meta.message}</div>
-        )}
-        <div className="text-[var(--text-tertiary)]">
-          {meta.author?.name ?? meta.author?.type ?? 'unknown'} · {relativeTime(meta.committed_at)}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// DiffStatsBlock — summary stats in sidebar
-// ============================================================================
 
 function DiffStatsBlock({ diff }: { diff: TreeDiff }) {
   const stats = [
@@ -202,425 +160,440 @@ function RelationChangesBlock({ diff }: { diff: TreeDiff }) {
   );
 }
 
-// ============================================================================
-// TabBar
-// ============================================================================
-
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'diff', label: 'Diff' },
-  { id: 'graph', label: 'Graph' },
-  { id: 'json', label: 'JSON' },
-];
-
-function TabBar({
-  activeTab,
-  onTabChange,
+function Endpoint({
+  label,
+  commit,
+  archive,
+  repositoryPath,
+  back,
 }: {
-  activeTab: TabId;
-  onTabChange: (tab: TabId) => void;
+  label: 'Base' | 'Target';
+  commit: ApiCommit;
+  archive: ReturnType<typeof useWorkspaceCommitChanges>;
+  repositoryPath?: string;
+  back: string;
 }) {
+  const title = useMemo(() => {
+    const parent = authoringSemanticContent(archive.data?.base);
+    return historyTitle(
+      commit,
+      parent ? structuredChangeIndex(parent, commit.content) : undefined,
+      archive.data?.schemaReview
+    );
+  }, [archive.data, commit]);
+  const history = getProjectIdHistoryPath(commit.project_id, { repositoryPath, returnTo: back });
   return (
-    <div className="flex shrink-0 border-b border-[var(--stroke-divider)]">
-      {TABS.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          onClick={() => onTabChange(tab.id)}
-          className={`px-4 py-2 text-[12px] font-medium transition-colors border-b-2 ${
-            activeTab === tab.id
-              ? 'border-[var(--accent-commit)] text-[var(--text-primary)]'
-              : 'border-transparent text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'
-          }`}
+    <section className={styles.endpoint} aria-label={label + ' version'}>
+      <div className={styles.line}>
+        <strong>{label}</strong>
+        <Link
+          className={styles.revision}
+          href={historyCommitHref(history, commit)}
+          prefetch={false}
         >
-          {tab.label}
-        </button>
-      ))}
-    </div>
+          {commit.address_number ? '#' + commit.address_number : 'Full record'}
+        </Link>
+        <code title={commit.hash}>{shortHash(commit.hash)}</code>
+        {commit.branch && !commit.branchUnavailable && (
+          <span>
+            <GitBranch aria-hidden="true" size={13} />
+            {commit.branch}
+          </span>
+        )}
+        <Link
+          prefetch={false}
+          href={withReturnTo(stateVersionHref(repositoryPath, commit, 'structure'), back)}
+        >
+          View {label.toLowerCase()} State
+        </Link>
+      </div>
+      <h2 title={commit.message ?? undefined}>{title}</h2>
+      <div className={styles.line}>
+        {commitByline(commit)}
+        <time dateTime={commit.committed_at} title={commit.committed_at}>
+          {historyTime(commit.committed_at)}
+        </time>
+      </div>
+    </section>
   );
 }
 
-// ============================================================================
-// Component
-// ============================================================================
+const tabs = [
+  { id: 'structure', label: 'Structure' },
+  { id: 'tree', label: 'Tree' },
+  { id: 'yaml', label: 'YAML' },
+  { id: 'graph', label: 'Target graph' },
+  { id: 'json', label: 'JSON' },
+] as const;
 
-export function DiffPage({ projectId, baseHash, targetHash }: DiffPageProps) {
+type Comparison = {
+  base: ApiCommit;
+  target: ApiCommit;
+  frame: DiffResponse | null;
+  frameError?: string;
+};
+
+export function DiffPage(props: DiffPageProps) {
+  return (
+    <ComparisonView
+      key={JSON.stringify([props.projectId, props.baseHash, props.targetHash])}
+      {...props}
+    />
+  );
+}
+
+function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const introDemoRequested = useIntroDemoQueryFlag();
-  const { completeIntroDemo } = useIntroDemoCompletion(projectId);
-
-  // State
-  const [diffResponse, setDiffResponse] = useState<DiffResponse | null>(null);
-  const [targetCommit, setTargetCommit] = useState<ApiCommit | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<TabId>('diff');
-  const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
-  const [showIdentical, setShowIdentical] = useState(false);
-  const [viewMode, setViewMode] = useState<'split' | 'unified'>('split');
-  const [baseCommit, setBaseCommit] = useState<ApiCommit | null>(null);
-  const [tourOpen, setTourOpen] = useState(false);
+  const params = useSearchParams();
+  const repositoryPath = getCanonicalRepositoryPath(pathname);
+  const repo = repositoryPath ?? getProjectIdRepoPath(projectId);
+  const branch = repositoryBranch(pathname, params);
+  const historyHref = getProjectIdHistoryPath(projectId, { repositoryPath, branch });
+  const returnHref = safeInternalReturnTo(params.get('returnTo'), historyHref);
+  const backLabel = comparisonReturnLabel(repo, returnHref);
+  const address = buildReturnTo(pathname, params);
+  const [choosing, setChoosing] = useState(false);
   const { loadCommit } = useCommitByHash();
   const { loadDiff } = useTreeDiff();
-
-  // Project name for breadcrumb
-  const getProject = useProjectStore((s) => s.getProject);
-  const project = getProject(projectId);
-  const fallbackHistoryHref = getProjectIdHistoryPath(projectId);
-  const returnHref = useMemo(
-    () => safeInternalReturnTo(searchParams.get('returnTo'), fallbackHistoryHref),
-    [fallbackHistoryHref, searchParams]
+  const intro = useIntroDemoQueryFlag();
+  const { completeIntroDemo } = useIntroDemoCompletion(projectId);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [data, setData] = useState<Comparison>();
+  const baseSchema = useWorkspaceCommitChanges(projectId, data?.base.hash ?? null);
+  const targetSchema = useWorkspaceCommitChanges(projectId, data?.target.hash ?? null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const format = useViewPreference({
+    key: 't3x.diff.format',
+    options: tabs.map((item) => item.id),
+    defaultValue: 'structure',
+  });
+  const layout = useViewPreference({
+    key: 't3x.diff.layout',
+    options: ['unified', 'split'],
+    defaultValue: 'split',
+  });
+  const unchanged = useViewPreference({
+    key: 't3x.diff.identical',
+    options: [true, false],
+    defaultValue: false,
+  });
+  const tab =
+    tabs.find((item) => item.id === params.get('format'))?.id ??
+    (intro ? 'yaml' : params.has('node') ? 'structure' : format.value);
+  const unified = (params.get('layout') ?? layout.value) === 'unified';
+  const identical = params.has('identical') ? params.get('identical') === '1' : unchanged.value;
+  const active = params.get('node');
+  const position = useHistoryPosition(
+    data
+      ? JSON.stringify(
+          tab === 'structure'
+            ? [projectId, tab, ...[baseHash, targetHash].sort()]
+            : [projectId, baseHash, targetHash, tab, unified, identical]
+        )
+      : null
   );
-  const currentReturnTo = useMemo(
-    () => buildReturnTo(pathname, searchParams),
-    [pathname, searchParams]
+  const diff = useMemo(
+    () => (data ? committedStateDiff(data.base.content, data.target.content) : null),
+    [data]
   );
-
-  // Data fetching
+  useEffect(() => {
+    if (intro) setTourOpen(true);
+  }, [intro]);
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-
-    Promise.all([
-      loadDiff(baseHash, targetHash),
-      loadCommit(targetHash, projectId),
-      loadCommit(baseHash, projectId),
-    ])
-      .then(([diffResp, tgtCommit, baseCommitData]) => {
-        if (cancelled) return;
-        const diffBaseHash = diffResp.base.digest;
-        const diffTargetHash = diffResp.target.digest;
-        if (
-          diffBaseHash !== baseHash ||
-          diffTargetHash !== targetHash ||
-          tgtCommit.hash !== targetHash ||
-          baseCommitData.hash !== baseHash ||
-          tgtCommit.project_id !== projectId ||
-          baseCommitData.project_id !== projectId
-        ) {
-          throw new Error('Diff commits do not match the requested project and range.');
-        }
-        setDiffResponse(diffResp);
-        setTargetCommit(tgtCommit);
-        setBaseCommit(baseCommitData);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(formatUserFacingError(err, 'Failed to load diff.'));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
+    setError('');
+    setData(undefined);
+    async function read() {
+      const [base, target, frame] = await Promise.all([
+        loadCommit(baseHash, projectId),
+        loadCommit(targetHash, projectId),
+        loadDiff(baseHash, targetHash, projectId)
+          .then((value) => ({ value, error: undefined }))
+          .catch((cause: unknown) => ({
+            value: null,
+            error: formatUserFacingError(cause, 'Tree comparison unavailable.'),
+          })),
+      ]);
+      if (cancelled) return;
+      if (
+        base.hash !== baseHash ||
+        target.hash !== targetHash ||
+        base.project_id !== projectId ||
+        target.project_id !== projectId ||
+        (frame.value &&
+          (frame.value.base.digest !== baseHash || frame.value.target.digest !== targetHash))
+      ) {
+        throw new Error('Diff commits do not match the requested project and range.');
+      }
+      if (base.contentUnavailable || target.contentUnavailable)
+        throw new Error(
+          'State content is unavailable for ' +
+            shortHash(base.contentUnavailable ? baseHash : targetHash) +
+            '.'
+        );
+      setData({ base, target, frame: frame.value, frameError: frame.error });
+    }
+    void read().catch((cause) => {
+      if (!cancelled) setError(formatUserFacingError(cause, 'Failed to load diff.'));
+    });
     return () => {
       cancelled = true;
     };
-  }, [baseHash, targetHash, loadCommit, loadDiff, projectId]);
-
-  useEffect(() => {
-    if (introDemoRequested) setTourOpen(true);
-  }, [introDemoRequested]);
-
-  // Handlers
-  const handleBack = useCallback(() => {
-    router.replace(returnHref);
-  }, [router, returnHref]);
-
-  const handleSelectNode = useCallback((id: string) => {
-    setActiveNodeId(id);
-  }, []);
-
-  const handleToggleIdentical = useCallback(() => {
-    setShowIdentical((v) => !v);
-  }, []);
-
-  const [mergeLoading, setMergeLoading] = useState(false);
-  const [mergeError, setMergeError] = useState<string | null>(null);
-  const { create: createMergeDraft } = useMergeWorkspaceActions();
-
-  // Start merge from diff page
-  const handleStartMerge = useCallback(async () => {
-    if (!diffResponse) return;
-    setMergeLoading(true);
-    try {
-      const draftId = await createMergeDraft(
-        projectId,
-        baseHash,
-        targetHash,
-        baseCommit?.branch || 'source',
-        targetCommit?.branch || 'main'
-      );
-      router.push(withReturnTo(`/project/${projectId}/merge/${draftId}`, currentReturnTo));
-    } catch (err) {
-      setMergeError(formatUserFacingError(err, 'Failed to create merge draft.'));
-    } finally {
-      setMergeLoading(false);
+  }, [projectId, baseHash, targetHash, loadDiff, loadCommit, retry]);
+  function change(next: Record<string, string | null>, navigate = false) {
+    const query = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(next)) {
+      if (value === null) query.delete(key);
+      else query.set(key, value);
     }
-  }, [
-    diffResponse,
-    projectId,
-    baseHash,
-    targetHash,
-    baseCommit?.branch,
-    targetCommit?.branch,
-    router,
-    createMergeDraft,
-    currentReturnTo,
-  ]);
-
-  // Loading state
-  if (loading) {
-    return (
-      <div className="flex h-full min-h-0 items-center justify-center bg-[var(--surface-app)]">
-        <div className="flex items-center gap-3">
-          <Loader2 className="h-6 w-6 animate-spin text-[var(--text-tertiary)]" />
-          <span className="text-[var(--text-tertiary)]">Loading diff...</span>
-        </div>
-      </div>
-    );
+    const href = buildReturnTo(pathname, query);
+    if (navigate) router.push(href, { scroll: false });
+    else window.history.replaceState(null, '', href);
   }
-
-  // Error state
-  if (error || !diffResponse) {
-    return (
-      <div className="flex h-full min-h-0 items-center justify-center bg-[var(--surface-app)]">
-        <div className="flex flex-col items-center justify-center p-8 text-center max-w-md">
-          <h2 className="text-lg font-semibold text-[var(--status-error)] mb-2">
-            Failed to load diff
-          </h2>
-          <p className="text-sm text-[var(--text-tertiary)] mb-4">
-            {error || 'An unexpected error occurred'}
-          </p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="px-4 py-2 bg-[var(--accent-commit)] text-[var(--on-accent)] rounded-md hover:opacity-90 text-sm"
-            >
-              Retry
-            </button>
-            <button
-              type="button"
-              onClick={handleBack}
-              className="px-4 py-2 bg-[var(--surface-card)] border border-[var(--stroke-default)] text-[var(--text-primary)] rounded-md hover:bg-[var(--hover-bg)] text-sm"
-            >
-              Back
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const diff = diffResponse.diff;
-
+  const frame = data?.frame?.diff;
+  const selectNode = (id: string) =>
+    change({
+      node: id,
+      ...(tab !== 'structure' ? { format: tab } : {}),
+      ...(frame?.identical.includes(id) ? { identical: '1' } : {}),
+    });
+  const Yaml = unified ? DiffYAMLUnifiedView : DiffYAMLSplitView;
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--surface-app)]">
-      <style>{PAGE_ANIMATION_STYLES}</style>
-
-      {/* ═══════ HEADER ═══════ */}
-      <header
-        className="flex h-[var(--h-header)] shrink-0 items-center justify-between border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4"
-        data-intro-target="diff-header"
-      >
-        <div className="flex items-center gap-3">
-          {/* Back button */}
+    <div className={styles.page} ref={position} data-diff-view="">
+      <header className={styles.header} data-intro-target="diff-header">
+        <div className={styles.line}>
+          <h1>Compare versions</h1>
           <button
-            aria-label="Back"
             type="button"
-            onClick={handleBack}
-            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[var(--text-tertiary)] hover:bg-[var(--hover-bg)] hover:text-[var(--text-secondary)] transition-colors"
+            aria-expanded={choosing}
+            onClick={() => setChoosing((value) => !value)}
+            className={styles.button}
           >
-            <ArrowLeft className="h-4 w-4" />
+            <GitCompareArrows size={14} aria-hidden="true" />
+            {choosing ? 'Cancel selection' : 'Change versions'}
           </button>
-
-          {/* Breadcrumb */}
-          <Breadcrumb
-            className="text-[12px]"
-            segments={[
-              { label: project?.name ?? 'Project', href: `/project/${projectId}` },
-              { label: 'History', href: fallbackHistoryHref },
-              { label: 'Diff' },
-            ]}
-          />
-
-          {/* Commit badges */}
-          <div className="flex items-center gap-2 ml-3">
-            <span
-              title={baseHash}
-              className="inline-flex items-center rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-tertiary)]"
-            >
-              base: {shortHash(baseHash)}
-            </span>
-            <span className="text-[var(--text-tertiary)] text-[10px]">vs</span>
-            <span
-              title={targetHash}
-              className="inline-flex items-center rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-tertiary)]"
-            >
-              target: {shortHash(targetHash)}
-            </span>
-          </div>
+        </div>
+        <div className={styles.line}>
+          <Link href={repo} prefetch={false}>
+            Repository
+          </Link>
+          {backLabel !== 'Back to History' && (
+            <Link href={historyHref} prefetch={false}>
+              History
+            </Link>
+          )}
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => router.replace(returnHref)}
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            {backLabel}
+          </button>
         </div>
       </header>
-
-      {/* ═══════ BODY: 3-column layout ═══════ */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* ── Left sidebar: TreeNode index ── */}
-        <TreeDiffIndex
-          diff={diff}
-          activeNodeId={activeNodeId}
-          onSelectNode={handleSelectNode}
-          showIdentical={showIdentical}
-          onToggleIdentical={handleToggleIdentical}
+      {choosing && (
+        <ChangeVersions
+          projectId={projectId}
+          address={address}
+          base={baseHash}
+          target={targetHash}
         />
-
-        {/* ── Center: Tabbed content ── */}
-        <div className="flex flex-1 flex-col overflow-hidden bg-[var(--surface-panel)]">
-          <div data-intro-target="diff-tabs">
-            <TabBar activeTab={activeTab} onTabChange={setActiveTab} />
-          </div>
-
-          {/* Tab content */}
-          <div className="flex-1 overflow-hidden bg-[var(--surface-panel)]">
-            {activeTab === 'diff' && (
-              <div className="flex h-full min-h-0 flex-col overflow-hidden">
-                {/* View mode toggle */}
-                <div className="flex items-center justify-end px-4 py-1.5 border-b border-[var(--stroke-divider)]">
-                  <div className="flex rounded-md border border-[var(--stroke-divider)] bg-[var(--hover-bg)] p-0.5">
+      )}
+      {error ? (
+        <section className={styles.feedback} role="alert">
+          <h2>Comparison unavailable</h2>
+          <code>
+            {shortHash(baseHash)} → {shortHash(targetHash)}
+          </code>
+          <p>{error}</p>
+          <button className={styles.button} type="button" onClick={() => setRetry((n) => n + 1)}>
+            Retry
+          </button>
+        </section>
+      ) : !data || !diff ? (
+        <output className={styles.feedback}>
+          <Loader2 size={18} aria-hidden="true" /> Loading versions…
+        </output>
+      ) : (
+        <>
+          {choosing ? (
+            <p className={styles.currentRange}>
+              Showing {revisionLabel(data.base)} → {revisionLabel(data.target)} until you apply the
+              new comparison.
+            </p>
+          ) : (
+            <div className={styles.range}>
+              <Endpoint
+                label="Base"
+                archive={baseSchema}
+                commit={data.base}
+                repositoryPath={repositoryPath}
+                back={address}
+              />
+              <div className={styles.direction}>
+                <ArrowRight aria-label="to" size={20} />
+                <button
+                  type="button"
+                  onClick={() => change({ base: targetHash, target: baseHash, node: null }, true)}
+                  disabled={baseHash === targetHash}
+                >
+                  <ArrowLeftRight aria-hidden="true" size={15} />
+                  Swap
+                </button>
+              </div>
+              <Endpoint
+                label="Target"
+                archive={targetSchema}
+                commit={data.target}
+                repositoryPath={repositoryPath}
+                back={address}
+              />
+            </div>
+          )}
+          <div className={styles.panel}>
+            <div className={styles.tabs} data-intro-target="diff-tabs">
+              {tabs.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  aria-pressed={tab === item.id}
+                  onClick={() => {
+                    format.select(item.id);
+                    change({ format: item.id });
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+              <button
+                className={styles.openPr}
+                data-intro-target="diff-sidebar"
+                type="button"
+                onClick={() =>
+                  router.push(withReturnTo(pullRequestsHref(projectId, pathname), address))
+                }
+              >
+                Open pull requests
+              </button>
+            </div>
+            {data.frameError && (
+              <p className={styles.warning} role="alert">
+                YAML and JSON unavailable. {data.frameError}{' '}
+                <button type="button" onClick={() => setRetry((n) => n + 1)}>
+                  Retry
+                </button>
+              </p>
+            )}
+            {(tab === 'structure' || tab === 'tree') && (
+              <section className={styles.structure} aria-label="Net changes">
+                <p>
+                  {diff.changes.length === 0 && diff.relations?.length === 0
+                    ? 'No net changes to structure or relations. The versions may still have edits in between.'
+                    : 'Net changes from base to target.'}
+                </p>
+                <CommittedChanges
+                  diff={diff}
+                  tree={tab === 'tree'}
+                  before={data.base}
+                  after={data.target}
+                  repositoryPath={repositoryPath}
+                  returnTo={address}
+                  schema={{
+                    before: baseSchema.data?.schemaReview?.draft,
+                    after: targetSchema.data?.schemaReview?.draft,
+                    loading: baseSchema.loading || targetSchema.loading,
+                    error: baseSchema.error || targetSchema.error,
+                    retry: () => {
+                      if (baseSchema.error) baseSchema.retry();
+                      if (targetSchema.error) targetSchema.retry();
+                    },
+                  }}
+                />
+                <CommitRangeList
+                  base={data.base}
+                  target={data.target}
+                  repositoryPath={repositoryPath}
+                  returnTo={address}
+                />
+              </section>
+            )}
+            {tab === 'yaml' && frame && (
+              <div className={styles.workbench}>
+                <TreeDiffIndex
+                  diff={frame}
+                  activeNodeId={active}
+                  onSelectNode={selectNode}
+                  showIdentical={identical}
+                  onToggleIdentical={() => {
+                    unchanged.select(!identical);
+                    change({ identical: identical ? '0' : '1', node: null });
+                  }}
+                />
+                <section className={styles.yaml} aria-label="YAML comparison">
+                  <div className={styles.modes}>
                     <button
                       type="button"
-                      onClick={() => setViewMode('split')}
-                      className={`px-3 py-0.5 rounded text-[11px] font-semibold transition-colors ${viewMode === 'split' ? 'bg-[var(--hover-bg-strong)] text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}
+                      aria-pressed={!unified}
+                      onClick={() => {
+                        layout.select('split');
+                        change({ layout: 'split' });
+                      }}
                     >
                       Split
                     </button>
                     <button
                       type="button"
-                      onClick={() => setViewMode('unified')}
-                      className={`px-3 py-0.5 rounded text-[11px] font-semibold transition-colors ${viewMode === 'unified' ? 'bg-[var(--hover-bg-strong)] text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}
+                      aria-pressed={unified}
+                      onClick={() => {
+                        layout.select('unified');
+                        change({ layout: 'unified' });
+                      }}
                     >
                       Unified
                     </button>
                   </div>
+                  <Yaml
+                    diff={frame}
+                    sourceContent={data.base.content}
+                    targetContent={data.target.content}
+                    activeNodeId={active}
+                    onSelectNode={selectNode}
+                    showIdentical={identical}
+                  />
+                </section>
+                <aside data-history-scroll className={styles.stats} aria-label="Tree summary">
+                  <DiffStatsBlock diff={frame} />
+                  <RelationChangesBlock diff={frame} />
+                  <DiffTreeOverview
+                    diff={frame}
+                    baseContent={data.base.content}
+                    targetContent={data.target.content}
+                  />
+                </aside>
+              </div>
+            )}
+            {tab === 'graph' && (
+              <section aria-label="Target graph">
+                <p className={styles.caption}>Target State · {shortHash(targetHash)}</p>
+                <div className={styles.graph}>
+                  <TreeGraphView content={data.target.content} />
                 </div>
-                {/* Diff content */}
-                <div className="min-h-0 flex-1 overflow-hidden">
-                  {viewMode === 'split' ? (
-                    <DiffYAMLSplitView
-                      diff={diff}
-                      sourceContent={baseCommit?.content}
-                      targetContent={targetCommit?.content}
-                      activeNodeId={activeNodeId}
-                      onSelectNode={handleSelectNode}
-                      showIdentical={showIdentical}
-                    />
-                  ) : (
-                    <DiffYAMLUnifiedView
-                      diff={diff}
-                      sourceContent={baseCommit?.content}
-                      targetContent={targetCommit?.content}
-                      activeNodeId={activeNodeId}
-                      onSelectNode={handleSelectNode}
-                      showIdentical={showIdentical}
-                    />
-                  )}
-                </div>
-              </div>
+              </section>
             )}
-
-            {activeTab === 'graph' && targetCommit?.content && (
-              <div className="h-full">
-                <TreeGraphView content={targetCommit.content} />
-              </div>
-            )}
-
-            {activeTab === 'json' && (
-              <div className="p-[var(--space-page)]">
-                <pre className="rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-4 font-mono text-[11px] text-[var(--text-secondary)] overflow-auto max-h-[calc(100vh-200px)]">
-                  {JSON.stringify(diff, null, 2)}
-                </pre>
-              </div>
-            )}
+            {tab === 'json' && frame && <JsonDocument className={styles.json} value={frame} />}
+            <FeatureTourOverlay
+              open={tourOpen}
+              title="Diff"
+              steps={DIFF_TOUR_STEPS}
+              onClose={() => setTourOpen(false)}
+              onDone={() => void completeIntroDemo()}
+            />
           </div>
-        </div>
-
-        {/* ── Right sidebar: Metadata ── */}
-        <aside
-          className="hidden w-[260px] shrink-0 overflow-y-auto border-l border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-4 lg:block"
-          data-intro-target="diff-sidebar"
-        >
-          <div className="space-y-5">
-            {/* Base commit info */}
-            {baseCommit && (
-              <CommitInfoBlock
-                label="Base"
-                meta={baseCommit}
-                accentColor="var(--diff-removed-accent)"
-              />
-            )}
-
-            <div className="border-t border-[var(--stroke-divider)]" />
-
-            {/* Target commit info */}
-            {targetCommit && (
-              <CommitInfoBlock
-                label="Target"
-                meta={targetCommit}
-                accentColor="var(--diff-added-accent)"
-              />
-            )}
-
-            {/* Tree overview */}
-            {baseCommit?.content && targetCommit?.content && (
-              <>
-                <div className="border-t border-[var(--stroke-divider)]" />
-                <DiffTreeOverview
-                  diff={diff}
-                  baseContent={baseCommit.content}
-                  targetContent={targetCommit.content}
-                />
-              </>
-            )}
-
-            <div className="border-t border-[var(--stroke-divider)]" />
-
-            {/* Diff stats */}
-            <DiffStatsBlock diff={diff} />
-
-            {/* Relation changes */}
-            <RelationChangesBlock diff={diff} />
-
-            {/* Merge button */}
-
-            <div className="border-t border-[var(--stroke-divider)]" />
-            <button
-              type="button"
-              className="w-full rounded-md border border-[var(--accent-commit)]/30 bg-[var(--accent-commit-soft)] px-3 py-2 text-[12px] font-medium text-[var(--accent-commit)] hover:bg-[var(--accent-commit)]/15 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              onClick={handleStartMerge}
-              disabled={mergeLoading}
-            >
-              {mergeLoading ? (
-                <Loader2 className="inline-block h-3.5 w-3.5 mr-1.5 -mt-0.5 animate-spin" />
-              ) : (
-                <GitBranch className="inline-block h-3.5 w-3.5 mr-1.5 -mt-0.5" />
-              )}
-              {mergeLoading ? 'Creating merge...' : 'Start Merge'}
-            </button>
-            {mergeError && (
-              <p className="text-[10px] text-[var(--status-error)] mt-1">{mergeError}</p>
-            )}
-          </div>
-        </aside>
-      </div>
-      <FeatureTourOverlay
-        open={tourOpen}
-        title="Diff"
-        steps={DIFF_TOUR_STEPS}
-        onClose={() => setTourOpen(false)}
-        onDone={() => void completeIntroDemo()}
-      />
+        </>
+      )}
     </div>
   );
 }

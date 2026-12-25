@@ -3,14 +3,16 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { Fragment, useId, useMemo, useState } from 'react';
+import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
-import { type DraftStructureNode, formatDraftValue } from '@/domain/workspaces/draftStructure';
+import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
 import {
   operationsAtReviewPath,
   type ReviewComparisonRow,
   reviewComparisonRows,
 } from '@/domain/workspaces/reviewComparison';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useSettingsStore } from '@/store/settingsStore';
 import { ChangeMarker } from './changeMarkers';
 import styles from './WorkspaceReviewWorkbench.module.css';
@@ -24,6 +26,8 @@ export function WorkspaceReviewComparison({
   reviewRationale,
   inlineDetails = false,
   changedFields,
+  showEvidence = true,
+  committed = false,
 }: {
   before: unknown;
   after: unknown;
@@ -33,6 +37,8 @@ export function WorkspaceReviewComparison({
   reviewRationale?: string;
   inlineDetails?: boolean;
   changedFields?: ReviewComparisonRow[];
+  showEvidence?: boolean;
+  committed?: boolean;
 }) {
   const design = useSettingsStore((state) => state.designVariant);
   const rows = useMemo(
@@ -40,7 +46,11 @@ export function WorkspaceReviewComparison({
     [before, after, changedFields]
   );
   const rowId = useId();
-  const [fullTree, setFullTree] = useState(false);
+  const { value: fullTree, select: setFullTree } = useViewPreference({
+    key: committed ? 't3x.history.full-tree' : 't3x.workspace.review-full-tree',
+    options: [false, true],
+    defaultValue: committed,
+  });
   const affected = useMemo(() => {
     const paths = new Set<string>();
     for (let i = rows.length - 1; i >= 0; i--) {
@@ -80,7 +90,7 @@ export function WorkspaceReviewComparison({
         <ol>
           {fieldOps.map((operation, i) => (
             <li key={`${i}-${selected?.node.path}`}>
-              <pre>{JSON.stringify(operation, null, 2)}</pre>
+              <JsonBlock value={operation} />
             </li>
           ))}
         </ol>
@@ -94,15 +104,29 @@ export function WorkspaceReviewComparison({
       )}
     </>
   );
+  const expandValues =
+    showEvidence ||
+    [selected?.before, selected?.after].some(
+      (node) => node && (node.kind !== 'scalar' || node.preview.length > 100)
+    );
   const details = (
     <>
       {selected ? (
-        <aside className={styles.comparisonDetails} aria-label={`${subject} field Details`}>
-          <header>
-            <h2>{selected.node.key}</h2>
-            <span>{versionLabel}</span>
-          </header>
-          <code className={styles.exactPath}>{path || '(root)'}</code>
+        <aside
+          className={styles.comparisonDetails}
+          data-compact={(committed && !expandValues) || undefined}
+          aria-label={`${subject} field Details`}
+        >
+          {showEvidence && (
+            <>
+              <header>
+                <h2>{selected.node.key}</h2>
+                <span>{versionLabel}</span>
+              </header>
+              <code className={styles.exactPath}>{path || '(root)'}</code>
+            </>
+          )}
+          {!showEvidence && <span>{versionLabel}</span>}
           <Button
             size="sm"
             variant="canvas-ghost"
@@ -119,24 +143,44 @@ export function WorkspaceReviewComparison({
             Copy path
           </Button>
           <output className={styles.copyStatus}>{copyStatus}</output>
-          <div
-            className={styles.comparisonValues}
-            data-single-side={!selected.before || !selected.after}
-          >
-            {selected.before ? (
-              <section data-change={selected.kind === 'unchanged' ? undefined : 'removed'}>
-                <h3>Before</h3>
-                <pre>{formatDraftValue(selected.before.value) || '""'}</pre>
-              </section>
-            ) : null}
-            {selected.after ? (
-              <section data-change={selected.kind === 'unchanged' ? undefined : 'added'}>
-                <h3>After</h3>
-                <pre>{formatDraftValue(selected.after.value) || '""'}</pre>
-              </section>
-            ) : null}
-          </div>
-          {(inlineDetails || changedFields || design !== 'design3') && (
+          {expandValues && (
+            <div
+              className={styles.comparisonValues}
+              data-single-side={showEvidence && (!selected.before || !selected.after)}
+            >
+              {!showEvidence && !selected.before && (
+                <section>
+                  <h3>Before</h3>Not present
+                </section>
+              )}
+              {selected.before ? (
+                <section data-change={selected.kind === 'unchanged' ? undefined : 'removed'}>
+                  <h3>Before</h3>
+                  {typeof selected.before.value === 'string' ? (
+                    <pre>{selected.before.value || '""'}</pre>
+                  ) : (
+                    <JsonBlock value={selected.before.value} />
+                  )}
+                </section>
+              ) : null}
+              {selected.after ? (
+                <section data-change={selected.kind === 'unchanged' ? undefined : 'added'}>
+                  <h3>After</h3>
+                  {typeof selected.after.value === 'string' ? (
+                    <pre>{selected.after.value || '""'}</pre>
+                  ) : (
+                    <JsonBlock value={selected.after.value} />
+                  )}
+                </section>
+              ) : null}
+              {!showEvidence && !selected.after && (
+                <section>
+                  <h3>After</h3>Not present
+                </section>
+              )}
+            </div>
+          )}
+          {showEvidence && (inlineDetails || changedFields || design !== 'design3') && (
             <details className={styles.missingMetadata}>
               <summary>Field evidence{fieldOps.length ? ` · ${fieldOps.length}` : ''}</summary>
               {evidence}
@@ -144,7 +188,7 @@ export function WorkspaceReviewComparison({
           )}
         </aside>
       ) : null}
-      {!inlineDetails && !changedFields && selected && design === 'design3' && (
+      {showEvidence && !inlineDetails && !changedFields && selected && design === 'design3' && (
         <aside className={styles.evidenceCard} aria-label="Field evidence">
           <header>
             <h2>Field evidence</h2>
@@ -232,9 +276,11 @@ export function WorkspaceReviewComparison({
                     <td>
                       <div
                         className={styles.comparisonField}
-                        style={{ paddingInlineStart: Math.min(row.node.depth, 4) * 6 }}
+                        style={{
+                          paddingInlineStart: Math.min(row.node.depth, 4) * (committed ? 12 : 6),
+                        }}
                       >
-                        {row.node.expandable ? (
+                        {row.node.expandable || (committed && row.before?.expandable) ? (
                           <button
                             type="button"
                             data-toggle=""
@@ -255,6 +301,8 @@ export function WorkspaceReviewComparison({
                               <ChevronDown aria-hidden="true" size={14} />
                             )}
                           </button>
+                        ) : committed ? (
+                          <span aria-hidden="true" className={styles.commitLeaf} />
                         ) : null}
                         <button
                           type="button"

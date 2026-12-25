@@ -1,0 +1,413 @@
+.yamlPane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--surface-card);
+}
+.yamlPane + .yamlPane {
+  border-left: 1px solid var(--stroke-divider);
+  background: var(--surface-card);
+}
+.spacer {
+  height: 24px;
+  background: var(--surface-panel);
+}
+.yamlHeader {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.yamlHeader code {
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.codeScroller {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 0;
+  font-family: "SFMono-Regular", Consolas, monospace;
+}
+.codeLine {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-width: max-content;
+  grid-template-columns: 42px 18px minmax(340px, 1fr);
+  align-items: stretch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 24px;
+  text-align: left;
+}
+.lineNumber {
+  padding-right: 10px;
+  border-right: 1px solid var(--stroke-divider);
+  color: var(--text-secondary);
+  text-align: right;
+  user-select: none;
+}
+.marker {
+  color: transparent;
+  font-weight: 800;
+  text-align: center;
+}
+.codeLine code {
+  padding-right: 16px;
+  white-space: pre;
+}
+.yamlKey {
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+.yamlValue {
+  color: var(--text-primary);
+}
+.yamlLiteral {
+  color: var(--text-secondary);
+}
+.codeLine[data-change="before"] .yamlKey {
+  color: var(--diff-removed-text);
+}
+.codeLine[data-change="after"] .yamlKey {
+  color: var(--diff-added-text);
+}
+.codeLine[data-change="before"] {
+  background: var(--diff-removed-bg);
+  color: var(--diff-removed-text);
+  box-shadow: inset 3px 0 var(--diff-removed-text);
+}
+.codeLine[data-change="after"] {
+  background: var(--diff-added-bg);
+  color: var(--diff-added-text);
+  box-shadow: inset 3px 0 var(--diff-added-text);
+}
+.codeLine[data-change="before"] .lineNumber {
+  border-color: var(--stroke-divider);
+  color: var(--diff-removed-text);
+}
+.codeLine[data-change="after"] .lineNumber {
+  border-color: var(--stroke-divider);
+  color: var(--diff-added-text);
+}
+.codeLine[data-change] .marker {
+  color: currentcolor;
+}
+
+.changesHeading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-block: 14px 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.changesHeading h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.changesHeading span + span {
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--stroke-default);
+}
+.fieldLocation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.fieldLocation code {
+  color: var(--text-primary);
+}
+.changeCard[data-focused-change] > summary {
+  color: var(--accent-commit);
+  box-shadow: inset 3px 0 currentcolor;
+}
+.scope {
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.changeList,
+.yaml {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  overflow: clip;
+}
+.changeCard + .changeCard,
+.edge + .edge {
+  border-top: 1px solid var(--stroke-divider);
+}
+.changeCard summary::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--text-secondary);
+  border-bottom: 1.5px solid var(--text-secondary);
+  transform: rotate(-45deg);
+  margin-inline: 3px 4px;
+}
+.changeCard summary::-webkit-details-marker {
+  display: none;
+}
+.changeCard[open] summary::before {
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+.changeCard[open] summary {
+  background: var(--surface-panel);
+}
+.changeCard summary:hover {
+  background: var(--hover-bg);
+}
+.changeCard summary:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
+}
+.changeCard code,
+.edge code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.values > div > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.values a {
+  font-size: 12px;
+  color: var(--accent-commit);
+}
+.values a:hover {
+  text-decoration: underline;
+}
+.values b {
+  font-weight: 550;
+}
+.edge {
+  display: grid;
+  grid-template-columns: fit-content(35%) fit-content(25%) minmax(0, 1fr) 6em;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.direction {
+  color: var(--text-secondary);
+  max-width: 15rem;
+  overflow-wrap: anywhere;
+}
+.edge code span {
+  color: var(--text-secondary);
+}
+.changeCard summary {
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.changeKind {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  margin-left: auto;
+  order: 1;
+  text-transform: capitalize;
+}
+
+.changeKind[data-kind="added"],
+.values [data-side="after"] {
+  background: var(--diff-added-bg);
+  color: var(--diff-added-text);
+}
+
+.changeKind[data-kind="removed"],
+.values [data-side="before"] {
+  background: var(--diff-removed-bg);
+  color: var(--diff-removed-text);
+}
+
+.changeKind[data-kind="modified"] {
+  background: var(--diff-modified-bg);
+  color: var(--diff-modified-text);
+}
+
+.values,
+.yaml {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.values[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--radius-workbench-group);
+  overflow: hidden;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.values[data-stacked] > div + div {
+  border-left: 0;
+}
+
+.values[data-stacked] > div:first-child {
+  border-top: 0;
+}
+
+.values > div {
+  border-top: 1px solid var(--stroke-divider);
+  padding: 8px 10px;
+}
+
+.values > div + div {
+  border-left: 1px solid var(--stroke-divider);
+}
+
+.values b {
+  font-size: 12px;
+}
+
+.values pre {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.yaml {
+  overflow: auto;
+  max-height: 480px;
+  align-items: start;
+}
+
+@media (max-width: 460px) {
+  .values,
+  .yaml {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .values > div + div {
+    border-left: 0;
+  }
+}
+.inlineValues {
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.changeCard[open] .inlineValues {
+  display: none;
+}
+.fieldLinks,
+.schemaRows li,
+.schemaRows li span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.fieldLinks {
+  padding: 6px 10px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.fieldLinks a,
+.fieldLinks button,
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  min-height: 22px;
+  color: var(--accent-commit);
+}
+.fieldLinks a:hover,
+.fieldLinks button:hover,
+.link:hover {
+  text-decoration: underline;
+}
+.objectGroup > summary,
+.definition > summary {
+  padding: 10px 2px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.objectGroup > summary strong {
+  font-weight: 550;
+  color: var(--text-primary);
+  margin-right: 12px;
+}
+.objectGroup + .objectGroup {
+  margin-top: 6px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.schema {
+  margin-top: 14px;
+}
+.schemaRows {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+.schemaRows li {
+  padding: 10px 12px;
+  justify-content: space-between;
+}
+.schemaRows li + li {
+  border-top: 1px solid var(--stroke-divider);
+}
+.schemaRows li span {
+  color: var(--text-secondary);
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .edge {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+  .edge code,
+  .direction {
+    grid-column: 1;
+  }
+  .edge .changeKind {
+    grid-column: 2;
+    grid-row: 1 / 4;
+  }
+  .changeCard summary {
+    flex-wrap: wrap;
+  }
+  .inlineValues {
+    order: 2;
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+}

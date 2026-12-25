@@ -1,44 +1,92 @@
+/* Preferences select the interaction color independently of the design material.
+   Recompute all derived roles in the component preview as well as on the page. */
+:root,
+[data-theme-preview] {
+  --swatch-blue: light-dark(#0759ba, #8fc3ff);
+  --swatch-purple: light-dark(#653aa6, #d4b5ff);
+  --swatch-teal: light-dark(#086960, #8ee0ce);
+  --action: var(--swatch-blue);
+  --action-soft: color-mix(in srgb, var(--action) 11%, var(--surface-card));
+  --action-hover: color-mix(in srgb, var(--action) 88%, var(--text-primary));
+  --action-pressed: color-mix(in srgb, var(--action) 76%, var(--text-primary));
+  --on-accent: light-dark(#fff, #151a21);
+  --ring: var(--action);
+  accent-color: var(--action);
+
+  /* Protocol actions, result labels and identities keep their meaning. */
+  --commit: var(--swatch-blue);
+  --commit-soft: color-mix(in srgb, var(--commit) 11%, var(--surface-card));
+  --commit-hover: color-mix(in srgb, var(--commit) 88%, var(--text-primary));
+  --commit-pressed: color-mix(in srgb, var(--commit) 76%, var(--text-primary));
+  --status-success: light-dark(#116239, #81d5a3);
+  --status-error: light-dark(#ac2639, #ff9da6);
+  --status-warning: light-dark(#8a4b08, #f6c370);
+  --status-info: var(--swatch-blue);
+  --status-success-muted: color-mix(in srgb, var(--status-success) 10%, var(--surface-card));
+  --status-error-muted: color-mix(in srgb, var(--status-error) 10%, var(--surface-card));
+  --status-warning-muted: color-mix(in srgb, var(--status-warning) 10%, var(--surface-card));
+  --status-info-muted: color-mix(in srgb, var(--status-info) 10%, var(--surface-card));
+  --on-status: var(--on-accent);
+  --destructive-hover: color-mix(in srgb, var(--status-error) 88%, var(--text-primary));
+
+  /* Older interaction names remain aliases for existing page and Tailwind consumers. */
+  --accent-commit: var(--action);
+  --accent-commit-soft: var(--action-soft);
+  --color-brand: var(--action);
+  --color-brand-hover: var(--action-hover);
+  --color-primary-hover: var(--action-hover);
+  --color-primary-light: var(--action-soft);
+  --primary: var(--action);
+  --primary-foreground: var(--on-accent);
+  --sidebar-primary: var(--action);
+  --sidebar-primary-foreground: var(--on-accent);
+  --sidebar-ring: var(--ring);
+}
+
+[data-accent-color="purple"] {
+  --action: var(--swatch-purple);
+}
+[data-accent-color="teal"] {
+  --action: var(--swatch-teal);
+}
+
 /* Shared by the default design and the standalone Workspace Shell preview. */
-:root {
+:root,
+[data-theme-preview] {
   --workbench-ground: light-dark(#f4f5f7, #121417);
   --workbench-paper: light-dark(#fff, #1d2025);
   --workbench-panel: light-dark(#f6f7f9, #252930);
   --workbench-line: light-dark(#d7dce2, #414852);
   --workbench-ink: light-dark(#1d232b, #f1f3f6);
   --workbench-muted: light-dark(#515b68, #c2c9d1);
-  --workbench-link: light-dark(#0969da, #82bcff);
 }
 
-html[data-design="design1"] {
-  --design-page-inset: max(12px, 3%);
+:root:not([data-design]),
+[data-design="design1"] {
+  --design-page-inset: var(--page-inline-gutter);
   --design-ground: var(--workbench-ground);
   --design-paper: var(--workbench-paper);
   --design-panel: var(--workbench-panel);
   --design-line: var(--workbench-line);
   --design-ink: var(--workbench-ink);
   --design-muted: var(--workbench-muted);
-  --design-link: var(--workbench-link);
   --design-display: var(--font-sans, system-ui), sans-serif;
   --design-radius: 14px;
   --design-lift: 0 1px 3px #11182708;
   --design-banner: var(--design-paper);
   --design-banner-ink: var(--design-ink);
   --design-motif: none;
-  --design-solid: var(--design-ink);
-  --design-on-solid: var(--design-paper);
 }
-html[data-design="design2"] {
+[data-design="design2"] {
   --design-page-inset: 0px;
   --repo-page-space: clamp(12px, 1.5vw, 24px);
   --repo-banner: light-dark(#395e4e, #141a19);
-  --repo-selected: light-dark(#3f6551, #304c3b);
   --design-ground: light-dark(#272d2c, #111615);
   --design-panel: light-dark(#e9ede7, #202725);
   --design-paper: light-dark(#fbfcf7, #242e2b);
   --design-ink: light-dark(#18221e, #eaf4eb);
   --design-muted: light-dark(#485951, #b3c5bb);
   --design-line: light-dark(#aebdb2, #40544a);
-  --design-link: light-dark(#206345, #97e6b5);
   --design-display: var(--font-sans, system-ui), sans-serif;
   --design-radius: 8px;
   --design-lift: 0 3px 8px #0a100f28;
@@ -50,11 +98,9 @@ html[data-design="design2"] {
     #91e7b343 10px 11px,
     transparent 12px 21px
   );
-  --design-solid: #b5f8bc;
-  --design-on-solid: #142c1e;
 }
-html[data-design="design3"] {
-  --design-page-inset: clamp(10px, 1.5%, 32px);
+[data-design="design3"] {
+  --design-page-inset: var(--page-inline-gutter);
   --design-sky: url("./twilight.webp");
   --sky-position: 65% center;
   --design-ground: light-dark(#dde7fb, #111d37);
@@ -63,7 +109,6 @@ html[data-design="design3"] {
   --design-ink: light-dark(#152b53, #ecf3ff);
   --design-muted: light-dark(#495d80, #b2c6ea);
   --design-line: light-dark(#b1c5e9, #405b85);
-  --design-link: light-dark(#1747c2, #9dbfff);
   --design-display: var(--font-sans, system-ui), sans-serif;
   --design-radius: 19px;
   --design-lift: 0 7px 18px -10px #1e46866b;
@@ -75,11 +120,9 @@ html[data-design="design3"] {
     #c8e8ff69 16px 18px,
     transparent 19px 29px
   );
-  --design-solid: #193da8;
-  --design-on-solid: white;
 }
-html[data-design] {
-  color-scheme: light;
+:root,
+[data-theme-preview] {
   --surface-app: var(--design-ground);
   --surface-canvas: var(--design-ground);
   --surface-panel: var(--design-panel);
@@ -91,9 +134,6 @@ html[data-design] {
   --stroke-default: var(--design-line);
   --stroke-divider: color-mix(in srgb, var(--design-line) 66%, var(--design-paper));
   --stroke-strong: color-mix(in srgb, var(--design-line) 75%, var(--design-ink));
-  --accent-commit: var(--design-link);
-  --accent-commit-soft: color-mix(in srgb, var(--design-link) 11%, var(--design-paper));
-  --on-accent: light-dark(white, #151a21);
   --background: var(--design-panel);
   --foreground: var(--design-ink);
   --card: var(--design-paper);
@@ -106,20 +146,49 @@ html[data-design] {
   --muted-foreground: var(--design-muted);
   --border: var(--design-line);
   --input: var(--stroke-strong);
+  --accent: var(--action-soft);
+  --accent-foreground: var(--text-primary);
+  --destructive: var(--status-error);
+  --sidebar: var(--design-panel);
+  --sidebar-foreground: var(--design-ink);
+  --sidebar-accent: var(--action-soft);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--design-line);
+  --bg: var(--surface-app);
+  --surface: var(--surface-card);
+  --surface-alt: var(--surface-panel);
+  --surface-raised: var(--surface-elevated);
+  --color-bg: var(--surface-app);
+  --color-bg-white: var(--surface-card);
+  --color-bg-subtle: var(--surface-panel);
+  --color-text: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-tertiary);
+  --color-border: var(--stroke-default);
+  --color-border-light: var(--stroke-divider);
+  --glass-bg-reading: var(--surface-card);
+  --glass-bg-reading-soft: var(--surface-panel);
   --surface-primary: var(--surface-card);
   --surface-secondary: var(--management-control-bg);
   --status-danger: var(--status-error);
   --management-header-bg: var(--design-panel);
   --management-control-bg: var(--design-paper);
-  --management-control-hover: var(--accent-commit-soft);
-  --management-selected-bg: var(--accent-commit-soft);
+  --management-control-hover: var(--action-soft);
+  --management-selected-bg: var(--action-soft);
+  --chat-panel: var(--design-panel);
   --workspace-panel: var(--design-paper);
   --sidebar-panel: var(--design-panel);
 }
-html[data-design="design1"] {
+:root:not([data-design]),
+[data-design="design1"] {
   --management-header-bg: var(--design-paper);
 }
-html[data-design].dark {
+html,
+[data-theme-preview="light"] {
+  color-scheme: light;
+}
+html.dark,
+[data-theme-preview="dark"] {
   color-scheme: dark;
 }
 /* The route canvases share the backdrop. Cards and controls keep their own material. */
@@ -132,17 +201,9 @@ html[data-design="design1"] [data-state-view="overview"] footer {
   background-color: transparent;
 }
 @media (orientation: portrait) {
-  html[data-design="design3"] {
+  [data-design="design3"] {
     --sky-position: 84% center;
   }
-}
-
-/* Keep the selected action accent independent of the material palette. */
-html[data-design][data-accent-color="purple"] {
-  --accent-commit: light-dark(#653aa6, #ceaaf7);
-}
-html[data-design][data-accent-color="teal"] {
-  --accent-commit: light-dark(#086960, #8ee0ce);
 }
 
 html[data-design] [data-design-banner] {
@@ -227,29 +288,12 @@ html[data-design] [data-design-tools] {
   }
 }
 
-html[data-design="design2"] {
+[data-design="design2"] {
   --surface-app: var(--design-panel);
   --surface-canvas: var(--design-panel);
 }
-html[data-design] [data-design-banner] [data-slot="button"] {
+html[data-design] [data-design-banner] [data-variant="outline"] {
   background: var(--design-paper);
   color: var(--design-ink);
   border: 1px solid var(--design-line);
-}
-
-/* The frame measures its containing pane, including when repository navigation is a grid rail. */
-html:is([data-design="design1"], [data-design="design2"])
-[data-page-frame]:not([data-page-frame="workbench"]) {
-  --design-panel-width: 100%;
-  --project-page-max-width: 100%;
-  --repo-page-max-width: 100%;
-  width: calc(100% - 2 * var(--design-page-inset));
-  min-width: 0;
-  max-width: none;
-  margin-inline: auto;
-  box-sizing: border-box;
-}
-
-html[data-design="design1"] [data-page-frame="directory"] {
-  padding-inline: 0;
 }

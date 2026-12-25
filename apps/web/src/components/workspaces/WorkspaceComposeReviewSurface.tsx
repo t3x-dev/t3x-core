@@ -1,7 +1,7 @@
 import {
-  type PublishWorkspaceAuthoringInput,
   T3xApiError,
   type TransitionProtocolValue,
+  type WorkspaceLocalChanges,
 } from '@t3x-dev/api-client';
 import type { SemanticContent } from '@t3x-dev/core';
 import type { LucideIcon } from 'lucide-react';
@@ -41,7 +41,16 @@ import {
 import NextLink from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { ChangeEvent, CSSProperties, FormEvent, ReactNode, RefObject } from 'react';
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { WorkspaceChecksRedirect } from '@/components/checks/WorkspaceChecksRedirect';
 import { DOCUMENT_SOURCE_ACCEPTED_TYPES } from '@/components/import/documentAcceptTypes';
 import { balancedRailWidth } from '@/components/project/repositoryWorkbenchLayout';
@@ -89,7 +98,11 @@ import {
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
 import { checksHref, checksReturnTo } from '@/domain/project/checks';
-import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
+import {
+  getCanonicalRepositoryPath,
+  getProjectIdRepoPath,
+  workspaceShellLocation,
+} from '@/domain/project/repoPath';
 import {
   buildCanonicalStateYaml,
   buildStatePointRows,
@@ -97,6 +110,7 @@ import {
   type StatePointRow,
   workspaceDraftOperationsToStateOperations,
 } from '@/domain/project/stateViewModel';
+import { isBranchDraft } from '@/domain/project/workspaceEntry';
 import { mergePublishedSchemaVersions } from '@/domain/schemas/publishedSchemaVersions';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import {
@@ -116,14 +130,11 @@ import {
   type DraftStructureNode,
   type DraftYOp,
   draftStructureRows,
-  nextAuthoringRequestId,
 } from '@/domain/workspaces/draftStructure';
 import {
-  assertStagedEditsCurrent,
+  draftValueAt,
   MANUAL_STAGING_EVENT_ID,
   type ManualStagingControls,
-  type StagedManualCard,
-  selectedStagedItems,
   stageDraftOps,
   stagedManualReason,
   stagedObjectGroups,
@@ -141,6 +152,7 @@ import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSe
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
+import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import {
   forgetWorkspaceChatDraft,
@@ -148,6 +160,7 @@ import {
   useWorkspaceChatDraftSummary,
 } from '@/hooks/sourceThreads/sourceThreadSession';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
+import { useDraftSaveQueue } from '@/hooks/workspaces/useDraftSaveQueue';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import {
   useWorkspaceChatNavigation,
@@ -204,6 +217,7 @@ import { WorkspaceCommitGraph } from './WorkspaceCommitGraph';
 import { WorkspaceCommitHistoryPanel } from './WorkspaceCommitHistoryPanel';
 import composeStyles from './WorkspaceComposeSurface.module.css';
 import { WorkspaceCurrentDraft } from './WorkspaceCurrentDraft';
+import { WorkspaceDraftDetails } from './WorkspaceDraftDetails';
 import {
   type DraftPage,
   type DraftTool,
@@ -273,11 +287,11 @@ function useDraftToolRoute(candidate: WorkspaceCandidate) {
     entry === 'delivery'
       ? checksReturnTo(params.get('returnTo'), candidate.projectId, pathname)
       : null;
-  const [preferred, remember] = useViewPreference(
-    `t3x.workspace-view:${candidate.projectId}:${candidate.id}:review`,
-    REVIEW_VIEWS,
-    'changes'
-  );
+  const { value: preferred, select: remember } = useViewPreference({
+    key: `t3x.workspace-view:${candidate.projectId}:${candidate.id}:review`,
+    options: REVIEW_VIEWS,
+    defaultValue: 'changes',
+  });
   const [selected, setSelected] = useState<{ query: string; pane: typeof preferred }>();
   // A new history entry must take precedence even if an older URL is revisited.
   useEffect(() => {
@@ -337,6 +351,125 @@ interface WorkspaceComposeReviewSurfaceProps {
     requestNavigation?: (navigate: () => void) => void
   ) => Promise<void>;
   onPreviewHandled?: () => void;
+}
+
+function BranchComparison({
+  activity,
+  local,
+  onBack,
+  onSynced,
+}: {
+  activity: ReturnType<typeof useComposeActivity>;
+  local?: WorkspaceLocalChanges;
+  onBack: () => void;
+  onSynced: () => void;
+}) {
+  const preview = activity.reconciliationPreview;
+  const busy = activity.reconciling || activity.reconciliationDeciding;
+  return (
+    <div
+      className={cn(
+        'flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-card)] text-[var(--text-primary)]',
+        composeStyles.workspaceTheme
+      )}
+    >
+      <main className="min-h-0 flex-1 overflow-y-auto bg-[var(--surface-panel)] px-4 py-5 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
+          <header className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-2">
+              <Button size="sm" variant="ghost" disabled={busy} onClick={onBack}>
+                <ArrowLeft aria-hidden="true" className="size-4" /> Back to Workspace
+              </Button>
+              <div>
+                <h1 className="text-xl font-semibold">
+                  {local ? 'Sync local edits with the branch' : 'Resolve branch conflicts'}
+                </h1>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                  {local
+                    ? 'Preview includes your unsaved changes. Go back to keep editing, or confirm to save the result to your private Draft.'
+                    : 'Compare only the fields changed by both sides, then choose one result for each conflict.'}
+                </p>
+              </div>
+            </div>
+            {preview ? (
+              <div className="flex flex-wrap gap-2 text-[11px] text-[var(--text-tertiary)]">
+                <span className="rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1">
+                  Base {preview.baseHead?.slice(0, 12) ?? 'empty'}
+                </span>
+                <span className="rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1">
+                  Latest {preview.currentRefHead?.slice(0, 12) ?? 'empty'}
+                </span>
+                <span className="rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1">
+                  Draft revision {preview.workspaceRevision}
+                </span>
+              </div>
+            ) : null}
+          </header>
+
+          {activity.reconciling ? (
+            <div className="rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-8 text-center text-sm text-[var(--text-secondary)]">
+              Preparing three-way comparison…
+            </div>
+          ) : null}
+
+          {activity.reconciliationError ? (
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-error)]/30 bg-[var(--status-error-muted)] p-4 text-sm text-[var(--status-error)]"
+              role="alert"
+            >
+              <span>{activity.reconciliationError}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void activity.prepareReconciliation(undefined, local)}
+              >
+                {preview?.conflicts.length ? 'Reload comparison and reset choices' : 'Retry'}
+              </Button>
+            </div>
+          ) : null}
+
+          {preview?.conflicts.length ? (
+            <WorkspaceReconciliationResolver
+              key={preview.preparationDigest}
+              preparation={preview}
+              disabled={activity.reconciliationDeciding}
+              onResolve={(resolutions) => {
+                void (
+                  local
+                    ? activity.decideReconciliation('resolve', resolutions, local)
+                    : activity.decideReconciliation('resolve', resolutions)
+                ).then((resolved) => {
+                  if (resolved) onSynced();
+                });
+              }}
+            />
+          ) : preview ? (
+            <section className="rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-5">
+              <h2 className="font-semibold">No overlapping changes</h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Your Draft can be replayed safely on the latest branch.
+              </p>
+              <Button
+                className="mt-4"
+                disabled={activity.reconciliationDeciding}
+                onClick={() => {
+                  void (
+                    local
+                      ? activity.decideReconciliation('adopt', undefined, local)
+                      : activity.decideReconciliation('adopt')
+                  ).then((resolved) => {
+                    if (resolved) onSynced();
+                  });
+                }}
+              >
+                Keep my edits and sync
+              </Button>
+            </section>
+          ) : null}
+        </div>
+      </main>
+    </div>
+  );
 }
 
 export function WorkspaceComposeReviewSurface({
@@ -426,100 +559,8 @@ export function WorkspaceComposeReviewSurface({
   }, [activity, reconciliationPage, syncRequired]);
 
   if (reconciliationPage) {
-    const preview = activity.reconciliationPreview;
-    return (
-      <div
-        className={cn(
-          'flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-card)] text-[var(--text-primary)]',
-          composeStyles.workspaceTheme
-        )}
-      >
-        <main className="min-h-0 flex-1 overflow-y-auto bg-[var(--surface-panel)] px-4 py-5 lg:px-8">
-          <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
-            <header className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-2">
-                <Button size="sm" variant="ghost" onClick={() => setReconciliationPage(false)}>
-                  <ArrowLeft aria-hidden="true" className="size-4" /> Back to Workspace
-                </Button>
-                <div>
-                  <h1 className="text-xl font-semibold">Resolve branch conflicts</h1>
-                  <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                    Compare only the fields changed by both sides, then choose one result for each
-                    conflict.
-                  </p>
-                </div>
-              </div>
-              {preview ? (
-                <div className="flex flex-wrap gap-2 text-[11px] text-[var(--text-tertiary)]">
-                  <span className="rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1">
-                    Base {preview.baseHead?.slice(0, 12) ?? 'empty'}
-                  </span>
-                  <span className="rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1">
-                    Latest {preview.currentRefHead?.slice(0, 12) ?? 'empty'}
-                  </span>
-                  <span className="rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1">
-                    Draft revision {preview.workspaceRevision}
-                  </span>
-                </div>
-              ) : null}
-            </header>
-
-            {activity.reconciling ? (
-              <div className="rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-8 text-center text-sm text-[var(--text-secondary)]">
-                Preparing three-way comparison…
-              </div>
-            ) : null}
-
-            {activity.reconciliationError ? (
-              <div
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-error)]/30 bg-[var(--status-error-muted)] p-4 text-sm text-[var(--status-error)]"
-                role="alert"
-              >
-                <span>{activity.reconciliationError}</span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void activity.prepareReconciliation()}
-                >
-                  Retry
-                </Button>
-              </div>
-            ) : null}
-
-            {preview?.conflicts.length ? (
-              <WorkspaceReconciliationResolver
-                key={preview.preparationDigest}
-                preparation={preview}
-                disabled={activity.reconciliationDeciding}
-                onResolve={(resolutions) => {
-                  void activity.decideReconciliation('resolve', resolutions).then((resolved) => {
-                    if (resolved) setReconciliationPage(false);
-                  });
-                }}
-              />
-            ) : preview ? (
-              <section className="rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-5">
-                <h2 className="font-semibold">No overlapping changes</h2>
-                <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                  Your Draft can be replayed safely on the latest branch.
-                </p>
-                <Button
-                  className="mt-4"
-                  disabled={activity.reconciliationDeciding}
-                  onClick={() => {
-                    void activity.decideReconciliation('adopt').then((resolved) => {
-                      if (resolved) setReconciliationPage(false);
-                    });
-                  }}
-                >
-                  Keep my edits and sync
-                </Button>
-              </section>
-            ) : null}
-          </div>
-        </main>
-      </div>
-    );
+    const back = () => setReconciliationPage(false);
+    return <BranchComparison activity={activity} onBack={back} onSynced={back} />;
   }
 
   return (
@@ -532,7 +573,10 @@ export function WorkspaceComposeReviewSurface({
       <div className={composeStyles.workspaceBody}>
         <div className={composeStyles.workspaceContent}>
           <ComposeSurface
-            key={JSON.stringify([candidate.projectId, candidate.id, candidate.targetBranch])}
+            key={
+              activity.ownerKey ??
+              JSON.stringify([candidate.projectId, candidate.id, candidate.targetBranch])
+            }
             candidate={controller.candidate ?? candidate}
             controller={controller}
             activity={activity}
@@ -631,6 +675,9 @@ function WorkspaceHeader({
   requestNavigation: NavigationGuard;
 }) {
   const selectedBranch = candidate.targetBranch || 'main';
+  const repositoryPath =
+    getCanonicalRepositoryPath(usePathname()) ?? getProjectIdRepoPath(candidate.projectId);
+  const userId = useSessionUserId();
   const availableBranches = Array.from(
     new Set([selectedBranch, ...branchOptions.map((branch) => branch.trim()).filter(Boolean)])
   );
@@ -640,6 +687,7 @@ function WorkspaceHeader({
       <div className={headerStyles.headerContent}>
         <div className={headerStyles.identity}>
           <BoxIcon aria-hidden="true" />
+          <span className="text-[var(--text-secondary)]">Classic workspace</span>
           <span title={candidate.title}>{candidate.title}</span>
         </div>
         <div className={headerStyles.branch}>
@@ -662,6 +710,15 @@ function WorkspaceHeader({
             showCreate={false}
           />
         </div>
+        {isBranchDraft(candidate.id, selectedBranch, userId) && (
+          <NextLink
+            className="text-xs text-[var(--accent-commit)] hover:underline"
+            href={workspaceShellLocation(repositoryPath, selectedBranch)}
+            prefetch={false}
+          >
+            Open Workspace
+          </NextLink>
+        )}
         <div className={headerStyles.meta}>{reviewAction}</div>
       </div>
     </header>
@@ -718,7 +775,16 @@ function ComposeSurface({
   const [customDiscussionWidth, setCustomDiscussionWidth] = useState<number | null>(null);
   const [collapsedPreference, setCollapsedPreference] = useState<boolean | null>(null);
   const [resizing, setResizing] = useState(false);
-  const [draftSubject, setDraftSubject] = useState<'content' | 'schema'>('content');
+  const {
+    value: draftSubject,
+    select: chooseDraftSubject,
+    show: setDraftSubject,
+  } = useViewPreference({
+    key: 't3x.workspace.draft-subject',
+    scope: { projectId: candidate.projectId, workspaceId: candidate.id },
+    options: ['content', 'schema'],
+    defaultValue: 'content',
+  });
   const [rightView, setActiveTool] = useState<DraftPage>(entry ?? 'new');
   const [structurePath, setStructurePath] = useState<string>();
   const splitStructure =
@@ -912,11 +978,15 @@ function ComposeSurface({
     setOpenTools(remaining);
     setActiveTool(remaining[Math.max(0, openTools.indexOf(tool) - 1)] ?? 'new');
   };
-  const [changeScope, setChangeScope] = useViewPreference(
-    `${preferenceKey}:scope`,
-    CHANGE_SCOPES,
-    'latest'
-  );
+  const {
+    value: changeScope,
+    select: chooseChangeScope,
+    show: setChangeScope,
+  } = useViewPreference({
+    key: `${preferenceKey}:scope`,
+    options: CHANGE_SCOPES,
+    defaultValue: 'latest',
+  });
   const [commitSelection, setCommitSelection] = useState<{
     scope: string;
     commit: ApiCommit;
@@ -941,21 +1011,12 @@ function ComposeSurface({
     workspaceId: string;
     settingsId: string;
   } | null>(null);
-  const [structurePending, setStructurePending] = useState(false);
   const [schemaCandidateEpoch, setSchemaCandidateEpoch] = useState(0);
   const [schemaConversationId, setSchemaConversationId] = useState<string>();
   const [structureError, setStructureError] = useState<string | null>(null);
-  const [staged, setStaged] = useState<StagedManualCard[]>([]);
-  const stagedRef = useRef(staged);
-  stagedRef.current = staged;
   const [dialogInput, setDialogInput] = useState(false);
   const [nodeInput, setNodeInput] = useState(false);
   const [contentResetOpen, setContentResetOpen] = useState(false);
-  const saveAttempt = useRef<{
-    input: PublishWorkspaceAuthoringInput;
-    cardIds: Set<string>;
-  } | null>(null);
-  const savingContent = useRef(false);
   const [workspaceRefreshError, setWorkspaceRefreshError] = useState<string | null>(null);
   const [readingWorkspace, setReadingWorkspace] = useState(false);
   const [retryingRefresh, setRetryingRefresh] = useState(false);
@@ -964,13 +1025,8 @@ function ComposeSurface({
   const metadataError = activity.view ? workspaceRefreshError : null;
   const refreshError = [contentRefreshError, metadataError].filter(Boolean).join(' ');
   const saveBlocked = Boolean(
-    activity.awaitingPublishRefresh ||
-      readingWorkspace ||
-      retryingRefresh ||
-      refreshError ||
-      (confirmedSave && activity.newActivity)
+    readingWorkspace || retryingRefresh || refreshError || activity.error
   );
-  const publishedCurrent = activity.awaitingPublishRefresh ? undefined : activity.view?.current;
   const refreshWorkspace = useCallback(
     async (minimumRevision?: number) => {
       setReadingWorkspace(true);
@@ -991,15 +1047,15 @@ function ComposeSurface({
     },
     [controller.refreshFromServer, activity.clearDeniedAccess]
   );
-  const workingCopy = useMemo(() => {
-    if (publishedCurrent === undefined) return { document: undefined, error: null };
-    try {
-      return { document: assertStagedEditsCurrent(publishedCurrent, staged), error: null };
-    } catch (cause) {
-      const reason = cause instanceof Error ? cause.message : 'Could not apply local changes.';
-      return { document: undefined, error: `Local preview unavailable. ${reason}` };
-    }
-  }, [publishedCurrent, staged]);
+  // The routed comparison unmounts Compose. Keep the queue mounted for local previews.
+  const [localComparison, setLocalComparison] = useState<WorkspaceLocalChanges>();
+  const queue = useDraftSaveQueue(
+    activity,
+    saveBlocked || Boolean(localComparison),
+    refreshWorkspace
+  );
+  const { items: staged, current: publishedCurrent, pending: structurePending, append } = queue;
+  const workingCopy = queue.workingCopy;
   const workingCurrent = workingCopy.document;
   const stageManualOps = useCallback(
     async (operations: DraftYOp[], reason: string) => {
@@ -1010,7 +1066,7 @@ function ComposeSurface({
       setStructureError(null);
       try {
         const next = stageDraftOps(workingCurrent, operations, reason);
-        setStaged((current) => [...current, ...next.items]);
+        append(next.items);
         setLayout((current) => (current === 'chat' ? 'split' : current));
         setRightView('changes');
         setSidePanel('chat');
@@ -1021,104 +1077,39 @@ function ComposeSurface({
         return false;
       }
     },
-    [workingCurrent, workingCopy.error, setChangeScope, setRightView]
+    [workingCurrent, workingCopy.error, setChangeScope, setRightView, append]
   );
-  const toggleStaged = useCallback((id: string) => {
-    setStaged((current) =>
-      current.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item))
-    );
-  }, []);
-  const saveSelectedAsP = useCallback(async () => {
-    if (savingContent.current || saveBlocked) return false;
-    const selected = selectedStagedItems(staged);
-    if (!saveAttempt.current && !selected.length) {
-      setStructureError('Select at least one ungrouped change to save as a P.');
-      return false;
-    }
-    savingContent.current = true;
-    setStructurePending(true);
-    setStructureError(null);
-    try {
-      if (!saveAttempt.current) {
-        const view = activity.view;
-        if (!view) throw new Error('Draft activity is not ready.');
-        assertStagedEditsCurrent(publishedCurrent, selected);
-        saveAttempt.current = {
-          cardIds: new Set(selected.map((item) => item.id)),
-          input: {
-            request_id: nextAuthoringRequestId(),
-            expected_workspace_revision: view.workspaceRevision,
-            expected_revision: view.compositionRevision,
-            expected_ref_head: view.basis.refHead,
-            operations: selected.map((item) => item.operation),
-            reason: stagedManualReason(selected),
-          },
-        };
-      }
-      const { input, cardIds } = saveAttempt.current;
-      const outcome = await activity.publish(input);
-      saveAttempt.current = null;
-      setStaged((current) => current.filter((item) => !cardIds.has(item.id)));
-      void refreshWorkspace(outcome.workspaceRevision);
-      return stagedRef.current.every((item) => cardIds.has(item.id));
-    } catch (cause) {
-      if (
-        cause instanceof T3xApiError &&
-        cause.status >= 400 &&
-        cause.status < 500 &&
-        cause.status !== 408
-      ) {
-        saveAttempt.current = null;
-      }
-      setStructureError(
-        saveAttempt.current
-          ? 'Save is not yet confirmed. Retry the original save before saving other changes.'
-          : cause instanceof Error
-            ? cause.message
-            : 'Could not save the selected cards as a P.'
-      );
-      return false;
-    } finally {
-      savingContent.current = false;
-      setStructurePending(false);
-    }
-  }, [activity, refreshWorkspace, staged, publishedCurrent, saveBlocked]);
+  const canCompareLocal = Boolean(
+    syncRequired &&
+      staged.length &&
+      !structurePending &&
+      !queue.retryOriginal &&
+      !queue.restoring &&
+      !queue.offline &&
+      !dialogInput &&
+      !nodeInput &&
+      !activity.awaitingPublishRefresh &&
+      workingCurrent !== undefined &&
+      activity.view
+  );
   const contentNavigation = useWorkspaceContentNavigation({
-    dirty: staged.length > 0 || dialogInput || nodeInput,
+    dirty: queue.dirty || dialogInput || nodeInput,
     unapplied: dialogInput || nodeInput,
-    busy: structurePending,
-    retryOriginal: Boolean(saveAttempt.current),
-    canSave: !saveBlocked && (Boolean(saveAttempt.current) || staged.some((item) => item.selected)),
-    error: structureError,
-    save: saveSelectedAsP,
+    busy: structurePending || queue.restoring,
+    retryOriginal: queue.retryOriginal,
+    recoveryRequired: queue.recoveryRequired,
+    inspectRecoveredDraft: () => openDraft('changes'),
+    canSave: queue.canSave,
+    error: queue.error ?? structureError,
+    save: queue.save,
     discard: () => {
-      setStaged([]);
+      if (!queue.discard()) return false;
       setFieldDialog(null);
       setActivitySelection(null);
-      saveAttempt.current = null;
+      return true;
     },
   });
-  const stagingControls = useMemo(
-    () => ({
-      items: staged,
-      current: publishedCurrent,
-      pending: structurePending,
-      error: structureError,
-      retryOriginal: Boolean(saveAttempt.current),
-      blocked: saveBlocked,
-      onToggle: toggleStaged,
-      onSaveSelected: () => void saveSelectedAsP(),
-    }),
-    [
-      staged,
-      publishedCurrent,
-      structurePending,
-      structureError,
-      saveBlocked,
-      toggleStaged,
-      saveSelectedAsP,
-    ]
-  );
+  const stagingControls: ManualStagingControls = { items: staged, current: publishedCurrent };
   const refreshSavedDraft = async (adoptNewer: boolean) => {
     if (retryingRefresh || readingWorkspace) return;
     setRetryingRefresh(true);
@@ -1137,7 +1128,32 @@ function ComposeSurface({
       setRetryingRefresh(false);
     }
   };
-  const refreshFeedback =
+  const reconnectRead = useEffectEvent(() => {
+    if (activity.view && (refreshError || activity.error)) void refreshSavedDraft(false);
+  });
+  useEffect(() => {
+    const online = () => reconnectRead();
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, []);
+  const compareView = activity.newActivity ?? (workingCopy.error ? activity.view : null);
+  const needsComparison = Boolean(staged.length && compareView && !queue.retryOriginal);
+  function draftStatus() {
+    if (queue.offline && queue.dirty) return 'Offline · not confirmed';
+    if (queue.restoring) return 'Checking session…';
+    if (structurePending) return queue.retryOriginal ? 'Checking receipt…' : 'Saving…';
+    if (needsComparison || canCompareLocal) return 'Compare changes';
+    if (queue.error) return queue.retryOriginal ? 'Save unconfirmed' : 'Save failed';
+    if (refreshError)
+      return queue.dirty ? 'Save paused · refresh failed' : 'Saved · refresh failed';
+    if (activity.newActivity || syncRequired) return 'New version';
+    if (queue.dirty) return queue.canSave ? 'Waiting to save' : 'Save paused';
+    if (!confirmedSave || !activity.view || dialogInput || nodeInput) return undefined;
+    return activity.awaitingPublishRefresh || readingWorkspace ? 'Saved · refreshing…' : 'Saved';
+  }
+  const saveStatus = draftStatus();
+  const unappliedLabel = dialogInput || nodeInput ? 'Unapplied input' : undefined;
+  const refreshNotice =
     activity.awaitingPublishRefresh || activity.newActivity || refreshError ? (
       <div className={composeStyles.newActivity} role={refreshError ? 'alert' : 'status'}>
         <span>
@@ -1160,6 +1176,54 @@ function ComposeSurface({
         ) : null}
       </div>
     ) : null;
+  const refreshFeedback = (
+    <>
+      {refreshNotice}
+      {needsComparison && compareView?.current !== undefined ? (
+        <section aria-label="Compare local edits" className={composeStyles.draftComparison}>
+          <strong>Compare changes</strong>
+          <p>Check your edits against the latest Draft before continuing.</p>
+          {staged.map(({ id, card }) => (
+            <div key={id}>
+              <code>{card.path}</code>
+              <dl>
+                <dt>Before</dt>
+                <dd>{JSON.stringify(card.before) ?? 'Not present'}</dd>
+                <dt>Your edit</dt>
+                <dd>{JSON.stringify(card.after) ?? 'Removed'}</dd>
+                <dt>Latest Draft</dt>
+                <dd>
+                  {JSON.stringify(
+                    draftValueAt(compareView.current, card.beforePath ?? card.path)
+                  ) ?? 'Not present'}
+                </dd>
+              </dl>
+            </div>
+          ))}
+        </section>
+      ) : null}
+      {canCompareLocal ? (
+        <output className={composeStyles.newActivity}>
+          Preview branch changes to sync and save your local edits.
+        </output>
+      ) : queue.error && (!workingCopy.error || queue.retryOriginal) ? (
+        <div className={composeStyles.newActivity} role="alert">
+          <span>{queue.error}</span>
+          <button type="button" disabled={!queue.canSave} onClick={() => void queue.save()}>
+            {queue.retryOriginal ? 'Retry original save' : 'Retry save'}
+          </button>
+        </div>
+      ) : staged.length && !workingCopy.error ? (
+        <output className={composeStyles.newActivity}>
+          {structurePending
+            ? 'Saving to your Draft…'
+            : queue.canSave
+              ? 'Waiting to autosave…'
+              : 'Autosave paused'}
+        </output>
+      ) : null}
+    </>
+  );
   const openStructure = (view: 'structure' | 'yaml' | 'schema') => {
     setStructureError(null);
     setDraftSubject(view === 'schema' ? 'schema' : 'content');
@@ -1199,7 +1263,14 @@ function ComposeSurface({
   );
   const activeConversationId =
     navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
-  const conversationsQuery = useWorkspaceConversations(candidate.projectId, true, candidate.id);
+  // A local starter already has an ID, but its chat archive exists only after persistence.
+  const hasSavedWorkspace =
+    candidate.revision !== undefined || Boolean(candidate.authoringLedger || activity.view);
+  const conversationsQuery = useWorkspaceConversations(
+    candidate.projectId,
+    hasSavedWorkspace,
+    candidate.id
+  );
   const linkedConversationIds = useMemo(
     () =>
       new Set([
@@ -1396,13 +1467,15 @@ function ComposeSurface({
       ? 'Schema proposal'
       : undefined;
   const unsavedLabel = staged.length ? `${staged.length} unsaved` : undefined;
-  const draftDescription = [countLabel, schemaLabel, unsavedLabel].filter(Boolean).join(' · ');
+  const draftDescription = [countLabel, schemaLabel, unsavedLabel, unappliedLabel, saveStatus]
+    .filter(Boolean)
+    .join(' · ');
   const openDraft = (view: DraftPage) => {
     if (!inspectorOpen) markInteraction('draft', 'click');
     if (!merged) setLayout('split');
     setMobileChats(false);
     setRightView(view);
-    setChangeScope(staged.length ? 'latest' : 'all');
+    setChangeScope(staged.length ? undefined : 'all');
     setSidePanel('chat');
   };
   const returnToMessage = () => {
@@ -1573,12 +1646,23 @@ function ComposeSurface({
     await activity.loadLatest();
     setSchemaCandidateEpoch((value) => value + 1);
   };
-  const hasLocalContent = staged.length > 0 || dialogInput || nodeInput || structurePending;
+  const hasLocalContent = queue.dirty || dialogInput || nodeInput || structurePending;
   const requestNavigation: NavigationGuard = (navigate, afterSave) =>
     contentNavigation.requestNavigation(() => {
       setCommitSelection(null);
       navigate();
     }, afterSave);
+  const previewBranchChanges = () => {
+    if (!canCompareLocal || !activity.view) return requestNavigation(onReconcile);
+    const local = {
+      expected_revision: activity.view.compositionRevision,
+      expected_ref_head: activity.view.basis.refHead,
+      operations: staged.map((item) => item.operation),
+      reason: stagedManualReason(staged),
+    };
+    setLocalComparison(local);
+    void activity.prepareReconciliation(undefined, local);
+  };
   const openRun = () => {
     if (entry !== 'preview') {
       setRightView('checks');
@@ -1631,23 +1715,42 @@ function ComposeSurface({
           )}
           <MessageSquare aria-hidden="true" />
           <h2 title={currentChatTitle}>{currentChatTitle}</h2>
-          <button
-            type="button"
-            className={composeStyles.draftToggle}
-            aria-label="Open Draft"
-            aria-description={draftDescription}
-            aria-expanded={inspectorOpen}
-            ref={draftButton}
-            onClick={() => openDraft('new')}
-            title={draftDescription}
-          >
-            <PanelRightOpen aria-hidden="true" /> Draft
-            {contentChangeCount > 0 ? (
-              <span className={composeStyles.draftCount}>{contentChangeCount}</span>
-            ) : null}
-            {schemaLabel ? <small>{schemaLabel}</small> : null}
-            {unsavedLabel ? <small>{unsavedLabel}</small> : null}
-          </button>
+          <div className={composeStyles.draftControls}>
+            <button
+              type="button"
+              className={composeStyles.draftToggle}
+              aria-label="Open Draft"
+              aria-description={draftDescription}
+              aria-expanded={inspectorOpen}
+              ref={draftButton}
+              onClick={() => openDraft('new')}
+              title={draftDescription}
+            >
+              <PanelRightOpen aria-hidden="true" /> My Draft
+              {candidate.targetBranch && (
+                <span className={composeStyles.draftBranch} title={candidate.targetBranch}>
+                  · {candidate.targetBranch}
+                </span>
+              )}
+              {contentChangeCount > 0 ? (
+                <span className={composeStyles.draftCount}>{contentChangeCount}</span>
+              ) : null}
+              {schemaLabel ? <small>{schemaLabel}</small> : null}
+              {unsavedLabel ? <small>{unsavedLabel}</small> : null}
+              <span
+                className={composeStyles.saveState}
+                aria-live="polite"
+                aria-atomic="true"
+                data-warning={Boolean(
+                  queue.error || queue.offline || refreshError || needsComparison
+                )}
+                data-saved={saveStatus === 'Saved'}
+              >
+                {[unappliedLabel, saveStatus].filter(Boolean).join(' · ')}
+              </span>
+            </button>
+            <WorkspaceDraftDetails candidate={candidate} pathname={pathname} />
+          </div>
         </header>
         {!listedChat &&
         chatLookupError?.scope === navigation.scope &&
@@ -1760,6 +1863,23 @@ function ComposeSurface({
     </main>
   );
 
+  if (localComparison && activity.view) {
+    return (
+      <BranchComparison
+        activity={activity}
+        local={localComparison}
+        onBack={() => {
+          activity.closeComparison();
+          setLocalComparison(undefined);
+        }}
+        onSynced={() => {
+          queue.discard();
+          setLocalComparison(undefined);
+          void refreshWorkspace();
+        }}
+      />
+    );
+  }
   return (
     <>
       <WorkspaceHeader
@@ -1797,7 +1917,7 @@ function ComposeSurface({
               size="sm"
               variant="outline"
               disabled={activity.reconciling}
-              onClick={() => requestNavigation(onReconcile)}
+              onClick={previewBranchChanges}
             >
               {activity.reconciliationPreview ? 'Review branch changes' : 'Preview branch changes'}
             </Button>
@@ -2178,7 +2298,7 @@ function ComposeSurface({
               <WorkspaceCurrentDraft
                 key={candidate.id}
                 candidate={candidate}
-                current={workingCurrent}
+                current={activity.awaitingPublishRefresh ? undefined : workingCurrent}
                 revision={
                   activity.awaitingPublishRefresh ? undefined : activity.compositionRevision
                 }
@@ -2197,7 +2317,7 @@ function ComposeSurface({
                 visible={showDraftStructure}
                 savedSchema={savedSchema}
                 schemaCandidateNotice={schemaCandidateNotice}
-                onSubjectChange={setDraftSubject}
+                onSubjectChange={chooseDraftSubject}
                 schemaControl={
                   showDraftStructure && draftSubject === 'schema' ? (
                     <WorkspaceSchemaSelect
@@ -2356,7 +2476,7 @@ function ComposeSurface({
                     : candidate.yopsDraft.operations.length
                 }
                 changeScope={changeScope}
-                onChangeScope={setChangeScope}
+                onChangeScope={chooseChangeScope}
               />
               {schemaCandidateNotice}
               {schemaSettings.error && !schemaSettings.record ? (
@@ -2364,8 +2484,11 @@ function ComposeSurface({
               ) : null}
               {workingCopy.error ? <p role="alert">{workingCopy.error}</p> : null}
               {refreshFeedback}
-              {activity.notice && !activity.awaitingPublishRefresh && !workspaceRefreshError ? (
-                <output>{activity.notice}</output>
+              {!queue.dirty &&
+              activity.notice &&
+              !activity.awaitingPublishRefresh &&
+              !workspaceRefreshError ? (
+                <output className={composeStyles.newActivity}>{activity.notice}</output>
               ) : null}
               <ProposedDraftPanel
                 activity={activity}
@@ -2393,7 +2516,7 @@ function ComposeSurface({
                             state={schemaSettings}
                             selectedId={showingDetails ? selectedSchema?.settingsId : undefined}
                             onInspect={inspectSchema}
-                            disabled={staged.length > 0}
+                            disabled={queue.dirty}
                             onChanged={() => {
                               setSchemaCandidateEpoch((value) => value + 1);
                               activity.refresh();
@@ -2465,22 +2588,21 @@ function ComposeSurface({
             key={candidate.id}
             activity={activity}
             title={candidate.title}
-            initialView={fieldDialog === 'schema' ? 'structure' : fieldDialog}
+            initialView={fieldDialog === 'yaml' ? 'yaml' : undefined}
             candidate={candidate}
             focusSchemaPath={focusSchemaPath}
             initialSubject={fieldDialog === 'schema' ? 'schema' : 'content'}
-            onSubjectChange={setDraftSubject}
+            onSubjectChange={chooseDraftSubject}
             schemaBlocked={
-              staged.length
-                ? 'Save or discard local Content changes in Changes before saving Schema.'
-                : undefined
+              queue.dirty ? 'Wait for Content changes to save before saving Schema.' : undefined
             }
             onSchemaChanged={refreshSchema}
             current={workingCurrent}
             workingCopyError={workingCopy.error}
             onContentInputChange={setDialogInput}
+            saveStatus={saveStatus}
             error={structureError}
-            pending={structurePending || !activity.view}
+            pending={!activity.view}
             onSubmit={stageManualOps}
             onClose={() => setFieldDialog(null)}
             onDiscuss={() => {
@@ -3723,6 +3845,9 @@ function WorkspaceReviewTool({
           hidden,
           onEdit,
           target: pinned,
+          syncRequired: Boolean((activity.newActivity ?? view)?.synchronization?.required),
+          refreshDraft: activity.loadLatest,
+          onResolved: controller.resolveSnapshot,
           onLocate,
           staleReason:
             branchChanged ||
@@ -3813,6 +3938,26 @@ function ComposeReviewAction({
   const view = activity.view;
   const sync = (activity.newActivity ?? view)?.synchronization;
   if (previewVisible && !schemaPreparation) return null;
+  // Keep the inspected version intact for local edits. A clean renewal at
+  // this Workspace's own commit does not need branch reconciliation.
+  const latest = activity.newActivity;
+  if (
+    controller.confirmedCommit &&
+    latest &&
+    view &&
+    !sync?.required &&
+    sync?.currentRefHead === controller.confirmedCommit &&
+    view.basis.refHead !== controller.confirmedCommit &&
+    latest.basis.refHead === controller.confirmedCommit &&
+    latest.workspaceRevision === view.workspaceRevision + 1 &&
+    latest.hasChanges === false &&
+    !hasSavedSchema &&
+    !schemaPreparation &&
+    !preparationError &&
+    !activity.error &&
+    !savedSchema.error
+  )
+    return null;
   let inspectionReason = preparationError;
   if (sync && (sync.required || sync.currentRefHead !== view?.basis.refHead))
     inspectionReason = 'The target branch has changed.';
@@ -3861,7 +4006,7 @@ function ComposeReviewAction({
       ) : null}
       <Button
         size="sm"
-        variant={inspectionReason || openReviewId ? 'canvas-outline' : 'commit'}
+        variant={inspectionReason || openReviewId ? 'canvas-outline' : 'default'}
         aria-describedby={inspectionReason ? reasonId : undefined}
         disabled={
           busy ||
@@ -3912,7 +4057,11 @@ function WorkspaceDraftPreview({
   setPane: (pane: ReviewPane) => void;
 }) {
   const isDesign1 = useSettingsStore((state) => state.designVariant === 'design1');
-  const [showFullYaml, setShowFullYaml] = useState(false);
+  const { value: showFullYaml, select: setShowFullYaml } = useViewPreference({
+    key: 't3x.workspace.review-full-yaml',
+    options: [true, false],
+    defaultValue: false,
+  });
   const authoring = activity.view;
   const {
     newerRevision,
@@ -4249,7 +4398,7 @@ function WorkspaceDraftPreview({
               size="sm"
               variant="canvas-outline"
               className="ms-auto"
-              onClick={() => setShowFullYaml((full) => !full)}
+              onClick={() => setShowFullYaml(!showFullYaml)}
             >
               {showFullYaml ? <ListTree aria-hidden="true" /> : <Columns2 aria-hidden="true" />}
               {showFullYaml ? 'Show field diff' : 'Compare full YAML'}
@@ -4558,7 +4707,7 @@ function WorkspaceReviewSummary({
       ) : null}
       <div className={workbenchStyles.draftActions}>
         {fixedReviewHref ? (
-          <Button asChild size="sm" variant="commit">
+          <Button asChild size="sm">
             <NextLink
               href={fixedReviewHref}
               onClick={(event) => {
@@ -4580,7 +4729,7 @@ function WorkspaceReviewSummary({
         ) : null}
         <Button
           size="sm"
-          variant={fixedReviewHref ? 'canvas-outline' : 'commit'}
+          variant={fixedReviewHref ? 'canvas-outline' : 'default'}
           disabled={
             controller.isBusy ||
             preparing ||

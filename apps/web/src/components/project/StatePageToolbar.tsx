@@ -1,13 +1,13 @@
 'use client';
 
 import type { RepositoryIcon } from '@t3x-dev/api-client';
-import { Eye, GitCommit, History, Pencil, TableProperties } from 'lucide-react';
+import { ArrowLeft, Eye, GitCommit, History, Pencil, TableProperties } from 'lucide-react';
 import Link from 'next/link';
 import { PublishContentButton } from '@/components/content/PublishContentButton';
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
-import { StateExportButton } from '@/components/shared/StateExportButton';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { shortHash } from '@/domain/format/formatters';
+import { stateReturnLabel } from '@/domain/project/historyLocation';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import type { ApiCommit } from '@/types/api';
 import { RepositoryMark } from './RepositoryIdentity';
@@ -15,6 +15,7 @@ import { StateBranchControls } from './StateBranchControls';
 import inspectionStyles from './StateInspection.module.css';
 import overviewStyles from './StateOverviewView.module.css';
 import frameStyles from './StatePageFrame.module.css';
+import { StateVersionActions } from './StateVersionActions';
 
 export function StatePageToolbar({
   projectId,
@@ -24,6 +25,10 @@ export function StatePageToolbar({
   branch,
   branchOptions,
   headCommit,
+  versionHref,
+  returnHref,
+  onViewLatest,
+  shareHref,
   headCommitHash,
   sourceCommitHash,
   historyHref,
@@ -43,6 +48,10 @@ export function StatePageToolbar({
   branch: string;
   branchOptions: string[];
   headCommit: ApiCommit | null;
+  versionHref?: string;
+  returnHref?: string;
+  onViewLatest: () => void;
+  shareHref?: string;
   headCommitHash: string | null;
   sourceCommitHash?: string;
   historyHref: string;
@@ -53,15 +62,48 @@ export function StatePageToolbar({
   canProposeChanges: boolean;
   canManageAgentAccess: boolean;
 }) {
+  const versionStatus = !historical
+    ? 'Committed'
+    : !headCommitHash
+      ? 'Pinned version'
+      : headCommit?.hash === headCommitHash
+        ? 'Pinned at branch tip'
+        : 'Historical version';
   const commitHref = headCommit ? historyCommitHref(historyHref, headCommit) : historyHref;
   return (
     <header className={`${inspectionStyles.surface} ${frameStyles.toolbarViewport}`}>
       <div className={frameStyles.bounds}>
-        <h1 className={inspectionStyles.repositoryTitle}>
-          <RepositoryMark id={projectId} icon={repositoryIcon} />
-          <span>{projectName}</span>
-        </h1>
-        <div className={inspectionStyles.sub2}>
+        <div className={inspectionStyles.headingRow}>
+          <h1 className={inspectionStyles.repositoryTitle}>
+            <RepositoryMark id={projectId} icon={repositoryIcon} />
+            <span>{projectName}</span>
+          </h1>
+          <div className={overviewStyles.actions}>
+            <Link href={historyHref}>
+              <History aria-hidden="true" /> History
+            </Link>
+            {canManageAgentAccess && <AgentAccessLink href={agentAccessHref} />}
+            {canProposeChanges ? (
+              headCommit || historical ? (
+                <Link
+                  href={workspaceHref}
+                  title={
+                    historical
+                      ? 'Open your draft on ' + branch + '. This commit stays unchanged.'
+                      : undefined
+                  }
+                  className={overviewStyles.primary}
+                >
+                  <Pencil aria-hidden="true" />
+                  Propose change
+                </Link>
+              ) : null
+            ) : (
+              <span className={overviewStyles.sidebarHint}>Read-only access</span>
+            )}
+          </div>
+        </div>
+        <div className={inspectionStyles.versionRow}>
           <div className={inspectionStyles.headerContext}>
             <StateBranchControls
               branch={branch}
@@ -74,13 +116,32 @@ export function StatePageToolbar({
             />
             {headCommit ? (
               <span className={inspectionStyles.revisionContext}>
-                <GitCommit aria-hidden="true" />
-                <code>{shortHash(headCommit.hash)}</code>
-                <span>{historical ? 'Historical version' : 'Committed'} · Read-only</span>
+                <Link
+                  href={commitHref}
+                  aria-label={`View commit ${headCommit.hash}`}
+                  title={headCommit.hash}
+                >
+                  <GitCommit aria-hidden="true" />
+                  {historical && headCommit.address_number ? (
+                    <span>#{headCommit.address_number}</span>
+                  ) : null}
+                  <code>{shortHash(headCommit.hash)}</code>
+                </Link>
+                <span>{versionStatus} · Read-only</span>
               </span>
             ) : null}
+            {historical && (
+              <button type="button" onClick={onViewLatest} className={inspectionStyles.latest}>
+                {headCommitHash === sourceCommitHash ? 'Return to branch' : 'View latest'}
+              </button>
+            )}
+            {historical && returnHref && (
+              <Link href={returnHref} className={inspectionStyles.returnLink} prefetch={false}>
+                <ArrowLeft size={14} aria-hidden="true" /> {stateReturnLabel(returnHref)}
+              </Link>
+            )}
           </div>
-          <div className={`${overviewStyles.actions} ${inspectionStyles.headerActions}`}>
+          <div className={`${overviewStyles.actions} ${inspectionStyles.versionActions}`}>
             {headCommit?.project_id === projectId && repositoryNamespace ? (
               <PublishContentButton
                 projectId={projectId}
@@ -88,25 +149,15 @@ export function StatePageToolbar({
                 commitDigest={headCommit.hash}
               />
             ) : null}
-            {headCommit ? (
-              <StateExportButton
-                key={headCommit.hash}
-                projectId={headCommit.project_id}
+            {headCommit?.project_id === projectId && versionHref ? (
+              <StateVersionActions
+                key={`${headCommit.hash}:${versionHref}`}
+                href={versionHref}
+                shareHref={shareHref}
+                projectId={projectId}
                 commitDigest={headCommit.hash}
               />
             ) : null}
-            <Link href={historical ? commitHref : historyHref}>
-              <History aria-hidden="true" /> History
-            </Link>
-            {canManageAgentAccess && <AgentAccessLink href={agentAccessHref} />}
-            {canProposeChanges ? (
-              <Link href={workspaceHref} className={overviewStyles.primary}>
-                <Pencil aria-hidden="true" />
-                Propose change
-              </Link>
-            ) : (
-              <span className={overviewStyles.sidebarHint}>Read-only access</span>
-            )}
           </div>
         </div>
         <div className={inspectionStyles.viewNavigation}>

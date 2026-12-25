@@ -83,7 +83,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
           't3x_edit',
           't3x_extract',
           't3x_diff',
-          't3x_merge',
           't3x_admin',
           't3x_resolve_repository',
           't3x_committed_state',

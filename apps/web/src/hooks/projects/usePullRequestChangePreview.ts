@@ -16,6 +16,8 @@ export function usePullRequestChangePreview(
     key: string;
     changes: StructuredDiffChange[];
     error: string | null;
+    headNumber?: string;
+    baselineNumber?: string;
   } | null>(null);
   useEffect(() => {
     if (!key || !projectId || !source || !base) return;
@@ -35,7 +37,14 @@ export function usePullRequestChangePreview(
           baseline: baseline.content,
           head: head.content,
         });
-        if (!cancelled) setResult({ key, changes, error: null });
+        if (!cancelled)
+          setResult({
+            key,
+            changes,
+            error: null,
+            headNumber: head.address_number,
+            baselineNumber: baseline.address_number,
+          });
       })
       .catch(() => {
         if (!cancelled)
@@ -50,6 +59,8 @@ export function usePullRequestChangePreview(
     };
   }, [key, projectId, source, base]);
   return {
+    headNumber: result?.key === key ? result?.headNumber : undefined,
+    baselineNumber: result?.key === key ? result?.baselineNumber : undefined,
     changes: result?.key === key ? result?.changes : undefined,
     error: result?.key === key ? result?.error : null,
     loading: Boolean(key && result?.key !== key),

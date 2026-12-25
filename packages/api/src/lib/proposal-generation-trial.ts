@@ -6,6 +6,8 @@ import {
   type NativeYValue,
   type ProposalGenerationDraftV1,
   parseNativeYOpsPath,
+  REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
+  REPOSITORY_SEMANTIC_CONTENT_VERSION,
 } from '@t3x-dev/core';
 import type { YSchema } from '@t3x-dev/yschema';
 import {
@@ -74,12 +76,86 @@ function itemKey(append: Record<string, unknown>): string | undefined {
 }
 
 /** Single-target edits. A move or rename can write another path, too. */
-export function fieldEditPayload(operation: unknown) {
+function fieldEditPayload(operation: unknown) {
   if (!isRecord(operation) || Object.keys(operation).length !== 1) return;
   const payload =
     operation.set ?? operation.append ?? operation.define ?? operation.unset ?? operation.drop;
   if (!isRecord(payload) || typeof payload.path !== 'string' || !payload.path) return;
   return { path: payload.path, append: operation.append ? payload : undefined };
+}
+
+/** Check the compiled writes, including values carried inside a new tree.
+ * Only an empty semantic Draft may need the envelope and missing parents.
+ * Walk backwards so an empty container must lead to a real scoped write. */
+export function outOfScopeOperation(
+  operations: readonly unknown[],
+  onlyPaths: readonly string[],
+  initialLayout?: SemanticSchemaLayout
+) {
+  const allowed = new Set(onlyPaths);
+  const writes = new Set<string>();
+  const setup = new Set<string>();
+  const parents = new Set<string>();
+  function inScope(path: string) {
+    if (!allowed.has(path)) return false;
+    writes.add(path);
+    return true;
+  }
+  function initialTree(parent: string, value: unknown): boolean {
+    if (
+      !isRecord(value) ||
+      typeof value.key !== 'string' ||
+      value.key.includes('/') ||
+      !isRecord(value.slots) ||
+      !Array.isArray(value.children) ||
+      Object.keys(value).length !== 3
+    )
+      return false;
+    const path = parent + '/[key=' + value.key + ']';
+    const node = initialLayout?.nodes.find((entry) => entry.path === path);
+    if (parents.has(path) || (!node && path !== initialLayout?.rootPath)) return false;
+    parents.add(path);
+    if (
+      !Object.keys(value.slots).every(
+        (key) => !key.includes('/') && inScope(path + '/slots/' + key)
+      )
+    )
+      return false;
+    const children = path + '/children';
+    if (
+      value.children.length &&
+      !(node?.repeated && inScope(children)) &&
+      !value.children.every((child) => initialTree(children, child))
+    )
+      return false;
+    return [...writes].some((write) => write.startsWith(path + '/'));
+  }
+  function initialWrite(operation: unknown) {
+    if (!initialLayout || !isRecord(operation)) return false;
+    if (isRecord(operation.append) && typeof operation.append.path === 'string')
+      return initialTree(operation.append.path, operation.append.value);
+    if (!isRecord(operation.set)) return false;
+    const { path, value } = operation.set;
+    if (typeof path !== 'string' || setup.has(path)) return false;
+    setup.add(path);
+    if (path === 'domain') return value === REPOSITORY_SEMANTIC_CONTENT_DOMAIN;
+    if (path === 'version') return value === REPOSITORY_SEMANTIC_CONTENT_VERSION;
+    return (
+      path === 'content' &&
+      isRecord(value) &&
+      Object.keys(value).length === 2 &&
+      Array.isArray(value.relations) &&
+      !value.relations.length &&
+      Array.isArray(value.trees) &&
+      value.trees.every((tree) => initialTree('content/trees', tree))
+    );
+  }
+  for (let index = operations.length - 1; index >= 0; index--) {
+    const op = operations[index];
+    const edit = fieldEditPayload(op);
+    if (!edit || (!inScope(edit.path) && !initialWrite(op))) return index;
+  }
+  return writes.size ? -1 : 0;
 }
 
 /** Partial publication uses stable mapping keys and keyed tree nodes only. */

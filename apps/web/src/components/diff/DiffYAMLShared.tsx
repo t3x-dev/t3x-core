@@ -57,7 +57,7 @@ export const REL_COLORS: Record<string, string> = {
   causes: 'var(--status-warning)',
   conditions: 'var(--diff-modified-accent)',
   contrasts: 'var(--diff-removed-accent)',
-  elaborates: 'var(--accent-commit)',
+  elaborates: 'var(--swatch-blue)',
   follows: 'var(--text-tertiary)',
   depends: 'var(--accent-extract)',
 };
@@ -216,16 +216,17 @@ export function IdenticalCollapseBar({
   if (nodes.length === 0) return null;
   const names = nodes.map((f) => (f.leftNode ?? f.rightNode)?.key ?? f.treeId).join(', ');
   return (
-    <div
-      className="flex min-w-0 items-center gap-[5px] font-mono text-[10px] text-[var(--text-secondary)] cursor-pointer select-none hover:bg-[var(--hover-bg)]"
+    <button
+      type="button"
+      className="flex w-full min-w-0 items-center gap-[5px] font-mono text-[10px] text-[var(--text-secondary)] cursor-pointer select-none hover:bg-[var(--hover-bg)]"
       style={{ padding: `3px 10px 3px ${paddingLeft}` }}
       onClick={onClick}
     >
       <span>{'\u25B6'}</span>
-      <span>
+      <span className="shrink-0 whitespace-nowrap">
         {nodes.length} identical tree{nodes.length > 1 ? 's' : ''}
       </span>
       <span className="min-w-0 truncate text-[var(--text-tertiary)]">({names})</span>
-    </div>
+    </button>
   );
 }

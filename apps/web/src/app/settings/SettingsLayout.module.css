@@ -1,4 +1,5 @@
 .accountLayout {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -9,10 +10,6 @@
 
 .shell {
   display: flex;
-  width: 100%;
-  max-width: 1280px;
-  margin-inline: auto;
-  padding-inline: 32px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -89,7 +86,7 @@
   inset-block: 10px;
   left: -5px;
   width: 3px;
-  background: var(--accent-commit);
+  background: var(--action);
   border-radius: var(--radius-full);
   content: "";
 }
@@ -124,14 +121,28 @@
   display: contents;
 }
 
+:global([data-design="design1"]) .shell {
+  --settings-gap: 16px;
+  --settings-pad: 18px;
+  --design-radius: var(--radius-workbench-group);
+  --design-lift: none;
+  --radius-control: var(--radius-workbench-control);
+}
+
 :global([data-design="design1"]) .content {
   height: auto;
   min-height: 0;
-  margin-block: 20px;
+  margin-block: var(--settings-gap);
   background: var(--design-paper);
   border: 1px solid var(--design-line);
   border-radius: var(--design-radius);
   box-shadow: var(--design-lift);
+}
+
+:global([data-design="design1"]) .content.profile {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 
 /* Size each route to its content so the return link and page share one scroll area. */
@@ -153,10 +164,6 @@
     margin-block: 12px;
   }
 
-  .shell {
-    padding-inline: 0;
-  }
-
   .sidebar {
     display: none;
   }
@@ -166,7 +173,7 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 12px;
-    padding: 12px 20px;
+    padding: 12px var(--page-inline-gutter);
     border-bottom: 1px solid var(--stroke-divider);
   }
 
@@ -227,61 +234,98 @@
 }
 .groupBar a[aria-current] {
   background: var(--design-paper);
-  color: var(--design-link);
+  color: var(--action);
 }
 @media (min-width: 761px) {
   :global([data-design="design1"]) .shell {
-    gap: clamp(12px, 2vw, 32px);
-    padding-inline: 0;
+    gap: var(--settings-gap);
   }
   :global([data-design="design1"]) .sidebar {
-    flex-basis: clamp(190px, 17vw, 246px);
-    padding: 20px 4px 20px 0;
-    gap: 12px;
+    flex-basis: clamp(206px, 16vw, 240px);
+    gap: 0;
+    align-self: flex-start;
+    max-height: calc(100% - 2 * var(--settings-gap));
+    margin-block: var(--settings-gap);
+    padding-inline: 8px;
+    padding-block: 0;
+    border: 1px solid var(--stroke-default);
+    border-radius: var(--design-radius);
+    background: var(--surface-card);
   }
   :global([data-design="design1"]) .sidebar > section {
-    padding: 12px;
-    border: 1px solid var(--design-line);
-    background: var(--design-paper);
-    border-radius: var(--design-radius);
-    box-shadow: var(--design-lift);
+    padding-block: 8px;
+  }
+  :global([data-design="design1"]) .sidebar > section + section {
+    border-top: 1px solid var(--stroke-divider);
   }
   :global([data-design="design1"]) .groupTitle {
-    font: 600 17px / 1.4 var(--design-display);
-    color: var(--design-link);
+    margin-bottom: 4px;
   }
-  :global([data-design="design1"]) .sidebar a {
+  :global([data-design="design1"]) .sidebar nav {
+    gap: 0;
+    padding: 0;
+  }
+  :global([data-design="design1"]) .sidebar :is(a, button) {
     min-height: 32px;
-    padding-block: 5px;
+    padding: 6px 10px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 400;
+    border-radius: var(--radius-workbench-control);
+    overflow-wrap: anywhere;
   }
-  :global([data-design="design2"]) .shell {
-    padding-inline: 0;
+  :global([data-design="design1"]) .sidebar :is(a, button):focus-visible {
+    outline-offset: -2px;
+  }
+  :global([data-design="design1"]) .sidebar :is(a, button) svg {
+    width: 15px;
+    height: 15px;
+    color: var(--text-secondary);
+  }
+  :global([data-design="design1"]) .sidebar .automationNav svg {
+    height: 6px;
+  }
+  :global([data-design="design1"]) .sidebar .navLinkActive {
+    background: var(--action-soft);
+    color: var(--action);
+    font-weight: 600;
+  }
+  :global([data-design="design1"]) .sidebar .navLinkActive svg {
+    color: inherit;
+  }
+  :global([data-design="design1"]) .navLinkActive::before {
+    left: -8px;
+    inset-block: 5px;
+  }
+  :global([data-design="design1"]) .sidebar .signOut {
+    margin-bottom: 8px;
   }
   :global([data-design="design2"]) .sidebar {
     flex-basis: clamp(190px, 17vw, 252px);
     gap: 18px;
     padding: 20px 12px;
-    background: #19231f;
-    color: #e6f5eb;
+    background: var(--design-banner);
+    color: var(--design-banner-ink);
   }
   :global([data-design="design2"]) .sidebar :is(a, button) {
     min-height: 33px;
     padding-block: 5px;
     color: inherit;
   }
-  :global([data-design="design2"]) .sidebar :is(a, button):hover,
+  :global([data-design="design2"]) .sidebar :is(a, button):hover {
+    background: color-mix(in srgb, var(--design-banner-ink) 12%, transparent);
+  }
   :global([data-design="design2"]) .sidebar a[aria-current] {
-    background: #334b3d;
-    color: #c4ffd1;
+    background: var(--action-soft);
+    color: var(--action);
   }
   :global([data-design="design2"]) .groupTitle {
-    color: #a9c3b3;
+    color: color-mix(in srgb, var(--design-banner-ink) 75%, transparent);
   }
   :global([data-design="design3"]) .shell {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     gap: 14px;
-    max-width: 1560px;
     padding-block: 16px;
   }
   :global([data-design="design3"]) .sidebar {
@@ -289,7 +333,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 16px;
     padding: 10px 14px;
-    color: white;
+    color: var(--design-banner-ink);
     background: var(--design-banner);
     border-radius: var(--design-radius);
     box-shadow: var(--design-lift);
@@ -314,14 +358,18 @@
   :global([data-design="design3"]) .sidebar :is(.navLink, .navLinkActive, .signOut) {
     min-height: 32px;
     padding: 6px 10px;
-    color: white;
+    color: var(--design-banner-ink);
     font-size: 13px;
   }
   :global([data-design="design3"])
     .sidebar
-    :is(.navLinkActive, .navLink:hover, .signOut:hover, .groupBar a:hover) {
+    :is(.navLink:hover, .signOut:hover, .groupBar a:not([aria-current]):hover) {
     background: #ffffff29;
-    color: white;
+    color: var(--design-banner-ink);
+  }
+  :global([data-design="design3"]) .sidebar .navLinkActive {
+    background: var(--action-soft);
+    color: var(--action);
   }
   :global([data-design="design3"]) .sidebar .navLinkActive::before {
     display: none;

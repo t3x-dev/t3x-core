@@ -735,7 +735,8 @@ function SlotEditor({
   );
 }
 
-function RuleEditor({
+export function RuleEditor({
+  endpoints,
   friendly = false,
   rule,
   rules,
@@ -744,6 +745,7 @@ function RuleEditor({
   onChange,
   onRemove,
 }: {
+  endpoints?: string[];
   friendly?: boolean;
   rule: Definition;
   rules: Definition[];
@@ -754,8 +756,13 @@ function RuleEditor({
 }) {
   const id = String(rule.id ?? '');
   return (
-    <article aria-label={`Rule ${id}`} className={panelClass}>
+    <article
+      aria-label={`Rule ${id}`}
+      className={endpoints ? styles.ruleForm : panelClass}
+      data-relation={rule.kind === 'required_relation' || undefined}
+    >
       <div className="flex items-start gap-2">
+        {endpoints && <span>Rule ID</span>}
         <NameField
           label={`Rule id ${id}`}
           readOnly={lockName}
@@ -764,7 +771,7 @@ function RuleEditor({
           keyPattern={false}
           onChange={(next) => onChange({ ...rule, id: next })}
         />
-        <RemoveButton label={`Remove rule ${id}`} onClick={onRemove} />
+        {!endpoints && <RemoveButton label={`Remove rule ${id}`} onClick={onRemove} />}
       </div>
       <label className="block space-y-1 text-xs">
         {friendly ? 'Rule type' : 'kind'}
@@ -800,7 +807,10 @@ function RuleEditor({
               ? 'Guideline — not automatically checked'
               : 'Reserved rule (description only)'}
           </option>
-          <option value="required_relation">
+          <option
+            value="required_relation"
+            disabled={!!endpoints && !Object.keys(relations).length}
+          >
             {friendly ? 'Required relationship' : 'required_relation'}
           </option>
         </select>
@@ -816,14 +826,26 @@ function RuleEditor({
                   label: friendly ? 'Relationship type' : undefined,
                   options: Object.keys(relations),
                 },
-                { key: 'from', label: friendly ? 'From node' : undefined },
-                { key: 'to', label: friendly ? 'To node' : undefined },
+                { key: 'from', label: friendly ? 'From node' : undefined, options: endpoints },
+                { key: 'to', label: friendly ? 'To node' : undefined, options: endpoints },
                 { key: 'description', label: friendly ? 'Description' : undefined, kind: 'text' },
               ]
             : [{ key: 'description', label: friendly ? 'Description' : undefined, kind: 'text' }]
         }
         onChange={onChange}
       />
+      {endpoints && (
+        <Button
+          size="sm"
+          variant="ghost"
+          type="button"
+          aria-label={`Remove rule ${id}`}
+          onClick={onRemove}
+        >
+          <Trash2 size={14} aria-hidden="true" />
+          Remove rule
+        </Button>
+      )}
     </article>
   );
 }
@@ -969,6 +991,10 @@ function DefinitionField({
           }
         >
           <option value="">Not set</option>
+          {field.options &&
+            typeof value === 'string' &&
+            value &&
+            !field.options.includes(value) && <option value={value}>{value} · unavailable</option>}
           {(field.options ?? ['true', 'false']).map((option) => (
             <option key={option} value={option}>
               {field.kind === 'boolean' ? (option === 'true' ? 'Yes' : 'No') : option}

@@ -31,6 +31,7 @@ export interface ApiProjectPullRequest {
   merge_commit_id: string | null;
   status: ProjectPullRequestStatus;
   readiness_current?: boolean;
+  check_states?: Array<{ kind: string; status: ApiProjectPullRequestCheck['status'] }>;
   author_id: string;
   author_kind?: 'human' | 'agent' | 'service';
   author_delegator_id?: string | null;
@@ -84,6 +85,7 @@ export interface ApiProjectPullRequestActivity {
 }
 
 export interface ApiProjectPullRequestDetail extends ApiProjectPullRequest {
+  current_heads?: { source_commit_id: string | null; target_commit_id: string | null };
   required_action?: { kind: 'schema_migration'; branch: string } | null;
   diff_summary: {
     changed_nodes: number;
@@ -126,15 +128,18 @@ export interface ApiProjectPullRequestCompareCandidate {
   head_commit_id: string;
   base_commit_id: string | null;
   merge_base_commit_id?: string | null;
+  head_commit_number?: string;
+  base_commit_number?: string;
+  merge_base_commit_number?: string;
   updated_at: string;
-  ahead_by: number;
-  behind_by: number;
-  yops_changes: number;
-  changed_nodes: number;
-  output_impacts: number;
-  source_refs: number;
+  ahead_by: number | null;
+  behind_by: number | null;
+  yops_changes: number | null;
+  changed_nodes: number | null;
+  output_impacts: number | null;
+  source_refs: number | null;
   schema: string;
-  status: 'ready' | 'already_open' | 'no_changes' | 'base_empty';
+  status: 'ready' | 'already_open' | 'no_changes' | 'base_empty' | 'unavailable';
   status_label: string;
   open_pull_request_number: number | null;
 }
@@ -159,6 +164,7 @@ export interface CreateProjectPullRequestInput {
 }
 
 export interface MergeProjectPullRequestInput {
+  expected_review?: { draft_id: string; decision_revision: number; check_ids: string[] };
   expected_source_commit_id: string;
   expected_target_commit_id: string;
   strategy?: 'deterministic_merge';
@@ -274,4 +280,26 @@ export async function getProjectPullRequestMergeReview(
     `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}/merge-review`
   );
   return handleResponse<ApiPullRequestMergeReview>(res);
+}
+
+export async function savePullRequestMergeDecision(
+  projectId: string,
+  number: number,
+  draftId: string,
+  decisions: MergeDecision,
+  expectedRevision: number
+): Promise<number> {
+  const response = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}/merge-review`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        draft_id: draftId,
+        decisions,
+        expected_decision_revision: expectedRevision,
+      }),
+    }
+  );
+  return (await handleResponse<{ decision_revision: number }>(response)).decision_revision;
 }

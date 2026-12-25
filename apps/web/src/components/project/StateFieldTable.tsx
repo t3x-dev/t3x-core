@@ -6,11 +6,15 @@ import {
   ChevronRight,
   Eye,
   FileText,
+  Folder,
+  FolderOpen,
   List,
   Maximize2,
   Minus,
   Search,
+  X,
 } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 import type { StructuredDiffKind } from '@/domain/diff/structuredStateDiff';
 import { formatDate, relativeTime } from '@/domain/format/formatters';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
@@ -25,8 +29,11 @@ export function StateFieldTable<Row extends StatePointRow>({
   onExpandAll,
   onCollapseAll,
   selectedRowId,
+  locateOnOpen,
   isExpanded,
   onSelectRow,
+  onToggleRow,
+  note,
 }: {
   rows: Row[];
   getModifiedAt?: (row: Row) => string | undefined;
@@ -35,32 +42,72 @@ export function StateFieldTable<Row extends StatePointRow>({
   onExpandAll: () => void;
   onCollapseAll: () => void;
   selectedRowId?: string;
+  locateOnOpen?: boolean;
   isExpanded: (row: Row) => boolean;
   onSelectRow: (row: Row) => void;
+  onToggleRow?: (row: Row) => void;
+  note?: string;
 }) {
+  const searchInput = useRef<HTMLInputElement>(null);
+  const viewport = useRef<HTMLElement>(null);
+  const initialSelection = useRef(locateOnOpen && selectedRowId);
+  useLayoutEffect(() => {
+    if (!initialSelection.current || initialSelection.current !== selectedRowId) return;
+    const container = viewport.current;
+    const selected = container?.querySelector<HTMLElement>('tr[aria-selected=true]');
+    if (container && selected) {
+      container.scrollTop +=
+        selected.getBoundingClientRect().top -
+        container.getBoundingClientRect().top -
+        container.clientHeight / 2;
+      initialSelection.current = undefined;
+    }
+  }, [selectedRowId]);
+  const filtering = Boolean(onToggleRow && query.trim());
+  const clearSearch = () => {
+    onQueryChange('');
+    searchInput.current?.focus();
+  };
   return (
     <div className={inspectionStyles.dataTable}>
       <div className={inspectionStyles.tb}>
         <label className={inspectionStyles.find}>
           <Search />
           <input
+            ref={searchInput}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query) {
+                event.preventDefault();
+                clearSearch();
+              }
+            }}
             aria-label="Find a field or value"
             placeholder="Find a field or value..."
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
           />
         </label>
-        <button className={inspectionStyles.gb} type="button" onClick={onExpandAll}>
-          <Maximize2 />
-          Expand all
-        </button>
-        <button className={inspectionStyles.gb} type="button" onClick={onCollapseAll}>
-          <Minus />
-          Collapse all
-        </button>
+        {filtering ? (
+          <button type="button" className={inspectionStyles.gb} onClick={clearSearch}>
+            <X aria-hidden="true" />
+            Clear search
+          </button>
+        ) : (
+          <>
+            <button className={inspectionStyles.gb} type="button" onClick={onExpandAll}>
+              <Maximize2 />
+              Expand all
+            </button>
+            <button className={inspectionStyles.gb} type="button" onClick={onCollapseAll}>
+              <Minus />
+              Collapse all
+            </button>
+          </>
+        )}
       </div>
       <section
-        className={inspectionStyles.treeScroll}
+        ref={viewport}
+        className={cn(inspectionStyles.treeScroll, locateOnOpen && inspectionStyles.located)}
         aria-label="State structure rows"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to scroll this region.
         tabIndex={0}
@@ -89,6 +136,7 @@ export function StateFieldTable<Row extends StatePointRow>({
                   tabIndex={0}
                   onClick={select}
                   onKeyDown={(event) => {
+                    if (event.currentTarget !== event.target) return;
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault();
                       select();
@@ -105,9 +153,11 @@ export function StateFieldTable<Row extends StatePointRow>({
                           type="button"
                           aria-label={`${expanded ? 'Collapse' : 'Expand'} ${row.key}`}
                           aria-expanded={expanded}
+                          disabled={filtering}
+                          title={filtering ? 'Search shows all matching paths' : undefined}
                           onClick={(event) => {
                             event.stopPropagation();
-                            select();
+                            (onToggleRow ?? onSelectRow)(row);
                           }}
                         >
                           {expanded ? <ChevronDown /> : <ChevronRight />}
@@ -115,7 +165,21 @@ export function StateFieldTable<Row extends StatePointRow>({
                       ) : null}
                     </span>
                     <span className={inspectionStyles.ti}>
-                      {row.type === 'array' ? <List /> : isContainer ? <Box /> : <FileText />}
+                      {row.type === 'array' ? (
+                        <List />
+                      ) : isContainer ? (
+                        onToggleRow ? (
+                          expanded ? (
+                            <FolderOpen />
+                          ) : (
+                            <Folder />
+                          )
+                        ) : (
+                          <Box />
+                        )
+                      ) : (
+                        <FileText />
+                      )}
                     </span>
                     <span className={inspectionStyles.nm} title={row.path}>
                       {row.key}
@@ -128,7 +192,18 @@ export function StateFieldTable<Row extends StatePointRow>({
                     )}
                     title={row.value}
                   >
-                    <StateValueCell row={row} />
+                    {onToggleRow ? (
+                      <span className={inspectionStyles.storedValue} data-type={row.type}>
+                        {row.status === 'missing' ? (
+                          <span className={inspectionStyles.issue}>
+                            Validation · <span>{row.statusLabel}</span>
+                          </span>
+                        ) : null}
+                        {row.value}
+                      </span>
+                    ) : (
+                      <StateValueCell row={row} />
+                    )}
                   </td>
                   <td
                     className={getModifiedAt ? inspectionStyles.modifiedAt : inspectionStyles.ty}
@@ -159,7 +234,10 @@ export function StateFieldTable<Row extends StatePointRow>({
       </section>
       <footer className={inspectionStyles.tnote}>
         <Eye />
-        Values are shown as stored. Schema details explain their meaning.
+        {note ??
+          (onToggleRow
+            ? 'Field tree only. For relations, use Version actions → Export full State.'
+            : 'Values are shown as stored. Schema details explain their meaning.')}
       </footer>
     </div>
   );
@@ -168,7 +246,7 @@ export function StateFieldTable<Row extends StatePointRow>({
 type StateValueRow = StatePointRow & {
   diff?: { kind: StructuredDiffKind; exact: boolean; beforeValue: string; afterValue: string };
 };
-export function StateValueCell({ row }: { row: StateValueRow }) {
+function StateValueCell({ row }: { row: StateValueRow }) {
   if (row.status === 'missing') {
     return (
       <span className="inline-flex h-5 w-fit items-center rounded-[5px] bg-[var(--status-warning-muted)] px-1.5 font-sans text-xs font-semibold leading-4 text-[var(--status-warning)]">
@@ -202,7 +280,7 @@ export function StateValueCell({ row }: { row: StateValueRow }) {
   );
 }
 
-export function stateStructureValueTypographyClass(value: string): string {
+function stateStructureValueTypographyClass(value: string): string {
   const normalizedValue = value.trim().toLowerCase();
   if (normalizedValue === 'empty') {
     return 'font-sans text-xs italic tracking-normal';

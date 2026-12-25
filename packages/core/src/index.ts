@@ -394,6 +394,7 @@ export {
   isBlob,
   LegacyRelationSchema,
   LegacySemanticContentSchema,
+  mergeRelations,
   parseCoverageResponse,
   parseGatesConfig,
   parseSemanticGateResponse,

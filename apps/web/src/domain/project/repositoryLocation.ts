@@ -38,6 +38,28 @@ export function isRetiredRepositoryLocation(
   );
 }
 
+/** A graph bookmark without a selected revision used to show the version history. */
+export function legacyCanvasLocation(
+  base: string,
+  query: URLSearchParams,
+  branch = query.get('branch')?.trim() || null,
+  commitNumber?: string
+): string {
+  const params = new URLSearchParams();
+  const selected = query.get('selected')?.trim();
+  const commit = query.get('commit')?.trim() || (selected?.startsWith('sha256:') ? selected : null);
+  const snapshot = commitNumber || commit || query.has('field') || query.has('artifact');
+  if (snapshot) params.set('view', 'structure');
+  if (commit && !commitNumber) params.set('commit', commit);
+  for (const key of ['field', 'artifact', 'returnTo']) {
+    const value = query.get(key);
+    if (value) params.set(key, value);
+  }
+  if (commitNumber) return repositoryObjectHref(base, 'commits', commitNumber, params);
+  if (snapshot) return repositoryBranchHref(base, '', branch, params);
+  return repositoryBranchHref(base, '/history', branch === 'all' ? null : branch, params);
+}
+
 export function repositoryLocation(
   base: string,
   suffix: string,
@@ -72,6 +94,9 @@ export function repositoryLocation(
   }
   params.delete('tab');
   const numbered = numberedRepositoryObject(tail);
+  if (params.get('view') === 'canvas' && (!tail || numbered?.section === 'commits')) {
+    return legacyCanvasLocation(base, params, scoped?.branch, numbered?.number) + hash;
+  }
   if (numbered && !base.startsWith('/project/'))
     return `${repositoryObjectHref(base, numbered.section, numbered.number, params)}${hash}`;
   const branch = scoped?.branch ?? (params.get('branch')?.trim() || null);

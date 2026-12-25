@@ -39,10 +39,11 @@ import type {
   PrdRenderRequirement,
   PrdRenderSection,
 } from '@/domain/project/stateViewModel';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SchemaArtifactPreview, SchemaCompositionDraft } from '@/types/schemaModules';
 import { cn } from '@/utils/cn';
 
-type ReaderMode = 'rendered' | 'raw';
+const readerModes = ['rendered', 'raw'] as const;
 type InspectorTab = 'changes' | 'evidence' | 'node';
 type ReaderPane = 'inspector' | 'outline';
 type PrdSchemaCompositionSource = 'committed' | 'workspace';
@@ -121,8 +122,20 @@ export function StatePrdReader({
   yamlText,
 }: StatePrdReaderProps) {
   const rootKey = model.rootKey || 'prd';
-  const [mode, setMode] = useState<ReaderMode>('rendered');
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('node');
+  const { value: mode, select: setMode } = useViewPreference({
+    key: 't3x.state.prd',
+    options: readerModes,
+    defaultValue: 'rendered',
+  });
+  const {
+    value: inspectorTab,
+    select: selectInspector,
+    show: setInspectorTab,
+  } = useViewPreference({
+    key: 't3x.state.prd-inspector',
+    options: ['changes', 'evidence', 'node'],
+    defaultValue: 'node',
+  });
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [outlineWidth, setOutlineWidth] = useState(PRD_OUTLINE_DEFAULT_WIDTH);
@@ -227,7 +240,8 @@ export function StatePrdReader({
 
   function openInspector(tab: InspectorTab, evidenceId?: string) {
     if (evidenceId) setSelectedEvidenceId(evidenceId);
-    setInspectorTab(tab);
+    if (evidenceId) setInspectorTab(tab);
+    else selectInspector(tab);
     setInspectorOpen(true);
     setOutlineOpen(false);
   }
@@ -396,7 +410,7 @@ export function StatePrdReader({
             className="inline-flex h-7 items-stretch gap-[3px] rounded-[4px] bg-[var(--surface-app)] p-[1.5px]"
             role="tablist"
           >
-            {(['rendered', 'raw'] as const).map((nextMode) => (
+            {readerModes.map((nextMode) => (
               <button
                 aria-selected={mode === nextMode}
                 className={cn(
@@ -499,7 +513,7 @@ export function StatePrdReader({
             inspectorOpen={inspectorOpen}
             model={model}
             onClose={() => setInspectorOpen(false)}
-            onSelectTab={setInspectorTab}
+            onSelectTab={selectInspector}
             selectedNode={selectedNode}
             selectedEvidence={selectedEvidence}
             validationLabel={validationLabel}
@@ -1096,7 +1110,11 @@ function PrdOutline({
   schemaNavigation: PrdSchemaNavigation | null;
   selectedNodeId: string;
 }) {
-  const [view, setView] = useState<'modules' | 'outline'>('modules');
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.state.prd-navigation',
+    options: ['modules', 'outline'],
+    defaultValue: 'modules',
+  });
   const isPrdDocument = (model.rootKey || 'prd') === 'prd';
   const activeView = schemaNavigation ? view : 'outline';
   const groups: PrdOutlineNode['group'][] = ['document', 'summary', 'requirements', 'optional'];
@@ -1302,7 +1320,7 @@ function SchemaNavigationRow({
     <div
       className={cn(
         'group flex min-h-[44px] w-full min-w-0 items-center rounded-md transition-colors hover:bg-[var(--hover-bg)]',
-        selected && 'bg-[var(--status-info-muted)]'
+        selected && 'bg-[var(--action-soft)]'
       )}
     >
       <button

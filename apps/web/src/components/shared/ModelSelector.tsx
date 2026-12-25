@@ -18,6 +18,7 @@ interface ModelSelectorProps {
   initialModel?: string | null;
   onChange: (provider: string | null, model: string | null) => void;
   contentClassName?: string;
+  disabled?: boolean;
 }
 
 export function ModelSelector({
@@ -25,6 +26,7 @@ export function ModelSelector({
   initialModel,
   onChange,
   contentClassName,
+  disabled = false,
 }: ModelSelectorProps) {
   const [providers, setProviders] = useState<LLMProviderInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -83,20 +85,28 @@ export function ModelSelector({
   }
 
   if (error) {
-    return <div className="text-sm text-destructive">Could not load models: {error}</div>;
+    return (
+      <div className="text-sm text-destructive" role="alert">
+        Could not load models: {error}
+      </div>
+    );
   }
 
   return (
     <div className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="provider-select">Provider</Label>
-        <Select value={selectedProvider || '__none__'} onValueChange={handleProviderChange}>
+        <Select
+          disabled={disabled}
+          value={selectedProvider || '__none__'}
+          onValueChange={handleProviderChange}
+        >
           <SelectTrigger id="provider-select" className="w-full">
             <SelectValue placeholder="Select a provider" />
           </SelectTrigger>
           <SelectContent className={contentClassName}>
             <SelectItem value="__none__">
-              <span className="text-muted-foreground">None (use default)</span>
+              <span className="text-muted-foreground">Use default provider</span>
             </SelectItem>
             {providers.map((provider) => (
               <SelectItem key={provider.name} value={provider.name} disabled={!provider.available}>
@@ -115,7 +125,7 @@ export function ModelSelector({
         <Select
           value={selectedModel || '__none__'}
           onValueChange={handleModelChange}
-          disabled={!selectedProvider || availableModels.length === 0}
+          disabled={disabled || !selectedProvider || availableModels.length === 0}
         >
           <SelectTrigger id="model-select" className="w-full">
             <SelectValue
@@ -124,7 +134,9 @@ export function ModelSelector({
           </SelectTrigger>
           <SelectContent className={contentClassName}>
             <SelectItem value="__none__">
-              <span className="text-muted-foreground">None (use default)</span>
+              <span className="text-muted-foreground">
+                {selectedProvider ? 'Use provider default' : 'Use default model'}
+              </span>
             </SelectItem>
             {availableModels.map((model) => (
               <SelectItem key={model.id} value={model.id}>

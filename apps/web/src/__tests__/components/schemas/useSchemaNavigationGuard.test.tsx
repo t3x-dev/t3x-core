@@ -9,13 +9,15 @@ function Editor({
   leave,
   discard = vi.fn(),
   canSave = true,
+  invalid,
 }: {
   save: () => Promise<boolean>;
   leave: () => void;
   discard?: () => void;
   canSave?: boolean;
+  invalid?: { message: string; locate: () => void };
 }) {
-  const guard = useSchemaNavigationGuard({ dirty: true, canSave, save, discard });
+  const guard = useSchemaNavigationGuard({ dirty: true, canSave, save, discard, invalid });
   return (
     <>
       <button type="button" onClick={() => guard.requestNavigation(leave)}>
@@ -63,6 +65,28 @@ it('protects same-tab links and lets the user stay or discard', async () => {
   expect(discard).toHaveBeenCalledOnce();
   expect(save).not.toHaveBeenCalled();
 });
+it('offers a direct return to invalid input without discarding, saving or leaving', async () => {
+  const save = vi.fn(),
+    discard = vi.fn(),
+    leave = vi.fn(),
+    locate = vi.fn();
+  render(
+    <Editor
+      save={save}
+      discard={discard}
+      leave={leave}
+      canSave={false}
+      invalid={{ message: 'Check items/goal', locate }}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Switch Workspace' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('Check items/goal');
+  expect(screen.queryByRole('button', { name: 'Save & continue' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Return to error' }));
+  await waitFor(() => expect(locate).toHaveBeenCalledOnce());
+  for (const action of [save, discard, leave]) expect(action).not.toHaveBeenCalled();
+});
+
 it('does not offer saving invalid or stale edits', () => {
   render(<Editor save={vi.fn()} leave={vi.fn()} canSave={false} />);
   fireEvent.click(screen.getByRole('button', { name: 'Switch Workspace' }));

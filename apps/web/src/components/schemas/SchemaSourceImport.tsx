@@ -172,7 +172,6 @@ export function SchemaSourceImport({
           Back
         </Button>
         <Button
-          variant="commit"
           size="sm"
           disabled={
             pending || !selected || existing(selected) || catalog.loading || !!catalog.error

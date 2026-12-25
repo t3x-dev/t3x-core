@@ -6,7 +6,10 @@ export function composeSlotInput(value: TransitionProtocolValue): string {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 }
 
-function parseSlotInput(current: TransitionProtocolValue, raw: string): TransitionProtocolValue {
+export function parseSlotInput(
+  current: TransitionProtocolValue,
+  raw: string
+): TransitionProtocolValue {
   if (typeof current === 'string') return raw;
   if (typeof current === 'number') {
     const number = Number(raw);

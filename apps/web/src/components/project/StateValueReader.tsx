@@ -1,5 +1,6 @@
 'use client';
 
+import { stateScalarLabel, stateValueType } from '@/domain/project/stateFieldTable';
 import styles from './StateValueReader.module.css';
 
 /** A deterministic reading layout for JSON values; never infers a domain or executes content. */
@@ -14,14 +15,8 @@ export function StateValueReader({
 }) {
   if (value === null || typeof value !== 'object') {
     return (
-      <span className="whitespace-pre-wrap break-words text-sm leading-6 text-[var(--text-primary)]">
-        {value === null
-          ? 'null'
-          : typeof value === 'boolean'
-            ? value
-              ? 'true'
-              : 'false'
-            : String(value)}
+      <span className={styles.scalar} data-type={stateValueType(value)}>
+        {stateScalarLabel(value)}
       </span>
     );
   }
@@ -166,7 +161,7 @@ export function StateSemanticReader({
                     {Object.hasOwn(tree.slots, column) ? (
                       <StateValueReader value={tree.slots[column]} compact />
                     ) : (
-                      '—'
+                      <span title="Absent">—</span>
                     )}
                   </td>
                 ))}

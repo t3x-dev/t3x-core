@@ -45,7 +45,9 @@ describe('Workspace branch reconciliation', () => {
     await setup?.cleanup();
   });
 
-  async function fixture() {
+  async function fixture(
+    initial: Record<string, unknown> = { product: { title: 'base', status: 'draft' }, keep: 1 }
+  ) {
     const projectId = (await insertProject(setup.db, { name: 'Reconciliation' })).projectId;
     await insertBranch(setup.db, { projectId, name: 'main' });
     const advance = async (value: Record<string, unknown>) => {
@@ -59,7 +61,7 @@ describe('Workspace branch reconciliation', () => {
         actor,
       });
     };
-    const base = await advance({ product: { title: 'base', status: 'draft' }, keep: 1 });
+    const base = await advance(initial);
     const workspaceId = 'workspace_branch:main';
     const draft = await upsertWorkspaceDraft(setup.db, {
       project_id: projectId,
@@ -105,6 +107,111 @@ describe('Workspace branch reconciliation', () => {
     expect(reconcileDocuments({ a: [1] }, { a: [1, 2] }, { a: [0, 1] }).conflicts).toEqual(['/a']);
     const dangerous = JSON.parse('{"__proto__":{"old":1}}');
     expect(reconcileDocuments(dangerous, {}, dangerous).current).toEqual({});
+  });
+
+  it('merges slots of aligned tree nodes without guessing identity or array order', () => {
+    const tree = (audience: string, outcome: string) => ({
+      content: {
+        trees: [{ key: 'prd', children: [{ key: 'summary', slots: { audience, outcome } }] }],
+      },
+    });
+    expect(reconcileDocuments(tree('a', 'b'), tree('mine', 'b'), tree('a', 'theirs'))).toEqual({
+      current: tree('mine', 'theirs'),
+      conflicts: [],
+    });
+    const a = { key: 'a', v: 0 },
+      b = { key: 'b', v: 0 };
+    for (const list of [[a, a], [a, b], [a]]) {
+      const mine = [{ ...a, v: 1 }, b];
+      const remote = [a, { ...b, v: 2 }];
+      if (list.length === 2 && list[1] === b) remote.reverse();
+      expect(reconcileDocuments({ list }, { list: mine }, { list: remote }).conflicts).toEqual([
+        '/list',
+      ]);
+    }
+  });
+
+  it('previews pending operations without writing and binds the decision to the exact batch', async () => {
+    const f = await fixture();
+    const next = await f.advance({ product: { title: 'base', status: 'live' }, keep: 1 });
+    const input = {
+      projectId: f.projectId,
+      workspaceId: f.workspaceId,
+      expectedWorkspaceRevision: f.init.draft.revision,
+      expectedRefHead: next.commitDigest,
+      localChanges: {
+        expected_revision: 0,
+        expected_ref_head: f.base.commitDigest,
+        operations: [{ set: { path: 'product/title', value: 'mine' } }],
+      },
+    };
+    const preview = await prepareWorkspaceReconciliation(setup.db, input);
+    expect(preview.merged).toEqual({ product: { title: 'mine', status: 'live' }, keep: 1 });
+    expect((await f.read())?.revision).toBe(input.expectedWorkspaceRevision);
+    const decision = {
+      ...input,
+      requestId: 'local-sync',
+      action: 'adopt' as const,
+      actor,
+      preparationDigest: preview.preparationDigest,
+    };
+    await expect(
+      decideWorkspaceReconciliation(setup.db, {
+        ...decision,
+        localChanges: { ...input.localChanges, reason: 'changed' },
+      })
+    ).rejects.toThrow('preparation changed');
+    await expect(
+      prepareWorkspaceReconciliation(setup.db, {
+        ...input,
+        localChanges: { ...input.localChanges, expected_revision: 1 },
+      })
+    ).rejects.toThrow('basis changed');
+    expect((await f.read())?.revision).toBe(input.expectedWorkspaceRevision);
+    const result = await decideWorkspaceReconciliation(setup.db, decision);
+    expect(result.value.kind).toBe('reconciled');
+    expect((await decideWorkspaceReconciliation(setup.db, decision)).value.kind).toBe('reused');
+    const ledger = workspaceAuthoringState((await f.read())!.workspace_state!).ledger;
+    expect(ledger.actions).toHaveLength(1);
+    expect(currentComposition(ledger)).toEqual(preview.merged);
+  });
+
+  it('resolves a single field in a keyed list and retains the independent branch change', async () => {
+    const doc = (a: number, b: number) => ({ items: [{ key: 'card', slots: { a, b } }] });
+    const f = await fixture(doc(1, 0));
+    const next = await f.advance(doc(3, 9));
+    const input = {
+      projectId: f.projectId,
+      workspaceId: f.workspaceId,
+      expectedWorkspaceRevision: f.init.draft.revision,
+      expectedRefHead: next.commitDigest,
+      localChanges: {
+        expected_revision: 0,
+        expected_ref_head: f.base.commitDigest,
+        operations: [{ set: { path: 'items/[key=card]/slots/a', value: 2 } }],
+      },
+    };
+    const preview = await prepareWorkspaceReconciliation(setup.db, input);
+    expect(preview.conflicts).toMatchObject([
+      {
+        path: '/items/0/slots/a',
+        kind: 'value',
+        base: { value: 1 },
+        ours: { value: 2 },
+        theirs: { value: 3 },
+      },
+    ]);
+    await decideWorkspaceReconciliation(setup.db, {
+      ...input,
+      requestId: 'resolve-list',
+      actor,
+      action: 'resolve',
+      preparationDigest: preview.preparationDigest,
+      resolutions: [{ conflictId: preview.conflicts[0]!.id, choice: 'custom', value: 4 }],
+    });
+    expect(
+      currentComposition(workspaceAuthoringState((await f.read())!.workspace_state!).ledger)
+    ).toEqual(doc(4, 9));
   });
 
   it('inherits a branch Schema and requires an explicit choice for simultaneous Schema edits', () => {

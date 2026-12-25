@@ -5,11 +5,23 @@ import type { WorkspaceChatRevisionReceipt } from '@/infrastructure/workspaceCha
 
 /** Advance the chat composer over its own membership writes, even when the
  * inspected Draft stays pinned or the receipts arrive out of order. */
-export function useWorkspaceChatRevision(scope: string, inspectedRevision: number) {
+type ChatRevision<T> = {
+  revision: T;
+  acknowledge: (receipt?: WorkspaceChatRevisionReceipt) => void;
+};
+export function useWorkspaceChatRevision(
+  scope: string,
+  inspectedRevision: number
+): ChatRevision<number>;
+export function useWorkspaceChatRevision(
+  scope: string,
+  inspectedRevision: number | undefined
+): ChatRevision<number | undefined>;
+export function useWorkspaceChatRevision(scope: string, inspectedRevision: number | undefined) {
   const writes = useMemo(() => createStore(() => new Set<number>()), [scope]);
   const confirmed = useStore(writes);
   let revision = inspectedRevision;
-  while (confirmed.has(revision)) revision++;
+  while (revision !== undefined && confirmed.has(revision)) revision++;
 
   const acknowledge = useCallback(
     (receipt?: WorkspaceChatRevisionReceipt) => {

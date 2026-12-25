@@ -24,8 +24,6 @@ const ALLOWED_FILES = new Set([
 const RAW_RGBA_ALLOWED_FILES = new Set([
   // Legacy animation CSS assembled in TS strings; tokenization is tracked separately.
   'utils/pageAnimations.ts',
-  // XYFlow minimap maskColor requires a concrete CSS color string.
-  'components/canvas/CanvasWorkspace.tsx',
 ]);
 
 function collectFiles(dir: string, files: string[] = []): string[] {
@@ -91,14 +89,5 @@ describe('visual token contract', () => {
 
   it('keeps raw rgba out of TS/TSX application UI except documented platform shims', () => {
     expect(collectViolations([FORBIDDEN_RAW_RGBA], RAW_RGBA_ALLOWED_FILES)).toEqual([]);
-  });
-
-  it('uses commit semantics for merge execution actions', () => {
-    const mergeActionBar = readFileSync(
-      path.join(ROOT, 'components/merge/MergeActionBar.tsx'),
-      'utf8'
-    );
-
-    expect(mergeActionBar).toMatch(/<Button\s+variant="commit"[\s\S]*\{t\('mergeConfirm'\)\}/);
   });
 });

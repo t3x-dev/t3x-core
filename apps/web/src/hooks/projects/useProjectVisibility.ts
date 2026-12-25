@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import { changeProjectVisibility } from '@/commands/projects/changeProjectVisibility';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { fetchProject } from '@/queries/projects';
@@ -23,6 +22,7 @@ export function useProjectVisibility(projectId: string) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<'saved' | 'current' | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -31,8 +31,11 @@ export function useProjectVisibility(projectId: string) {
       setCurrentVisibility(project.visibility);
       setError(null);
       useProjectStore.getState().updateProject(projectId, { visibility: project.visibility });
+      return true;
     } catch (loadError) {
+      setCurrentVisibility(null);
       setError(formatUserFacingError(loadError, 'Failed to load project visibility.'));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -46,6 +49,7 @@ export function useProjectVisibility(projectId: string) {
     async (visibility: ProjectVisibility, publicationConfirmed: boolean) => {
       if (!currentVisibility || visibility === currentVisibility) return;
       setSaving(true);
+      setSaved(null);
       setError(null);
       try {
         const result = await changeProjectVisibility(projectId, {
@@ -54,16 +58,18 @@ export function useProjectVisibility(projectId: string) {
           confirm_publication: visibility === 'public' ? publicationConfirmed : undefined,
         });
         setCurrentVisibility(result.project.visibility);
+        setSaved(result.changed ? 'saved' : 'current');
         useProjectStore.getState().updateProject(projectId, {
           visibility: result.project.visibility,
         });
-        toast.success(
-          result.changed ? 'Project visibility updated' : 'Project visibility is current'
-        );
       } catch (saveError) {
         if (errorCode(saveError) === 'CONFLICT') {
-          await load();
-          setError('Project visibility changed elsewhere. The current value has been refreshed.');
+          const refreshed = await load();
+          setError(
+            refreshed
+              ? 'Project visibility changed elsewhere. The current value has been refreshed.'
+              : 'Project visibility changed elsewhere. Reload visibility before trying again.'
+          );
         } else {
           setError(formatUserFacingError(saveError, 'Failed to update project visibility.'));
         }
@@ -75,8 +81,13 @@ export function useProjectVisibility(projectId: string) {
   );
 
   return {
-    clearError: () => setError(null),
+    clearError: () => {
+      setError(null);
+      setSaved(null);
+    },
+    saved,
     currentVisibility,
+    reload: load,
     error,
     loading,
     save,

@@ -1,5 +1,3 @@
-import type { MergeDecision } from '@t3x-dev/core';
-import { saveMergeDraft } from '@/infrastructure/mergeApi';
 import {
   type CreateProjectPullRequestInput,
   closeProjectPullRequest,
@@ -18,8 +16,10 @@ export type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,
   ApiProjectPullRequestCheck,
+  ApiProjectPullRequestCompareCandidate,
   ApiProjectPullRequestDetail,
   ApiPullRequestMergeReview,
+  MergeProjectPullRequestInput,
   ProjectPullRequestListOptions,
 } from '@/infrastructure/pullRequests';
 
@@ -65,15 +65,4 @@ export function fetchProjectPullRequestMergeReview(projectId: string, number: nu
   return getProjectPullRequestMergeReview(projectId, number);
 }
 
-/** Persist the decision on the merge draft; returns the draft's next decision revision. */
-export async function savePullRequestMergeDecision(
-  draftId: string,
-  decisions: MergeDecision,
-  expectedRevision: number
-): Promise<number> {
-  const draft = await saveMergeDraft(draftId, {
-    decisions,
-    expected_decision_revision: expectedRevision,
-  });
-  return draft.decisionRevision;
-}
+export { savePullRequestMergeDecision } from '@/infrastructure/pullRequests';

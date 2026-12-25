@@ -281,6 +281,23 @@ describe('Workspace chat message command', () => {
     expect((await findWorkspaceDraft(setup.db, projectId, workspaceId))?.revision).toBe(3);
   });
 
+  it('lists workspace chats newest first even outside the project conversation page', async () => {
+    const projectId = await fixture('workspace chat order');
+    const ids: string[] = [];
+    for (const day of [1, 3, 2]) {
+      const text = 'Chat ' + day;
+      const response = await send(projectId, { request_id: String(day), content: text });
+      const id = (await response.json()).data.conversation_id;
+      await setup.sql`UPDATE conversations SET created_at = ${new Date(Date.UTC(2026, 0, day))}
+        WHERE conversation_id = ${id}`;
+      ids.push(id);
+    }
+    const response = await app.request(
+      `/v1/projects/${projectId}/workspaces/${workspaceId}/source-chat/archive`
+    );
+    expect((await response.json()).data.conversation_ids).toEqual([ids[1], ids[2], ids[0]]);
+  });
+
   it('serializes two deletions in the same Workspace without losing either source update', async () => {
     const projectId = await fixture('concurrent delete');
     const ids: string[] = [];

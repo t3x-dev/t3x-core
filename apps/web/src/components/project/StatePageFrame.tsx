@@ -1,8 +1,9 @@
 'use client';
 
 import { ArrowUp, GitBranch } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { TabsContent } from '@/components/ui/tabs';
+import type { StateReading } from '@/hooks/commits/useStateReading';
 import styles from './StatePageFrame.module.css';
 
 export function StatePageFooter({
@@ -48,24 +49,48 @@ export function StatePageFrame({
   projectName,
   branch,
   view,
+  reading,
 }: {
   children: ReactNode;
   projectName: string;
   branch: string;
-  view: 'overview' | 'structure';
+  view: 'overview' | 'structure' | 'code';
+  reading?: StateReading;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
+  const activePanel = view === 'code' ? 'structure' : view;
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current;
+    if (!viewport || !reading) return;
+    const { positions } = reading.state;
+    const top = positions[view] ?? 0;
+    viewport.scrollTop = top;
+    let timer = 0;
+    function remember() {
+      if (!viewport || !reading) return;
+      positions[view] = viewport.scrollTop;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(reading.save, 180);
+    }
+    viewport.addEventListener('scroll', remember);
+    window.addEventListener('pagehide', reading.save);
+    return () => {
+      viewport.removeEventListener('scroll', remember);
+      window.removeEventListener('pagehide', reading.save);
+      window.clearTimeout(timer);
+    };
+  }, [reading, view]);
   return (
-    <div className={styles.scroll} ref={scrollRef} data-testid="state-page-scroll">
+    <div data-page-scroll className={styles.scroll} ref={scrollRef} data-testid="state-page-scroll">
       {(['overview', 'structure'] as const).map((panel) => (
         <TabsContent
           key={panel}
           value={panel}
-          className={panel === view ? `${styles.bounds} ${styles.content}` : undefined}
-          ref={panel === view ? topRef : undefined}
+          className={panel === activePanel ? `${styles.bounds} ${styles.content}` : undefined}
+          ref={panel === activePanel ? topRef : undefined}
         >
-          {panel === view ? children : null}
+          {panel === activePanel ? children : null}
         </TabsContent>
       ))}
       <StatePageFooter

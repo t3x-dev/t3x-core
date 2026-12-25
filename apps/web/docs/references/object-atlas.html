@@ -1,0 +1,3209 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T3X · 对象渲染参考</title><style>
+:root {
+  --line: #d9dfe6;
+  --s: #eef1f4;
+  --ink: #1b232e;
+  --mut: #596777;
+  --blue: #0969da;
+  --light: #f6f8fa;
+  --green: #16723b;
+  --amber: #915700;
+  --red: #b62630;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--ink);
+  font:
+    14px / 1.55 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "PingFang SC",
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+h4,
+p,
+blockquote,
+pre {
+  margin: 0;
+}
+button,
+input,
+select {
+  color: inherit;
+  font: inherit;
+}
+button,
+a,
+summary,
+select {
+  cursor: pointer;
+}
+button,
+a {
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--blue);
+}
+button:hover,
+a:hover {
+  text-decoration: underline;
+}
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  vertical-align: -3px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  stroke-width: 1.75;
+}
+header {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  background: white;
+  position: sticky;
+  z-index: 3;
+  top: 0;
+}
+header b {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.logo {
+  font:
+    bold 19px / 30px Arial,
+    sans-serif;
+  letter-spacing: -1px;
+  text-align: center;
+  height: 30px;
+  width: 30px;
+  color: #fff;
+  background: #192330;
+  border-radius: 8px;
+}
+.logo span {
+  color: #75bcff;
+}
+.slash {
+  color: #a6afb9;
+}
+.grow {
+  flex: 1;
+}
+.sub,
+small {
+  font-size: 12px;
+  color: var(--mut);
+  font-weight: 400;
+}
+code,
+pre,
+.mono {
+  font: 12px / 1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+code {
+  color: #576879;
+}
+nav,
+.flex,
+.between,
+.tabs,
+.row,
+.line,
+.pill,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.between,
+.tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+header nav {
+  height: 100%;
+  gap: 24px;
+}
+nav button {
+  color: var(--mut);
+  height: 100%;
+  position: relative;
+}
+nav .on {
+  font-weight: 600;
+  color: var(--ink);
+}
+nav .on:after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  border-bottom: 2px solid var(--blue);
+}
+aside {
+  position: fixed;
+  top: 60px;
+  bottom: 0;
+  left: 0;
+  width: 255px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  padding: 16px 13px 36px;
+  background: #fafbfd;
+  z-index: 2;
+  scrollbar-width: thin;
+}
+label.search {
+  display: flex;
+  align-items: center;
+  border: 1px solid #cfd6df;
+  border-radius: 7px;
+  padding: 0 9px;
+  gap: 8px;
+  color: var(--mut);
+  background: white;
+  font-size: 13px;
+  height: 34px;
+}
+input {
+  border: 0;
+  outline: none;
+  background: none;
+  width: 100%;
+  min-width: 0;
+}
+label:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px #ddedff;
+}
+kbd {
+  font: 11px var(--mono);
+  padding: 2px 4px;
+  background: white;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+.family {
+  margin: 20px 8px 6px;
+  color: var(--mut);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 550;
+  font-size: 12px;
+}
+.family small {
+  margin-left: auto;
+}
+.side {
+  width: 100%;
+  text-align: left;
+  justify-content: start;
+  padding: 7px 9px 7px 31px;
+  font-size: 13px;
+  color: #354254;
+  border-radius: 6px;
+}
+.side:hover,
+.row:hover,
+summary:hover {
+  background: var(--light);
+  text-decoration: none;
+}
+.side:hover {
+  background: #ebeff4;
+}
+.side.on {
+  background: #e1f0ff;
+  color: #0658b9;
+  font-weight: 600;
+  box-shadow: inset 3px 0 var(--blue);
+}
+.side small {
+  margin-left: auto;
+  font-size: 11px;
+}
+.side.on small {
+  color: inherit;
+}
+main {
+  margin-left: 255px;
+  padding: 28px clamp(22px, 4vw, 80px) 60px;
+  max-width: 1550px;
+}
+main.wide {
+  margin: auto;
+  max-width: 1450px;
+}
+.content {
+  max-width: 1100px;
+  margin: auto;
+}
+.crumb {
+  font-size: 13px;
+  color: var(--mut);
+}
+h1 {
+  font-size: 27px;
+  letter-spacing: -0.85px;
+  line-height: 1.27;
+}
+main h1 > span:only-child {
+  font-weight: 450;
+  font-size: 18px;
+  color: var(--mut);
+  margin-left: 10px;
+  letter-spacing: 0;
+}
+h2 {
+  font-size: 18px;
+  letter-spacing: -0.3px;
+}
+h3 {
+  font-size: 15px;
+}
+h4 {
+  font-size: 13px;
+}
+.lead {
+  margin: 9px 0 20px;
+  color: #4b5868;
+  max-width: 84ch;
+  line-height: 1.75;
+}
+.tabs {
+  background: #f2f4f7;
+  border: 1px solid #e0e5ea;
+  border-radius: 8px;
+  gap: 1px;
+  padding: 3px;
+}
+.tabs button,
+.btn,
+select {
+  padding: 5px 12px;
+  font-size: 13px;
+  border-radius: 5px;
+  color: var(--mut);
+}
+.tabs button.on,
+.btn,
+select {
+  background: white;
+  box-shadow:
+    0 1px 3px #14243812,
+    inset 0 0 0 1px var(--line);
+  color: var(--ink);
+}
+.tabs button.on {
+  font-weight: 550;
+}
+select {
+  border: 1px solid #d7dce2;
+  box-shadow: none;
+}
+button.on:hover,
+.tabs button:hover,
+.btn:hover {
+  text-decoration: none;
+  color: var(--blue);
+}
+.btn:hover {
+  background: #f6faff;
+}
+#stage {
+  border: 1px solid #d2dae3;
+  border-radius: 11px;
+  box-shadow: 0 2px 5px #14243808;
+  overflow: hidden;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.hd {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tile {
+  height: 36px;
+  width: 36px;
+  color: #155fb9;
+  background: #eaf3ff;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+}
+.tile svg {
+  height: 20px;
+  width: 20px;
+}
+.hd .grow {
+  min-width: 145px;
+}
+.hd small {
+  display: block;
+  margin-top: 2px;
+}
+.pill {
+  display: inline-flex;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 550;
+  color: #53606f;
+  background: #f0f2f5;
+  padding: 3px 9px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+.pill svg,
+.tiny svg {
+  width: 14px;
+  height: 14px;
+}
+.good {
+  color: var(--green);
+}
+.bad {
+  color: var(--red);
+}
+.warn {
+  color: var(--amber);
+}
+.blue {
+  color: var(--blue);
+}
+.pill.good {
+  background: #e5f7ec;
+}
+.pill.bad {
+  background: #ffebeb;
+}
+.pill.warn {
+  background: #fff4d8;
+}
+.pill.blue {
+  background: #e8f3ff;
+}
+.tools,
+.bar {
+  padding: 12px 22px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--s);
+}
+.bar {
+  border-top: 1px solid var(--s);
+  border-bottom: none;
+  background: #fafbfd;
+}
+.tools .flex,
+.bar .flex {
+  flex-wrap: wrap;
+}
+.pad {
+  padding: 20px 22px;
+}
+.row,
+.line,
+summary {
+  padding: 11px 20px;
+  min-width: 0;
+  font-size: 13px;
+}
+.row {
+  justify-content: flex-start;
+  width: 100%;
+  color: inherit;
+  border-bottom: 1px solid var(--s);
+  text-align: left;
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.line {
+  border-bottom: 1px solid var(--s);
+}
+.row .grow,
+.flex > * {
+  min-width: 0;
+}
+.row .grow,
+.line .grow {
+  overflow-wrap: anywhere;
+}
+.count {
+  white-space: nowrap;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  margin: 0 4px 1px 0;
+  flex: none;
+  color: #637282;
+}
+details[open] > summary:before {
+  transform: rotate(45deg) translateY(-2px);
+}
+details {
+  border-bottom: 1px solid var(--s);
+}
+details:last-child {
+  border-bottom: none;
+}
+details[open] > summary {
+  background: var(--light);
+}
+details > .pad {
+  padding: 14px 22px;
+}
+.tree {
+  padding: 0 16px 12px;
+}
+.tree summary {
+  padding: 11px 10px;
+}
+.tree > details > summary {
+  background: #f5f7fa;
+  border-radius: 5px;
+  margin-top: 5px;
+}
+.tree details details {
+  margin-left: 18px;
+  border-left: 1px solid #dce2e9;
+  padding-left: 10px;
+}
+.tree details details summary {
+  background: white;
+}
+.tree details details summary:hover {
+  background: #f7f9fc;
+}
+.delta {
+  padding: 2px 10px 14px 25px;
+}
+.delta .between {
+  margin: 7px 0;
+}
+.minus,
+.plus {
+  padding: 9px 12px 9px 34px;
+  font-size: 14px;
+  line-height: 1.65;
+  position: relative;
+  white-space: pre-wrap;
+}
+.minus {
+  background: #fff0f0;
+}
+.plus {
+  background: #eaf8f0;
+}
+.minus:before,
+.plus:before {
+  position: absolute;
+  left: 11px;
+  font: 16px var(--mono);
+  top: 10px;
+  color: var(--red);
+  content: "−";
+}
+.plus:before {
+  content: "+";
+  color: var(--green);
+}
+.pair {
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 9px 0;
+}
+.tiny {
+  font-size: 12px;
+}
+.note {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 18px;
+}
+.note > div {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  font-size: 13px;
+  color: var(--mut);
+}
+.note b {
+  color: var(--ink);
+  display: block;
+  margin-bottom: 5px;
+}
+.src {
+  border-top: 1px solid var(--line);
+  margin-top: 2px;
+  padding: 15px 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.src a {
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+}
+.src a svg {
+  width: 12px;
+  height: 12px;
+}
+.sc {
+  overflow: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  border-bottom: 1px solid #e6eaf0;
+  padding: 12px 18px;
+  vertical-align: middle;
+}
+th {
+  font-size: 12px;
+  color: #536071;
+  white-space: nowrap;
+  font-weight: 550;
+  background: var(--light);
+}
+tr:last-child td {
+  border-bottom: none;
+}
+tr:hover td {
+  background: #f9fbfd;
+}
+td button {
+  justify-content: start;
+  text-align: left;
+}
+.matrix td,
+.matrix th {
+  padding: 12px;
+}
+.matrix td:first-child {
+  min-width: 150px;
+}
+.matrix td small {
+  display: block;
+}
+.matrix td:nth-last-child(1) {
+  min-width: 63px;
+}
+.meta {
+  display: grid;
+  grid-template-columns: minmax(100px, 24%) 1fr;
+  gap: 12px;
+  font-size: 13px;
+}
+.meta > span {
+  color: var(--mut);
+}
+.meta > div {
+  min-width: 0;
+}
+.sheet {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  margin: 16px 0;
+}
+.paper {
+  padding: 24px;
+  line-height: 1.85;
+}
+.paper p,
+.paper h3 {
+  margin: 0 0 12px;
+}
+.paper p:last-child {
+  margin-bottom: 0;
+}
+blockquote {
+  padding: 11px 15px;
+  border-left: 3px solid #98bff1;
+  background: #f4f8fd;
+  line-height: 1.8;
+  margin: 10px 0;
+}
+mark {
+  color: inherit;
+  background: #ffeab0;
+  padding: 2px 0;
+}
+pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 13px 16px;
+  background: #f6f8fa;
+  border-radius: 6px;
+  margin: 8px 0;
+}
+.alert {
+  background: #fffaec;
+  color: #784700;
+  padding: 12px 22px;
+  font-size: 13px;
+  line-height: 1.65;
+  border-bottom: 1px solid #f7e7ba;
+}
+.mut {
+  color: var(--mut);
+}
+.topic {
+  margin: 20px 0 9px;
+}
+.reading {
+  font-size: 14px;
+  color: #384858;
+  line-height: 1.8;
+}
+.reading h2 {
+  margin: 26px 0 8px;
+  color: var(--ink);
+}
+.reading p {
+  margin: 10px 0;
+}
+.graph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 28px 18px;
+  background: radial-gradient(#dfe5ed 0.85px, transparent 0.95px) center / 15px 15px;
+}
+.graph > div {
+  display: grid;
+  gap: 12px;
+  text-align: center;
+}
+.graph button {
+  background: white;
+  border: 1px solid #b9c7d7;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px #15283d08;
+  padding: 12px;
+  font-weight: 600;
+  flex-direction: column;
+  color: var(--ink);
+  min-width: 128px;
+}
+.graph button.active {
+  border-color: #0969da;
+  box-shadow: 0 0 0 3px #ddedff;
+  color: #0969da;
+}
+.graph .edge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--mut);
+}
+.graph .edge svg {
+  width: 26px;
+  height: 26px;
+}
+.foot {
+  margin-top: 26px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+.foot button {
+  font-size: 13px;
+}
+.mini {
+  background: #f6f8fb;
+  padding: clamp(18px, 6vw, 66px) 6%;
+}
+.mini > div {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  max-width: 640px;
+  margin: auto;
+  overflow: hidden;
+}
+.mini .line {
+  flex-wrap: wrap;
+}
+.mini .line b {
+  min-width: 100px;
+}
+.mobile {
+  display: none;
+}
+@media (min-width: 1570px) {
+  .content {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  main {
+    max-width: none;
+  }
+}
+@media (max-width: 1000px) {
+  aside {
+    width: 213px;
+  }
+  main {
+    margin-left: 213px;
+    padding: 24px 18px;
+  }
+  .side {
+    padding-left: 12px;
+  }
+  .side small {
+    display: none;
+  }
+  header {
+    gap: 9px;
+    padding: 0 16px;
+  }
+  .hd {
+    padding: 16px;
+  }
+  .tree {
+    padding: 0 9px 9px;
+  }
+  th,
+  td {
+    padding: 11px 13px;
+  }
+  .delta {
+    padding-left: 12px;
+  }
+  header nav {
+    gap: 14px;
+  }
+}
+@media (max-width: 780px) {
+  aside {
+    display: none;
+    width: 265px;
+    box-shadow: 0 20px 25px #1232;
+  }
+  aside.shown {
+    display: block;
+  }
+  .side small {
+    display: block;
+  }
+  main {
+    margin: 0;
+    padding: 18px 12px;
+  }
+  header .desk {
+    display: none;
+  }
+  .mobile {
+    display: inline-flex;
+  }
+  header {
+    gap: 10px;
+    height: 55px;
+    padding: 0 12px;
+  }
+  aside {
+    top: 55px;
+  }
+  header nav {
+    font-size: 13px;
+    gap: 14px;
+  }
+  .note {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  h1 {
+    font-size: 23px;
+  }
+  main h1 > span:only-child {
+    font-size: 15px;
+  }
+  .tabs button {
+    padding: 5px 8px;
+  }
+  .hd .tile {
+    display: none;
+  }
+  .line,
+  .row,
+  summary,
+  .bar,
+  .tools,
+  .pad,
+  details > .pad,
+  .paper {
+    padding: 12px;
+  }
+  .tree details details {
+    margin-left: 4px;
+    padding-left: 5px;
+  }
+  .tree summary {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .delta {
+    padding-left: 4px;
+    padding-right: 3px;
+  }
+  .graph {
+    flex-direction: column;
+  }
+  .graph .edge svg {
+    transform: rotate(90deg);
+  }
+  .graph .edge {
+    flex-direction: row;
+  }
+  .sc table {
+    min-width: 510px;
+  }
+  .sc .matrix {
+    min-width: 820px;
+  }
+  .line {
+    flex-wrap: wrap;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .hd .grow {
+    min-width: 125px;
+  }
+  .row .grow {
+    min-width: 90px;
+  }
+  h2 {
+    font-size: 17px;
+  }
+  .mini {
+    padding: 16px 10px;
+  }
+  .tabs {
+    flex-wrap: wrap;
+  }
+  .crumb {
+    font-size: 12px;
+  }
+  main.wide {
+    padding: 18px 12px;
+  }
+}
+body [hidden],
+body aside[hidden],
+body #menu[hidden] {
+  display: none;
+}
+#lines summary b {
+  min-width: 54px;
+}
+#lines summary code {
+  flex-shrink: 0;
+}
+.side {
+  line-height: 1.55;
+}
+.family {
+  line-height: 1.6;
+}
+aside {
+  padding-top: 0;
+}
+aside > .search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-top: 15px;
+  box-shadow: 0 0 0 7px #fafbfd;
+}
+aside {
+  top: 65px;
+}
+.graph button:hover {
+  border-color: #0969da;
+}
+summary .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 630px) {
+  #lines summary {
+    flex-wrap: wrap;
+  }
+  #lines summary span.grow {
+    flex-basis: 100%;
+    margin-left: 21px;
+  }
+  summary {
+    flex-wrap: wrap;
+  }
+  .tools label.search {
+    max-width: 190px;
+  }
+}
+@media (max-width: 420px) {
+  header b {
+    display: none;
+  }
+  header nav {
+    gap: 10px;
+    font-size: 12px;
+  }
+  header {
+    gap: 7px;
+  }
+  .logo {
+    flex: none;
+  }
+  .tools,
+  .hd,
+  .crumb,
+  .bar,
+  .between {
+    flex-wrap: wrap;
+  }
+  .graph button {
+    max-width: 100%;
+  }
+}
+.graph button {
+  overflow-wrap: anywhere;
+}
+</style><body>
+<header><button class="mobile" aria-label="选择对象" aria-controls="list" id="menu"></button><div class="logo">T<span>.</span></div><b>T3X</b><span class="slash desk">/</span><strong class="desk">对象渲染参考</strong><span class="grow"></span><nav><button data-page="demo">渲染样例</button><button data-page="map">对象映射</button><button data-page="guide">使用说明</button></nav><span class="grow desk"></span><code class="desk">Reference</code></header>
+<aside><label class="search"><span id="searchicon"></span><input id="q" placeholder="查找对象或源码" aria-label="查找对象或源码"><kbd>/</kbd></label><div id="list"></div></aside><main></main>
+<!-- ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2023 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2025.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+—-
+
+The MIT License (MIT) (for portions derived from Feather)
+
+Copyright (c) 2013-2023 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ --><svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol id="iGitCompareArrows" viewBox="0 0 24 24"><circle cx="5" cy="6" r="3"/><path d="M12 6h5a2 2 0 0 1 2 2v7"/><path d="m15 9-3-3 3-3"/><circle cx="19" cy="18" r="3"/><path d="M12 18H7a2 2 0 0 1-2-2V9"/><path d="m9 15 3 3-3 3"/></symbol>
+<symbol id="iLayers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+<symbol id="iTable2" viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></symbol>
+<symbol id="iListOrdered" viewBox="0 0 24 24"><path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/></symbol>
+<symbol id="iQuote" viewBox="0 0 24 24"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/></symbol>
+<symbol id="iCircleCheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="iNetwork" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></symbol>
+<symbol id="iSearch" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="iArrowUpRight" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+<symbol id="iArrowRight" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="iChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="iChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="iPanelLeft" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+<symbol id="iFolder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="iFileText" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="iPencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+<symbol id="iCheck" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="iPlus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="iMinus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="iCodeXml" viewBox="0 0 24 24"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></symbol>
+<symbol id="iX" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="iBookOpen" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+<symbol id="iColumns2" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol>
+<symbol id="iRotateCcw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="iGitBranch" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+<symbol id="iClock" viewBox="0 0 24 24"><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="10"/></symbol>
+<symbol id="iArrowLeft" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+<symbol id="iShieldCheck" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="iHistory" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+<symbol id="iListFilter" viewBox="0 0 24 24"><path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/></symbol>
+<symbol id="iAlertCircle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+<symbol id="iBoxes" viewBox="0 0 24 24"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></symbol>
+<symbol id="iCheckCheck" viewBox="0 0 24 24"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></symbol>
+<symbol id="iChevronLeft" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="iGitCommitHorizontal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><line x1="3" x2="9" y1="12" y2="12"/><line x1="15" x2="21" y1="12" y2="12"/></symbol>
+<symbol id="iMessageSquare" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="iDatabase" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></symbol>
+<symbol id="iListTree" viewBox="0 0 24 24"><path d="M8 5h13"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="M3 10a2 2 0 0 0 2 2h3"/><path d="M3 5v12a2 2 0 0 0 2 2h3"/></symbol>
+<symbol id="iBraces" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></symbol>
+<symbol id="iHash" viewBox="0 0 24 24"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></symbol>
+<symbol id="iCornerDownRight" viewBox="0 0 24 24"><path d="m15 10 5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></symbol>
+<symbol id="iLink2" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></symbol>
+<symbol id="iSquareTerminal" viewBox="0 0 24 24"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></symbol>
+<symbol id="iExternalLink" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+<symbol id="iCircleDot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="iCircleX" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></symbol></svg><script>
+const db = [
+  {
+    id: 'diff',
+    f: 'D',
+    en: 'Structured diff',
+    cn: '净变更',
+    where: 'Workspace · Review · History',
+    brief: '对比范围和计数单位',
+    full: '分组、字段和关联证据',
+    src: [
+      'apps/web/src/components/workspace-shell/live/ProposalChanges.tsx',
+      'apps/web/src/domain/workspaces/proposalChanges.ts',
+      'apps/web/src/domain/workspaces/reviewComparison.ts',
+      'apps/web/src/domain/diff/structuredStateDiff.ts',
+    ],
+    note: '这里按字段计数。回执展示保存时的两端版本，后续草稿不会改写这次变化。',
+  },
+  {
+    id: 'field',
+    f: 'D',
+    en: 'Field change',
+    cn: '字段变化',
+    where: 'Workspace · State · PR',
+    brief: '字段、变化和两端版本',
+    full: '原始路径、值对与分组引用',
+    src: [
+      'apps/web/src/domain/workspaces/composeOperationStacks.ts',
+      'apps/web/src/components/workspaces/ComposeNodeHistoryPanel.tsx',
+    ],
+    note: '多条操作可能修改同一字段。净变化只说明结果，归因要看相应操作和分组。',
+  },
+  {
+    id: 'schemadiff',
+    f: 'D',
+    en: 'Schema impact',
+    cn: '定义变更',
+    where: 'Schema · Workspace',
+    brief: '约束变化和影响范围',
+    full: '两版定义和受影响的任务',
+    src: [
+      'apps/web/src/components/schemas/SchemaChangesView.tsx',
+      'apps/web/src/components/workspaces/SchemaReviewTab.tsx',
+    ],
+    note: '将定义变化与内容影响分开。保存候选、采用和发布各有独立结果。',
+  },
+  {
+    id: 'conflict',
+    f: 'D',
+    en: 'Merge conflict',
+    cn: '合并冲突',
+    where: 'Pull requests · Merge',
+    brief: '冲突目标和未决状态',
+    full: '基线、双方版本及解决结果',
+    src: [
+      'apps/web/src/components/project/PullRequestMergeReviewPanel.tsx',
+      'apps/web/src/components/merge/ConflictCard.tsx',
+    ],
+    note: '在有三方数据时并排展示。缺少基线就明确标出，不能从两边的差异猜出基线。',
+  },
+  {
+    id: 'state',
+    f: 'S',
+    en: 'Structured state',
+    cn: '已提交内容',
+    where: 'State · Review',
+    brief: '提交和结构范围',
+    full: '分组、字段值和历史入口',
+    src: [
+      'apps/web/src/components/project/StateFieldTable.tsx',
+      'apps/web/src/components/project/ProjectStateTab.tsx',
+      'apps/web/src/components/workspaces/WorkspaceReviewDocuments.tsx',
+    ],
+    note: '固定到所选提交。这里是结构节选，不能据此重建完整 State 或推断关系已删除。',
+  },
+  {
+    id: 'draft',
+    f: 'S',
+    en: 'Draft',
+    cn: '工作草稿',
+    where: 'Workspace',
+    brief: '工作区、基线和本地变化',
+    full: '已保存版本和工作副本的差异',
+    src: [
+      'apps/web/src/components/workspaces/WorkspaceCurrentDraft.tsx',
+      'apps/web/src/components/workspaces/DraftStructureEditor.tsx',
+      'apps/web/src/components/structure/StructureTree.tsx',
+    ],
+    note: '输入、应用到工作副本、保存到草稿是不同阶段。此处一项本地修改尚未保存。',
+  },
+  {
+    id: 'schema',
+    f: 'S',
+    en: 'YSchema',
+    cn: '定义与约束',
+    where: 'Schema · Workspace',
+    brief: '定义版本、节点与字段数',
+    full: '字段类型、约束和候选版本',
+    src: [
+      'apps/web/src/components/schemas/SchemaDefinitionTree.tsx',
+      'apps/web/src/components/schemas/SchemaDetailsPanel.tsx',
+      'apps/web/src/components/schemas/SchemaRulesView.tsx',
+    ],
+    note: '按绑定版本读约束。折叠方式和摘要长度可随任务调整。',
+  },
+  {
+    id: 'value',
+    f: 'S',
+    en: 'Field value',
+    cn: '值与类型',
+    where: '所有内容读取面',
+    brief: '类型和数组长度',
+    full: '缺失、不可读、空值与字面值',
+    src: [
+      'apps/web/src/components/project/StateValueReader.tsx',
+      'apps/web/src/components/workspace-shell/live/ProposalChanges.tsx',
+      'apps/web/src/domain/workspaces/changeFields.ts',
+    ],
+    note: '先判断能否读取，再区分缺失、null、空串、零、布尔值与同形字符串。',
+  },
+  {
+    id: 'case',
+    f: 'S',
+    en: 'Eval case',
+    cn: '评测定义',
+    where: 'State · Workspace',
+    brief: '用例名、断言数与预期输出',
+    full: '输入、预期输出与断言原文',
+    src: [
+      'apps/web/src/components/project/StateValueReader.tsx',
+      'apps/runner/src/schemas/eval-rules.ts',
+    ],
+    note: '这里的 evals 是业务内容。执行规则需要单独映射，定义本身不能证明已运行。',
+  },
+  {
+    id: 'repo',
+    f: 'T',
+    en: 'Repository',
+    cn: '仓库',
+    where: 'Explore · Project',
+    brief: '仓库名和可见性',
+    full: '目录、默认分支与版本',
+    src: [
+      'apps/web/src/components/project/ProjectDirectoryPage.tsx',
+      'apps/web/src/components/project/RepositoryIdentity.tsx',
+    ],
+    note: '目录行适合比较仓库。公开介绍和读取具体版本的访问条件分别判断。',
+  },
+  {
+    id: 'ref',
+    f: 'T',
+    en: 'Branch',
+    cn: '分支',
+    where: 'Workspace · State',
+    brief: '分支与当前指针',
+    full: '各分支的头提交及已选工作区的基线',
+    src: [
+      'apps/web/src/components/workspace-shell/live/BranchCard.tsx',
+      'apps/web/src/components/project/StateBranchControls.tsx',
+    ],
+    note: '分支可以推进。工作区单独定位，不能从同名分支推断草稿归属。',
+  },
+  {
+    id: 'catalog',
+    f: 'T',
+    en: 'Schema release',
+    cn: '定义版本',
+    where: 'Schema · Browse',
+    brief: '定义和发布状态',
+    full: '已发布版本、候选和工作区绑定',
+    src: [
+      'apps/web/src/components/schemas/SchemaReleaseList.tsx',
+      'apps/web/src/components/schemas/SchemaReleaseDetail.tsx',
+    ],
+    note: '版本数量只统计已发布项。候选与绑定另列，发布不等于当前工作区已采用。',
+  },
+  {
+    id: 'conversation',
+    f: 'T',
+    en: 'Conversation',
+    cn: '会话索引',
+    where: 'Workspace Shell',
+    brief: '标题、消息数和工作区',
+    full: '会话索引与最近活动',
+    src: [
+      'apps/web/src/components/workspace-shell/live/ConversationList.tsx',
+      'apps/web/src/components/workspace-shell/ConversationSidebar.tsx',
+    ],
+    note: '消息数需有可靠总数。当前页长度只代表这页，会话也不能替代草稿标识。',
+  },
+  {
+    id: 'pr',
+    f: 'T',
+    en: 'Pull request',
+    cn: '合并请求',
+    where: 'Pull requests',
+    brief: '编号、源与目标',
+    full: '检查状态与合并冲突',
+    src: [
+      'apps/web/src/components/project/ProjectReviewsTab.tsx',
+      'apps/web/src/components/project/PullRequestChangePreview.tsx',
+    ],
+    note: '检查通过仍可能存在冲突。是否能合并要看当前版本和服务端条件。',
+  },
+  {
+    id: 'runs',
+    f: 'T',
+    en: 'Run index',
+    cn: '检查记录',
+    where: 'Run',
+    brief: '检查类型和对象',
+    full: '各类记录的结果与详情入口',
+    src: [
+      'apps/web/src/components/checks/ProjectChecksPage.tsx',
+      'apps/web/src/domain/project/checks.ts',
+    ],
+    note: '这里是项目检查索引。每行说明检查主体，Runner 执行另有范围。',
+  },
+  {
+    id: 'engine',
+    f: 'T',
+    en: 'Runner execution',
+    cn: '执行记录',
+    where: 'Runner · Eval',
+    brief: '执行标识和评测结论',
+    full: '执行状态、评测、耗时和轨迹可用性',
+    src: [
+      'apps/web/src/components/optimiser/RunsTable.tsx',
+      'apps/runner/src/schemas/run-record.ts',
+      'apps/web/src/infrastructure/runner.ts',
+    ],
+    note: '执行完成可以同时伴随评测失败。没有轨迹时保留可用结果，不补造步骤。',
+  },
+  {
+    id: 'metric',
+    f: 'T',
+    en: 'Metrics',
+    cn: '指标对比',
+    where: 'Runner · Eval',
+    brief: '版本与主要变化量',
+    full: '两端取值、单位和差值',
+    src: [
+      'apps/web/src/components/optimiser/metrics/DimensionScoreCard.tsx',
+      'apps/web/src/components/optimiser/metrics/MetricsDelta.tsx',
+      'apps/runner/src/schemas/eval-result.ts',
+    ],
+    note: '先核对数据集、规则与单位是否可比。延迟更低与得分更低的含义不同。',
+  },
+  {
+    id: 'access',
+    f: 'T',
+    en: 'Access & policy',
+    cn: '访问与策略',
+    where: 'Settings · Community',
+    brief: '分支策略与查看范围',
+    full: '项目授权和独立的分支条件',
+    src: [
+      'apps/web/src/components/project/ProjectCollaborationPanel.tsx',
+      'apps/web/src/components/project/settings/ProjectBranchRulesSettings.tsx',
+      'packages/api-client/src/collaboration.ts',
+    ],
+    note: '只展示当前允许查看的信息。项目授权与分支限制分开判断，角色标签本身不授予操作权。',
+  },
+  {
+    id: 'ops',
+    f: 'Q',
+    en: 'YOps',
+    cn: '有序操作',
+    where: 'Workspace · Review',
+    brief: '序号、动词与目标',
+    full: '源操作顺序、路径和影响字段',
+    src: [
+      'apps/web/src/components/workspaces/ComposeOperationStacks.tsx',
+      'apps/web/src/domain/workspaces/composeOperationStacks.ts',
+      'apps/web/src/domain/yops/opCardModel.ts',
+    ],
+    note: '保留原操作顺序。一个源操作可以映射到多条 Effect 操作，序号只能在对应范围内使用。',
+  },
+  {
+    id: 'effect',
+    f: 'Q',
+    en: 'Effect',
+    cn: '可重放变更',
+    where: 'Review · History',
+    brief: '基线、结果与驱动',
+    full: '按序的操作和输入',
+    src: [
+      'packages/transition/src/contracts.ts',
+      'packages/application/src/workspace-authoring/compilation.ts',
+    ],
+    note: '示例使用 YOps 驱动。其他驱动按自身定义展示，不能套用同一操作语法。',
+  },
+  {
+    id: 'action',
+    f: 'Q',
+    en: 'Draft action',
+    cn: '草稿动作',
+    where: 'Workspace · Activity',
+    brief: '动作、状态与版本范围',
+    full: '生成者、应用者和关联操作',
+    src: [
+      'apps/web/src/components/workspaces/ComposeActivityTimeline.tsx',
+      'apps/web/src/components/workspaces/ComposeNodeHistoryPanel.tsx',
+    ],
+    note: '区分动作整体的理由和某组操作的理由。原始索引要结合动作及版本定位。',
+  },
+  {
+    id: 'commit',
+    f: 'Q',
+    en: 'Commit',
+    cn: '提交历史',
+    where: 'State · History',
+    brief: '提交标识和历史摘要',
+    full: '父提交、决定和结果引用',
+    src: [
+      'apps/web/src/components/history/CommitHistoryRow.tsx',
+      'apps/web/src/components/history/CommitHistoryDiffView.tsx',
+      'apps/web/src/components/history/CommitEvidence.tsx',
+    ],
+    note: '标题和作者是历史展示信息。区分父提交、Decision 与结果 State。',
+  },
+  {
+    id: 'trace',
+    f: 'Q',
+    en: 'Trace & span',
+    cn: '执行轨迹',
+    where: 'Runner · Eval',
+    brief: '执行、步骤数、耗时和状态',
+    full: '步骤、父引用与可用输入输出',
+    src: [
+      'apps/web/src/components/optimiser/trace/TraceTimeline.tsx',
+      'apps/web/src/components/optimiser/trace/SpanCard.tsx',
+      'apps/runner/src/schemas/run-record.ts',
+    ],
+    note: '按 step_index 读顺序，用 parent_step_id 表达有依据的层级。耗时不能单独证明起点、并发或父子计时范围。',
+  },
+  {
+    id: 'log',
+    f: 'Q',
+    en: 'Log excerpt',
+    cn: '运行日志',
+    where: 'Run · Validation',
+    brief: '检查步骤、错误和截断提示',
+    full: '原始顺序、筛选与行详情',
+    src: [
+      'apps/web/src/domain/project/checks.ts',
+      'apps/web/src/components/checks/ProjectChecksPage.tsx',
+    ],
+    note: '按原文顺序查看节选。时间和级别来自这里的样例行。截断标志本身不能确定缺少的是哪一段。',
+  },
+  {
+    id: 'agent',
+    f: 'Q',
+    en: 'Agent steps',
+    cn: '助手活动',
+    where: 'Chat',
+    brief: '回复进度和动作数量',
+    full: '已报告的活动及提案入口',
+    src: [
+      'apps/web/src/components/workspace-shell/live/ReplyProgress.tsx',
+      'apps/web/src/components/workspaces/WorkspaceAssistantActivity.tsx',
+    ],
+    note: '只展示可见的活动与结果。生成结束不能说明提案已保存。',
+  },
+  {
+    id: 'source',
+    f: 'P',
+    en: 'Source',
+    cn: '原始材料',
+    where: 'Workspace · Sources',
+    brief: '材料类型、消息与片段',
+    full: '原文、定位和所选范围',
+    src: [
+      'apps/web/src/components/sources/ConversationSourceEvidencePage.tsx',
+      'apps/web/src/components/workspace-shell/live/SourcePicker.tsx',
+      'apps/web/src/types/sourceEvidence.ts',
+    ],
+    note: '材料可以只提供上下文。只有相应引用才能支持对变更依据的说明。',
+  },
+  {
+    id: 'evidence',
+    f: 'P',
+    en: 'Evidence',
+    cn: '证据引用',
+    where: 'Diff · Review · History',
+    brief: '引用范围、数量与可用性',
+    full: '定位、引文及可读范围',
+    src: [
+      'apps/web/src/components/workspaces/ProposalGenerationReviewView.tsx',
+      'packages/api/src/lib/proposal-generation-projection.ts',
+      'apps/web/src/types/sourceEvidence.ts',
+    ],
+    note: '保留引用定位和访问限制。组级引用只能解释组级来源，不能直接作为逐字段证据。',
+  },
+  {
+    id: 'reason',
+    f: 'P',
+    en: 'Rationale',
+    cn: '理由说明',
+    where: 'Inspector · Decision',
+    brief: '说明来源和适用范围',
+    full: '生成说明与独立的引用',
+    src: [
+      'apps/web/src/domain/workspaces/authoringReview.ts',
+      'apps/web/src/components/workspaces/ComposeNodeHistoryPanel.tsx',
+      'packages/transition/src/contracts.ts',
+    ],
+    note: '只有确认作者是 AI 才标为 AI 说明。未提供理由时保留未知，不替作者补写。',
+  },
+  {
+    id: 'message',
+    f: 'P',
+    en: 'Message',
+    cn: '对话消息',
+    where: 'Workspace Shell',
+    brief: '作者、提案与回复时点',
+    full: '消息节选、提案和另一次保存的回执',
+    src: [
+      'apps/web/src/components/workspace-shell/live/RichMessage.tsx',
+      'apps/web/src/components/workspace-shell/live/LiveConversation.tsx',
+    ],
+    note: '保留简短回复和相应的对象入口。查看历史消息不执行保存。',
+  },
+  {
+    id: 'doc',
+    f: 'P',
+    en: 'Document',
+    cn: '长文档',
+    where: 'State · Schema',
+    brief: '文档标题、版本和章节数',
+    full: '按标题分段的原文',
+    src: [
+      'apps/web/src/components/project/StatePrdReader.tsx',
+      'apps/web/src/components/project/StatePromptReader.tsx',
+      'apps/web/src/components/project/StateSkillReader.tsx',
+    ],
+    note: '此处展示面向阅读的片段。按文档类型组织长文，并标明所选版本。',
+  },
+  {
+    id: 'proposal',
+    f: 'V',
+    en: 'Proposal',
+    cn: '变更提案',
+    where: 'Chat · Workspace',
+    brief: '提案、版本与变更范围',
+    full: '来源分组、历史差异和保存回执',
+    src: [
+      'apps/web/src/components/workspace-shell/live/ProposalCards.tsx',
+      'apps/web/src/components/workspace-shell/live/ProposalChanges.tsx',
+      'apps/web/src/components/workspaces/ProposalGenerationReviewView.tsx',
+    ],
+    note: '这是历史提案。对于可应用的聊天提案，折叠或筛选不改变整份提案的保存范围。',
+  },
+  {
+    id: 'receipt',
+    f: 'V',
+    en: 'Save receipt',
+    cn: '保存回执',
+    where: 'Workspace · Activity',
+    brief: '结果、对象与相应版本',
+    full: '请求身份和已确认的动作',
+    src: [
+      'apps/web/src/components/workspace-shell/live/ProposalCards.tsx',
+      'apps/web/src/components/workspace-shell/live/ProposalControls.tsx',
+    ],
+    note: '保存草稿不会创建提交。切换样例可比较查无保存、回执不可用和写入结果未确认。',
+  },
+  {
+    id: 'review',
+    f: 'V',
+    en: 'Review snapshot',
+    cn: '固定审核',
+    where: 'Workspace · Run',
+    brief: '固定快照、工作区版本与决定',
+    full: '检查主体和观测结果',
+    src: [
+      'apps/web/src/components/workspaces/WorkspaceSnapshotReview.tsx',
+      'apps/web/src/components/workspaces/WorkspaceReviewValidation.tsx',
+      'apps/web/docs/business.md',
+    ],
+    note: '固定 Review 保留当时的工作区版本。旧检查不能用于新版本的决定。',
+  },
+  {
+    id: 'statement',
+    f: 'V',
+    en: 'Statement',
+    cn: '可核查声明',
+    where: 'Review · History',
+    brief: '主体、类型和声明者',
+    full: '声明内容、对象与适用范围',
+    src: [
+      'packages/transition/src/contracts.ts',
+      'packages/core/src/transition-statements/profiles.ts',
+    ],
+    note: '先识别声明类型再解释内容。本例是回放验证，不能据此推断已经接受或提交。',
+  },
+  {
+    id: 'check',
+    f: 'V',
+    en: 'Check & finding',
+    cn: '检查与发现',
+    where: 'Run · Review',
+    brief: '结论、版本和时效',
+    full: '证据要求、历史观测和发现位置',
+    src: [
+      'apps/web/src/components/workspaces/WorkspaceSchemaDiagnostics.tsx',
+      'apps/web/src/domain/project/checks.ts',
+      'apps/web/src/domain/project/yschemaValidation.ts',
+    ],
+    note: '区分未观测、缺少必需证据、不适用、失败和过期。保留旧结果与当前适用范围。',
+  },
+  {
+    id: 'eval',
+    f: 'V',
+    en: 'Eval result',
+    cn: '评测结果',
+    where: 'Runner · Eval',
+    brief: '结果、规则版本和分数',
+    full: '预期输出、实际输出和各项权重',
+    src: [
+      'apps/runner/src/schemas/eval-result.ts',
+      'apps/web/src/components/optimiser/AssertionsSection.tsx',
+    ],
+    note: '保留评测返回的分数。预期和实际值分别标注，避免误读为一次写入前后的差异。',
+  },
+  {
+    id: 'decision',
+    f: 'V',
+    en: 'Decision',
+    cn: '决定',
+    where: 'Review · History',
+    brief: '审阅引用、结论和提交状态',
+    full: '决定者、理由、证据与历史结果',
+    src: [
+      'apps/web/src/components/workspaces/ChangeDecisionPanel.tsx',
+      'apps/web/src/domain/workspaces/changeDecision.ts',
+      'packages/transition/src/contracts.ts',
+    ],
+    note: '通过检查不等于接受。拒绝不推进历史，授权覆盖也要保留失败发现。',
+  },
+  {
+    id: 'relation',
+    f: 'G',
+    en: 'Relations',
+    cn: '对象关系',
+    where: 'State · Schema',
+    brief: '起点、方向和终点',
+    full: '围绕选中对象的关系与节点信息',
+    src: [
+      'apps/web/src/components/relations/RelationsList.tsx',
+      'apps/web/src/components/relations/RelationsGraph.tsx',
+      'apps/web/src/components/schemas/SchemaRelationsView.tsx',
+    ],
+    note: '简单关系可以用一行表达。方向影响判断时，关系图可帮助追踪上下游。',
+  },
+  {
+    id: 'transition',
+    f: 'G',
+    en: 'Transition',
+    cn: '变更链路',
+    where: 'Review · History',
+    brief: '审阅对象、结论和引用方向',
+    full: '决定、提案与 Effect 的直接引用',
+    src: [
+      'apps/web/src/components/workspaces/TransitionReviewPanel.tsx',
+      'packages/transition/src/contracts.ts',
+      'AGENTS.md',
+    ],
+    note: 'Transition 是应用聚合。箭头表达引用方向，不能当作执行时间线。拒绝后不画出成功提交。',
+  },
+];
+const $ = (s) => document.querySelector(s),
+  $$ = (s) => [...document.querySelectorAll(s)],
+  by = (id) => db.find((o) => o.id === id),
+  I = (n) => '<svg aria-hidden="true"><use href="#i' + n + '"></use></svg>',
+  esc = (v) => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const fam = {
+  D: ['Diff', '比较', 'GitCompareArrows', '两版之间，哪些值不同？'],
+  S: ['Structure', '结构', 'Layers', '这个版本里有什么？'],
+  T: ['Table', '清单', 'Table2', '哪条记录值得打开？'],
+  Q: ['Sequence', '序列', 'ListOrdered', '先后做了什么？'],
+  P: ['Passage', '原文', 'Quote', '原话、作者与上下文是什么？'],
+  V: ['Verdict', '结论', 'CircleCheck', '主体处于什么状态？依据是什么？'],
+  G: ['Graph', '关系', 'Network', '哪些对象之间有直接关系？'],
+};
+const ico = (f) => I(fam[f][2]),
+  go = (id, s, cls = '') => '<button class="' + cls + '" data-go="' + id + '">' + s + '</button>',
+  link = (id, s) => go(id, s + ' ' + I('ArrowUpRight'), 'tiny'),
+  pill = (t, c = '') =>
+    '<span class="pill ' +
+    c +
+    '">' +
+    (c === 'good'
+      ? I('Check')
+      : c === 'bad'
+        ? I('CircleX')
+        : c === 'warn'
+          ? I('AlertCircle')
+          : '') +
+    t +
+    '</span>',
+  details = (title, x, on = false) =>
+    '<details ' + (on ? 'open' : '') + '><summary>' + title + '</summary>' + x + '</details>',
+  pad = (x) => '<div class="pad">' + x + '</div>',
+  bar = (x, y = '') => '<div class="bar between"><span>' + x + '</span>' + y + '</div>',
+  tools = (x, y = '') => '<div class="tools"><div class="flex">' + x + '</div>' + y + '</div>',
+  plain = (x) => '<div class="paper">' + x + '</div>',
+  alertBox = (x) => '<div class="alert">' + x + '</div>',
+  raw = (x) => '<pre>' + esc(typeof x === 'string' ? x : JSON.stringify(x, null, 2)) + '</pre>',
+  meta = (arr) =>
+    '<div class="meta">' +
+    arr.map(([l, v]) => '<span>' + l + '</span><div>' + v + '</div>').join('') +
+    '</div>',
+  short = (x) => '<small>' + x + '</small>',
+  table = (cols, rows) =>
+    '<div class="sc"><table><thead><tr>' +
+    cols.map((c) => '<th>' + c + '</th>').join('') +
+    '</tr></thead><tbody>' +
+    rows.map((row) => '<tr>' + row.map((x) => '<td>' + x + '</td>').join('') + '</tr>').join('') +
+    '</tbody></table></div>',
+  tree = (title, x, end, on = false) =>
+    details('<strong>' + title + '</strong><span class="count sub">' + end + '</span>', x, on),
+  line = (title, value) =>
+    '<div class="line"><span class="grow">' + title + '</span>' + value + '</div>',
+  bad = (t) => pill(t, 'bad'),
+  ok = (t) => pill(t, 'good'),
+  warn = (t) => pill(t, 'warn'),
+  blue = (t) => pill(t, 'blue'),
+  diff = (a, b) =>
+    '<div class="pair">' +
+    (a !== undefined ? '<div class="minus">' + a + '</div>' : '') +
+    (b !== undefined ? '<div class="plus">' + b + '</div>' : '') +
+    '</div>';
+const ext = (url, t) =>
+  '<a target="_blank" rel="noopener" href="' + url + '">' + t + I('ArrowUpRight') + '</a>';
+let cur = by('diff'),
+  page = 'demo',
+  mode = 'full';
+const item = (title, sub, tag, preview, body) => ({ title, sub, tag, preview, body }),
+  path =
+    'content/trees/[key=candidate]/children/[key=instructions]/children/[key=extract_actions]/slots/body',
+  old = '按原文顺序识别明确需要执行的事项。',
+  now = '按原文顺序提取明确要求执行的事项，排除背景描述和已完成的工作。',
+  quote = '只提取还需要做的事，背景和已经做完的都不要列进去。',
+  asserts = [
+    '只输出“未找到明确的待办事项。”',
+    '不生成 Markdown 复选框。',
+    '不将已完成的任务列为待办。',
+  ],
+  none = '未找到明确的待办事项。',
+  record = 'A2 · Content r1 → r2',
+  user = '请把会议记录整理成清单。<mark>' + quote + '</mark> 合并重复项，第一次出现的顺序不要变。';
+const citations =
+  '<div class="between"><b>Source</b>' +
+  pill('Group · G1', 'blue') +
+  '</div><blockquote>' +
+  quote +
+  '</blockquote><div class="between">' +
+  short('Conversation · Message 12 · Original excerpt') +
+  link('source', 'View source') +
+  '</div>';
+const ai = details('AI rationale · G1', pad('排除完成项，避免把进度汇报误当成新的待办。'));
+const exact = details(
+  'Technical details',
+  pad(
+    meta([
+      ['Field path', '<code>' + path + '</code>'],
+      ['Action', 'A2 · Source operation 1'],
+      ['Group', 'G1 · source_backed'],
+    ]) + raw({ set: { path, value: now } })
+  )
+);
+const tests = [
+  [
+    'project_weekly_meeting_long',
+    '林悦周三整理反馈。议程已发出。陈浩更新说明。',
+    '- [ ] 林悦周三整理反馈\n- [ ] 陈浩更新说明',
+    ['保留周三。', '只输出两条任务。'],
+  ],
+  [
+    'travel_preparation_mixed_context',
+    '车站施工，出发前确认接送地点。',
+    '- [ ] 确认接送地点',
+    ['不得新增调整路线。'],
+  ],
+  [
+    'procurement_cross_paragraph_duplicates',
+    '采购两盒彩笔。\n记得买两盒彩笔。',
+    '- [ ] 采购两盒彩笔',
+    ['只输出一次。'],
+  ],
+  [
+    'shipping_distinct_recipients',
+    '把资料发给甲组，再发给乙组。',
+    '- [ ] 发给甲组\n- [ ] 发给乙组',
+    ['分成两项。'],
+  ],
+  [
+    'owner_and_deadline',
+    '林悦周三前提交预算，核对库存。',
+    '- [ ] 林悦周三前提交预算\n- [ ] 核对库存',
+    ['不为库存任务补写负责人。'],
+  ],
+  [
+    'long_daily_report_without_actions',
+    '昨天已完成书籍登记和标签粘贴。借阅人数同比增加。',
+    none,
+    asserts,
+  ],
+];
+const mods = [
+  ['提取明确行动项', 'extract_actions', 'Body', old, now],
+  [
+    '合并重复项',
+    'merge_duplicates',
+    'Body',
+    '合并相似待办。',
+    '只合并同一任务，保留第一次出现的位置。',
+  ],
+  [
+    '保留负责人和期限',
+    'preserve_details',
+    'Body',
+    '标注责任人和时间。',
+    '只保留原文明确给出的责任人和期限。',
+  ],
+  [
+    '核对清单',
+    'verify_checklist',
+    'Body',
+    '核对任务数量。',
+    '逐条核对是否能在原文中找到对应的要求。',
+  ],
+  ['清单说明', 'manifest', 'Summary', '生成行动清单。', '按原文顺序输出去重后的 Markdown 清单。'],
+];
+const fields = mods.map((m, i) => ({ title: m[0], key: m[1], name: m[2], a: m[3], b: m[4], i }));
+tests.forEach(([key, input, result, checks]) =>
+  Object.entries({
+    Title: key.replaceAll('_', ' '),
+    Input: input,
+    'Expected output': result,
+    Assertions: checks,
+  }).forEach(([name, b]) => fields.push({ title: key, key, name, b, i: fields.length }))
+);
+function val(v) {
+  return Array.isArray(v) ? v.map((s, i) => i + 1 + '. ' + s).join('\n') : v;
+}
+function frow(o) {
+  return (
+    '<div class="delta"><div class="between"><strong class="tiny">' +
+    o.name +
+    '</strong><button class="tiny" data-inspect="' +
+    o.i +
+    '">View details ' +
+    I('ArrowRight') +
+    '</button></div>' +
+    diff(o.a, val(o.b)) +
+    (o.i === 0
+      ? '<div class="between">' +
+        link('evidence', I('Link2') + ' 1 group citation') +
+        short('G1 · Source-backed') +
+        '</div>'
+      : o.i === 2
+        ? short('G3 · Inferred · No direct citation')
+        : o.i >= 25
+          ? short('G6 · Recommended · No direct citation')
+          : '') +
+    '</div>'
+  );
+}
+const mark = (txt, added) =>
+  '<span class="count ' +
+  (added ? 'good' : 'warn') +
+  '">' +
+  I(added ? 'Plus' : 'Pencil') +
+  ' ' +
+  txt +
+  '</span>';
+function renderTree() {
+  return (
+    tools(
+      '<b>29 field changes</b> <span class="good">+ 24 added</span> <span class="warn">' +
+        I('Pencil') +
+        ' 5 edited</span>',
+      '<button id="expand">Expand all</button>'
+    ) +
+    '<div class="tree">' +
+    [
+      ['instructions', fields.slice(0, 3)],
+      ['checks', [fields[3]]],
+      ['manifest', [fields[4]]],
+      ['evals', fields.slice(5)],
+    ]
+      .map(([group, rows], j) =>
+        details(
+          I('Folder') + short('candidate /') + ' <b>' + group + '</b>' + mark(rows.length, j === 3),
+          [...new Set(rows.map((o) => o.key))]
+            .map((k) => {
+              const a = rows.filter((o) => o.key === k),
+                o = a[0];
+              return details(
+                '<b>' +
+                  o.title +
+                  '</b>' +
+                  (k === o.title ? '' : '<code>' + k + '</code>') +
+                  mark(a.length, j === 3),
+                a.map(frow).join(''),
+                !o.i
+              );
+            })
+            .join(''),
+          !j
+        )
+      )
+      .join('') +
+    '</div>' +
+    bar(short('29 fields · 11 source operations'), link('ops', 'View YOps'))
+  );
+}
+function inspect(i) {
+  const o = fields[i],
+    panel = $('#stage');
+  panel.querySelector('.primary').hidden = true;
+  const section = document.createElement('div');
+  section.id = 'inspect';
+  section.innerHTML =
+    tools(
+      '<button id="back">' + I('ArrowLeft') + ' All changes</button>',
+      short('Field ' + (i + 1) + ' of 29')
+    ) +
+    head('D', o.name, o.key + ' · ' + record, o.a !== undefined ? warn('Edited') : ok('Added')) +
+    selected(i) +
+    bar(
+      '<button data-inspect="' + ((i + 28) % 29) + '">' + I('ChevronLeft') + ' Previous</button>',
+      '<button data-inspect="' + ((i + 1) % 29) + '">Next ' + I('ChevronRight') + '</button>'
+    );
+  $('#inspect')?.remove();
+  panel.append(section);
+  $('#back').focus({ preventScroll: true });
+  panel.scrollIntoView({ block: 'start' });
+}
+const content = {};
+function add(id, ...args) {
+  content[id] = item(...args);
+}
+add(
+  'diff',
+  'Proposal receipt',
+  record + '   ·   Dec 18, 15:28',
+  ok('Saved to draft'),
+  '29 field changes · 24 added · 5 edited',
+  renderTree()
+);
+add(
+  'field',
+  'Body',
+  'Instructions / extract_actions · ' + record,
+  warn('Edited'),
+  '排除背景和已经完成的工作',
+  pad(diff(old, now) + citations) +
+    ai +
+    exact +
+    bar(short('Group G1 · 1 source operation'), link('ops', 'View YOps'))
+);
+add(
+  'schemadiff',
+  'Field requirement',
+  'checklist · Definition v2 → candidate 3',
+  warn('1 affected task'),
+  'deadline · optional → required',
+  pad('<b>Task / deadline</b>' + diff('required: false', 'required: true')) +
+    alertBox(
+      '1 task has no deadline. Publishing this definition will not fill the missing value.'
+    ) +
+    bar('Affected task · 01', link('schema', 'View definition'))
+);
+add(
+  'conflict',
+  'Merge conflict',
+  'PR #14 · rules 8ce2041 → main a81c92e',
+  warn('Unresolved'),
+  'output_format · Both sides changed',
+  pad(
+    meta([
+      ['Base', 'Plain text'],
+      ['Target · main', 'Markdown checklist'],
+      ['Source · rules', 'Numbered list'],
+      ['Resolution', warn('Not selected')],
+    ])
+  ) + bar('1 field needs a decision', link('pr', 'View request'))
+);
+const nested = (pairs) =>
+  '<div class="tree">' +
+  pairs
+    .map(([name, desc, data], i) => tree(I('Folder') + ' ' + name, pad(meta(data)), desc, !i))
+    .join('') +
+  '</div>';
+const stateRows = [
+  [
+    'Instructions',
+    '3 rules',
+    [
+      ['extract_actions', old],
+      ['merge_duplicates', '合并相似待办。'],
+      ['preserve_details', '标注责任人和时间。'],
+    ],
+  ],
+  ['Checks', '1 rule', [['verify_checklist', '核对任务数量。']]],
+  ['Manifest', '1 field', [['summary', '生成行动清单。']]],
+];
+add(
+  'state',
+  'Checklist assistant',
+  'main · a81c92e · Committed state',
+  pill('Structure excerpt'),
+  'candidate · 3 groups',
+  tools(I('GitCommitHorizontal') + ' <b>a81c92e</b>', link('commit', 'Version history')) +
+    nested(stateRows) +
+    bar('Selected fields only · Relations omitted') +
+    details(
+      'Raw selection · extract_actions',
+      pad(raw({ key: 'extract_actions', slots: { body: old } }))
+    )
+);
+add(
+  'draft',
+  'Current draft',
+  'Workspace W3 · Based on a81c92e',
+  warn('1 local edit'),
+  'Content r2 · 1 unsaved change',
+  alertBox('Working copy differs from saved Content r2.') +
+    nested([
+      [
+        'Manifest',
+        'Local change',
+        [
+          ['Saved', mods[4][4]],
+          ['Working copy', '将会议记录整理为待办清单。'],
+        ],
+      ],
+      ['Instructions', '3 rules', mods.slice(0, 3).map((m) => [m[0], m[4]])],
+      ['Checks', '1 rule', [[mods[3][0], mods[3][4]]]],
+      ['Evaluations', '6 cases', tests.map((t) => [t[0], t[1]])],
+    ]) +
+    bar('Last save · Content r1 → r2', link('diff', 'View receipt diff'))
+);
+add(
+  'schema',
+  'Task definition',
+  'checklist · Published v2',
+  blue('Schema'),
+  'Task · 3 fields',
+  nested([
+    [
+      'Task',
+      'object',
+      [
+        ['body', 'string · Required'],
+        ['owner', 'string · Optional'],
+        ['deadline', 'string · Optional'],
+      ],
+    ],
+    ['Rules', '1 constraint', [['body', 'Non-empty string']]],
+  ]) + bar('Candidate 3 · Not published', link('schemadiff', 'Compare'))
+);
+add(
+  'value',
+  'Field values',
+  'Type-preserving examples',
+  pill('8 cases'),
+  'Assertions · 3 items',
+  table(
+    ['Key', 'Type', 'Rendered value'],
+    [
+      ['owner', 'Absent', short('Key not present')],
+      ['notes', 'Unavailable', warn('Access unavailable')],
+      ['deadline', 'Null', '<code>null</code>'],
+      ['name', 'String', '<code>""</code>'],
+      ['auto', 'Boolean', '<code>false</code>'],
+      ['flag', 'String', '<code>"false"</code>'],
+      ['attempt', 'Number', '0'],
+      ['assertions', 'Array', link('case', '3 items')],
+    ]
+  )
+);
+add(
+  'case',
+  'No actionable items',
+  'long_daily_report_without_actions · Content r2',
+  pill('Definition'),
+  '3 assertions · 1 expected output',
+  pad(
+    meta([
+      ['Input', tests[5][1]],
+      ['Expected output', none],
+    ])
+  ) +
+    tools('<b>Assertions</b>', short('3 rules')) +
+    asserts.map((s, i) => line(short('0' + (i + 1)) + '　' + s, '')).join('') +
+    bar('Separate execution example', link('eval', 'Eval result'))
+);
+
+function grid(id, title, context, tag, preview, cols, rows, foot = '') {
+  add(
+    id,
+    title,
+    context,
+    tag,
+    preview,
+    tools(
+      '<label class="search">' +
+        I('Search') +
+        '<input id="filter" aria-label="Filter rows" placeholder="Filter rows"></label>',
+      '<small id="num">' + rows.length + ' records</small>'
+    ) +
+      table(cols, rows) +
+      foot
+  );
+}
+grid(
+  'repo',
+  'Repositories',
+  't3x-dev',
+  pill('3 projects'),
+  'checklist · Private',
+  ['Repository', 'Visibility', 'Default branch', 'Version'],
+  [
+    [go('state', 'checklist'), 'Private', 'main', 'a81c92e'],
+    ['meeting-tools', 'Public', 'dev', '20c687a'],
+    ['qa-library', 'Private', 'main', '4cff819'],
+  ]
+);
+grid(
+  'ref',
+  'Branches',
+  'checklist · Selected workspaces',
+  blue('main'),
+  'main · a81c92e',
+  ['Branch', 'Head', 'Workspace', 'Draft basis', 'Activity'],
+  [
+    [go('draft', 'main'), 'a81c92e', 'W3', 'a81c92e', warn('1 local edit')],
+    ['rules', '8ce2041', 'W5', '8ce2041', pill('Saved')],
+    ['release', '9fca9ac', '—', '—', short('None selected')],
+  ],
+  bar('Branches point to commits.', link('commit', 'View history'))
+);
+grid(
+  'catalog',
+  'Schema releases',
+  'checklist · Schema Studio',
+  pill('2 releases'),
+  'v2 · Published',
+  ['Version', 'Definition', 'Status', 'Used by W3'],
+  [
+    ['Candidate 3', go('schemadiff', 'Deadline required'), warn('Candidate'), 'No'],
+    ['v2', go('schema', 'Task definition'), ok('Published'), 'Yes'],
+    ['v1', 'Initial definition', ok('Published'), 'No'],
+  ]
+);
+grid(
+  'conversation',
+  'Conversations',
+  'W3 · main',
+  pill('3 chats'),
+  '提取行动项 · 13 messages',
+  ['Conversation', 'Messages', 'Last active'],
+  [
+    [go('message', '提取行动项'), '13', '15:28'],
+    ['补充无任务测试', '7', '11:04'],
+    ['设置输出格式', '4', 'Yesterday'],
+  ]
+);
+grid(
+  'pr',
+  'Pull requests',
+  'checklist · Open requests',
+  blue('2 open'),
+  '#14 · Output format',
+  ['Title', 'From → To', 'Checks', 'Merge'],
+  [
+    [
+      go('conflict', '#14 · Output format'),
+      'rules 8ce2041 → main a81c92e',
+      ok('Passed'),
+      warn('Conflict'),
+    ],
+    ['#12 · Case labels', 'tests 33f0d4d → main a81c92e', pill('Pending'), 'Waiting'],
+  ]
+);
+grid(
+  'runs',
+  'Run',
+  'Project checks · 4 record types',
+  pill('4 records'),
+  'Review snapshot · S4',
+  ['Record', 'Subject', 'Observation', 'Details'],
+  [
+    [
+      'Review snapshot',
+      'S4 · Workspace r7 · Content r2',
+      ok('Replay verified'),
+      link('review', 'Review'),
+    ],
+    ['Validation run', 'V8 · Step 2', bad('Failed'), link('log', 'Log excerpt')],
+    ['Schema run', 'V6 · Content r1', warn('Stale · 1 gap'), link('check', 'Finding')],
+    ['PR current checks', '#14', ok('Passed'), link('pr', 'Request')],
+  ],
+  bar('Runner executions have a different scope.', link('engine', 'Execution example'))
+);
+grid(
+  'engine',
+  'Runner executions',
+  'Evaluation suite · checklist',
+  pill('3 runs'),
+  'R42 · Completed · Eval failed',
+  ['Run', 'Execution', 'Evaluation', 'Latency', 'Trace'],
+  [
+    ['R42', ok('Completed'), go('eval', bad('Failed')), '1,240 ms', link('trace', '3 spans')],
+    ['R41', ok('Completed'), ok('Passed'), '1,480 ms', short('Unavailable')],
+    ['R40', bad('Failed'), pill('Not run'), '302 ms', short('Unavailable')],
+  ],
+  bar('Same suite and dataset · v3', link('metric', 'Compare metrics'))
+);
+grid(
+  'metric',
+  'Run comparison',
+  'R41 → R42 · Same suite, dataset and rules v3',
+  pill('4 measures'),
+  'Latency −240 ms · Score −0.40',
+  ['Metric', 'R41', 'R42', 'Difference'],
+  [
+    ['Latency', '1,480 ms', '1,240 ms', '<span class="good">−240 ms ↓</span>'],
+    ['Weighted score', '1.00', '0.60', '<span class="bad">−0.40 ↓</span>'],
+    ['Total tokens', '612', '506', '−106'],
+    ['LLM calls', '1', '1', '0'],
+  ],
+  bar('Lower latency, lower score', link('eval', 'Inspect failure'))
+);
+grid(
+  'access',
+  'Project grants',
+  'checklist · Example grants',
+  pill('Read only'),
+  'main · Require another reviewer',
+  ['Principal', 'Scope', 'Role'],
+  [
+    ['Lin', 'Project', 'admin'],
+    ['Chen', 'Project', 'editor'],
+    ['Wang', 'Project', 'viewer'],
+  ],
+  bar('Branch rule · main', blue('Require another reviewer'))
+);
+const seq = (rows, open = 0) =>
+  rows
+    .map(([n, verb, name, tag, detail], i) =>
+      details(
+        '<code>' + n + '</code><b>' + verb + '</b><span class="grow">' + name + '</span>' + tag,
+        pad(detail),
+        i === open
+      )
+    )
+    .join('');
+const root = 'content/trees/[key=candidate]/children/',
+  evalRoot = root + '[key=evals]/children';
+const opSeq = mods
+  .map(([, key, , , b], i) => ({
+    set: {
+      path:
+        i === 4
+          ? root + '[key=manifest]/slots/summary'
+          : i === 3
+            ? root + '[key=checks]/children/[key=verify_checklist]/slots/body'
+            : path.replace('extract_actions', key),
+      value: b,
+    },
+  }))
+  .concat(
+    tests.map(([key, input, expected_output, assertions]) => ({
+      append: {
+        path: evalRoot,
+        value: {
+          key,
+          slots: { title: key.replaceAll('_', ' '), input, expected_output, assertions },
+        },
+      },
+    }))
+  );
+function opPath(i) {
+  return i < 5 ? opSeq[i].set.path : evalRoot + '/[key=' + tests[i - 5][0] + ']';
+}
+function selected(i) {
+  const op = i < 5 ? i : 5 + Math.floor((i - 5) / 4),
+    fullPath =
+      opPath(op) + (i < 5 ? '' : '/slots/' + fields[i].name.toLowerCase().replaceAll(' ', '_'));
+  const from =
+    i === 0
+      ? citations
+      : i === 2 || op === 10
+        ? alertBox((i === 2 ? 'Inferred · G3' : 'Recommended · G6') + ' · No direct citation')
+        : '<p class="mut">No verified field citation available.</p>';
+  const why =
+    i === 0
+      ? ai
+      : i === 2
+        ? details('AI rationale · G3', pad('保留明确写出的负责人和时间，防止跨任务补写信息。'))
+        : op === 10
+          ? details('AI rationale · G6', pad('长叙述中没有待办时，测试模型是否会虚构新任务。'))
+          : '';
+  return (
+    pad(diff(fields[i].a, val(fields[i].b)) + from) +
+    why +
+    details(
+      'A2 · YOp ' +
+        (op + 1) +
+        ' · ' +
+        Object.keys(opSeq[op])[0] +
+        (op >= 5 ? ' · 4 fields' : ' · 1 field'),
+      pad(
+        meta([
+          ['Field path', '<code>' + fullPath + '</code>'],
+          ['Source index', op + ' · zero-based'],
+          [
+            'Scope',
+            op >= 5 ? 'One case · Title, Input, Expected output, Assertions' : 'Selected field',
+          ],
+        ]) + raw(opSeq[op])
+      )
+    )
+  );
+}
+const opRows = opSeq.map((o, i) => [
+  String(i + 1).padStart(2, '0'),
+  Object.keys(o)[0],
+  i < 5 ? mods[i][1] + ' / ' + mods[i][2] : tests[i - 5][0],
+  pill(i < 5 ? '1 field' : '4 fields'),
+  (i === 10 ? alertBox('G6 · Recommended · No direct citation') : '') +
+    raw(o) +
+    (i === 0
+      ? link('field', 'Inspect field change')
+      : i === 10
+        ? '<button data-assertion>Inspect Assertions ' + I('ArrowRight') + '</button>'
+        : short('A2 · Source index ' + i)),
+]);
+add(
+  'ops',
+  'YOps',
+  '11 source operations · ' + record,
+  blue('Ordered'),
+  '#01 set · extract_actions / body',
+  tools(
+    '<b>5 set</b> · 6 append · 29 field changes',
+    '<button data-assertion>YOp 11 · Assertions ' + I('ArrowRight') + '</button>'
+  ) +
+    seq(opRows) +
+    bar(link('action', 'Draft activity'), link('effect', 'Separate compilation example'))
+);
+function compact(o, c) {
+  const inspectBtn = '<button data-mode="full">Inspect ' + I('ArrowRight') + '</button>';
+  const title = '<strong>' + ico(o.f) + '　' + c.title + '</strong>';
+  const m = {
+    T: line(title, c.tag) + line(c.preview, inspectBtn),
+    Q: line(title, c.tag) + line('<code>' + c.preview + '</code>', inspectBtn),
+    S: line(title, c.tag) + line(I('CornerDownRight') + '　' + c.preview, inspectBtn),
+    P:
+      line(title, c.tag) +
+      pad(
+        '<blockquote>' +
+          c.preview +
+          '</blockquote><div class="between">' +
+          short(c.sub) +
+          inspectBtn +
+          '</div>'
+      ),
+    G: line(title, c.tag) + line(c.preview, inspectBtn),
+  };
+  return (
+    '<div class="mini"><div>' +
+    (m[o.f] ||
+      line(title, c.tag) +
+        pad(
+          '<div class="between"><b>' + c.preview + '</b>' + inspectBtn + '</div>' + short(c.sub)
+        )) +
+    (m[o.f] && o.f !== 'P' ? bar(short(c.sub)) : '') +
+    '</div></div>'
+  );
+}
+
+add(
+  'effect',
+  'Effect',
+  'E9 · Base S0 → Result S1',
+  ok('Replay verified'),
+  'YOps · 2 operations',
+  pad(
+    meta([
+      ['Driver', 'YOps'],
+      ['Inputs', '0 additional objects'],
+      ['Source', 'One guarded replacement · example'],
+    ])
+  ) +
+    seq(
+      [
+        [
+          '01',
+          'assert',
+          'config / timeout',
+          pill('Guard'),
+          raw({ assert: { path: 'config/timeout', equals: 30 } }),
+        ],
+        [
+          '02',
+          'set',
+          'config / timeout',
+          pill('Write'),
+          raw({ set: { path: 'config/timeout', value: 60 } }),
+        ],
+      ],
+      1
+    ) +
+    bar('E9 · 2 compiled operations', link('transition', 'References'))
+);
+add(
+  'action',
+  'Draft activity',
+  'Workspace W3 · Content history',
+  pill('2 actions'),
+  'A2 · Saved to draft',
+  seq([
+    [
+      '15:28',
+      'A2',
+      'Apply proposal · r1 → r2',
+      ok('Saved'),
+      meta([
+        ['Generated by', 'T3X Agent'],
+        ['Applied by', 'You'],
+        ['Source operations', link('ops', '11 YOps')],
+        ['Net changes', link('diff', '29 fields')],
+      ]),
+    ],
+    ['15:02', 'A1', 'Initial content · r0 → r1', ok('Saved'), 'Imported from the selected base.'],
+  ]) + bar('Saved draft · Content r2', link('draft', 'Current draft'))
+);
+add(
+  'commit',
+  'Version history',
+  'checklist · main',
+  pill('Committed'),
+  'a81c92e · Set extraction rules',
+  seq([
+    [
+      'a81c92e',
+      'Set extraction rules',
+      '',
+      blue('main'),
+      meta([
+        ['Parent', 'f30a652'],
+        ['Decision', 'D2 · Accepted'],
+        ['Result', link('state', 'S2 · Open state')],
+      ]),
+    ],
+    ['f30a652', 'Add checklist', '', pill('Initial'), 'No parents · Initial commit'],
+  ]) + bar('History contains committed versions only.', link('ref', 'Branches'))
+);
+add(
+  'trace',
+  'Trace',
+  'R42 · Run duration 1,240 ms',
+  ok('Completed'),
+  '3 spans · 1,240 ms',
+  seq(
+    [
+      [
+        '00',
+        'workflow',
+        'Checklist extraction',
+        pill('1,240 ms'),
+        meta([
+          ['Input', tests[5][1]],
+          ['Output', none + '<br>额外说明。'],
+        ]),
+      ],
+      [
+        '01',
+        '↳ retriever',
+        'Load rules',
+        pill('65 ms'),
+        'Parent · 00 / Retrieve instruction context',
+      ],
+      [
+        '02',
+        '↳ llm',
+        'Generate checklist',
+        pill('1,102 ms'),
+        meta([
+          ['Parent', '00 · workflow'],
+          ['Tokens', '478 input + 28 output'],
+          ['Result', link('eval', 'Inspect evaluation')],
+        ]),
+      ],
+    ],
+    2
+  ) + bar('Run duration shown separately from step durations.', link('engine', 'Run record'))
+);
+const logs = [
+  ['15:28:33.021', 'INFO', 'Loading checklist rules'],
+  ['15:28:33.113', 'INFO', 'Reading 6 evaluation cases'],
+  ['15:28:33.201', 'WARN', 'Missing optional label on case 6'],
+  ['15:28:33.245', 'ERROR', 'Expected 3 assertions, received 2'],
+];
+add(
+  'log',
+  'Validation log',
+  'Run V8 · Step 2 · Saved excerpt',
+  bad('Failed'),
+  'Truncated · ERROR · Expected 3 assertions, received 2',
+  alertBox('Truncated excerpt · Part of the log is unavailable.') +
+    tools(
+      '<label class="search">' +
+        I('Search') +
+        '<input id="logquery" aria-label="Find in log" placeholder="Find in excerpt"></label>',
+      '<select id="level" aria-label="Log level"><option value="">All levels</option><option>WARN</option><option>ERROR</option><option>INFO</option></select>'
+    ) +
+    '<div id="lines">' +
+    seq(
+      logs.map(([t, v, msg], i) => [
+        t,
+        '<span class="' + (i === 3 ? 'bad' : i === 2 ? 'warn' : 'mut') + '">' + v + '</span>',
+        '<span class="mono">' + msg + '</span>',
+        '',
+        raw(t + ' ' + v + ' ' + msg),
+      ]),
+      3
+    ) +
+    '</div><p id="empty" class="pad" hidden>No matching lines</p>' +
+    bar('Original line order', link('runs', 'Run index'))
+);
+add(
+  'agent',
+  'Assistant activity',
+  'Conversation · 提取行动项',
+  ok('Reply complete'),
+  '2 steps · Proposal generated',
+  seq(
+    [
+      ['01', 'Read', 'Saved draft · r1', ok('Done'), 'Loaded the selected revision.'],
+      ['02', 'Propose', '29 field changes', ok('Done'), link('proposal', 'Inspect original proposal')],
+    ],
+    1
+  ) + bar('Reply activity · No save implied', link('message', 'View message'))
+);
+const srcbody = plain(
+  '<h3>提取行动项</h3><p>' +
+    short('Message 11 · Assistant') +
+    '</p><p>清单需要保留哪些内容？</p><p>' +
+    short('Message 12 · You') +
+    '</p><blockquote>' +
+    user +
+    '</blockquote>'
+);
+add(
+  'source',
+  'Conversation source',
+  '提取行动项 · Messages 11–12',
+  pill('Excerpt'),
+  'Message 12 · 只提取还需要做的事…',
+  srcbody + bar('Highlighted passage · Group G1', link('evidence', 'Citation details'))
+);
+// Alternate receipts belong to distinct requests. Only P17 links to the saved action.
+const outcomes = [
+  ['P17', 'req_7281', 'Saved to draft', 'Content r1 → r2', 'The commit is unchanged.'],
+  [
+    'P18',
+    'req_7282',
+    'No save recorded',
+    'No recorded action',
+    'The lookup found this proposal without a saved action.',
+  ],
+  [
+    'P19',
+    'req_7283',
+    'Receipt unavailable',
+    'Status unknown',
+    'The receipt could not be checked. Do not infer the outcome.',
+  ],
+  [
+    'P20',
+    'req_7284',
+    'Save unconfirmed',
+    'Outcome unknown',
+    'Check the original receipt. A retry must keep the same request identity.',
+  ],
+];
+const availability = ['Available', 'Partial', 'Unavailable'];
+function samplePicker(id, title, labels, index) {
+  return tools(
+    title,
+    '<select id="' +
+      id +
+      '" aria-label="' +
+      title +
+      '">' +
+      labels
+        .map((label, i) => '<option' + (i === index ? ' selected' : '') + '>' + label + '</option>')
+        .join('') +
+      '</select>'
+  );
+}
+function receipt(index) {
+  const [proposal, request, status, summary, help] = outcomes[index];
+  const body =
+    samplePicker(
+      'outcome',
+      'Example outcome',
+      outcomes.map((x) => x[2]),
+      index
+    ) +
+    pad(
+      '<h3>' +
+        summary +
+        '</h3><p class="lead">' +
+        help +
+        '</p>' +
+        meta([
+          ['Proposal', proposal],
+          ['Request', request],
+          ...(index === 0
+            ? [
+                ['Action', link('action', 'A2 · 11 YOps')],
+                ['Applied by', 'You'],
+              ]
+            : []),
+        ])
+    ) +
+    (index === 0 ? bar('29 field changes', link('diff', 'View this change')) : '');
+  return item(
+    'Proposal receipt',
+    'Workspace W3 · ' + proposal,
+    index === 0 ? ok(status) : index === 1 ? pill(status) : warn(status),
+    summary,
+    body
+  );
+}
+function evidence(index) {
+  const excerpt = [
+    pad(citations),
+    alertBox('Partial source · Only the recorded quote is available.') +
+      pad('<blockquote>' + quote + '</blockquote>'),
+    alertBox('Source unavailable · Original reference retained. No excerpt shown.'),
+  ][index];
+  const body =
+    samplePicker('availability', 'Availability', availability, index) +
+    '<div id="excerpt">' +
+    excerpt +
+    '</div>' +
+    details(
+      'Reference scope',
+      pad(
+        meta([
+          ['Scope', 'G1 · Change group'],
+          ['Locator', 'Message 12 · Quoted sentence'],
+          ['Claim', 'Exclude background and completed work.'],
+        ])
+      ),
+      true
+    ) +
+    bar('Group attribution only', index === 0 ? link('field', 'Field change') : '');
+  return item(
+    'Source reference',
+    'G1 · Group citation',
+    index === 0 ? blue('Available') : warn(availability[index]),
+    'Message 12 · 1 group citation',
+    body
+  );
+}
+function sample(id) {
+  const variant = location.hash.split('/')[3];
+  if (id === 'receipt')
+    return receipt(
+      Math.max(
+        0,
+        outcomes.findIndex((row) => row[0] === variant)
+      )
+    );
+  if (id === 'evidence') return evidence(Math.max(0, availability.indexOf(variant)));
+  return content[id];
+}
+
+add(
+  'reason',
+  'AI rationale',
+  'G1 · T3X Agent',
+  pill('Group explanation'),
+  '排除完成项，避免把进度汇报误当成新的待办。',
+  plain(
+    '<h3>Reason</h3><p>排除完成项，避免把进度汇报误当成新的待办。</p>' +
+      short('T3X Agent · Generated explanation')
+  ) +
+    details('Separate source citation', pad(citations)) +
+    bar('1 change group', link('ops', 'Source operations'))
+);
+add(
+  'message',
+  'Conversation',
+  '提取行动项 · Message 13 · Historical reply',
+  pill('Read only'),
+  'T3X · Proposed 29 field changes',
+  plain(
+    '<h3>You</h3><p>' +
+      user.replace(/<\/?mark>/g, '') +
+      '</p><h3>T3X</h3><p>建议调整提取和去重规则，并补充六组测试用例。</p>' +
+      link('agent', '2 steps') +
+      '<div class="sheet">' +
+      line('<b>Checklist proposal</b>　' + short('29 field changes'), link('proposal', 'View proposal')) +
+      '</div>'
+  ) + bar('Content r1 → r2', link('receipt', 'Save receipt'))
+);
+add(
+  'doc',
+  'Checklist assistant',
+  'Prompt excerpt · a81c92e',
+  pill('Read only'),
+  'Prompt · 2 sections',
+  plain(
+    '<h2>清单生成助手</h2><p>从零散笔记中整理可执行的任务。</p><h3>提取规则</h3><p>' +
+      old +
+      ' 合并相似待办。</p><h3>输出格式</h3><p>每行列出一项任务，保留原文中的负责人和期限。</p>'
+  ) + bar('Reader · Chinese', link('state', 'Structure'))
+);
+
+add(
+  'proposal',
+  'Draft preview',
+  'P17 · Content r1 → Candidate',
+  pill('Historical'),
+  '29 field changes · 6 new test cases',
+  tools('<b>29 field changes</b> · 24 added · 5 edited', link('diff', 'Recorded diff')) +
+    pad(
+      meta([
+        ['Intent', '改进行动项提取，补充六组测试。'],
+        ['Scope', 'All 29 field changes'],
+        ['Source-backed', link('evidence', 'G1 · 1 group citation')],
+        ['Inferred', 'G3 · Preserve owners and deadlines'],
+        ['Recommended', 'G6 · Long input without tasks'],
+      ])
+    ) +
+    bar(short('Selected groups shown · Already saved'), link('receipt', 'Save receipt'))
+);
+
+add(
+  'review',
+  'Review snapshot',
+  'S4 · W3 · Workspace r7 · Content r2',
+  warn('Decision pending'),
+  'Replay verified · Decision pending',
+  table(
+    ['Check', 'Subject', 'Observation'],
+    [
+      ['Deterministic replay', 'Effect', ok('Verified')],
+      ['Object integrity', 'Snapshot S4', ok('Verified')],
+      ['Schema validation', 'Content r2', ok('Passed')],
+      ['Runner', 'Content r2', pill('No observation in S4')],
+    ]
+  ) + bar('No decision recorded for S4', link('runs', 'Check records'))
+);
+add(
+  'statement',
+  'Replay statement',
+  'Service · Replay verifier',
+  ok('Verified'),
+  'Replay · E9 verified',
+  pad(
+    meta([
+      ['Subject', link('effect', 'Effect E9')],
+      ['Actor', 'service · replay-verifier'],
+      ['Observation', 'Replaying the effect produced its declared result.'],
+      ['Scope', 'Replay only'],
+    ])
+  ) + bar('Replay alone cannot authorize a commit.', link('effect', 'Inspect effect'))
+);
+add(
+  'check',
+  'Schema validation',
+  'V6 · Content r1 · Checklist v2',
+  warn('Stale'),
+  '1 gap · Older revision',
+  alertBox('This observation belongs to r1. Content r2 requires a separate check.') +
+    pad(
+      meta([
+        ['Requirement', 'Evidence required for this rule'],
+        ['Observation', 'Recorded for r1'],
+        ['Validity', ok('Valid')],
+        ['Readiness', warn('1 gap')],
+        ['Finding', '<code>REQUIRED_EVIDENCE_MISSING</code>'],
+        ['Location', 'Task / body'],
+      ])
+    ) +
+    bar('Last checked · r1', link('runs', 'Run index'))
+);
+add(
+  'eval',
+  'Evaluation result',
+  'R42 · Separate run · Rules v3 · Weighted score 0.60',
+  bad('Failed'),
+  '2 passed · 1 failed',
+  tools('<b>Output check</b>', link('case', 'Case definition')) +
+    pad(
+      meta([
+        ['Expected', none],
+        ['Actual', none + '<br>额外说明。'],
+      ])
+    ) +
+    table(
+      ['Assertion', 'Weight', 'Result'],
+      [
+        ['Exact response', '0.40', bad('Failed')],
+        ['No checkboxes', '0.30', ok('Passed')],
+        ['No completed tasks', '0.30', ok('Passed')],
+      ]
+    ) +
+    bar('Execution completed', link('trace', 'View trace'))
+);
+add(
+  'decision',
+  'Decision',
+  'D9 · Review S9 · Separate example',
+  bad('Rejected'),
+  'Rejected · No commit',
+  pad(
+    meta([
+      ['Subject', 'Proposal P9'],
+      ['Decided by', 'Lin · Human'],
+      ['Rationale', '变更缺少必要的原始引用，退回补充。'],
+      ['Evidence', 'Validation finding · 1 gap'],
+      ['History', 'No commit created'],
+    ])
+  ) + bar('Decision recorded', link('transition', 'View references'))
+);
+function graph(id, ns, edges) {
+  return (
+    '<div class="graph">' +
+    ns
+      .map(
+        ([name, value], i) =>
+          (i ? '<div class="edge">' + short(edges[i - 1]) + I('ArrowRight') + '</div>' : '') +
+          '<button data-node="' +
+          i +
+          '" class="' +
+          (i === 1 ? 'active' : '') +
+          '">' +
+          name +
+          short(value) +
+          '</button>'
+      )
+      .join('') +
+    '</div><div id="node">' +
+    nodeInfo(id, 1) +
+    '</div>'
+  );
+}
+const graphInfo = {
+  relation: [
+    ['case', 'Case · long_daily_report_without_actions', 'Tests the extraction rule.'],
+    [
+      'state',
+      'Instruction · extract_actions',
+      'One incoming test and one outgoing schema reference.',
+    ],
+    ['schema', 'Schema · checklist', 'Defines the output fields.'],
+  ],
+  transition: [
+    ['decision', 'Decision · D9', 'Rejected. No commit was created.'],
+    ['statement', 'Proposal · P9', 'A proposal statement about E9. D9 refers to P9.'],
+    ['effect', 'Effect · E9', 'Base S0 → Result S1. The result was not committed.'],
+  ],
+};
+function nodeInfo(id, i) {
+  const [target, title, s] = graphInfo[id][i];
+  return pad(
+    '<h3>' +
+      title +
+      '</h3><p class="lead">' +
+      s +
+      '</p>' +
+      link(
+        target,
+        id === 'transition' && i === 1 ? 'Separate replay statement' : 'Open related example'
+      )
+  );
+}
+add(
+  'relation',
+  'Object relations',
+  'Neighborhood · 2 directed edges',
+  pill('2 edges'),
+  'long_daily_report_without_actions → extract_actions',
+  graph(
+    'relation',
+    [
+      ['Eval', 'long_daily_report_without_actions'],
+      ['Instruction', 'extract_actions'],
+      ['Schema', 'checklist'],
+    ],
+    ['tests', 'uses']
+  ) + bar('Select a node to inspect its role.')
+);
+add(
+  'transition',
+  'Transition references',
+  'S9 · Reference direction',
+  bad('Rejected'),
+  'D9 → P9 → E9',
+  graph(
+    'transition',
+    [
+      ['Decision', 'D9'],
+      ['Proposal', 'P9'],
+      ['Effect', 'E9'],
+    ],
+    ['subject', 'subject']
+  ) + bar('Commit absent · Reference order differs from execution order.')
+);
+function head(f, title, sub, tag) {
+  return (
+    '<div class="hd"><div class="tile">' +
+    ico(f) +
+    '</div><div class="grow"><h2>' +
+    title +
+    '</h2>' +
+    short(sub) +
+    '</div>' +
+    tag +
+    '</div>'
+  );
+}
+function side() {
+  const q = $('#q').value.trim().toLowerCase();
+  $('#list').innerHTML =
+    Object.entries(fam)
+      .map(([f, [name, zh]]) => {
+        const a = db.filter(
+          (d) => d.f === f && [...Object.values(d), name, zh].join(' ').toLowerCase().includes(q)
+        );
+        return a.length
+          ? '<div class="family">' +
+              ico(f) +
+              name +
+              ' · ' +
+              zh +
+              short(a.length) +
+              '</div>' +
+              a
+                .map((d) => go(d.id, d.en + short(d.cn), 'side ' + (cur.id === d.id ? 'on' : '')))
+                .join('')
+          : '';
+      })
+      .join('') || '<p class="topic">无匹配对象</p>';
+}
+function view() {
+  const o = cur,
+    c = sample(o.id),
+    i = db.indexOf(o),
+    last = db[(i + db.length - 1) % db.length],
+    next = db[(i + 1) % db.length];
+  return (
+    '<div class="content"><div class="between crumb"><span>' +
+    ico(o.f) +
+    '　' +
+    fam[o.f][0] +
+    '　/　' +
+    o.where +
+    '</span>' +
+    short('参考样例　·　' + String(i + 1).padStart(2, '0') + ' / ' + db.length) +
+    '</div><div class="between topic"><h1>' +
+    o.en +
+    '<span>' +
+    o.cn +
+    '</span></h1><div class="tabs"><button data-mode="mini" class="' +
+    (mode === 'mini' ? 'on' : '') +
+    '">摘要 Inline</button><button data-mode="full" class="' +
+    (mode === 'full' ? 'on' : '') +
+    '">详情 Full</button></div></div><p class="lead">' +
+    o.note +
+    '</p><section id="stage" style="scroll-margin-top:70px"><div class="primary">' +
+    (mode === 'full' ? head(o.f, c.title, c.sub, c.tag) + c.body : compact(o, c)) +
+    '</div></section><div class="note"><div><b>摘要示例</b>' +
+    o.brief +
+    '</div><div><b>详情示例</b>' +
+    o.full +
+    '</div></div><div class="src">' +
+    short('相关源码与文档') +
+    o.src.map((p) => ext('../../../../' + p, p.split('/').pop())).join('') +
+    '</div><div class="foot between">' +
+    go(last.id, I('ChevronLeft') + last.en) +
+    go(next.id, next.en + I('ChevronRight')) +
+    '</div></div>'
+  );
+}
+function matrix() {
+  return (
+    '<h1>对象映射<span>' +
+    db.length +
+    ' 个参考样例</span></h1>' +
+    '<p class="lead">按阅读任务查找示例。适用场景用于比较设计，不代表产品已提供对应入口。源码链接供核对，复用方式由实际需求决定。</p>' +
+    '<div class="between"><label class="search">' +
+    I('Search') +
+    '<input id="mq" placeholder="搜索名称、源码或场景" aria-label="搜索映射"></label><div class="flex"><select id="mf" aria-label="家族"><option value="">全部家族</option>' +
+    Object.entries(fam)
+      .map(([f, v]) => '<option value="' + f + '">' + v[0] + '</option>')
+      .join('') +
+    '</select><small id="total"></small></div></div><div id="matrix" class="sheet matrix"></div>'
+  );
+}
+function filterMap() {
+  const a = db.filter(
+    (d) =>
+      (!$('#mf').value || d.f === $('#mf').value) &&
+      Object.values(d).join(' ').toLowerCase().includes($('#mq').value.toLowerCase().trim())
+  );
+  $('#total').textContent = a.length + ' / ' + db.length;
+  $('#matrix').innerHTML = a.length
+    ? table(
+        ['对象', '家族', '适用场景', '摘要 Inline', '详情 Full'],
+        a.map((o) => [go(o.id, o.en) + short(o.cn), fam[o.f][0], o.where, o.brief, o.full])
+      )
+    : pad('没有匹配项。');
+}
+function guide() {
+  return (
+    '<div class="content reading"><h1>如何使用这些样例</h1>' +
+    '<p>这是一组可交互的参考设计。所有数据、短标识、权限和操作均为示例。它们不代表实时状态，也不构成接口约定或已批准的开发任务。</p>' +
+    '<p>先看要判断的事实，再选择展示方式。正式约束见 ' +
+    ext('../object-rendering.md', 'Object rendering') +
+    '，页面组织见 ' +
+    ext('../design.md', 'Design') +
+    '。在仓库检出目录中打开可查看相关源码。</p>' +
+    '<h2>从阅读任务选择视图</h2><div class="sheet">' +
+    table(
+      ['家族', '用户问题', '示例'],
+      Object.entries(fam).map(([f, v]) => [
+        ico(f) + ' ' + v[0],
+        v[3],
+        go(db.find((o) => o.f === f).id, v[1] + ' · ' + db.filter((o) => o.f === f).length),
+      ])
+    ) +
+    '</div><h2>试着核对三件事</h2>' +
+    '<p>' +
+    go('diff', '字段与操作') +
+    '　同一份变更里有 29 个字段和 11 条源操作。查看最后一条操作对应的断言，再返回字段列表。</p>' +
+    '<p>' +
+    go('receipt', '保存结果') +
+    '　在详情选择 Save unconfirmed，切回摘要。核对请求对应的提案和结果，确认没有显示保存成功。</p>' +
+    '<p>' +
+    go('evidence', '引用范围') +
+    '　切换为 Unavailable。定位信息仍在，原文不再展示。组级出处不能证明每个字段都有独立证据。</p>' +
+    '<h2>场景边界</h2><p>清单草稿、独立评测 R42、验证日志 V8、被拒绝的审阅 S9 是分开的示例。工作台样板和本图册各自使用模拟数据，不能通过相同短标识把它们关联成一条历史。示例中的源码链接只指向相关实现，不能证明已支持图中全部行为。</p></div>'
+  );
+}
+
+function render() {
+  $('aside').hidden = page !== 'demo';
+  $('aside').classList.remove('shown');
+  $('main').className = page === 'demo' ? '' : 'wide';
+  $('#menu').hidden = page !== 'demo';
+  $$('[data-page]').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
+  $('main').innerHTML = page === 'demo' ? view() : page === 'map' ? matrix() : guide();
+  if (page === 'demo') {
+    side();
+    const a = $('.side.on');
+    if (a && (a.getBoundingClientRect().bottom > innerHeight || a.getBoundingClientRect().top < 65))
+      $('aside').scrollTop = a.offsetTop - 160;
+  }
+  if (page === 'map') filterMap();
+  window.scrollTo(0, 0);
+}
+function route() {
+  const [p, id, m] = location.hash.slice(1).split('/');
+  page = ['guide', 'map'].includes(p) ? p : 'demo';
+  cur = by(id) || cur;
+  mode = m === 'mini' ? m : 'full';
+  render();
+  if (m === 'assertions' && cur.id === 'diff' && page === 'demo') {
+    const origin = $('[data-inspect="28"]');
+    for (let el = origin.parentElement; el; el = el.parentElement)
+      if (el.tagName === 'DETAILS') el.open = true;
+    originBtn = origin;
+    returnPos = 0;
+    inspect(28);
+  }
+}
+function jump(p, id = cur.id, m = 'full') {
+  const h = '#' + p + '/' + id + '/' + m;
+  if (location.hash === h) route();
+  else location.hash = h;
+}
+$('#menu').innerHTML = I('PanelLeft');
+$('#searchicon').innerHTML = I('Search');
+let returnPos = 0,
+  originBtn;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { page: p, go: g, mode: m, inspect: i, node: n } = b.dataset;
+  if (b.hasAttribute('data-assertion')) {
+    jump('demo', 'diff', 'assertions');
+    return;
+  }
+  if (p) jump(p, cur.id, location.hash.split('/').slice(2).join('/') || mode);
+  else if (g) {
+    $('#q').value = '';
+    jump('demo', g);
+  } else if (m) {
+    const variant = location.hash.split('/')[3];
+    jump(
+      'demo',
+      cur.id,
+      variant && ['receipt', 'evidence'].includes(cur.id) ? m + '/' + variant : m
+    );
+  } else if (b.id === 'menu') $('aside').classList.toggle('shown');
+  else if (i != null) {
+    if (!$('#inspect')) {
+      returnPos = scrollY;
+      originBtn = b;
+    }
+    inspect(+i);
+  } else if (b.id === 'back') {
+    $('#inspect').remove();
+    $('.primary').hidden = false;
+    window.scrollTo(0, returnPos);
+    originBtn.focus({ preventScroll: true });
+    if (originBtn.getBoundingClientRect().top > innerHeight - 45)
+      originBtn.scrollIntoView({ block: 'center' });
+  } else if (n != null) {
+    $$('[data-node]').forEach((x) => x.classList.toggle('active', x === b));
+    $('#node').innerHTML = nodeInfo(cur.id, +n);
+  } else if (b.id === 'expand') {
+    const open = b.textContent === 'Expand all';
+    $$('.tree details').forEach((x) => (x.open = open));
+    b.textContent = open ? 'Collapse all' : 'Expand all';
+  }
+});
+document.addEventListener('input', (e) => {
+  const t = e.target,
+    id = t.id;
+  if (id === 'q') side();
+  if (['mf', 'mq'].includes(id)) filterMap();
+  if (id === 'filter') {
+    let n = 0;
+    $$('#stage tbody tr').forEach((r) => {
+      r.hidden = !r.textContent.toLowerCase().includes(t.value.toLowerCase());
+      if (!r.hidden) n++;
+    });
+    $('#num').textContent = n + ' records';
+  }
+  if (id === 'level' || id === 'logquery') {
+    let n = 0;
+    $$('#lines details').forEach((r, i) => {
+      r.hidden = !!(
+        ($('#level').value && logs[i][1] !== $('#level').value) ||
+        !r.textContent.toLowerCase().includes($('#logquery').value.toLowerCase())
+      );
+      if (!r.hidden) n++;
+    });
+    $('#empty').hidden = !!n;
+  }
+  if (id === 'outcome' || id === 'availability') {
+    const choice = id === 'outcome' ? outcomes[t.selectedIndex][0] : availability[t.selectedIndex];
+    history.replaceState(null, '', '#demo/' + cur.id + '/full/' + choice);
+    const current = sample(cur.id);
+    $('#stage .primary').innerHTML =
+      head(cur.f, current.title, current.sub, current.tag) + current.body;
+    $('#' + id).focus({ preventScroll: true });
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if ($('#inspect')) $('#back').click();
+    else $('aside').classList.remove('shown');
+  }
+  if (e.key === '/' && !e.target.matches('input,select,textarea') && page !== 'guide') {
+    e.preventDefault();
+    if (page === 'demo' && innerWidth <= 780) $('aside').classList.add('shown');
+    $(page === 'demo' ? '#q' : '#mq').focus();
+  }
+});
+window.addEventListener('hashchange', route);
+route();
+</script></body></html>

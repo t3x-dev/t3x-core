@@ -2,9 +2,9 @@
 
 import { dump } from 'js-yaml';
 import { AlertTriangle, Ban, Check, CheckCircle2, CircleDot, Info } from 'lucide-react';
-import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { findSchemaArtifactInstance } from '@/data/schemaArtifactInstances';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SchemaArtifactInstance, SchemaArtifactPreview } from '@/types/schemaModules';
 import { SchemaArtifactIcon } from './SchemaArtifactIcon';
 
@@ -51,9 +51,9 @@ const WARNING_FIELDS = new Set([
 
 const FIELD_TONE_STYLES: Record<FieldTone, { card: string; icon: string; marker: string }> = {
   blue: {
-    card: 'border-[color-mix(in_srgb,var(--accent-commit)_24%,var(--stroke-divider))] bg-[color-mix(in_srgb,var(--accent-commit)_5%,var(--surface-card))]',
-    icon: 'text-[var(--accent-commit)]',
-    marker: 'bg-[var(--accent-commit)]',
+    card: 'border-[color-mix(in_srgb,var(--swatch-blue)_24%,var(--stroke-divider))] bg-[color-mix(in_srgb,var(--swatch-blue)_5%,var(--surface-card))]',
+    icon: 'text-[var(--swatch-blue)]',
+    marker: 'bg-[var(--swatch-blue)]',
   },
   violet: {
     card: 'border-[color-mix(in_srgb,var(--accent-extract)_24%,var(--stroke-divider))] bg-[color-mix(in_srgb,var(--accent-extract)_5%,var(--surface-card))]',
@@ -99,7 +99,11 @@ function ModuleArtifactDetail({
   artifact: SchemaArtifactPreview;
   instance: SchemaArtifactInstance;
 }) {
-  const [view, setView] = useState<ModuleDetailView>('rendered');
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.schema.module-view',
+    options: MODULE_VIEWS.map((view) => view.id),
+    defaultValue: 'rendered',
+  });
   const yaml = dump(instance.value, { lineWidth: 100, noRefs: true, sortKeys: false }).trimEnd();
   const panelId = `${artifact.canonicalName.replaceAll('/', '-').replaceAll('@', '-')}-module-view`;
 

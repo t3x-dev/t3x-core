@@ -9,7 +9,8 @@ export function getWorkspaceYOpsRootKey(bindings: WorkspaceSchemaBinding[]): str
   if (canonicalName === 't3x/esphome-device') return 'device';
   if (canonicalName) return toSnakeKey(canonicalName.split('/').at(-1) ?? 'candidate');
 
-  const primaryName = primary?.schemaName.replace(/\s+Schema$/i, '') ?? 'candidate';
+  // Older bound drafts may only have a hash. Match the server's default for those bindings.
+  const primaryName = primary.schemaName?.replace(/\s+Schema$/i, '') ?? 'candidate';
   if (/esphome\s+device/i.test(primaryName)) return 'device';
   return toSnakeKey(primaryName);
 }

@@ -6,17 +6,6 @@
  * here. Conversation-context binding (`updateConversationContext`) is
  * a separate cross-aggregate flow handled by hooks/useRetuneSession
  * (infra direct, since no commands/context/ module exists yet).
- *
- * Optimistic-update style: all-or-nothing, mostly fire-and-forget on
- * the canvas slice paths:
- *   - createConversation: hook awaits server response, then appends
- *     a node + edge to canvas state.
- *   - deleteConversation: canvas slice removes nodes locally first
- *     (sync), then this command's call is fire-and-forget through
- *     useCanvasDeletionWiring's handler — failures are silently
- *     swallowed so the canvas stays clean.
- *   - updateConversation: infrastructure/nodePositionSaver fires-and-forgets
- *     position writes; UI already reflects the drag.
  */
 
 import { CommandError } from '../CommandError';

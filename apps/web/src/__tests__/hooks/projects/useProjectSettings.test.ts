@@ -78,6 +78,7 @@ describe('useProjectSettings', () => {
     expect(result.current.hasStats).toBe(true);
     expect(result.current.project?.commits_count).toBe(3);
     expect(result.current.project?.metadata?.description).toBe('saved');
+    expect(result.current.generalSaved).toBe(true);
   });
 
   it('preserves unrelated metadata keys when saving the description', async () => {
@@ -98,6 +99,7 @@ describe('useProjectSettings', () => {
     });
     expect(result.current.project?.metadata).toEqual({ description: 'new', starter: 'prd-v1' });
     expect(result.current.project?.name).toBe('renamed');
+    expect(result.current.generalSaved).toBe(true);
     expect(replace).toHaveBeenCalledWith('/team/renamed/settings?branch=main', { scroll: false });
   });
 

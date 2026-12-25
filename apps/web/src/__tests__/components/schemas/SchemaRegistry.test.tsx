@@ -2,13 +2,15 @@
 
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SchemaRegistry } from '@/components/schemas';
 import { getSchemaRegistryPreview } from '@/data/schemaReleases';
 
 function renderRegistry(projectId = 'proj_test') {
   return render(<SchemaRegistry {...getSchemaRegistryPreview(projectId)} />);
 }
+
+beforeEach(() => localStorage.clear());
 
 describe('SchemaRegistry', () => {
   it('opens a Schema identity without inferring a default version', () => {

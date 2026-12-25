@@ -52,9 +52,9 @@
   width: 34px;
   height: 34px;
   flex: none;
-  border-radius: var(--radius-workbench);
-  background: var(--accent-branch-soft);
-  color: var(--yaml-number);
+  border-radius: var(--radius-sm);
+  background: var(--accent-commit-soft);
+  color: var(--accent-commit);
 }
 .workspaceContext {
   display: flex;
@@ -84,6 +84,19 @@
   margin-left: auto;
   gap: 12px;
 }
+.sourceTools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding-right: 10px;
+  border-right: 1px solid var(--stroke-divider);
+}
+.sourceTools :is(a, button) {
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 13px;
+}
 .editingTools {
   border: 0;
   padding: 0;
@@ -96,6 +109,20 @@
 }
 .editingTools button {
   color: var(--text-secondary);
+}
+.editingTools .locateError {
+  color: var(--accent-commit);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.invalid {
+  color: var(--status-error);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 240px;
 }
 .moreMenu {
   width: 288px;
@@ -149,10 +176,11 @@
 }
 .canvas {
   display: flex;
+  flex: 1;
   min-height: 0;
   min-width: 0;
   border: 1px solid var(--stroke-divider);
-  border-radius: var(--repo-frame-radius, 12px);
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--schema-card-bg, var(--surface-card));
 }
@@ -162,6 +190,9 @@
 }
 .canvas:has([data-schema-unavailable], [data-schema-empty]) {
   min-height: 400px;
+}
+.canvas[data-setup] {
+  flex: none;
 }
 .dataEditor {
   min-height: 0;

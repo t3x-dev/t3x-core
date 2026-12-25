@@ -672,6 +672,35 @@ it('forgets a prior session on remount even when the principal is unchanged', as
   window.localStorage.removeItem('t3x-user');
 });
 
+it.each([
+  false,
+  true,
+])('checks the commit receipt after STALE_REVIEW with a recorded acceptance (committed %s)', async (committed) => {
+  const fixed = snapshotEnvelope('reviewing');
+  vi.mocked(fetchWorkspaceTransitionReviewSnapshot).mockResolvedValue(fixed);
+  const { result } = renderHook(() =>
+    useWorkspaceReviewSnapshot(fixed.project_id, fixed.workspace_id, fixed.snapshot_id)
+  );
+  await waitFor(() => expect(result.current.state.loading).toBe(false));
+  vi.mocked(decideWorkspaceTransition).mockRejectedValueOnce(
+    new ApiError('STALE_REVIEW', 'Review expired')
+  );
+  const recorded = {
+    outcome: 'accepted' as const,
+    decision_digest: 'sha256:' + 'a'.repeat(64),
+    ...(committed ? { commit_digest: 'sha256:' + 'b'.repeat(64) } : {}),
+  };
+  vi.mocked(fetchLatestWorkspaceTransitionReviewSnapshot).mockResolvedValue({
+    ...fixed,
+    recorded_outcome: recorded,
+  });
+  await act(() => result.current.decide('accepted'));
+  expect(result.current.state.data?.recorded_outcome).toEqual(recorded);
+  expect(result.current.state.staleReview).toBe(!committed);
+  expect(result.current.retryDecision).toBeUndefined();
+  expect(window.sessionStorage.length).toBe(0);
+});
+
 it('distinguishes a refused write from a lost receipt and clears the fixed view if read access is revoked', async () => {
   const fixed = snapshotEnvelope('reviewing');
   const read = vi.mocked(fetchWorkspaceTransitionReviewSnapshot);

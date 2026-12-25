@@ -2,6 +2,7 @@
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { DocumentImportTab } from './DocumentImportTab';
 import { PlatformImportTab } from './PlatformImportTab';
 import { UrlImportTab } from './UrlImportTab';
@@ -14,6 +15,11 @@ interface ImportDialogProps {
 }
 
 export function ImportDialog({ open, onOpenChange, projectId, onImported }: ImportDialogProps) {
+  const { value: source, select: setSource } = useViewPreference({
+    key: 't3x.import.source',
+    options: ['url', 'document', 'platform'],
+    defaultValue: 'url',
+  });
   const handleSingleImported = (_conversationId: string) => {
     onImported();
   };
@@ -29,7 +35,11 @@ export function ImportDialog({ open, onOpenChange, projectId, onImported }: Impo
           <DialogTitle>Import Content</DialogTitle>
         </DialogHeader>
 
-        <Tabs defaultValue="url" className="w-full">
+        <Tabs
+          value={source}
+          onValueChange={(value) => setSource(value as typeof source)}
+          className="w-full"
+        >
           <TabsList className="w-full">
             <TabsTrigger value="url" className="flex-1">
               URL

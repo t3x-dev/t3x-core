@@ -6,7 +6,9 @@ import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 
 /** Decision status is independent of Draft revision: Reject does not edit the Draft. */
 export function useSchemaReviewStatus(projectId: string, workspaceId: string, revision?: number) {
-  const key = `${projectId}:${workspaceId}:${revision}`;
+  const key = JSON.stringify([projectId, workspaceId, revision]);
+  const activeKey = useRef(key);
+  activeKey.current = key;
   const request = useRef(0);
   const [result, setResult] = useState<{
     key: string;
@@ -14,7 +16,8 @@ export function useSchemaReviewStatus(projectId: string, workspaceId: string, re
     error?: string;
   }>();
   const refresh = useCallback(async () => {
-    if (!workspaceId) return;
+    // A candidate save can advance the Workspace before openReview's finally runs.
+    if (!workspaceId || activeKey.current !== key) return;
     const token = ++request.current;
     try {
       const latest = await getSharedApiClient().workspaces.getLatestReviewSnapshot(

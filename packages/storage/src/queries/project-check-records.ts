@@ -34,15 +34,76 @@ function reviewCheckSummary(kind: 'replay' | 'validation' | 'runner') {
   )`;
 }
 
+// A Workspace field and its raw YOps path must both be searchable. Shorten only
+// unambiguous key selectors, leaving quoted keys, indices and other paths alone.
+const operationPath = sql`op.value->>'path'`;
+const operationLocation = sql`CASE
+  WHEN ${operationPath} ~ '^content/trees/\\[key=candidate\\]/(children/\\[key=[a-zA-Z0-9_.-]+\\]/)+(children|slots/[a-zA-Z0-9_.-]+)$'
+  THEN replace(replace(replace(replace(${operationPath}, 'content/trees/[key=candidate]/', ''),
+    '/slots/', '/'), 'children/[key=', ''), ']/', '/')
+  ELSE ${operationPath}
+END`;
+
+// Project only the first recorded YOp. Never put its values, assertions,
+// raw operations or validation logs in a list response.
+const operations = sql`s.snapshot #> '{transition,change,operations}'`;
+const operationCount = sql`jsonb_array_length(${operations})`;
+function firstOperation(projection: ReturnType<typeof sql>) {
+  return sql`CASE
+  WHEN s.snapshot #>> '{transition,change,driver,protocol}' = 't3x.dev/yops'
+    AND s.snapshot #>> '{transition,change,driver,protocolVersion}' = '1'
+    AND jsonb_typeof(${operations}) = 'array'
+    AND jsonb_typeof((${operations})->0) = 'object'
+  THEN (
+    SELECT ${projection}
+    FROM jsonb_each((${operations})->0) AS op
+    WHERE jsonb_typeof(op.value->'path') = 'string'
+      AND length(${operationPath}) BETWEEN 1 AND 320
+      AND length(op.key) BETWEEN 1 AND 32
+    LIMIT 1
+  )
+END`;
+}
+const reviewOperation = firstOperation(sql`jsonb_build_object(
+  'name', op.key, 'path', ${operationPath}, 'location', ${operationLocation}, 'total', ${operationCount}
+)`);
+const reviewSearchName = firstOperation(sql`concat_ws(' ', op.key, ${operationLocation},
+  CASE WHEN ${operationCount} > 1 THEN '+' || (${operationCount} - 1)::text || ' more' END, ${operationPath})`);
+
+// Project only the saved revision numbers. A validation result may also hold
+// private ownership metadata, input files and provider-specific details.
+const workspaceRevision = sql`v.result_json #> '{draft_revision,workspace_revision}'`;
+const contentRevision = sql`v.result_json #> '{draft_revision,composition_revision}'`;
+const validationSummary = sql`jsonb_build_object(
+  'workspace_id', v.workspace_id, 'workflow_name', v.workflow_name,
+  'status', v.status, 'gate_status', v.gate_status
+) || CASE
+  WHEN jsonb_typeof(${workspaceRevision}) = 'number' AND jsonb_typeof(${contentRevision}) = 'number'
+  THEN jsonb_build_object('draft_revision', jsonb_build_object(
+    'workspace_revision', ${workspaceRevision}, 'composition_revision', ${contentRevision}
+  ))
+  ELSE '{}'::jsonb
+END`;
+
 const reviewSummary = sql`jsonb_build_object(
   'workspace_id', s.workspace_id,
   'snapshot_id', s.snapshot_id,
   'transition_id', s.transition_id,
+  'review_digest', s.review_digest,
+  'supersedes_snapshot_id', s.supersedes_snapshot_id,
+  'supersedes_snapshot_digest', s.supersedes_snapshot_digest,
+  'snapshot_digest', s.snapshot_digest,
   'snapshot', jsonb_build_object(
     'review', jsonb_build_object('precondition', s.snapshot #> '{review,precondition}'),
-    'objects', jsonb_build_object('commit', jsonb_build_object('digest', s.snapshot #> '{objects,commit,digest}')),
+    'objects', jsonb_build_object(
+      'commit', jsonb_build_object('digest', s.snapshot #> '{objects,commit,digest}'),
+      'result', jsonb_build_object('digest', s.snapshot #> '{objects,result,digest}')
+    ),
     'transition', jsonb_build_object(
-      'decision', jsonb_build_object('outcome', s.snapshot #> '{transition,decision,outcome}'),
+      'decision', jsonb_build_object(
+        'observation', s.snapshot #> '{transition,decision,observation}',
+        'outcome', s.snapshot #> '{transition,decision,outcome}'
+      ),
       'checks', jsonb_build_object(
         'objectIntegrity', s.snapshot #> '{transition,checks,objectIntegrity}',
         'replay', ${reviewCheckSummary('replay')},
@@ -123,7 +184,8 @@ export async function listProjectCheckRecords(
     WITH records AS (
       SELECT 'review:' || s.snapshot_id AS id, 'review' AS kind, s.snapshot_id AS object_id,
         s.created_at, s.workspace_id AS workspace, NULL::integer AS pr,
-        s.snapshot #>> '{objects,commit,digest}' AS commit_hash, NULL::text AS search_name
+        s.snapshot #>> '{objects,commit,digest}' AS commit_hash,
+        ${input.q ? reviewSearchName : sql`NULL::text`} AS search_name
       FROM transition_review_snapshots s WHERE s.project_id = ${input.projectId}
         ${matchRecord('review', sql`s.snapshot_id`)}
       UNION ALL
@@ -159,11 +221,12 @@ export async function listProjectCheckRecords(
     SELECT records.id, records.kind, records.created_at::text, ${address} AS address,
       CASE records.kind
         WHEN 'review' THEN ${reviewPayload} || jsonb_build_object(
+          'operation_preview', ${reviewOperation},
           'content_validation', prep.canonical_json::jsonb #> '{schemaReview,contentValidation}'
         )
         WHEN 'validation' THEN ${
           input.summary
-            ? sql`jsonb_build_object('workspace_id', v.workspace_id, 'workflow_name', v.workflow_name, 'status', v.status)`
+            ? validationSummary
             : sql`to_jsonb(v) || jsonb_build_object('result_json', ${publicValidationRunResult(sql`v.result_json`)})`
         }
         WHEN 'schema' THEN ${

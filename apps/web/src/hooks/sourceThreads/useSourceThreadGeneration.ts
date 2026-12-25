@@ -51,7 +51,10 @@ export interface UseSourceThreadGenerationOptions {
   title?: string;
   provider?: string;
   model?: string;
-  workspaceAssistant: WorkspaceAssistantContext;
+  // An editable, local composer can exist before there is a server Draft.
+  workspaceAssistant:
+    | WorkspaceAssistantContext
+    | (Omit<WorkspaceAssistantContext, 'workspaceRevision'> & { workspaceRevision: undefined });
   onConversationCreated?: (conversationId: string) => void;
   onConversationMissing?: (conversationId: string) => void;
 }
@@ -242,6 +245,7 @@ export function useSourceThreadGeneration({
 
   const sendMessage = useCallback(
     async (messageOverride?: string, newOptions?: SendMessageOptions, retryPending = false) => {
+      if (workspaceAssistant.workspaceRevision === undefined) return;
       const ownsSession = () =>
         !session || (!session.forgotten && session.userId === getSessionUserId());
       const assertOwner = () => {
@@ -370,7 +374,10 @@ export function useSourceThreadGeneration({
             confirmedSettingsId: options?.confirmedSettingsId,
           },
           assertOwner,
-          currentContext: () => assistantRef.current,
+          currentContext: () =>
+            assistantRef.current.workspaceRevision === undefined
+              ? workspaceAssistant
+              : assistantRef.current,
           onActivity: setWorkspaceActivity,
           onText: (text, final) => revealStream(stream, text, final),
           onWarning: warnings.setWarning,

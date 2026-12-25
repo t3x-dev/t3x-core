@@ -37,7 +37,7 @@ export function WorkspaceCommitHistoryPanel({
         </button>
         <span>Read-only · {shortHash(commit.hash)}</span>
         {commit.project_id === projectId && (
-          <CommitReviewLink commit={commit} inWorkspace className="text-[var(--text-link)]" />
+          <CommitReviewLink commit={commit} inWorkspace className="text-[var(--action)]" />
         )}
         {onShare && (
           <button type="button" onClick={onShare}>

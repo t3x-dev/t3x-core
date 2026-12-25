@@ -27,7 +27,13 @@ export function AppHeader({
       <div className={styles.topRow}>
         <div className={styles.identity}>
           {homeHref ? (
-            <Link href={homeHref} prefetch={false} className={styles.brand} aria-label="T3X home">
+            <Link
+              href={homeHref}
+              draggable={false}
+              prefetch={false}
+              className={styles.brand}
+              aria-label="T3X home"
+            >
               {brand}
             </Link>
           ) : (

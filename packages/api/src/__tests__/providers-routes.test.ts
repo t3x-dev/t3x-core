@@ -789,6 +789,17 @@ describe('Provider Routes', () => {
     });
   });
 
+  it('starts organization model access with Astra as the default', async () => {
+    const res = await app.request('/v1/providers/model-access');
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({
+      default_model: 'gpt-6.3-astra',
+      task_defaults: {
+        compose: { primary_model: 'gpt-6.3-astra', fallback_model: 'claude-sonnet-4-6' },
+      },
+    });
+  });
+
   it('persists organization model access defaults', async () => {
     const policy = {
       enabled_models: ['claude-sonnet-4-6', 'gpt-5.4'],

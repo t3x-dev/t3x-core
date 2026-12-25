@@ -35,7 +35,7 @@ export function SchemaFamilyTabs({
                 <span>{family.name}</span>
                 <Badge
                   className="font-mono text-[10px]"
-                  variant={family.id === activeFamilyId ? 'commit' : 'outline'}
+                  variant={family.id === activeFamilyId ? 'selected' : 'outline'}
                 >
                   {family.releases.length}v
                 </Badge>

@@ -8,3 +8,52 @@
   color: var(--status-error);
   overflow-wrap: anywhere;
 }
+
+.ruleForm {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(215px, 1.1fr) minmax(0, 2.5fr) auto;
+  align-items: start;
+  gap: 12px 16px;
+  font-size: 12px;
+}
+.ruleForm[data-relation] {
+  grid-template-columns: minmax(165px, 1fr) minmax(210px, 1.2fr) repeat(3, minmax(0, 1fr));
+}
+.ruleForm > div:first-child,
+.ruleForm > label,
+.ruleForm > div:last-of-type > div {
+  display: grid;
+  align-items: start;
+  gap: 4px;
+  font-size: 12px;
+  min-width: 0;
+}
+.ruleForm > label > select {
+  margin: 0;
+}
+.ruleForm > div:last-of-type {
+  display: contents;
+}
+.ruleForm > div:last-of-type > div {
+  grid-column: auto;
+}
+.ruleForm > div:last-of-type label {
+  line-height: 16px;
+  font-size: 12px;
+  margin: 0;
+  color: inherit;
+}
+.ruleForm[data-relation] > div:last-of-type > div:last-child {
+  grid-column: 1 / -2;
+}
+.ruleForm select,
+.ruleForm input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  font-size: 13px;
+}
+.ruleForm > button {
+  margin-top: 20px;
+  justify-self: end;
+}

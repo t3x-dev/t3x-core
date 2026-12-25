@@ -41,7 +41,7 @@ function getAvatarColor(str: string): string {
     hash = (hash * 31 + str.charCodeAt(i)) | 0;
   }
   const colors = [
-    'bg-[var(--accent-commit)]',
+    'bg-[var(--swatch-blue)]',
     'bg-[var(--status-success)]',
     'bg-[var(--accent-extract)]',
     'bg-[var(--accent-branch)]',

@@ -1,18 +1,39 @@
 # Workspace Shell
 
-Open **Workspace Shell** beside **Workspace** in repository navigation.
-Chat opens on the current project's `main` branch unless you selected another
-branch. On other branches, the status bar shows the branch name. Select it
-to open **Branches**.
+Open **Workspace** in repository navigation. Chat opens on `main` unless
+you selected another branch. On other branches, select the branch name
+in the status bar to switch.
+
+## Start from State
+
+- **Propose change** opens your private draft on the inspected branch.
+  Check the draft base next to **Back to State**. It can differ from the
+  version you were reading. A selected field opens when it has one match
+  in the draft. **Back to State** returns to the original commit and field.
+- **Version actions → Open share card** opens the committed version, even
+  without a draft. Use **Copy card link** to send the preview to someone
+  with access. **Download card** offers an HTML file with full data or a
+  PNG of the card. Use **Export full State** in State for YAML or JSON.
+- Choose **Classic workspace** in the tool picker for Schema settings,
+  delivery or the earlier editor. Existing review links open their original
+  snapshots. The optional sample uses local data.
+- In **Workspace**, you choose which applied edits to save. **Classic
+  workspace** automatically saves applied manual edits to its private
+  draft. Check your saved changes before switching editors.
 
 ## Switch or create a branch
 
 Choose **Open tools → Branches**. If a tool is already open, use **+ → Branches**.
 
-- Search and select a branch to switch chats. Each branch keeps its own Draft.
-- With edit access, choose **New branch**, check the source and enter a name.
-  **Create and switch** starts at the source branch's latest Commit.
-  Uncommitted edits stay on the original branch.
+- Select a branch to switch immediately, or type its exact name and press
+  **Enter**. Each branch keeps its own Draft.
+- With edit access, type a new name in the same field and press **Enter** to
+  create the branch and switch to it. **New branch** focuses the field.
+  The new branch starts at the current branch's latest Commit. Uncommitted
+  edits stay on the original branch.
+- With a partial match, the create option appears first if you can edit.
+  Use **↑** and **↓** to select an existing branch. **Esc** clears the field.
+- **Tags** shows searchable, read-only examples only.
 
 For a walkthrough, choose **Sample data** in **Branches**. **Back to chat**
 returns to the live conversation and discards the local example. See
@@ -20,8 +41,15 @@ returns to the live conversation and discards the local example. See
 
 ## Live chat
 
-If a branch has no prepared Draft, choose **Start chat** to prepare it.
-Check any existing edits before confirming an import.
+With no conversation to resume, type directly in the blank chat. **Task list**
+and **Meeting notes** fill in an editable message. They never send it.
+
+**Open tools** shows the full directory before the first message. With no
+Draft yet, **Browse content** reads the selected branch's committed version.
+Choose **Edit content → Start editing** to start a private Draft without
+sending a message. The first **Send** also prepares a Draft if needed.
+If existing edits need importing, confirm the import, then send when ready.
+The conversation enters history when the first message is saved.
 
 - Sending a message saves it in the selected workspace. Choose an available
   model in the composer. A model without tool support can still reply in text.
@@ -30,16 +58,51 @@ Check any existing edits before confirming an import.
   the tool picker. Open tools stay on the versions you inspected.
 - For a missing decision, select an option or type an answer. You can edit
   the composer or choose **Undo answer** before sending.
-- Request a content change. Chat summarizes the first two changes. Choose
-  **View diff** to inspect the full proposal alongside the conversation.
-  Use **Workspace** for manual editing, Schema changes, Decisions and Commits.
+- Request a content change. Check the totals for the whole proposal, then
+  choose **View diff** to inspect its details alongside the conversation.
+
+### Edit and save selected changes
+
+1. Choose **Browse content** to inspect the saved draft, working copy or
+   base commit. If there’s a fixed review, you can also read its snapshot.
+   Switch between **Read**, **Structure** and **YAML** on the same version.
+2. Use **Edit field** on an editable field, or find it in **Edit content**.
+   **Apply to working copy** keeps the edit local. Switching tabs preserves
+   input. When closing an editor, choose whether to apply pending input,
+   discard it or keep editing.
+3. Open **Save changes**. Compare the values, select the edits you want,
+   then choose **Save selected changes**. Unchecked changes stay in the
+   working copy. Input still in the editor stays out of this save.
+4. Choose **View save receipt** for the result and original Content
+   revisions. **Activity** lists individual actions. **View changes**
+   compares the saved draft with its base, even if later edits cancelled
+   an earlier change.
+
+**Discard or reset** separates two decisions. Discarding clears local input
+and applied edits, including unchecked ones. Resetting restores all saved
+content to the draft base and keeps sources, Schema edits and past reviews.
+
+### Review and continue
+
+Open **Review scope** after saving or discarding local edits. Verify the
+saved content and Schema. **Prepare fixed review** creates a snapshot for
+checks and a separate decision. If a snapshot exists, **Open fixed review**
+shows that version. A newer draft requires a fresh look at its scope.
+
+After a confirmed commit, use the commit link to see that version in
+State or choose **Continue on main** to edit again on `main`. Other branches
+show their own names. If the branch advanced, **Branch changes** compares
+the draft base with the latest commit. Previewing the
+comparison leaves the original draft in place. Check any conflicts before
+syncing.
 
 ### Preview and apply a proposal
 
-**Draft preview** groups changes by object. Small proposals open with the
+**Proposal preview** groups changes by object. Small proposals open with the
 fields visible. Larger proposals start with group totals. Open a group to
 compare values, then select a field to see its complete value and exact path.
-Use **Show more** to read the next batch in a long group.
+At the end of a long group, **Show 8 more** reveals the next batch. The
+button shows how many fields are left.
 
 Choose **Apply to draft** in chat or in the preview. Both save the **whole
 proposal**, including collapsed groups. Switching chats keeps the original
@@ -51,16 +114,24 @@ unchanged.
 
 ### Check a proposal receipt
 
-Choose **View this change** after a save, or **Check receipt** on an earlier
+Choose **View save receipt** after a save, or **Check receipt** on an earlier
 proposal. **Proposal receipt** shows the [confirmed outcome](business.md#workspace-chat-proposals)
 and the original Content revisions. Expand **Recorded action** for identifiers.
 
 - **No save recorded** means the lookup found the proposal without a saved
   action. **Check again** only reads its status.
 - **Receipt unavailable** means the lookup could not verify the outcome.
-  Retry the lookup. If a save is unconfirmed, **Retry same save** keeps the
-  original request identity.
-- If a save succeeded but the Draft failed to refresh, use **Load latest**.
+  Retry the lookup to check the original proposal.
+
+### Recover a save
+
+- **Save unconfirmed** means the result is still unknown. **Check save
+  status** looks up the original request without writing. **Retry same
+  save**, when available, resubmits that request with the same identity.
+- **Draft not saved** means the server refused the change. Check the reason
+  and **Error details** before correcting the edit or requesting a new proposal.
+- If a confirmed save is followed by a failed read, use **Refresh draft**.
+  This reloads the draft and preserves the receipt for the original save.
 
 ### Add files
 
@@ -76,21 +147,27 @@ Open **Files and sources** with the paperclip.
 ### Follow a reply
 
 Expand the activity indicator to inspect the steps reported by the assistant.
-**Stop reply** stops generation. If a save receipt is lost, **Retry message**
+**Stop reply** stops generation. If message delivery is uncertain, **Retry message**
 reuses the request and uploaded files. **Return to input** is available only
 when the message is known to be unsent or rejected.
 
 Select the model name to search models or change the provider, reasoning
-effort, context or speed. **Workspace** and **Workspace Shell** share the
-model selection. The proposal mode icon selects **Source only**, **Guided**
-or **Recommend** for this workspace.
+effort, context or speed. The classic workspace shares the model selection.
+The proposal mode icon selects **Source only**, **Guided** or **Recommend**
+for this workspace.
 
 ### Organize conversations
+
+Each branch remembers the last conversation in this browser tab. With no
+saved selection, Workspace opens the most recent unarchived conversation
+on that branch. **New chat** opens a blank composer on the same Draft.
+An empty chat leaves no history entry. Find local messages under **Unsent**
+or in their folder. Text and attachments stay with that chat when you switch.
 
 Open **Conversations** to search the current branch. Use the menu beside
 a chat to rename, move or archive it. Open **Archived** to restore it.
 **Delete** permanently removes the named conversation after confirmation.
-**Discard draft** clears an unsent chat on this tab.
+**Discard unsent chat** clears that local conversation. Your saved draft stays intact.
 
 Create a folder with **New folder** and use its **+** to start a chat there.
 A folder can be pinned, renamed or removed. Removing it keeps its chats.
@@ -99,9 +176,15 @@ A folder can be pinned, renamed or removed. Removing it keeps its chats.
 
 Start in chat. A message reference opens the object it names. **Open tools**
 restores the last tool or opens **Choose a tool** if there are no tabs.
-Use **+** to return to the picker. Search by object, field or version.
+Use **+** to return to the picker. Search by object, field, value or version.
+Compare local changes, saved changes and matching commits on this branch.
+Choose a commit to see its full comparison, or a card for the selected
+action. **Share this version** opens a share card for that commit.
 Selecting a result opens it in place or returns to its existing tab.
 Escape cancels the picker.
+
+The default layout is **Two cards**. Choose **Appearance** in the tool picker
+to try another layout. Live chat remembers the layout you apply.
 
 | Tool | What to look for in the sample |
 | --- | --- |
@@ -112,7 +195,7 @@ Escape cancels the picker.
 | Activity | Inspect an operation, its receipt and the versions it involved. |
 | Version history | Inspect committed versions and their differences. |
 | Review and submit | Check the full Draft against its base, then confirm a fixed snapshot in the same card. |
-| Appearance | Start with Right panel. Try another layout, apply it to this page or cancel to restore the last applied layout. |
+| Appearance | Preview a layout, apply it to the sample or cancel to restore the last applied layout. |
 
 **Current work** depends on the task. For example, after saving the last
 local change, **Save changes** leaves the picker. Its open tab still shows

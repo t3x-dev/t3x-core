@@ -37,6 +37,7 @@ import palette from '@/styles/management-palette.module.css';
 type Props = {
   source: AddStudioCandidate;
   title: string;
+  kind?: string;
   defaultProjectId: string;
   defaultWorkspaceId?: string;
   branch?: string;
@@ -62,7 +63,7 @@ export function AddToStudio(props: Props) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <Button disabled={props.disabled}>
-            Use Schema <ArrowRight className="size-4" />
+            Review import <ArrowRight className="size-4" />
           </Button>
         </DialogTrigger>
         {open && (
@@ -71,6 +72,7 @@ export function AddToStudio(props: Props) {
             source={props.source}
             target={props.importTarget}
             title={props.title}
+            kind={props.kind}
             returnTo={props.returnTo}
             close={() => setOpen(false)}
             onChooseProject={() => setChooseProject(true)}
@@ -127,6 +129,7 @@ function WorkspaceImportConfirmation({
   target,
   source,
   title,
+  kind,
   close,
   returnTo,
   onChooseProject,
@@ -134,6 +137,7 @@ function WorkspaceImportConfirmation({
   target: SchemaImportTarget;
   source: AddStudioCandidate;
   title: string;
+  kind?: string;
   close: () => void;
   returnTo?: string;
   onChooseProject: () => void;
@@ -165,20 +169,29 @@ function WorkspaceImportConfirmation({
     >
       <DialogHeader>
         <DialogTitle>Import schema</DialogTitle>
-        <DialogDescription>
+        <DialogDescription className="break-words">
           {title} · {source.version}
+          {kind ? ` · ${kind}` : ''}
+          {source.canonicalName !== title && (
+            <span className="block font-mono text-xs">{source.canonicalName}</span>
+          )}
         </DialogDescription>
       </DialogHeader>
       {destination.isLoading ? <output>Checking the destination…</output> : null}
       {checked && !destination.error && !destination.isLoading && (
         <div className="space-y-2 text-sm">
-          <p className="font-medium break-words">
-            {checked.projectName} · {target.branch}
-          </p>
+          <div className="border-y border-[var(--stroke-divider)] py-3 mb-3 break-words">
+            <span className="text-xs text-[var(--text-secondary)]">
+              Target Workspace{checked.workspaceName ? ` · ${checked.workspaceName}` : ''}
+            </span>
+            <p className="font-medium">
+              {checked.projectName} · {target.branch}
+            </p>
+          </div>
           <p>
             {checked.empty
-              ? 'Save this definition and open it in the Schema editor.'
-              : 'Review how this source combines with your current schema and edits.'}
+              ? 'Save this version as a candidate and open it in the editor. The Workspace keeps its current definition.'
+              : 'Your edits stay in place until you save the combined candidate. Adopting it in the Workspace is a separate step.'}
           </p>
         </div>
       )}
@@ -209,7 +222,7 @@ function WorkspaceImportConfirmation({
             {pending
               ? 'Importing…'
               : checked?.empty === false
-                ? 'Review combination'
+                ? 'Save source and review'
                 : 'Import schema'}
           </Button>
         )}

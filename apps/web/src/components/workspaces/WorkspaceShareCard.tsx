@@ -1,5 +1,5 @@
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { StateArtifactContent } from '@/components/project/StateArtifactContent';
 import { Button } from '@/components/ui/button';
 import { shortHash } from '@/domain/format/formatters';
@@ -10,6 +10,12 @@ import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
 import type { ApiCommit } from '@/types/api';
 import { WorkspaceToolFrame } from './WorkspaceToolFrame';
+
+// Open and restored tabs pin the commit. Repository metadata follows the same
+// current project as the State dialog, even if it loads after the tab opens.
+export const ShareCardRepository = createContext<{ name: string; description?: string } | null>(
+  null
+);
 
 interface ShareProps {
   projectId: string;
@@ -39,7 +45,6 @@ export function WorkspaceShareCard({
   if (base === undefined && !historyDigest && !loading && !error && baseDigest !== undefined)
     setBase(baseDigest);
   const digest = historyDigest ?? base;
-  const [attempt, retry] = useState(0);
   if (!digest)
     return (
       <WorkspaceToolFrame title="Share card" identity={branch} hidden={hidden}>
@@ -63,13 +68,28 @@ export function WorkspaceShareCard({
       </WorkspaceToolFrame>
     );
   return (
-    <CommittedCard
-      key={JSON.stringify([projectId, digest, attempt])}
+    <PinnedShareCard
       projectId={projectId}
       branch={branch}
       digest={digest}
-      source={historyDigest ? 'History' : 'Draft base'}
       hidden={hidden}
+      source={historyDigest ? 'History' : 'Draft base'}
+    />
+  );
+}
+
+type PinnedProps = Pick<ShareProps, 'projectId' | 'branch' | 'hidden'> & {
+  digest: string;
+  source: string;
+  cardLabels?: boolean;
+};
+
+export function PinnedShareCard(props: PinnedProps) {
+  const [attempt, retry] = useState(0);
+  return (
+    <CommittedCard
+      {...props}
+      key={JSON.stringify([props.projectId, props.digest, attempt])}
       onRetry={() => retry((n) => n + 1)}
     />
   );
@@ -80,13 +100,12 @@ function CommittedCard({
   branch,
   digest,
   source,
+  cardLabels,
   hidden,
   onRetry,
-}: Pick<ShareProps, 'projectId' | 'branch' | 'hidden' | 'onRetry'> & {
-  digest: string;
-  source: string;
-}) {
+}: PinnedProps & Pick<ShareProps, 'onRetry'>) {
   const repositoryPath = getCanonicalRepositoryPath(usePathname());
+  const repository = useContext(ShareCardRepository);
   const { loadCommit } = useCommitByHash();
   const schema = useCommittedSchema(projectId, digest);
   const [commit, setCommit] = useState<ApiCommit>();
@@ -123,12 +142,12 @@ function CommittedCard({
         identity={identity}
         secondary={
           <Button disabled variant="outline" size="sm">
-            Export
+            {cardLabels ? 'Download card' : 'Export'}
           </Button>
         }
         primary={
           <Button disabled size="sm">
-            Copy version link
+            {cardLabels ? 'Copy card link' : 'Copy version link'}
           </Button>
         }
       >
@@ -149,8 +168,10 @@ function CommittedCard({
   return (
     <StateArtifactContent
       primaryCopy
+      cardLabels={cardLabels}
       projectId={projectId}
-      projectName={repositoryPath?.split('/').at(-1) || projectId}
+      projectName={repository?.name || repositoryPath?.split('/').at(-1) || projectId}
+      projectDescription={repository?.description}
       commitDigest={digest}
       schemaBindings={schema.snapshot?.bindings}
       structureYaml={yaml}
@@ -163,7 +184,13 @@ function CommittedCard({
           hidden={hidden}
           secondary={exportMenu}
           primary={copy}
-          feedback={feedback}
+          feedback={
+            cardLabels ? (
+              <div className="text-right">{feedback ?? 'Recipients need repository access.'}</div>
+            ) : (
+              feedback
+            )
+          }
         >
           {preview}
         </WorkspaceToolFrame>

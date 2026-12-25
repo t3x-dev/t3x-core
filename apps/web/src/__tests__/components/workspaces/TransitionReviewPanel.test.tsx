@@ -331,6 +331,10 @@ describe('Workspace Review decision layout', () => {
     );
     expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('Draft changed');
+    expect(screen.getByRole('button', { name: 'Approve and commit' })).toHaveAttribute(
+      'data-variant',
+      'canvas-outline'
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Approve and commit' }));
     expect(props.onDecide).not.toHaveBeenCalled();
     rendered.rerender(<ChangeDecisionPanel {...props} busy />);
@@ -338,7 +342,10 @@ describe('Workspace Review decision layout', () => {
     rendered.rerender(<ChangeDecisionPanel {...props} historical />);
     expect(screen.queryByRole('button', { name: 'Approve and commit' })).toBeNull();
     rendered.rerender(<ChangeDecisionPanel {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Approve and commit' }));
+    const approve = screen.getByRole('button', { name: 'Approve and commit' });
+    expect(approve).toHaveAttribute('data-variant', 'commit');
+    expect(approve).toHaveClass('bg-[var(--commit)]', 'text-[var(--on-accent)]');
+    fireEvent.click(approve);
     expect(props.onDecide).toHaveBeenCalledWith('accepted');
   });
 

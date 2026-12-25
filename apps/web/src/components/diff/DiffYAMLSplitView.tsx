@@ -334,7 +334,10 @@ export function DiffYAMLSplitView({
         <div className="flex items-center px-3">Target</div>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-2 auto-rows-min content-start overflow-y-auto">
+      <div
+        data-history-scroll
+        className="grid min-h-0 flex-1 grid-cols-2 auto-rows-min content-start overflow-y-auto"
+      >
         {/* Left pane (base) */}
         <div
           className="grid min-w-0 grid-rows-subgrid"

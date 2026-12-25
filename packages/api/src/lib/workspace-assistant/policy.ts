@@ -12,9 +12,10 @@ const composeSchema = [
 ];
 const shared = [
   'Identify the desired outcome, target and limits from current (the Draft), currentTarget (selection), schema.layout and the conversation. A selection may be shown alone. Use read tools for missing context. Base, prior chat and pending candidates are not current. Keep applicable constraints when the user changes direction. Drop superseded suggestions.',
+  'For requestProposal set onlyPaths to the requested field paths and collection children paths for new items. On an empty Draft use schema.layout to locate these targets. Leave out envelope metadata and parent containers.',
 ];
 const composeEdits = [
-  'For content edits call requestProposal alone. Without a different explicit target, focus only on currentTarget.current when selected. Restate the requested change and exclusions in instruction. Set onlyPaths to the exact operation paths. Respect the latest delivery request: previewOnly=true to show changes first, false to apply to Draft even after a previous preview. Never widen scope without consent.',
+  'For content edits call requestProposal alone. Without a different explicit target, focus only on currentTarget.current when selected. Restate the requested change and exclusions in instruction. Respect the latest delivery request: previewOnly=true to show changes first, false to apply to Draft even after a previous preview. Never widen scope without consent.',
 ];
 const rules = [
   'Place new items in the fitting existing repeated node, even when empty. Keep supplied language and titles. Default minor preferences. Never guess facts, owners or permission. A deferred decision is not a value: omit the field entirely, including dates and placeholders. Do not ask again. Leave unsupported details out, explain them in chat and ask before moving them to a different field. Do independent work now.',

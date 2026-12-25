@@ -39,7 +39,7 @@
   font-size: 0.8125rem;
   background: var(--surface-soft);
   border: 1px solid var(--stroke-default);
-  border-radius: 10px;
+  border-radius: 8px;
   padding: 4px 8px;
 }
 .file svg {

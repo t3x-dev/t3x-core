@@ -1,0 +1,245 @@
+.page {
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  background: var(--surface-app);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.currentRange {
+  font-size: 13px;
+  margin-bottom: 10px;
+  color: var(--text-secondary);
+}
+.currentRange,
+.header,
+.range,
+.panel,
+.feedback {
+  margin-inline: auto;
+  max-width: var(--project-page-max-width, 1264px);
+}
+.header,
+.line,
+.line span,
+.button,
+.tabs,
+.modes,
+.direction button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.header {
+  padding-block: 18px 14px;
+  justify-content: space-between;
+}
+.header h1 {
+  color: var(--text-primary);
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+.line {
+  gap: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.line span {
+  gap: 4px;
+}
+.page a,
+.direction button,
+.warning button,
+.tabs .openPr {
+  color: var(--accent-commit);
+  text-decoration: none;
+}
+.page a:hover,
+.direction button:enabled:hover,
+.tabs .openPr:hover,
+.warning button:hover {
+  text-decoration: underline;
+}
+.button,
+.range,
+.panel,
+.feedback {
+  background: var(--surface-card);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+}
+.button {
+  padding: 0 10px;
+  min-height: 32px;
+  border-radius: var(--radius-sm);
+}
+.button:hover,
+.tabs button:hover,
+.modes button:hover {
+  background: var(--hover-bg);
+}
+.range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  margin-bottom: 14px;
+}
+.endpoint {
+  padding: 14px 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.endpoint strong,
+.endpoint code {
+  color: var(--text-primary);
+}
+.endpoint strong {
+  font-size: 13px;
+}
+.endpoint a:last-child {
+  margin-left: auto;
+}
+.endpoint h2 {
+  margin: 6px 0;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.direction {
+  padding-inline: 14px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  border-inline: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+}
+.direction button {
+  font-size: 12px;
+  gap: 5px;
+  min-height: 28px;
+}
+.direction button:disabled {
+  color: var(--text-secondary);
+}
+.panel {
+  overflow: clip;
+  margin-bottom: 18px;
+}
+.tabs {
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--stroke-default);
+  gap: 4px;
+}
+.tabs button {
+  font-size: 13px;
+  min-height: 42px;
+  padding: 4px 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+}
+.tabs button[aria-pressed="true"] {
+  color: var(--text-primary);
+  border-color: var(--accent-commit);
+  font-weight: 600;
+}
+.tabs .openPr {
+  margin-left: auto;
+}
+.feedback {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.feedback h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.structure {
+  padding: 14px 16px 18px;
+}
+.structure > p,
+.caption {
+  color: var(--text-secondary);
+}
+.caption {
+  padding: 10px 16px;
+}
+.warning {
+  color: var(--diff-removed-text);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.workbench,
+.graph,
+.json {
+  height: max(360px, calc(100dvh - 370px));
+}
+.workbench {
+  display: flex;
+  min-width: 0;
+}
+.yaml {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.modes {
+  justify-content: flex-end;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--stroke-divider);
+  gap: 2px;
+}
+.modes button {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+.modes button[aria-pressed="true"] {
+  color: var(--accent-commit);
+  background: var(--accent-commit-soft);
+  font-weight: 600;
+}
+.stats {
+  width: clamp(180px, 20%, 260px);
+  padding: 14px;
+  overflow: auto;
+  border-left: 1px solid var(--stroke-divider);
+  overflow-wrap: anywhere;
+}
+.stats > div + div {
+  margin-top: 18px;
+}
+.page {
+  padding-inline: var(--page-inline-gutter, 16px);
+}
+@media (max-width: 760px) {
+  .range {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .direction {
+    flex-direction: row;
+    border-inline: 0;
+    border-block: 1px solid var(--stroke-divider);
+  }
+  .direction > svg {
+    transform: rotate(90deg);
+  }
+  .workbench {
+    overflow: auto;
+  }
+  .yaml {
+    min-width: 320px;
+  }
+  .stats {
+    flex: none;
+  }
+}

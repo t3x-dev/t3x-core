@@ -66,7 +66,7 @@ export const repositoryGlyphs = {
   checklist: ListChecks,
 } satisfies Record<RepositoryIconSelection['key'], LucideIcon>;
 
-// Identity colors are presentation only. Preserve exact tag identity (including case and #).
+// Repository icons have stable colors independent of the interaction accent.
 function identityTone(identity: string) {
   const tones = RepositoryIconColorSchema.options;
   let hash = 2166136261;
@@ -110,7 +110,6 @@ export function RepositoryTag({
   onRemove?: () => void;
   disabled?: boolean;
 }) {
-  const className = cn(styles.identity, styles.tag);
   const content = (
     <>
       <Tag aria-hidden="true" size={12} />
@@ -121,8 +120,7 @@ export function RepositoryTag({
     return (
       <button
         type="button"
-        className={className}
-        data-tone={identityTone(name)}
+        className={styles.tag}
         aria-pressed={selected}
         onClick={onClick}
         disabled={disabled}
@@ -131,7 +129,7 @@ export function RepositoryTag({
       </button>
     );
   return (
-    <span className={className} data-tone={identityTone(name)}>
+    <span className={styles.tag} data-repository-tag>
       {content}
       {onRemove && (
         <button

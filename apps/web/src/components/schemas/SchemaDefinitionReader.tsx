@@ -1,7 +1,10 @@
 'use client';
 
 import { dump } from 'js-yaml';
-import { useId, useMemo, useState } from 'react';
+import { Check, CircleAlert, Copy } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useClipboard } from '@/hooks/shared/useClipboard';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './SchemaDefinitionReader.module.css';
 
 type Node = { path: string; spec: Record<string, unknown> };
@@ -29,19 +32,59 @@ function display(value: unknown): string {
   return JSON.stringify(value);
 }
 
+function CopyYamlButton({ yaml }: { yaml: string }) {
+  const { copy } = useClipboard();
+  const sequence = useRef(0);
+  const [feedback, setFeedback] = useState<{ success: boolean }>();
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(undefined), 2000);
+    return () => clearTimeout(timer);
+  }, [feedback]);
+
+  const Icon = !feedback ? Copy : feedback.success ? Check : CircleAlert;
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.copy}
+        aria-label="Copy YAML"
+        data-success={feedback?.success}
+        onClick={async () => {
+          const id = ++sequence.current;
+          const success = await copy(yaml);
+          if (id === sequence.current) setFeedback({ success });
+        }}
+      >
+        <Icon aria-hidden="true" size={14} />
+        {!feedback ? 'Copy YAML' : feedback.success ? 'Copied' : 'Copy failed'}
+      </button>
+      <output className="sr-only">
+        {feedback &&
+          (feedback.success ? 'YAML copied' : 'Copy failed. Try again or copy the YAML manually.')}
+      </output>
+    </>
+  );
+}
+
 /** Exact-version definition only. The caller owns navigation and all write actions. */
 export function SchemaDefinitionReader({
   definition,
   version,
   sourceLabel = 'Definition YAML',
+  compact = false,
 }: {
   definition: Record<string, unknown>;
   version: string;
   sourceLabel?: string;
+  compact?: boolean;
 }) {
   const [query, setQuery] = useState('');
-  const [view, setView] = useState<'structured' | 'yaml'>('structured');
-  const [copyStatus, setCopyStatus] = useState('');
+  const { value: view, select: setView } = useViewPreference({
+    key: 't3x.schema.definition',
+    options: ['structured', 'yaml'],
+    defaultValue: 'structured',
+  });
   const id = useId().replaceAll(':', '');
   const nodes = useMemo(() => nodesOf(definition.nodes), [definition]);
   const yaml = useMemo(
@@ -57,12 +100,28 @@ export function SchemaDefinitionReader({
     ([key]) => !['nodes', 'relationTypes', 'rules'].includes(key)
   );
 
+  const attributes = metadata.length ? (
+    <dl className={styles.metadata}>
+      {metadata.map(([key, value]) => (
+        <div key={key}>
+          <dt>{key}</dt>
+          <dd>{display(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  ) : null;
   return (
-    <section className={styles.reader} aria-label={`Schema definition ${version}`}>
+    <section
+      data-compact={compact || undefined}
+      className={styles.reader}
+      aria-label={`Schema definition ${version}`}
+    >
       <header className={styles.toolbar}>
         <div>
           <h2>Definition · {version}</h2>
-          <p>{nodes.length} nodes · exact version</p>
+          <p>
+            {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · exact version
+          </p>
         </div>
         <div className={styles.actions}>
           <button
@@ -75,20 +134,7 @@ export function SchemaDefinitionReader({
           <button aria-pressed={view === 'yaml'} onClick={() => setView('yaml')} type="button">
             YAML
           </button>
-          <button
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(yaml);
-                setCopyStatus('Copied');
-              } catch {
-                setCopyStatus('Copy unavailable');
-              }
-            }}
-            type="button"
-          >
-            Copy YAML
-          </button>
-          {copyStatus ? <output>{copyStatus}</output> : null}
+          <CopyYamlButton key={yaml} yaml={yaml} />
         </div>
       </header>
       {view === 'yaml' ? (
@@ -100,16 +146,14 @@ export function SchemaDefinitionReader({
         </div>
       ) : (
         <div className={styles.body}>
-          {metadata.length ? (
-            <dl className={styles.metadata}>
-              {metadata.map(([key, value]) => (
-                <div key={key}>
-                  <dt>{key}</dt>
-                  <dd>{display(value)}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
+          {compact && attributes ? (
+            <details className={styles.attributes}>
+              <summary>Definition metadata</summary>
+              {attributes}
+            </details>
+          ) : (
+            attributes
+          )}
           <label className={styles.search}>
             Find a node or field
             <input onChange={(event) => setQuery(event.target.value)} type="search" value={query} />
@@ -134,7 +178,8 @@ export function SchemaDefinitionReader({
                       <span>
                         {spec.required === true ? 'Required node · ' : ''}
                         {spec.repeated === true ? 'Named set · ' : ''}
-                        {Object.keys(slots).length} fields
+                        {Object.keys(slots).length}{' '}
+                        {Object.keys(slots).length === 1 ? 'field' : 'fields'}
                       </span>
                     </summary>
                     <div className={styles.nodeBody}>
@@ -184,11 +229,13 @@ export function SchemaDefinitionReader({
             <p>
               {query
                 ? 'No matching nodes or fields.'
-                : 'No structured nodes are published for this release.'}
+                : compact
+                  ? 'No nodes in this definition.'
+                  : 'No structured nodes are published for this release.'}
             </p>
           )}
           {['relationTypes', 'rules'].map((key) =>
-            definition[key] ? (
+            definition[key] && (!compact || Object.keys(definition[key] as object).length > 0) ? (
               <section className={styles.extra} key={key}>
                 <h3>{key === 'relationTypes' ? 'Relation types' : 'Rules'}</h3>
                 <pre>

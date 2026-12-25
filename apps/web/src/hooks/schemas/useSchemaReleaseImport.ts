@@ -54,6 +54,7 @@ async function readTarget(
     throw new Error('Could not check the current Schema. Reopen the project to try again.');
   return {
     projectName: `${startup.project.namespace} / ${startup.project.name}`,
+    workspaceName: typeof workspace.title === 'string' ? workspace.title.trim() : undefined,
     path: startup.address.canonical_path,
     revision,
     empty:

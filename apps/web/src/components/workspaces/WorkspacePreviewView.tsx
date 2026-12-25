@@ -5,6 +5,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { buildStructuredStateDiff } from '@/domain/diff/structuredStateDiff';
 import { buildStatePointRows } from '@/domain/project/stateViewModel';
 import { getWorkspaceYOpsRootKey, normalizeYOpsPath } from '@/domain/workspaces/yopsPaths';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SourceBundleItem, WorkspaceCandidate } from '@/types/workspaces';
 import type { WorkspaceYOpsTreeNode } from '@/types/workspaceYops';
 
@@ -36,7 +37,11 @@ export function WorkspacePreviewView(props: WorkspacePreviewViewProps) {
     validationPassed,
     yamlView,
   } = props;
-  const [activeTab, setActiveTab] = useState<PreviewTab>('changes');
+  const { value: activeTab, select: setActiveTab } = useViewPreference({
+    key: 't3x.workspace.preview',
+    options: TABS.map((item) => item.id),
+    defaultValue: 'changes',
+  });
   const [selectedChangeId, setSelectedChangeId] = useState('');
   const comparison = useMemo(() => {
     if (!baselineTrees || !previewTrees) return null;

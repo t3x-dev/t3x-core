@@ -8,7 +8,7 @@ export interface ClosePrompt {
   keepLabel: string;
   discardLabel: string;
   onDiscard?: () => void;
-  confirm?: { label: string; disabled?: boolean; onConfirm: () => void };
+  confirm?: { label: string; disabled?: boolean; onConfirm: () => void | boolean };
 }
 
 // A menu action may change its destination. A tab keeps the exact target it opened.
@@ -18,12 +18,22 @@ export interface ToolEntry {
   keywords?: string;
 }
 
+export interface TabCaption {
+  label: string;
+  detail: string;
+}
+
 export interface Tool {
   id: string;
   label: string;
   /** An optional version label for distinguishing open tabs with the same menu title. */
   tabLabel?: string;
+  /** Compact field context for the strip only. Keep full labels for navigation and lookup. */
+  fieldTab?:
+    | { path: string; mode: 'edit'; pending: boolean }
+    | { path: string; mode: 'read'; version: string };
   aliases?: string[];
+  suggestedBy?: string;
   /** Read-only, versioned views can outlive their picker entry while open. */
   pinnedRead?: boolean;
   entries?: ToolEntry[];
@@ -33,6 +43,8 @@ export interface Tool {
   render: (actions: {
     openTool: (id: string) => void;
     onDirtyChange: (dirty: boolean) => void;
+    /** Derived after a verified read. Does not replace the tab's target or saved identifier. */
+    showCaption?: (caption?: TabCaption) => void;
   }) => ReactNode;
 }
 
@@ -78,7 +90,8 @@ type Action =
   | { type: 'open'; id: string; replace?: string }
   | { type: 'close'; id: string; returnTo?: string | null }
   | { type: 'side'; side: Side }
-  | { type: 'collapse' | 'expand' | 'restore' | 'conversation' };
+  | { type: 'conversation'; recent?: string }
+  | { type: 'collapse' | 'expand' | 'restore' };
 
 export function layoutReducer(state: Layout, action: Action): Layout {
   switch (action.type) {
@@ -114,7 +127,12 @@ export function layoutReducer(state: Layout, action: Action): Layout {
     case 'side':
       return state.side === action.side ? state : { ...state, side: action.side };
     case 'conversation':
-      return { ...state, space: state.space === 'focus' ? 'split' : state.space, side: 'chat' };
+      return {
+        ...state,
+        active: action.recent && state.tabs.includes(action.recent) ? action.recent : state.active,
+        space: state.space === 'focus' ? 'split' : state.space,
+        side: 'chat',
+      };
     case 'collapse':
       return { ...state, space: 'chat', side: 'chat' };
     case 'expand':

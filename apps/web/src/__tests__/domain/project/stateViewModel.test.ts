@@ -1,13 +1,47 @@
 import type { SemanticContent } from '@t3x-dev/core';
 import { describe, expect, it } from 'vitest';
+import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
 import {
   buildCanonicalStateYaml,
   buildStatePointRows,
   countStateYOps,
+  indexStatePointValues,
+  readStatePointValue,
   selectPrdRenderModel,
   selectSkillRenderModel,
+  semanticContentToPlain,
   workspaceDraftOperationsToStateOperations,
 } from '@/domain/project/stateViewModel';
+
+it('uses native top-level values for the tree, copied fields, history, and code', () => {
+  const rootValues = { title: '周会计划', done: false, count: 0, note: null, items: ['a', 1] };
+  const content = {
+    trees: [
+      ...Object.keys(rootValues).map((key) => ({ key, slots: {}, children: [] })),
+      { key: 'candidate', slots: { title: 'nested' }, children: [] },
+    ],
+    relations: [],
+    rootValues,
+  };
+  expect(semanticContentToPlain(content)).toEqual({
+    ...rootValues,
+    candidate: { title: 'nested' },
+  });
+  const index = indexStatePointValues(content);
+  for (const [key, value] of Object.entries(rootValues)) {
+    expect(index.get(key)).toEqual({ value });
+    expect(readStatePointValue(content, key)).toEqual({ exists: true, value });
+  }
+  expect(index.get('items/1')).toEqual({ value: 1 });
+  expect(buildStoredStateRows(content)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ path: 'title', type: 'string', value: '周会计划' }),
+      expect.objectContaining({ path: 'note', type: 'null', value: 'null' }),
+      expect.objectContaining({ path: 'items', type: 'array', expandable: true }),
+    ])
+  );
+  expect(buildCanonicalStateYaml(content)).toContain('title: 周会计划');
+});
 
 const PRD_CONTENT: SemanticContent = {
   trees: [

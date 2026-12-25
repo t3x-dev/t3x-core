@@ -4,7 +4,7 @@ export const LOCAL_WORKSPACE_AVATAR_OPTIONS: Array<{
   value: LocalWorkspaceAvatarColor;
   className: string;
 }> = [
-  { value: 'blue', className: 'bg-[var(--accent-commit)]' },
+  { value: 'blue', className: 'bg-[var(--swatch-blue)]' },
   { value: 'emerald', className: 'bg-[var(--status-success)]' },
   { value: 'violet', className: 'bg-[var(--accent-extract)]' },
   { value: 'amber', className: 'bg-[var(--accent-branch)]' },

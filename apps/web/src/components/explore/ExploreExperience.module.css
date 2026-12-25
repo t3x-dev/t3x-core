@@ -1,6 +1,5 @@
 .shell {
-  --explore-page-width: 1440px;
-  --explore-page-gutter: 28px;
+  container-type: inline-size;
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -10,15 +9,9 @@
 }
 .scroll {
   flex: 1;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
 }
 .page {
-  width: 100%;
-  max-width: var(--explore-page-width);
-  margin: 0 auto;
-  padding: 24px var(--explore-page-gutter) 64px;
+  padding-block: var(--page-top-space) 64px;
 }
 .toolbar {
   display: grid;
@@ -26,6 +19,9 @@
   align-items: stretch;
   gap: 16px;
   padding-bottom: 24px;
+}
+.toolbar[data-library="true"] {
+  grid-template-columns: minmax(0, 1fr);
 }
 .types button,
 .viewSwitch button {
@@ -41,9 +37,13 @@
 }
 .types button[aria-pressed="true"],
 .viewSwitch button[aria-pressed="true"] {
-  background: var(--surface-card);
+  background: var(--accent-commit-soft);
   color: var(--text-primary);
-  box-shadow: 0 1px 3px #00000014;
+  box-shadow: inset 0 0 0 1px var(--accent-commit);
+}
+.page :is(button, a, select):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .search {
   display: flex;
@@ -83,6 +83,7 @@
 .viewSwitch {
   display: flex;
   flex: none;
+  min-width: 0;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--stroke-default);
@@ -141,6 +142,7 @@
 }
 .sectionHeading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-bottom: 14px;
@@ -241,6 +243,17 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   min-height: 39px;
+}
+.description:has(code) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.description code {
+  display: block;
+  font:
+    11px / 1.7 var(--font-geist-mono),
+    monospace;
+  color: var(--text-primary);
 }
 .editorialReason {
   display: flex;
@@ -366,13 +379,13 @@
 .featured .cardFoot button {
   padding: 2px 10px;
   border-radius: 6px;
-  background: var(--text-primary);
-  color: var(--surface-panel);
+  background: var(--action);
+  color: var(--on-accent);
 }
 .featured:hover .cardFoot button,
 .featured:focus-within .cardFoot button {
-  color: var(--surface-panel);
-  background: var(--text-secondary);
+  color: var(--on-accent);
+  background: var(--action-hover);
 }
 .discoveryBody {
   display: grid;
@@ -599,15 +612,34 @@
   text-transform: none;
   letter-spacing: normal;
 }
-.filterLabel button {
+.filterActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.filterActions button,
+.filterActions a {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 9px;
-  align-self: flex-end;
+  min-height: 24px;
   color: var(--accent-commit);
-  text-transform: none;
   cursor: pointer;
+}
+.filterActions button {
+  margin-left: auto;
+}
+.filterActions a {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.filterActions :is(button, a):hover {
+  text-decoration: underline;
 }
 .filterNote {
   color: var(--text-tertiary);
@@ -636,24 +668,51 @@
 .results > section {
   margin-bottom: 32px;
 }
-.applied {
+.applied,
+.applied fieldset,
+.applied nav {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
   gap: 7px;
 }
-.applied:not(:empty) {
-  margin: 0 0 20px;
+.applied {
+  grid-column: 1 / -1;
+  margin-bottom: var(--catalog-gap);
+  column-gap: 16px;
 }
-.applied button {
+.applied button,
+.applied a {
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  padding: 4px 7px;
-  border-radius: 5px;
-  color: var(--accent-commit);
-  background: var(--accent-commit-soft);
-  font-size: 11px;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
   cursor: pointer;
+}
+.applied button {
+  background: var(--accent-commit-soft);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.applied button svg {
+  flex: none;
+}
+.applied a {
+  background: var(--design-paper);
+  border: 1px solid var(--design-line);
+  font-variant-numeric: tabular-nums;
+}
+.applied :is(a, button):hover {
+  box-shadow: inset 0 0 0 1px var(--accent-commit);
+}
+.page section[id] {
+  scroll-margin-block-start: var(--catalog-gap);
 }
 .feedback,
 .empty {
@@ -666,7 +725,8 @@
   color: var(--text-secondary);
   line-height: 1.7;
 }
-.feedback button {
+.feedback button,
+.empty button {
   display: block;
   margin-top: 12px;
   color: var(--accent-commit);
@@ -691,9 +751,7 @@
   min-height: 0;
 }
 .projectDetail {
-  max-width: 950px;
-  margin: 0 auto;
-  padding: 30px 32px 64px;
+  padding-block: var(--page-top-space) 64px;
 }
 .projectHero {
   margin: 24px 0 32px;
@@ -762,10 +820,13 @@
   gap: 7px;
   padding: 9px 14px;
   border-radius: 7px;
-  background: var(--color-brand);
-  color: #fff;
+  background: var(--action);
+  color: var(--on-accent);
   font-size: 13px;
   margin-top: 24px;
+}
+.primaryLink:hover {
+  background: var(--action-hover);
 }
 .projectHero .accessNote {
   font-size: 12px;
@@ -846,14 +907,9 @@
     grid-template-columns: 1fr;
   }
 }
-@media (max-width: 760px) {
-  .shell {
-    --explore-page-gutter: 16px;
-  }
-}
 @media (max-width: 560px) {
   .page {
-    padding-block: 20px 40px;
+    padding-bottom: 40px;
   }
   .toolbar {
     grid-template-columns: minmax(0, 1fr);
@@ -892,7 +948,7 @@
     display: none;
   }
   .projectDetail {
-    padding: 22px 18px;
+    padding-bottom: 22px;
   }
 }
 
@@ -917,7 +973,7 @@
 }
 
 .page {
-  --catalog-gap: clamp(12px, 1.4vw, 22px);
+  --catalog-gap: var(--page-section-gap);
 }
 .page .toolbar {
   margin-bottom: var(--catalog-gap);
@@ -944,7 +1000,7 @@
 }
 .page .card:focus-within,
 .page .card:hover {
-  border-color: var(--design-link);
+  border-color: var(--action);
 }
 .page .filters {
   min-width: 0;
@@ -1042,10 +1098,7 @@
   margin: 0;
 }
 :global([data-design="design2"]) .cardGrid .card {
-  border-top: 3px solid var(--design-link);
-}
-:global([data-design="design3"]) .page {
-  max-width: 1600px;
+  border-top: 3px solid var(--action);
 }
 :global([data-design="design3"]) .featured .cover {
   height: clamp(140px, 14vw, 215px);
@@ -1193,7 +1246,7 @@
     display: inline-flex;
     padding: 6px 10px;
     border-radius: 5px;
-    color: var(--design-link);
+    color: var(--action);
     background: var(--accent-commit-soft);
     cursor: pointer;
   }

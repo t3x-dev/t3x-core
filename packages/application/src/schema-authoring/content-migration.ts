@@ -19,7 +19,8 @@ export type SchemaContentMigrationCommand =
 export function compileSchemaContentMigration(
   document: DraftDocument,
   rootKey: string,
-  commands: readonly SchemaContentMigrationCommand[]
+  commands: readonly SchemaContentMigrationCommand[],
+  relationScope: 'legacy' | 'project' = 'legacy'
 ) {
   if (!document || typeof document !== 'object' || Array.isArray(document))
     throw new TypeError('Schema migration requires a mapping document.');
@@ -91,11 +92,15 @@ export function compileSchemaContentMigration(
   }
   const replay = applyNativeYOps(document as NativeYValue, operations);
   if (!replay.ok) throw new TypeError(replay.error?.message ?? 'Content migration replay failed.');
-  if (semantic) assertSemanticResult(replay.doc, rootKey);
+  if (semantic) assertSemanticResult(replay.doc, rootKey, relationScope);
   return { operations, document: replay.doc as DraftDocument };
 }
 
-function assertSemanticResult(document: NativeYValue, rootKey: string) {
+function assertSemanticResult(
+  document: NativeYValue,
+  rootKey: string,
+  relationScope: 'legacy' | 'project'
+) {
   const record = (value: unknown): value is Record<string, NativeYValue> =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
   if (
@@ -138,8 +143,15 @@ function assertSemanticResult(document: NativeYValue, rootKey: string) {
       typeof relation.type !== 'string'
     )
       throw new TypeError('Migration must retain complete relations.');
-    for (const endpoint of [relation.from, relation.to])
+    // v1 replay treated every endpoint as local. New merges check qualified
+    // endpoints in the repository writer, where the current project ID is known.
+    for (const [endpoint, project] of [
+      [relation.from, relation.from_project],
+      [relation.to, relation.to_project],
+    ] as const) {
+      if (relationScope === 'project' && typeof project === 'string' && project.trim()) continue;
       if (!paths.has(endpoint) && !paths.has(`${rootKey}/${endpoint}`))
         throw new TypeError(`Migrate the relation endpoint explicitly: ${endpoint}`);
+    }
   }
 }

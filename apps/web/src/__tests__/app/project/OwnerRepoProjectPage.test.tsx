@@ -236,6 +236,7 @@ it('keeps the repository navigation and content frame mounted during loading acr
 
   for (const [name, segments] of [
     ['Schema', ['branches', 'main', 'schemas']],
+    ['Workspace', ['workspace-shell']],
     ['Workspace', ['branches', 'main', 'workspaces']],
     ['Run', ['checks']],
     ['Pull requests', ['pull-requests']],
@@ -506,11 +507,12 @@ it('passes the exact stored object behind a numbered Review address to the revie
   mocks.resolveObject.mockResolvedValueOnce({
     id,
     number: '17',
-    workspaceId: 'workspace_branch:main',
+    workspaceId: 'workspace_branch:feature%2Frelease',
+    branch: 'feature/release',
   });
   render(<OwnerRepoProjectPage />);
   expect(await screen.findByTestId('detail')).toHaveTextContent(
-    `workspaces review=${id} workspace=workspace_branch:main`
+    `workspaces branch=feature/release review=${id} workspace=workspace_branch:feature%2Frelease`
   );
   expect(mocks.resolveObject).toHaveBeenCalledWith('proj_outside_list', 'review', '17');
 });
@@ -897,20 +899,63 @@ it('rejects an unknown branch without rendering State or falling back to main', 
   expect(screen.queryByTestId('detail')).not.toBeInTheDocument();
   expect(mocks.replace).not.toHaveBeenCalled();
 });
-it('waits for the branch inventory before mounting the branch Canvas', async () => {
-  mocks.params.repoPath = ['Repo'];
-  mocks.query = 'view=canvas';
-  let completeBranches!: (value: { branches: { name: string }[] }) => void;
-  mocks.listBranches.mockReturnValue(
-    new Promise((resolve) => {
-      completeBranches = resolve;
-    })
-  );
+it('resolves an old graph commit digest to numbered State without opening the branch tip', async () => {
+  const id = 'sha256:' + 'a'.repeat(64);
+  mocks.query = new URLSearchParams({
+    view: 'canvas',
+    commit: id,
+    returnTo: '/alice/Repo/history',
+  }).toString();
+  mocks.resolveObject.mockResolvedValueOnce({ id, number: '27' });
   render(<OwnerRepoProjectPage />);
-  await screen.findByText('Loading branch…');
+  await waitFor(() =>
+    expect(mocks.replace).toHaveBeenCalledWith(
+      '/alice/Repo/commits/27?view=structure&returnTo=%2Falice%2FRepo%2Fhistory',
+      { scroll: false }
+    )
+  );
+  expect(mocks.resolveObject).toHaveBeenCalledWith('proj_outside_list', 'commit', id);
   expect(screen.queryByTestId('detail')).not.toBeInTheDocument();
-  await act(async () => completeBranches({ branches: [{ name: 'main' }] }));
-  expect(await screen.findByTestId('detail')).toHaveTextContent('state');
+});
+
+it.each([
+  ['branch list', ['Repo', 'branches', 'main', 'history']],
+  ['shared preview', ['Repo', 'history', '43']],
+] as const)('keeps History mounted from a %s across preview selections and Back', async (_, segments) => {
+  mocks.params.repoPath = [...segments];
+  mocks.query = 'view=list';
+  const view = render(<OwnerRepoProjectPage />);
+  const list = await screen.findByTestId('nested');
+  expect(mocks.listBranches).toHaveBeenCalledTimes(1);
+  // The mounted catch-all params stay on the original route as the URL changes.
+  for (const path of ['history/42', 'history/41', 'branches/main/history']) {
+    mocks.pathname = '/alice/Repo/' + path;
+    view.rerender(<OwnerRepoProjectPage />);
+    expect(screen.getByTestId('nested')).toBe(list);
+    expect(list).toHaveTextContent('proj_outside_list ' + path.replace('branches/main/', ''));
+  }
+  expect(mocks.resolveObject).not.toHaveBeenCalled();
+  expect(mocks.listBranches).toHaveBeenCalledTimes(1);
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+
+it('still resolves an exact History record outside the list', async () => {
+  mocks.params.repoPath = ['Repo', 'history', '42'];
+  mocks.query = 'view=record';
+  mocks.resolveObject.mockResolvedValueOnce({ id: 'sha256:' + 'a'.repeat(64), number: '42' });
+  render(<OwnerRepoProjectPage />);
+  expect(await screen.findByTestId('nested')).toHaveTextContent('history/42');
+  expect(mocks.resolveObject).toHaveBeenCalledWith('proj_outside_list', 'commit', '42');
+  expect(mocks.listBranches).not.toHaveBeenCalled();
+});
+
+it('redirects a graph bookmark to History before rendering State', async () => {
+  mocks.query = 'view=canvas&zoom=2';
+  render(<OwnerRepoProjectPage />);
+  await waitFor(() =>
+    expect(mocks.replace).toHaveBeenCalledWith('/alice/Repo/history', { scroll: false })
+  );
+  expect(screen.queryByTestId('detail')).not.toBeInTheDocument();
 });
 it('uses the path branch and retains the view and fragment when a query disagrees', async () => {
   mocks.params.repoPath = ['Repo', 'branches', 'feature/release'];

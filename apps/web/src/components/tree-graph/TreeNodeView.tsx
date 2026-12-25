@@ -104,7 +104,7 @@ function InlineEdit({
         onBlur={commitEdit}
         onKeyDown={handleKeyDown}
         className={cn(
-          'bg-[var(--surface-card)] border border-[var(--status-info)] rounded px-1 py-0 text-xs outline-none w-full min-w-[60px]',
+          'bg-[var(--surface-card)] border border-[var(--action)] rounded px-1 py-0 text-xs outline-none w-full min-w-[60px]',
           inputClassName
         )}
         // Prevent ReactFlow from capturing key events
@@ -247,7 +247,7 @@ function TreeNodeComponent({ data, selected, id }: TreeNodeProps) {
     // Normal border
     !state && !selected && 'border-[var(--stroke-divider)]',
     // Selected
-    selected && 'border-[var(--status-info)] bg-[var(--status-info-muted)]',
+    selected && 'border-[var(--action)] bg-[var(--action-soft)]',
     // State markers
     state === 'added' && 'border-l-4 border-l-[var(--status-success)]',
     state === 'updated' && 'border-l-4 border-l-[var(--accent-pending)]',

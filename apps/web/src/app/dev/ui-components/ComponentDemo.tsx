@@ -29,6 +29,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { AppearancePalette } from './AppearancePalette';
 
 function Sample({
   name,
@@ -58,14 +59,16 @@ export function ComponentDemo() {
   const [deleted, setDeleted] = useState(false);
 
   return (
-    <div className="min-h-screen w-full bg-[var(--surface-app)] text-[var(--text-primary)]">
-      <div className="mx-auto max-w-5xl px-5 pt-10 pb-16 sm:px-10 sm:pt-14">
+    <div className="h-dvh w-full overflow-y-auto bg-[var(--surface-app)] text-[var(--text-primary)]">
+      <div className="mx-auto max-w-5xl px-5 pt-7 pb-16 sm:px-10">
         <header className="border-b border-[var(--stroke-divider)] pb-6">
-          <h1 className="text-3xl font-semibold tracking-tight">Feedback &amp; overlays</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">UI components</h1>
           <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
             Try the shared T3X components with sample data. Actions here do not change a repository.
           </p>
         </header>
+
+        <AppearancePalette />
 
         <section aria-labelledby="feedback-heading" className="mt-7">
           <h2 id="feedback-heading" className="text-lg font-semibold">

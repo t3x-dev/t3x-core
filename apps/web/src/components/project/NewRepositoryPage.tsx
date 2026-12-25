@@ -95,8 +95,8 @@ export function NewRepositoryPage() {
         activeTab="repositories"
         settingsHref={namespaceSettingsHref(owner, `/${encodeURIComponent(owner)}`)}
       />
-      <div className={management.content}>
-        <main data-page-frame="directory" className={cn(management.scope, styles.page)}>
+      <div data-page-scroll className={management.content}>
+        <main data-page-frame="form" className={cn(management.scope, styles.page)}>
           <div className={styles.backRow}>
             <Link href={returnTo ?? `/${routeOwner}`} className={management.backLink}>
               <ArrowLeft aria-hidden="true" className="size-4" />{' '}

@@ -34,9 +34,12 @@ export function useSchemaNavigationGuard(options: {
   save: () => Promise<boolean>;
   discard: () => void;
   pending?: boolean;
+  conflict?: boolean;
+  invalid?: { message: string; locate: () => void };
 }) {
   const current = useRef(options);
   current.current = options;
+  const returnToError = useRef(false);
   const skipLink = useRef(false);
   const skipTraversal = useRef(false);
   const pending = useRef<(() => void) | null>(null);
@@ -140,15 +143,42 @@ export function useSchemaNavigationGuard(options: {
           if (!saving) setOpen(next);
         }}
       >
-        <DialogContent showCloseButton={!saving}>
+        <DialogContent
+          showCloseButton={!saving}
+          onCloseAutoFocus={(event) => {
+            if (!returnToError.current) return;
+            returnToError.current = false;
+            if (options.invalid) {
+              event.preventDefault();
+              options.invalid.locate();
+            }
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>Save schema draft before leaving?</DialogTitle>
-            <DialogDescription>Your schema changes have not been saved.</DialogDescription>
+            <DialogTitle>
+              {options.invalid
+                ? 'Fix the input before saving'
+                : 'Save schema draft before leaving?'}
+            </DialogTitle>
+            <DialogDescription>
+              {options.invalid ? (
+                <span className="break-words">{options.invalid.message}</span>
+              ) : (
+                'Your schema changes have not been saved.'
+              )}
+            </DialogDescription>
           </DialogHeader>
-          {!options.canSave ? (
+          {options.invalid ? (
             <p className="text-sm">
-              Resolve invalid fields or reload the latest schema draft before saving. You can stay
-              here or discard the edits.
+              Return to keep editing. Discarding removes all unsaved changes.
+            </p>
+          ) : !options.canSave ? (
+            <p className="text-sm">
+              {options.pending
+                ? 'A save is in progress.'
+                : options.conflict
+                  ? 'The saved candidate has changed. Keep your input and reload the latest candidate before saving.'
+                  : 'Saving is unavailable. Stay here to keep your changes or discard them to continue.'}
             </p>
           ) : null}
           {error ? (
@@ -167,12 +197,25 @@ export function useSchemaNavigationGuard(options: {
             >
               Discard & continue
             </Button>
-            <Button
-              disabled={saving || options.pending || !options.canSave}
-              onClick={() => void continueNavigation(true)}
-            >
-              {saving ? 'Saving…' : 'Save & continue'}
-            </Button>
+            {options.invalid ? (
+              <Button
+                disabled={saving}
+                onClick={() => {
+                  returnToError.current = true;
+                  pending.current = null;
+                  setOpen(false);
+                }}
+              >
+                Return to error
+              </Button>
+            ) : (
+              <Button
+                disabled={saving || options.pending || !options.canSave}
+                onClick={() => void continueNavigation(true)}
+              >
+                {saving ? 'Saving…' : 'Save & continue'}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

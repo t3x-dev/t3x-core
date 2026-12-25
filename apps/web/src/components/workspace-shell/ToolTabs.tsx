@@ -1,6 +1,13 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { ChevronDown, FileQuestion, Plus, Undo2, X } from 'lucide-react';
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, FileQuestion, Plus, Undo2, X } from 'lucide-react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import {
   DropdownMenu,
@@ -13,18 +20,23 @@ import { CardDecision, preventRepeatedActivation } from './CardDecision';
 import { useShellCopy } from './copy';
 import palette from './palette.module.css';
 import styles from './Shell.module.css';
-import type { Tool } from './shell';
+import type { TabCaption, Tool } from './shell';
 import { CardCloseAction, ToolCard } from './ToolCard';
 import { revealTab, watchTabStrip } from './tabStrip';
 
 interface ToolPanelProps {
   tool: Tool;
   actions: Parameters<Tool['render']>[0];
+  updateCaption: (id: string, caption?: TabCaption) => void;
 }
 
 // Invoke the renderer inside the boundary, including synchronous failures in the adapter.
-function ToolContent({ tool, actions }: ToolPanelProps) {
-  return tool.render(actions);
+function ToolContent({ tool, actions, updateCaption }: ToolPanelProps) {
+  const showCaption = useCallback(
+    (caption?: TabCaption) => updateCaption(tool.id, caption),
+    [tool.id, updateCaption]
+  );
+  return tool.render({ ...actions, showCaption });
 }
 
 function ToolPanel({ visible, ...props }: ToolPanelProps & { visible: boolean }) {
@@ -63,6 +75,8 @@ function ToolPanel({ visible, ...props }: ToolPanelProps & { visible: boolean })
 }
 
 interface ToolTabsProps {
+  back?: ReactNode;
+  onDetail?: (id: string) => void;
   visible: boolean;
   tools: Tool[];
   tabs: string[];
@@ -73,6 +87,50 @@ interface ToolTabsProps {
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   children: ReactNode;
+}
+
+function pendingInput(tool: Tool) {
+  return tool.fieldTab?.mode === 'edit' && tool.fieldTab.pending ? 'Not applied' : undefined;
+}
+
+function TabLabel({ tool, opened }: { tool: Tool; opened: Tool[] }) {
+  const field = tool.fieldTab;
+  if (!field) {
+    return (
+      <span className={styles.tabLabel}>
+        <bdi>{tool.tabLabel ?? tool.label}</bdi>
+      </span>
+    );
+  }
+  // Show the closest parent that distinguishes otherwise identical field names.
+  const parts = field.path.split('/');
+  const name = parts.pop() || field.path;
+  let suffix = name;
+  let parent = parts.pop();
+  while (parts.length && parent) {
+    suffix = parent + '/' + suffix;
+    if (
+      !opened.some(
+        ({ fieldTab: other }) =>
+          other &&
+          other.path !== field.path &&
+          (other.path === suffix || other.path.endsWith('/' + suffix))
+      )
+    )
+      break;
+    parent = parts.pop();
+  }
+  return (
+    <span className={styles.fieldTab}>
+      <bdi>
+        {field.mode === 'edit' && 'Edit '}
+        {name}
+      </bdi>
+      {parent && <bdi className={styles.context}>{parent}</bdi>}
+      {field.mode === 'read' && <small>{field.version}</small>}
+      {pendingInput(tool) && <span className={styles.pending} aria-hidden="true" />}
+    </span>
+  );
 }
 
 function AllTabs({
@@ -124,11 +182,17 @@ function AllTabs({
           {tools.map((tool) => (
             <DropdownMenuRadioItem
               key={tool.id}
+              indicator={<Check size={15} aria-hidden="true" />}
               value={tool.id}
+              aria-label={tool.tabLabel ?? tool.label}
+              aria-description={pendingInput(tool)}
               ref={tool.id === active ? currentItem : undefined}
             >
               <tool.icon size={16} data-tone={tool.tone} />
               <bdi>{tool.tabLabel ?? tool.label}</bdi>
+              {pendingInput(tool) && (
+                <small className={styles.pendingText}>{pendingInput(tool)}</small>
+              )}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -138,6 +202,8 @@ function AllTabs({
 }
 
 export function ToolTabs({
+  back,
+  onDetail,
   visible,
   tools,
   tabs,
@@ -157,6 +223,15 @@ export function ToolTabs({
     hasInput: boolean;
   } | null>(null);
   const dirty = useRef(new Set<string>());
+  const [captions, setCaptions] = useState(new Map<string, TabCaption>());
+  const updateCaption = useCallback((id: string, caption?: TabCaption) => {
+    setCaptions((previous) => {
+      const next = new Map(previous);
+      if (caption) next.set(id, caption);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
   const opened = tabs.map(
     (id): Tool =>
       tools.find((tool) => tool.id === id) ?? {
@@ -167,6 +242,19 @@ export function ToolTabs({
         render: () => <output>{copy.missingObject}</output>,
       }
   );
+
+  function captioned(tool: Tool, detail = false) {
+    const caption = captions.get(tool.id);
+    if (!caption) return tool;
+    const key = detail ? 'detail' : 'label';
+    const duplicate = opened.some(
+      (other) => other.id !== tool.id && captions.get(other.id)?.[key] === caption[key]
+    );
+    return duplicate ? tool : { ...tool, tabLabel: caption[key] };
+  }
+
+  const strip = opened.map((tool) => captioned(tool));
+  const menu = opened.map((tool) => captioned(tool, true));
 
   useLayoutEffect(() => {
     if (visible && activeTab.current) return watchTabStrip(activeTab.current);
@@ -198,9 +286,9 @@ export function ToolTabs({
     if (active !== tool.id) onSelect(tool.id);
   }
 
-  function finish(action?: () => void) {
+  function finish(action?: () => void | boolean) {
     if (!closing || !prompt || closing.id !== active) return;
-    action?.();
+    if (action?.() === false) return;
     dirty.current.delete(closing.id);
     setClosing(null);
     onClose(closing.id);
@@ -243,12 +331,20 @@ export function ToolTabs({
       }}
     >
       <div className={styles.toolbar}>
+        {back}
         <Tabs.List className={styles.tabList} aria-label={copy.openTabs}>
-          {opened.map((tool) => (
+          {strip.map((tool) => (
             <div key={tool.id} className={styles.tab} data-selected={tool.id === active}>
               <Tabs.Trigger
                 value={tool.id}
-                title={tool.tabLabel ?? tool.label}
+                title={[
+                  captions.get(tool.id)?.detail ?? tool.tabLabel ?? tool.label,
+                  pendingInput(tool),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                aria-label={tool.tabLabel ?? tool.label}
+                aria-description={pendingInput(tool)}
                 ref={tool.id === active ? activeTab : undefined}
                 onFocus={(event) => revealTab(event.currentTarget)}
                 onKeyDown={(event) => {
@@ -257,9 +353,7 @@ export function ToolTabs({
                 }}
               >
                 <tool.icon size={16} data-tone={tool.tone} />
-                <span className={styles.tabLabel}>
-                  <bdi>{tool.tabLabel ?? tool.label}</bdi>
-                </span>
+                <TabLabel tool={tool} opened={opened} />
               </Tabs.Trigger>
               <button
                 type="button"
@@ -274,7 +368,7 @@ export function ToolTabs({
           ))}
         </Tabs.List>
         <div className={styles.spaceActions}>
-          <AllTabs tools={opened} active={active} onSelect={onSelect} />
+          <AllTabs tools={menu} active={active} onSelect={onSelect} />
           <button
             type="button"
             className={styles.iconButton}
@@ -302,10 +396,11 @@ export function ToolTabs({
         >
           <CardCloseAction.Provider value={tool.id === target?.id ? decision : null}>
             <ToolPanel
+              updateCaption={updateCaption}
               visible={visible && tool.id === active}
               tool={tool}
               actions={{
-                openTool: onSelect,
+                openTool: onDetail ?? onSelect,
                 onDirtyChange: (changed) => {
                   if (changed) dirty.current.add(tool.id);
                   else dirty.current.delete(tool.id);

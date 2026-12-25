@@ -11,11 +11,11 @@ import type { ChatMessage, ChatMessageImage } from '@/hooks/conversations/useCha
 import { useMaterialImageSrc } from '@/hooks/materials/useMaterialImageSrc';
 import { useSourceThreadSessionState } from '@/hooks/sourceThreads/sourceThreadSession';
 import type { SendMessageOptions } from '@/hooks/sourceThreads/workspaceOutbox';
-import type { LiveSession } from '@/hooks/workspaces/useLiveWorkspaceChat';
+import type { ChatSession } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { AttachedImage } from '@/types/generation';
 import styles from './ChatAttachments.module.css';
 
-export function useChatAttachments(session: LiveSession, canEdit: boolean) {
+export function useChatAttachments(session: ChatSession, canEdit: boolean) {
   const { thread, chat } = session;
   // Compose and Shell share the same tab-local draft, including a pending send.
   const [files, setFiles] = useSourceThreadSessionState<File[]>(
@@ -160,6 +160,7 @@ export function AttachmentTray({ uploads }: { uploads: Uploads }) {
   const { files, images } = uploads.options;
   return (
     <section aria-label="Attachments" className={styles.tray}>
+      {uploads.hasFiles && <small>This message only</small>}
       {files.map((file, index) => (
         <div className={styles.file} key={`${file.name}-${index}`} title={file.name}>
           <FileText size={16} data-tone="blue" />

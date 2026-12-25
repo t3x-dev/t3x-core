@@ -32,6 +32,7 @@ import {
 } from '@/components/workspaces/WorkspaceReviewHistory';
 import { repositoryBranch, repositoryBranchRoute } from '@/domain/project/repoPath';
 import { isRetiredRepositoryLocation } from '@/domain/project/repositoryLocation';
+import { schemaDocumentScope } from '@/domain/schemas/schemaDocumentRoute';
 import { usePrefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
 import { useRepositoryAddress } from '@/hooks/projects/useRepositoryAddress';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
@@ -112,10 +113,12 @@ function RepositoryLayoutContent({
   const document = startup ? use(startup) : undefined;
   const startupPath = document?.address.canonical_path;
   const location = `${pathname}${queryString ? `?${queryString}` : ''}`;
+  const sameDocument =
+    document && schemaDocumentScope(document.location) === schemaDocumentScope(location);
   const [leftDocument, setLeftDocument] = useState(false);
   useEffect(() => {
-    if (document && document.location !== location) setLeftDocument(true);
-  }, [document, location]);
+    if (document && !sameDocument) setLeftDocument(true);
+  }, [document, sameDocument]);
   const authorizedStartup =
     document?.userId === userId &&
     startupEpoch === readEpoch &&
@@ -123,8 +126,7 @@ function RepositoryLayoutContent({
     (pathname === startupPath || pathname.startsWith(`${startupPath}/`))
       ? document
       : undefined;
-  const initial =
-    !leftDocument && authorizedStartup?.location === location ? authorizedStartup : undefined;
+  const initial = !leftDocument && sameDocument ? authorizedStartup : undefined;
   const startupRequestId = initial?.requestId;
   useLayoutEffect(() => {
     if (startupRequestId) beginSchemaDocumentTiming(startupRequestId);
@@ -210,7 +212,11 @@ function RepositoryLayoutContent({
   usePrefetchPullRequestList(
     view === 'pull-requests' && address && !address.redirect && !query.get('pr') ? projectId : null
   );
-  const hasProjectTab = !view || PROJECT_TABS.some((tab) => getProjectTabSegment(tab.id) === view);
+  // Classic workspace and fixed reviews keep the shared frame under the Workspace tab.
+  const hasProjectTab =
+    !view ||
+    view === 'workspaces' ||
+    PROJECT_TABS.some((tab) => getProjectTabSegment(tab.id) === view);
   const navigationProject =
     hasProjectTab && !creating && !organizationSettings && !retired
       ? address && projectId && !address.redirect

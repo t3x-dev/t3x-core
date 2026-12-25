@@ -1,11 +1,8 @@
 .page {
   --field-internal-gap: 6px;
   --field-gap: 16px;
-  width: 100%;
-  max-width: 760px;
-  min-width: 0;
-  margin-inline: auto;
-  padding: 20px 32px 40px;
+  width: min(100%, 760px);
+  padding-block: var(--page-top-space) 40px;
 }
 
 .page .introduction > .requiredNote {
@@ -321,12 +318,12 @@
   background: var(--text-secondary);
 }
 .readmeOption input:checked {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
+  background: var(--action);
+  border-color: var(--action);
 }
 .readmeOption input:checked::after {
   left: 16px;
-  background: var(--surface-panel);
+  background: var(--on-accent);
 }
 .nameFeedback {
   color: var(--text-secondary);
@@ -355,8 +352,7 @@
     width: 100%;
   }
   .page {
-    padding: 20px 20px 32px;
-    padding-inline: 16px;
+    padding-bottom: 32px;
   }
 
   .nameRow {

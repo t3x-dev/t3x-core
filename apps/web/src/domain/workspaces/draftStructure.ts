@@ -114,14 +114,14 @@ export function previewDraftValue(value: unknown): string {
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean' || value === null)
     return String(value);
-  if (Array.isArray(value)) return `${value.length} items`;
+  if (Array.isArray(value)) return `${value.length} ${value.length === 1 ? 'item' : 'items'}`;
   if (value && typeof value === 'object') {
     const keys = Object.keys(value);
     if (isTreeNode(value)) {
       const title = (value.slots as { title?: unknown } | undefined)?.title;
       if (typeof title === 'string' && title.trim()) return title;
     }
-    return keys.length ? `${keys.length} fields` : 'empty';
+    return keys.length ? `${keys.length} ${keys.length === 1 ? 'field' : 'fields'}` : 'empty';
   }
   return '';
 }

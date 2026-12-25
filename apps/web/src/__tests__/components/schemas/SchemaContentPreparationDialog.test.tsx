@@ -517,3 +517,25 @@ it('creates a missing node without exposing its internal envelope, then resolves
     )
   );
 });
+
+it('withholds confirmation on superseded targets and a refreshed definition different from the inspected one', async () => {
+  const checked = preview(true) as unknown as SchemaPreparationPreview;
+  const attempt = {
+    data: checked,
+    input: { target, ifRevision: 3, commands: [], confirmedChanges: [] },
+    requestId: 'same',
+  };
+  const view = render(
+    <SchemaContentPreparationDialog {...props} initialAttempt={attempt} superseded />
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent('Workspace or candidate changed');
+  expect(screen.getByRole('button', { name: 'Save prepared Draft' })).toBeDisabled();
+  expect(mocks.apply).not.toHaveBeenCalled();
+  view.rerender(<SchemaContentPreparationDialog {...props} initialAttempt={attempt} />);
+  act(() => window.dispatchEvent(new Event('focus')));
+  mocks.preview.mockResolvedValueOnce({ ...checked, schemaHash: 'different' });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('definition changed'));
+  expect(screen.getByRole('button', { name: 'Save prepared Draft' })).toBeDisabled();
+  expect(mocks.apply).not.toHaveBeenCalled();
+});

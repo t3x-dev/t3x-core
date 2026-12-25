@@ -92,7 +92,6 @@ import {
   llmRoutes,
   localConfigRoutes,
   materialsRoutes,
-  mergeRoutes,
   namespaceRoutes,
   pinsRoutes,
   projectChecksRoutes,
@@ -274,7 +273,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', curateRoutes);
   api.route('/', diffRoutes);
   api.route('/', exportRoutes);
-  api.route('/', mergeRoutes);
   api.route('/', runnerRoutes);
   api.route('/', deployAgentRoutes);
   api.route('/', gateRoutes); // /v1/gate/check
@@ -388,7 +386,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Extraction', description: 'Extraction workflows and generated YOps plans' },
       { name: 'Curation', description: 'Source selection and curation previews' },
       { name: 'Gate', description: 'Quality gate checks (structure, semantic, business)' },
-      { name: 'Merge', description: 'Merge operations' },
       { name: 'Pull requests', description: 'Branch review and deterministic merge workflows' },
       { name: 'Export', description: 'Export operations' },
       { name: 'Generation', description: 'Model generation and provider discovery' },

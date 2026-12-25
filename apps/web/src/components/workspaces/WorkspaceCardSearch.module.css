@@ -41,7 +41,7 @@
 }
 .back,
 .results p button {
-  color: var(--text-link);
+  color: var(--action);
   font-size: 12px;
 }
 .results {

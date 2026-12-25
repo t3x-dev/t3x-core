@@ -1,0 +1,112 @@
+.heading,
+.toolbar,
+.heading a,
+.toolbar fieldset,
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.heading,
+.toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.heading h1 {
+  font-size: 22px;
+  line-height: 30px;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+}
+.heading a {
+  font-size: 13px;
+  color: var(--accent-commit);
+}
+.heading a:hover {
+  text-decoration: underline;
+}
+.toolbar {
+  margin: 16px 0 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.toolbar strong {
+  font-weight: 550;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.toolbar fieldset {
+  gap: 3px;
+}
+.toolbar button {
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.toolbar button:hover,
+button.columns:hover {
+  background: var(--surface-panel);
+}
+.toolbar button[aria-pressed="true"] {
+  color: var(--accent-commit);
+  background: var(--accent-commit-soft);
+}
+.list {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-card);
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2.8fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.8fr) 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--surface-panel);
+}
+button.columns {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  min-height: 58px;
+  border-top: 1px solid var(--stroke-divider);
+  background: var(--surface-card);
+  cursor: pointer;
+}
+button.columns:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.columns small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.columns svg {
+  flex: none;
+  color: var(--text-tertiary);
+}
+.name svg,
+button.columns:hover strong {
+  color: var(--accent-commit);
+}
+.name strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.kind {
+  text-transform: capitalize;
+}
+.version {
+  font-variant-numeric: tabular-nums;
+}

@@ -21,6 +21,18 @@ export function schemaDocumentRoute(pathname: string, search: string) {
   }
 }
 
+/** These two reader controls never select a branch, binding, workspace or candidate.
+ * Retire the startup document for every other location change. */
+export function schemaDocumentScope(location: string) {
+  const split = location.indexOf('?');
+  if (split === -1) return location;
+  const pathname = location.slice(0, split);
+  const query = new URLSearchParams(location.slice(split + 1));
+  query.delete('schemaTab');
+  query.delete('definitionField');
+  return query.size ? pathname + '?' + query : pathname;
+}
+
 /** The proxy overwrites the incoming header and seeds only full document loads. */
 export function schemaDocumentHeaders(request: { headers: Headers; nextUrl: URL }) {
   const headers = new Headers(request.headers);

@@ -29,9 +29,9 @@ export default function DeployLayout({ children }: DeployLayoutProps) {
   }, []);
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-dvh flex-col [container-type:inline-size]">
       {/* Shared Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-[var(--page-reading-inset)]">
         <div className="flex items-center gap-2">
           <Rocket size={16} className="text-[var(--text-secondary)]" />
           <h1 className="text-[14px] font-semibold text-[var(--text-primary)]">

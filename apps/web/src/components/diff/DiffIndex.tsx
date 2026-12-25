@@ -14,7 +14,6 @@
 
 import type { TreeDiff } from '@t3x-dev/core';
 import { useCallback } from 'react';
-import { DotIndicator } from '@/components/commit/CommitDetailHelpers';
 
 // ============================================================================
 // Types
@@ -29,6 +28,13 @@ interface TreeDiffIndexProps {
 }
 
 type TreeStatus = 'modified' | 'added' | 'removed' | 'identical';
+
+const dotColors: Record<TreeStatus, string> = {
+  identical: 'bg-[var(--text-tertiary)]/30',
+  modified: 'bg-[var(--diff-modified-accent)]',
+  added: 'bg-[var(--diff-added-accent)]',
+  removed: 'bg-[var(--diff-removed-accent)]',
+};
 
 // ============================================================================
 // TreeRow
@@ -58,7 +64,7 @@ function TreeRow({
       }`}
     >
       <div className="mt-0.5">
-        <DotIndicator status={status} />
+        <span className={`inline-block h-1.5 w-1.5 rounded-full shrink-0 ${dotColors[status]}`} />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1">
@@ -89,7 +95,7 @@ function TreeRow({
 
 /** Extract the last segment of a dot-path as the display type */
 function pathToType(path: string): string {
-  const parts = path.split('.');
+  const parts = path.split(/[./]/);
   return parts[parts.length - 1];
 }
 
@@ -118,16 +124,19 @@ export function TreeDiffIndex({
   const removedCount = diff.onlyInSource.length;
   const identicalCount = diff.identical.length;
 
-  // Build stats summary string
-  const statParts: string[] = [];
-  if (modifiedCount > 0) statParts.push(`${modifiedCount} modified`);
-  if (addedCount > 0) statParts.push(`${addedCount} added`);
-  if (removedCount > 0) statParts.push(`${removedCount} removed`);
+  const statParts = [
+    [modifiedCount, 'modified'],
+    [addedCount, 'added'],
+    [removedCount, 'removed'],
+  ]
+    .filter(([count]) => count)
+    .map(([count, kind]) => `${count} ${kind} ${count === 1 ? 'tree' : 'trees'}`);
 
   return (
     <aside
       className="hidden w-[184px] shrink-0 overflow-y-auto border-r border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-2 md:flex md:flex-col"
       data-intro-target="diff-index"
+      data-history-scroll
     >
       {/* Stats summary */}
       {statParts.length > 0 && (

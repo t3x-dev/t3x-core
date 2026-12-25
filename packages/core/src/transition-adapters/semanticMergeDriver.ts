@@ -62,10 +62,10 @@ const semanticMergeDriverSpec: ProtocolValue = {
   ],
 };
 
-function computeSemanticMergeSpecDigest(): Digest {
+function computeSemanticMergeSpecDigest(spec: ProtocolValue = semanticMergeDriverSpec): Digest {
   const hex = createHash('sha256')
     .update(`${SEMANTIC_MERGE_SPEC_DIGEST_DOMAIN}\0`, 'utf8')
-    .update(canonicalizeProtocolValue(semanticMergeDriverSpec), 'utf8')
+    .update(canonicalizeProtocolValue(spec), 'utf8')
     .digest('hex');
   return `sha256:${hex}`;
 }
@@ -77,6 +77,18 @@ export const SEMANTIC_MERGE_MUTATION_DRIVER_REF: Readonly<MutationDriverRef> = O
   protocol: SEMANTIC_MERGE_DRIVER_PROTOCOL,
   protocolVersion: SEMANTIC_MERGE_DRIVER_PROTOCOL_VERSION,
   specDigest: SEMANTIC_MERGE_DRIVER_SPEC_DIGEST,
+});
+
+// Same operation shape and inputs. The relation equivalence rule changes replay output.
+export const PROJECT_MERGE_DRIVER_REF: Readonly<MutationDriverRef> = Object.freeze({
+  protocol: SEMANTIC_MERGE_DRIVER_PROTOCOL,
+  protocolVersion: '2',
+  specDigest: computeSemanticMergeSpecDigest({
+    ...semanticMergeDriverSpec,
+    protocolVersion: '2',
+    algorithm: '@t3x-dev/core/semantic-three-way-merge/v2',
+    relationIdentity: ['from_project', 'from', 'to_project', 'to', 'type'],
+  }),
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -298,24 +310,33 @@ function assertMergeInputs(definition: EffectDefinition, inputs: ResolvedInputs)
   }
 }
 
-export const semanticMergeMutationDriver: MutationDriver = Object.freeze({
-  ...SEMANTIC_MERGE_MUTATION_DRIVER_REF,
-  execute(base: State, definition: EffectDefinition, inputs: ResolvedInputs): State {
-    assertMergeInputs(definition, inputs);
-    const decisions = parseOperation(definition.operations);
-    const baseContent = decodeRepositorySemanticState(resolvedState(inputs, MERGE_BASE_ROLE));
-    const sourceContent = decodeRepositorySemanticState(resolvedState(inputs, MERGE_SOURCE_ROLE));
-    const targetContent = decodeRepositorySemanticState(base);
-    const prepared = prepareMerge(baseContent, sourceContent, targetContent);
-    validateDecisionAgainstPrepared(prepared, decisions);
-    return createRepositorySemanticState(
-      executeMerge(baseContent, sourceContent, targetContent, prepared, decisions)
-    );
-  },
-});
+function mergeDriver(ref: Readonly<MutationDriverRef>): MutationDriver {
+  return Object.freeze({
+    ...ref,
+    execute(base: State, definition: EffectDefinition, inputs: ResolvedInputs): State {
+      assertMergeInputs(definition, inputs);
+      const decisions = parseOperation(definition.operations);
+      const baseContent = decodeRepositorySemanticState(resolvedState(inputs, MERGE_BASE_ROLE));
+      const sourceContent = decodeRepositorySemanticState(resolvedState(inputs, MERGE_SOURCE_ROLE));
+      const targetContent = decodeRepositorySemanticState(base);
+      const prepared = prepareMerge(
+        baseContent,
+        sourceContent,
+        targetContent,
+        ref.protocolVersion === '1' ? 'legacy' : 'project'
+      );
+      validateDecisionAgainstPrepared(prepared, decisions);
+      return createRepositorySemanticState(
+        executeMerge(baseContent, sourceContent, targetContent, prepared, decisions)
+      );
+    },
+  });
+}
+export const semanticMergeMutationDriver = mergeDriver(SEMANTIC_MERGE_MUTATION_DRIVER_REF);
 
 export const semanticMergeMutationDrivers: MutationDriverRegistry = new Map([
   [mutationDriverKey(SEMANTIC_MERGE_MUTATION_DRIVER_REF), semanticMergeMutationDriver],
+  [mutationDriverKey(PROJECT_MERGE_DRIVER_REF), mergeDriver(PROJECT_MERGE_DRIVER_REF)],
 ]);
 
 export interface CreateSemanticMergeEffectInput {
@@ -338,7 +359,8 @@ export interface CreatedSemanticMergeEffect {
 
 /** Build and replay a deterministic, version-pinned, two-parent semantic merge Effect. */
 export function createSemanticMergeEffect(
-  input: CreateSemanticMergeEffectInput
+  input: CreateSemanticMergeEffectInput,
+  pinnedVersion?: '1' | '2'
 ): CreatedSemanticMergeEffect {
   const target = parseState(input.target);
   const mergeBase = parseState(input.mergeBase);
@@ -354,9 +376,19 @@ export function createSemanticMergeEffect(
       `Actual target ${targetDescriptor.digest} does not match expected ${input.expectedTarget.digest}`
     );
   }
+  const baseContent = decodeRepositorySemanticState(mergeBase);
+  const sourceContent = decodeRepositorySemanticState(source);
+  const targetContent = decodeRepositorySemanticState(target);
+  const version =
+    pinnedVersion ??
+    ([baseContent, sourceContent, targetContent].some((content) => content.relations.length)
+      ? '2'
+      : '1');
   const decisions = normalizeMergeDecision(input.decisions);
   const definition: EffectDefinition = {
-    driver: { ...SEMANTIC_MERGE_MUTATION_DRIVER_REF },
+    driver: {
+      ...(version === '1' ? SEMANTIC_MERGE_MUTATION_DRIVER_REF : PROJECT_MERGE_DRIVER_REF),
+    },
     operations: [
       {
         schema: SEMANTIC_MERGE_OPERATION_SCHEMA,
@@ -383,10 +415,12 @@ export function createSemanticMergeEffect(
     base: targetDescriptor,
     result: describeProtocolObject(result),
   });
-  const baseContent = decodeRepositorySemanticState(mergeBase);
-  const sourceContent = decodeRepositorySemanticState(source);
-  const targetContent = decodeRepositorySemanticState(target);
-  const prepared = prepareMerge(baseContent, sourceContent, targetContent);
+  const prepared = prepareMerge(
+    baseContent,
+    sourceContent,
+    targetContent,
+    version === '1' ? 'legacy' : 'project'
+  );
   return {
     effect,
     result,

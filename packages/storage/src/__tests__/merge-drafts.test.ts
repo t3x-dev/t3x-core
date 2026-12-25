@@ -1,13 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AnyDB } from '../adapters';
 import {
-  cancelMergeDraft,
   commitMergeDraft,
   createMergeDraft,
-  deleteMergeDraft,
-  findPendingMergeDraft,
   getMergeDraft,
-  listMergeDraftsByProject,
   updateMergeDraft,
 } from '../queries/merge-drafts';
 import { insertProject } from '../queries/projects';
@@ -112,80 +108,6 @@ describe('Merge Drafts Storage', () => {
   });
 
   // =========================================================================
-  // listMergeDraftsByProject
-  // =========================================================================
-  describe('listMergeDraftsByProject', () => {
-    let listProjectId: string;
-
-    beforeAll(async () => {
-      const project = await insertProject(db, testData.project({ name: 'List Drafts Test' }));
-      listProjectId = project.projectId;
-
-      await createMergeDraft(db, {
-        projectId: listProjectId,
-        sourceHash: 'sha256:list1',
-        targetHash: 'sha256:list2',
-        prepared: {},
-      });
-      await sleep(10);
-      const d2 = await createMergeDraft(db, {
-        projectId: listProjectId,
-        sourceHash: 'sha256:list3',
-        targetHash: 'sha256:list4',
-        prepared: {},
-      });
-      await commitMergeDraft(db, d2.draftId);
-      await sleep(10);
-      await createMergeDraft(db, {
-        projectId: listProjectId,
-        sourceHash: 'sha256:list5',
-        targetHash: 'sha256:list6',
-        prepared: {},
-      });
-    });
-
-    it('returns all drafts for a project', async () => {
-      const drafts = await listMergeDraftsByProject(db, { projectId: listProjectId });
-      expect(drafts.length).toBe(3);
-    });
-
-    it('filters by status', async () => {
-      const pending = await listMergeDraftsByProject(db, {
-        projectId: listProjectId,
-        status: 'pending',
-      });
-      expect(pending.length).toBe(2);
-
-      const committed = await listMergeDraftsByProject(db, {
-        projectId: listProjectId,
-        status: 'committed',
-      });
-      expect(committed.length).toBe(1);
-    });
-
-    it('respects limit and offset', async () => {
-      const first = await listMergeDraftsByProject(db, {
-        projectId: listProjectId,
-        limit: 1,
-      });
-      expect(first.length).toBe(1);
-
-      const second = await listMergeDraftsByProject(db, {
-        projectId: listProjectId,
-        limit: 1,
-        offset: 1,
-      });
-      expect(second.length).toBe(1);
-      expect(second[0].draftId).not.toBe(first[0].draftId);
-    });
-
-    it('returns empty for unknown project', async () => {
-      const drafts = await listMergeDraftsByProject(db, { projectId: 'proj_unknown' });
-      expect(drafts).toHaveLength(0);
-    });
-  });
-
-  // =========================================================================
   // updateMergeDraft
   // =========================================================================
   describe('updateMergeDraft', () => {
@@ -283,7 +205,7 @@ describe('Merge Drafts Storage', () => {
   });
 
   // =========================================================================
-  // commitMergeDraft / cancelMergeDraft
+  // commitMergeDraft
   // =========================================================================
   describe('commitMergeDraft', () => {
     it('sets status to committed', async () => {
@@ -296,96 +218,6 @@ describe('Merge Drafts Storage', () => {
 
       const committed = await commitMergeDraft(db, draft.draftId);
       expect(committed!.status).toBe('committed');
-    });
-  });
-
-  describe('cancelMergeDraft', () => {
-    it('sets status to cancelled', async () => {
-      const draft = await createMergeDraft(db, {
-        projectId: testProjectId,
-        sourceHash: 'sha256:cn1',
-        targetHash: 'sha256:cn2',
-        prepared: {},
-      });
-
-      const cancelled = await cancelMergeDraft(db, draft.draftId);
-      expect(cancelled!.status).toBe('cancelled');
-    });
-  });
-
-  // =========================================================================
-  // deleteMergeDraft
-  // =========================================================================
-  describe('deleteMergeDraft', () => {
-    it('deletes existing draft and returns true', async () => {
-      const draft = await createMergeDraft(db, {
-        projectId: testProjectId,
-        sourceHash: 'sha256:del1',
-        targetHash: 'sha256:del2',
-        prepared: {},
-      });
-
-      const deleted = await deleteMergeDraft(db, draft.draftId);
-      expect(deleted).toBe(true);
-
-      const found = await getMergeDraft(db, draft.draftId);
-      expect(found).toBeNull();
-    });
-
-    it('returns false for non-existent ID', async () => {
-      const deleted = await deleteMergeDraft(db, 'nonexistent');
-      expect(deleted).toBe(false);
-    });
-  });
-
-  // =========================================================================
-  // findPendingMergeDraft
-  // =========================================================================
-  describe('findPendingMergeDraft', () => {
-    it('finds pending draft by source+target hash', async () => {
-      await createMergeDraft(db, {
-        projectId: testProjectId,
-        sourceHash: 'sha256:pend_src',
-        targetHash: 'sha256:pend_tgt',
-        prepared: { found: true },
-      });
-
-      const found = await findPendingMergeDraft(
-        db,
-        testProjectId,
-        'sha256:pend_src',
-        'sha256:pend_tgt'
-      );
-      expect(found).toBeDefined();
-      expect(found!.sourceHash).toBe('sha256:pend_src');
-    });
-
-    it('does not find committed drafts', async () => {
-      const draft = await createMergeDraft(db, {
-        projectId: testProjectId,
-        sourceHash: 'sha256:pend_committed_src',
-        targetHash: 'sha256:pend_committed_tgt',
-        prepared: {},
-      });
-      await commitMergeDraft(db, draft.draftId);
-
-      const found = await findPendingMergeDraft(
-        db,
-        testProjectId,
-        'sha256:pend_committed_src',
-        'sha256:pend_committed_tgt'
-      );
-      expect(found).toBeNull();
-    });
-
-    it('returns null when no match', async () => {
-      const found = await findPendingMergeDraft(
-        db,
-        testProjectId,
-        'sha256:no_match_src',
-        'sha256:no_match_tgt'
-      );
-      expect(found).toBeNull();
     });
   });
 });

@@ -446,16 +446,6 @@
 .preview {
   margin-left: 0;
 }
-.stagingRow {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-}
-.stagingRow > input {
-  margin-top: 16px;
-  accent-color: var(--accent-commit);
-}
 .stagingActions {
   display: flex;
   flex-wrap: wrap;
@@ -555,34 +545,6 @@
 }
 .changeRow:disabled {
   cursor: default;
-}
-.stagingRow {
-  align-items: center;
-}
-.stagingRow > input {
-  margin-top: 0;
-}
-.stagingChecks {
-  display: grid;
-  gap: 4px;
-  font-size: 10px;
-  color: var(--text-secondary);
-}
-.stagingRow[data-multiple="true"] {
-  grid-template-columns: 84px minmax(0, 1fr);
-}
-.stagingChecks label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.stagingChecks input {
-  accent-color: var(--accent-commit);
-}
-.stagingChecks code {
-  max-width: 72px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 @media (max-width: 1100px) {
   .changeRow[data-object="true"] {

@@ -1,13 +1,14 @@
 'use client';
 
-import { JSON_SCHEMA, load } from 'js-yaml';
 import { Check, ChevronDown, ChevronUp, Copy, FileText, Info, Search, X } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import styles from '@/components/project/StateCodeView.module.css';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
+import { JsonCodeView } from '@/components/shared/JsonView';
+import { jsonFromYaml, matchingCodeLines } from '@/domain/format/json';
+import type { StateReading } from '@/hooks/commits/useStateReading';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
-
-type CodeMode = 'yaml' | 'json' | 'raw';
 
 /** Read-only formats of the selected State. Never reads HEAD or runs validation. */
 export function StateCodeView({
@@ -15,7 +16,13 @@ export function StateCodeView({
   commitHash,
   schemaName,
   renderLayout,
+  reading,
+  selectedPath,
+  onReturnToField,
 }: {
+  reading?: StateReading;
+  selectedPath?: string;
+  onReturnToField?: () => void;
   renderLayout?: (content: ReactNode, details: ReactNode) => ReactNode;
   schemaName?: string;
   workspaceHref?: string;
@@ -24,55 +31,82 @@ export function StateCodeView({
   rootKey: string;
   commitHash: string;
 }) {
-  const [mode, setMode] = useState<CodeMode>('yaml');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [activeMatch, setActiveMatch] = useState(0);
-  const [wrapLines, setWrapLines] = useState(false);
+  const initial = reading?.state.code;
+  const { value: mode, select: setMode } = useViewPreference({
+    key: 't3x.state.code-format',
+    options: ['yaml', 'json', 'raw'],
+    defaultValue: 'yaml',
+    initialValue: initial?.mode,
+  });
+  const [searchOpen, setSearchOpen] = useState(initial?.searchOpen ?? false);
+  const [query, setQuery] = useState(initial?.query ?? '');
+  const [activeMatch, setActiveMatch] = useState(initial?.activeMatch ?? 0);
+  const { value: wrapLines, select: setWrapLines } = useViewPreference({
+    key: 't3x.state.wrap',
+    options: [false, true],
+    defaultValue: false,
+    initialValue: initial?.wrapLines,
+  });
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el || !reading) return;
+    el.scrollTop = reading.state.code?.top ?? 0;
+    el.scrollLeft = reading.state.code?.left ?? 0;
+    const remember = () => {
+      if (reading.state.code) {
+        reading.state.code.top = el.scrollTop;
+        reading.state.code.left = el.scrollLeft;
+      }
+    };
+    el.addEventListener('scroll', remember);
+    return () => el.removeEventListener('scroll', remember);
+  }, [reading]);
+  useLayoutEffect(() => {
+    if (!reading) return;
+    reading.state.code = {
+      mode,
+      searchOpen,
+      query,
+      activeMatch,
+      wrapLines,
+      top: viewport.current?.scrollTop ?? 0,
+      left: viewport.current?.scrollLeft ?? 0,
+    };
+    reading.save();
+  }, [reading, mode, searchOpen, query, activeMatch, wrapLines]);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const copySequence = useRef(0);
   const codeElement = useRef<HTMLElement>(null);
-  const json = useMemo(() => {
-    try {
-      return {
-        text: JSON.stringify(load(yamlText, { schema: JSON_SCHEMA }) ?? null, null, 2),
-        error: null,
-      };
-    } catch {
-      return {
-        text: '',
-        error: 'This State cannot be represented as JSON. YAML and Raw remain available.',
-      };
-    }
-  }, [yamlText]);
-  const text = mode === 'json' ? json.text : yamlText;
-  const error = mode === 'json' ? json.error : null;
-  const lines = text.split('\n');
+  const json = useMemo(() => (mode === 'json' ? jsonFromYaml(yamlText) : null), [mode, yamlText]);
+  const text = mode === 'json' ? (json ?? '') : yamlText;
+  const error =
+    mode === 'json' && json === null
+      ? 'This State cannot be represented as JSON. YAML and Raw remain available.'
+      : null;
+  const lines = useMemo(() => text.split('\n'), [text]);
   const search = searchOpen ? query.trim().toLowerCase() : '';
-  const matchingLines = useMemo(
-    () =>
-      search
-        ? lines.reduce<number[]>((results, line, index) => {
-            if (line.toLowerCase().includes(search)) results.push(index);
-            return results;
-          }, [])
-        : [],
-    [lines, search]
-  );
+  const matchingLines = useMemo(() => matchingCodeLines(lines, search), [lines, search]);
   const matches = matchingLines.length;
   useEffect(() => {
-    if (!search || !matches) return;
+    if (mode === 'json' || !search || !matches) return;
     codeElement.current
       ?.querySelector(`[data-line="${matchingLines[activeMatch % matches]}"]`)
       ?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeMatch, matches, matchingLines, search]);
+  }, [mode, activeMatch, matches, matchingLines, search]);
 
   useEffect(() => {
-    if (searchOpen) input.current?.focus();
+    if (searchOpen) input.current?.focus({ preventScroll: true });
   }, [searchOpen]);
-  useEffect(() => setActiveMatch(0), [mode, query, yamlText]);
+  const matchScope = useRef({ mode, query, yamlText });
+  useEffect(() => {
+    const prior = matchScope.current;
+    if (prior.mode !== mode || prior.query !== query || prior.yamlText !== yamlText)
+      setActiveMatch(0);
+    matchScope.current = { mode, query, yamlText };
+  }, [mode, query, yamlText]);
   useEffect(() => {
     copySequence.current += 1;
     setCopied(false);
@@ -132,7 +166,7 @@ export function StateCodeView({
               aria-label="Wrap lines"
               aria-pressed={wrapLines}
               className={cn(styles.switch, wrapLines && styles.switchOn)}
-              onClick={() => setWrapLines((value) => !value)}
+              onClick={() => setWrapLines(!wrapLines)}
               type="button"
             >
               <span />
@@ -150,8 +184,9 @@ export function StateCodeView({
           </button>
           <button
             aria-label="Find in code"
-            className={cn(styles.findButton, searchOpen && 'sr-only')}
-            onClick={() => setSearchOpen(true)}
+            aria-expanded={searchOpen}
+            className={styles.findButton}
+            onClick={() => setSearchOpen((open) => !open)}
             type="button"
           >
             <Search aria-hidden="true" />
@@ -159,6 +194,17 @@ export function StateCodeView({
         </div>
       </header>
 
+      {selectedPath && onReturnToField ? (
+        <button
+          type="button"
+          className={styles.selectedPath}
+          aria-label={`Back to field ${selectedPath}`}
+          onClick={onReturnToField}
+        >
+          <span>Back to field</span>
+          <code>{selectedPath}</code>
+        </button>
+      ) : null}
       {searchOpen ? (
         <div className={styles.searchRow}>
           <div className={styles.searchField}>
@@ -168,6 +214,10 @@ export function StateCodeView({
               aria-label="Find in code"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') moveMatch(event.shiftKey ? -1 : 1);
+                if (event.key === 'Escape') setSearchOpen(false);
+              }}
               placeholder="Find in code…"
             />
           </div>
@@ -214,6 +264,7 @@ export function StateCodeView({
 
       <div className={styles.sourcePanel}>
         <StateScrollArea
+          ref={viewport}
           label={
             mode === 'json'
               ? 'JSON content'
@@ -225,9 +276,19 @@ export function StateCodeView({
           className={cn(styles.codeArea, 'min-h-0 flex-1')}
           viewportClassName={styles.viewport}
         >
-          <code ref={codeElement} className={cn(styles.code, wrapLines && styles.wrapped)}>
-            {!error &&
-              lines.map((line, index) => (
+          {mode === 'json' ? (
+            !error && (
+              <JsonCodeView
+                text={text}
+                lines={lines}
+                search={search}
+                matchLine={matchingLines[activeMatch % matches]}
+                wrap={wrapLines}
+              />
+            )
+          ) : (
+            <code ref={codeElement} className={cn(styles.code, wrapLines && styles.wrapped)}>
+              {lines.map((line, index) => (
                 <div
                   data-line={index}
                   className={cn(
@@ -246,11 +307,12 @@ export function StateCodeView({
                       wrapLines && styles.lineTextWrapped
                     )}
                   >
-                    {mode === 'raw' ? markSearch(line, search) : highlightLine(line, mode, search)}
+                    {mode === 'raw' ? markSearch(line, search) : highlightLine(line, search)}
                   </span>
                 </div>
               ))}
-          </code>
+            </code>
+          )}
         </StateScrollArea>
 
         <div className={styles.statusRow}>
@@ -266,8 +328,10 @@ export function StateCodeView({
           <Info aria-hidden="true" />
         </span>
         <span>
-          This view and its copies show the field tree for <code>{commitHash}</code>. Use Export for
-          the complete State, including relations.
+          This view and its copies show the field tree for <code>{commitHash}</code>.
+          {renderLayout
+            ? ' For relations, use Version actions → Export full State.'
+            : ' Use Export for the complete State, including relations.'}
         </span>
       </div>
     </div>
@@ -304,8 +368,7 @@ export function StateCodeView({
   );
 }
 
-function highlightLine(line: string, mode: CodeMode, search: string): ReactNode {
-  if (mode === 'json') return highlightJsonLine(line, search);
+function highlightLine(line: string, search: string): ReactNode {
   const match = line.match(/^(\s*(?:-\s+)?)("(?:[^"\\]|\\.)*"|[^:#]+)(:)(\s*)(.*)$/);
   if (!match) return markSearch(line, search);
   return (
@@ -314,21 +377,6 @@ function highlightLine(line: string, mode: CodeMode, search: string): ReactNode 
       <span className={styles.key}>{markSearch(`${match[2]}${match[3]}`, search)}</span>
       {match[4]}
       <span className={valueClass(match[5])}>{markSearch(match[5], search)}</span>
-    </>
-  );
-}
-
-function highlightJsonLine(line: string, search: string): ReactNode {
-  const match = line.match(/^(\s*)("(?:[^"\\]|\\.)*")(\s*:\s*)?(.*)$/);
-  if (!match) return markSearch(line, search);
-  return (
-    <>
-      {match[1]}
-      <span className={match[3] ? styles.key : styles.stringValue}>
-        {markSearch(match[2], search)}
-      </span>
-      {match[3]}
-      <span className={valueClass(match[4])}>{markSearch(match[4], search)}</span>
     </>
   );
 }

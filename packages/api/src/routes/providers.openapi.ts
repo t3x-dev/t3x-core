@@ -16,6 +16,7 @@
 
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
 import {
+  DEFAULT_OPENAI_MODEL,
   GENERATION_RUNTIME_PROVIDER_IDS,
   getAllModels,
   getModelInfo,
@@ -72,9 +73,9 @@ const MODEL_ACCESS_CONFIG_KEY = 'organization_model_access_v1';
 
 function defaultModelAccessConfig(): ModelAccessConfig {
   const models = getAllModels().map((model) => model.id);
-  const defaultModel = models[0] ?? null;
+  const defaultModel = DEFAULT_OPENAI_MODEL;
   const fallbackModel = models.find((model) => model !== defaultModel) ?? null;
-  const taskDefault = { primary_model: defaultModel ?? '', fallback_model: fallbackModel };
+  const taskDefault = { primary_model: defaultModel, fallback_model: fallbackModel };
   return {
     enabled_models: models,
     default_model: defaultModel,

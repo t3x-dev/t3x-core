@@ -53,6 +53,7 @@ export function SchemaFieldTree({
   projectId,
   sources = [],
   sourceManagement,
+  sourceFeedback,
   toolbar,
   footer,
   emptyContent,
@@ -73,6 +74,7 @@ export function SchemaFieldTree({
   projectId?: string;
   sources?: StudioCandidate[];
   sourceManagement?: ReactNode;
+  sourceFeedback?: string;
   toolbar?: ReactNode;
   footer?: ReactNode;
   emptyContent?: ReactNode;
@@ -233,7 +235,6 @@ export function SchemaFieldTree({
             </Button>
             <Button
               size="sm"
-              variant="commit"
               disabled={disabled || !canMove}
               onClick={() => {
                 if (canMove) transfer(active, target ?? null);
@@ -322,17 +323,21 @@ export function SchemaFieldTree({
               </Button>
             ) : null}
             <div id={sourcesId} className={styles.sourceBody}>
-              <div className={styles.sourceActions}>{sourceManagement}</div>
+              {sourceManagement && <div className={styles.sourceActions}>{sourceManagement}</div>}
               <p className={styles.sourceHelp} hidden={!availableSources.length}>
                 {studio
                   ? 'Choose a node below to add it.'
                   : 'Drag a node or object field into your schema, or select one to choose where to add it.'}
               </p>
-              {!availableSources.length ? (
+              {sourceFeedback ? (
+                <output className={styles.sourceHelp}>{sourceFeedback}</output>
+              ) : !availableSources.length ? (
                 <p>
                   {sourceManagement
                     ? 'No sources yet. Browse templates or manage imported schemas.'
-                    : 'No sources added.'}
+                    : studio
+                      ? 'Select Compose with modules to add a source.'
+                      : 'No sources added.'}
                 </p>
               ) : null}
               {availableSources.map((candidate) => (

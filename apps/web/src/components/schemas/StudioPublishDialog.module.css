@@ -1,0 +1,135 @@
+.header {
+  padding: 20px 48px 17px 22px;
+  border-bottom: 1px solid var(--stroke-default);
+}
+.heading,
+.identity,
+.footer,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.heading svg {
+  color: var(--accent-commit);
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
+  min-height: 0;
+}
+.fields,
+.preview,
+.visitor,
+.receipt {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  grid-auto-rows: max-content;
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fields,
+.preview {
+  padding: 18px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fields {
+  background: var(--surface-card);
+  border-right: 1px solid var(--stroke-divider);
+}
+.fields > h3,
+.preview h3,
+.visitor h4 {
+  font-weight: 600;
+}
+.fields > h3,
+.preview h3 {
+  font-size: 14px;
+}
+.pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(128px, 34%);
+}
+.pair > * {
+  min-width: 0;
+}
+.pair [role="alert"] {
+  margin-top: 4px;
+}
+.fields textarea {
+  min-height: 62px;
+}
+.fields :is(input, textarea, select) {
+  font-size: 13px;
+  border-color: var(--stroke-default);
+  border-radius: var(--radius-sm);
+}
+.fields input,
+.fields select {
+  height: 34px;
+}
+.fields [aria-invalid="true"] {
+  border-color: var(--status-error);
+}
+.preview {
+  background: var(--surface-app);
+}
+.identity {
+  font-size: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--stroke-default);
+}
+.hint,
+.identity code,
+.receipt details {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.preview > section[aria-label^="Schema definition"],
+.visitor > section {
+  border-radius: var(--radius-md);
+}
+.visitor strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.prose {
+  white-space: pre-wrap;
+}
+.receipt .actions a {
+  color: var(--on-accent);
+}
+.fields input:focus-visible,
+.fields textarea:focus-visible,
+.fields select:focus-visible {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.receipt summary {
+  cursor: pointer;
+}
+.actions {
+  justify-content: flex-end;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.footer {
+  border-top: 1px solid var(--stroke-default);
+  justify-content: space-between;
+  padding: 14px 22px;
+  overflow-wrap: anywhere;
+  max-height: 20vh;
+  overflow-y: auto;
+}
+.footer .hint p:first-child:not(.error) {
+  color: var(--text-primary);
+}
+.error {
+  color: var(--status-error);
+}

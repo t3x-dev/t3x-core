@@ -1,0 +1,114 @@
+.page {
+  max-width: var(--page-reading-width);
+  margin-inline: auto;
+  padding-block: var(--page-top-space) 32px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.page header,
+.page a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.page header {
+  flex-wrap: wrap;
+  gap: var(--page-section-gap);
+  margin-bottom: var(--page-section-gap);
+}
+.page header a:last-child {
+  margin-left: auto;
+}
+.page h1 {
+  font-weight: 600;
+  font-size: 19px;
+}
+.page a,
+.page button {
+  display: inline-flex;
+  cursor: pointer;
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+.page a:hover,
+.page button:hover {
+  text-decoration: underline;
+}
+.table {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  background: var(--surface-card);
+}
+.table table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 640px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.notice {
+  padding: 12px 16px;
+  color: var(--text-secondary);
+  background: var(--surface-panel);
+}
+.notice strong {
+  color: var(--text-primary);
+  margin-right: 10px;
+}
+.table td,
+.table th {
+  vertical-align: top;
+  border-top: 1px solid var(--stroke-divider);
+  padding: 9px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.table thead th {
+  padding-block: 13px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.table th {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.table thead th:first-child {
+  width: 16%;
+}
+.table thead th:last-child {
+  width: 15%;
+}
+.table thead b {
+  margin-right: 10px;
+  color: var(--text-primary);
+}
+.table tr > :nth-child(n + 3) {
+  border-left: 1px solid var(--stroke-divider);
+}
+.table tr > td:last-child {
+  background: var(--surface-panel);
+}
+.table small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 3px;
+  color: var(--text-secondary);
+}
+.table pre {
+  background: var(--surface-panel);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+  padding: 9px 12px;
+  overflow-wrap: anywhere;
+}
+.table [data-outcome="Failed"] {
+  color: var(--status-error);
+}
+.table [data-outcome="Passed"] {
+  color: var(--status-success);
+}

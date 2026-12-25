@@ -9,6 +9,7 @@ import {
   type PreparationValue,
   preparationCommands,
 } from '@/components/schemas/SchemaPreparationFields';
+import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
 import { walkDraftStructure } from '@/domain/workspaces/draftStructure';
 import styles from './PullRequestMergeReview.module.css';
@@ -16,6 +17,15 @@ import styles from './PullRequestMergeReview.module.css';
 const json = (value: unknown) => (value === undefined ? 'Absent' : JSON.stringify(value, null, 2));
 const removes = (choice: MergeSchemaResolution['choices'][string] | undefined) =>
   typeof choice === 'object' && choice !== null && 'remove' in choice;
+function preview(
+  choice: MergeSchemaResolution['choices'][string] | undefined,
+  sides: { source?: unknown; target?: unknown }
+) {
+  if (!choice) return <pre>No choice yet</pre>;
+  if (choice === 'source' || choice === 'target')
+    return <JsonBlock value={sides[choice]} fallback="Absent" />;
+  return 'value' in choice ? <JsonBlock value={choice.value} /> : <pre>Remove</pre>;
+}
 function editableValue(value: unknown): PreparationValue {
   if (Array.isArray(value))
     return {
@@ -69,6 +79,7 @@ export function MergeSchemaEditor({
   targetBranch,
   onChange,
   stale = false,
+  checked = false,
 }: {
   review: NonNullable<ApiPullRequestMergeReview['schema_merge']>;
   resolution: MergeSchemaResolution;
@@ -76,6 +87,7 @@ export function MergeSchemaEditor({
   targetBranch: string;
   onChange: (value: MergeSchemaResolution, valid: boolean) => void;
   stale?: boolean;
+  checked?: boolean;
 }) {
   const pathsId = useId();
   const [changes, setChanges] = useState(() => resolution.commands.map(editableCommand));
@@ -105,23 +117,39 @@ export function MergeSchemaEditor({
   const paths = review.before ? walkDraftStructure(review.before).map((node) => node.path) : [];
   return (
     <section aria-label="Resolve Schema and content together" className={styles.schemaEditor}>
-      <h3>Resolve Schema & content</h3>
-      <p>Changes stay in this merge draft. Save and recheck the complete result before merging.</p>
-      {(review.conflicts ?? []).map((conflict) => (
+      <h3>{checked ? 'Schema & content' : 'Resolve Schema & content'}</h3>
+      {checked ? (
+        <p aria-live="polite">
+          Checks passed for this draft. Editing a choice will require a new check.
+        </p>
+      ) : (
+        <p>
+          Changes stay in this merge draft. Save and recheck the complete result before merging.
+        </p>
+      )}
+      {(review.conflicts ?? []).map((conflict, index) => (
         <fieldset key={conflict.path}>
           <legend>{conflict.path}</legend>
           <div className={styles.schemaSides}>
             <div>
-              <b>Base</b>
-              <pre>{json(conflict.base)}</pre>
+              <b>Common ancestor</b>
+              <JsonBlock value={conflict.base} fallback="Absent" />
             </div>
             <div>
               <b>{targetBranch}</b>
-              <pre>{json(conflict.target)}</pre>
+              <JsonBlock value={conflict.target} fallback="Absent" />
             </div>
             <div>
               <b>{sourceBranch}</b>
-              <pre>{json(conflict.source)}</pre>
+              <JsonBlock value={conflict.source} fallback="Absent" />
+            </div>
+            <div className={styles.schemaResult}>
+              <b>Proposed value</b>
+              {invalidPaths.has(conflict.path) ? (
+                <pre>Invalid JSON</pre>
+              ) : (
+                preview(resolution.choices[conflict.path], conflict)
+              )}
             </div>
           </div>
           <div className={styles.bulkActions}>
@@ -171,8 +199,20 @@ export function MergeSchemaEditor({
             </button>
           </div>
           <label>
-            Custom value (JSON)
+            <span className={styles.editPath}>
+              Custom value (JSON) <code>{conflict.path}</code>
+            </span>
+            {custom[conflict.path] &&
+            !invalidPaths.has(conflict.path) &&
+            (typeof resolution.choices[conflict.path] !== 'object' ||
+              removes(resolution.choices[conflict.path])) ? (
+              <span>Previous input · edit to use this value</span>
+            ) : null}
             <textarea
+              aria-invalid={invalidPaths.has(conflict.path)}
+              aria-describedby={
+                invalidPaths.has(conflict.path) ? `${pathsId}-error-${index}` : undefined
+              }
               aria-label={`Custom Schema value ${conflict.path}`}
               rows={3}
               value={custom[conflict.path] ?? ''}
@@ -194,6 +234,11 @@ export function MergeSchemaEditor({
               }}
             />
           </label>
+          {invalidPaths.has(conflict.path) && (
+            <p id={`${pathsId}-error-${index}`} role="alert">
+              Enter valid JSON or choose a branch before saving.
+            </p>
+          )}
         </fieldset>
       ))}
       <details open={Boolean(review.issues?.length || changes.length)}>
@@ -234,10 +279,10 @@ export function MergeSchemaEditor({
           Add content change
         </button>
       </details>
-      {invalidPaths.size > 0 && (
-        <p role="alert">Enter valid JSON for each custom Schema value, or choose a branch.</p>
-      )}
       {error && <p role="alert">{error}</p>}
+      {stale && (review.definition_error || Boolean(review.issues?.length)) && (
+        <p>From the previous check · recheck to update</p>
+      )}
       {review.definition_error && <p role="alert">{review.definition_error}</p>}
       {!!review.issues?.length && (
         <ul aria-label="Merged content issues">
@@ -249,14 +294,15 @@ export function MergeSchemaEditor({
         </ul>
       )}
       {review.after != null && (
-        <details>
-          <summary>
-            {stale
+        <JsonDetails
+          summary={
+            stale
               ? 'Previous checked preview · recheck after editing'
-              : 'Complete merged content preview'}
-          </summary>
-          <pre>{json(review.after)}</pre>
-        </details>
+              : 'Complete merged content preview'
+          }
+        >
+          <JsonBlock value={review.after} fallback="Absent" />
+        </JsonDetails>
       )}
     </section>
   );

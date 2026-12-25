@@ -135,8 +135,19 @@ export function useWorkspaceComposeReviewController({
     [scope]
   );
   const [localError, setLocalError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | { transitionId: string; message: string } | null>(
+    null
+  );
   const [review, setReview] = useState<WorkspaceReviewSessionState>(EMPTY_REVIEW);
+  const [resolved, setResolved] = useState<{ transitionId: string; commit?: string }>();
+  // A metadata refresh and the fixed snapshot receipt can arrive in either
+  // order. Only supersede notices for the exact transition that was decided.
+  const resolveSnapshot = useCallback(
+    (transitionId: string, commit?: string) => {
+      if (scope.active && scope === activeScope.current) setResolved({ transitionId, commit });
+    },
+    [scope]
+  );
   const [decisionReason, setDecisionReason] = useState('');
   const [hasCollaborationConflict, setHasCollaborationConflict] = useState(false);
   const [assistantPrefill, setAssistantPrefill] = useState<string | null>(null);
@@ -177,6 +188,7 @@ export function useWorkspaceComposeReviewController({
     if (candidateChanged) {
       reviewGenerationRef.current += 1;
       setWorkingCandidate(candidate);
+      setResolved(undefined);
       setReview(EMPTY_REVIEW);
       setDecisionReason('');
       setHasCollaborationConflict(false);
@@ -200,7 +212,10 @@ export function useWorkspaceComposeReviewController({
         setReview(EMPTY_REVIEW);
         setDecisionReason('');
         if (busyAction !== 'review.prepare' && review.transitionId)
-          setNotice('Draft changed; prepare a complete Review again.');
+          setNotice({
+            transitionId: review.transitionId,
+            message: 'Draft changed; prepare a complete Review again.',
+          });
       }
     }
     setWorkingCandidate((current) =>
@@ -538,7 +553,10 @@ export function useWorkspaceComposeReviewController({
             view: reviewed.view.transition,
             schemaReview: reviewed.schemaReview ?? latest?.schema_review ?? null,
           });
-          setNotice('Immutable review prepared from the current draft.');
+          setNotice({
+            transitionId: reviewed.view.transition_id,
+            message: 'Immutable review prepared from the current draft.',
+          });
           onPrepared?.(latest.snapshot);
           return true;
         }
@@ -780,6 +798,8 @@ export function useWorkspaceComposeReviewController({
     clearAssistantPrefill: () => setAssistantPrefill(null),
     clearPreparationError: () => setLocalError(null),
     copyReceipt,
+    confirmedCommit: resolved?.commit,
+    resolveSnapshot,
     ensureSaved,
     decide,
     decisionReason,
@@ -787,7 +807,12 @@ export function useWorkspaceComposeReviewController({
     hasCollaborationConflict,
     isBusy: Boolean(busyAction),
     materialSources,
-    notice,
+    notice:
+      notice && typeof notice === 'object'
+        ? notice.transitionId === resolved?.transitionId
+          ? null
+          : notice.message
+        : notice,
     prefillAssistant: (text: string) => setAssistantPrefill(text),
     prepareReview,
     renderedYaml,

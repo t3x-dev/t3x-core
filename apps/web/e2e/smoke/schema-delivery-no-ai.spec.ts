@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
-import { expectFixedSchemaReview } from '../fixtures/schema-review';
+import { confirmAdoption, expectFixedSchemaReview } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import { openWorkspaceTool } from '../fixtures/workspace-tools';
 
@@ -31,8 +31,9 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
     await page.getByRole('button', { name: 'Add & open Studio', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Apply schema and review', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Apply schema and review', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Preview candidate adoption', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    await confirmAdoption(page);
     await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve and commit', exact: true })).toBeEnabled();
@@ -57,10 +58,8 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     };
     const save = async () => {
       await editor.getByRole('button', { name: 'Close', exact: true }).click();
-      const response = page.waitForResponse(response => response.url().endsWith(`/workspaces/${workspaceId}/authoring/actions`) && response.request().method() === 'POST');
-      await page.getByRole('button', { name: /^Save selected as P \(\d+\)$/ }).click();
-      const result = await response;
-      expect(result.ok(), await result.text()).toBe(true);
+      await expect(page.getByText(/\d+ unsaved/)).toHaveCount(0);
+      await expect(page.getByText('Saved as a new Draft action.')).toBeVisible();
     };
     await add('root', 'candidate');
     await add('candidate', 'checklist');
@@ -71,12 +70,6 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await save();
     const browserReview = async () => {
       await openWorkspaceTool(page, 'Draft preview');
-      const unsavedDialog = page.getByRole('dialog', { name: 'Unsaved Content changes' });
-      if (await unsavedDialog.isVisible()) {
-        await unsavedDialog
-          .getByRole('button', { name: 'Discard local changes and continue' })
-          .click();
-      }
       const response = page.waitForResponse(response => response.url().endsWith(`/workspaces/${workspaceId}/authoring/reviews`) && response.request().method() === 'POST');
       await page.getByRole('button', { name: 'Review changes', exact: true }).click();
       const result = await response;

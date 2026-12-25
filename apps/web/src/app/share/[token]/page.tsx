@@ -28,6 +28,14 @@ import * as api from '@/infrastructure';
 import { cn } from '@/utils/cn';
 import { glass } from '@/utils/theme';
 
+const sharedPage =
+  'min-h-screen bg-[var(--surface-app)] [container-type:inline-size] [overflow-wrap:anywhere]';
+const sharedHeader = cn(
+  'flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-b px-[var(--page-reading-inset)] py-2',
+  glass.panelBase
+);
+const sharedContent = 'space-y-[var(--page-section-gap)] py-[var(--page-top-space)]';
+
 interface RunData {
   runId: string;
   status: string;
@@ -164,9 +172,9 @@ function SharedRunView({ run }: { run: RunData }) {
   const tags = run.tags ?? [];
 
   return (
-    <div className="min-h-screen bg-[var(--surface-app)]">
+    <div className={sharedPage}>
       {/* Header */}
-      <header className={cn('flex h-14 items-center gap-4 px-6 border-b', glass.panelBase)}>
+      <header className={sharedHeader}>
         <FileText className="h-5 w-5 text-[var(--text-secondary)]" />
         <h1 className="text-lg font-semibold text-[var(--text-primary)]">
           {run.title || 'Run Report'}
@@ -186,7 +194,7 @@ function SharedRunView({ run }: { run: RunData }) {
       </header>
 
       {/* Content */}
-      <main className="mx-auto max-w-3xl p-6 space-y-6">
+      <main data-page-frame className={sharedContent}>
         {/* Description */}
         {run.description && <p className="text-[var(--text-secondary)]">{run.description}</p>}
 
@@ -314,9 +322,9 @@ function SharedComparisonView({ comparison }: { comparison: ComparisonData }) {
   const winner = snap.winner;
 
   return (
-    <div className="min-h-screen bg-[var(--surface-app)]">
+    <div className={sharedPage}>
       {/* Header */}
-      <header className={cn('flex h-14 items-center gap-4 px-6 border-b', glass.panelBase)}>
+      <header className={sharedHeader}>
         <ArrowLeftRight className="h-5 w-5 text-[var(--text-secondary)]" />
         <h1 className="text-lg font-semibold text-[var(--text-primary)]">
           {comparison.title || 'Shared Comparison'}
@@ -332,7 +340,7 @@ function SharedComparisonView({ comparison }: { comparison: ComparisonData }) {
       </header>
 
       {/* Content */}
-      <main className="mx-auto max-w-3xl p-6 space-y-6">
+      <main data-page-frame className={sharedContent}>
         {/* Config Cards */}
         {control && treatment && (
           <div className="grid grid-cols-2 gap-4">
@@ -432,9 +440,9 @@ function SharedCommitView({ commit }: { commit: CommitData }) {
   const relations = commit.content.relations ?? [];
 
   return (
-    <div className="min-h-screen bg-[var(--surface-app)]">
+    <div className={sharedPage}>
       {/* Header */}
-      <header className={cn('flex h-14 items-center gap-4 px-6 border-b', glass.panelBase)}>
+      <header className={sharedHeader}>
         <GitCommit className="h-5 w-5 text-[var(--text-secondary)]" />
         <h1 className="text-lg font-semibold text-[var(--text-primary)]">
           {commit.message || 'Shared Commit'}
@@ -450,7 +458,7 @@ function SharedCommitView({ commit }: { commit: CommitData }) {
       </header>
 
       {/* Content */}
-      <main className="mx-auto max-w-3xl p-6 space-y-6">
+      <main data-page-frame className={sharedContent}>
         {/* Metadata */}
         <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--text-secondary)]">
           <span className="font-mono text-xs bg-[var(--hover-bg)] px-2 py-0.5 rounded">

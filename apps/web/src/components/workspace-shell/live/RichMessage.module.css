@@ -17,11 +17,10 @@
   width: 100%;
 }
 
-.reader h2,
+.reader > div > h2,
 .block h3,
 .link,
 .connected,
-.appearance,
 .actions,
 .choices,
 .reply,
@@ -32,11 +31,31 @@
   align-items: center;
 }
 
-.reader h2 {
+.reader > div > h2 {
   font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.4;
-  margin: 20px 0 6px;
+  margin: var(--heading-inset) 0 6px;
+}
+.reader > div > h2 > svg {
+  width: 20px;
+  height: 20px;
+  color: var(--accent-commit);
+}
+
+.reader > div > h3 {
+  margin: 16px 0 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.reader > div > [role="alert"] {
+  margin-block: 8px;
+  color: var(--danger);
+}
+
+.reader > div > button.link + button.link {
+  margin-inline-start: 14px;
 }
 
 .identity,
@@ -45,23 +64,14 @@
   color: var(--text-secondary);
 }
 
-button.connected,
-button.appearance {
-  padding: 5px 8px;
-  border-radius: 7px;
+.connected {
+  color: var(--text-secondary);
+  font: 500 0.8125rem var(--font-mono);
   min-width: 0;
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-
-button.connected {
-  color: var(--teal);
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
   max-width: min(42%, 24rem);
 }
 
-.connected span {
+.connected > span {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
@@ -71,12 +81,6 @@ button.connected {
   flex: none;
 }
 
-.appearance {
-  margin-inline-start: auto;
-}
-
-.connected:hover,
-.appearance:hover,
 .choices button:hover {
   background: var(--surface-hover);
 }
@@ -85,7 +89,7 @@ button.connected {
   margin-top: 10px;
   width: min(100%, 34rem);
   border: 1px solid var(--stroke-default);
-  border-radius: 12px;
+  border-radius: 8px;
   padding: 14px 16px;
   background: var(--surface-card);
   font-size: 0.875rem;
@@ -113,6 +117,7 @@ button.connected {
 
 .markdown button[data-workspace-reference],
 .feedback button,
+a.link,
 button.link {
   color: var(--accent-commit);
   font-weight: 500;
@@ -126,6 +131,17 @@ button.link {
   text-underline-offset: 3px;
 }
 
+.viewing {
+  margin-inline-start: 3px;
+  padding: 0 6px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  background: var(--surface-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+a.link,
 button.link {
   display: inline-flex;
   gap: 4px;
@@ -177,7 +193,7 @@ button.primary {
   color: var(--on-accent);
   font-weight: 550;
   font-size: 0.8125rem;
-  border-radius: 8px;
+  border-radius: 7px;
   padding: 8px 14px;
 }
 
@@ -278,6 +294,69 @@ button.primary:hover:not(:disabled) {
   text-decoration: none;
 }
 
+.greeting {
+  align-self: center;
+  width: 100%;
+  padding: 0 16px 20px;
+  text-align: center;
+}
+
+.greeting h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+.greeting > div,
+.examples,
+.examples button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.greeting > div {
+  margin-top: 6px;
+}
+
+.greeting span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  max-width: 45%;
+}
+
+.examples {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 12px 0;
+}
+
+.examples[data-hidden] {
+  visibility: hidden;
+}
+
+.examples button {
+  padding: 7px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.examples svg {
+  color: var(--accent-commit);
+}
+
+.examples button:hover {
+  background: var(--surface-hover);
+}
+
 .liveComposer[data-drag] {
   border-color: var(--accent-commit);
   outline: 2px dashed var(--accent-commit);
@@ -306,7 +385,7 @@ button.primary:hover:not(:disabled) {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: 9px;
+  border-radius: 7px;
   min-width: 32px;
   height: 32px;
   padding-inline: 6px;
@@ -324,4 +403,25 @@ button.primary:hover:not(:disabled) {
 .mode span {
   color: var(--accent-commit);
   font-size: 0.75rem;
+}
+
+.origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.origin a {
+  color: var(--accent-commit);
+}
+.origin a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.origin [role="alert"] {
+  color: var(--status-error);
 }

@@ -24,6 +24,10 @@ export function exploreReleasePath(canonicalName: string, version: string): stri
   return `/explore/schemas/${segments.join('/')}`;
 }
 
+export function exploreProjectHref(projectId: string): string {
+  return exploreListHref('browse', new URLSearchParams({ project: projectId }));
+}
+
 export function exploreContentPath(snapshotId: string): string {
   return `/explore/content/${encodeURIComponent(snapshotId)}`;
 }

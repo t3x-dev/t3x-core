@@ -12,20 +12,25 @@ export function projectCollaborationQueryKey(
   return ['project', projectId, 'collaboration', resource];
 }
 
-export function useProjectCollaboration(projectId: string, { includeInvitations = true } = {}) {
+export function useProjectCollaboration(
+  projectId: string,
+  { includeInvitations = true, guestsStaleTime = 30_000 } = {}
+) {
   const client = getSharedApiClient();
   const guestsQuery = useQuery({
     queryKey: projectCollaborationQueryKey(projectId, 'guests'),
     queryFn: () => client.listProjectGuests(projectId),
-    staleTime: 30_000,
+    staleTime: guestsStaleTime,
   });
   const canManageGuests =
-    guestsQuery.data?.authorized_actions.includes('project:guests:manage') ?? false;
+    !guestsQuery.error &&
+    guestsQuery.data?.project_id === projectId &&
+    guestsQuery.data.authorized_actions.includes('project:guests:manage');
   const invitationsQuery = useQuery({
     queryKey: projectCollaborationQueryKey(projectId, 'invitations'),
     queryFn: () => client.listProjectInvitations(projectId),
     enabled: includeInvitations && canManageGuests,
-    staleTime: 15_000,
+    staleTime: 0,
   });
 
   async function updateGuestRole(guest: ProjectGrant, role: ProjectGrantRole) {

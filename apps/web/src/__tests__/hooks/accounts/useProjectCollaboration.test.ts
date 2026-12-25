@@ -120,6 +120,20 @@ describe('useProjectCollaboration', () => {
     expect(listProjectInvitations).toHaveBeenCalledWith('proj_1');
   });
 
+  it('does not request invitations on a mismatched project or retain access after a failed guest refresh', async () => {
+    listProjectGuests.mockResolvedValueOnce({ ...guestsResponse, project_id: 'proj_2' });
+    const { result } = renderHook(() => useProjectCollaboration('proj_1', { guestsStaleTime: 0 }));
+    await waitFor(() => expect(result.current.guestsQuery.isLoading).toBe(false));
+    expect(result.current.canManageGuests).toBe(false);
+    expect(listProjectInvitations).not.toHaveBeenCalled();
+    act(() => result.current.guestsQuery.refetch());
+    await waitFor(() => expect(result.current.canManageGuests).toBe(true));
+    listProjectGuests.mockRejectedValueOnce(new Error('Refresh failed'));
+    act(() => result.current.guestsQuery.refetch());
+    await waitFor(() => expect(result.current.guestsQuery.error).toBeTruthy());
+    expect(result.current.canManageGuests).toBe(false);
+    expect(result.current.invitationsQuery.data).toBeNull();
+  });
   it('scopes guest and invitation mutations to the project', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(NOW));

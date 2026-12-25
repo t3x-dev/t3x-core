@@ -57,6 +57,23 @@ export function relativeTime(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
+const commitTime = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** Comparable local dates and exact times for revisions committed seconds apart. */
+export function historyTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) ? commitTime.format(date) : 'Time unknown';
+}
+
 /** Full locale date-time string (used in tooltips). */
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleString();

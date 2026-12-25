@@ -106,3 +106,53 @@ export function buildStateYamlReview(
   }
   return result;
 }
+
+type NumberedLine = StateYamlReviewLine & { number: number };
+export interface StateYamlPair {
+  before: NumberedLine | null;
+  after: NumberedLine | null;
+}
+
+/** Pair replacements only within the same path. A spacer never consumes a source line. */
+export function alignStateYamlReview(lines: StateYamlReviewLine[]): StateYamlPair[] {
+  const rows: StateYamlPair[] = [];
+  const before: NumberedLine[] = [];
+  const after: NumberedLine[] = [];
+  let left = 0;
+  let right = 0;
+  function flush() {
+    if (!before.length && !after.length) return;
+    const targets = new Map<string, number[]>();
+    for (let j = after.length - 1; j >= 0; j--) {
+      const path = after[j].path;
+      if (!path) continue;
+      const indices = targets.get(path) ?? [];
+      indices.push(j);
+      targets.set(path, indices);
+    }
+    let j = 0;
+    for (const line of before) {
+      const indices = line.path ? targets.get(line.path) : undefined;
+      while (indices?.length && indices[indices.length - 1] < j) indices.pop();
+      const match = indices?.pop();
+      if (match === undefined) {
+        rows.push({ before: line, after: null });
+        continue;
+      }
+      while (j < match) rows.push({ before: null, after: after[j++] });
+      rows.push({ before: line, after: after[j++] });
+    }
+    while (j < after.length) rows.push({ before: null, after: after[j++] });
+    before.length = after.length = 0;
+  }
+  for (const line of lines) {
+    if (line.kind === 'removed') before.push({ ...line, number: ++left });
+    else if (line.kind === 'added') after.push({ ...line, number: ++right });
+    else {
+      flush();
+      rows.push({ before: { ...line, number: ++left }, after: { ...line, number: ++right } });
+    }
+  }
+  flush();
+  return rows;
+}

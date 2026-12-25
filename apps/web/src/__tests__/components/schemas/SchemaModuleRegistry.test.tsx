@@ -2,7 +2,7 @@
 
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SchemaModuleRegistry } from '@/components/schemas';
 import { PRD_CORE_ARTIFACT, PRD_MODULE_ARTIFACTS } from '@/data/schemaModules';
 
@@ -15,6 +15,8 @@ const PROMPT_MODULE = {
   domain: 'Examples',
 };
 const TEST_REGISTRY = [PRD_CORE_ARTIFACT, ...PRD_MODULE_ARTIFACTS, PROMPT_MODULE];
+
+beforeEach(() => localStorage.clear());
 
 describe('SchemaModuleRegistry', () => {
   afterEach(() => vi.unstubAllGlobals());

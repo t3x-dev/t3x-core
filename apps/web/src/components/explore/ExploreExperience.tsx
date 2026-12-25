@@ -1,6 +1,7 @@
 'use client';
 import type { PublicProject, SchemaCatalogItem } from '@t3x-dev/api-client';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -16,10 +17,11 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type FormEvent, useEffect, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { PublicContentReading } from '@/components/content/PublicContentReading';
 import { RepositoryMark, RepositoryTag } from '@/components/project/RepositoryIdentity';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
+import { builtinSchemaCover } from '@/components/schemas/builtinSchemaCover';
 import { CatalogLogo } from '@/components/schemas/CatalogLogo';
 import { SchemaReleasePage } from '@/components/schemas/SchemaReleasePage';
 import type { ExploreViewer } from '@/domain/exploreViewer';
@@ -30,6 +32,7 @@ import {
   exploreReleasePath,
   exploreTagHref,
 } from '@/domain/project/exploreLocation';
+import { workspaceShellLocation } from '@/domain/project/repoPath';
 import { useBrowseReturn } from '@/hooks/explore/useBrowseReturn';
 import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import {
@@ -40,12 +43,16 @@ import {
 } from '@/hooks/explore/useExploreData';
 import { useExploreEditorPicks } from '@/hooks/explore/useExploreEditorPicks';
 import { useSchemaCatalog, useSchemaCollections } from '@/hooks/schemas/useSchemaCatalog';
+import { type LibraryScope, useSchemaLibrary } from '@/hooks/schemas/useSchemaLibrary';
+import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import palette from '@/styles/management-palette.module.css';
 import { ContentCard } from './ContentCard';
 import { DiscoveryTopics } from './DiscoveryTopics';
 import styles from './ExploreExperience.module.css';
 import { ExploreHeader } from './ExploreHeader';
 import { PublicProjectWorks } from './PublicProjectWorks';
+
+import { LibraryHeading, LibraryRows } from './SchemaLibrary';
 
 const schemaFilters = [
   'tags',
@@ -90,9 +97,26 @@ export function ExploreExperience({
 }) {
   const search = useSearchParams();
   const router = useRouter();
-  const query = search.toString();
-  const params = new URLSearchParams(query);
+  const params = new URLSearchParams(search);
   const view = pageView ?? (params.get('view') === 'browse' ? 'browse' : 'discover');
+  const release = !snapshotId && (releaseAddress || params.has('catalogName'));
+  const project = !snapshotId && params.get('project');
+  const listing = !release && !project && !snapshotId;
+  const browsing = listing && view === 'browse';
+  const neutral =
+    browsing && !Array.from(params.keys()).some((key) => key !== 'layout' && key !== 'view');
+  const catalogType = useViewPreference({
+    key: 't3x.explore.type',
+    options: ['all', 'schemas', 'content', 'projects'],
+    defaultValue: 'all',
+  });
+  const display = useViewPreference({
+    key: 't3x.explore.layout',
+    options: ['grid', 'list'],
+    defaultValue: 'grid',
+  });
+  if (neutral && catalogType.value !== 'all') params.set('type', catalogType.value);
+  if (browsing && !params.has('layout') && display.value === 'list') params.set('layout', 'list');
   const requestedType = params.get('type');
   const type =
     requestedType === 'projects' || requestedType === 'schemas' || requestedType === 'content'
@@ -102,7 +126,6 @@ export function ExploreExperience({
   const showProjects = type === 'all' || type === 'projects';
   const showContent = type === 'all' || type === 'content';
   const layout = params.get('layout') === 'list' ? 'list' : 'grid';
-  const release = !snapshotId && (releaseAddress || params.has('catalogName'));
   const legacyListHref =
     !release && !snapshotId && (params.has('view') || params.get('type') === 'all')
       ? exploreListHref(view, params)
@@ -111,19 +134,80 @@ export function ExploreExperience({
   useEffect(() => {
     if (legacyListHref) replace(`${legacyListHref}${window.location.hash}`, { scroll: false });
   }, [legacyListHref, replace]);
-  const project = !snapshotId && params.get('project');
-  const listing = !release && !project && !snapshotId;
-  const [searchText, setSearchText] = useState(params.get('q') ?? '');
   const routeSearch = params.get('q') ?? '';
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!listing) return;
+    function focusSearch(event: KeyboardEvent) {
+      if (
+        event.key !== '/' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            event.target.closest(
+              'input, textarea, select, [role="textbox"], [role="dialog"], [role="menu"]'
+            )))
+      )
+        return;
+      event.preventDefault();
+      searchInput.current?.focus();
+    }
+    document.addEventListener('keydown', focusSearch);
+    return () => document.removeEventListener('keydown', focusSearch);
+  }, [listing]);
+  const [searchText, setSearchText] = useState(routeSearch);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filterReset, setFilterReset] = useState(0);
   useEffect(() => setSearchText(routeSearch), [routeSearch]);
   const browseQuery = new URLSearchParams({ limit: view === 'discover' ? '8' : '24' });
-  browseQuery.set('group', 'artifact');
-  if (routeSearch) browseQuery.set('q', routeSearch);
-  for (const key of schemaFilters) if (params.get(key)) browseQuery.set(key, params.get(key)!);
-  const catalog = useSchemaCatalog(null, browseQuery.toString(), listing && showSchemas, 'guest');
-  const picks = useExploreEditorPicks(type, listing && view === 'discover');
+  const library =
+    viewer === 'member' && view === 'browse' && type === 'schemas' && params.get('branch')
+      ? params.get('studioTarget')
+      : null;
+  const preferenceScope = library ? { projectId: library } : 'user';
   const collections = useSchemaCollections(listing && showSchemas, viewer);
+  const libraryScope = useViewPreference({
+    key: 't3x.explore.library',
+    scope: preferenceScope,
+    options: ['all', 'official', 'mine'],
+    defaultValue: 'all',
+  });
+  const kind = useViewPreference({
+    key: 't3x.explore.kind',
+    scope: preferenceScope,
+    options: ['', 'core', 'schema', 'module'],
+    defaultValue: '',
+  });
+  const topic = useViewPreference({
+    key: 't3x.explore.topic',
+    scope: preferenceScope,
+    options: ['', ...collections.items.map((item) => item.id)],
+    defaultValue: '',
+  });
+  // Materialize restored values in outgoing links and return positions, leaving
+  // explicitly filtered catalog links and exact releases alone.
+  if (
+    neutral ||
+    (listing && library && !routeSearch && !schemaFilters.some((key) => params.has(key)))
+  ) {
+    if (library && !params.has('scope') && libraryScope.value !== 'all')
+      params.set('scope', libraryScope.value);
+    if (kind.value) params.set('kind', kind.value);
+    if (topic.value) params.set('collection', topic.value);
+  }
+  const query = params.toString();
+  const source = params.get('scope');
+  const scope: LibraryScope = source === 'mine' || source === 'official' ? source : 'all';
+  if (routeSearch) browseQuery.set('q', routeSearch);
+  const activeSchemaFilters = schemaFilters.filter((key) => params.get(key));
+  for (const key of activeSchemaFilters) browseQuery.set(key, params.get(key)!);
+  const catalog = useSchemaLibrary(library, scope, browseQuery, listing && showSchemas);
+  const picks = useExploreEditorPicks(type, listing && view === 'discover');
   const projectQuery = new URLSearchParams({ limit: view === 'discover' ? '6' : '24' });
   if (routeSearch) projectQuery.set('q', routeSearch);
   if (params.get('projectTag')) projectQuery.set('tag', params.get('projectTag')!);
@@ -178,26 +262,135 @@ export function ExploreExperience({
   function viewHref(nextView: ExploreView) {
     const next = new URLSearchParams(query);
     for (const key of [...releaseKeys, 'project']) next.delete(key);
+    if (listing) {
+      if (searchText.trim()) next.set('q', searchText.trim());
+      else next.delete('q');
+    }
     return exploreListHref(nextView, next);
+  }
+  function applyFilters(updates: Record<string, string | undefined>) {
+    navigate({ q: searchText.trim() || undefined, ...updates });
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    navigate({ view: 'browse', q: searchText.trim() || undefined });
+    applyFilters({ view: 'browse' });
   }
   function reset() {
+    kind.select('');
+    topic.select('');
+    setSearchText('');
+    setFilterReset((value) => value + 1);
     navigate(
       Object.fromEntries(
         [...schemaFilters, 'projectTag', 'contentTag', 'q'].map((key) => [key, undefined])
       )
     );
   }
+  function removeFilter(key: string) {
+    if (key === 'kind') kind.select('');
+    if (key === 'collection') topic.select('');
+    if (key === 'q') setSearchText('');
+    navigate({ [key]: undefined });
+  }
+  const applied = [
+    ...(routeSearch ? ['q'] : []),
+    ...(showSchemas ? activeSchemaFilters : []),
+    ...(showContent && params.get('contentTag') ? ['contentTag'] : []),
+    ...(showProjects && params.get('projectTag') ? ['projectTag'] : []),
+  ];
+  const schemaFiltered = !!routeSearch || activeSchemaFilters.length > 0;
+  const contentFiltered = !!routeSearch || !!params.get('contentTag');
+  const projectFiltered = !!routeSearch || !!params.get('projectTag');
+  const clearSearch = routeSearch
+    ? { label: 'Clear search', onClick: () => removeFilter('q') }
+    : undefined;
+  const schemaFeedback = {
+    data: catalog,
+    empty: schemaFiltered
+      ? 'No schemas match these filters.'
+      : library && scope === 'mine'
+        ? 'No schemas have been published from this repository yet.'
+        : library && scope === 'official'
+          ? 'No official schemas are available.'
+          : library
+            ? 'No schemas are available in this library.'
+            : 'No public schemas yet.',
+    recovery: activeSchemaFilters.length
+      ? {
+          label: 'Clear schema filters',
+          onClick: () => {
+            kind.select('');
+            topic.select('');
+            navigate(Object.fromEntries(activeSchemaFilters.map((key) => [key, undefined])));
+          },
+        }
+      : clearSearch,
+  };
+  const contentFeedback = {
+    data: content,
+    empty: contentFiltered
+      ? 'No public snapshots match these filters.'
+      : 'No public Content snapshots yet.',
+    recovery: params.get('contentTag')
+      ? { label: 'Clear content tag', onClick: () => removeFilter('contentTag') }
+      : clearSearch,
+  };
+  const projectFeedback = {
+    data: projects,
+    empty: projectFiltered ? 'No public projects match these filters.' : 'No public projects yet.',
+    recovery: params.get('projectTag')
+      ? { label: 'Clear project tag', onClick: () => removeFilter('projectTag') }
+      : clearSearch,
+  };
+  const filterSummary = applied.length > 0 && (
+    <div className={styles.applied}>
+      <fieldset aria-label="Active filters">
+        {applied.map((key) => {
+          const value = params.get(key)!;
+          const label =
+            key === 'q'
+              ? 'Search'
+              : key === 'contentTag'
+                ? 'Content tag'
+                : key === 'projectTag'
+                  ? 'Project tag'
+                  : key === 'collection'
+                    ? 'Schema topic'
+                    : `Schema ${key}`;
+          const text =
+            key === 'collection'
+              ? (collections.items.find((item) => item.id === value)?.title ?? value)
+              : value;
+          const caption = `${label}: ${text}`;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-label={`Remove ${caption}`}
+              onClick={() => removeFilter(key)}
+            >
+              <span>{caption}</span>
+              <X size={13} aria-hidden="true" />
+            </button>
+          );
+        })}
+      </fieldset>
+      {(type === 'all' || view === 'discover') && (
+        <nav aria-label="Jump to results" aria-live="polite">
+          {showSchemas && schemaFiltered && <ResultLink name="Schemas" data={catalog} />}
+          {showContent && contentFiltered && <ResultLink name="Content" data={content} />}
+          {showProjects && projectFiltered && <ResultLink name="Projects" data={projects} />}
+        </nav>
+      )}
+    </div>
+  );
   const returnTo = snapshotId
     ? releaseLocation(exploreContentPath(snapshotId), params, view)
     : releaseAddress
       ? releaseLocation(releaseAddress.pathname, params, view)
       : exploreListHref(view, params);
   const viewLabel = view === 'browse' ? 'Browse' : 'Discover';
-  const backLabel = `Back to ${viewLabel}`;
+  const backLabel = library ? 'Back to library' : `Back to ${viewLabel}`;
   return (
     <div className={`${palette.scope} ${styles.shell}`}>
       <ExploreHeader
@@ -227,14 +420,25 @@ export function ExploreExperience({
           backLabel={backLabel}
         />
       ) : (
-        <main ref={browseReturn.scroller} className={styles.scroll} aria-label={viewLabel}>
+        <main
+          ref={browseReturn.scroller}
+          data-page-scroll
+          className={styles.scroll}
+          aria-label={viewLabel}
+        >
           <div className={styles.page} data-view={view} data-page-frame>
-            <header className={styles.toolbar}>
+            <header className={styles.toolbar} data-library={!!library}>
               <form className={styles.search} onSubmit={submit}>
                 <Search size={17} aria-hidden="true" />
                 <input
+                  ref={searchInput}
+                  aria-keyshortcuts="/"
                   aria-label="Search the public catalog"
-                  placeholder="Search the public catalog…"
+                  placeholder={
+                    library
+                      ? 'Find a schema by name, publisher or tag…'
+                      : 'Search the public catalog…'
+                  }
                   value={searchText}
                   onChange={(event) => setSearchText(event.target.value)}
                   type="search"
@@ -243,27 +447,39 @@ export function ExploreExperience({
                   <ArrowRight size={17} />
                 </button>
               </form>
-              <fieldset className={styles.types} aria-label="Catalog type">
-                {(['all', 'schemas', 'content', 'projects'] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={type === value}
-                    onClick={() =>
-                      navigate({ view: 'browse', type: value === 'all' ? undefined : value })
-                    }
-                  >
-                    {value[0].toUpperCase() + value.slice(1)}
-                  </button>
-                ))}
-              </fieldset>
+              {library ? null : (
+                <fieldset className={styles.types} aria-label="Catalog type">
+                  {(['all', 'schemas', 'content', 'projects'] as const).map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={type === value}
+                      onClick={() => {
+                        catalogType.select(value);
+                        applyFilters({ view: 'browse', type: value === 'all' ? undefined : value });
+                      }}
+                    >
+                      {value[0].toUpperCase() + value.slice(1)}
+                    </button>
+                  ))}
+                </fieldset>
+              )}
             </header>
             {view === 'discover' ? (
               <>
+                {filterSummary}
                 <div className={styles.heading} data-design-banner>
                   <div>
                     <h1>Find a starting point.</h1>
-                    <p>Published schemas, snapshots and projects.</p>
+                    <p>
+                      {type === 'schemas'
+                        ? 'Published schemas.'
+                        : type === 'content'
+                          ? 'Published Content snapshots.'
+                          : type === 'projects'
+                            ? 'Public projects.'
+                            : 'Published schemas, snapshots and projects.'}
+                    </p>
                   </div>
                   {viewer === 'member' && (
                     <Link href="/repositories" className={styles.textLink}>
@@ -273,7 +489,10 @@ export function ExploreExperience({
                 </div>
                 {(picks.loading || picks.error || !!picks.data?.items.length) && (
                   <section className={styles.section} aria-label="Editor’s picks">
-                    <SectionHeading title="Editor’s picks" />
+                    <SectionHeading
+                      title="Editor’s picks"
+                      note={applied.length ? 'Independent of search filters' : undefined}
+                    />
                     <Feedback data={picks} empty="No selected works are available." />
                     <div className={styles.featureGrid}>
                       {picks.data?.items.map((pick) => {
@@ -311,34 +530,39 @@ export function ExploreExperience({
                 <div className={styles.discoveryBody}>
                   <div className={styles.sections}>
                     {showSchemas ? (
-                      <section aria-label="Recently published schemas">
+                      <section
+                        id="schemas-results"
+                        tabIndex={-1}
+                        aria-label="Recently published schemas"
+                      >
                         <SectionHeading
                           title="Recently published"
                           note="Schemas"
-                          action={() => navigate({ view: 'browse', type: 'schemas' })}
+                          filtered={schemaFiltered}
+                          action={() => applyFilters({ view: 'browse', type: 'schemas' })}
                         />
-                        <Feedback data={catalog} empty="No schemas match this search." />
-                        <div className={styles.rows}>
-                          {catalog.data?.items.map((item) => (
-                            <SchemaCard
-                              viewer={viewer}
-                              key={item.release.artifactVersionId}
-                              item={item}
-                              row
-                              onOpen={openRelease}
-                            />
-                          ))}
-                        </div>
+                        <Feedback {...schemaFeedback} />
+                        <SchemaResults
+                          viewer={viewer}
+                          items={catalog.data?.items}
+                          row
+                          onOpen={openRelease}
+                        />
                       </section>
                     ) : null}
                     {showContent && (
-                      <section aria-label="Recent Content snapshots">
+                      <section
+                        id="content-results"
+                        tabIndex={-1}
+                        aria-label="Recent Content snapshots"
+                      >
                         <SectionHeading
                           title="Content snapshots"
                           note="Recently published"
-                          action={() => navigate({ view: 'browse', type: 'content' })}
+                          filtered={contentFiltered}
+                          action={() => applyFilters({ view: 'browse', type: 'content' })}
                         />
-                        <Feedback data={content} empty="No public snapshots yet." />
+                        <Feedback {...contentFeedback} />
                         <div className={styles.rows}>
                           {content.data?.items.map((item) => (
                             <ContentCard
@@ -352,15 +576,13 @@ export function ExploreExperience({
                       </section>
                     )}
                     {showProjects ? (
-                      <section aria-label="Public projects">
+                      <section id="projects-results" tabIndex={-1} aria-label="Public projects">
                         <SectionHeading
                           title="Public projects"
-                          action={() => navigate({ view: 'browse', type: 'projects' })}
+                          filtered={projectFiltered}
+                          action={() => applyFilters({ view: 'browse', type: 'projects' })}
                         />
-                        <Feedback
-                          data={projects}
-                          empty="No public projects yet. Projects appear here after their owners publish them."
-                        />
+                        <Feedback {...projectFeedback} />
                         <div className={styles.projectGrid}>
                           {projects.data?.items.map((item) => (
                             <ProjectCard
@@ -377,7 +599,7 @@ export function ExploreExperience({
                     schemas={showSchemas ? collections.items : []}
                     content={showContent ? content.data?.items : undefined}
                     projects={showProjects ? projects.data?.items : undefined}
-                    onSelect={navigate}
+                    onSelect={applyFilters}
                   />
                   {showSchemas && collections.error && (
                     <div role="alert" className={styles.feedback}>
@@ -411,6 +633,7 @@ export function ExploreExperience({
                     {filtersOpen ? 'Hide filters' : 'Show filters'}
                   </button>
                   <div
+                    key={filterReset}
                     id="browse-filter-options"
                     className={styles.filterOptions}
                     data-expanded={filtersOpen}
@@ -429,7 +652,10 @@ export function ExploreExperience({
                             className={styles.filterOption}
                             type="button"
                             aria-pressed={!params.has('collection')}
-                            onClick={() => navigate({ collection: undefined })}
+                            onClick={() => {
+                              topic.select('');
+                              applyFilters({ collection: undefined });
+                            }}
                           >
                             All topics {!params.has('collection') && <Check size={14} />}
                           </button>
@@ -450,7 +676,10 @@ export function ExploreExperience({
                               key={item.id}
                               type="button"
                               aria-pressed={params.get('collection') === item.id}
-                              onClick={() => navigate({ collection: item.id })}
+                              onClick={() => {
+                                topic.select(item.id);
+                                applyFilters({ collection: item.id });
+                              }}
                             >
                               {item.title}
                               {params.get('collection') === item.id && <Check size={14} />}
@@ -461,9 +690,10 @@ export function ExploreExperience({
                           KIND · SCHEMAS
                           <select
                             value={params.get('kind') ?? ''}
-                            onChange={(event) =>
-                              navigate({ kind: event.target.value || undefined })
-                            }
+                            onChange={(event) => {
+                              kind.select(event.target.value as typeof kind.value);
+                              applyFilters({ kind: event.target.value || undefined });
+                            }}
                           >
                             <option value="">All definitions</option>
                             <option value="schema">Schema · complete definition</option>
@@ -475,12 +705,12 @@ export function ExploreExperience({
                           label="Tag · schemas"
                           value={params.get('tags') ?? ''}
                           suggestionType="schemas"
-                          onApply={(value) => navigate({ tags: value || undefined })}
+                          onApply={(value) => applyFilters({ tags: value || undefined })}
                         />
                         <FilterInput
                           label="Publisher · schemas"
                           value={params.get('publisher') ?? ''}
-                          onApply={(value) => navigate({ publisher: value || undefined })}
+                          onApply={(value) => applyFilters({ publisher: value || undefined })}
                         />
                       </>
                     ) : null}
@@ -489,7 +719,8 @@ export function ExploreExperience({
                         label="Tag · projects"
                         value={params.get('projectTag') ?? ''}
                         suggestionType="projects"
-                        onApply={(value) => navigate({ projectTag: value || undefined })}
+                        result={type === 'all' && <ResultLink name="Projects" data={projects} />}
+                        onApply={(value) => applyFilters({ projectTag: value || undefined })}
                       />
                     ) : null}
                     {showContent && (
@@ -497,101 +728,82 @@ export function ExploreExperience({
                         label="Tag · content"
                         value={params.get('contentTag') ?? ''}
                         suggestionType="content"
-                        onApply={(value) => navigate({ contentTag: value || undefined })}
+                        result={type === 'all' && <ResultLink name="Content" data={content} />}
+                        onApply={(value) => applyFilters({ contentTag: value || undefined })}
                       />
                     )}
                   </div>
                 </aside>
                 <div className={styles.results}>
-                  <div className={styles.resultHeading} data-design-banner>
-                    <h1>{type === 'all' ? 'Browse the public catalog' : `Browse ${type}`}</h1>
-                    <fieldset className={styles.viewSwitch} aria-label="Display">
-                      <button
-                        type="button"
-                        aria-label="Card view"
-                        aria-pressed={layout === 'grid'}
-                        onClick={() => navigate({ layout: 'grid' })}
-                      >
-                        <Grid2X2 size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="List view"
-                        aria-pressed={layout === 'list'}
-                        onClick={() => navigate({ layout: 'list' })}
-                      >
-                        <List size={17} />
-                      </button>
-                    </fieldset>
-                  </div>
-                  <div className={styles.applied}>
-                    {[
-                      'q',
-                      ...(showSchemas ? schemaFilters : []),
-                      ...(showProjects ? ['projectTag'] : []),
-                      ...(showContent ? ['contentTag'] : []),
-                    ]
-                      .filter((key) => params.has(key))
-                      .map((key) => (
+                  {library ? (
+                    <LibraryHeading
+                      projectId={library}
+                      params={params}
+                      scope={scope}
+                      onChange={(value) => {
+                        libraryScope.select(value);
+                        navigate({ scope: value === 'all' ? undefined : value });
+                      }}
+                    />
+                  ) : (
+                    <div className={styles.resultHeading} data-design-banner>
+                      <h1>{type === 'all' ? 'Browse the public catalog' : `Browse ${type}`}</h1>
+                      <fieldset className={styles.viewSwitch} aria-label="Display">
                         <button
                           type="button"
-                          key={key}
-                          onClick={() => navigate({ [key]: undefined })}
+                          aria-label="Card view"
+                          aria-pressed={layout === 'grid'}
+                          onClick={() => {
+                            display.select('grid');
+                            navigate({ layout: 'grid' });
+                          }}
                         >
-                          {key === 'q'
-                            ? 'Search'
-                            : key === 'contentTag'
-                              ? 'Content tag'
-                              : key === 'projectTag'
-                                ? 'Project tag'
-                                : `Schema ${key}`}
-                          : {params.get(key)}
-                          <X size={12} />
+                          <Grid2X2 size={16} />
                         </button>
-                      ))}
-                  </div>
+                        <button
+                          type="button"
+                          aria-label="List view"
+                          aria-pressed={layout === 'list'}
+                          onClick={() => {
+                            display.select('list');
+                            navigate({ layout: 'list' });
+                          }}
+                        >
+                          <List size={17} />
+                        </button>
+                      </fieldset>
+                    </div>
+                  )}
+                  {filterSummary}
                   {showSchemas ? (
-                    <section aria-label="Schema results">
-                      <SectionHeading
-                        title="Schemas"
-                        note={`Loaded ${catalog.data?.items.length ?? 0}`}
-                      />
-                      <Feedback
-                        data={catalog}
-                        empty={
-                          routeSearch || schemaFilters.some((key) => params.has(key))
-                            ? 'No schemas match these filters. Try another topic or clear the filters.'
-                            : 'No public schemas yet.'
-                        }
-                      />
-                      <div className={layout === 'list' ? styles.rows : styles.cardGrid}>
-                        {catalog.data?.items.map((item) => (
-                          <SchemaCard
-                            viewer={viewer}
-                            item={item}
-                            key={item.release.artifactVersionId}
-                            row={layout === 'list'}
-                            onOpen={openRelease}
-                          />
-                        ))}
-                      </div>
+                    <section id="schemas-results" tabIndex={-1} aria-label="Schema results">
+                      {!library && (
+                        <SectionHeading
+                          title="Schemas"
+                          note={`Loaded ${catalog.data?.items.length ?? 0}`}
+                        />
+                      )}
+                      <Feedback {...schemaFeedback} />
+                      {library ? (
+                        <LibraryRows items={catalog.data?.items ?? []} onOpen={openRelease} />
+                      ) : (
+                        <SchemaResults
+                          viewer={viewer}
+                          items={catalog.data?.items}
+                          row={layout === 'list'}
+                          onOpen={openRelease}
+                        />
+                      )}
                       <LoadMore data={catalog} />
                     </section>
                   ) : null}
                   {showContent && (
-                    <section aria-label="Content results">
+                    <section id="content-results" tabIndex={-1} aria-label="Content results">
                       <SectionHeading
                         title="Content snapshots"
                         note={`Loaded ${content.data?.items.length ?? 0}`}
                       />
-                      <Feedback
-                        data={content}
-                        empty={
-                          routeSearch || params.has('contentTag')
-                            ? 'No public snapshots match these filters.'
-                            : 'No public Content snapshots yet.'
-                        }
-                      />
+                      <Feedback {...contentFeedback} />
                       <div className={layout === 'list' ? styles.rows : styles.cardGrid}>
                         {content.data?.items.map((item) => (
                           <ContentCard
@@ -606,19 +818,12 @@ export function ExploreExperience({
                     </section>
                   )}
                   {showProjects ? (
-                    <section aria-label="Project results">
+                    <section id="projects-results" tabIndex={-1} aria-label="Project results">
                       <SectionHeading
                         title="Public projects"
                         note={`Loaded ${projects.data?.items.length ?? 0}`}
                       />
-                      <Feedback
-                        data={projects}
-                        empty={
-                          routeSearch || params.has('projectTag')
-                            ? 'No public projects match these filters.'
-                            : 'No public projects yet.'
-                        }
-                      />
+                      <Feedback {...projectFeedback} />
                       <div className={layout === 'list' ? styles.rows : styles.cardGrid}>
                         {projects.data?.items.map((item) => (
                           <ProjectCard
@@ -644,10 +849,12 @@ export function ExploreExperience({
 function SectionHeading({
   title,
   note,
+  filtered,
   action,
 }: {
   title: string;
   note?: string;
+  filtered?: boolean;
   action?: () => void;
 }) {
   return (
@@ -656,7 +863,7 @@ function SectionHeading({
       {note && <span>{note}</span>}
       {action && (
         <button type="button" onClick={action}>
-          Browse all <ArrowRight size={14} />
+          {filtered ? 'Browse results' : 'Browse all'} <ArrowRight size={14} />
         </button>
       )}
     </div>
@@ -666,11 +873,13 @@ function FilterInput({
   label,
   value,
   suggestionType,
+  result,
   onApply,
 }: {
   label: string;
   value: string;
   suggestionType?: 'schemas' | 'content' | 'projects';
+  result?: ReactNode;
   onApply: (value: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
@@ -710,34 +919,75 @@ function FilterInput({
           </datalist>
         ) : null}
       </label>
-      <button type="submit">
-        Apply <ArrowRight size={13} />
-      </button>
+      <div className={styles.filterActions}>
+        {value && draft.trim() === value && result}
+        <button type="submit" aria-label={`Apply ${label.toLowerCase()}`}>
+          Apply <ArrowRight size={13} />
+        </button>
+      </div>
     </form>
   );
 }
+function schemaName({ identity }: SchemaCatalogItem) {
+  return identity.displayName || identity.canonicalName;
+}
+
+function SchemaResults({
+  items = [],
+  viewer,
+  row,
+  onOpen,
+}: {
+  items?: SchemaCatalogItem[];
+  viewer: ExploreViewer;
+  row: boolean;
+  onOpen: (item: SchemaCatalogItem) => void;
+}) {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const name = schemaName(item);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return (
+    <div className={row ? styles.rows : styles.cardGrid}>
+      {items.map((item) => (
+        <SchemaCard
+          key={item.release.artifactVersionId}
+          viewer={viewer}
+          item={item}
+          row={row}
+          showCanonicalName={(counts.get(schemaName(item)) ?? 0) > 1}
+          onOpen={onOpen}
+        />
+      ))}
+    </div>
+  );
+}
+
 function SchemaCard({
   viewer,
   item,
   featured,
+  showCanonicalName,
   row = false,
   onOpen,
 }: {
   viewer: ExploreViewer;
   item: SchemaCatalogItem;
   featured?: { reason: string; editor: string };
+  showCanonicalName?: boolean;
   row?: boolean;
   onOpen: (item: SchemaCatalogItem) => void;
 }) {
-  const name = item.identity.displayName || item.identity.canonicalName;
-  const covers: Record<string, string> = {
-    't3x/compose-services': 'compose',
-    't3x/care-checklist': 'care',
-    't3x/product-brief': 'product',
-  };
+  const name = schemaName(item);
+  const canonical =
+    showCanonicalName && item.identity.canonicalName !== name
+      ? item.identity.canonicalName
+      : undefined;
+  const label = canonical ? `${name} (${canonical})` : name;
   const cover =
-    !item.identity.ownerProjectId && item.identity.visibility === 'official'
-      ? covers[item.identity.canonicalName]
+    item.identity.visibility === 'official'
+      ? builtinSchemaCover(item.identity.canonicalName, item.identity.ownerProjectId)
       : undefined;
   return (
     <article
@@ -747,7 +997,7 @@ function SchemaCard({
         <div className={styles.cover}>
           {cover ? (
             <Image
-              src={`/schema-covers/${cover}.jpg`}
+              src={cover}
               alt=""
               fill
               sizes="(max-width: 560px) 100vw, (max-width: 1100px) 50vw, (max-width: 1800px) 55vw, 880px"
@@ -771,6 +1021,7 @@ function SchemaCard({
               type="button"
               className={styles.title}
               data-browse-focus={`schema-title:${item.release.artifactVersionId}`}
+              aria-label={label}
               onClick={() => onOpen(item)}
             >
               {name}
@@ -801,7 +1052,8 @@ function SchemaCard({
           </p>
         )}
         <p className={styles.description}>
-          {item.identity.description || 'A published schema definition.'}
+          {canonical && <code>{canonical}</code>}
+          {item.identity.description || (!canonical && 'A published schema definition.')}
         </p>
         <div className={styles.tags}>
           {item.identity.tags
@@ -821,7 +1073,7 @@ function SchemaCard({
           <button
             type="button"
             data-browse-focus={`schema-open:${item.release.artifactVersionId}`}
-            aria-label={`Explore ${name}`}
+            aria-label={`Explore ${label}`}
             onClick={() => onOpen(item)}
           >
             Explore <ArrowRight size={14} />
@@ -903,10 +1155,36 @@ function ProjectCard({
 type FeedbackData = {
   loading: boolean;
   error?: string;
-  data?: { items: unknown[] };
+  data?: { items: unknown[]; has_more?: boolean };
   retry: () => void;
 };
-function Feedback({ data, empty }: { data: FeedbackData; empty: string }) {
+function ResultLink({
+  name,
+  data,
+}: {
+  name: 'Schemas' | 'Content' | 'Projects';
+  data: FeedbackData;
+}) {
+  const count = data.error
+    ? 'Unavailable'
+    : data.loading || !data.data
+      ? '…'
+      : `${data.data.items.length}${data.data.has_more ? '+' : ''}`;
+  return (
+    <a href={`#${name.toLowerCase()}-results`} draggable={false}>
+      {name} <span>{count}</span> <ArrowDown size={13} aria-hidden="true" />
+    </a>
+  );
+}
+function Feedback({
+  data,
+  empty,
+  recovery,
+}: {
+  data: FeedbackData;
+  empty: string;
+  recovery?: { label: string; onClick: () => void };
+}) {
   return (
     <>
       {data.loading && <output className={styles.feedback}>Loading…</output>}
@@ -919,7 +1197,14 @@ function Feedback({ data, empty }: { data: FeedbackData; empty: string }) {
         </div>
       )}
       {!data.loading && !data.error && data.data?.items.length === 0 && (
-        <p className={styles.empty}>{empty}</p>
+        <div className={styles.empty}>
+          <p>{empty}</p>
+          {recovery && (
+            <button type="button" onClick={recovery.onClick}>
+              {recovery.label}
+            </button>
+          )}
+        </div>
       )}
     </>
   );
@@ -993,11 +1278,17 @@ function ExactRelease({
     canonical_name: query.get('canonicalName') ?? '',
     limit: '100',
   });
+  const owner = viewer === 'member' ? (item?.identity.ownerProjectId ?? null) : null;
   const versions = useSchemaCatalog(
-    null,
+    owner,
     versionQuery.toString(),
-    !!item && !item.identity.ownerProjectId,
-    'guest'
+    !!item && (!item.identity.ownerProjectId || !!owner),
+    owner ? 'member' : 'guest'
+  );
+  const available = versions.data?.items.filter(
+    (version) =>
+      version.identity.artifactId === item?.identity.artifactId &&
+      version.identity.ownerProjectId === item?.identity.ownerProjectId
   );
   const canonicalPath =
     !address &&
@@ -1032,7 +1323,7 @@ function ExactRelease({
         returnTo={canonicalHref ?? returnTo}
         onBack={onBack}
         backLabel={backLabel}
-        versions={versions.data?.items.map((version) => ({
+        versions={available?.map((version) => ({
           version: version.release.version,
           hash: version.release.hash,
         }))}
@@ -1042,8 +1333,19 @@ function ExactRelease({
         hasMoreVersions={versions.data?.has_more}
         onMoreVersions={() => void versions.loadMore()}
         onVersionChange={
-          item && !item.identity.ownerProjectId
+          item && (owner || !item.identity.ownerProjectId)
             ? (version) => {
+                if (owner) {
+                  const choice = available?.find((entry) => entry.release.version === version);
+                  if (!choice) return;
+                  const next = new URLSearchParams(params);
+                  next.set('catalogVersion', version);
+                  next.set('catalogHash', choice.release.hash);
+                  next.set('sourceProjectId', owner);
+                  next.delete('catalogProjectId');
+                  router.push(exploreListHref(view, next), { scroll: false });
+                  return;
+                }
                 const path = exploreReleasePath(item.identity.canonicalName, version);
                 if (path) router.push(releaseLocation(path, params, view), { scroll: false });
               }
@@ -1067,7 +1369,7 @@ function PublicProjectReading({
   const result = usePublicProject(projectId, viewer);
   const project = result.data;
   return (
-    <main className={styles.scroll}>
+    <main data-page-scroll className={styles.scroll}>
       <div className={styles.projectDetail} data-page-frame>
         <button className={styles.textLink} type="button" onClick={onBack}>
           <ArrowLeft size={15} />
@@ -1118,27 +1420,39 @@ function PublicProjectReading({
               )}
             </header>
             <nav className={styles.projectNavigation} aria-label="Public project views">
-              <a href="#overview">Overview</a>
+              <a href="#overview" draggable={false}>
+                Overview
+              </a>
               {project.access.readable.includes('published-schemas') && (
-                <a href="#schema-versions">Published Schema</a>
+                <a href="#schema-versions" draggable={false}>
+                  Published Schema
+                </a>
               )}
               {project.access.readable.includes('published-content') && (
-                <a href="#content-snapshots">Published Content</a>
+                <a href="#content-snapshots" draggable={false}>
+                  Published Content
+                </a>
               )}
               {project.repositoryPath && project.access.readable.includes('state') && (
-                <Link href={project.repositoryPath}>State &amp; branches</Link>
+                <Link href={project.repositoryPath} draggable={false}>
+                  State &amp; branches
+                </Link>
               )}
               {project.repositoryPath && project.access.readable.includes('history') && (
-                <Link href={`${project.repositoryPath}/history`}>History</Link>
+                <Link href={`${project.repositoryPath}/history`} draggable={false}>
+                  History
+                </Link>
               )}
               {project.repositoryPath && project.access.actions.includes('open-settings') && (
-                <Link href={`${project.repositoryPath}/settings`}>Settings</Link>
+                <Link href={`${project.repositoryPath}/settings`} draggable={false}>
+                  Settings
+                </Link>
               )}
             </nav>
             {project.repositoryPath && project.access.actions.includes('edit-repository') && (
               <Link
                 className={styles.primaryLink}
-                href={`${project.repositoryPath}?tab=workspaces`}
+                href={workspaceShellLocation(project.repositoryPath)}
               >
                 Edit in workspace <ArrowRight size={16} />
               </Link>

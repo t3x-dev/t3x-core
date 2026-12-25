@@ -15,8 +15,8 @@ export function PublicContentReading({
 }) {
   const result = useContentSnapshot(snapshotId);
   return (
-    <main className={styles.scroll}>
-      <div className={styles.projectDetail}>
+    <main data-page-scroll className={styles.scroll}>
+      <div className={styles.projectDetail} data-page-frame>
         <button className={styles.textLink} type="button" onClick={onBack}>
           <ArrowLeft size={15} />
           {backLabel}

@@ -1,9 +1,6 @@
 /**
  * useConversationContext — async loader for a conversation's context
  * config (selected_pin_ids + metadata).
- *
- * Thin wrapper so CanvasNodes doesn't reach into @/queries directly
- * for the per-conversation context indicator.
  */
 
 import { useEffect, useState } from 'react';

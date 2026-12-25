@@ -8,6 +8,7 @@ import {
   GitCommitHorizontal,
   Layers,
   Pencil,
+  RefreshCw,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
@@ -18,6 +19,7 @@ import { formatUserFacingError } from '@/domain/format/errors';
 import { getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { projectDescription } from '@/hooks/projects/useProjectSettings';
 import { useRepositoryName } from '@/hooks/projects/useRepositoryName';
+import { useProjectWorkspaces } from '@/hooks/workspaces/useProjectWorkspaces';
 import type { ProjectDetail } from '@/types/api';
 import { RepositoryNameFeedback } from '../RepositoryNameFeedback';
 import styles from './ProjectGeneralSettings.module.css';
@@ -27,6 +29,7 @@ const DESCRIPTION_LIMIT = 280;
 
 function CopyValue({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
   return (
     <div className={styles.copyField}>
       <code className="min-w-0 flex-1 font-mono text-xs text-[var(--text-primary)]">{value}</code>
@@ -34,12 +37,14 @@ function CopyValue({ label, value }: { label: string; value: string }) {
         aria-label={`Copy ${label}`}
         className="size-7"
         onClick={async () => {
+          setFailed(false);
           try {
             await navigator.clipboard.writeText(value);
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1500);
           } catch {
-            toast.error(`Could not copy ${label}`);
+            setCopied(false);
+            setFailed(true);
           }
         }}
         size="icon-sm"
@@ -52,29 +57,63 @@ function CopyValue({ label, value }: { label: string; value: string }) {
           <Copy className="size-3.5" />
         )}
       </Button>
+      {failed && (
+        <span role="alert" className="text-xs text-[var(--status-error)]">
+          Could not copy {label}.
+        </span>
+      )}
     </div>
   );
 }
 
 function RepositoryStats({ project }: { project: ProjectDetail }) {
+  // Project drafts_count measures agent drafts. Count the active workspaces visible in this session.
+  const { workspaces, loading, error, refresh } = useProjectWorkspaces(project.project_id);
+  const commits = project.commits_count ?? project.stats?.commits_count;
+  const branches = project.branches_count;
+  const drafts =
+    loading || error
+      ? undefined
+      : workspaces.filter(
+          (item) => item.projectId === project.project_id && item.status !== 'committed'
+        ).length;
   const stats = [
     {
       icon: GitCommitHorizontal,
-      label: 'Commits',
-      value: project.commits_count ?? project.stats?.commits_count ?? 0,
+      label: commits === 1 ? 'Commit' : 'Commits',
+      value: commits ?? '—',
     },
-    { icon: GitBranch, label: 'Branches', value: project.branches_count ?? 0 },
-    { icon: Pencil, label: 'Drafts', value: project.drafts_count ?? 0 },
+    { icon: GitBranch, label: branches === 1 ? 'Branch' : 'Branches', value: branches ?? '—' },
+    {
+      icon: Pencil,
+      scope: 'Uncommitted Workspace drafts visible to you across all branches',
+      label: drafts === 1 ? 'Workspace draft' : 'Workspace drafts',
+      value: loading ? (
+        <output aria-label="Loading Workspace draft count">…</output>
+      ) : error ? (
+        <button
+          type="button"
+          className={styles.retry}
+          aria-label="Retry Workspace draft count"
+          title="Draft count unavailable. Retry"
+          onClick={() => void refresh()}
+        >
+          — <RefreshCw size={13} aria-hidden="true" />
+        </button>
+      ) : (
+        drafts
+      ),
+    },
   ];
   return (
     <dl className={styles.stats}>
-      {stats.map(({ icon: Icon, label, value }) => (
+      {stats.map(({ icon: Icon, label, value, scope }) => (
         <div key={label} data-kind={label}>
           <span className={styles.statIcon}>
             <Icon aria-hidden="true" size={16} />
           </span>
           <dd>{value}</dd>
-          <dt>{label}</dt>
+          <dt title={scope}>{label}</dt>
         </div>
       ))}
     </dl>
@@ -84,6 +123,7 @@ function RepositoryStats({ project }: { project: ProjectDetail }) {
 export function ProjectGeneralSettings({
   onSave,
   project,
+  saved = false,
   hasStats = true,
   onLoadStats,
   statsLoading = false,
@@ -91,6 +131,7 @@ export function ProjectGeneralSettings({
 }: {
   onSave: (input: { description: string; name: string }) => Promise<void>;
   project: ProjectDetail;
+  saved?: boolean;
   hasStats?: boolean;
   onLoadStats?: () => void;
   statsLoading?: boolean;
@@ -134,7 +175,8 @@ export function ProjectGeneralSettings({
         description: trimmedDescription,
         name: nameEdited ? trimmedName : project.name,
       });
-      toast.success('Repository details saved');
+      // A rename can navigate away before the inline confirmation is read.
+      if (slugChanges) toast.success('Repository renamed');
     } catch (cause) {
       setError(formatUserFacingError(cause, 'Failed to save repository details.'));
     } finally {
@@ -189,7 +231,10 @@ export function ProjectGeneralSettings({
                 readOnly={!canEdit}
                 id="settings-repo-description"
                 maxLength={DESCRIPTION_LIMIT}
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={(event) => {
+                  setDescription(event.target.value);
+                  setError(null);
+                }}
                 placeholder="Add a description"
                 value={description}
               />
@@ -209,8 +254,19 @@ export function ProjectGeneralSettings({
           ) : null}
 
           <div className={styles.actions}>
-            {dirty ? <span className={styles.unsaved}>You have unsaved changes</span> : null}
+            {dirty ? (
+              <span className={styles.unsaved}>You have unsaved changes</span>
+            ) : (
+              saved &&
+              !saving &&
+              !error && (
+                <output className="order-1 text-xs text-[var(--status-success)]">
+                  Repository details saved.
+                </output>
+              )
+            )}
             <Button
+              size="sm"
               disabled={!canEdit || !dirty || saving}
               onClick={() => {
                 setName(project.name);
@@ -223,6 +279,7 @@ export function ProjectGeneralSettings({
               Discard
             </Button>
             <Button
+              size="sm"
               disabled={!canEdit || !dirty || saving || (nameEdited && !nameCheck.canSubmit)}
               type="submit"
             >

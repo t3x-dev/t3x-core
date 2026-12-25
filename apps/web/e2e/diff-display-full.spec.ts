@@ -176,66 +176,11 @@ test.describe('DiffDisplayView Full E2E', () => {
     expect(data2.data.commit.parents).toContain(commit1Hash);
   });
 
-  test('Canvas loads with commits', async ({ page }) => {
-    // Navigate directly to project canvas view
-    await page.goto(`/project/${projectId}?view=canvas`);
-    await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 15000 });
-
-    // Wait for "Loading..." to disappear (nodes loaded)
-    await page
-      .locator('text=Loading...')
-      .waitFor({ state: 'hidden', timeout: 30000 })
-      .catch(() => {});
-
-    // Screenshot
-    await page.screenshot({ path: 'test-results/diff-full-canvas.png' });
-
-    // Verify at least one node (Canvas may show head commit only)
-    const nodes = page.locator('.react-flow__node');
-    await expect(nodes.first()).toBeVisible({ timeout: 15000 });
-    const nodeCount = await nodes.count();
-
-    expect(nodeCount).toBeGreaterThanOrEqual(1);
-
-    // Check page has loaded properly (either commit message or committed state)
-    const pageText = await page
-      .locator('body')
-      .innerText()
-      .then((t) => t.toLowerCase());
-    const hasCommitContent =
-      pageText.includes('committed') ||
-      pageText.includes('initial requirements') ||
-      pageText.includes('updated requirements') ||
-      pageText.includes('nodes') ||
-      pageText.includes('sources') ||
-      pageText.includes('create commit');
-
-    expect(hasCommitContent).toBe(true);
-  });
-
-  test('Commit cards expose Canvas actions without View full or a details modal', async ({ page }) => {
-    // Navigate directly to project canvas view
-    await page.goto(`/project/${projectId}?view=canvas`);
-    await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 15000 });
-
-    // Wait for "Loading..." to disappear
-    await page
-      .locator('text=Loading...')
-      .waitFor({ state: 'hidden', timeout: 30000 })
-      .catch(() => {});
-
-    const nodes = page.locator('.react-flow__node');
-    await expect(nodes.first()).toBeVisible({ timeout: 15000 });
-    await nodes.first().click();
-    const sidebar = page.locator('aside').first();
-    await sidebar.waitFor({ state: 'visible', timeout: 10000 });
-    await expect(sidebar.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible();
-    await expect(sidebar.getByRole('button', { name: 'View Diff Changes', exact: true })).toBeEnabled();
-    await expect(page.getByText('View full', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0);
-    await expect(page.getByText('V4 Architecture', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await page.screenshot({ path: 'test-results/diff-full-canvas-selection.png' });
+  test('History contains both revisions available for comparison', async ({ page }) => {
+    await page.goto(`/project/${projectId}/history`);
+    for (const hash of [commit1Hash, commit2Hash]) {
+      await expect(page.locator(`[data-commit-hash="${hash}"]`)).toBeVisible({ timeout: 15000 });
+    }
   });
 
   test('Can run diff comparison', async ({ page }) => {
@@ -245,6 +190,7 @@ test.describe('DiffDisplayView Full E2E', () => {
     );
     expect(response?.status() ?? 200).toBeLessThan(400);
 
+    await page.getByRole('button', { name: 'YAML', exact: true }).click();
     await expect(page.getByTitle(commit1Hash)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTitle(commit2Hash)).toBeVisible();
     await expect(page.getByText('Added (1)', { exact: true })).toBeVisible();
