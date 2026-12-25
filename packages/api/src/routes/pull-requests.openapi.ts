@@ -23,6 +23,7 @@ import {
   findBranchesByProject,
   findPullRequestByNumber,
   getMergeDraft,
+  getVerifiedTransitionCommitGraph,
   getYOpsForTransitionCommit,
   listPullRequestActivity,
   listPullRequestChecks,
@@ -51,9 +52,11 @@ import {
   RepositorySchemaMigrationRequiredError,
 } from '../lib/repository-schema-merge';
 import {
+  getRepositoryMergeCommit,
   getRepositorySemanticCommit,
   inspectRepositoryYOpsMergeSchema,
   RepositoryMergeCommitNotFoundError,
+  RepositoryMergeInvalidError,
   RepositoryStateDecisionDeniedError,
   RepositoryStateDomainUnsupportedError,
   reviewRepositoryYOpsMerge,
@@ -398,6 +401,7 @@ async function requireProject(c: Parameters<typeof assertProjectAccess>[0], proj
 }
 
 interface RepositoryCommitView {
+  format: NonNullable<Awaited<ReturnType<typeof getRepositoryMergeCommit>>>['format'];
   hash: string;
   project_id: string;
   parents: string[];
@@ -412,10 +416,11 @@ async function loadRepositoryCommit(
   projectId: string,
   digest: string
 ): Promise<RepositoryCommitView | null> {
-  const commit = await getRepositorySemanticCommit(db, digest, projectId);
+  const commit = await getRepositoryMergeCommit(db, digest, projectId);
   if (commit === null) return null;
   const yopsRows = await getYOpsForTransitionCommit(db, projectId, digest);
   return {
+    format: commit.format,
     hash: commit.digest,
     project_id: commit.projectId,
     parents: commit.parents,
@@ -439,11 +444,11 @@ async function collectAncestorDistances(db: AnyDB, projectId: string, startHash:
   while (queue.length > 0) {
     const current = queue.shift();
     if (!current || distances.has(current.hash)) continue;
-    const commit = await loadRepositoryCommit(db, projectId, current.hash);
+    const commit = await getVerifiedTransitionCommitGraph(db, projectId, current.hash);
     if (!commit) continue;
     distances.set(current.hash, current.distance);
-    for (const parent of commit.parents) {
-      queue.push({ hash: parent, distance: current.distance + 1 });
+    for (const parent of commit.commit.parents) {
+      queue.push({ hash: parent.digest, distance: current.distance + 1 });
     }
   }
   return distances;
@@ -493,17 +498,21 @@ async function summarizeBranchChanges(
     mergeBase === null || mergeBase === targetCommit.hash
       ? targetCommit
       : await loadRepositoryCommit(db, projectId, mergeBase);
-  const summary = summarizeCommitChanges(sourceCommit, baseCommit ?? targetCommit);
+  if (
+    !baseCommit ||
+    sourceCommit.format !== targetCommit.format ||
+    baseCommit.format !== sourceCommit.format ||
+    (sourceCommit.format === 'document' && mergeBase === null)
+  )
+    throw new RepositoryStateDomainUnsupportedError(
+      'Branches must share a compatible merge base and document format.'
+    );
+  const summary = summarizeCommitChanges(sourceCommit, baseCommit);
   return {
     ...summary,
     hasChanges:
       summary.hasChanges ||
-      (await hasRepositorySchemaChanges(
-        db,
-        projectId,
-        sourceCommit.hash,
-        (baseCommit ?? targetCommit).hash
-      )),
+      (await hasRepositorySchemaChanges(db, projectId, sourceCommit.hash, baseCommit.hash)),
   };
 }
 
@@ -971,37 +980,46 @@ pullRequestRoutes.openapi(createPullRequestRoute, async (c) => {
       409
     );
   }
-  const [sourceCommit, targetCommit] = await Promise.all([
-    loadRepositoryCommit(db, projectId, sourceBranch.headCommitHash),
-    loadRepositoryCommit(db, projectId, targetBranch.headCommitHash),
-  ]);
-  if (!sourceCommit || !targetCommit) {
-    return c.json(
-      errorBody(
-        'PULL_REQUEST_COMMIT_NOT_FOUND',
-        'A branch head does not resolve to a project commit.'
-      ),
-      404
+  let sourceCommit: RepositoryCommitView | null;
+  let targetCommit: RepositoryCommitView | null;
+  let changedNodes: number;
+  try {
+    [sourceCommit, targetCommit] = await Promise.all([
+      loadRepositoryCommit(db, projectId, sourceBranch.headCommitHash),
+      loadRepositoryCommit(db, projectId, targetBranch.headCommitHash),
+    ]);
+    if (!sourceCommit || !targetCommit) {
+      return c.json(
+        errorBody(
+          'PULL_REQUEST_COMMIT_NOT_FOUND',
+          'A branch head does not resolve to a project commit.'
+        ),
+        404
+      );
+    }
+    const distances = await commitDistances(db, projectId, sourceCommit.hash, targetCommit.hash);
+    const summary = await summarizeBranchChanges(
+      db,
+      projectId,
+      sourceCommit,
+      targetCommit,
+      distances.mergeBase
     );
+    changedNodes = summary.changedNodes;
+    if (distances.ahead === 0 || !summary.hasChanges) {
+      return c.json(
+        errorBody(
+          'PULL_REQUEST_NO_CHANGES',
+          'The source branch has no changes against the target branch.'
+        ),
+        400
+      );
+    }
+  } catch (error) {
+    if (error instanceof RepositoryStateDomainUnsupportedError)
+      return c.json(errorBody(error.code, error.message), 400);
+    throw error;
   }
-  const distances = await commitDistances(db, projectId, sourceCommit.hash, targetCommit.hash);
-  const { changedNodes, hasChanges } = await summarizeBranchChanges(
-    db,
-    projectId,
-    sourceCommit,
-    targetCommit,
-    distances.mergeBase
-  );
-  if (distances.ahead === 0 || !hasChanges) {
-    return c.json(
-      errorBody(
-        'PULL_REQUEST_NO_CHANGES',
-        'The source branch has no changes against the target branch.'
-      ),
-      400
-    );
-  }
-
   let createAuthority: Awaited<ReturnType<typeof resolveCompatibilityTransitionAuthority>>;
   try {
     createAuthority = await resolveCompatibilityTransitionAuthority({
@@ -1718,8 +1736,8 @@ pullRequestRoutes.openapi(saveReviewRoute, async (c) => {
       return 'stale';
     if (draft.decisionRevision !== expected_decision_revision) return 'conflict';
     // Autosave uses the pinned server plan. Only finalization needs to walk ancestry again.
-    const sourceCommit = await getRepositorySemanticCommit(tx, draft.sourceHash, projectId);
-    const targetCommit = await getRepositorySemanticCommit(tx, draft.targetHash, projectId);
+    const sourceCommit = await getRepositoryMergeCommit(tx, draft.sourceHash, projectId);
+    const targetCommit = await getRepositoryMergeCommit(tx, draft.targetHash, projectId);
     if (!sourceCommit || !targetCommit) return 'stale';
     try {
       validateMergePaths(
@@ -1873,7 +1891,8 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
       200
     );
   } catch (error) {
-    if (error instanceof MergePathError) return c.json(errorBody(error.code, error.message), 409);
+    if (error instanceof MergePathError || error instanceof RepositoryMergeInvalidError)
+      return c.json(errorBody(error.code, error.message), 409);
     if (error instanceof RepositoryMergeCommitNotFoundError) {
       return c.json(errorBody('PULL_REQUEST_COMMIT_NOT_FOUND', error.message), 404);
     }
@@ -1889,6 +1908,8 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
       );
     if (error instanceof RepositorySchemaEvidenceError)
       return c.json(errorBody('SCHEMA_EVIDENCE_INVALID', error.message), 409);
+    if (error instanceof RepositorySchemaMergeError)
+      return c.json(errorBody('INVALID_REQUEST', error.message), 409);
     throw error;
   }
 });

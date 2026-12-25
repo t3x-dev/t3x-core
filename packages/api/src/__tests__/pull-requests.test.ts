@@ -9,6 +9,7 @@ import {
   createPullRequest,
   findBranchByName,
   getMergeDraft,
+  getVerifiedTransitionCommitGraph,
   insertBranch,
   insertProject,
   listCommitHistory,
@@ -529,6 +530,82 @@ describe('Pull request routes', () => {
     });
   });
 
+  it('compares, reviews and merges ordinary Workspace documents without changing their format', async () => {
+    const { projectId } = await insertProject(mockDB, testData.project());
+    await insertBranch(mockDB, { projectId, name: 'main' });
+    const commit = (refName: string, expectedHead: string | null, title: string) =>
+      commitRepositoryYOpsState({
+        db: mockDB,
+        projectId,
+        refName,
+        expectedHead,
+        target: createYOpsState({
+          candidate: { task: { title } },
+          label: '周会计划',
+          archived: false,
+          note: null,
+        }),
+        actor: { kind: 'human', id: 'human:manual-draft' },
+        intent: title,
+      });
+    const base = await commit('main', null, '发送周会讲稿');
+    await insertBranch(mockDB, { projectId, name: 'feature/pr-flow', parentBranch: 'main' });
+    const source = await commit('feature/pr-flow', base.commitDigest, '归档周会讲稿');
+    const url = `/v1/projects/${projectId}/pull-requests`;
+    const compare = await app.request(url + '/compare?base=main');
+    expect(compare.status).toBe(200);
+    expect(((await compare.json()) as ApiResponse).data.compare_branches[0]).toMatchObject({
+      status: 'ready',
+      changed_nodes: 1,
+      ahead_by: 1,
+      merge_base_commit_id: base.commitDigest,
+    });
+    const opened = await openPullRequest(projectId);
+    expect(opened.response.status).toBe(201);
+    const pr = url + '/' + opened.data.data.number;
+    const ready = await app.request(pr + '/checks/rerun', { method: 'POST' });
+    expect(((await ready.json()) as ApiResponse).data.status).toBe('ready');
+    const review = await app.request(pr + '/merge-review');
+    expect(review.status).toBe(200);
+    expect(JSON.stringify(await review.json())).toContain('归档周会讲稿');
+    const result = await app.request(pr + '/merge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expected_source_commit_id: source.commitDigest,
+        expected_target_commit_id: base.commitDigest,
+        strategy: 'deterministic_merge',
+      }),
+    });
+    expect(result.status).toBe(200);
+    const merged = ((await result.json()) as ApiResponse).data;
+    expect(merged.status).toBe('merged');
+    const graph = (await getVerifiedTransitionCommitGraph(
+      mockDB,
+      projectId,
+      merged.merge_commit_id
+    ))!;
+    expect(graph.commit.parents.map((p) => p.digest)).toEqual([
+      base.commitDigest,
+      source.commitDigest,
+    ]);
+    expect(graph.state.value).toEqual({
+      candidate: { task: { title: '归档周会讲稿' } },
+      label: '周会计划',
+      archived: false,
+      note: null,
+    });
+    expect((await findBranchByName(mockDB, projectId, 'main'))?.headCommitHash).toBe(
+      merged.merge_commit_id
+    );
+    expect((await findBranchByName(mockDB, projectId, 'feature/pr-flow'))?.headCommitHash).toBe(
+      source.commitDigest
+    );
+    await expect(
+      getRepositorySemanticCommit(mockDB, merged.merge_commit_id, projectId)
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED_DOMAIN' });
+  });
+
   it('isolates an unsupported State without hiding other comparisons or inventing zero changes', async () => {
     const { projectId, target } = await createBranchFixture();
     await insertBranch(mockDB, { projectId, name: 'older' });
@@ -548,6 +625,20 @@ describe('Pull request routes', () => {
       expect(response.status).toBe(200);
       return ((await response.json()) as ApiResponse).data.compare_branches;
     };
+    const invalid = await app.request(`/v1/projects/${projectId}/pull-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Unsupported pair',
+        source_branch: 'older',
+        target_branch: 'main',
+        expected_source_commit_id: older.commitDigest,
+        expected_target_commit_id: target.hash,
+      }),
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: 'UNSUPPORTED_DOMAIN' } });
+    expect((await findBranchByName(mockDB, projectId, 'main'))?.headCommitHash).toBe(target.hash);
     expect(await compare('main')).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ branch: 'feature/pr-flow', status: 'ready' }),

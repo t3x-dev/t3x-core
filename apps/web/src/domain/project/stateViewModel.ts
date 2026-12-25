@@ -348,15 +348,15 @@ export interface StateTreeNode {
 }
 export interface StateTreeContent {
   trees: StateTreeNode[];
+  /** Ordinary document roots whose values are not mappings. */
+  rootValues?: Record<string, unknown>;
 }
 
 export function semanticContentToPlain(content: StateTreeContent): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const tree of content.trees ?? []) {
-    const [key, value] = treeNodeToPlain(tree);
-    out[key] = value;
-  }
-  return out;
+  return {
+    ...Object.fromEntries((content.trees ?? []).map(treeNodeToPlain)),
+    ...content.rootValues,
+  };
 }
 
 function treeNodeToPlain(node: StateTreeNode): [string, Record<string, unknown>] {

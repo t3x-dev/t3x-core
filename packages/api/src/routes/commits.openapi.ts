@@ -395,7 +395,9 @@ function proposalMessage(graph: VerifiedCommitGraph): string | null {
   return rationale.mode === 'unspecified' ? null : rationale.value;
 }
 
-function semanticContentFromTransitionState(state: VerifiedCommitGraph['state']): SemanticContent {
+function semanticContentFromTransitionState(
+  state: VerifiedCommitGraph['state']
+): SemanticContent & { rootValues?: Record<string, unknown> } {
   try {
     return decodeRepositorySemanticContentState(state);
   } catch (error) {
@@ -403,7 +405,20 @@ function semanticContentFromTransitionState(state: VerifiedCommitGraph['state'])
       error instanceof RepositoryStateDomainUnsupportedError &&
       state.codec.mediaType === YOPS_STATE_MEDIA_TYPE
     ) {
-      return { trees: yvalueToTrees(state.value), relations: [] };
+      // TreeNode roots only represent mappings. Keep the exact other values on
+      // this read projection, without adding synthetic paths to stored content.
+      const document = state.value;
+      const roots =
+        document && typeof document === 'object' && !Array.isArray(document)
+          ? Object.entries(document).filter(
+              ([, value]) => value === null || typeof value !== 'object' || Array.isArray(value)
+            )
+          : [];
+      return {
+        trees: yvalueToTrees(document),
+        relations: [],
+        ...(roots.length ? { rootValues: Object.fromEntries(roots) } : {}),
+      };
     }
     throw error;
   }

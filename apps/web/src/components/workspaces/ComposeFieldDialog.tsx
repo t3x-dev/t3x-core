@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { composeValueLabel } from '@/domain/composePresentation';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import type { DraftStructureNode, DraftYOp } from '@/domain/workspaces/draftStructure';
+import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -259,6 +260,7 @@ export function ComposeFieldDialog({
             ) : (
               <DraftStructureEditor
                 current={document}
+                rootKey={getWorkspaceYOpsRootKey(candidate?.schemaBindings ?? [])}
                 key={contentReset}
                 pending={saving || schemaSaving || pending}
                 onEditField={setSelected}

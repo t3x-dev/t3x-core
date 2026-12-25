@@ -1,6 +1,7 @@
 import { MergeSchemaResolutionSchema, type MergeWorkspaceDecision } from '@t3x-dev/api-client';
 import {
   compileSchemaContentMigration,
+  mergeContentInputs,
   prepareCheckedMerge,
   prepareRepositoryYOpsMergeWrite,
   prepareRepositoryYOpsStateWrite,
@@ -9,7 +10,9 @@ import {
   RepositoryStateDecisionDeniedError,
   RepositoryStateProposalError,
   type RepositoryWriterPolicyBinding,
+  readRepositoryMergeContent,
   TransitionReviewStaleError,
+  writeRepositoryMergeContent,
 } from '@t3x-dev/application';
 import {
   type CommitV2,
@@ -24,7 +27,6 @@ import {
   type MergeResult,
   type MergeSummaryData,
   type ProposalStatement,
-  repositorySemanticYSchemaTree,
   type SemanticContent,
   type SlotValue,
   type State,
@@ -45,6 +47,7 @@ import type { CanonicalTimestamp, EvidenceRef, ProtocolValue } from '@t3x-dev/tr
 import {
   advanceMergedSchemaWorkspace,
   MERGE_SCHEMA_ACTOR,
+  mergedSchemaContent,
   persistRepositoryMergedSchema,
   prepareRepositorySchemaMerge,
   type RepositoryMergedSchema,
@@ -202,9 +205,37 @@ export async function getRepositorySemanticCommit(
   }
   const graph = await getVerifiedTransitionCommitGraph(db, resolvedProjectId, digest);
   if (graph === null) return null;
+  return projectRepositoryCommit(
+    graph,
+    resolvedProjectId,
+    digest,
+    decodeRepositorySemanticContentState(graph.state)
+  );
+}
+
+/** Only pull requests admit ordinary documents alongside the strict semantic codec. */
+export async function getRepositoryMergeCommit(db: AnyDB, digest: string, projectId: string) {
+  const graph = await getVerifiedTransitionCommitGraph(db, projectId, digest);
+  if (!graph) return null;
+  try {
+    const { format, content } = readRepositoryMergeContent(graph.state);
+    return { ...projectRepositoryCommit(graph, projectId, digest, content), format };
+  } catch (error) {
+    throw new RepositoryStateDomainUnsupportedError(
+      error instanceof Error ? error.message : 'Unsupported merge input.'
+    );
+  }
+}
+
+function projectRepositoryCommit(
+  graph: VerifiedTransitionCommitGraph,
+  projectId: string,
+  digest: string,
+  semanticContent: SemanticContent
+): RepositorySemanticCommitProjection {
   return {
     digest,
-    projectId: resolvedProjectId,
+    projectId,
     schema: graph.commit.schema,
     parents: graph.commit.parents.map((parent) => parent.digest),
     actor: { ...graph.proposal.actor },
@@ -215,7 +246,7 @@ export async function getRepositorySemanticCommit(
       ...claimEvidence(graph.proposal.predicate.intent),
       ...claimEvidence(graph.proposal.predicate.rationale),
     ],
-    semanticContent: decodeRepositorySemanticContentState(graph.state),
+    semanticContent,
   };
 }
 
@@ -321,6 +352,7 @@ interface RepositoryMergeContext {
   target: VerifiedTransitionCommitGraph;
   mergeBaseState: State;
   mergeBaseDigest: string | null;
+  content: ReturnType<typeof mergeContentInputs>;
   prepared: MergeResult;
   validatePaths: ReturnType<typeof prepareCheckedMerge>['validatePaths'];
   schema: RepositoryMergedSchema | null;
@@ -386,10 +418,18 @@ async function loadRepositoryMergeContext(input: {
   const mergeBase = candidates[0]?.graph ?? null;
   const mergeBaseState =
     mergeBase?.state ?? createRepositorySemanticState({ trees: [], relations: [] });
+  let content: RepositoryMergeContext['content'];
+  try {
+    content = mergeContentInputs(mergeBaseState, source.state, target.state);
+  } catch (error) {
+    throw new RepositoryMergeInvalidError(
+      error instanceof Error ? error.message : 'Incompatible merge inputs.'
+    );
+  }
   const { prepared, validatePaths } = prepareCheckedMerge(
-    decodeRepositorySemanticState(mergeBaseState),
-    decodeRepositorySemanticState(source.state),
-    decodeRepositorySemanticState(target.state),
+    content.base,
+    content.source,
+    content.target,
     input.projectId
   );
   const schema = await prepareRepositorySchemaMerge({
@@ -411,10 +451,23 @@ async function loadRepositoryMergeContext(input: {
     target,
     mergeBaseState,
     mergeBaseDigest: candidates[0]?.digest ?? null,
+    content,
     prepared,
     validatePaths,
     schema,
   };
+}
+
+function mergedContentState(context: RepositoryMergeContext, decisions: MergeDecision) {
+  const { format, base, source, target } = context.content;
+  const merged = executeMerge(base, source, target, context.prepared, decisions);
+  try {
+    return writeRepositoryMergeContent(format, merged);
+  } catch (error) {
+    throw new RepositoryMergeInvalidError(
+      error instanceof Error ? error.message : 'Invalid merge result.'
+    );
+  }
 }
 
 export interface PrepareRepositoryYOpsMergeInput {
@@ -475,15 +528,7 @@ export async function inspectRepositoryYOpsMergeSchema(
     keepRelationsFromSource: true,
     keepRelationsFromTarget: true,
   };
-  const before = createRepositorySemanticState(
-    executeMerge(
-      decodeRepositorySemanticState(context.mergeBaseState),
-      decodeRepositorySemanticState(context.source.state),
-      decodeRepositorySemanticState(context.target.state),
-      context.prepared,
-      decisions
-    )
-  );
+  const before = mergedContentState(context, decisions);
   let result = before;
   try {
     result = migrateRepositoryMergeContent(before, context.schema.rootKey, input.decisions);
@@ -512,7 +557,7 @@ export async function inspectRepositoryYOpsMergeSchema(
         input.db,
         input.projectId,
         { sourceBundle: context.schema.contentSources },
-        repositorySemanticYSchemaTree(result, context.schema.rootKey) as ProtocolValue
+        mergedSchemaContent(result, context.schema.rootKey).tree as ProtocolValue
       )
     ),
   };
@@ -614,11 +659,11 @@ export async function reviewRepositoryYOpsMerge(
   const context = await loadRepositoryMergeContext(input);
   const { prepared } = context;
   context.validatePaths(input.decisions);
-  const frames = (state: State) =>
-    new Map(flattenTrees(decodeRepositorySemanticState(state).trees).map((f) => [f.id, f]));
-  const baseFrames = frames(context.mergeBaseState);
-  const sourceFrames = frames(context.source.state);
-  const targetFrames = frames(context.target.state);
+  const frames = (content: SemanticContent) =>
+    new Map(flattenTrees(content.trees).map((f) => [f.id, f]));
+  const baseFrames = frames(context.content.base);
+  const sourceFrames = frames(context.content.source);
+  const targetFrames = frames(context.content.target);
   const conflictKeys = new Map(
     prepared.conflicts.map((conflict) => [
       conflict.path,
@@ -743,15 +788,7 @@ async function commitRepositoryYOpsMergeInTransaction(
   context.validatePaths(input.decisions);
   const mergedState = context.schema
     ? migrateRepositoryMergeContent(
-        createRepositorySemanticState(
-          executeMerge(
-            decodeRepositorySemanticState(context.mergeBaseState),
-            decodeRepositorySemanticState(context.source.state),
-            decodeRepositorySemanticState(context.target.state),
-            context.prepared,
-            input.decisions
-          )
-        ),
+        mergedContentState(context, input.decisions),
         context.schema.rootKey,
         input.decisions
       )
@@ -766,7 +803,7 @@ async function commitRepositoryYOpsMergeInTransaction(
             input.db,
             input.projectId,
             { sourceBundle: context.schema.contentSources },
-            repositorySemanticYSchemaTree(mergedState, context.schema.rootKey) as ProtocolValue
+            mergedSchemaContent(mergedState, context.schema.rootKey).tree as ProtocolValue
           )
         )
       : null;
@@ -810,6 +847,12 @@ async function commitRepositoryYOpsMergeInTransaction(
       ? { observations: [{ statement: validation, issuerContext: { actor: MERGE_SCHEMA_ACTOR } }] }
       : {}),
   });
+  if (
+    mergedState &&
+    describeTransitionObject(mergedState).digest !==
+      describeTransitionObject(prepared.result).digest
+  )
+    throw new RepositorySchemaMergeError('The replayed result differs from the validated merge.');
   if (context.schema)
     await persistRepositoryMergedSchema(input.db, input.projectId, context.schema);
   let created: Awaited<ReturnType<typeof commitPreparedRepositoryTransition>>;
