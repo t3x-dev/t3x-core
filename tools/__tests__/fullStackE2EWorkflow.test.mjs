@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import yaml from 'js-yaml';
 
 const root = new URL('../..', import.meta.url);
 
@@ -40,6 +41,15 @@ test('full-stack E2E qualifies exact dev pushes, supports reruns, and produces a
   assert.match(workflow, /test-results\/qualification\//);
   assert.match(workflow, /test-results\/full-e2e\//);
   assert.match(workflow, /test-results\/full-e2e-auth\//);
+});
+
+test('each browser profile clears the previous Next output before Turbo can restore it', () => {
+  const workflow = yaml.load(readText('.github/workflows/full-stack-e2e.yml'));
+  for (const profile of ['full', 'auth']) {
+    const command = `pnpm e2e:${profile}`;
+    const step = workflow.jobs.qualify.steps.find(({ run }) => run?.includes(command));
+    assert.deepEqual(step?.run.trim().split('\n'), ['rm -rf -- apps/web/.next', command]);
+  }
 });
 
 test('authenticated browser qualification uses a fail-closed isolated profile', () => {

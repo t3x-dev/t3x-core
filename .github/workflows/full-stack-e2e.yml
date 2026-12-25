@@ -139,14 +139,20 @@ jobs:
         run: pnpm smoke:local-install
 
       # Archive fixtures require the disposable embedded database owned by this runner.
+      # A Turbo cache hit skips the Next build guard. Start each browser profile
+      # with an empty output directory so it cannot serve another profile's pages.
       - name: Run full browser qualification
-        run: pnpm e2e:full
+        run: |
+          rm -rf -- apps/web/.next
+          pnpm e2e:full
 
       - name: Run authenticated browser qualification
         if: ${{ !cancelled() }}
         env:
           DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
-        run: pnpm e2e:auth
+        run: |
+          rm -rf -- apps/web/.next
+          pnpm e2e:auth
 
       - name: Publish qualification summary
         if: always()
