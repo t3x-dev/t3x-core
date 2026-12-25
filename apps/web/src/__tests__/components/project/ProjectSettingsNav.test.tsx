@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ProjectSettingsNav } from '@/components/project/settings/ProjectSettingsNav';
 
 afterEach(() => {
+  localStorage.clear();
   delete document.documentElement.dataset.reducedMotion;
   window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
@@ -201,6 +202,10 @@ it('tracks the chosen section when multiple destinations share one scroll positi
   for (const name of ['Export', 'Danger zone', 'Export']) {
     const link = screen.getByRole('link', { name });
     fireEvent.click(link);
+    expect(document.activeElement?.scrollIntoView).toHaveBeenCalledWith({
+      behavior: 'instant',
+      block: 'start',
+    });
     await waitFor(() => expect(link).toHaveAttribute('aria-current', 'true'));
     expect(document.activeElement?.id).toBe(link.getAttribute('href')?.slice(1));
   }
@@ -236,9 +241,11 @@ it('keeps a clicked target in view through late layout changes until the reader 
   const scroll = vi.fn();
   section.scrollIntoView = scroll;
   const offset = vi.spyOn(section, 'offsetTop', 'get').mockReturnValue(900);
+  vi.spyOn(section, 'getBoundingClientRect').mockReturnValue({ top: 900 } as DOMRect);
   fireEvent.click(screen.getByRole('link', { name: 'Export' }));
+  expect(disconnect).not.toHaveBeenCalled();
   resize();
-  expect(scroll).toHaveBeenCalledTimes(1);
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior: 'smooth', block: 'start' });
   offset.mockReturnValue(1250);
   resize();
   expect(scroll).toHaveBeenCalledTimes(2);

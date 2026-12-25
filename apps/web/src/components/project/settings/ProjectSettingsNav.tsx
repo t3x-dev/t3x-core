@@ -123,11 +123,11 @@ function usePresentSections(preferred?: string) {
     sync();
     const observer = new MutationObserver(sync);
     observer.observe(document.body, { childList: true, subtree: true });
-    return () => {
-      observer.disconnect();
-      stopTracking.current?.();
-    };
+    return () => observer.disconnect();
   }, [focusSection, preferred]);
+  // Saving a new preference restarts the section observer. Keep tracking the
+  // clicked target while the sections above it finish loading.
+  useEffect(() => () => stopTracking.current?.(), []);
   return { present, restoredSection, focusSection };
 }
 
@@ -199,7 +199,11 @@ export function ProjectSettingsNav({ projectId }: { projectId?: string }) {
     const reducedMotion =
       document.documentElement.dataset.reducedMotion === 'true' ||
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    focusSection(target, reducedMotion ? 'instant' : 'smooth');
+    // A second smooth scroll near the end of the page can cancel the first
+    // before either section is in place. Settle nearby destinations directly.
+    const top = target.getBoundingClientRect().top;
+    const nearby = top >= 0 && top < window.innerHeight;
+    focusSection(target, reducedMotion || nearby ? 'instant' : 'smooth');
     window.history.replaceState(repositorySettingsHistoryData(), '', `#${id}`);
   }
 

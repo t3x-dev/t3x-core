@@ -36,7 +36,7 @@ test('import a release into this Workspace, then combine another release with ex
     const workspace = () => request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`).then(data).then((result) => result.workspace);
     const candidate = () => request.get(`${studio}/edit-candidates/${workspaceId}`).then(data);
     const before = await workspace();
-    const importLink = page.getByRole('link', { name: 'Import schema', exact: true });
+    const importLink = page.getByRole('link', { name: 'Browse library', exact: true });
     await expect(importLink).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('new-project.png') });
     await importLink.click();
