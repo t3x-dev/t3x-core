@@ -2,12 +2,15 @@ import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { ClipboardCheck } from 'lucide-react';
 import { type ReactNode, useContext, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
+import { DraftRootDialog } from '@/components/workspaces/DraftRootDialog';
 import {
   type ReviewTarget,
   useDraftReviewPreparation,
 } from '@/components/workspaces/useDraftReviewPreparation';
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
 import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
+import { type DraftRootPlacement, missingDraftRoot } from '@/domain/workspaces/draftRoot';
+import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import { useWorkspaceComposeReviewController } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
 import { ToolCard } from '../ToolCard';
@@ -31,6 +34,7 @@ export function ReviewCard({
     useContext(LiveDraft)!;
   const { dirty, saving, open } = useContext(LiveEditing)!;
   const [fixed, setFixed] = useState<ReviewTarget>();
+  const [move, setMove] = useState<DraftRootPlacement>();
   const position = useReadingPosition();
   const controller = useWorkspaceComposeReviewController({ candidate });
   const savedSchema = useStudioSchemaEditCandidate(
@@ -125,6 +129,17 @@ export function ReviewCard({
     );
   }
   const schema = inspected.currentSchema;
+  const inspectedRoot = schema?.bindings[0]?.rootKey;
+  const placement =
+    schema?.status === 'bound'
+      ? missingDraftRoot(
+          inspected,
+          typeof inspectedRoot === 'string' && /^[a-z][a-z0-9_]*$/.test(inspectedRoot)
+            ? inspectedRoot
+            : getWorkspaceYOpsRootKey(candidate.schemaBindings ?? []),
+          schema.definition
+        )
+      : undefined;
   const hasChanges =
     inspected.hasChanges ?? (inspected.netDiff.length > 0 || inspected.schemaHasChanges);
   const reason =
@@ -168,6 +183,10 @@ export function ReviewCard({
             <button type="button" className={ui.link} onClick={() => open(review)}>
               Open latest scope
             </button>
+          ) : placement && !reason && canEdit ? (
+            <button type="button" className={ui.primary} onClick={() => setMove(placement)}>
+              Preview field move
+            </button>
           ) : !reason || busy ? (
             <button
               type="button"
@@ -199,6 +218,12 @@ export function ReviewCard({
             <p className={styles.localNotice}>Local edits are outside this review.</p>
           )}
           <h3>Saved content</h3>
+          {placement && (
+            <p className={styles.localNotice}>
+              The Schema expects content under <code>{placement.rootKey}</code>. Move the fields
+              before preparing a new review.
+            </p>
+          )}
           {children}
           <h3>Schema</h3>
           <p>
@@ -226,6 +251,14 @@ export function ReviewCard({
         </div>
       </div>
       {schemaPreparation}
+      {move && (
+        <DraftRootDialog
+          placement={move}
+          stale={!canEdit || !!reason || !matchesReviewDraft(view, move.view)}
+          onClose={() => setMove(undefined)}
+          onSave={(input) => activity.publish(input)}
+        />
+      )}
     </ToolCard>
   );
 }

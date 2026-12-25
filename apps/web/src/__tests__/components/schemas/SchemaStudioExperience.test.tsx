@@ -1233,6 +1233,40 @@ it.each([
   );
 });
 
+it('offers an explicit field move when the saved unbound draft is missing the Studio root', async () => {
+  mocks.query = 'workspace=workspace_branch%3Amain&candidate=provider';
+  mocks.workspaces = [
+    {
+      id: 'workspace_branch:main',
+      revision: 2,
+      status: 'draft',
+      targetBranch: 'main',
+      title: 'Main',
+      schemaBindings: [],
+    },
+  ];
+  mocks.draftView = { ...(mocks.draftView as object), current: { title: '周会计划' } };
+  mocks.data = {
+    ...mocks.data,
+    report: { valid: true, issues: [] },
+    workspace: { id: 'workspace_branch:main', revision: 2, changes: [] },
+  };
+  mocks.livePreview.mockResolvedValue({
+    ...mocks.data,
+    adoption: { allowed: true },
+    schema: { nodes: { meeting: { slots: { title: { type: 'string' } } } } },
+    impact: { status: 'blocked', items: [{ code: 'WORKSPACE_IMPACT_UNAVAILABLE' }] },
+  });
+  render(<SchemaStudioExperience projectId="p" />);
+  fireEvent.click(studioReviewAction());
+  const move = await screen.findByRole('dialog', { name: 'Move fields into the Schema structure' });
+  expect(within(move).getByRole('combobox')).toHaveValue('candidate/meeting');
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.apply).not.toHaveBeenCalled();
+  expect(mocks.prepareContent).not.toHaveBeenCalled();
+  expect(mocks.fullReview).not.toHaveBeenCalled();
+});
+
 it.each([
   'definition',
   'authorization',

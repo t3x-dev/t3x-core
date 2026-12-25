@@ -1,6 +1,10 @@
 'use client';
 
-import type { ReviewSnapshotV1, WorkspaceAuthoringView } from '@t3x-dev/api-client';
+import type {
+  PublishWorkspaceAuthoringInput,
+  ReviewSnapshotV1,
+  WorkspaceAuthoringView,
+} from '@t3x-dev/api-client';
 import { useEffect, useMemo } from 'react';
 import { useFixedReviewHref } from '@/hooks/workspaces/useFixedReviewHref';
 import { previewStudioSelection } from '@/infrastructure/schemaStudio';
@@ -11,6 +15,7 @@ import {
   readSchemaWorkspaceReviewDraft,
   type SchemaWorkspaceReviewInput,
 } from '@/infrastructure/schemaWorkspaceReview';
+import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 
 type ReviewAttempt = {
   key: string;
@@ -46,6 +51,9 @@ export function useSchemaReviewFlow(projectId: string, repositoryPath?: string) 
         ensureSchemaAuthoring(projectId, workspaceId, expectedWorkspaceRevision),
       preview: (input: Parameters<typeof previewStudioSelection>[1]) =>
         previewStudioSelection(projectId, input),
+      readDraft: (workspaceId: string) => readSchemaWorkspaceReviewDraft(projectId, workspaceId),
+      moveFields: (workspaceId: string, input: PublishWorkspaceAuthoringInput) =>
+        getSharedApiClient().workspaces.authoring.publish(projectId, workspaceId, input),
       review: (
         workspaceId: string,
         expectedWorkspaceRevision?: number,

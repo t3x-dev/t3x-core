@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { DraftRootDialog } from '@/components/workspaces/DraftRootDialog';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -54,11 +55,14 @@ import {
   assertSchemaPreparationDraft,
   schemaWorkflowStatus,
 } from '@/domain/schemas/schemaWorkflowStatus';
+import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
+import { type DraftRootPlacement, missingDraftRoot } from '@/domain/workspaces/draftRoot';
 import {
   listStudioDraftWorkspaces,
   listStudioWorkspacesForBranches,
   resolveStudioWorkspaceId,
 } from '@/domain/workspaces/studioTargets';
+import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import {
   type SchemaPreparationAttempt,
   useSchemaContentPreparation,
@@ -350,6 +354,7 @@ export function SchemaStudioExperience({
     targetInfo: AdoptionTargetInfo;
   }>();
   const [applying, setApplying] = useState(false);
+  const [move, setMove] = useState<{ workspaceId: string; placement: DraftRootPlacement }>();
   const [error, setError] = useState<string>();
   const [discardRequest, setDiscardRequest] = useState<{
     workspaceId: string;
@@ -812,6 +817,7 @@ export function SchemaStudioExperience({
     setSchemaDefinition(undefined);
     setApplying(false);
     setPreparation(undefined);
+    setMove(undefined);
     setDiscardRequest(undefined);
     setDiscardError(undefined);
   }, [projectId, workspaceId]);
@@ -1158,6 +1164,31 @@ export function SchemaStudioExperience({
         ...(edit ? { schemaEditCandidate: edit } : {}),
       });
       if (!isCurrent()) return;
+      if (
+        !readOnly &&
+        fresh.report.valid &&
+        fresh.adoption.allowed &&
+        fresh.workspace?.id === targetId &&
+        fresh.workspace.revision === authoringRevision &&
+        fresh.impact?.status === 'blocked' &&
+        fresh.impact.items?.some((item) => item.code === 'WORKSPACE_IMPACT_UNAVAILABLE')
+      ) {
+        const inspected =
+          draftView?.workspaceRevision === authoringRevision
+            ? draftView
+            : await reviewFlow.readDraft(targetId);
+        if (!isCurrent()) return;
+        if (!matchesReviewDraft(inspected, { workspaceRevision: authoringRevision }))
+          throw new Error('The Draft changed. Refresh before moving fields.');
+        const rootKey =
+          getWorkspaceYOpsRootKey(persistedTarget.schemaBindings ?? []) || 'candidate';
+        const placement = missingDraftRoot(inspected, rootKey, fresh.schema);
+        if (placement) {
+          if (savedEdit) setDefinitionOpen(false);
+          setMove({ workspaceId: targetId, placement });
+          return;
+        }
+      }
       if (!fresh.report.valid || !fresh.adoption.allowed || fresh.impact?.status === 'blocked') {
         if (savedEdit) setDefinitionOpen(false);
         inspectDefinition(!!savedEdit);
@@ -2347,6 +2378,22 @@ export function SchemaStudioExperience({
           }}
         />
       ) : null}
+      {move && move.workspaceId === persistedTarget?.id && (
+        <DraftRootDialog
+          placement={move.placement}
+          stale={
+            readOnly ||
+            persistedTarget.revision !== move.placement.view.workspaceRevision ||
+            !!(draftView && !matchesReviewDraft(draftView, move.placement.view))
+          }
+          onClose={() => setMove(undefined)}
+          onSave={async (input) => {
+            await reviewFlow.moveFields(move.workspaceId, input);
+            await workspaces.refresh();
+            preview.refresh();
+          }}
+        />
+      )}
       {preparation ? (
         <SchemaContentPreparationDialog
           projectId={projectId}

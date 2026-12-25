@@ -2317,6 +2317,29 @@ describe('live Workspace Shell replies', () => {
       bindings: [],
     },
   };
+  it('previews relocation of an older unwrapped draft before preparing a new snapshot', async () => {
+    api.read.mockResolvedValue({
+      ...inspected,
+      current: { task: { title: '准备周会讲稿' } },
+      currentSchema: {
+        ...inspected.currentSchema,
+        bindings: [{ rootKey: 'candidate' }],
+        definition: { nodes: { task: { slots: { title: { type: 'string' } } } } },
+      },
+    });
+    await open();
+    click('Open tools');
+    click('Review scope');
+    await waitFor(() => expect(get('Preview field move')).toBeEnabled());
+    click('Preview field move');
+    const preview = screen.getByRole('dialog', { name: 'Move fields into the Schema structure' });
+    expect(preview).toHaveTextContent('"candidate"');
+    expect(within(preview).getAllByText(/准备周会讲稿/)).toHaveLength(2);
+    fireEvent.click(within(preview).getByRole('button', { name: 'Cancel' }));
+    expect(api.publish).not.toHaveBeenCalled();
+    expect(api.prepareReview).not.toHaveBeenCalled();
+    expect(api.decide).not.toHaveBeenCalled();
+  });
   it('opens the linked current review scope without preparing or deciding a snapshot', async () => {
     api.read.mockResolvedValue(inspected);
     api.search = 'tool=review';
