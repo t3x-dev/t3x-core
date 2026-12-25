@@ -32,6 +32,7 @@ test('original ecosystem starters are discoverable, filterable and importable at
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
     await page.getByRole('button', { name: 'Add & open Studio', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Start editing schema', exact: true }).click();
     await expect(page.getByRole('complementary', { name: 'Available Schema sources' })).toContainText('Care checklist');
     const candidates = (await (await request.get(`${API_BASE}/projects/${projectId}/schema-studio/candidates`)).json()).data.items;
     expect(candidates).toHaveLength(1);

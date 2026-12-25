@@ -62,9 +62,14 @@ test('State opens History and Commit with its inline parent Diff and a complete 
       page.getByRole('heading', { name: 'Repository navigation revision', exact: true })
     ).toBeVisible({ timeout: 15_000 });
     const selected = page.getByRole('region', { name: 'Selected commit' });
-    await expect(selected.getByRole('button', { name: 'Structure diff' })).toBeVisible();
+    const fullRecord = selected.getByRole('link', { name: 'Full record' });
+    await expect(page.getByRole('region', { name: 'Commit list' })).toBeVisible();
     await expect(selected.getByText('3 structure changes', { exact: true })).toBeVisible();
     await expect(selected.getByText(/good_reply/).first()).toBeVisible();
+    await fullRecord.click();
+    await expect(selected.getByRole('button', { name: 'Structure diff' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to History', exact: true }).click();
+    await expect(fullRecord).toBeVisible();
 
     await selected.getByRole('link', { name: /View State at/ }).click();
     await page.getByRole('link', { name: 'Back to History', exact: true }).click();
@@ -85,11 +90,15 @@ test('State opens History and Commit with its inline parent Diff and a complete 
     await page.getByRole('button', { name: 'Unified' }).click();
     await expect(page.getByRole('button', { name: 'Unified' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'JSON', exact:true }).click();
-    await expect(page.locator('pre').filter({ hasText: 'onlyInTarget' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'JSON', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('code').filter({ hasText: '"onlyInTarget"' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to History', exact:true }).click();
+    await expect(fullRecord).toBeVisible();
+    await page.getByRole('button', { name: 'Compare versions', exact: true }).click();
     await expect(page.getByRole('combobox', { name: 'Base' })).toHaveValue(baseHash);
+    await expect(page.getByRole('combobox', { name: 'Target' })).toHaveValue(targetHash);
     await page.getByRole('button', { name: 'Close comparison' }).click();
-    await expect(selected.getByRole('button', { name: 'Structure diff' })).toBeVisible();
+    await expect(selected.getByText('3 structure changes', { exact: true })).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL((url) => url.pathname.endsWith('/branches/main/history'));

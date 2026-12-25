@@ -260,7 +260,8 @@ for (const side of ['source', 'target'] as const) {
         await capture('merged');
         const short = hash.replace('sha256:', '').slice(0, 7);
         await resultLink.click();
-        await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Commit record', exact: true })).toBeVisible();
+        await expect(page).toHaveURL((url) => url.pathname === root + '/history/' + commit.address_number);
         const pinned = page
           .getByRole('region', { name: 'Selected commit' })
           .getByRole('link', { name: 'View State at ' + short });

@@ -63,6 +63,7 @@ test('add a pinned source from Overview to another project Studio without changi
       drawer.getByText('This exact release is already saved in this Studio.')
     ).toBeVisible();
     await drawer.getByRole('button', { name: 'Open Studio', exact: true }).click();
+    await page.getByRole('button', { name: 'Start editing schema', exact: true }).click();
     await expect(page.getByRole('complementary', { name: 'Available Schema sources' })).toContainText('Pinned handoff definition');
     await page.setViewportSize({ width: 1480, height: 900 });
     await page.screenshot({ path: testInfo.outputPath('candidates-desktop.png'), animations: 'disabled' });

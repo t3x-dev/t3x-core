@@ -163,7 +163,8 @@ test('State page smoke: repository controls, snapshot views, and History remain 
         url.pathname.endsWith('/branches/feature%2Fprd-audience/workspace-shell') &&
         url.searchParams.get('tool') === 'propose' &&
         url.searchParams.get('fromCommit') === commitHash &&
-        url.searchParams.get('fromView') === 'structure'
+        url.searchParams.get('fromView') === 'code' &&
+        url.searchParams.get('field') === 'prd/summary'
     );
     await expect(page.getByRole('link', { name: 'Workspace', exact: true })).toHaveAttribute(
       'aria-current',

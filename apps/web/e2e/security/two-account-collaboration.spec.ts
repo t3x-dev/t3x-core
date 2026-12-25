@@ -56,6 +56,8 @@ test.describe('two-account browser collaboration', () => {
     const repositoryName = `collab-${runId}`;
     const branchName = `feature/collab-${runId}`;
     const pullRequestTitle = `Merge browser collaboration ${runId}`;
+    const changeText =
+      'Account B authored and account A merged this browser-tested collaboration change.';
 
     try {
       await registerAndOnboard(pageA, accountA);
@@ -219,7 +221,7 @@ test.describe('two-account browser collaboration', () => {
       await draftDialog
         .getByRole('region', { name: 'Edit current Draft value' })
         .getByLabel('New value')
-        .fill('Account B authored and account A merged this browser-tested collaboration change.');
+        .fill(changeText);
       await draftDialog.getByLabel('Reason').fill('Verify two-account browser collaboration');
       const saveDraft = pageB.waitForResponse(
         (response) =>
@@ -339,9 +341,7 @@ test.describe('two-account browser collaboration', () => {
       await pageA.getByRole('link', { name: 'State', exact: true }).click();
       await pageA.getByRole('tab', { name: /Structure/ }).click();
       await pageA.getByRole('button', { name: 'Code', exact: true }).click();
-      await expect(pageA.getByRole('region', { name: 'State structure' })).toContainText(
-        'Account B authored and account A merged this browser-tested collaboration change.'
-      );
+      await expect(pageA.getByRole('region', { name: 'State structure' })).toContainText(changeText);
       await pageA.screenshot({
         path: testInfo.outputPath('05-account-a-verified-merged-state.png'),
         fullPage: true,
@@ -494,6 +494,9 @@ test.describe('two-account browser collaboration', () => {
       ).toBeVisible();
       await expect(projectRole).toHaveValue('viewer');
       await captureCommunity('guest-role');
+      // Reloading Settings, visiting Members and returning to the contributor
+      // fetches the directory and commit list in the owner's request window.
+      await waitForRequestBudget(contextA.request, 65);
       await pageA.reload();
       await expect(projectAccess).toBeFocused();
       await expect(projectRole).toHaveValue('viewer');
@@ -564,11 +567,7 @@ test.describe('two-account browser collaboration', () => {
       await expect(selected.getByRole('button', { name: 'Structure diff' })).toHaveCount(0);
       await captureCommunity('decision-retry');
       await retry.click();
-      await expect(
-        selected.getByText(
-          'Account B authored and account A merged this browser-tested collaboration change.'
-        )
-      ).toBeVisible();
+      await expect(selected.getByText(JSON.stringify(changeText), { exact: true })).toBeVisible();
       await expect(selected.getByRole('alert')).toHaveCount(0);
       await captureCommunity('decision');
       await historyBack.click();

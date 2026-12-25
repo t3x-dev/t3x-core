@@ -206,6 +206,8 @@ test.describe('Open-source workbench visual smoke', () => {
               promptTargetHash
             )}`,
           ready: async (p) => {
+            await p.getByRole('button', { name: 'YAML', exact: true }).click();
+            await p.getByRole('button', { name: 'Split', exact: true }).click();
             await expect(p.getByText('Not present in base')).toBeVisible({ timeout: 15000 });
             await expect(p.getByText('examples').first()).toBeVisible();
           },

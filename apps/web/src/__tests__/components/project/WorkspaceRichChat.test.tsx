@@ -1349,7 +1349,12 @@ describe('Workspace Shell project branches', () => {
     expect(api.draft).not.toHaveBeenCalled();
   });
 
-  it('retains the live conversation while the optional sample runs locally', async () => {
+  it('retains the live conversation while the optional sample runs locally', async ({
+    onTestFinished,
+  }) => {
+    // The five-second activity poll is independent of entering and leaving the sample.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => vi.useRealTimers());
     await open(false);
     branches();
     expect(screen.queryByRole('button', { name: 'New branch' })).toBeNull();
