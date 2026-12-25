@@ -6,6 +6,8 @@ import {
   describeCommitV2,
   describeTransitionObject,
   runRepositorySemanticYSchemaStatementProvider,
+  runYSchemaRootStatementProvider,
+  runYSchemaStatementProvider,
   type State,
 } from '@t3x-dev/core';
 import {
@@ -351,18 +353,32 @@ export const MERGE_SCHEMA_ACTOR = Object.freeze({
   id: 'service:t3x-repository-merge-yschema',
 });
 
+export function mergedSchemaContent(state: State, rootKey: string) {
+  try {
+    return schemaContentFromDocument(state.value as Record<string, unknown>, rootKey);
+  } catch (error) {
+    throw new RepositorySchemaMergeError(
+      error instanceof Error ? error.message : 'Invalid merged Schema root.'
+    );
+  }
+}
+
 export function validateRepositoryMergedSchema(
   state: State,
   contract: RepositoryMergedSchema,
   run: { id: string; recordedAt: CanonicalTimestamp },
   provenanceByPath: ProvenanceIndex = {}
 ) {
-  const content = schemaContentFromDocument(
-    state.value as Record<string, unknown>,
-    contract.rootKey
-  );
+  const content = mergedSchemaContent(state, contract.rootKey);
   const context = { rootKey: contract.rootKey, relations: content.relations, provenanceByPath };
-  return runRepositorySemanticYSchemaStatementProvider({
+  const document = state.value as Record<string, unknown>;
+  const validate =
+    document.domain === 't3x.dev/semantic-content'
+      ? runRepositorySemanticYSchemaStatementProvider
+      : Object.keys(document).length === 0
+        ? runYSchemaStatementProvider
+        : runYSchemaRootStatementProvider;
+  return validate({
     state,
     schema: contract.definition,
     schemaResource: contract.resource,
