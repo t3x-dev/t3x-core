@@ -322,6 +322,12 @@ describe('validateWorkspaceYOps', () => {
   });
 });
 
+it('distinguishes a hash-only binding from an unbound document', () => {
+  const legacy = [{ schemaHash: 'bound' }] as WorkspaceCandidate['schemaBindings'];
+  expect(getWorkspaceYOpsRootKey(legacy)).toBe('candidate');
+  expect(getWorkspaceYOpsRootKey([])).toBe('');
+});
+
 it('uses the pinned stable Studio root independently of the selection hash', () => {
   const binding = {
     canonicalName: 'studio:sha256:abc',
