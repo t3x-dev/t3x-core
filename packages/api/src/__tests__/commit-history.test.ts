@@ -1,3 +1,4 @@
+import { createYOpsState } from '@t3x-dev/core';
 import type { AnyDB } from '@t3x-dev/storage';
 import { branches, ensureMainBranch, insertBranch, insertProject } from '@t3x-dev/storage';
 import { and, eq } from 'drizzle-orm';
@@ -66,6 +67,34 @@ describe('CommitV2 read routes', () => {
   });
 
   afterAll(async () => cleanup());
+
+  it('retains non-mapping root values on ordinary document reads without affecting summaries', async () => {
+    const project = await insertProject(mockDB, testData.project({ name: 'Plain State' }));
+    await ensureMainBranch(mockDB, project.projectId);
+    const rootValues = { title: '周会计划', done: false, count: 0, note: null, items: ['a', 1] };
+    const commit = await commitRepositoryYOpsState({
+      db: mockDB,
+      projectId: project.projectId,
+      refName: 'main',
+      expectedHead: null,
+      target: createYOpsState({ ...rootValues, candidate: { meeting: { title: '周会计划' } } }),
+      actor: ACTOR,
+      intent: 'Write an ordinary document',
+    });
+    const detail = await app.request(
+      `/v1/commits/${encodeURIComponent(commit.commitDigest)}?project_id=${project.projectId}`
+    );
+    expect(detail.status).toBe(200);
+    const { content } = (await detail.json()).data.commit;
+    expect(content.rootValues).toEqual(rootValues);
+    expect(
+      content.trees.find((tree: { key: string }) => tree.key === 'candidate').children[0].slots
+    ).toEqual({ title: '周会计划' });
+    const url = `/v1/projects/${project.projectId}/commits?branch=main`;
+    expect((await (await app.request(url)).json()).data.commits[0].content).toEqual(content);
+    const summary = await app.request(url + '&projection=summary');
+    expect((await summary.json()).data.commits[0]).not.toHaveProperty('content');
+  });
 
   it('reads immutable changes for old Commit formats without inventing authoring actions', async () => {
     const response = await app.request(

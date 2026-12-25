@@ -1,5 +1,9 @@
 import * as yaml from 'js-yaml';
-import type { StateTreeContent, StateTreeNode } from '@/domain/project/stateViewModel';
+import {
+  type StateTreeContent,
+  type StateTreeNode,
+  semanticContentToPlain,
+} from '@/domain/project/stateViewModel';
 import type {
   SourceBundleItem,
   WorkspaceCandidate,
@@ -64,9 +68,27 @@ function rawChangesFor({
   includeEmptyArrayParent = false,
   literalValues = false,
 }: BuildStructuredStateDiffInput): RawChange[] {
-  const baselineNodes = flattenNodes(baseline.trees ?? []);
-  const headNodes = flattenNodes(head.trees ?? []);
   const rawChanges: RawChange[] = [];
+  // A root can switch between a mapping and a scalar. Compare the whole value
+  // once in that case, including false, null and empty lists.
+  const roots = new Set([
+    ...Object.keys(baseline.rootValues ?? {}),
+    ...Object.keys(head.rootValues ?? {}),
+  ]);
+  if (roots.size) {
+    const before = semanticContentToPlain(baseline);
+    const after = semanticContentToPlain(head);
+    for (const path of [...roots].sort()) {
+      const beforeValue = Object.hasOwn(before, path) ? before[path] : undefined;
+      const afterValue = Object.hasOwn(after, path) ? after[path] : undefined;
+      if (stableValue(beforeValue) === stableValue(afterValue)) continue;
+      const kind =
+        beforeValue === undefined ? 'added' : afterValue === undefined ? 'removed' : 'modified';
+      rawChanges.push({ beforeValue, afterValue, path, kind, id: `${kind}:${path}` });
+    }
+  }
+  const baselineNodes = flattenNodes((baseline.trees ?? []).filter((tree) => !roots.has(tree.key)));
+  const headNodes = flattenNodes((head.trees ?? []).filter((tree) => !roots.has(tree.key)));
   const nodePaths = Array.from(new Set([...baselineNodes.keys(), ...headNodes.keys()])).sort();
 
   for (const nodePath of nodePaths) {
