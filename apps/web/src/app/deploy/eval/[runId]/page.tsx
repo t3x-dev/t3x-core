@@ -226,8 +226,7 @@ export default function RunDetailPage() {
     defaultValue: 'overview',
   });
   const activeTab =
-    panels.find((item) => item === requestedTab) ??
-    (search.has('rule') ? 'assertions' : panel.value);
+    panels.find((item) => item === requestedTab) ?? (search.has('rule') ? 'overview' : panel.value);
   function locate(key: string, value: string | null) {
     const params = new URLSearchParams(search.toString());
     if (value) params.set(key, value);
