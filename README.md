@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>If it keeps changing, use T3X.</strong><br />
-  <sub>The change engine for everything you and your AI work on. From book notes to Kubernetes.<br />Say it “text”.</sub>
+  <sub>The change engine for everything you and your AI work on. From book notes to Kubernetes.<br />Say it “tex”, like “text” without the last “t”.</sub>
 </p>
 
 <p align="center">
