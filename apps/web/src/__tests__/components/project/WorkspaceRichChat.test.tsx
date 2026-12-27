@@ -4067,9 +4067,12 @@ describe('live Workspace Shell replies', () => {
       'aria-selected',
       'false'
     );
-    expect(
-      await within(screen.getByRole('tabpanel')).findByRole('button', { name: 'Refresh' })
-    ).toBeEnabled();
+    // Refresh is disabled while the read is running, and the read must fail first.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Refresh' })
+      ).toBeEnabled()
+    );
     expect(api.publishCandidate).not.toHaveBeenCalled();
   });
 });
