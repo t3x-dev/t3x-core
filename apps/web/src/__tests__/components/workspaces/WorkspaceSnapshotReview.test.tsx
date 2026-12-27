@@ -820,3 +820,29 @@ it('restores the same Workspace view preference in a snapshot and respects an ex
     screen.getByText('The complete content is unavailable for this revision.')
   ).toBeInTheDocument();
 });
+
+it.each([
+  ['draft', 'The draft has changed since this review was prepared.'],
+  ['branch', 'The branch has moved since this review was prepared.'],
+] as const)('replaces approval with the current draft once the %s moves on', (outdated, text) => {
+  const data = { ...snapshotResponse(), outdated };
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: { data: data as never, deciding: false, error: null, loading: false },
+  });
+  render(
+    <WorkspaceSnapshotReview
+      projectId="proj_1"
+      workspaceId="workspace_prd_handoff"
+      snapshotId={data.snapshot_id}
+    />
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent(text);
+  expect(screen.queryByRole('button', { name: 'Approve and commit' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Ready to commit')).not.toBeInTheDocument();
+  const link = screen.getByRole('link', { name: 'Open current draft' });
+  expect(link.getAttribute('href')).not.toContain('reviewSnapshot');
+});

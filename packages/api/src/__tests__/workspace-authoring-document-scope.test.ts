@@ -1,4 +1,10 @@
-import { insertBranch, insertProject, upsertWorkspaceDraft } from '@t3x-dev/storage';
+import {
+  DraftAuthoringConflictError,
+  getTransitionRefHead,
+  insertBranch,
+  insertProject,
+  upsertWorkspaceDraft,
+} from '@t3x-dev/storage';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   initializeWorkspaceAuthoring,
@@ -135,5 +141,46 @@ describe('strict schema covers the whole reviewed document', () => {
     await expect(decide('older_document', 'accepted')).rejects.toMatchObject({
       failures: [expect.objectContaining({ code: 'VALIDATION_FAILED' })],
     });
+  });
+});
+
+it('commits only the content a review showed, never a later edit', async () => {
+  const workspaceId = 'edited_after_review';
+  await openWorkspace(workspaceId);
+  await edit(workspaceId, { document });
+  const prepared = await review(workspaceId);
+  await edit(workspaceId, { 'document/overview/title': 'Not reviewed' });
+  const current = await readWorkspaceAuthoring(setup.db, { projectId, workspaceId });
+  const approve = (transitionId: string, precondition: typeof prepared.view.precondition) =>
+    decideWorkspaceTransition(setup.db, {
+      projectId,
+      workspaceId,
+      transitionId,
+      actor,
+      policyBinding: null,
+      outcome: 'accepted',
+      precondition,
+    });
+  const head = async () =>
+    (await getTransitionRefHead(setup.db, { projectId, refName: workspaceId })).head;
+
+  await expect(
+    approve(prepared.view.transitionId, prepared.view.precondition)
+  ).rejects.toBeInstanceOf(DraftAuthoringConflictError);
+  // Naming the newer draft version does not make the older review current.
+  await expect(
+    approve(prepared.view.transitionId, {
+      ...prepared.view.precondition,
+      workspaceRevision: current.workspaceRevision,
+    })
+  ).rejects.toBeInstanceOf(DraftAuthoringConflictError);
+  expect(await head()).toBeNull();
+
+  const next = await review(workspaceId);
+  const { commit } = await approve(next.view.transitionId, next.view.precondition);
+  expect(commit).toBeTruthy();
+  const committed = await getTransitionRefHead(setup.db, { projectId, refName: workspaceId });
+  expect(committed.format === 'empty' ? null : committed.state.value).toMatchObject({
+    document: { overview: { title: 'Not reviewed' } },
   });
 });

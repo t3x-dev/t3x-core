@@ -18,6 +18,7 @@ async function review(input: {
   at: string;
   transition?: string;
   refHead?: string;
+  revision?: number;
   outcome?: string;
   commit?: string;
   ledger?: object;
@@ -34,7 +35,13 @@ async function review(input: {
       transition,
       JSON.stringify({
         schema: 't3x.application/review-snapshot/v1',
-        review: { precondition: { refName: 'main', refHead: input.refHead ?? HEAD } },
+        review: {
+          precondition: {
+            refName: 'main',
+            refHead: input.refHead ?? HEAD,
+            workspaceRevision: input.revision,
+          },
+        },
         objects: { commit: input.commit ? { digest: input.commit } : undefined },
         transition: { decision: { outcome: input.outcome } },
       }),
@@ -97,6 +104,11 @@ it('separates what waits for a decision from what is done', async () => {
     outcome: 'accepted',
     commit: hash('d'),
   });
+  await review({ id: 'edited', workspace: 'five', at: '2025-12-31T00:00:00Z', revision: 2 });
+  await sql.unsafe(
+    `INSERT INTO drafts (id, project_id, workspace_id, title, revision, created_at, updated_at)
+     VALUES ('d_five', '${PROJECT}', 'five', 'Five', 3, NOW(), NOW())`
+  );
   const input = {
     projectId: PROJECT,
     description: '',
@@ -118,11 +130,12 @@ it('separates what waits for a decision from what is done', async () => {
   });
 
   const open = await listProjectReviews(db, { projectId: PROJECT, state: 'open', limit: 20 });
-  expect(open.counts).toEqual({ open: 3, done: 5 });
+  expect(open.counts).toEqual({ open: 4, done: 5 });
   expect(open.reviews.map((item) => [item.title ?? item.id, item.status])).toEqual([
     ['Moved', 'pr_outdated'],
     ['Ready', 'pr_ready'],
     ['draft:trn_waiting', 'waiting'],
+    ['draft:trn_edited', 'draft_changed'],
   ]);
   expect(open.reviews[2]).toMatchObject({
     kind: 'draft',

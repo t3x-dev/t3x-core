@@ -55,11 +55,13 @@ export function ChangeDecisionPanel({
   diagnostics,
   working = false,
   readOnly = false,
+  outOfDate = false,
   renderLayout,
   onLocate,
 }: {
   working?: boolean;
   readOnly?: boolean;
+  outOfDate?: boolean;
   renderLayout?: (facts: ReactNode, primary: ReactNode, more: ReactNode) => ReactNode;
   onLocate?: (path: string) => void;
   branch: string | null;
@@ -113,7 +115,11 @@ export function ChangeDecisionPanel({
           ? {
               tone: 'historical' as const,
               icon: History,
-              title: working ? 'Recording decision…' : 'Decision unavailable',
+              title: working
+                ? 'Recording decision…'
+                : outOfDate
+                  ? 'Review out of date'
+                  : 'Decision unavailable',
               detail: 'These checks apply only to this saved version.',
             }
           : panelStatus(view, acceptAllowed, overrideAllowed, contentValidation, unresolved);

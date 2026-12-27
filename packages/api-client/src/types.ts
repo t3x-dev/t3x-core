@@ -757,6 +757,8 @@ export interface WorkspaceTransitionReviewSnapshotEnvelope {
     outcome: 'accepted' | 'rejected' | 'overridden';
     commit_digest?: string;
   };
+  /** What moved since this undecided Review was prepared. A Decision on it is refused. */
+  outdated?: 'draft' | 'branch';
   schema_review?: import('./schema-studio').WorkspaceFullSchemaReview | null;
   snapshot_id: string;
   snapshot_digest: string;

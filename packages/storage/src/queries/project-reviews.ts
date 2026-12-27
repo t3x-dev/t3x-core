@@ -9,6 +9,7 @@ export type ProjectReviewStatus =
   | 'rejected'
   | 'replaced'
   | 'outdated'
+  | 'draft_changed'
   | 'pr_draft'
   | 'pr_open'
   | 'pr_checking'
@@ -53,13 +54,16 @@ export async function listProjectReviews(
     open: number;
     done: number;
   }>(sql`
-    WITH latest AS (
+    WITH workspaces AS (
+      SELECT workspace_id, revision FROM drafts WHERE project_id = ${input.projectId}
+    ), latest AS (
       SELECT DISTINCT ON (transition_id) snapshot_id, transition_id, workspace_id, created_at,
         change_projection->>'status' AS projected,
         snapshot #>> '{objects,commit,digest}' AS commit_digest,
         snapshot #>> '{transition,decision,outcome}' AS outcome,
         snapshot #>> '{review,precondition,refName}' AS branch,
-        snapshot #>> '{review,precondition,refHead}' AS ref_head
+        snapshot #>> '{review,precondition,refHead}' AS ref_head,
+        snapshot #>> '{review,precondition,workspaceRevision}' AS draft_revision
       FROM transition_review_snapshots
       WHERE project_id = ${input.projectId}
       ORDER BY transition_id, created_at DESC, snapshot_id DESC
@@ -89,11 +93,13 @@ export async function listProjectReviews(
           WHEN COALESCE(d.recorded, d.outcome) = 'rejected' THEN 'rejected'
           WHEN NOT d.newest THEN 'replaced'
           WHEN b.head_commit_hash IS DISTINCT FROM d.ref_head THEN 'outdated'
+          WHEN w.revision::text <> d.draft_revision THEN 'draft_changed'
           WHEN COALESCE(d.recorded, d.outcome) IN ('accepted', 'overridden') THEN 'approved'
           ELSE 'waiting'
         END AS status
       FROM drafts d
       LEFT JOIN branches b ON b.project_id = ${input.projectId} AND b.name = d.branch
+      LEFT JOIN workspaces w ON w.workspace_id = d.workspace_id
       UNION ALL
       SELECT 'pull-request:' || p.pull_request_id, 'pull-request', p.pull_request_id, p.updated_at,
         NULL::text, p.target_branch, p.source_branch,
@@ -107,7 +113,7 @@ export async function listProjectReviews(
       WHERE p.project_id = ${input.projectId}
     ), sorted AS (
       SELECT *, status IN (
-        'waiting', 'approved', 'pr_draft', 'pr_open', 'pr_checking', 'pr_ready', 'pr_blocked',
+        'waiting', 'approved', 'draft_changed', 'pr_draft', 'pr_open', 'pr_checking', 'pr_ready', 'pr_blocked',
         'pr_outdated'
       ) AS is_open
       FROM entries
