@@ -330,7 +330,7 @@ export function StateCodeView({
         <span>
           This view and its copies show the field tree for <code>{commitHash}</code>.
           {renderLayout
-            ? ' For relations, use Version actions → Export full State.'
+            ? ' For relations, use Version actions → Export State → Full State.'
             : ' Use Export for the complete State, including relations.'}
         </span>
       </div>

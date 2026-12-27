@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
+import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProposalList, ProposalSummary } from '@/components/workspace-shell/live/ProposalChanges';
@@ -55,6 +55,44 @@ describe('Shell proposal lists', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
     expect(screen.getByText('Value 0')).toBeVisible();
     expect(screen.getByText('69 changes')).toBeVisible();
+  });
+
+  it('names the exact values that changed inside a list or mapping', () => {
+    const slots = 'content/trees/[key=candidate]/children/[key=spec]/slots';
+    const web = {
+      name: 'web',
+      image: 'nginx:1.27',
+      env: [{ name: 'MODE', value: 'live' }],
+      labels: { 'app.kubernetes.io/name': 'web' },
+    };
+    const rows = (before: TransitionProtocolValue, after: TransitionProtocolValue) =>
+      proposalChanges([{ nodeId: 'a', path: slots + '/containers', before, after }]).groups.flatMap(
+        (group) => group.rows.map(({ label, name, ...row }) => [label, name, row.before, row.after])
+      );
+    const path = 'candidate/spec/containers/[0]/';
+    const level = { name: 'LOG_LEVEL', value: 'info' };
+    expect(
+      rows(
+        [web],
+        [
+          {
+            ...web,
+            image: 'nginx:1.28',
+            env: [...web.env, level],
+            labels: { 'app.kubernetes.io/name': 'site' },
+          },
+        ]
+      )
+    ).toEqual([
+      [path + 'image', 'Image', 'nginx:1.27', 'nginx:1.28'],
+      [path + 'env', 'Env', web.env, [...web.env, level]],
+      [path + 'labels/"app.kubernetes.io/name"', '"app.kubernetes.io/name"', 'web', 'site'],
+    ]);
+    // A removed first entry shifts the rest, so the whole list is the honest change.
+    const sidecar = { name: 'sidecar', image: 'proxy:1' };
+    expect(rows([web, sidecar], [sidecar])).toEqual([
+      ['candidate/spec/containers', 'Containers', [web, sidecar], [sidecar]],
+    ]);
   });
 
   it('lets one long group grow in batches without excluding the last change', () => {

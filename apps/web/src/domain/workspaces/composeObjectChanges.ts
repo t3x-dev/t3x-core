@@ -117,7 +117,7 @@ export function composeObjectFieldChanges(before: Value, after: Value): ComposeO
   return changes;
 }
 
-function segment(key: string) {
+export function composePathSegment(key: string) {
   return !key || /[/[\]="\\]/.test(key) ? JSON.stringify(key) : key;
 }
 
@@ -127,7 +127,7 @@ export function composeObjectPath(path: string, document: Value): string {
   const parts: string[] = [];
   for (const part of parsePath(path)) {
     if (part.type === 'key') {
-      parts.push(segment(part.value));
+      parts.push(composePathSegment(part.value));
       const fields = record(value);
       value = fields && Object.hasOwn(fields, part.value) ? fields[part.value] : undefined;
     } else {
@@ -139,10 +139,10 @@ export function composeObjectPath(path: string, document: Value): string {
       const key = record(child)?.key;
       parts.push(
         typeof key === 'string' && list.filter((item) => record(item)?.key === key).length === 1
-          ? `[key=${segment(key)}]`
+          ? `[key=${composePathSegment(key)}]`
           : part.type === 'index'
             ? `[${part.value}]`
-            : `[${part.key}=${segment(part.value)}]`
+            : `[${part.key}=${composePathSegment(part.value)}]`
       );
       value = child;
     }
@@ -159,13 +159,21 @@ function objectsAt(value: Value, path: string, nodes: Map<string, ObjectNode>) {
     // Do not invent identity for ordinary arrays or ambiguous duplicate keys.
     if (keys.some((key) => typeof key !== 'string') || new Set(keys).size !== keys.length) return;
     value.forEach((child, index) =>
-      objectsAt(child, `${path ? `${path}/` : ''}[key=${segment(keys[index] as string)}]`, nodes)
+      objectsAt(
+        child,
+        `${path ? `${path}/` : ''}[key=${composePathSegment(keys[index] as string)}]`,
+        nodes
+      )
     );
   } else {
     const fields = record(value);
     if (fields)
       Object.entries(fields).forEach(([key, child]) =>
-        objectsAt(child, path ? `${path}/${segment(key)}` : segment(key), nodes)
+        objectsAt(
+          child,
+          path ? `${path}/${composePathSegment(key)}` : composePathSegment(key),
+          nodes
+        )
       );
   }
 }
@@ -198,7 +206,7 @@ function unownedCards(card: WorkspaceAuthoringCard): WorkspaceAuthoringCard[] {
   });
   if (left || right)
     return [...new Set([...Object.keys(left ?? {}), ...Object.keys(right ?? {})])].flatMap((key) =>
-      unownedCards(child(segment(key), left?.[key], right?.[key]))
+      unownedCards(child(composePathSegment(key), left?.[key], right?.[key]))
     );
   if (Array.isArray(card.before) || Array.isArray(card.after)) {
     const b = Array.isArray(card.before) ? card.before : [];
@@ -218,7 +226,9 @@ function unownedCards(card: WorkspaceAuthoringCard): WorkspaceAuthoringCard[] {
       )
         return [card];
       return [...new Set([...bKeys, ...aKeys])].flatMap((key) =>
-        unownedCards(child(`[key=${segment(key)}]`, b[bKeys.indexOf(key)], a[aKeys.indexOf(key)]))
+        unownedCards(
+          child(`[key=${composePathSegment(key)}]`, b[bKeys.indexOf(key)], a[aKeys.indexOf(key)])
+        )
       );
     }
   }

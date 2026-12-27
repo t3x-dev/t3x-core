@@ -15,7 +15,15 @@ export function useStateArtifact(projectId: string, digest: string, structureYam
     async function load() {
       try {
         const yaml = exact
-          ? (await fetchStateExport(projectId, digest, 'yaml', controller.signal)).content
+          ? (
+              await fetchStateExport(
+                projectId,
+                digest,
+                'yaml',
+                'full-state-value',
+                controller.signal
+              )
+            ).content
           : structureYaml;
         if (!controller.signal.aborted) {
           setResult({ data: { yaml, exact } });

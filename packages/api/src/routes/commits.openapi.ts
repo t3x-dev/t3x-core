@@ -10,7 +10,11 @@ import { stateOverviewRoutes } from './state-overview.openapi';
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { CommittedSchemaBindingSchema } from '@t3x-dev/api-client';
-import { exportCommittedState, StateExportIntegrityError } from '@t3x-dev/application';
+import {
+  exportCommittedState,
+  StateExportDocumentError,
+  StateExportIntegrityError,
+} from '@t3x-dev/application';
 import type { SemanticContent } from '@t3x-dev/core';
 import { projectCommitV2, validateTree, YOPS_STATE_MEDIA_TYPE, yvalueToTrees } from '@t3x-dev/core';
 import {
@@ -197,7 +201,7 @@ const exportStateRoute = createRoute({
   method: 'get',
   path: '/v1/commits/{hash}/export',
   tags: ['Commits'],
-  summary: 'Export the complete value of an exact committed State',
+  summary: 'Export an exact committed State as its complete value or as a plain document',
   request: {
     params: z.object({ hash: z.string().regex(/^sha256:[0-9a-f]{64}$/) }),
     query: z.object({
@@ -207,6 +211,7 @@ const exportStateRoute = createRoute({
         .string()
         .regex(/^sha256:[0-9a-f]{64}$/)
         .optional(),
+      scope: z.enum(['full-state-value', 'document']).optional(),
     }),
   },
   responses: {
@@ -217,7 +222,7 @@ const exportStateRoute = createRoute({
           schema: SuccessResponseSchema(
             z.object({
               format: z.enum(['json', 'yaml']),
-              scope: z.literal('full-state-value'),
+              scope: z.enum(['full-state-value', 'document']),
               mimeType: z.string(),
               filename: z.string(),
               content: z.string(),
@@ -241,7 +246,7 @@ const exportStateRoute = createRoute({
       },
     },
     400: {
-      description: 'Invalid format or descriptor',
+      description: 'Invalid format or descriptor, or a State a plain document cannot hold',
       content: { 'application/json': { schema: ErrorResponseSchema } },
     },
     403: {
@@ -265,7 +270,7 @@ const exportStateRoute = createRoute({
 
 commitRoutes.openapi(exportStateRoute, async (c) => {
   const { hash } = c.req.valid('param');
-  const { project_id: projectId, format, state_digest } = c.req.valid('query');
+  const { project_id: projectId, format, state_digest, scope } = c.req.valid('query');
   const db = await getDB();
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
@@ -282,6 +287,7 @@ commitRoutes.openapi(exportStateRoute, async (c) => {
           state: graph.state,
           format,
           expectedStateDigest: state_digest,
+          scope,
         }),
       },
       200
@@ -289,6 +295,9 @@ commitRoutes.openapi(exportStateRoute, async (c) => {
   } catch (error) {
     if (error instanceof StateExportIntegrityError) {
       return errorResponse(c, 'HASH_CONFLICT', error.message);
+    }
+    if (error instanceof StateExportDocumentError) {
+      return errorResponse(c, 'INVALID_REQUEST', error.message);
     }
     return errorResponse(c, 'INTERNAL_ERROR', 'Unable to verify and export the requested State');
   }

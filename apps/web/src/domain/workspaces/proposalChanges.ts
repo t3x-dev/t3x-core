@@ -1,12 +1,14 @@
-import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
+import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import {
   type ChangeKind,
   changeCrumbs,
   changeHeadline,
   displayName,
+  pathSteps,
 } from '@/domain/changes/changePresentation';
 import { authoringSemanticPath } from './authoringReview';
 import { replyFields } from './chatReferences';
+import { composePathSegment, composeValuesEqual } from './composeObjectChanges';
 
 type Field = ReturnType<typeof replyFields>[number];
 export type { ChangeKind };
@@ -46,18 +48,63 @@ export function cardChange(card: WorkspaceAuthoringCard): ProposalChange {
   };
 }
 
+function record(value: unknown): value is Record<string, TransitionProtocolValue> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Pair list entries by position only when that describes the edit. Otherwise keep the list whole. */
+function sameEntries(before: TransitionProtocolValue[], after: TransitionProtocolValue[]) {
+  return after.slice(0, before.length).every((next, index) => {
+    const previous = before[index];
+    if (record(previous) && record(next) && (previous.name ?? next.name) !== undefined)
+      return previous.name === next.name;
+    return before.length === after.length || composeValuesEqual(previous, next);
+  });
+}
+
+/** Show the values that changed inside a list or mapping, not two copies of the whole field. */
+function changedParts(field: Field): Field[] {
+  const { before, after } = field;
+  const part = (key: string, previous: Field['before'], next: Field['after']) =>
+    composeValuesEqual(previous, next)
+      ? []
+      : changedParts({
+          ...field,
+          path: `${field.path}/${key}`,
+          beforePath: field.beforePath === undefined ? undefined : `${field.beforePath}/${key}`,
+          label: field.label ? `${field.label}/${key}` : key,
+          before: previous,
+          after: next,
+        });
+  if (Array.isArray(before) && Array.isArray(after)) {
+    // Added and removed entries already read well as a list. Open it only for an edited entry.
+    const edited = before.some((item, index) => {
+      const next = after[index];
+      return record(item) && record(next) && !composeValuesEqual(item, next);
+    });
+    if (!edited || !sameEntries(before, after)) return [field];
+    const longer = before.length > after.length ? before : after;
+    return longer.flatMap((_, index) => part(`[${index}]`, before[index], after[index]));
+  }
+  if (record(before) && record(after) && Object.keys(before).length && Object.keys(after).length)
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((key) =>
+      part(composePathSegment(key), before[key], after[key])
+    );
+  return [field];
+}
+
 export function proposalChanges(cards: WorkspaceAuthoringCard[]) {
   const counts = { added: 0, edited: 0, removed: 0 };
   const groups = new Map<string, ChangeGroup>();
-  const fields = replyFields(cards);
+  const fields = replyFields(cards).flatMap(changedParts);
   const categories = new Map<string, { name: string; fields: number; cases: Set<string> }>();
   const rows: ProposalChange[] = [];
   fields.forEach((field, index) => {
     const { label, path, title, before, after } = field;
     const kind = before === undefined ? 'added' : after === undefined ? 'removed' : 'edited';
     counts[kind]++;
-    const split = label.lastIndexOf('/');
-    const parent = split < 0 ? '' : label.slice(0, split);
+    const parts = pathSteps(label);
+    const parent = parts.slice(0, -1).join('/');
     // Distinct storage paths can have identical display labels.
     const key = JSON.stringify([path.slice(0, path.lastIndexOf('/') + 1), parent, title]);
     const group: ChangeGroup = groups.get(key) ?? {
@@ -72,14 +119,13 @@ export function proposalChanges(cards: WorkspaceAuthoringCard[]) {
       ...field,
       key: index + '-' + path,
       kind,
-      name: displayName(label.slice(split + 1)),
+      name: displayName(parts.at(-1) ?? ''),
       crumbs: changeCrumbs(label, title),
     } satisfies ProposalChange;
     group.rows.push(row);
     rows.push(row);
     // Only the candidate envelope is structural. Preserve unknown categories
     // and count a case once even when it has multiple changed fields.
-    const parts = label.split('/');
     if (parts.length > 1 && parts[0] === 'candidate') parts.shift();
     const category = parts[0] || 'Document';
     const current = categories.get(category) ?? {

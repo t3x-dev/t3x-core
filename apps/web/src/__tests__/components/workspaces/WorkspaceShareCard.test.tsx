@@ -70,7 +70,13 @@ it.each([
   await screen.findByText('Earlier');
   expect(screen.getByText('Original')).toBeInTheDocument();
   expect(mocks.schema).toHaveBeenCalledWith('p', h1);
-  expect(mocks.yaml).toHaveBeenCalledWith('p', h1, 'yaml', expect.any(AbortSignal));
+  expect(mocks.yaml).toHaveBeenCalledWith(
+    'p',
+    h1,
+    'yaml',
+    'full-state-value',
+    expect.any(AbortSignal)
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Copy version link' }));
   expect(mocks.copy).toHaveBeenCalledWith(
     location.origin + '/team/settings/commits/1?view=structure&artifact=1'

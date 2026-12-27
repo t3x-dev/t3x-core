@@ -22,8 +22,25 @@ it('downloads the displayed exact revision without creating an output', async ()
   fireEvent.click(screen.getByRole('radio', { name: 'JSON' }));
   fireEvent.click(screen.getByRole('button', { name: 'Download' }));
   await waitFor(() => expect(mocks.download).toHaveBeenCalledWith(artifact));
-  expect(mocks.fetch).toHaveBeenCalledWith('project', digest, 'json', expect.any(AbortSignal));
+  expect(mocks.fetch).toHaveBeenLastCalledWith(
+    'project',
+    digest,
+    'json',
+    'document',
+    expect.any(AbortSignal)
+  );
   expect(screen.getByText('Download started.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: 'Full State' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+  await waitFor(() =>
+    expect(mocks.fetch).toHaveBeenLastCalledWith(
+      'project',
+      digest,
+      'json',
+      'full-state-value',
+      expect.any(AbortSignal)
+    )
+  );
 });
 
 it('shows download failures and permits retry', async () => {
@@ -55,7 +72,7 @@ it('cancels an abandoned export even when its transport resolves after switching
   const view = render(<StateExportButton projectId="project" commitDigest={digest} />);
   fireEvent.click(screen.getByRole('button', { name: 'Export' }));
   fireEvent.click(screen.getByRole('button', { name: 'Download' }));
-  const signal = mocks.fetch.mock.calls[0][3];
+  const signal = mocks.fetch.mock.calls[0][4];
   expect(signal.aborted).toBe(false);
   view.rerender(
     <StateExportButton projectId="project" commitDigest={`sha256:${'b'.repeat(64)}`} />

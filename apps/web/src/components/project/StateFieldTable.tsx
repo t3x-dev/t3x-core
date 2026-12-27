@@ -236,7 +236,7 @@ export function StateFieldTable<Row extends StatePointRow>({
         <Eye />
         {note ??
           (onToggleRow
-            ? 'Field tree only. For relations, use Version actions → Export full State.'
+            ? 'Field tree only. For relations, use Version actions → Export State → Full State.'
             : 'Values are shown as stored. Schema details explain their meaning.')}
       </footer>
     </div>

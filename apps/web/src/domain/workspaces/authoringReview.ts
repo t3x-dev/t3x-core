@@ -98,7 +98,7 @@ export function authoringSemanticPath(path: string): string | null {
     (match) => match[1] ?? match[2]
   );
   const slot = path.match(/\/slots\/(.+)$/)?.[1];
-  if (slot) keys.push(slot.replace(/^"|"$/g, ''));
+  if (slot) keys.push(slot.replace(/^"([^"]+)"$/, '$1'));
   return keys.length ? keys.join('/') : null;
 }
 

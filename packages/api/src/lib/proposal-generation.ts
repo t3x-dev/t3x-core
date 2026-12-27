@@ -162,6 +162,9 @@ When authoring.current is a t3x.dev/semantic-content document, operate on that c
 - address sequence items with bracket segments such as "[0]" and stable matches such as
   "[key=name]"; a bare numeric segment such as "/0/" is a mapping key, not an array index;
 - edit an existing node or item with a stable key-match path taken from schemaLayout;
+- when a slot already holds a list or mapping, address only the part that changes, for example
+  "slots/containers/[name=web]/image", and append new list entries. Never set the whole list or
+  mapping again: that restates values the request did not mention and blocks the commit;
 - add each new collection item with one append operation targeting the collection node's
   "children" (its itemPath without the final "[key=<item_key>]" segment), appending a complete
   node with a unique key, slots, and children: [];

@@ -2,6 +2,7 @@ import {
   buildTargetedReaskPrompt,
   decodeProposalGenerationOperation,
   decodeProposalGenerationValue,
+  generationValueAtPath,
   type LLMPrompt,
   type LLMProvider,
   LLMProviderError,
@@ -38,6 +39,19 @@ To create a missing tree node, append to its parent's children array or to conte
 Only for other YOps, use {"operationJson":"<complete native operation JSON>"} and use plain native values inside that string.
 The server decodes the transport values before replay. Apply this encoding to the native operation examples above.
 `.trim();
+
+/** True when a set overwrites a whole list or mapping that the Draft already holds. */
+function replacesExistingContainer(
+  operations: ProposalGenerationDraftV1['changes'][number]['operations'],
+  current: Parameters<typeof generationValueAtPath>[0]
+): boolean {
+  return operations.some((operation) => {
+    const set = (operation as { set?: { path?: unknown } } | null)?.set;
+    if (typeof set?.path !== 'string') return false;
+    const before = generationValueAtPath(current, set.path);
+    return before !== null && typeof before === 'object' && Object.keys(before).length > 0;
+  });
+}
 
 function statedClaimHasExactSupport(
   claim: ProposalGenerationDraftV1['intent'],
@@ -291,6 +305,17 @@ export function createProposalGenerationModel(resolved: {
                     unsupported.set(
                       change.id,
                       'Source-only mode requires verbatim source support.'
+                    );
+                  // Guided review always blocks this shape. Ask once for the exact edit;
+                  // review still judges whatever comes back.
+                  else if (
+                    attempt === 1 &&
+                    generation.profile.id === 'guided' &&
+                    replacesExistingContainer(change.operations, workspace.authoring.current)
+                  )
+                    unsupported.set(
+                      change.id,
+                      'This replaces an entire existing list or mapping. Address only the fields that change, for example "slots/containers/[name=web]/image", and append new list entries. Use source_backed with an exact quote only for values a source states verbatim. Otherwise keep the change inferred.'
                     );
                   continue;
                 }

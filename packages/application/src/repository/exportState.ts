@@ -1,14 +1,21 @@
 import { createHash } from 'node:crypto';
 import {
+  decodeRepositorySemanticState,
+  REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
+  type TreeNode,
+} from '@t3x-dev/core';
+import {
   type CommitV2,
   canonicalizeProtocolValue,
   describeProtocolObject,
+  type ProtocolValue,
   type State,
 } from '@t3x-dev/transition';
 import { dump, JSON_SCHEMA } from 'js-yaml';
 
 export class StateExportIntegrityError extends Error {}
 export class StateExportFormatError extends Error {}
+export class StateExportDocumentError extends Error {}
 
 interface CommittedStateInput {
   commitDigest: string;
@@ -29,15 +36,58 @@ export function verifyCommittedStateIdentity(input: CommittedStateInput) {
   return { sourceCommit, sourceState };
 }
 
-/** Export a verified commit's complete value. Never resolve a mutable ref here. */
-export function exportCommittedState(input: CommittedStateInput & { format: string }) {
+export type StateExportScope = 'full-state-value' | 'document';
+
+function documentFields({ slots, children }: TreeNode): Record<string, unknown> {
+  // Entries keep a field named __proto__ as data.
+  const fields = new Map<string, unknown>(Object.entries(slots));
+  for (const child of children) {
+    if (fields.has(child.key)) {
+      throw new StateExportDocumentError(
+        `Two fields share the name "${child.key}", so a plain file cannot hold both. Export the full State instead.`
+      );
+    }
+    fields.set(child.key, documentFields(child));
+  }
+  return Object.fromEntries(fields);
+}
+
+/** The file a person wrote: fields without the storage envelope or the schema's root name. */
+function plainDocument(state: State): unknown {
+  const value = state.value;
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    (value as Record<string, unknown>).domain !== REPOSITORY_SEMANTIC_CONTENT_DOMAIN
+  ) {
+    return value;
+  }
+  const { trees, relations } = decodeRepositorySemanticState(state);
+  if (relations.length > 0) {
+    throw new StateExportDocumentError(
+      'This State has relations, which a plain file cannot hold. Export the full State instead.'
+    );
+  }
+  return documentFields(trees.length === 1 ? trees[0]! : { key: '', slots: {}, children: trees });
+}
+
+/** Export a verified commit's value. Never resolve a mutable ref here. */
+export function exportCommittedState(
+  input: CommittedStateInput & { format: string; scope?: StateExportScope }
+) {
+  const scope = input.scope ?? 'full-state-value';
   const { sourceCommit, sourceState } = verifyCommittedStateIdentity(input);
   if (input.format !== 'json' && input.format !== 'yaml') {
     throw new StateExportFormatError('This export supports JSON and YAML only');
   }
   // Canonicalization validates the protocol value and orders keys before serialization.
   // JSON.parse also removes prototypes without changing the committed value.
-  const value = JSON.parse(canonicalizeProtocolValue(input.state.value));
+  const value = JSON.parse(
+    canonicalizeProtocolValue(
+      scope === 'document' ? (plainDocument(input.state) as ProtocolValue) : input.state.value
+    )
+  );
   const content =
     input.format === 'json'
       ? `${JSON.stringify(value, null, 2)}\n`
@@ -52,9 +102,9 @@ export function exportCommittedState(input: CommittedStateInput & { format: stri
         });
   return {
     format: input.format,
-    scope: 'full-state-value' as const,
+    scope,
     mimeType: input.format === 'json' ? 'application/json' : 'application/yaml',
-    filename: `state-${sourceCommit.digest.slice(7, 19)}.${input.format}`,
+    filename: `${scope === 'document' ? 'document' : 'state'}-${sourceCommit.digest.slice(7, 19)}.${input.format}`,
     content,
     byteLength: Buffer.byteLength(content, 'utf8'),
     byteDigest: `sha256:${createHash('sha256').update(content, 'utf8').digest('hex')}`,

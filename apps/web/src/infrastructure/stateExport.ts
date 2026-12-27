@@ -1,4 +1,8 @@
-import { type DownloadArtifact, StateExportArtifactSchema } from '@t3x-dev/api-client';
+import {
+  type DownloadArtifact,
+  type StateExportArtifact,
+  StateExportArtifactSchema,
+} from '@t3x-dev/api-client';
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
 
 export function supportsExactStateExport(projectId: string, digest: string) {
@@ -9,9 +13,10 @@ export async function fetchStateExport(
   projectId: string,
   digest: string,
   format: 'json' | 'yaml',
+  scope: StateExportArtifact['scope'],
   signal?: AbortSignal
 ) {
-  const query = new URLSearchParams({ project_id: projectId, format });
+  const query = new URLSearchParams({ project_id: projectId, format, scope });
   const response = await fetchWithTimeout(
     `${API_V1}/commits/${encodeURIComponent(digest)}/export?${query}`,
     undefined,
@@ -19,11 +24,12 @@ export async function fetchStateExport(
     signal
   );
   const artifact = StateExportArtifactSchema.parse(await handleResponse(response));
+  if (artifact.scope !== scope) throw new Error('Export does not match the selected contents');
   return verifyStateExport(artifact, digest, format);
 }
 
 export async function verifyStateExport(
-  artifact: import('@t3x-dev/api-client').StateExportArtifact,
+  artifact: StateExportArtifact,
   digest: string,
   format: 'json' | 'yaml'
 ) {

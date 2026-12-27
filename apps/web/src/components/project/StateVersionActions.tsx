@@ -71,11 +71,11 @@ export function StateVersionActions({
                   show();
                 }}
               >
-                <Download aria-hidden="true" /> Export full State
+                <Download aria-hidden="true" /> Export State
               </button>
               <p>
                 {supported
-                  ? 'All fields and relations as YAML or JSON.'
+                  ? 'A plain file, or the full State with relations.'
                   : 'Full export is unavailable for this revision.'}
               </p>
             </div>
