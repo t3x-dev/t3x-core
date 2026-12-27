@@ -6,6 +6,7 @@ import type {
 import { ArrowRight } from 'lucide-react';
 import { shortHash } from '@/domain/format/formatters';
 import { describeDefinitionChanges } from '@/domain/schemas/schemaComparison';
+import { undeclaredFieldPolicy } from '@/domain/schemas/schemaStrictness';
 import s from './SchemaAdoptionSummary.module.css';
 import { DefinitionYaml } from './SchemaStructure';
 
@@ -57,6 +58,7 @@ export function SchemaAdoptionSummary({
           <h3>Proposed definition</h3>
           <strong>{revision ? 'Candidate r' + revision : 'Selected sources'}</strong>{' '}
           <code title={data.schemaHash}>{shortHash(data.schemaHash)}</code>
+          <div className={s.sources}>{undeclaredFieldPolicy(data.schema)}</div>
           {!!sources?.length && (
             <div className={s.sources}>
               {sources.map((source) => (

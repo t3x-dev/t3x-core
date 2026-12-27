@@ -68,6 +68,12 @@ function buildPromptSlot(
   }
   if (slot.gapQuestion !== undefined) promptSlot.gapQuestion = slot.gapQuestion;
   if (slot.yopsHint !== undefined) promptSlot.yopsHint = { ...slot.yopsHint };
+  if (slot.items !== undefined) promptSlot.items = structuredClone(slot.items);
+  if (slot.itemKey !== undefined) promptSlot.itemKey = slot.itemKey;
+  if (slot.properties !== undefined) promptSlot.properties = structuredClone(slot.properties);
+  if (slot.requiredProperties !== undefined) {
+    promptSlot.requiredProperties = [...slot.requiredProperties];
+  }
 
   return promptSlot;
 }

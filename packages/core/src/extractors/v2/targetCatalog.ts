@@ -30,6 +30,11 @@ export interface ExtractionTarget {
   pattern?: string;
   format?: string;
   provenanceRequired?: boolean;
+  /** Shape of the value inside a list or object field. */
+  value_contract?: Pick<
+    PromptSlotContract,
+    'items' | 'itemKey' | 'properties' | 'requiredProperties'
+  >;
   source: 'current_state' | 'yschema';
 }
 
@@ -69,6 +74,11 @@ interface MutableTarget {
   pattern?: string;
   format?: string;
   provenanceRequired?: boolean;
+  /** Shape of the value inside a list or object field. */
+  value_contract?: Pick<
+    PromptSlotContract,
+    'items' | 'itemKey' | 'properties' | 'requiredProperties'
+  >;
   source: 'current_state' | 'yschema';
 }
 
@@ -175,6 +185,16 @@ function slotToTarget(slot: PromptSlotContract, rootKey?: string): MutableTarget
     ...(slot.format ? { format: slot.format } : {}),
     ...(slot.provenanceRequired !== undefined
       ? { provenanceRequired: slot.provenanceRequired }
+      : {}),
+    ...(slot.items || slot.properties
+      ? {
+          value_contract: {
+            ...(slot.items ? { items: slot.items } : {}),
+            ...(slot.itemKey ? { itemKey: slot.itemKey } : {}),
+            ...(slot.properties ? { properties: slot.properties } : {}),
+            ...(slot.requiredProperties ? { requiredProperties: slot.requiredProperties } : {}),
+          },
+        }
       : {}),
     source: 'yschema',
   };

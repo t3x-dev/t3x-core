@@ -34,6 +34,13 @@ export interface SlotSchema {
   contentKind?: ContentKind;
   provenanceRequired?: boolean;
   yopsHint?: YOpsHint;
+  /** Contract for every item of an `array` value. */
+  items?: SlotSchema;
+  /** Property that identifies an item. It is required and must be unique in the list. */
+  itemKey?: string;
+  /** Contracts for the properties of an `object` value. Names may use any case. */
+  properties?: Record<string, SlotSchema>;
+  requiredProperties?: string[];
 }
 
 export interface NodeSchema {
@@ -138,6 +145,10 @@ export interface PromptSlotContract {
   provenanceRequired?: boolean;
   gapQuestion?: string;
   yopsHint?: YOpsHint;
+  items?: SlotSchema;
+  itemKey?: string;
+  properties?: Record<string, SlotSchema>;
+  requiredProperties?: string[];
 }
 
 export interface PromptRelationTypeContract {
@@ -195,6 +206,13 @@ export interface ValidationGap {
   details?: Record<string, unknown>;
 }
 
+/** Content a flexible schema accepts but does not describe. Never blocks a change. */
+export interface ValidationWarning {
+  code: 'UNDECLARED_FIELD';
+  path: ValidationLocation;
+  message: string;
+}
+
 export interface FixProposal {
   id: string;
   code: string;
@@ -216,6 +234,8 @@ export interface ValidationResult {
   errors: ValidationError[];
   gaps: ValidationGap[];
   fixes: FixProposal[];
+  /** Present only when a flexible schema accepted undeclared fields. */
+  warnings?: ValidationWarning[];
 }
 
 export interface ProvenanceRef {

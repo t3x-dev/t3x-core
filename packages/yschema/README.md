@@ -59,3 +59,37 @@ if (!result.valid) {
   console.log(result.errors);
 }
 ```
+
+## Lists and objects
+
+A field of type `array` or `object` is unchecked inside until the schema
+describes its contents:
+
+```yaml
+yschema: "0.1"
+name: kubernetes-pod
+strict: true
+nodes:
+  spec:
+    slots:
+      containers:
+        type: array
+        itemKey: name # required and unique in the list
+        items:
+          type: object
+          requiredProperties: [name, image]
+          properties:
+            name: { type: string }
+            image: { type: string }
+            imagePullPolicy: { enum: [Always, IfNotPresent, Never] }
+```
+
+An error names the exact item, such as `spec/containers/1/image`. Property names
+may use any case. `default`, `provenanceRequired` and `yopsHint` apply to a whole
+field, not to a value inside it.
+
+## Strict and flexible
+
+`strict: true` rejects anything the schema does not declare. Without it, the same
+content is accepted and listed in `result.warnings`, which never affects `valid`
+or `ready`.

@@ -33,6 +33,7 @@ export type {
   ValidationInput,
   ValidationLocation,
   ValidationResult,
+  ValidationWarning,
   YOpsHint,
   YSchema,
   YSchemaFixOp,

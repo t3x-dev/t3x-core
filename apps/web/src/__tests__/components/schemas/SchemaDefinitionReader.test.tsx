@@ -79,3 +79,10 @@ it('shows the exact constraint in structure and YAML while finding nested fields
   expect(screen.getByText(/minLength: 1/)).toBeVisible();
   expect(screen.getByText(/minimum: 0/)).toBeVisible();
 });
+
+it('says what the schema does with fields it does not describe', () => {
+  const { rerender } = render(<SchemaDefinitionReader definition={{ name: 'a' }} version="1" />);
+  expect(screen.getByText(/^Flexible · /)).toBeInTheDocument();
+  rerender(<SchemaDefinitionReader definition={{ name: 'a', strict: true }} version="1" />);
+  expect(screen.getByText(/^Strict · /)).toBeInTheDocument();
+});

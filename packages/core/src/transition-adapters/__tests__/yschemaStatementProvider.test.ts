@@ -11,6 +11,7 @@ import {
   runYSchemaRootStatementProvider,
   runYSchemaStatementProvider,
   YSCHEMA_NATIVE_PROFILE,
+  yschemaSiblingRoots,
 } from '../yschemaStatementProvider';
 
 const schema: YSchema = {
@@ -302,5 +303,59 @@ describe('YSchema Statement provider', () => {
     expect(first.subjects).toEqual(second.subjects);
     expect(describeProtocolObject(first)).not.toEqual(describeProtocolObject(second));
     expect(describeProtocolObject(state)).toEqual(before);
+  });
+});
+
+describe('sections outside the schema root', () => {
+  const strictSchema: YSchema = { ...schema, strict: true };
+  const content = { device: { name: 'Kitchen sensor', enabled: true } };
+  const native = createYOpsState({ document: content, legacy: { a: 1 }, extra: { b: 2 } });
+  const semantic = createRepositorySemanticState({
+    trees: yvalueToTrees({ document: content, legacy: { a: 1 }, extra: { b: 2 } }),
+    relations: [],
+  });
+
+  function run(state: State, candidate: YSchema, inheritedRoots?: string[]) {
+    const scope = { rootKey: 'document', ...(inheritedRoots ? { inheritedRoots } : {}) };
+    const validate =
+      state === native
+        ? runYSchemaRootStatementProvider
+        : runRepositorySemanticYSchemaStatementProvider;
+    return validate({
+      state,
+      schema: candidate,
+      ...metadata,
+      schemaResource: createYSchemaResourceDescriptor('urn:t3x:test:yschema:scope', candidate),
+      context: {
+        mode: 'bound',
+        resource: createYSchemaContextDescriptor('urn:t3x:test:context:scope', scope),
+      },
+      ...scope,
+    }).predicate;
+  }
+
+  it.each([
+    ['native', native],
+    ['semantic', semantic],
+  ])('rejects only sections a strict %s document did not already have', (_kind, state) => {
+    expect(yschemaSiblingRoots(state, 'document')).toEqual(['extra', 'legacy']);
+    expect(run(state, strictSchema, ['legacy'])).toMatchObject({
+      outcome: 'failed',
+      errors: [{ code: 'UNEXPECTED_NODE', path: 'extra' }],
+    });
+    expect(run(state, strictSchema, ['extra', 'legacy'])).toMatchObject({ outcome: 'passed' });
+    expect(run(state, schema, [])).toMatchObject({ outcome: 'passed' });
+  });
+
+  it('keeps the previous result and context identity when the caller gives no Base', () => {
+    expect(run(native, strictSchema)).toMatchObject({ outcome: 'passed' });
+    const digest = (scope: { rootKey: string; inheritedRoots?: string[] }) =>
+      createYSchemaContextDescriptor('urn:x', scope).digest;
+    expect(digest({ rootKey: 'document', inheritedRoots: undefined })).toBe(
+      digest({ rootKey: 'document' })
+    );
+    expect(digest({ rootKey: 'document', inheritedRoots: [] })).not.toBe(
+      digest({ rootKey: 'document' })
+    );
   });
 });

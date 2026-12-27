@@ -10,6 +10,7 @@ import {
   runYSchemaStatementProvider,
   YSCHEMA_VALIDATION_PREDICATE_TYPE,
   yopsStateCodec,
+  yschemaSiblingRoots,
 } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -177,6 +178,7 @@ export async function prepareWorkspaceAuthoringReview(input: {
                     validationTree(verification.result, rootKey, semantic),
                     { committedHead: schemaUnchanged ? basis.refHead : null }
                   );
+                  const inheritedRoots = yschemaSiblingRoots(context.base, rootKey);
                   const options = {
                     state: verification.result,
                     schema: schemaValue,
@@ -188,12 +190,13 @@ export async function prepareWorkspaceAuthoringReview(input: {
                       mode: 'bound' as const,
                       resource: createYSchemaContextDescriptor(
                         `t3x://workspaces/${encodeURIComponent(input.workspaceId)}/revisions/${context.workspaceRevision}/validation`,
-                        { provenanceByPath, rootKey }
+                        { provenanceByPath, rootKey, inheritedRoots }
                       ),
                     },
                     environment: { mode: 'unspecified' as const },
                     provenanceByPath,
                     rootKey,
+                    inheritedRoots,
                     actor: issuer,
                     tool: { name: '@t3x-dev/yschema', version: '1' },
                     run: verification.run,

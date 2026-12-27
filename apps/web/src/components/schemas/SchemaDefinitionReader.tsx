@@ -3,6 +3,7 @@
 import { dump } from 'js-yaml';
 import { Check, CircleAlert, Copy } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { undeclaredFieldPolicy } from '@/domain/schemas/schemaStrictness';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './SchemaDefinitionReader.module.css';
@@ -122,6 +123,7 @@ export function SchemaDefinitionReader({
           <p>
             {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · exact version
           </p>
+          <p>{undeclaredFieldPolicy(definition)}</p>
         </div>
         <div className={styles.actions}>
           <button
