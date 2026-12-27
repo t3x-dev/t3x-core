@@ -1,8 +1,8 @@
 # T3X Documentation
 
-T3X is version control for structured state. It helps people and agents review,
-validate, and commit changes without losing their source, checks, decisions, or
-history.
+T3X is the change engine for YAML and JSON: version control for structured state.
+It helps people and agents review, validate, and commit changes without losing
+their source, checks, decisions, or history.
 
 YOps and YSchema remain independently useful engines. Their detailed package
 documentation lives next to the code.

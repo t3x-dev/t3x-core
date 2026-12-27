@@ -66,7 +66,7 @@ test('syncProductDisplayVersions updates changed internal workspace source versi
 
   assert.deepEqual(
     changes.map((change) => change.relativePath),
-    ['release/product-version.json', 'packages/core/package.json']
+    ['release/product-version.json', 'README.md', 'packages/core/package.json']
   );
   assert.equal(readPackageVersion(repoRoot, 'apps/local'), '1.0.0');
   assert.equal(readPackageVersion(repoRoot, 'packages/yops'), '1.1.0');
@@ -78,7 +78,7 @@ test('syncProductDisplayVersions updates changed internal workspace source versi
     JSON.parse(readFileSync(join(repoRoot, 'release/product-version.json'))).version,
     '1.1.0'
   );
-  assert.match(readFileSync(join(repoRoot, 'README.md'), 'utf8'), /alpha-v1\.0\.0/);
+  assert.match(readFileSync(join(repoRoot, 'README.md'), 'utf8'), /alpha-v1\.1\.0/);
 });
 
 test('syncProductDisplayVersions can intentionally update all internal workspace source versions', () => {
@@ -102,12 +102,17 @@ test('syncProductDisplayVersions can intentionally update all internal workspace
 
   assert.deepEqual(
     changes.map((change) => change.relativePath),
-    ['release/product-version.json', 'apps/web/package.json', 'packages/core/package.json']
+    [
+      'release/product-version.json',
+      'README.md',
+      'apps/web/package.json',
+      'packages/core/package.json',
+    ]
   );
   assert.equal(readPackageVersion(repoRoot, 'packages/yops'), '1.1.0');
   assert.equal(readPackageVersion(repoRoot, 'apps/web'), '1.1.0');
   assert.equal(readPackageVersion(repoRoot, 'packages/core'), '1.1.0');
-  assert.match(readFileSync(join(repoRoot, 'README.md'), 'utf8'), /alpha-v1\.0\.0/);
+  assert.match(readFileSync(join(repoRoot, 'README.md'), 'utf8'), /alpha-v1\.1\.0/);
 });
 
 test('syncProductDisplayVersions updates changed public package README release status', () => {
@@ -150,29 +155,38 @@ test('syncProductDisplayVersions updates changed public package README release s
   );
 });
 
-test('syncProductDisplayVersions repairs the root README alpha badge from the local package version', () => {
+test('syncProductDisplayVersions maps the root README to the product and package versions', () => {
   const repoRoot = makeTempRoot();
+  const readmePath = join(repoRoot, 'README.md');
 
   writePackageJson(repoRoot, 'apps/local', '@t3x-dev/local', '1.0.0');
+  writePackageJson(repoRoot, 'packages/yops', '@t3x-dev/yops', '1.2.1');
   writeFileSync(
-    join(repoRoot, 'README.md'),
-    '<img src="https://img.shields.io/badge/alpha-v1.3.0%20public-green" alt="public alpha v1.3.0" />\n',
+    readmePath,
+    [
+      '<img src="https://img.shields.io/badge/alpha-v1.2.0%20public-green" alt="public alpha v1.2.0" />',
+      '[**T3X v1.2.0**](https://github.com/t3x-dev/t3x-core/releases/tag/t3x-v1.2.0)',
+      '| [`@t3x-dev/local`](apps/local/) | public alpha | 0.9.0 | Run locally |',
+      '| [`@t3x-dev/yops`](packages/yops/) | public alpha | 1.1.0 | Change YAML |',
+      '',
+    ].join('\n'),
     'utf8'
   );
+  const sync = () =>
+    syncProductDisplayVersions({
+      changedWorkspacePackagePaths: new Set(),
+      releaseSurface,
+      rootDir: repoRoot,
+      version: '1.3.0',
+    }).map((change) => change.relativePath);
 
-  const changes = syncProductDisplayVersions({
-    changedWorkspacePackagePaths: new Set(),
-    releaseSurface,
-    rootDir: repoRoot,
-    version: '1.3.0',
-  });
-
-  assert.deepEqual(
-    changes.map((change) => change.relativePath),
-    ['release/product-version.json', 'README.md']
-  );
-  assert.match(readFileSync(join(repoRoot, 'README.md'), 'utf8'), /alpha-v1\.0\.0/);
-  assert.match(readFileSync(join(repoRoot, 'README.md'), 'utf8'), /public alpha v1\.0\.0/);
+  assert.deepEqual(sync(), ['release/product-version.json', 'README.md']);
+  const readme = readFileSync(readmePath, 'utf8');
+  assert.match(readme, /alpha-v1\.3\.0%20public-green" alt="public alpha v1\.3\.0"/);
+  assert.match(readme, /\[\*\*T3X v1\.3\.0\*\*\]\([^)]+\/t3x-v1\.3\.0\)/);
+  assert.match(readme, /\(apps\/local\/\) \| public alpha \| 1\.0\.0 \| Run locally \|/);
+  assert.match(readme, /\(packages\/yops\/\) \| public alpha \| 1\.2\.1 \| Change YAML \|/);
+  assert.deepEqual(sync(), []);
 });
 
 test('planProductDisplayVersionSync is read-only', () => {
@@ -191,8 +205,9 @@ test('planProductDisplayVersionSync is read-only', () => {
     version: '1.1.0',
   });
 
-  assert.equal(changes.length, 2);
+  assert.equal(changes.length, 3);
   assert.equal(readPackageVersion(repoRoot, 'packages/core'), '1.0.1');
+  assert.match(readFileSync(join(repoRoot, 'README.md'), 'utf8'), /alpha-v1\.0\.0/);
 });
 
 function makeTempRoot() {

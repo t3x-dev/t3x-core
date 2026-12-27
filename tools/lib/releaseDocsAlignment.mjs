@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifyVersions } from '../verify-versions.mjs';
+import { findReadmeVersionProblems } from './readmeVersions.mjs';
 import { validateReleaseSurface } from './releaseSurface.mjs';
 
 function toRootUrl(rootDir) {
@@ -22,29 +23,6 @@ function readRepoText(rootDir, relativePath) {
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function validateReadmeAlphaBadge({ readme, expectedVersion, errors }) {
-  const badgeMatch = readme.match(
-    /<img src="https:\/\/img\.shields\.io\/badge\/alpha-v([^"]+?)%20public-green" alt="([^"]+)" \/>/
-  );
-
-  if (!badgeMatch) {
-    errors.push('README.md must include the public alpha version badge.');
-    return;
-  }
-
-  const badgeVersion = badgeMatch[1];
-  const badgeAlt = badgeMatch[2];
-  const expectedBadgeAlt = `public alpha v${expectedVersion}`;
-
-  if (badgeVersion !== expectedVersion) {
-    errors.push(`README.md alpha badge must be v${expectedVersion}, found v${badgeVersion}.`);
-  }
-
-  if (badgeAlt !== expectedBadgeAlt) {
-    errors.push(`README.md alpha badge alt must be "${expectedBadgeAlt}", found "${badgeAlt}".`);
-  }
 }
 
 function validateReadmeWorkflowBadges({ rootDir, readme, errors }) {
@@ -83,7 +61,7 @@ function validateReadmeAvailability({ readme, releaseSurface, errors }) {
 
     if (!rowPattern.test(readme)) {
       errors.push(
-        `README.md Availability table must list ${entry.name} at ${entry.path}/ with status "${expectedStatus}".`
+        `README.md Versions table must list ${entry.name} at ${entry.path}/ with status "${expectedStatus}".`
       );
     }
   }
@@ -173,11 +151,18 @@ export async function validateReleaseDocsAlignment({
   const stability = readRepoText(rootUrl, 'docs/stability.md');
 
   if (versionResult.expectedVersion) {
-    validateReadmeAlphaBadge({
-      readme,
-      expectedVersion: versionResult.expectedVersion,
-      errors,
-    });
+    const productVersion = JSON.parse(
+      readRepoText(rootUrl, 'release/product-version.json')
+    ).version;
+    errors.push(
+      ...findReadmeVersionProblems({
+        readme,
+        productVersion,
+        packages: releaseSurface.packages
+          .filter((entry) => entry.npm_publish === true)
+          .map((entry) => ({ name: entry.name, version: packageVersionByName.get(entry.name) })),
+      })
+    );
     validatePackageReadmeReleaseStatus({
       errors,
       packageVersionByName,

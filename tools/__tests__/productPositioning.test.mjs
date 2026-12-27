@@ -13,9 +13,11 @@ test('root README presents the product before its internal architecture', () => 
 
   assert.match(readme, /Version control for structured state\./);
   assert.match(readme, /Review, validate, and commit changes from people and agents\./);
-  assert.match(readme, /control plane for structured state changes/i);
-  assert.match(readme, /Review before commit\./);
-  assert.match(readme, /One path for people and agents\./);
+  assert.match(readme, /The change engine for YAML and JSON\./);
+  assert.match(readme, /## Where T3X fits/);
+  // Kubernetes and full Compose coverage are goals, not shipped behavior.
+  assert.match(readme, /\| Kubernetes manifests \| Not yet \|/);
+  assert.match(readme, /does not validate items inside lists/i);
   assert.match(readme, /remain internal\s+or preview surfaces and may change/);
   assert.doesNotMatch(readme, /## Architecture/);
   assert.doesNotMatch(readme, /## The Transition model/);
