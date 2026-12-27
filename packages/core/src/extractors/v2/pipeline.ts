@@ -27,6 +27,7 @@ import {
   normalizeLooseProviderDraft,
   ProviderExtractionDraftSchema,
 } from './providerDraft';
+import { type ExtractionSchema, schemaPathGuidance } from './schemaPaths';
 import type { CompiledMutationPlan, ExtractionDraft, ExtractionMode } from './types';
 
 export interface ExtractionV2PipelineInput {
@@ -49,6 +50,8 @@ export interface ExtractionV2PipelineInput {
   snapshot?: SemanticContent;
   extractedAt?: string;
   contextText?: string;
+  /** Schema bound to the document. Its names keep their exact spelling. */
+  schema?: ExtractionSchema;
   /**
    * Optional extraction style. When supplied, drives a style summary line
    * + granularity-specific budget rules in the system prompt. Omitted
@@ -365,6 +368,7 @@ function compilePlanForStyle(input: {
   draft: ExtractionDraft;
   style: ExtractionStyleConfig | undefined;
   snapshot?: SemanticContent;
+  schema?: ExtractionSchema;
   model: string;
   extractedAt?: string;
   turns: readonly PromptTurnInput[];
@@ -385,6 +389,7 @@ function compilePlanForStyle(input: {
   const compiled = compileExtractionDraft({
     draft: selection.draft,
     baseline: input.snapshot,
+    schema: input.schema,
     sourceModel: input.model,
     extractedAt: input.extractedAt ?? new Date().toISOString(),
     turnHashByTag: input.turnHashByTag,
@@ -413,6 +418,7 @@ function compilePlanForStyle(input: {
 function buildPresetVariants(input: {
   draft: ExtractionDraft;
   snapshot?: SemanticContent;
+  schema?: ExtractionSchema;
   model: string;
   extractedAt?: string;
   turns: readonly PromptTurnInput[];
@@ -816,7 +822,9 @@ export async function runExtractionV2Pipeline(
     providerId: input.providerId,
     turns: taggedTurns,
     snapshot: input.snapshot,
-    contextText: input.contextText,
+    contextText: [input.contextText, input.schema && schemaPathGuidance(input.schema)]
+      .filter(Boolean)
+      .join('\n\n'),
     style: generationStyle,
   });
   let prompt = basePrompt;
@@ -869,6 +877,7 @@ export async function runExtractionV2Pipeline(
     const compiled = compileExtractionDraft({
       draft: selection.draft,
       baseline: input.snapshot,
+      schema: input.schema,
       sourceModel: input.model,
       extractedAt,
       turnHashByTag,
@@ -903,6 +912,7 @@ export async function runExtractionV2Pipeline(
         const partial = compileExtractionDraft({
           draft: selection.draft,
           baseline: input.snapshot,
+          schema: input.schema,
           sourceModel: input.model,
           extractedAt,
           turnHashByTag,
@@ -988,6 +998,7 @@ export async function runExtractionV2Pipeline(
       ? buildPresetVariants({
           draft: authoritativeDraft,
           snapshot: input.snapshot,
+          schema: input.schema,
           model: input.model,
           extractedAt,
           turns: input.turns,

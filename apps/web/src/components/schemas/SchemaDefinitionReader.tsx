@@ -172,7 +172,7 @@ export function SchemaDefinitionReader({
                 const required = Array.isArray(spec.requiredSlots) ? spec.requiredSlots : [];
                 const mode = nodeMode(spec);
                 const properties = Object.entries(spec).filter(
-                  ([key]) => !['slots', 'requiredSlots', 'children'].includes(key)
+                  ([key]) => !['slots', 'requiredSlots', 'children', 'value'].includes(key)
                 );
                 return (
                   <details
@@ -187,8 +187,9 @@ export function SchemaDefinitionReader({
                         {mode ? `${schemaModeLabels[mode].name} · ` : ''}
                         {spec.required === true ? 'Required node · ' : ''}
                         {spec.repeated === true ? 'Named set · ' : ''}
-                        {Object.keys(slots).length}{' '}
-                        {Object.keys(slots).length === 1 ? 'field' : 'fields'}
+                        {spec.value !== undefined
+                          ? 'Single value'
+                          : `${Object.keys(slots).length} ${Object.keys(slots).length === 1 ? 'field' : 'fields'}`}
                       </span>
                     </summary>
                     <div className={styles.nodeBody}>
@@ -206,6 +207,13 @@ export function SchemaDefinitionReader({
                             </div>
                           ))}
                         </dl>
+                      ) : null}
+                      {spec.value !== undefined ? (
+                        <ul aria-label={`Restrictions for ${path}`}>
+                          {describeFieldRestrictions(record(spec.value) ?? {}).map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
                       ) : null}
                       {spec.children === 'any' ? <p>Any child node is allowed.</p> : null}
                       {Object.entries(slots).map(([key, rawSlot]) => {

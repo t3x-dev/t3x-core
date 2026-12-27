@@ -220,8 +220,8 @@ export function PreparationChangeForm({
         </p>
       ) : change.kind === 'rename_node' ? (
         <p className="text-xs text-[var(--text-secondary)]">
-          Use a lowercase node key. If relations reference this node, add explicit changes for their
-          endpoints too.
+          Start with a letter or number, then use letters, numbers, _, . or -. If relations
+          reference this node, add explicit changes for their endpoints too.
         </p>
       ) : null}
     </fieldset>

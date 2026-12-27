@@ -90,6 +90,7 @@ export {
   type ExtractionFailureCode,
   type ExtractionMode,
   type ExtractionOutcome,
+  type ExtractionSchema,
   type ExtractionTarget,
   type ExtractionTargetCatalog,
   type ExtractionTargetValueType,

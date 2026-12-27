@@ -1,4 +1,5 @@
 import type { SchemaPreparationPreview, TransitionProtocolValue } from '@t3x-dev/api-client';
+import { isItemKey } from '@t3x-dev/yschema';
 import { draftPathSegment, isSemanticEnvelope } from '@/domain/workspaces/draftStructure';
 import { editablePreparationCommand, type PreparationChange } from './SchemaPreparationFields';
 
@@ -16,7 +17,7 @@ export function requiredContentChange(
   if (!nodeMissing && !['REQUIRED_SLOT_MISSING', 'DEFAULT_REQUIRES_APPROVAL'].includes(issue.code))
     return;
   const parts = issue.path.split('/');
-  if (!parts.length || parts.some((part) => !/^[a-z][a-z0-9_]*$/.test(part))) return;
+  if (!parts.length || parts.some((part) => !isItemKey(part))) return;
   let children = record(data.schema.nodes);
   let definition: Record<string, unknown> = {};
   for (let index = 0; index < parts.length; index++) {
@@ -24,12 +25,17 @@ export function requiredContentChange(
     if (!Object.keys(definition).length) return;
     if (definition.repeated && index < parts.length - 1) index++;
     if (index === parts.length - 2 && !nodeMissing) {
-      definition = record(record(definition.slots)[parts.at(-1)!]);
+      const key = parts.at(-1)!;
+      definition = record(
+        record(definition.slots)[key] ?? record(record(definition.children)[key]).value
+      );
       break;
     }
     children = record(definition.children);
   }
-  const defaultValue = definition.default;
+  // A top-level single value, such as `kind`, is a slot of the document root.
+  if (!nodeMissing && parts.length === 1) definition = record(definition.value);
+  const defaultValue = definition.default ?? definition.const;
   const value = nodeMissing ? {} : defaultValue !== undefined ? defaultValue : '';
   const logical = [data.rootKey, ...parts];
   let path = logical.map(draftPathSegment).join('/');

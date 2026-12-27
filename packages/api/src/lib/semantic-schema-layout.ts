@@ -6,6 +6,7 @@ import {
   repositorySemanticYSchemaTree,
 } from '@t3x-dev/core';
 import {
+  ITEM_KEY_PATTERN,
   type NodeSchema,
   type SchemaMode,
   type SlotSchema,
@@ -19,6 +20,7 @@ export interface SemanticSchemaLayoutSlot {
   required: boolean;
   type?: string;
   enum?: unknown[];
+  const?: unknown;
   description?: string;
   items?: SlotSchema;
   itemKey?: string;
@@ -54,10 +56,34 @@ export interface SemanticSchemaLayout {
   rootKey: string;
   rootPath: string;
   itemKeyPattern: string;
+  /** Single-value nodes at the top of the schema, stored as slots of the root tree. */
+  slotsPath?: string;
+  slots?: SemanticSchemaLayoutSlot[];
   nodes: SemanticSchemaLayoutNode[];
 }
 
 const ITEM_KEY_PLACEHOLDER = '<item_key>';
+
+function layoutSlot(key: string, slot: SlotSchema, required: boolean): SemanticSchemaLayoutSlot {
+  return {
+    key,
+    required,
+    ...(slot.type ? { type: slot.type } : {}),
+    ...(slot.enum ? { enum: slot.enum } : {}),
+    ...(slot.const !== undefined ? { const: slot.const } : {}),
+    ...(slot.description ? { description: slot.description } : {}),
+    ...(slot.items ? { items: slot.items } : {}),
+    ...(slot.itemKey ? { itemKey: slot.itemKey } : {}),
+    ...(slot.properties ? { properties: slot.properties } : {}),
+    ...(slot.requiredProperties ? { requiredProperties: slot.requiredProperties } : {}),
+  };
+}
+
+function valueSlots(nodes: Record<string, NodeSchema>): SemanticSchemaLayoutSlot[] {
+  return Object.entries(nodes).flatMap(([key, node]) =>
+    node.value ? [layoutSlot(key, node.value, node.required === true)] : []
+  );
+}
 
 function layoutNodes(
   nodes: Record<string, NodeSchema>,
@@ -66,6 +92,7 @@ function layoutNodes(
   parentMode?: SchemaMode
 ): SemanticSchemaLayoutNode[] {
   return Object.entries(nodes).flatMap(([key, node]) => {
+    if (node.value) return [];
     const nodePath = parentNode ? `${parentNode}/${key}` : key;
     const path = `${parentPath}/children/[key=${key}]`;
     const repeated = node.repeated === true;
@@ -79,17 +106,12 @@ function layoutNodes(
       repeated,
       ...(itemPath ? { itemPath } : {}),
       slotsPath: `${itemPath ?? path}/slots`,
-      slots: Object.entries(node.slots ?? {}).map(([slotKey, slot]) => ({
-        key: slotKey,
-        required: requiredSlots.has(slotKey),
-        ...(slot.type ? { type: slot.type } : {}),
-        ...(slot.enum ? { enum: slot.enum } : {}),
-        ...(slot.description ? { description: slot.description } : {}),
-        ...(slot.items ? { items: slot.items } : {}),
-        ...(slot.itemKey ? { itemKey: slot.itemKey } : {}),
-        ...(slot.properties ? { properties: slot.properties } : {}),
-        ...(slot.requiredProperties ? { requiredProperties: slot.requiredProperties } : {}),
-      })),
+      slots: [
+        ...Object.entries(node.slots ?? {}).map(([slotKey, slot]) =>
+          layoutSlot(slotKey, slot, requiredSlots.has(slotKey))
+        ),
+        ...(node.children && node.children !== 'any' ? valueSlots(node.children) : []),
+      ],
       ...(mode ? { mode } : {}),
       ...(node.children === 'any' ? { openChildren: true as const } : {}),
       ...(node.description ? { description: node.description } : {}),
@@ -113,11 +135,13 @@ export function workspaceSemanticSchemaLayout(
 
 export function semanticSchemaLayout(schema: YSchema, rootKey: string): SemanticSchemaLayout {
   const rootPath = `content/trees/[key=${rootKey}]`;
+  const slots = valueSlots(schema.nodes);
   return {
     schema: 't3x.dev/semantic-schema-layout/v1',
     rootKey,
     rootPath,
-    itemKeyPattern: '^[a-z][a-z0-9_]*$',
+    itemKeyPattern: ITEM_KEY_PATTERN,
+    ...(slots.length ? { slotsPath: `${rootPath}/slots`, slots } : {}),
     nodes: layoutNodes(schema.nodes, '', rootPath, schema.mode),
   };
 }

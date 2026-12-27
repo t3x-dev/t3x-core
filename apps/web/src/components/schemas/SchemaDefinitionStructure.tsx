@@ -1,5 +1,6 @@
 'use client';
 
+import { isSchemaKey } from '@t3x-dev/yschema';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import {
   createContext,
@@ -166,6 +167,7 @@ export function SchemaDefinitionStructure({
               <article aria-label={`Relation ${name}`} className={panelClass} key={name}>
                 <div className="flex items-start gap-2">
                   <NameField
+                    kind="relation"
                     label={`Relationship type name ${name}`}
                     name={name}
                     names={Object.keys(relations)}
@@ -768,7 +770,7 @@ export function RuleEditor({
           readOnly={lockName}
           name={id}
           names={rules.filter((item) => item !== rule).map((item) => String(item.id))}
-          keyPattern={false}
+          kind="rule"
           onChange={(next) => onChange({ ...rule, id: next })}
         />
         {!endpoints && <RemoveButton label={`Remove rule ${id}`} onClick={onRemove} />}
@@ -1049,14 +1051,14 @@ function NameField({
   label,
   name,
   names,
-  keyPattern = true,
+  kind = 'field',
   readOnly = false,
   onChange,
 }: {
   label: string;
   name: string;
   names: string[];
-  keyPattern?: boolean;
+  kind?: 'field' | 'relation' | 'rule';
   readOnly?: boolean;
   onChange: (name: string) => void | boolean;
 }) {
@@ -1071,15 +1073,17 @@ function NameField({
   const validate = (text: string) =>
     !text.trim()
       ? 'Name is required.'
-      : keyPattern && !/^[a-z][a-z0-9_]*$/.test(text)
-        ? !/^[a-z]/.test(text)
-          ? 'Start with a lowercase letter.'
-          : text.includes('-')
-            ? 'Use _ instead of -.'
-            : 'Use lowercase letters, numbers or _.'
-        : text !== name && names.includes(text)
-          ? 'This name is already in use.'
-          : undefined;
+      : kind === 'field' && !isSchemaKey(text)
+        ? 'Start with a letter, then use letters, numbers, _ or -.'
+        : kind === 'relation' && !/^[a-z][a-z0-9_]*$/.test(text)
+          ? !/^[a-z]/.test(text)
+            ? 'Start with a lowercase letter.'
+            : text.includes('-')
+              ? 'Use _ instead of -.'
+              : 'Use lowercase letters, numbers or _.'
+          : text !== name && names.includes(text)
+            ? 'This name is already in use.'
+            : undefined;
   return (
     <div className={styles.nameField}>
       <Input

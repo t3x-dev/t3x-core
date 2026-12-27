@@ -360,7 +360,7 @@ describe('complete Schema Structure settings', () => {
     fireEvent.blur(screen.getByLabelText('Node name product'));
     expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
     change('Node name product', 'product');
-    change('Slot name title', 'bad-key');
+    change('Slot name title', 'bad key');
     fireEvent.blur(screen.getByLabelText('Slot name title'));
     expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
     change('Slot name title', 'untouched');

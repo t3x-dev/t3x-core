@@ -97,6 +97,10 @@ function buildPromptNode(
   if (node.required !== undefined) promptNode.required = node.required;
   if (node.description !== undefined) promptNode.description = node.description;
   if (node.contentGuidance !== undefined) promptNode.contentGuidance = node.contentGuidance;
+  if (node.value !== undefined) {
+    const key = path.split('/').at(-1) as YSchemaKey;
+    promptNode.value = { ...buildPromptSlot(path, false, key, node.value), path };
+  }
   if (node.requiredSlots !== undefined) promptNode.requiredSlots = [...node.requiredSlots];
 
   return promptNode;

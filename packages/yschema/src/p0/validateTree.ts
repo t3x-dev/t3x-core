@@ -1,4 +1,12 @@
 import type { YValue } from '@t3x-dev/yops';
+import {
+  CONTENT_PATH_RE,
+  ITEM_KEY_PATTERN,
+  isItemKey,
+  isSchemaKey,
+  RELATION_TYPE_RE,
+  SCHEMA_PATH_RE,
+} from './names';
 import type {
   FixProposal,
   NodeSchema,
@@ -20,9 +28,6 @@ import type {
   YSchemaPath,
   YSchemaRelation,
 } from './types';
-
-const KEY_RE = /^[a-z][a-z0-9_]*$/;
-const PATH_RE = /^[a-z][a-z0-9_]*(\/[a-z][a-z0-9_]*)*$/;
 
 interface ValidationState {
   schema: YSchema;
@@ -120,7 +125,7 @@ function matchesType(value: YValue, expected: SlotType): boolean {
 }
 
 function resolvePath(root: YValue, path: YSchemaPath): YValue | undefined {
-  if (!PATH_RE.test(path)) return undefined;
+  if (!CONTENT_PATH_RE.test(path)) return undefined;
   let current: YValue | undefined = root;
   for (const segment of path.split('/')) {
     if (!isMapping(current)) return undefined;
@@ -233,7 +238,7 @@ function hasAcceptedEvidence(refs: ProvenanceRef[] | undefined): boolean {
 }
 
 function resolveNodeSchema(schema: YSchema, path: YSchemaPath): NodeSchema | undefined {
-  if (!PATH_RE.test(path)) return undefined;
+  if (!SCHEMA_PATH_RE.test(path)) return undefined;
   const segments = path.split('/');
   let current: NodeSchema | undefined = getOwnNode(schema.nodes, segments[0] as string);
   for (const segment of segments.slice(1)) {
@@ -252,7 +257,7 @@ function validateNodeSchemaShape(
 ): void {
   const slots = node.slots ?? {};
   for (const slotKey of Object.keys(slots)) {
-    if (!KEY_RE.test(slotKey)) {
+    if (!isSchemaKey(slotKey)) {
       pushError(
         state,
         'INVALID_SCHEMA',
@@ -263,7 +268,7 @@ function validateNodeSchemaShape(
   }
 
   for (const requiredSlot of node.requiredSlots ?? []) {
-    if (!KEY_RE.test(requiredSlot)) {
+    if (!isSchemaKey(requiredSlot)) {
       pushError(
         state,
         'INVALID_SCHEMA',
@@ -291,7 +296,7 @@ function validateNodeSchemaShape(
 
   if (node.children !== undefined && node.children !== 'any') {
     for (const [childKey, child] of Object.entries(node.children)) {
-      if (!KEY_RE.test(childKey)) {
+      if (!isSchemaKey(childKey)) {
         pushError(
           state,
           'INVALID_SCHEMA',
@@ -323,7 +328,7 @@ function validateRelationEndpointSchema(
 
   const repeated = pattern.endsWith('/*');
   const nodePath = repeated ? pattern.slice(0, -2) : pattern;
-  if (!PATH_RE.test(nodePath)) {
+  if (!SCHEMA_PATH_RE.test(nodePath)) {
     pushError(
       state,
       'INVALID_SCHEMA',
@@ -359,7 +364,7 @@ function validateRelationEndpointSchema(
 
 function validateSchemaShape(state: ValidationState): void {
   for (const [nodeKey, node] of Object.entries(state.schema.nodes)) {
-    if (!KEY_RE.test(nodeKey)) {
+    if (!isSchemaKey(nodeKey)) {
       pushError(state, 'INVALID_SCHEMA', nodeKey, `Schema node key "${nodeKey}" is invalid.`);
     }
     validateNodeSchemaShape(state, nodeKey, node);
@@ -367,7 +372,7 @@ function validateSchemaShape(state: ValidationState): void {
   for (const [relationType, relationTypeSchema] of Object.entries(
     state.schema.relationTypes ?? {}
   )) {
-    if (!KEY_RE.test(relationType)) {
+    if (!RELATION_TYPE_RE.test(relationType)) {
       pushError(
         state,
         'INVALID_SCHEMA',
@@ -638,56 +643,65 @@ function validateSlots(
   const requiredSlots = new Set(node.requiredSlots ?? []);
 
   for (const [slotKey, slot] of Object.entries(slots)) {
-    const slotPath = joinPath(nodePath, slotKey);
-    const slotValue = getOwnValue(value, slotKey);
-    const required = requiredSlots.has(slotKey);
+    validateSlot(
+      state,
+      slotKey,
+      joinPath(nodePath, slotKey),
+      slot,
+      requiredSlots.has(slotKey),
+      getOwnValue(value, slotKey)
+    );
+  }
+}
 
-    if (slotValue === undefined) {
-      if (slot.default !== undefined) {
-        const code = required ? 'DEFAULT_REQUIRES_APPROVAL' : 'OPTIONAL_DEFAULT';
-        const fixId = addDefaultFix(state, slotKey, slotPath, slot, code);
-        if (required) {
-          pushGap(
-            state,
-            'DEFAULT_REQUIRES_APPROVAL',
-            slotPath,
-            `${slotPath} can use a schema default after review.`,
-            {
-              gapQuestion: slot.gapQuestion,
-              fixIds: [fixId],
-            }
-          );
-        }
-      } else if (required) {
+/** Check one declared value, present or missing. */
+function validateSlot(
+  state: ValidationState,
+  slotKey: YSchemaKey,
+  slotPath: YSchemaPath,
+  slot: SlotSchema,
+  required: boolean,
+  slotValue: YValue | undefined
+): void {
+  if (slotValue === undefined) {
+    if (slot.default !== undefined) {
+      const code = required ? 'DEFAULT_REQUIRES_APPROVAL' : 'OPTIONAL_DEFAULT';
+      const fixId = addDefaultFix(state, slotKey, slotPath, slot, code);
+      if (required) {
         pushGap(
           state,
-          'REQUIRED_SLOT_MISSING',
+          'DEFAULT_REQUIRES_APPROVAL',
           slotPath,
-          `${slotPath} is required before commit.`,
+          `${slotPath} can use a schema default after review.`,
           {
             gapQuestion: slot.gapQuestion,
+            fixIds: [fixId],
           }
         );
       }
-      continue;
+    } else if (required) {
+      pushGap(state, 'REQUIRED_SLOT_MISSING', slotPath, `${slotPath} is required before commit.`, {
+        gapQuestion: slot.gapQuestion,
+      });
     }
+    return;
+  }
 
-    const slotValueIsValid = validateSlotValue(state, slotKey, slotPath, slot, slotValue);
-    if (
-      slotValueIsValid &&
-      slot.provenanceRequired === true &&
-      !hasAcceptedEvidence(state.provenanceByPath[slotPath])
-    ) {
-      pushGap(
-        state,
-        'REQUIRED_EVIDENCE_MISSING',
-        slotPath,
-        `${slotPath} needs accepted source evidence.`,
-        {
-          gapQuestion: slot.gapQuestion,
-        }
-      );
-    }
+  const slotValueIsValid = validateSlotValue(state, slotKey, slotPath, slot, slotValue);
+  if (
+    slotValueIsValid &&
+    slot.provenanceRequired === true &&
+    !hasAcceptedEvidence(state.provenanceByPath[slotPath])
+  ) {
+    pushGap(
+      state,
+      'REQUIRED_EVIDENCE_MISSING',
+      slotPath,
+      `${slotPath} needs accepted source evidence.`,
+      {
+        gapQuestion: slot.gapQuestion,
+      }
+    );
   }
 }
 
@@ -732,6 +746,16 @@ function validateNode(
   node: NodeSchema,
   nodeValue: YValue | undefined
 ): void {
+  if (node.value !== undefined) {
+    const parentMode = state.mode;
+    // As for other nodes, a missing value follows the parent's mode.
+    if (nodeValue !== undefined) state.mode = node.mode ?? parentMode;
+    const key = nodePath.split('/').at(-1) as YSchemaKey;
+    validateSlot(state, key, nodePath, node.value, node.required === true, nodeValue);
+    state.mode = parentMode;
+    return;
+  }
+
   if (node.required === true && nodeValue === undefined) {
     const fixId = addDefineFix(state, nodePath);
     pushGap(state, 'REQUIRED_NODE_MISSING', nodePath, `${nodePath} is required before commit.`, {
@@ -771,14 +795,14 @@ function validateNodeValue(
 
     for (const [itemKey, itemValue] of Object.entries(nodeValue)) {
       const itemPath = joinPath(nodePath, itemKey);
-      if (!KEY_RE.test(itemKey)) {
+      if (!isItemKey(itemKey)) {
         pushError(
           state,
           'INVALID_REPEATED_ITEM_KEY',
           itemPath,
-          `${itemPath} must use a machine-safe repeated item key.`,
+          `${itemPath} must start with a letter or number and use only letters, numbers, _, . or -.`,
           {
-            keyPattern: KEY_RE.source,
+            keyPattern: ITEM_KEY_PATTERN,
           }
         );
       }
@@ -903,7 +927,7 @@ function validateRelations(state: ValidationState, relations: YSchemaRelation[])
     ];
     let structurallyValid = true;
     for (const [side, endpoint, pattern] of endpoints) {
-      if (!PATH_RE.test(endpoint)) {
+      if (!CONTENT_PATH_RE.test(endpoint)) {
         pushRelationError(
           state,
           'INVALID_RELATION_ENDPOINT',

@@ -3,12 +3,11 @@ import {
   AssistantSchemaSettingsInputSchema,
 } from '@t3x-dev/api-client';
 import { compileWorkspaceSchemaDefinition } from '@t3x-dev/core';
-import { normalizeYSchemaObject } from '@t3x-dev/yschema';
+import { isSchemaKey, normalizeYSchemaObject } from '@t3x-dev/yschema';
 
 type Definition = Record<string, unknown>;
 const record = (value: unknown): Definition =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Definition) : {};
-const keyPattern = /^[a-z][a-z0-9_]*$/;
 
 function patchNode(base: Definition, patch: Definition): Definition {
   const result = { ...base, ...patch };
@@ -43,7 +42,7 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
   } else {
     let nodes = record(schema.nodes);
     for (const segment of input.nodePath.split('/').filter(Boolean)) {
-      if (!keyPattern.test(segment) || !Object.hasOwn(nodes, segment))
+      if (!isSchemaKey(segment) || !Object.hasOwn(nodes, segment))
         throw new TypeError(`Node ${input.nodePath} does not exist.`);
       parent = record(nodes[segment]);
       nodes = record(parent.children);
@@ -83,7 +82,7 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     let nodes = record(schema.nodes);
     let target: Definition | undefined;
     for (const segment of input.targetNodePath.split('/').filter(Boolean)) {
-      if (!keyPattern.test(segment) || !Object.hasOwn(nodes, segment))
+      if (!isSchemaKey(segment) || !Object.hasOwn(nodes, segment))
         throw new TypeError('Destination Node does not exist.');
       target = record(nodes[segment]);
       nodes = record(target.children);
@@ -106,7 +105,7 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     if (kind === 'node')
       pathMapping = { from, to: [input.targetNodePath, name].filter(Boolean).join('/') };
   } else if (input.action.startsWith('rename_')) {
-    if (!input.newName || !keyPattern.test(input.newName) || input.newName === input.name)
+    if (!input.newName || !isSchemaKey(input.newName) || input.newName === input.name)
       throw new TypeError('Choose a different machine-safe new name.');
     if (Object.hasOwn(owner, input.newName)) throw new TypeError('The new name already exists.');
     owner[input.newName] = owner[input.name];

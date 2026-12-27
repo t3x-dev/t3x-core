@@ -100,6 +100,7 @@ export {
   ProviderExtractionDraftItemSchema,
   ProviderExtractionDraftSchema,
 } from './v2/providerDraft';
+export type { ExtractionSchema } from './v2/schemaPaths';
 export {
   type BuildExtractionTargetCatalogInput,
   type BuildExtractionTargetCatalogResult,

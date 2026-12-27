@@ -35,6 +35,7 @@ const visitorNode: z.ZodType<Record<string, unknown>> = z.lazy(() =>
     contentGuidance: z.string().optional(),
     contentKind: z.string().optional(),
     requiredSlots: z.array(z.string()).optional(),
+    value: visitorSlot.optional(),
     slots: z.record(z.string(), visitorSlot).optional(),
     children: z.union([z.literal('any'), z.record(z.string(), visitorNode)]).optional(),
   })

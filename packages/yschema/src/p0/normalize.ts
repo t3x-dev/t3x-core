@@ -1,5 +1,6 @@
 import type { YValue } from '@t3x-dev/yops';
 import yaml from 'js-yaml';
+import { isSchemaKey, RELATION_TYPE_RE, SCHEMA_KEY_PATTERN, SCHEMA_PATH_RE } from './names';
 import type {
   ContentKind,
   NodeSchema,
@@ -14,8 +15,6 @@ import type {
   YSchemaRuleSchema,
 } from './types';
 
-const KEY_RE = /^[a-z][a-z0-9_]*$/;
-const PATH_RE = /^[a-z][a-z0-9_]*(\/[a-z][a-z0-9_]*)*$/;
 const SLOT_TYPES: readonly SlotType[] = [
   'string',
   'number',
@@ -51,6 +50,7 @@ const NODE_FIELDS = new Set([
   'description',
   'contentGuidance',
   'content_guidance',
+  'value',
   'requiredSlots',
   'required_slots',
   'slots',
@@ -250,14 +250,20 @@ function yValueEquals(a: YValue, b: YValue): boolean {
 }
 
 function assertKey(key: string, context: string): void {
-  if (!KEY_RE.test(key)) {
-    invalidSchema(`${context} key "${key}" must match ${KEY_RE.source}`);
+  if (!isSchemaKey(key)) {
+    invalidSchema(`${context} key "${key}" must match ${SCHEMA_KEY_PATTERN}`);
+  }
+}
+
+function assertRelationType(key: string, context: string): void {
+  if (!RELATION_TYPE_RE.test(key)) {
+    invalidSchema(`${context} key "${key}" must match ${RELATION_TYPE_RE.source}`);
   }
 }
 
 function assertPath(path: string, context: string): void {
-  if (!PATH_RE.test(path)) {
-    invalidSchema(`${context} path "${path}" must match ${PATH_RE.source}`);
+  if (!SCHEMA_PATH_RE.test(path)) {
+    invalidSchema(`${context} path "${path}" must match ${SCHEMA_PATH_RE.source}`);
   }
 }
 
@@ -562,6 +568,9 @@ function normalizeNode(def: unknown, context: string): NodeSchema {
   );
   if (contentKind !== undefined) node.contentKind = contentKind;
 
+  const value = getOwnField(raw, 'value');
+  if (value !== undefined) node.value = normalizeSlot(value, `${context}.value`);
+
   const slots = normalizeSlots(getOwnField(raw, 'slots'), `${context}.slots`);
   if (slots !== undefined) node.slots = slots;
 
@@ -584,6 +593,13 @@ function normalizeNode(def: unknown, context: string): NodeSchema {
       }
       node.children = children;
     }
+  }
+
+  if (
+    node.value !== undefined &&
+    (node.repeated || node.slots || node.requiredSlots || node.children !== undefined)
+  ) {
+    invalidSchema(`${context} cannot combine value with repeated, slots or children`);
   }
 
   if (node.repeated && node.children !== undefined) {
@@ -646,7 +662,7 @@ function normalizeRelationTypes(
   const relationTypes: Record<string, RelationTypeSchema> = {};
 
   for (const [typeKey, typeDef] of Object.entries(rawRelationTypes)) {
-    assertKey(typeKey, 'relationTypes');
+    assertRelationType(typeKey, 'relationTypes');
     const raw = asRecord(typeDef, `relationTypes.${typeKey}`);
     rejectDeprecatedFields(raw, `relationTypes.${typeKey}`);
     rejectUnknownFields(raw, `relationTypes.${typeKey}`, RELATION_TYPE_FIELDS);
@@ -731,7 +747,7 @@ function normalizeRequiredRelationRule(
   if (typeof relationType !== 'string') {
     invalidSchema(`${context}.relationType must be a string`);
   }
-  assertKey(relationType, `${context}.relationType`);
+  assertRelationType(relationType, `${context}.relationType`);
   if (!hasOwnField(relationTypes, relationType)) {
     invalidSchema(`${context}.relationType "${relationType}" is not declared in relationTypes`);
   }

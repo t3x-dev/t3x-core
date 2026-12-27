@@ -123,6 +123,8 @@ binding. It is the authoritative placement of every schema node inside authoring
 - Each schemaLayout.nodes entry gives the exact YOps path of the tree for that schema node and the
   slotsPath where its fields live. Use only the slot keys listed for that node, and include every
   required slot when creating a node or item.
+- schemaLayout.slots, when present, lists single values that are slots of the root tree itself. Set
+  them at schemaLayout.slotsPath, never as child trees.
 - A repeated node is a collection, not an array value: each item is one child tree at itemPath,
   with "<item_key>" replaced by a new unique key matching itemKeyPattern; the item's fields are
   that child tree's slots. Never place items directly under "content/trees", beside their

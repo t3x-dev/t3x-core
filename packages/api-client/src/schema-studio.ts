@@ -386,7 +386,7 @@ export const SchemaContentMigrationCommandSchema = z.discriminatedUnion('kind', 
     .object({
       kind: z.literal('rename_node'),
       path: z.string().min(1),
-      toKey: z.string().regex(/^[a-z][a-z0-9_]*$/),
+      toKey: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/),
     })
     .strict(),
 ]);
