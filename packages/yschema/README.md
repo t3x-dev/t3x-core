@@ -88,8 +88,31 @@ An error names the exact item, such as `spec/containers/1/image`. Property names
 may use any case. `default`, `provenanceRequired` and `yopsHint` apply to a whole
 field, not to a value inside it.
 
-## Strict and flexible
+## Strict, guided and free
 
-`strict: true` rejects anything the schema does not declare. Without it, the same
-content is accepted and listed in `result.warnings`, which never affects `valid`
-or `ready`.
+A mode decides what happens when content does not match the schema.
+
+| | Undeclared field | Wrong value | Missing required field |
+| --- | --- | --- | --- |
+| `strict` | Blocks | Blocks | Blocks |
+| `guided` (default) | Warning | Blocks | Blocks |
+| `free` | Allowed | Warning | Warning |
+
+Set `mode` on the schema, and on any node that should differ. A node's mode
+covers everything inside it:
+
+```yaml
+yschema: "0.1"
+name: service
+mode: strict
+nodes:
+  service:
+    slots:
+      image: { type: string }
+  notes:
+    mode: free
+```
+
+`strict: true` still means `mode: strict`. Warnings are listed in
+`result.warnings` and never affect `valid` or `ready`. A mode does not decide who
+approves a change.

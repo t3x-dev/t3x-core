@@ -28,6 +28,7 @@ const visitorSlot: z.ZodType<Record<string, unknown>> = z.lazy(() =>
 );
 const visitorNode: z.ZodType<Record<string, unknown>> = z.lazy(() =>
   z.object({
+    mode: z.string().optional(),
     required: z.boolean().optional(),
     repeated: z.boolean().optional(),
     description: z.string().optional(),
@@ -44,6 +45,7 @@ const visitorDefinition = z.object({
   version: z.union([z.string(), z.number()]).optional(),
   description: z.string().optional(),
   strict: z.boolean().optional(),
+  mode: z.string().optional(),
   nodes: z.record(z.string(), visitorNode).optional(),
   relationTypes: z
     .record(

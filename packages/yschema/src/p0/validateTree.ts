@@ -4,6 +4,7 @@ import type {
   NodeSchema,
   ProvenanceRef,
   RequiredRelationRuleSchema,
+  SchemaMode,
   SlotSchema,
   SlotType,
   ValidationError,
@@ -25,6 +26,8 @@ const PATH_RE = /^[a-z][a-z0-9_]*(\/[a-z][a-z0-9_]*)*$/;
 
 interface ValidationState {
   schema: YSchema;
+  /** Mode of the part of the document being checked. */
+  mode: SchemaMode;
   tree: YValue;
   errors: ValidationError[];
   gaps: ValidationGap[];
@@ -141,6 +144,10 @@ function pushError(
   message: string,
   details?: Record<string, unknown>
 ): void {
+  if (state.mode === 'free') {
+    state.warnings.push({ code, path, message });
+    return;
+  }
   const error: ValidationError = { code, path, message };
   if (details !== undefined) error.details = details;
   state.errors.push(error);
@@ -157,6 +164,10 @@ function pushGap(
     details?: Record<string, unknown>;
   } = {}
 ): void {
+  if (state.mode === 'free') {
+    state.warnings.push({ code, path, message });
+    return;
+  }
   const gap: ValidationGap = { code, path, message };
   if (options.gapQuestion !== undefined) gap.gapQuestion = options.gapQuestion;
   if (options.fixIds !== undefined) gap.fixIds = options.fixIds;
@@ -165,7 +176,7 @@ function pushGap(
 }
 
 function addFix(state: ValidationState, fix: FixProposal): void {
-  if (state.fixIds.has(fix.id)) return;
+  if (state.mode === 'free' || state.fixIds.has(fix.id)) return;
   state.fixIds.add(fix.id);
   state.fixes.push(fix);
 }
@@ -369,15 +380,20 @@ function validateSchemaShape(state: ValidationState): void {
   }
 }
 
-/** Strict schemas reject undeclared content; flexible schemas accept it and say so. */
+export function resolveSchemaMode(schema: Pick<YSchema, 'mode' | 'strict'>): SchemaMode {
+  return schema.mode ?? (schema.strict === true ? 'strict' : 'guided');
+}
+
+/** Strict rejects undeclared content, guided allows and lists it, free expects it. */
 function reportUndeclared(
   state: ValidationState,
   code: 'UNEXPECTED_NODE' | 'UNEXPECTED_SLOT',
   path: YSchemaPath
 ): void {
   const message = `${path} is not declared in schema.`;
-  if (state.schema.strict === true) pushError(state, code, path, message);
-  else state.warnings.push({ code: 'UNDECLARED_FIELD', path, message });
+  if (state.mode === 'strict') pushError(state, code, path, message);
+  else if (state.mode === 'guided')
+    state.warnings.push({ code: 'UNDECLARED_FIELD', path, message });
 }
 
 function validateItems(
@@ -450,7 +466,7 @@ function validateProperties(
     const propertyPath = joinPath(path, key);
     if (!hasOwnField(slot.properties, key)) {
       reportUndeclared(state, 'UNEXPECTED_SLOT', propertyPath);
-      if (state.schema.strict === true) valid = false;
+      if (state.mode === 'strict') valid = false;
       continue;
     }
     const property = slot.properties[key] as SlotSchema;
@@ -726,6 +742,18 @@ function validateNode(
 
   if (nodeValue === undefined) return;
 
+  const parentMode = state.mode;
+  state.mode = node.mode ?? parentMode;
+  validateNodeValue(state, nodePath, node, nodeValue);
+  state.mode = parentMode;
+}
+
+function validateNodeValue(
+  state: ValidationState,
+  nodePath: YSchemaPath,
+  node: NodeSchema,
+  nodeValue: YValue
+): void {
   if (node.repeated === true) {
     if (!isMapping(nodeValue)) {
       pushError(
@@ -1041,6 +1069,8 @@ function compareGaps(left: ValidationGap, right: ValidationGap): number {
 export function validateTree(input: ValidationInput): ValidationResult {
   const state: ValidationState = {
     schema: input.schema,
+    // Definition problems block in every mode.
+    mode: 'strict',
     tree: input.tree,
     errors: [],
     gaps: [],
@@ -1057,7 +1087,9 @@ export function validateTree(input: ValidationInput): ValidationResult {
       expected: 'object',
       actual: actualType(input.tree),
     });
-  } else {
+  }
+  state.mode = resolveSchemaMode(input.schema);
+  if (isMapping(input.tree)) {
     validateTopLevelUnexpectedNodes(state);
     for (const [nodeKey, node] of Object.entries(input.schema.nodes)) {
       validateNode(state, nodeKey, node, getOwnValue(input.tree, nodeKey));

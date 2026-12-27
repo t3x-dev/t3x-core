@@ -1,7 +1,11 @@
 import { applyNativeYOps } from '@t3x-dev/core';
 import { validateTree, type YSchema } from '@t3x-dev/yschema';
 import { describe, expect, it } from 'vitest';
-import { semanticSchemaLayout, workspaceSemanticSchemaLayout } from '../lib/semantic-schema-layout';
+import {
+  semanticLayoutIssues,
+  semanticSchemaLayout,
+  workspaceSemanticSchemaLayout,
+} from '../lib/semantic-schema-layout';
 
 const productBrief = {
   yschema: '0.1',
@@ -140,5 +144,51 @@ describe('semanticSchemaLayout', () => {
     const result = validateTree({ schema: productBrief, tree: plain(content.trees[0]!) as never });
     expect(result.errors).toEqual([]);
     expect(result.gaps).toEqual([]);
+  });
+});
+
+describe('schema mode for generated content', () => {
+  const schema = {
+    yschema: '0.1',
+    name: 'service',
+    nodes: {
+      service: {
+        slots: {
+          ports: { type: 'array', items: { type: 'integer' } },
+        },
+      },
+    },
+  } satisfies YSchema;
+  const document = (slots: Record<string, unknown>) => ({
+    domain: 't3x.dev/semantic-content',
+    version: 1,
+    content: {
+      trees: [
+        {
+          key: 'candidate',
+          slots: {},
+          children: [{ key: 'service', slots, children: [] }],
+        },
+      ],
+      relations: [],
+    },
+  });
+  const codes = (candidate: YSchema, slots: Record<string, unknown>) =>
+    semanticLayoutIssues(document(slots), candidate, 'candidate').map(({ code }) => code);
+
+  it('follows a stated mode and stays strict for a schema without one', () => {
+    expect(codes(schema, { extra: 'x' })).toEqual(['UNEXPECTED_SLOT']);
+    expect(codes({ ...schema, mode: 'strict' }, { extra: 'x' })).toEqual(['UNEXPECTED_SLOT']);
+    expect(codes({ ...schema, mode: 'guided' }, { extra: 'x' })).toEqual([]);
+    expect(codes({ ...schema, mode: 'guided' }, { ports: ['http'] })).toEqual(['INVALID_TYPE']);
+    expect(codes({ ...schema, mode: 'free' }, { ports: ['http'] })).toEqual([]);
+  });
+
+  it('tells the AI the mode and the shape of list items', () => {
+    const [node] = semanticSchemaLayout({ ...schema, mode: 'guided' }, 'candidate').nodes;
+    expect(node).toMatchObject({
+      mode: 'guided',
+      slots: [{ key: 'ports', items: { type: 'integer' } }],
+    });
   });
 });

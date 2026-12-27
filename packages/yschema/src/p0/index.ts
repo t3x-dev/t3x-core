@@ -23,6 +23,7 @@ export type {
   RelationTypeSchema,
   RequiredRelationRuleSchema,
   ReservedRuleSchema,
+  SchemaMode,
   SlotSchema,
   SlotType,
   UnrelateYOp,
@@ -42,7 +43,7 @@ export type {
   YSchemaRelation,
   YSchemaRuleSchema,
 } from './types';
-export { validateTree } from './validateTree';
+export { resolveSchemaMode, validateTree } from './validateTree';
 export type {
   DiffValidationResultsInput,
   YSchemaValidationDelta,

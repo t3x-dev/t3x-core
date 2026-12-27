@@ -9,6 +9,7 @@ import {
 } from '@t3x-dev/transition';
 import {
   type ProvenanceIndex,
+  resolveSchemaMode,
   type ValidationInput,
   type ValidationResult,
   validateTree,
@@ -157,7 +158,11 @@ function newSiblingRootErrors(
   input: YSchemaStatementProviderInput & { rootKey?: string }
 ): ValidationResult['errors'] {
   const { inheritedRoots, rootKey } = input;
-  if (input.schema.strict !== true || rootKey === undefined || inheritedRoots === undefined) {
+  if (
+    resolveSchemaMode(input.schema) !== 'strict' ||
+    rootKey === undefined ||
+    inheritedRoots === undefined
+  ) {
     return [];
   }
   return yschemaSiblingRoots(input.state, rootKey)

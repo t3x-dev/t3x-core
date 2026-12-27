@@ -6,6 +6,7 @@ import type {
   RelationTypeSchema,
   RequiredRelationRuleSchema,
   ReservedRuleSchema,
+  SchemaMode,
   SlotSchema,
   SlotType,
   YOpsHint,
@@ -35,12 +36,14 @@ const ROOT_FIELDS = new Set([
   'version',
   'description',
   'strict',
+  'mode',
   'nodes',
   'relationTypes',
   'relation_types',
   'rules',
 ]);
 const NODE_FIELDS = new Set([
+  'mode',
   'required',
   'contentKind',
   'content_kind',
@@ -197,6 +200,12 @@ function asOptionalContentKind(value: unknown, context: string): ContentKind | u
   if (value === undefined) return undefined;
   if (value === 'prose' || value === 'structured') return value;
   invalidSchema(`${context} must be "prose" or "structured"`);
+}
+
+function asOptionalMode(value: unknown, context: string): SchemaMode | undefined {
+  if (value === undefined) return undefined;
+  if (value === 'strict' || value === 'guided' || value === 'free') return value;
+  invalidSchema(`${context} must be "strict", "guided", or "free"`);
 }
 
 function isYValue(value: unknown): value is YValue {
@@ -529,6 +538,9 @@ function normalizeNode(def: unknown, context: string): NodeSchema {
   rejectUnknownFields(raw, context, NODE_FIELDS);
   const node: NodeSchema = {};
 
+  const mode = asOptionalMode(getOwnField(raw, 'mode'), `${context}.mode`);
+  if (mode !== undefined) node.mode = mode;
+
   const required = asOptionalBoolean(getOwnField(raw, 'required'), `${context}.required`);
   if (required !== undefined) node.required = required;
 
@@ -795,12 +807,17 @@ export function normalizeYSchemaObject(rawInput: unknown): YSchema {
     nodes
   );
   const rules = normalizeRules(getOwnField(raw, 'rules'), nodes, relationTypes ?? {});
-  const strict = getOwnField(raw, 'strict');
+  const strict = asOptionalBoolean(getOwnField(raw, 'strict'), 'strict');
+  const mode = asOptionalMode(getOwnField(raw, 'mode'), 'mode');
+  if (mode !== undefined && strict !== undefined && strict !== (mode === 'strict')) {
+    invalidSchema(`strict: ${strict} contradicts mode: ${mode}`);
+  }
 
   const schema: YSchema = {
     yschema: '0.1',
     name,
-    strict: strict === undefined ? false : asOptionalBoolean(strict, 'strict'),
+    strict: strict ?? mode === 'strict',
+    ...(mode === undefined ? {} : { mode }),
     nodes,
     rules,
   };
