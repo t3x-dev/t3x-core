@@ -567,7 +567,7 @@ test.describe('two-account browser collaboration', () => {
       await expect(selected.getByRole('button', { name: 'Structure diff' })).toHaveCount(0);
       await captureCommunity('decision-retry');
       await retry.click();
-      await expect(selected.getByText(JSON.stringify(changeText), { exact: true })).toBeVisible();
+      await expect(selected.getByText(changeText, { exact: true })).toBeVisible();
       await expect(selected.getByRole('alert')).toHaveCount(0);
       await captureCommunity('decision');
       await historyBack.click();
