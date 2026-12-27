@@ -769,4 +769,74 @@ describe('durable Draft authoring commands', () => {
       refHead: renewed?.parent_commit_hash,
     });
   });
+  it('does not ask again about values an earlier commit already decided', async () => {
+    const workspaceId = 'decided-values';
+    const init = await initialize(workspaceId);
+    const scope = { projectId, workspaceId };
+    const review = async (requestId: string) => {
+      const view = await readWorkspaceAuthoring(setup.db, scope);
+      return prepareWorkspaceAuthoringReview({
+        ...scope,
+        db: setup.db,
+        requestId,
+        actor,
+        expectedRevision: view.compositionRevision,
+        expectedWorkspaceRevision: view.workspaceRevision,
+        expectedRefHead: view.basis.refHead,
+      });
+    };
+    const missing = (reviewed: Awaited<ReturnType<typeof review>>) =>
+      schemaGaps(reviewed)
+        .filter((gap) => gap.code === 'REQUIRED_EVIDENCE_MISSING')
+        .map((gap) => gap.path)
+        .sort();
+    const summary = {
+      problem: 'Slow setup',
+      audience: 'Operators',
+      outcome: 'Setup in 10 minutes',
+    };
+    await publishWorkspaceAuthoringAction(setup.db, {
+      ...scope,
+      actionId: 'first',
+      actor,
+      channel: 'manual',
+      expectedRevision: 0,
+      expectedWorkspaceRevision: init.draft.revision,
+      expectedRefHead: null,
+      operations: [{ set: { path: 'prd', value: { summary } } }],
+    });
+    const first = await review('decided-first');
+    const undecided = missing(first);
+    expect(undecided).toContain('summary/problem');
+    const { precondition } = first.view;
+    const decided = await decideWorkspaceTransition(setup.db, {
+      ...scope,
+      transitionId: first.view.transitionId,
+      actor,
+      policyBinding: null,
+      outcome: 'overridden',
+      decisionReason: 'Known requirements without a source document',
+      precondition: {
+        workspaceRevision: precondition.workspaceRevision,
+        refHead: precondition.refHead,
+        effectDigest: precondition.effectDigest,
+        proposalDigest: precondition.proposalDigest,
+        statementDigests: [...precondition.statementDigests],
+        policyDigest: precondition.policyDigest!,
+      },
+    });
+    expect(decided.commit).toBeDefined();
+    const renewed = await readWorkspaceAuthoring(setup.db, scope);
+    await publishWorkspaceAuthoringAction(setup.db, {
+      ...scope,
+      actionId: 'second',
+      actor,
+      channel: 'manual',
+      expectedRevision: 0,
+      expectedWorkspaceRevision: renewed.workspaceRevision,
+      expectedRefHead: renewed.basis.refHead,
+      operations: [{ set: { path: 'prd/summary/problem', value: 'Setup is slow and unclear' } }],
+    });
+    expect(missing(await review('decided-second'))).toEqual(['summary/problem']);
+  });
 });

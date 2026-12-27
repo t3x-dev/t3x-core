@@ -304,7 +304,7 @@ function explainReason(
           code: reason.code,
           title: 'Required source evidence is missing',
           detail:
-            'See Schema validation in Run for the fields that need accepted source evidence. Add material under Workspace sources in Compose, then prepare a new Review and check its Schema validation result.' +
+            'See Schema validation in Run for the fields that need accepted source evidence. Add material under Workspace sources in Compose, or request the value in Workspace chat, then prepare a new Review and check its Schema validation result.' +
             (overrideAllowed
               ? ' The branch also permits a commit with a recorded override reason.'
               : ''),
