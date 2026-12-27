@@ -23,7 +23,7 @@ import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapsh
 import { shortHash } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { type CommitCardLocation, commitCardLocation } from '@/domain/workspaces/cardSearch';
-import { chatReference } from '@/domain/workspaces/chatReferences';
+import { chatReference, replyFields } from '@/domain/workspaces/chatReferences';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
 import { cardFromDraftOp, writtenReason } from '@/domain/workspaces/manualStaging';
@@ -171,8 +171,11 @@ export function liveTools({
     ...changesTool(
       local?.items.length ?? 0,
       unknownSave,
-      new Set([...diff, ...(local?.items.map(({ card }) => card) ?? [])].map(({ path }) => path))
-        .size
+      new Set(
+        replyFields([...diff, ...(local?.items.map(({ card }) => card) ?? [])]).map(
+          ({ path }) => path
+        )
+      ).size
     ),
     identity: base + ' → ' + draft,
     summary: <ChangeRows compact cards={diff} />,

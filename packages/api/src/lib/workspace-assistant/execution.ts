@@ -80,11 +80,13 @@ export async function runAssistantTurn(input: TurnInput) {
       throw new TypeError('Assistant continuation exceeds context budget');
     const proposalReply = explanation === 'proposal';
     const allowTools = !explanation && !!tools.length;
-    const response = await invokeAssistantModel(input, {
+    // The reply is short. Reasoning counts against its limit, so a high effort could use it all.
+    const model = proposalReply ? { ...input, reasoningEffort: 'low' as const } : input;
+    const response = await invokeAssistantModel(model, {
       runId: proposalReply ? input.inference.runId + ':proposal-reply' : input.inference.runId,
       attemptIndex: proposalReply ? 0 : step,
       prompt,
-      maxOutputTokens: proposalReply ? 256 : 4096,
+      maxOutputTokens: proposalReply ? 512 : 4096,
       tools: allowTools ? tools : undefined,
       streamPlainText: !allowTools && !explanation,
       emitText,

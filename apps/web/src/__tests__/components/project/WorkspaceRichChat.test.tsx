@@ -3637,6 +3637,17 @@ describe('live Workspace Shell replies', () => {
     expect(api.publishCandidate).not.toHaveBeenCalled();
   });
 
+  it('counts changed fields in the navigation exactly as the list does', async () => {
+    await open();
+    click('Open tools');
+    fireEvent.click(screen.getByRole('button', { name: /^Go to Changes/ }));
+    const total = /(\d+) changes?/.exec(screen.getByRole('tabpanel').textContent ?? '')?.[1];
+    expect(Number(total)).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('button', { name: new RegExp(`^Go to Changes, ${total} items?$`) })
+    ).toBeVisible();
+  });
+
   it('leaves a closed panel closed when a proposal arrives', async () => {
     await open();
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
