@@ -3,10 +3,12 @@ import { WorkspaceAssistantEventSchema } from '@t3x-dev/api-client';
 import { type LLMPrompt, type NativeYValue, resolveNativeYOpsPath } from '@t3x-dev/core';
 import {
   findTurnsByConversation,
+  findWorkspaceDraft,
   insertBranch,
   insertConversation,
   insertProject,
   insertTurn,
+  transactWorkspaceAuthoring,
   upsertWorkspaceDraft,
   upsertYSchemaArtifactVersion,
 } from '@t3x-dev/storage';
@@ -155,7 +157,7 @@ describe('Workspace conversation', () => {
     }
   });
   afterAll(async () => setup?.cleanup());
-  async function fixture(requireOwner: boolean | 'weekly' | 'sourced' = false) {
+  async function fixture(requireOwner: boolean | 'weekly' | 'sourced' | 'empty' = false) {
     const { db } = setup;
     const schema =
       requireOwner === 'weekly'
@@ -172,15 +174,18 @@ describe('Workspace conversation', () => {
       target_branch: 'main',
       workspace_state: {
         targetBranch: 'main',
-        schemaBindings: [
-          {
-            canonicalName: schema.name,
-            version: schema.version,
-            mode: 'pinned',
-            ...(schema === weekly ? { rootKey: 'candidate' } : {}),
-            ...(schema === sourced ? { rootKey: 'spec' } : {}),
-          },
-        ],
+        schemaBindings:
+          requireOwner === 'empty'
+            ? []
+            : [
+                {
+                  canonicalName: schema.name,
+                  version: schema.version,
+                  mode: 'pinned',
+                  ...(schema === weekly ? { rootKey: 'candidate' } : {}),
+                  ...(schema === sourced ? { rootKey: 'spec' } : {}),
+                },
+              ],
       },
     });
     const opened = await initializeWorkspaceAuthoring(db, {
@@ -200,7 +205,7 @@ describe('Workspace conversation', () => {
       ],
       relations: [],
     };
-    if (schema !== weekly)
+    if (schema !== weekly && requireOwner !== 'empty')
       await publishWorkspaceAuthoringAction(db, {
         ...scope,
         actor,
@@ -1053,6 +1058,76 @@ describe('Workspace conversation', () => {
         transitionId: result.candidate.transitionId,
       });
       expect(await unsupported(result.scope)).toEqual(['thesis/abstract', 'thesis/background']);
+    });
+  });
+
+  describe('a repository without a Schema', () => {
+    const tasks = 'content/trees/[key=document]/children/[key=tasks]/children';
+    const request = proposal('Add the requested task', [tasks]);
+    const content = {
+      trees: [
+        tree('document', {}, [tree('tasks', {}, [tree('book_room', { title: '预订会议室' })])]),
+      ],
+      relations: [],
+    };
+    const write = [{ set: { path: 'content', value: content } }];
+    const reviewOf = async (scope: { projectId: string; workspaceId: string }) => {
+      const view = await readWorkspaceAuthoring(setup.db, scope);
+      return prepareWorkspaceAuthoringReview({
+        ...scope,
+        db: setup.db,
+        actor,
+        requestId: randomUUID(),
+        expectedWorkspaceRevision: view.workspaceRevision,
+        expectedRevision: view.compositionRevision,
+        expectedRefHead: view.basis.refHead,
+      });
+    };
+
+    it('starts from chat and stores the general Schema only with the applied change', async () => {
+      const ask = await fixture('empty');
+      const preview = await ask('先给我看一个任务', [proposal('Add it', [tasks], true)], write);
+      expect(preview.context.schema.canonicalName).toBe('t3x/document');
+      expect(preview.preview).toBeDefined();
+      expect(preview.after.currentSchema.status).toBe('unbound');
+
+      const applied = await ask('添加任务：预订会议室', [request], write);
+      expect(applied.actionId).toBeDefined();
+      expect(applied.after.currentSchema).toMatchObject({
+        status: 'bound',
+        bindings: [{ canonicalName: 't3x/document', version: 'v1' }],
+      });
+      expect(resolveNativeYOpsPath(applied.after.current, tasks)).toEqual([
+        tree('book_room', { title: '预订会议室' }),
+      ]);
+      const { view } = await reviewOf(applied.scope);
+      expect(
+        view.transition.checks.validation.runs.map((run) => run.predicate.outcome)
+      ).not.toContain('failed');
+    });
+    it('never replaces a Schema chosen after the proposal was prepared', async () => {
+      const ask = await fixture('empty');
+      const { candidate, scope } = await ask('先看看', [proposal('Add it', [tasks], true)], write);
+      const schemaBindings = [{ canonicalName: 't3x/prd', version: 'v2', mode: 'pinned' }];
+      await transactWorkspaceAuthoring(
+        setup.db,
+        { ...scope, refName: 'main' },
+        async (_tx, draft) => ({
+          workspace: { ...draft.workspace_state, schemaBindings },
+          value: null,
+        })
+      );
+      await expect(
+        publishWorkspaceGeneration({
+          ...scope,
+          db: setup.db,
+          actor,
+          requestId: 'late',
+          transitionId: candidate.transitionId,
+        })
+      ).rejects.toThrow();
+      const kept = await findWorkspaceDraft(setup.db, projectId, scope.workspaceId);
+      expect(kept?.workspace_state?.schemaBindings).toEqual(schemaBindings);
     });
   });
 });
