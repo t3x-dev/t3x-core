@@ -601,6 +601,67 @@ describe('Proposal generation targeted repair', () => {
     expect(generateStructured).toHaveBeenCalledTimes(1);
   });
 
+  describe('a guided edit inside an existing list', () => {
+    const containers = 'workload/containers';
+    const current = {
+      workload: { containers: [{ name: 'web', image: 'nginx:1.27', ports: [80] }] },
+    };
+    const existing = {
+      ...input,
+      profile: { id: 'guided' },
+      instruction: 'Use image nginx:1.28 for web.',
+      sources: [{ content: 'Use image nginx:1.28 for web.' }],
+      authoring: { ...input.authoring!, current },
+    } as unknown as ProposalGenerationModelInput;
+    const change = (operation: object, extra = {}) => ({
+      ...draft,
+      changes: [{ ...draft.changes[0], operations: [operation], ...extra }],
+    });
+    const wholeList = change({
+      set: { path: containers, value: [{ name: 'web', image: 'nginx:1.28', ports: [80] }] },
+    });
+
+    it('asks once for the exact field when the whole list was replaced', async () => {
+      const exact = change(
+        { set: { path: `${containers}/[name=web]/image`, value: 'nginx:1.28' } },
+        {
+          claimedOrigin: 'source_backed',
+          evidencePointers: [
+            {
+              sourceIndex: 0,
+              locator: { scheme: 't3x.text-quote/v1', value: { quote: 'image nginx:1.28' } },
+            },
+          ],
+        }
+      );
+      generateStructured
+        .mockResolvedValueOnce({ data: wholeList })
+        .mockResolvedValueOnce({ data: exact });
+      const result = await (await model()).generate(existing);
+      expect(result.draft.changes).toEqual(exact.changes);
+      expect(generateStructured).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify(generateStructured.mock.calls[1][0])).toContain(
+        'Address only the fields that change'
+      );
+    });
+
+    it('leaves a repeated whole-list replacement inferred for review to block', async () => {
+      generateStructured.mockResolvedValue({ data: wholeList });
+      const result = await (await model()).generate(existing);
+      expect(result.draft.changes).toEqual(wholeList.changes);
+      expect(generateStructured).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask again for an exact inferred edit', async () => {
+      const exact = change({
+        set: { path: `${containers}/[name=web]/image`, value: 'nginx:stable' },
+      });
+      generateStructured.mockResolvedValue({ data: exact });
+      await (await model()).generate(existing);
+      expect(generateStructured).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('fills requested card content into whichever free-text slot the bound schema defines', async () => {
     const backlog: YSchema = {
       nodes: {

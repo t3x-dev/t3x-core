@@ -3,7 +3,7 @@ import { z } from 'zod';
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 export const StateExportArtifactSchema = z.object({
   format: z.enum(['json', 'yaml']),
-  scope: z.literal('full-state-value'),
+  scope: z.enum(['full-state-value', 'document']),
   mimeType: z.enum(['application/json', 'application/yaml']),
   filename: z.string(),
   content: z.string(),

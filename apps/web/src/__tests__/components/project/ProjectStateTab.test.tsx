@@ -693,7 +693,7 @@ describe('ProjectStateTab', () => {
     fireEvent.change(field, { target: { value: 'no fields matching' } });
     expect(screen.getByText('No matching fields.')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Version actions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Export full State' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export State' }));
     expect(screen.getByRole('dialog', { name: 'Export State' })).toHaveTextContent(historical.hash);
     fireEvent.click(screen.getByRole('radio', { name: format.toUpperCase() }));
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
@@ -702,6 +702,7 @@ describe('ProjectStateTab', () => {
       'proj_test',
       historical.hash,
       format,
+      'document',
       expect.any(AbortSignal)
     );
     expect(hookMocks.downloadStateExport).toHaveBeenCalledWith(artifact);
@@ -768,6 +769,7 @@ describe('ProjectStateTab', () => {
       'proj_test',
       commit.hash,
       'yaml',
+      'full-state-value',
       expect.any(AbortSignal)
     );
     expect(hookMocks.loadCommit).toHaveBeenCalledTimes(1);
@@ -2593,7 +2595,7 @@ describe('ProjectStateTab', () => {
     expect(within(codeView).getByText('problem:').parentElement).toHaveClass('whitespace-pre');
     expect(within(codeView).getByRole('heading', { name: 'State tree projection' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Version actions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Export full State' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export State' }));
     expect(screen.getByRole('dialog', { name: 'Export State' })).toHaveTextContent(PRD_COMMIT.hash);
   });
 

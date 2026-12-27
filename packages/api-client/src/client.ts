@@ -1297,13 +1297,14 @@ export class T3xClient {
     digest: string,
     format: 'json' | 'yaml',
     expectedStateDigest?: string,
-    options?: T3xRequestOptions
+    options?: T3xRequestOptions,
+    scope?: StateExportArtifact['scope']
   ): Promise<StateExportArtifact> {
     return this.request<StateExportArtifact>(
       'GET',
       `/v1/commits/${encodeURIComponent(digest)}/export`,
       undefined,
-      { project_id: projectId, format, state_digest: expectedStateDigest },
+      { project_id: projectId, format, state_digest: expectedStateDigest, scope },
       options,
       StateExportArtifactSchema
     );

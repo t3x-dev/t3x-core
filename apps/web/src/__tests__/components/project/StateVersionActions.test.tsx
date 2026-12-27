@@ -87,7 +87,7 @@ it('ignores a late success after the commit changes', async () => {
 it('retains link access but explains why an unsupported revision cannot be exported', () => {
   render(actions());
   expect(open()).toBeEnabled();
-  expect(screen.getByRole('button', { name: 'Export full State' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Export State' })).toBeDisabled();
   expect(screen.getByText('Full export is unavailable for this revision.')).toBeVisible();
 });
 it('opens the full State dialog, then restores focus to Version actions', async () => {
@@ -95,9 +95,11 @@ it('opens the full State dialog, then restores focus to Version actions', async 
   render(actions({ ...commit, hash }));
   const trigger = screen.getByRole('button', { name: 'Version actions' });
   open();
-  fireEvent.click(screen.getByRole('button', { name: 'Export full State' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Export State' }));
   const dialog = screen.getByRole('dialog', { name: 'Export State' });
   expect(dialog).toHaveTextContent(hash);
+  expect(dialog).toHaveTextContent('as an ordinary file');
+  fireEvent.click(screen.getByRole('radio', { name: 'Full State' }));
   expect(dialog).toHaveTextContent('including all fields and relations');
   expect(screen.queryByRole('dialog', { name: 'Version actions' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));

@@ -141,3 +141,10 @@ it('identifies the same absent digest through each project-scoped client read', 
     }
   }
 });
+
+it('exports a plain document only when asked for one', async () => {
+  const plain = await (await request('json', projectId, digest, '&scope=document')).json();
+  expect(plain.data).toMatchObject({ scope: 'document', sourceCommit: { digest } });
+  expect((await (await request()).json()).data.scope).toBe('full-state-value');
+  expect((await request('json', projectId, digest, '&scope=other')).status).toBe(400);
+});

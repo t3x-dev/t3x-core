@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { createYOpsState } from '@t3x-dev/core';
 import { type CommitV2, describeProtocolObject, type ProtocolValue } from '@t3x-dev/transition';
 import { load } from 'js-yaml';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   exportCommittedState,
+  StateExportDocumentError,
   StateExportFormatError,
   StateExportIntegrityError,
 } from '../repository/exportState';
@@ -71,4 +72,67 @@ it('does not pretend to support renderer formats', () => {
   expect(() => exportCommittedState({ ...fixture({}), format: 'pdf' })).toThrow(
     StateExportFormatError
   );
+});
+
+function semantic(trees: ProtocolValue[], relations: ProtocolValue[] = []) {
+  return fixture({
+    domain: 't3x.dev/semantic-content',
+    version: 1,
+    content: { trees, relations },
+  });
+}
+
+describe('plain documents', () => {
+  const manifest = {
+    apiVersion: 'apps/v1',
+    kind: 'Deployment',
+    metadata: { name: 'web', labels: { 'app.kubernetes.io/name': 'web', tier: '001' } },
+    spec: { replicas: 3, containers: [{ name: 'web', image: 'nginx:1.28', ports: ['22:22'] }] },
+  };
+  const root = {
+    key: 'candidate',
+    slots: { apiVersion: manifest.apiVersion, kind: manifest.kind },
+    children: [
+      { key: 'metadata', slots: manifest.metadata, children: [] },
+      { key: 'spec', slots: manifest.spec, children: [] },
+    ],
+  };
+
+  it.each(['json', 'yaml'])('writes %s fields without the storage layout', (format) => {
+    const input = semantic([root]);
+    const artifact = exportCommittedState({ ...input, format, scope: 'document' });
+    expect(load(artifact.content)).toEqual(manifest);
+    expect(artifact).toMatchObject({
+      scope: 'document',
+      sourceState: { digest: describeProtocolObject(input.state).digest },
+    });
+    expect(artifact.filename).toMatch(/^document-/);
+  });
+
+  it('keeps an ordinary value and several root names', () => {
+    const plain = exportCommittedState({ ...fixture({ a: 1 }), format: 'json', scope: 'document' });
+    expect(JSON.parse(plain.content)).toEqual({ a: 1 });
+    const two = semantic([
+      { key: 'one', slots: { a: 1 }, children: [] },
+      { key: 'two', slots: { b: 2 }, children: [] },
+    ]);
+    expect(
+      JSON.parse(exportCommittedState({ ...two, format: 'json', scope: 'document' }).content)
+    ).toEqual({ one: { a: 1 }, two: { b: 2 } });
+  });
+
+  it('refuses to drop relations or a field that shares a name', () => {
+    const tree = (key: string) => ({ key, slots: {}, children: [] });
+    const related = semantic(
+      [{ ...root, children: [tree('a'), tree('b')] }],
+      [{ from: 'candidate/a', to: 'candidate/b', type: 'depends_on' }]
+    );
+    const clash = semantic([{ key: 'candidate', slots: { spec: 1 }, children: [tree('spec')] }]);
+    for (const input of [related, clash]) {
+      expect(() => exportCommittedState({ ...input, format: 'yaml', scope: 'document' })).toThrow(
+        StateExportDocumentError
+      );
+      expect(exportCommittedState({ ...input, format: 'yaml' }).scope).toBe('full-state-value');
+    }
+  });
 });

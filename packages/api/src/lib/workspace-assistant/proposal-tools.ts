@@ -111,6 +111,7 @@ export function createProposalTools(
           ...(onlyPaths
             ? [
                 'Only modify these exact field or collection paths: ' + JSON.stringify(onlyPaths),
+                'When a listed field already holds a list or mapping, change only the values inside it that the request names.',
                 'On an empty Draft, also create the required semantic envelope and only the parents of those paths. Do not add other values.',
               ]
             : []),

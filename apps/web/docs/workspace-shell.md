@@ -13,7 +13,9 @@ in the status bar to switch.
 - **Version actions → Open share card** opens the committed version, even
   without a draft. Use **Copy card link** to send the preview to someone
   with access. **Download card** offers an HTML file with full data or a
-  PNG of the card. Use **Export full State** in State for YAML or JSON.
+  PNG of the card. Use **Export State** in State for YAML or JSON:
+  **Plain file** holds only your fields, such as a Kubernetes manifest, and
+  **Full State** keeps T3X's storage layout and relations.
 - Choose **Classic workspace** in the tool picker for Schema settings,
   delivery or the earlier editor. Existing review links open their original
   snapshots.

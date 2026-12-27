@@ -93,11 +93,13 @@ export function outOfScopeOperation(
   initialLayout?: SemanticSchemaLayout
 ) {
   const allowed = new Set(onlyPaths);
+  // Setting a whole listed slot is in scope, so changing one value inside it is too.
+  const slots = onlyPaths.filter((path) => /\/slots\/./.test(path)).map((path) => `${path}/`);
   const writes = new Set<string>();
   const setup = new Set<string>();
   const parents = new Set<string>();
   function inScope(path: string) {
-    if (!allowed.has(path)) return false;
+    if (!allowed.has(path) && !slots.some((slot) => path.startsWith(slot))) return false;
     writes.add(path);
     return true;
   }

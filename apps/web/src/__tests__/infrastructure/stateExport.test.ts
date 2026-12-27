@@ -75,9 +75,9 @@ it.each([
     serialization: `t3x.${format}-value/v1`,
   };
   api.response.mockResolvedValueOnce(exact);
-  const confirmed = await fetchStateExport('p', commitDigest, format);
+  const confirmed = await fetchStateExport('p', commitDigest, format, 'full-state-value');
   expect(api.fetch).toHaveBeenLastCalledWith(
-    `/v1/commits/${encodeURIComponent(commitDigest)}/export?project_id=p&format=${format}`,
+    `/v1/commits/${encodeURIComponent(commitDigest)}/export?project_id=p&format=${format}&scope=full-state-value`,
     undefined,
     undefined,
     undefined
@@ -97,6 +97,10 @@ it.each([
   await expect(
     verifyStateExport({ ...confirmed, content: content + ' ' }, commitDigest, format)
   ).rejects.toThrow(/integrity/);
+  api.response.mockResolvedValueOnce(exact);
+  await expect(fetchStateExport('p', commitDigest, format, 'document')).rejects.toThrow(
+    /selected contents/
+  );
   api.response.mockResolvedValueOnce({ ...exact, scope: 'tree-only' });
-  await expect(fetchStateExport('p', commitDigest, format)).rejects.toThrow();
+  await expect(fetchStateExport('p', commitDigest, format, 'full-state-value')).rejects.toThrow();
 });
