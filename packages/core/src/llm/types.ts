@@ -129,6 +129,19 @@ export interface LLMGenerateOptions {
   temperature?: number;
   maxTokens?: number;
   stopSequences?: string[];
+  /**
+   * Receive visible text while a tool-capable response is still being written.
+   * The response can still end in a tool call, so this text is provisional. The
+   * returned result stays authoritative. Providers without support ignore it.
+   */
+  onText?: (text: string) => void | Promise<void>;
+  /**
+   * Let the provider search the public web while it answers a tool-capable
+   * request. The provider runs the search. Providers without support ignore it.
+   */
+  webSearch?: {
+    onSearch?: (search: { id: string; status: 'started' | 'completed' }) => void | Promise<void>;
+  };
 }
 
 export interface LLMResult {
@@ -166,6 +179,8 @@ export interface ToolUseResult {
   tool_calls: ToolCall[];
   stop_reason: 'end_turn' | 'tool_use' | 'max_tokens';
   usage: { inputTokens: number; outputTokens: number };
+  /** Visible text with a link to every cited web page. Set when the web was searched. */
+  text?: string;
   /** Raw assistant content blocks for multi-round continuation */
   _rawAssistantContent?: ContentBlock[];
 }

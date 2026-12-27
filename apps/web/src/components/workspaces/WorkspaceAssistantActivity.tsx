@@ -37,6 +37,7 @@ const operationLabels: Record<string, string> = {
   readAction: 'Read saved action',
   readNodeHistory: 'Read node history',
   searchSources: 'Search selected sources',
+  calculateTable: 'Calculate from a file',
   requestProposal: 'Generate proposed changes',
   showSchemaChangeCard: 'Prepare Schema confirmation',
   confirmSchemaChange: 'Confirm Schema change',
@@ -67,7 +68,9 @@ function phaseLabel(
   if (activity.operations.some((operation) => operation.transitionId)) return 'Proposal generated';
   if (
     activity.operations.every(
-      (operation) => operation.name.startsWith('read') || operation.name === 'searchSources'
+      (operation) =>
+        operation.name.startsWith('read') ||
+        ['searchSources', 'calculateTable'].includes(operation.name)
     )
   )
     return 'Reply only · No Draft changes';

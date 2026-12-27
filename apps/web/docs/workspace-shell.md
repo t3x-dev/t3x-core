@@ -95,7 +95,22 @@ syncing.
 
 ### Preview and apply a proposal
 
-**A chat reply** has two parts. The assistant first explains the proposal and says
+**Live replies** show words as they are written. The model can still turn a response
+into a tool request, so this text is provisional: a tool step withdraws it, and only
+the completed reply is saved. Links to Workspace objects work once the reply is saved.
+The assistant answers general questions too. It cannot run code.
+
+**Web search** uses the search built into OpenAI and Claude. The assistant decides when
+it needs one, runs at most five for each model call, and links every page it cites.
+Web pages are never evidence for a proposal. The provider bills each search. Set
+`T3X_ASSISTANT_WEB_SEARCH=false` on the API to turn it off. A model without search
+still answers and says when it could not check.
+
+**Calculations** read every row of a table in the attached or selected documents, such
+as a CSV or Excel file. T3X does the arithmetic, not the model. Values that are not
+plain numbers are left out and reported. The file and the Draft never change.
+
+**A reply with a proposal** has two parts. The assistant first explains the proposal and says
 which part of the request it left out. A short card follows with the change's name
 and one line for each field. The full red and green values open in the tool panel.
 If the panel is already open, a new proposal shows there without taking focus. It

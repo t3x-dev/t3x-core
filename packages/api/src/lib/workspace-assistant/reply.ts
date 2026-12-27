@@ -28,7 +28,7 @@ export async function deliverWorkspaceReply(
         if (event.subject) richMessage = WorkspaceRichMessageSchema.parse(event.subject);
         break;
       case 'text':
-        content += event.content;
+        if (!event.provisional) content += event.content;
         break;
       case 'proposal_ready':
         if (progress.candidate?.id !== event.transitionId)

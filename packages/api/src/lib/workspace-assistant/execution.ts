@@ -24,6 +24,7 @@ type TurnInput = AssistantModelInput & {
   emit: (event: AssistantEvent) => Promise<void>;
   maxSteps?: number;
   richMessages?: boolean;
+  webSearch?: boolean;
 };
 
 type StopReason = Extract<AssistantEvent, { type: 'done' }>['reason'];
@@ -64,6 +65,25 @@ export async function runAssistantTurn(input: TurnInput) {
   let corrected = false;
   let explanation: Explanation | undefined;
   const emitText = (content: string) => emit({ type: 'text', content });
+  // Until the response is complete it may still turn into a tool request.
+  const emitProvisional = async (content: string) => {
+    if (!signal?.aborted) await emit({ type: 'text', content, provisional: true });
+  };
+  const operationIdFor = (key: string | number) =>
+    'assistant:' +
+    createHash('sha256')
+      .update(input.operationNamespace + ':' + key)
+      .digest('hex');
+  // The provider runs the search. This only shows that it is happening.
+  const searches = new Map<string, string>();
+  const onWebSearch = async (search: { id: string; status: 'started' | 'completed' }) => {
+    if (signal?.aborted) return;
+    const known = searches.get(search.id);
+    if (search.status === 'completed' && !known) return;
+    const operationId = known ?? operationIdFor('web:' + searches.size);
+    searches.set(search.id, operationId);
+    await emit({ type: 'operation', name: 'searchWeb', operationId, status: search.status });
+  };
   async function finish(reason: StopReason, text?: string) {
     if (text) await emitText(text);
     await emit({ type: 'done', reason });
@@ -88,8 +108,10 @@ export async function runAssistantTurn(input: TurnInput) {
       prompt,
       maxOutputTokens: proposalReply ? 512 : 4096,
       tools: allowTools ? tools : undefined,
-      streamPlainText: !allowTools && !explanation,
+      streamPlainText: !allowTools,
       emitText,
+      emitProvisional,
+      onWebSearch: allowTools && input.webSearch ? onWebSearch : undefined,
     });
     if (signal?.aborted) return finish('cancelled');
     const calls = response.tool_calls;
@@ -97,8 +119,10 @@ export async function runAssistantTurn(input: TurnInput) {
     if (!calls.length) {
       // A tool-bearing response can include a premature success claim. Only
       // render free text on a response without tool requests.
-      for (const block of blocks)
-        if (block.type === 'text' && typeof block.text === 'string') await emitText(block.text);
+      if (response.text?.trim()) await emitText(response.text);
+      else
+        for (const block of blocks)
+          if (block.type === 'text' && typeof block.text === 'string') await emitText(block.text);
       const awaiting =
         explanation === 'settings' || (explanation === 'proposal' && input.richMessages);
       return finish(awaiting ? 'awaiting_confirmation' : 'completed');
@@ -130,11 +154,7 @@ export async function runAssistantTurn(input: TurnInput) {
       const { call, capability, role } = planned;
       if (signal?.aborted) return finish('cancelled');
       // Provider call IDs never become application operation identities.
-      const operationId =
-        'assistant:' +
-        createHash('sha256')
-          .update(input.operationNamespace + ':' + dispatched++)
-          .digest('hex');
+      const operationId = operationIdFor(dispatched++);
       await emit({ type: 'operation', name: call.name, operationId, status: 'started' });
       if (signal?.aborted) return finish('cancelled');
       let result: unknown;

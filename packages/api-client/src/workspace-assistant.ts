@@ -57,7 +57,12 @@ export type WorkspaceRichMessage = z.infer<typeof WorkspaceRichMessageSchema>;
 export const WorkspaceAssistantEventSchema = z.discriminatedUnion('type', [
   z.looseObject({ type: z.literal('context') }),
   z.looseObject({ type: z.literal('capabilities') }),
-  z.looseObject({ type: z.literal('text'), content: z.string() }),
+  z.looseObject({
+    type: z.literal('text'),
+    content: z.string(),
+    // Live display only, until a final text or an operation replaces it.
+    provisional: z.literal(true).optional(),
+  }),
   z.looseObject({
     type: z.literal('operation'),
     operationId: identifier,

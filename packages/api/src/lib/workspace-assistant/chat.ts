@@ -67,6 +67,8 @@ export async function chatWithWorkspace(
     capabilities,
     operationNamespace,
     richMessages: input.context.richMessages,
+    // A self-hosted install can keep every request away from public search.
+    webSearch: input.context.richMessages && process.env.T3X_ASSISTANT_WEB_SEARCH !== 'false',
     emit: (event) => {
       if (
         input.context.richMessages &&

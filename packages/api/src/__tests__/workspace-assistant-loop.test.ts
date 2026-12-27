@@ -106,6 +106,42 @@ describe('metered Assistant loop', () => {
     expect(events.some((event) => event.type === 'operation')).toBe(false);
   });
 
+  it('shows a provider web search and saves the text that links its sources', async () => {
+    const { input, events } = fixture();
+    const generateWithTools = vi.fn(async (_prompt, _tools, options) => {
+      await options.webSearch.onSearch({ id: 'ws', status: 'started' });
+      await options.webSearch.onSearch({ id: 'ws', status: 'completed' });
+      return {
+        tool_calls: [],
+        stop_reason: 'end_turn',
+        text: 'It shipped ([example.com](https://example.com/)).',
+        _rawAssistantContent: [{ type: 'text', text: 'It shipped.' }],
+        usage,
+      };
+    });
+    const turn = {
+      ...input,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+      capabilities: {
+        readStructure: {
+          definition: { name: 'readStructure', description: 'Read', input_schema: {} },
+          execute: vi.fn(),
+        },
+      },
+    };
+    await runAssistantTurn({ ...turn, webSearch: true });
+    const operationId = expect.stringMatching(/^assistant:[a-f0-9]{64}$/);
+    expect(events.slice(1)).toEqual([
+      { type: 'operation', name: 'searchWeb', operationId, status: 'started' },
+      { type: 'operation', name: 'searchWeb', operationId, status: 'completed' },
+      { type: 'text', content: 'It shipped ([example.com](https://example.com/)).' },
+      { type: 'done', reason: 'completed' },
+    ]);
+    generateWithTools.mockResolvedValue({ tool_calls: [], usage } as never);
+    await runAssistantTurn(turn);
+    expect(generateWithTools.mock.calls[1]?.[2]).not.toHaveProperty('webSearch');
+  });
+
   it('cannot repeat a proposal after receiving an incomplete business outcome', async () => {
     const { input, events } = fixture();
     const execute = vi.fn().mockResolvedValue({ kind: 'content', status: 'candidate' });
@@ -642,12 +678,52 @@ describe('metered Assistant loop', () => {
     expect(events).toContainEqual({ type: 'text', content: 'value is 25' });
     expect(events.at(-1)).toEqual({ type: 'done', reason: 'completed' });
   });
+  it('marks live text as provisional until the response is known to need no tools', async () => {
+    const { input, events } = fixture();
+    const generateWithTools = vi
+      .fn()
+      .mockImplementationOnce(async (_prompt, _tools, { onText }) => {
+        await onText('All done.');
+        return {
+          tool_calls: [{ id: 'r1', name: 'readStructure', input: {} }],
+          _rawAssistantContent: [
+            { type: 'text', text: 'All done.' },
+            { type: 'tool_use', id: 'r1', name: 'readStructure', input: {} },
+          ],
+          usage,
+        };
+      })
+      .mockImplementationOnce(async (_prompt, _tools, { onText }) => {
+        await onText('Four ');
+        await onText('replicas.');
+        return {
+          tool_calls: [],
+          _rawAssistantContent: [{ type: 'text', text: 'Four replicas.' }],
+          usage,
+        };
+      });
+    await runAssistantTurn({
+      ...input,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+      capabilities: {
+        readStructure: {
+          definition: { name: 'readStructure', description: 'Read', input_schema: {} },
+          execute: vi.fn(async () => ({ replicas: 4 })),
+        },
+      },
+    });
+    expect(events.flatMap((event) => (event.type === 'text' ? [event] : []))).toEqual([
+      { type: 'text', content: 'All done.', provisional: true },
+      { type: 'text', content: 'Four ', provisional: true },
+      { type: 'text', content: 'replicas.', provisional: true },
+      { type: 'text', content: 'Four replicas.' },
+    ]);
+  });
   it('delivers a content candidate before a single short model reply', async () => {
     const { input, events, metered } = fixture();
     const result = { kind: 'content', status: 'candidate', transitionId: 'transition:1' };
     const execute = vi.fn(async () => result);
     const authorizeContinuation = vi.fn(async () => {});
-    const streamFromPrompt = vi.fn();
     const generateWithTools = vi.fn().mockResolvedValueOnce({
       tool_calls: [
         {
@@ -659,9 +735,12 @@ describe('metered Assistant loop', () => {
       stop_reason: 'tool_use',
       usage,
     });
-    const generateFromPrompt = vi.fn(async () => {
+    const generateFromPrompt = vi.fn();
+    const streamFromPrompt = vi.fn(async function* () {
       expect(events.at(-1)).toEqual({ type: 'proposal_ready', transitionId: 'transition:1' });
-      return { text: 'I proposed changing the number of replicas to 10.', usage };
+      yield { type: 'text' as const, text: 'I proposed changing ' };
+      yield { type: 'text' as const, text: 'the number of replicas to 10.' };
+      yield { type: 'done' as const, usage };
     });
     await runAssistantTurn({
       ...input,
@@ -684,7 +763,11 @@ describe('metered Assistant loop', () => {
         },
       },
     });
-    expect(streamFromPrompt).not.toHaveBeenCalled();
+    expect(generateFromPrompt).not.toHaveBeenCalled();
+    expect(events.flatMap((event) => (event.type === 'text' ? [event] : []))).toEqual([
+      { type: 'text', content: 'I proposed changing ' },
+      { type: 'text', content: 'the number of replicas to 10.' },
+    ]);
     expect(execute).toHaveBeenCalledWith(
       { instruction: 'change replicas from 4 to 10' },
       expect.stringMatching(/^assistant:[a-f0-9]{64}$/)
@@ -698,10 +781,11 @@ describe('metered Assistant loop', () => {
       })
     );
     expect(generateWithTools).toHaveBeenCalledOnce();
-    expect(generateFromPrompt).toHaveBeenCalledOnce();
-    expect(generateFromPrompt).toHaveBeenCalledWith(
+    expect(streamFromPrompt).toHaveBeenCalledOnce();
+    expect(streamFromPrompt).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ maxTokens: 512, reasoningEffort: 'low' })
+      expect.objectContaining({ maxTokens: 512, reasoningEffort: 'low' }),
+      undefined
     );
     expect(metered.mock.calls[1]?.[0]).toMatchObject({
       runId: 'inference-parent:proposal-reply',
