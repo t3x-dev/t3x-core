@@ -111,7 +111,13 @@ const weekly = normalizeYSchemaObject({
   nodes: extraSchemaEcosystemStarters.find((s) => s.canonicalName === 't3x/weekly-goals')!
     .contribution.nodes,
 });
+const sourced = structuredClone(fixtureSchema(false));
+sourced.name = 'team/sourced-spec';
+sourced.nodes.thesis!.slots!.background!.provenanceRequired = true;
+sourced.nodes.thesis!.slots!.abstract!.provenanceRequired = true;
 describe('Workspace conversation', () => {
+  // Origins claimed by the scripted proposal, one group per operation when several are given.
+  let origins: string[] = ['inferred'];
   let setup: Awaited<ReturnType<typeof setupTestDB>>;
   let projectId: string;
   beforeAll(async () => {
@@ -120,8 +126,8 @@ describe('Workspace conversation', () => {
     runtime.db = db;
     projectId = (await insertProject(db, { name: 'Synthetic workspace' })).projectId;
     await insertBranch(db, { projectId, name: 'main' });
-    for (const schema of [fixtureSchema(false), fixtureSchema(true), weekly]) {
-      const id = schema === weekly ? 'weekly' : 'spec';
+    for (const schema of [fixtureSchema(false), fixtureSchema(true), weekly, sourced]) {
+      const id = schema === weekly ? 'weekly' : schema === sourced ? 'sourced' : 'spec';
       const manifest = {
         apiVersion: 't3x.dev/yschema-blueprint/v1',
         schema,
@@ -151,9 +157,14 @@ describe('Workspace conversation', () => {
     }
   });
   afterAll(async () => setup?.cleanup());
-  async function fixture(requireOwner: boolean | 'weekly' | 'empty' = false) {
+  async function fixture(requireOwner: boolean | 'weekly' | 'sourced' | 'empty' = false) {
     const { db } = setup;
-    const schema = requireOwner === 'weekly' ? weekly : fixtureSchema(requireOwner);
+    const schema =
+      requireOwner === 'weekly'
+        ? weekly
+        : requireOwner === 'sourced'
+          ? sourced
+          : fixtureSchema(requireOwner);
     const workspaceId = randomUUID();
     const scope = { projectId, workspaceId };
     await upsertWorkspaceDraft(db, {
@@ -172,6 +183,7 @@ describe('Workspace conversation', () => {
                   version: schema.version,
                   mode: 'pinned',
                   ...(schema === weekly ? { rootKey: 'candidate' } : {}),
+                  ...(schema === sourced ? { rootKey: 'spec' } : {}),
                 },
               ],
       },
@@ -239,18 +251,16 @@ describe('Workspace conversation', () => {
           posture: 'guided',
           intent: { mode: 'unspecified' },
           rationale: { mode: 'unspecified' },
-          changes: [
-            {
-              id: 'edit',
-              operations,
-              claimedOrigin: 'inferred',
-              evidencePointers: [],
-              basisPointers: [],
-              assumptions: [],
-              reason: 'Update requested fields',
-              challenges: [],
-            },
-          ],
+          changes: origins.map((claimedOrigin, index) => ({
+            id: 'edit' + (index || ''),
+            operations: origins.length > 1 ? [operations[index]] : operations,
+            claimedOrigin,
+            evidencePointers: [],
+            basisPointers: [],
+            assumptions: [],
+            reason: 'Update requested fields',
+            challenges: [],
+          })),
           warnings: [],
         },
         usage,
@@ -985,6 +995,72 @@ describe('Workspace conversation', () => {
     expect(corrected.after.compositionRevision).toBe(4);
     expect(resolveNativeYOpsPath(corrected.after.current, service)).toEqual({ timeout: 90, title });
   });
+
+  describe('evidence for requested values', () => {
+    const abstract = path.replace('background', 'abstract');
+    async function unsupported(scope: { projectId: string; workspaceId: string }) {
+      const view = await readWorkspaceAuthoring(setup.db, scope);
+      const review = await prepareWorkspaceAuthoringReview({
+        ...scope,
+        db: setup.db,
+        actor,
+        requestId: randomUUID(),
+        expectedWorkspaceRevision: view.workspaceRevision,
+        expectedRevision: view.compositionRevision,
+        expectedRefHead: view.basis.refHead,
+      });
+      return review.view.transition.checks.validation.runs
+        .flatMap((run) => (run.predicate.outcome === 'unsupported' ? [] : run.predicate.gaps))
+        .filter((gap) => gap.code === 'REQUIRED_EVIDENCE_MISSING')
+        .map((gap) => gap.path)
+        .sort();
+    }
+    const both = [set(path, '新的背景'), set(abstract, '新的摘要')];
+    const request = proposal('Update both paragraphs', [path, abstract]);
+
+    it('accepts values a person asked for and applied, until someone edits them by hand', async () => {
+      const ask = await fixture('sourced');
+      const first = await ask('改写背景', [proposal('Rewrite it', [path])], [both[0]]);
+      expect(await unsupported(first.scope)).toEqual(['thesis/abstract']);
+      const second = await ask('再改写摘要', [proposal('Rewrite it', [abstract])], [both[1]]);
+      expect(await unsupported(second.scope)).toEqual([]);
+      await publishWorkspaceAuthoringAction(setup.db, {
+        ...second.scope,
+        actor,
+        channel: 'manual',
+        actionId: 'override',
+        expectedRevision: second.after.compositionRevision,
+        expectedWorkspaceRevision: second.after.workspaceRevision,
+        expectedRefHead: null,
+        operations: [{ set: { path, value: '手动修改' } }],
+      });
+      expect(await unsupported(second.scope)).toEqual(['thesis/background']);
+    });
+    it('does not count a recommendation nobody asked for, even beside a requested value', async () => {
+      const ask = await fixture('sourced');
+      origins = ['inferred', 'recommended'];
+      try {
+        const result = await ask('改写背景', [request], both, { posture: 'recommend' });
+        expect(result.actionId).toBeDefined();
+        expect(await unsupported(result.scope)).toEqual(['thesis/abstract']);
+      } finally {
+        origins = ['inferred'];
+      }
+    });
+    it('does not count a proposal that an agent applied', async () => {
+      const ask = await fixture('sourced');
+      const result = await ask('改写两段', [request], both, rich);
+      await publishWorkspaceGeneration({
+        ...result.scope,
+        db: setup.db,
+        actor: { kind: 'agent', id: 'agent:test' },
+        requestId: 'agent-apply',
+        transitionId: result.candidate.transitionId,
+      });
+      expect(await unsupported(result.scope)).toEqual(['thesis/abstract', 'thesis/background']);
+    });
+  });
+
   describe('a repository without a Schema', () => {
     const tasks = 'content/trees/[key=document]/children/[key=tasks]/children';
     const request = proposal('Add the requested task', [tasks]);

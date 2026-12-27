@@ -102,6 +102,10 @@ export async function prepareWorkspaceAuthoringReview(input: {
       ],
     };
   }
+  const schemaUnchanged =
+    schemaReview?.base.status === 'bound' &&
+    schemaReview.draft.status === 'bound' &&
+    schemaReview.base.schemaHash === schemaReview.draft.schemaHash;
   const compiled = compileProposalDraft({
     draft,
     effect: built.effect,
@@ -170,7 +174,8 @@ export async function prepareWorkspaceAuthoringReview(input: {
                     input.db,
                     input.projectId,
                     context.workspace,
-                    validationTree(verification.result, rootKey, semantic)
+                    validationTree(verification.result, rootKey, semantic),
+                    { committedHead: schemaUnchanged ? basis.refHead : null }
                   );
                   const options = {
                     state: verification.result,
