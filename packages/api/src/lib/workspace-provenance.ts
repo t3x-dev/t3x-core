@@ -1,7 +1,23 @@
+import {
+  type DraftActionLedger,
+  type DraftActionRecord,
+  type DraftDocument,
+  parseDraftActionLedger,
+  replayRevisionWindow,
+} from '@t3x-dev/application';
+import {
+  applyNativeYOps,
+  createRepositorySemanticState,
+  type NativeYOp,
+  type NativeYValue,
+  REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
+  repositorySemanticYSchemaTree,
+} from '@t3x-dev/core';
 import { type AnyDB, findMaterialsByIds } from '@t3x-dev/storage';
-import type { ProtocolValue } from '@t3x-dev/transition';
-import type { ProvenanceIndex } from '@t3x-dev/yschema';
+import { canonicalizeProtocolValue, type ProtocolValue } from '@t3x-dev/transition';
+import type { ProvenanceIndex, ProvenanceRef } from '@t3x-dev/yschema';
 import { isMachineIngestedMaterial } from './source-attachments';
+import { schemaRootKeyFromBinding } from './yschema-registry';
 
 function leafPaths(value: ProtocolValue, prefix = ''): string[] {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -11,8 +27,143 @@ function leafPaths(value: ProtocolValue, prefix = ''): string[] {
   );
 }
 
-/** Shared Review/preparation resolver. Client-provided provenance never grants evidence authority. */
+type Leaves = Map<string, string>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Schema-relative values of a Draft document, comparable across revisions. */
+function documentLeaves(document: DraftDocument, rootKey: string): Leaves {
+  const leaves: Leaves = new Map();
+  if (!isRecord(document)) return leaves;
+  let root: unknown;
+  if (document.domain === REPOSITORY_SEMANTIC_CONTENT_DOMAIN) {
+    const { content } = document;
+    // The envelope exists before its root tree does during a first edit.
+    if (!isRecord(content) || !Array.isArray(content.trees)) return leaves;
+    if (!content.trees.some((entry) => isRecord(entry) && entry.key === rootKey)) return leaves;
+    root = repositorySemanticYSchemaTree(createRepositorySemanticState(content as never), rootKey);
+  } else root = Object.hasOwn(document, rootKey) ? document[rootKey] : undefined;
+  if (!isRecord(root)) return leaves;
+  for (const path of leafPaths(root as ProtocolValue)) {
+    let value: unknown = root;
+    for (const key of path.split('/')) value = (value as Record<string, unknown>)[key];
+    leaves.set(path, canonicalizeProtocolValue(value as ProtocolValue));
+  }
+  return leaves;
+}
+
+/**
+ * A person's own chat message is the source of an edit they asked for and applied. Publication
+ * already bound that exact user turn to this project, so only the ledger is trusted here.
+ * Unrequested recommendations and edits applied by an agent stay unsupported.
+ */
+function generatedEvidence(action: DraftActionRecord, operation?: number): ProvenanceRef | null {
+  const generation = action.generation?.preparation;
+  if (action.channel !== 'assistant' || !generation || action.actor.delegator?.kind !== 'human')
+    return null;
+  const bindings = generation.bindings.filter(
+    (binding) => operation === undefined || binding.operationIndexes.includes(operation)
+  );
+  if (!bindings.length || bindings.some((binding) => binding.origin === 'recommended')) return null;
+  const turn = generation.context.sources
+    .map(({ uri }) => uri.match(/\/conversations\/[^/]+\/turns\/([^/]+)$/)?.[1])
+    .find((hash) => hash !== undefined);
+  if (!turn) return null;
+  const turnHash = decodeURIComponent(turn);
+  return bindings.every((binding) => binding.origin === 'source_backed')
+    ? { origin: 'user_evidence', turnHash }
+    : { origin: 'ai_paraphrase_approved', approved: true, turnHash };
+}
+
+/** The last action to change a value decides its evidence, so later edits never inherit it. */
+function ledgerEvidence(ledger: DraftActionLedger, rootKey: string) {
+  const owners = new Map<string, ProvenanceRef | null>();
+  const record = (before: Leaves, after: Leaves, ref: ProvenanceRef | null) => {
+    for (const path of new Set([...before.keys(), ...after.keys()]))
+      if (before.get(path) !== after.get(path)) owners.set(path, ref);
+  };
+  const revisions = replayRevisionWindow(ledger, 0);
+  let before = documentLeaves(revisions.get(0)!, rootKey);
+  for (const action of ledger.actions) {
+    const after = documentLeaves(revisions.get(action.afterRevision)!, rootKey);
+    const origins = new Set(
+      action.generation?.preparation.bindings.map((binding) => binding.origin)
+    );
+    if (origins.size > 1) {
+      // One reply can mix requested values and extra recommendations.
+      let document = revisions.get(action.beforeRevision) as NativeYValue;
+      let current = before;
+      for (const [index, operation] of action.operations.entries()) {
+        const applied = applyNativeYOps(document, [operation as NativeYOp]);
+        if (!applied.ok) throw new TypeError('Draft action could not be replayed for evidence');
+        document = applied.doc;
+        const next = documentLeaves(document as DraftDocument, rootKey);
+        record(current, next, generatedEvidence(action, index));
+        current = next;
+      }
+    } else record(before, after, generatedEvidence(action));
+    before = after;
+  }
+  return owners;
+}
+
+function draftEvidence(
+  workspace: Record<string, unknown>,
+  tree: ProtocolValue,
+  committedHead: string | null
+): ProvenanceIndex {
+  if (!workspace.authoringLedger) return {};
+  const ledger = parseDraftActionLedger(workspace.authoringLedger);
+  const rootKey = schemaRootKeyFromBinding(
+    Array.isArray(workspace.schemaBindings) ? workspace.schemaBindings[0] : undefined
+  );
+  let owners: ReturnType<typeof ledgerEvidence>;
+  let committed: Leaves;
+  try {
+    owners = ledgerEvidence(ledger, rootKey);
+    committed = committedHead ? documentLeaves(ledger.base, rootKey) : new Map();
+  } catch {
+    // An unreadable intermediate Draft cannot prove who supplied a value. Require evidence.
+    return {};
+  }
+  const provenance: ProvenanceIndex = {};
+  for (const path of leafPaths(tree)) {
+    let value: unknown = tree;
+    for (const key of path.split('/')) value = (value as Record<string, unknown>)[key];
+    const owner = owners.get(path);
+    if (owner) provenance[path] = [owner];
+    else if (
+      committed.has(path) &&
+      committed.get(path) === canonicalizeProtocolValue(value as ProtocolValue)
+    )
+      provenance[path] = [{ origin: 'user_evidence', sourceId: `commit:${committedHead}` }];
+  }
+  return provenance;
+}
+
+/**
+ * Shared Review/preparation resolver. Client-provided provenance never grants evidence authority.
+ * `committedHead` accepts values this Draft leaves as already decided in that commit. Pass it only
+ * while the Schema is unchanged, since a new Schema can require evidence nobody has reviewed.
+ */
 export async function workspaceProvenance(
+  db: AnyDB,
+  projectId: string,
+  workspace: Record<string, unknown>,
+  tree: ProtocolValue,
+  options: { committedHead?: string | null } = {}
+): Promise<ProvenanceIndex> {
+  const attached = await attachedEvidence(db, projectId, workspace, tree);
+  const drafted = draftEvidence(workspace, tree, options.committedHead ?? null);
+  const provenance = { ...attached };
+  for (const [path, refs] of Object.entries(drafted))
+    provenance[path] = [...(provenance[path] ?? []), ...refs];
+  return provenance;
+}
+
+async function attachedEvidence(
   db: AnyDB,
   projectId: string,
   workspace: Record<string, unknown>,
