@@ -5,6 +5,7 @@ import { publishWorkspaceAuthoringAction } from '../workspace-authoring';
 import type { AssistantCapabilities } from './contracts';
 import { presentation, presentationIntent } from './presentation';
 import { createProposalTools } from './proposal-tools';
+import { createPullRequestTools } from './pull-request-tools';
 import { createReadTools } from './read-tools';
 import { createTableTools } from './table-tools';
 import { type AssistantCapabilityInput, createToolContext } from './tool-context';
@@ -25,6 +26,7 @@ export function createAssistantCapabilities(
     ),
     ...createReadTools(input.db, context),
     ...createTableTools(context),
+    ...createPullRequestTools(input.db, context),
   };
   const rich = prepared.input.richMessages;
   if (rich) {

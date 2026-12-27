@@ -7,6 +7,7 @@ import {
   CircleAlert,
   CircleDashed,
   GitCompare,
+  GitPullRequest,
   Globe,
   History,
   ListTree,
@@ -37,6 +38,8 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['calculateTable', [Calculator, 'Calculation']],
   ['requestProposal', [Sparkles, 'Proposed changes']],
   ['askClarification', [MessageCircleQuestion, 'Question']],
+  ['readPullRequests', [GitPullRequest, 'Pull requests']],
+  ['preparePullRequest', [GitPullRequest, 'New pull request']],
   ['presentWorkspace', [PanelsTopLeft, 'Preview']],
   ['showSchemaChangeCard', [ListTree, 'Schema preview']],
   ['confirmSchemaChange', [ListTree, 'Schema decision']],
@@ -84,6 +87,8 @@ function runningLabel(activity?: WorkspaceAssistantActivity | null) {
       return 'Searching the web…';
     case 'calculateTable':
       return 'Calculating…';
+    case 'preparePullRequest':
+      return 'Preparing pull request…';
     case 'presentWorkspace':
       return 'Preparing preview…';
     case 'askClarification':

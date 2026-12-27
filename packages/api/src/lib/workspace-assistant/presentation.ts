@@ -98,6 +98,14 @@ export function blockFromResult(
       operationId,
     });
   if (
+    name === 'preparePullRequest' &&
+    value.status === 'available' &&
+    'pullRequest' in value &&
+    value.pullRequest &&
+    typeof value.pullRequest === 'object'
+  )
+    return WorkspaceChatBlockSchema.parse({ kind: 'pull_request', ...value.pullRequest });
+  if (
     name === 'presentWorkspace' &&
     value.status === 'available' &&
     'target' in value &&

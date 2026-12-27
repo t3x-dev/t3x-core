@@ -23,6 +23,8 @@ configure({ asyncUtilTimeout: 5000 });
 // Exercise the actual source thread, SSE reader, renderers, proposal controller
 // and tab reducer. Only external reads, writes and provider responses are fixtures.
 const api = vi.hoisted(() => ({
+  pullRequests: vi.fn(),
+  createPullRequest: vi.fn(),
   workspaceId: '',
   search: '',
   prepareReview: vi.fn(),
@@ -183,6 +185,10 @@ vi.mock('@/infrastructure/sourceThreads', () => ({
 }));
 vi.mock('@/infrastructure/generation', () => ({
   generationApi: { complete: async () => ({ content: 'Live notes' }) },
+}));
+vi.mock('@/queries/projectPullRequests', () => ({
+  fetchProjectPullRequests: api.pullRequests,
+  openProjectPullRequest: api.createPullRequest,
 }));
 vi.mock('@/queries/pins', () => ({ fetchPins: api.pins }));
 vi.mock('@/queries/materials', () => ({ fetchMaterialsByProject: api.materials }));
@@ -3637,6 +3643,78 @@ describe('live Workspace Shell replies', () => {
     expect(api.publishCandidate).not.toHaveBeenCalled();
   });
 
+  describe('a pull request prepared in chat', () => {
+    const block = {
+      kind: 'pull_request',
+      title: 'Raise the timeout',
+      description: 'Allows slow networks.',
+      sourceBranch: 'timeouts',
+      targetBranch: 'main',
+      sourceCommitId: 'sha256:source',
+      targetCommitId: 'sha256:target',
+      changes: 2,
+    };
+    const created = {
+      number: 7,
+      title: 'Raise the timeout',
+      status: 'checking',
+      source_branch: 'timeouts',
+      target_branch: 'main',
+      source_commit_id: 'sha256:source',
+    };
+    async function prepare(canEdit = true) {
+      api.fetch.mockImplementation(async () => turn('It is ready to create.', block));
+      await open(canEdit);
+      send('Open a pull request');
+      return screen.findByRole('region', { name: 'Pull request' });
+    }
+
+    it('creates it only on a click, against the commits on the card', async () => {
+      api.pullRequests.mockResolvedValue({ pull_requests: [] });
+      api.createPullRequest.mockResolvedValue(created);
+      const card = await prepare();
+      expect(card).toHaveTextContent('2 changes from timeouts into main');
+      const button = within(card).getByRole('button', { name: 'Create pull request' });
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(api.createPullRequest).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      await waitFor(() => expect(card).toHaveTextContent('Pull request 7 · Checking'));
+      expect(api.createPullRequest).toHaveBeenCalledExactlyOnceWith('project', {
+        title: block.title,
+        description: block.description,
+        source_branch: 'timeouts',
+        target_branch: 'main',
+        expected_source_commit_id: 'sha256:source',
+        expected_target_commit_id: 'sha256:target',
+      });
+      expect(within(card).getByRole('link', { name: 'Open pull request' })).toHaveAttribute(
+        'href',
+        expect.stringContaining('pr=7')
+      );
+      expect(within(card).queryByRole('button')).toBeNull();
+    });
+
+    it('shows one that already exists instead of offering to create it again', async () => {
+      api.pullRequests.mockResolvedValue({ pull_requests: [{ ...created, status: 'merged' }] });
+      const card = await prepare();
+      await waitFor(() => expect(card).toHaveTextContent('Pull request 7 · Merged'));
+      expect(within(card).queryByRole('button')).toBeNull();
+    });
+
+    it('explains a refusal, and finds one whose response was lost', async () => {
+      api.pullRequests.mockResolvedValue({ pull_requests: [] });
+      api.createPullRequest.mockRejectedValue(new Error('A branch moved after comparison.'));
+      const card = await prepare();
+      const button = within(card).getByRole('button', { name: 'Create pull request' });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+      expect(await within(card).findByRole('alert')).toHaveTextContent('A branch moved');
+      api.pullRequests.mockResolvedValue({ pull_requests: [created] });
+      fireEvent.click(button);
+      await waitFor(() => expect(card).toHaveTextContent('Pull request 7'));
+    });
+  });
+
   it('counts changed fields in the navigation exactly as the list does', async () => {
     await open();
     click('Open tools');
@@ -3989,9 +4067,12 @@ describe('live Workspace Shell replies', () => {
       'aria-selected',
       'false'
     );
-    expect(
-      await within(screen.getByRole('tabpanel')).findByRole('button', { name: 'Refresh' })
-    ).toBeEnabled();
+    // Refresh is disabled while the read is running, and the read must fail first.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Refresh' })
+      ).toBeEnabled()
+    );
     expect(api.publishCandidate).not.toHaveBeenCalled();
   });
 });

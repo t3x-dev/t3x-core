@@ -110,6 +110,12 @@ still answers and says when it could not check.
 as a CSV or Excel file. T3X does the arithmetic, not the model. Values that are not
 plain numbers are left out and reported. The file and the Draft never change.
 
+**Pull requests** can start in chat. The assistant reads the repository's T3X pull
+requests and prepares a new one as a card with its title, description and branches. It
+covers committed changes only. **Create pull request** sends the person's own request
+against the exact commits on the card, so a branch that moved is refused. The card then
+shows the live status and links to the pull request, where it is reviewed and merged.
+
 **A reply with a proposal** has two parts. The assistant first explains the proposal and says
 which part of the request it left out. A short card follows with the change's name
 and one line for each field. The full red and green values open in the tool panel.

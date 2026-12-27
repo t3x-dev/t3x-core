@@ -141,7 +141,11 @@ export function LiveConversation({
               progress={!reply.unavailable && <ReplyProgress rings={message.rings} />}
               reply={reply}
               tools={catalog}
-              active={active && last === message && (block?.kind !== 'input' || context.canEdit)}
+              active={
+                active &&
+                last === message &&
+                ((block?.kind !== 'input' && block?.kind !== 'pull_request') || context.canEdit)
+              }
               proposal={proposal}
               saved={recorded}
               open={open}
