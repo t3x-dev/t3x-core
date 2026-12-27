@@ -102,11 +102,11 @@ it('prefetches Schema in view and other common routes on pointer or keyboard int
   expect(tab('State')).toHaveAttribute('data-prefetch', 'false');
   expect(tab('Schema')).toHaveAttribute('data-prefetch', 'true');
   expect(tab('Schema')).toHaveAttribute('href', '/team/repo/schemas?workspace=draft-1');
-  for (const name of ['Workspace', 'Run', 'Pull requests', 'Community', 'Settings']) {
+  for (const name of ['Workspace', 'Run', 'Reviews', 'Community', 'Settings']) {
     expect(tab(name)).toHaveAttribute('data-prefetch', 'false');
   }
 
-  for (const name of ['Workspace', 'Pull requests']) {
+  for (const name of ['Workspace', 'Reviews']) {
     fireEvent.mouseEnter(tab(name));
     expect(tab(name)).toHaveAttribute('data-prefetch', 'true');
   }

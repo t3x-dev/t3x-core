@@ -118,6 +118,13 @@ covers committed changes only. **Create pull request** sends the person's own re
 against the exact commits on the card, so a branch that moved is refused. The card then
 shows the live status and links to the pull request, where it is reviewed and merged.
 
+**Reviews** is the repository tab for everything that needs a decision. It lists each
+prepared draft and each pull request, with who made it and its status. **Pull requests**
+inside that tab keeps their search and filters. A draft appears there once someone or
+an AI app prepares it for review. Its review is a fixed copy, so later edits to the
+draft do not change it. **Run** lists checks and runs. Searches and links to older
+review records still work there.
+
 **A reply with a proposal** has two parts. The assistant first explains the proposal and says
 which part of the request it left out. A short card follows with the change's name
 and one line for each field. The full red and green values open in the tool panel.

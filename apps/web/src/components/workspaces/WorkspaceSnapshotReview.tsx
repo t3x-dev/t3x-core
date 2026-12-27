@@ -623,7 +623,9 @@ export function WorkspaceSnapshotReview({
                   <Link prefetch={false} className="underline" href={returnTo}>
                     {/\/checks\/[^/]+\/?$/.test(new URL(returnTo, 'https://t3x.local').pathname)
                       ? 'Back to Run'
-                      : 'Back to source'}
+                      : /\/reviews\/?$/.test(new URL(returnTo, 'https://t3x.local').pathname)
+                        ? 'Back to Reviews'
+                        : 'Back to source'}
                   </Link>
                 )}
                 {view && !readOnly && (

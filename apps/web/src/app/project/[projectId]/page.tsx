@@ -344,6 +344,7 @@ export function ProjectDetailPageContent({
   return (
     <ProjectShell
       activeTab={activeTab}
+      selectedTab={fixedReview ? 'reviews' : undefined}
       branch={workspaceBranch ?? repositoryBranch(pathname, searchParams)}
       immersive={isSchemaStudio || isSchemaRelease}
       ownerSlug={project.namespace ?? ownerSlugOverride}

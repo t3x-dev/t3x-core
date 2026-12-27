@@ -86,7 +86,7 @@ describe('Repository Checks', () => {
       })
     );
     prefetchProjectCheckList('p');
-    expect(mocks.list).toHaveBeenCalledWith('p', '', expect.any(AbortSignal));
+    expect(mocks.list).toHaveBeenCalledWith('p', 'exclude=review', expect.any(AbortSignal));
     render(<ProjectChecksPage projectId="p" />);
     await act(async () => complete({ records: [record], next_cursor: null }));
     expect(await screen.findByRole('link', { name: /Snapshot r12/ })).toBeVisible();

@@ -17,6 +17,7 @@ export interface ProjectCheckRecordQuery {
   id?: string;
   summary?: boolean;
   kind?: ProjectCheckRecordKind;
+  exclude?: ProjectCheckRecordKind;
   workspace?: string;
   pr?: number;
   commit?: string;
@@ -66,7 +67,7 @@ function firstOperation(projection: ReturnType<typeof sql>) {
   )
 END`;
 }
-const reviewOperation = firstOperation(sql`jsonb_build_object(
+export const reviewOperation = firstOperation(sql`jsonb_build_object(
   'name', op.key, 'path', ${operationPath}, 'location', ${operationLocation}, 'total', ${operationCount}
 )`);
 const reviewSearchName = firstOperation(sql`concat_ws(' ', op.key, ${operationLocation},
@@ -212,6 +213,7 @@ export async function listProjectCheckRecords(
       ${input.q ? addressJoin : sql``}
       WHERE TRUE
         ${input.kind ? sql`AND records.kind = ${input.kind}` : sql``}
+        ${input.exclude ? sql`AND records.kind <> ${input.exclude}` : sql``}
         ${input.workspace ? sql`AND records.workspace = ${input.workspace}` : sql``}
         ${input.pr ? sql`AND records.pr = ${input.pr}` : sql``}
         ${

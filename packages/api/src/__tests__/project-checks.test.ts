@@ -17,6 +17,7 @@ let db: AnyDB;
 vi.mock('../lib/db', () => ({ getDB: () => Promise.resolve(db) }));
 
 import { projectChecksRoutes } from '../routes/project-checks.openapi';
+import { projectReviewsRoutes } from '../routes/project-reviews.openapi';
 
 interface RecordData {
   id: string;
@@ -29,7 +30,7 @@ interface ListResponse {
 }
 
 describe('Project checks read surface', () => {
-  const app = new Hono().route('/', projectChecksRoutes);
+  const app = new Hono().route('/', projectChecksRoutes).route('/', projectReviewsRoutes);
   let cleanup: () => Promise<void>;
   let projectId: string;
   let otherProjectId: string;
@@ -136,6 +137,50 @@ describe('Project checks read surface', () => {
     ).json()) as ListResponse;
     expect(pr.data.records.map((r) => r.id)).toEqual([`pull-request:${prId}`]);
   });
+  it('leaves out one record type on request', async () => {
+    const { data } = (await (
+      await app.request(`/v1/projects/${projectId}/checks?exclude=pull-request`)
+    ).json()) as ListResponse;
+    expect(data.records.map((record) => record.kind).sort()).toEqual(['schema', 'validation']);
+  });
+
+  it('pages reviews within the owning project', async () => {
+    const pullRequest = {
+      projectId: otherProjectId,
+      targetBranch: 'main',
+      sourceCommitHash: 'source',
+      targetBaseCommitHash: 'target',
+      authorId: 'user:kim',
+    };
+    const older = await createPullRequest(db, {
+      ...pullRequest,
+      title: 'First',
+      sourceBranch: 'a',
+    });
+    await createPullRequest(db, { ...pullRequest, title: 'Second', sourceBranch: 'b' });
+    const read = async (query: string) =>
+      (await app.request(`/v1/projects/${otherProjectId}/reviews?${query}`)).json() as Promise<{
+        data: {
+          reviews: { id: string; title: string }[];
+          counts: { open: number; done: number };
+          next_cursor: string | null;
+        };
+      }>;
+    const first = await read('limit=1');
+    expect(first.data).toMatchObject({
+      reviews: [{ title: 'Second' }],
+      counts: { open: 2, done: 0 },
+    });
+    const next = await read(`limit=1&cursor=${first.data.next_cursor}`);
+    expect(next.data.reviews.map((item) => item.id)).toEqual([
+      `pull-request:${older.pullRequestId}`,
+    ]);
+    expect(next.data.next_cursor).toBeNull();
+    const invalid = await app.request(`/v1/projects/${otherProjectId}/reviews?cursor=nope`);
+    expect(invalid.status).toBe(400);
+    expect((await app.request('/v1/projects/missing/reviews')).status).toBe(404);
+  });
+
   it('lists only headings and status when the Run history requests summaries', async () => {
     const response = await app.request(`/v1/projects/${projectId}/checks?view=summary`);
     expect(response.status).toBe(200);

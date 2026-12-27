@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import Changes from '@/app/project/[projectId]/changes/[workspaceId]/[snapshotId]/page';
 import Settings from '@/app/project/[projectId]/settings/page';
 import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
+import { ProjectReviewsPage } from '@/components/reviews/ProjectReviewsPage';
 import { repositoryBranch } from '@/domain/project/repoPath';
 import { RepositoryRouteContext } from '@/hooks/projects/repositoryRouteContext';
 import type { UseBranchesResult } from '@/hooks/shared/useBranches';
@@ -45,6 +46,9 @@ export function RepositoryNestedPage({
   switch (view) {
     case 'checks':
       content = <ProjectChecksPage projectId={projectId} recordId={first || undefined} />;
+      break;
+    case 'reviews':
+      content = <ProjectReviewsPage projectId={projectId} />;
       break;
     case 'settings':
       content = <Settings />;

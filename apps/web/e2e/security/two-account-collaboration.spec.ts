@@ -268,6 +268,7 @@ test.describe('two-account browser collaboration', () => {
         animations: 'disabled',
       });
 
+      await pageB.getByRole('link', { name: 'Reviews', exact: true }).click();
       const pullRequestsB = pageB.getByRole('link', { name: 'Pull requests', exact: true });
       await pullRequestsB.click();
       await expect(pullRequestsB)
@@ -307,6 +308,7 @@ test.describe('two-account browser collaboration', () => {
         animations: 'disabled',
       });
 
+      await pageA.getByRole('link', { name: 'Reviews', exact: true }).click();
       const pullRequestsA = pageA.getByRole('link', { name: 'Pull requests', exact: true });
       await pullRequestsA.click();
       await expect(pullRequestsA)

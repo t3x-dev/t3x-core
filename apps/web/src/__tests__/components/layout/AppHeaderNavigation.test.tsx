@@ -193,8 +193,8 @@ describe('Application header navigation', () => {
       'State',
       'Schema',
       'Workspace',
+      'Reviews',
       'Run',
-      'Pull requests',
       'Community',
       'Settings',
     ]);
@@ -211,13 +211,13 @@ describe('Application header navigation', () => {
     expect(schema.pathname).toBe('/orbit/release/branches/feature%2Frelease/schemas');
     expect(schema.searchParams.has('branch')).toBe(false);
     expect(schema.searchParams.get('workspace')).toBe('workspace_branch:feature/release');
-    const pullRequests = new URL(
-      tabs.getByRole('link', { name: 'Pull requests' }).getAttribute('href')!,
+    const reviews = new URL(
+      tabs.getByRole('link', { name: 'Reviews' }).getAttribute('href')!,
       'http://localhost'
     );
-    expect(pullRequests.pathname).toBe('/orbit/release/pull-requests');
-    expect(pullRequests.searchParams.has('branch')).toBe(false);
-    expect(pullRequests.searchParams.has('workspace')).toBe(false);
+    expect(reviews.pathname).toBe('/orbit/release/reviews');
+    expect(reviews.searchParams.has('branch')).toBe(false);
+    expect(reviews.searchParams.has('workspace')).toBe(false);
     expect(tabs.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', settingsHref);
     expect(tabs.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
     const globalNavigation = within(screen.getByRole('navigation', { name: 'Global' }));
