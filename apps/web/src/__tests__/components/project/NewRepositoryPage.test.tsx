@@ -34,11 +34,6 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
   useNamespaceAccounts: () => ({ accounts: [{ namespace: { slug: 'another-team' } }] }),
 }));
-vi.mock('@/hooks/shared/useProvidersList', () => ({
-  useProvidersList: () => {
-    throw new Error('Provider API unavailable; creation must not query it');
-  },
-}));
 vi.mock('@/hooks/providers/useProviderCommands', () => ({
   useProviderCommands: () => {
     throw new Error('Creation must not test AI');

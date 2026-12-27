@@ -87,7 +87,6 @@
       "surface": "mcp",
       "files": [
         "packages/mcp/src/db.ts",
-        "packages/mcp/src/provider-runtime.ts",
         "packages/mcp/src/repository-semantic-commit.ts",
         "packages/mcp/src/resources/index.ts",
         "packages/mcp/src/tools/advanced/admin.ts",

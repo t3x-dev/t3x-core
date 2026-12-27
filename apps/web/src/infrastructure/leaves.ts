@@ -27,12 +27,8 @@ export interface CurateChunk {
 }
 
 /** Anchor candidate in API response (snake_case) */
-// Anchor parsers and the ApiAnchorCandidate type have moved:
-//   - Api types  -> @/types/anchors
-//   - Pure parsers -> @/domain/commitAnchors  (per v2 §2.2)
-// The ApiAnchorCandidate import above is kept because CuratePreviewResponse
-// (below) uses it. If you need a parser (e.g. parseApiCommitAnchors),
-// import from @/domain/commitAnchors directly.
+// ApiAnchorCandidate lives in @/types/anchors. The import above is kept because
+// CuratePreviewResponse (below) uses it.
 
 export interface CuratePreviewResponse {
   algorithm_version: string;
