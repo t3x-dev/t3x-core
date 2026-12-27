@@ -33,7 +33,7 @@ it. T3X remembers what changed, why, and who agreed.
 **Say what should change. Stay in control of what does.**
 
 <p align="center">
-  <img src=".github/assets/t3x-change-history.png" alt="A launch plan in T3X, showing the date and budget before and after a change" width="960" />
+  <img src=".github/assets/t3x-how-it-works.svg" alt="You, your team or your AI suggest a change. T3X shows it, checks it and asks for approval. Everyone gets one trusted version, and every change is remembered." width="960" />
 </p>
 
 ## When to use T3X
@@ -56,6 +56,12 @@ One simple rule: **if it has to stay right while it changes, it belongs in T3X.*
 - **Your rules apply.** T3X points out what is missing or does not fit.
 - **Nothing is forgotten.** Look back at any change, understand it, and undo it.
 - **People and AI work the same way.** Every suggestion gets the same review.
+
+Here is a change in T3X today:
+
+<p align="center">
+  <img src=".github/assets/t3x-change-history.png" alt="A launch plan in T3X, showing the date and budget before and after a change" width="960" />
+</p>
 
 ## Our vision
 

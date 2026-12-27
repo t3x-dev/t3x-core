@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" role="img" aria-labelledby="title" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+<title id="title">How T3X works: people and AI suggest changes, T3X shows, checks and asks for approval, and everyone gets one trusted version with its history</title>
+<rect x="1" y="1" width="1198" height="478" rx="20" fill="#f5f7f9" stroke="#d5dbe1" stroke-width="1.5"/>
+<text x="130" y="58" font-size="20" font-weight="600" fill="#1f2933" text-anchor="middle">Anyone suggests</text>
+<text x="600" y="58" font-size="20" font-weight="600" fill="#1f2933" text-anchor="middle">T3X manages the change</text>
+<text x="1050" y="58" font-size="20" font-weight="600" fill="#1f2933" text-anchor="middle">Everyone trusts</text>
+<rect x="30" y="90" width="200" height="72" rx="12" fill="#fff" stroke="#d5dbe1" stroke-width="1.5"/>
+<text x="130" y="121" font-size="18" font-weight="600" fill="#1f2933" text-anchor="middle">You</text>
+<text x="130" y="144" font-size="14" font-weight="400" fill="#52606d" text-anchor="middle">&#8220;Move the launch&#8221;</text>
+<path d="M230 126 C 262 126, 262 218, 296 218" fill="none" stroke="#9aa5b1" stroke-width="2"/>
+<rect x="30" y="182" width="200" height="72" rx="12" fill="#fff" stroke="#d5dbe1" stroke-width="1.5"/>
+<text x="130" y="213" font-size="18" font-weight="600" fill="#1f2933" text-anchor="middle">Your team</text>
+<text x="130" y="236" font-size="14" font-weight="400" fill="#52606d" text-anchor="middle">&#8220;We agreed on this&#8221;</text>
+<path d="M230 218 C 262 218, 262 218, 296 218" fill="none" stroke="#9aa5b1" stroke-width="2"/>
+<rect x="30" y="274" width="200" height="72" rx="12" fill="#fff" stroke="#d5dbe1" stroke-width="1.5"/>
+<text x="130" y="305" font-size="18" font-weight="600" fill="#1f2933" text-anchor="middle">Your AI</text>
+<text x="130" y="328" font-size="14" font-weight="400" fill="#52606d" text-anchor="middle">&#8220;Here is an update&#8221;</text>
+<path d="M230 310 C 262 310, 262 218, 296 218" fill="none" stroke="#9aa5b1" stroke-width="2"/>
+<path d="M286 210 L298 218 L286 226" fill="none" stroke="#9aa5b1" stroke-width="2"/>
+<rect x="300" y="84" width="600" height="268" rx="16" fill="#fff" stroke="#0b5cc4" stroke-width="2"/>
+<circle cx="400" cy="124" r="17" fill="#0b5cc4"/>
+<text x="400" y="130" font-size="17" font-weight="600" fill="#fff" text-anchor="middle">1</text>
+<text x="400" y="170" font-size="19" font-weight="600" fill="#1f2933" text-anchor="middle">See it</text>
+<text x="400" y="194" font-size="14" font-weight="400" fill="#52606d" text-anchor="middle">Before and after</text>
+<path d="M430 124 H568 M559 117 L568 124 L559 131" fill="none" stroke="#9aa5b1" stroke-width="2"/>
+<circle cx="600" cy="124" r="17" fill="#0b5cc4"/>
+<text x="600" y="130" font-size="17" font-weight="600" fill="#fff" text-anchor="middle">2</text>
+<text x="600" y="170" font-size="19" font-weight="600" fill="#1f2933" text-anchor="middle">Check it</text>
+<text x="600" y="194" font-size="14" font-weight="400" fill="#52606d" text-anchor="middle">Against your rules</text>
+<path d="M630 124 H768 M759 117 L768 124 L759 131" fill="none" stroke="#9aa5b1" stroke-width="2"/>
+<circle cx="800" cy="124" r="17" fill="#0b5cc4"/>
+<text x="800" y="130" font-size="17" font-weight="600" fill="#fff" text-anchor="middle">3</text>
+<text x="800" y="170" font-size="19" font-weight="600" fill="#1f2933" text-anchor="middle">Approve it</text>
+<text x="800" y="194" font-size="14" font-weight="400" fill="#52606d" text-anchor="middle">You have the final say</text>
+<rect x="330" y="222" width="540" height="104" rx="10" fill="#f5f7f9" stroke="#d5dbe1" stroke-width="1.5"/>
+<text x="350" y="254" font-size="16" font-weight="600" fill="#1f2933" text-anchor="start">Launch date</text>
+<text x="350" y="298" font-size="16" font-weight="600" fill="#1f2933" text-anchor="start">Budget</text>
+<text x="850" y="254" font-size="14" font-weight="600" fill="#8a4b0f" text-anchor="end">changed</text>
+<text x="850" y="298" font-size="14" font-weight="400" fill="#52606d" text-anchor="end">not touched</text>
+<rect x="490" y="233" width="96" height="32" rx="8" fill="#fdeeee" stroke="#f3c6c6" stroke-width="1"/>
+<text x="538" y="254" font-size="15" font-weight="400" fill="#9b1c1c" text-anchor="middle">1 March</text>
+<path d="M598 249 H624 M616 243 L624 249 L616 255" fill="none" stroke="#52606d" stroke-width="2"/>
+<rect x="636" y="233" width="104" height="32" rx="8" fill="#e9f9ef" stroke="#b5e3c5" stroke-width="1"/>
+<text x="688" y="254" font-size="15" font-weight="400" fill="#166534" text-anchor="middle">14 March</text>
+<text x="490" y="298" font-size="15" font-weight="400" fill="#1f2933" text-anchor="start">$20,000</text>
+<path d="M900 218 H966 M956 210 L968 218 L956 226" fill="none" stroke="#9aa5b1" stroke-width="2"/>
+<rect x="970" y="84" width="200" height="268" rx="12" fill="#fff" stroke="#d5dbe1" stroke-width="1.5"/>
+<circle cx="998" cy="117" r="5" fill="#0b5cc4"/>
+<text x="1016" y="123" font-size="17" font-weight="500" fill="#1f2933" text-anchor="start">Notes</text>
+<circle cx="998" cy="165" r="5" fill="#0b5cc4"/>
+<text x="1016" y="171" font-size="17" font-weight="500" fill="#1f2933" text-anchor="start">Plans</text>
+<circle cx="998" cy="213" r="5" fill="#0b5cc4"/>
+<text x="1016" y="219" font-size="17" font-weight="500" fill="#1f2933" text-anchor="start">AI instructions</text>
+<circle cx="998" cy="261" r="5" fill="#0b5cc4"/>
+<text x="1016" y="267" font-size="17" font-weight="500" fill="#1f2933" text-anchor="start">JSON and YAML</text>
+<circle cx="998" cy="309" r="5" fill="#0b5cc4"/>
+<text x="1016" y="315" font-size="17" font-weight="500" fill="#1f2933" text-anchor="start">Infrastructure</text>
+<rect x="30" y="380" width="1140" height="72" rx="12" fill="#fff" stroke="#d5dbe1" stroke-width="1.5"/>
+<text x="600" y="411" font-size="18" font-weight="600" fill="#1f2933" text-anchor="middle">Every change is remembered</text>
+<text x="600" y="436" font-size="15" font-weight="400" fill="#52606d" text-anchor="middle">What changed  &#183;  Why it changed  &#183;  Who agreed  &#183;  How to undo it</text>
+</svg>
