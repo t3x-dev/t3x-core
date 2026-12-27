@@ -1,3 +1,4 @@
+export { isSchemaKey, SCHEMA_KEY_PATTERN } from './names';
 export { normalizeYSchemaObject, parseYSchema } from './normalize';
 export { generatePromptContract } from './promptContract';
 export type {

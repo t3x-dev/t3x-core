@@ -116,3 +116,12 @@ nodes:
 `strict: true` still means `mode: strict`. Warnings are listed in
 `result.warnings` and never affect `valid` or `ready`. A mode does not decide who
 approves a change.
+
+## Names
+
+Node, slot and repeated item names start with a letter and may use letters,
+numbers, `_` and `-`, so `apiVersion` and `my-app` work as written. Case matters.
+Relation types use lowercase letters, numbers and `_`.
+
+Other names, such as the label `app.kubernetes.io/name`, can appear inside an
+`object` slot or a `free` node.

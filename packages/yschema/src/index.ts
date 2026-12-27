@@ -103,11 +103,13 @@ export type {
 export {
   diffValidationResults,
   generatePromptContract,
+  isSchemaKey,
   normalizeYSchemaObject,
   parseYSchema,
   renderComposedYSchemaMarkdown,
   renderYSchemaMarkdown,
   resolveSchemaMode,
+  SCHEMA_KEY_PATTERN,
   t3xPrdP0Fixtures,
   t3xPromptP0Fixtures,
   t3xSkillP0Fixtures,

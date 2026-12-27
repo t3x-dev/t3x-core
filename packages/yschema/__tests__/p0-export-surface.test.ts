@@ -4,6 +4,7 @@ import * as yschema from '../src/index';
 describe('YSchema public export surface', () => {
   it('exposes only the reviewed runtime API', () => {
     expect(Object.keys(yschema).sort()).toEqual([
+      'SCHEMA_KEY_PATTERN',
       'builtInEsphomeDeviceCoreArtifact',
       'builtInEsphomeDeviceModules',
       'builtInPrdCoreArtifact',
@@ -24,6 +25,7 @@ describe('YSchema public export surface', () => {
       'diffValidationResults',
       'diffYSchemas',
       'generatePromptContract',
+      'isSchemaKey',
       'normalizeYSchemaObject',
       'parseYSchema',
       'renderComposedYSchemaMarkdown',

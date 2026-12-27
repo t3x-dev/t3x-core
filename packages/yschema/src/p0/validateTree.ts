@@ -1,4 +1,5 @@
 import type { YValue } from '@t3x-dev/yops';
+import { isSchemaKey, RELATION_TYPE_RE, SCHEMA_KEY_PATTERN, SCHEMA_PATH_RE } from './names';
 import type {
   FixProposal,
   NodeSchema,
@@ -20,9 +21,6 @@ import type {
   YSchemaPath,
   YSchemaRelation,
 } from './types';
-
-const KEY_RE = /^[a-z][a-z0-9_]*$/;
-const PATH_RE = /^[a-z][a-z0-9_]*(\/[a-z][a-z0-9_]*)*$/;
 
 interface ValidationState {
   schema: YSchema;
@@ -120,7 +118,7 @@ function matchesType(value: YValue, expected: SlotType): boolean {
 }
 
 function resolvePath(root: YValue, path: YSchemaPath): YValue | undefined {
-  if (!PATH_RE.test(path)) return undefined;
+  if (!SCHEMA_PATH_RE.test(path)) return undefined;
   let current: YValue | undefined = root;
   for (const segment of path.split('/')) {
     if (!isMapping(current)) return undefined;
@@ -233,7 +231,7 @@ function hasAcceptedEvidence(refs: ProvenanceRef[] | undefined): boolean {
 }
 
 function resolveNodeSchema(schema: YSchema, path: YSchemaPath): NodeSchema | undefined {
-  if (!PATH_RE.test(path)) return undefined;
+  if (!SCHEMA_PATH_RE.test(path)) return undefined;
   const segments = path.split('/');
   let current: NodeSchema | undefined = getOwnNode(schema.nodes, segments[0] as string);
   for (const segment of segments.slice(1)) {
@@ -252,7 +250,7 @@ function validateNodeSchemaShape(
 ): void {
   const slots = node.slots ?? {};
   for (const slotKey of Object.keys(slots)) {
-    if (!KEY_RE.test(slotKey)) {
+    if (!isSchemaKey(slotKey)) {
       pushError(
         state,
         'INVALID_SCHEMA',
@@ -263,7 +261,7 @@ function validateNodeSchemaShape(
   }
 
   for (const requiredSlot of node.requiredSlots ?? []) {
-    if (!KEY_RE.test(requiredSlot)) {
+    if (!isSchemaKey(requiredSlot)) {
       pushError(
         state,
         'INVALID_SCHEMA',
@@ -291,7 +289,7 @@ function validateNodeSchemaShape(
 
   if (node.children !== undefined && node.children !== 'any') {
     for (const [childKey, child] of Object.entries(node.children)) {
-      if (!KEY_RE.test(childKey)) {
+      if (!isSchemaKey(childKey)) {
         pushError(
           state,
           'INVALID_SCHEMA',
@@ -323,7 +321,7 @@ function validateRelationEndpointSchema(
 
   const repeated = pattern.endsWith('/*');
   const nodePath = repeated ? pattern.slice(0, -2) : pattern;
-  if (!PATH_RE.test(nodePath)) {
+  if (!SCHEMA_PATH_RE.test(nodePath)) {
     pushError(
       state,
       'INVALID_SCHEMA',
@@ -359,7 +357,7 @@ function validateRelationEndpointSchema(
 
 function validateSchemaShape(state: ValidationState): void {
   for (const [nodeKey, node] of Object.entries(state.schema.nodes)) {
-    if (!KEY_RE.test(nodeKey)) {
+    if (!isSchemaKey(nodeKey)) {
       pushError(state, 'INVALID_SCHEMA', nodeKey, `Schema node key "${nodeKey}" is invalid.`);
     }
     validateNodeSchemaShape(state, nodeKey, node);
@@ -367,7 +365,7 @@ function validateSchemaShape(state: ValidationState): void {
   for (const [relationType, relationTypeSchema] of Object.entries(
     state.schema.relationTypes ?? {}
   )) {
-    if (!KEY_RE.test(relationType)) {
+    if (!RELATION_TYPE_RE.test(relationType)) {
       pushError(
         state,
         'INVALID_SCHEMA',
@@ -771,14 +769,14 @@ function validateNodeValue(
 
     for (const [itemKey, itemValue] of Object.entries(nodeValue)) {
       const itemPath = joinPath(nodePath, itemKey);
-      if (!KEY_RE.test(itemKey)) {
+      if (!isSchemaKey(itemKey)) {
         pushError(
           state,
           'INVALID_REPEATED_ITEM_KEY',
           itemPath,
-          `${itemPath} must use a machine-safe repeated item key.`,
+          `${itemPath} must start with a letter and use only letters, numbers, _ or -.`,
           {
-            keyPattern: KEY_RE.source,
+            keyPattern: SCHEMA_KEY_PATTERN,
           }
         );
       }
@@ -903,7 +901,7 @@ function validateRelations(state: ValidationState, relations: YSchemaRelation[])
     ];
     let structurallyValid = true;
     for (const [side, endpoint, pattern] of endpoints) {
-      if (!PATH_RE.test(endpoint)) {
+      if (!SCHEMA_PATH_RE.test(endpoint)) {
         pushRelationError(
           state,
           'INVALID_RELATION_ENDPOINT',

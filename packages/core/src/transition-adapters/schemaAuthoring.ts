@@ -1,7 +1,9 @@
 import {
+  isSchemaKey,
   type NodeSchema,
   normalizeYSchemaObject,
   type RelationTypeSchema,
+  SCHEMA_KEY_PATTERN,
   type SlotSchema,
   sha256CompositionValue,
   type YSchema,
@@ -21,8 +23,8 @@ function hasOwn(value: object, key: PropertyKey): boolean {
   return Object.prototype.hasOwnProperty.call(value, key);
 }
 
-const KEY_RE = /^[a-z][a-z0-9_]*$/;
-const PATH_RE = /^[a-z][a-z0-9_]*(\/[a-z][a-z0-9_]*)*$/;
+/** Relation types and rule ids are identifiers inside the schema, not names from a file. */
+const IDENTIFIER_RE = /^[a-z][a-z0-9_]*$/;
 const EDITABLE_ROOTS = new Set(['nodes', 'relationTypes', 'rules']);
 
 export type WorkspaceSchemaEditCommand =
@@ -107,14 +109,21 @@ function commandError(message: string): never {
   throw new WorkspaceSchemaYOpsError('INVALID_COMMAND', message);
 }
 
-function assertKey(value: string, label: string): string {
-  if (!KEY_RE.test(value)) commandError(`${label} must match ${KEY_RE.source}`);
+function assertSlotKey(value: string): string {
+  if (!isSchemaKey(value)) commandError(`slot must match ${SCHEMA_KEY_PATTERN}`);
+  return value;
+}
+
+function assertIdentifier(value: string, label: string): string {
+  if (!IDENTIFIER_RE.test(value)) commandError(`${label} must match ${IDENTIFIER_RE.source}`);
   return value;
 }
 
 function parseNodePath(path: string): string[] {
-  if (!PATH_RE.test(path)) commandError(`nodePath must match ${PATH_RE.source}`);
-  return path.split('/');
+  const segments = path.split('/');
+  if (!segments.every(isSchemaKey))
+    commandError(`each nodePath segment must match ${SCHEMA_KEY_PATTERN}`);
+  return segments;
 }
 
 function nodeYOpsPath(segments: readonly string[]): string {
@@ -211,7 +220,7 @@ export function compileWorkspaceSchemaEditCommand(
     case 'put_slot': {
       const segments = parseNodePath(command.nodePath);
       const node = requireNode(base, segments);
-      const slot = assertKey(command.slot, 'slot');
+      const slot = assertSlotKey(command.slot);
       const slots = { ...(node.slots ?? {}), [slot]: clone(command.definition) };
       const requiredSlots = new Set(node.requiredSlots ?? []);
       if (command.required === true) requiredSlots.add(slot);
@@ -229,7 +238,7 @@ export function compileWorkspaceSchemaEditCommand(
     case 'remove_slot': {
       const segments = parseNodePath(command.nodePath);
       const node = requireNode(base, segments);
-      const slot = assertKey(command.slot, 'slot');
+      const slot = assertSlotKey(command.slot);
       if (!node.slots || !hasOwn(node.slots, slot)) {
         commandError(`Slot ${command.nodePath}/${slot} does not exist`);
       }
@@ -246,7 +255,7 @@ export function compileWorkspaceSchemaEditCommand(
     }
 
     case 'put_relation_type': {
-      const relationType = assertKey(command.relationType, 'relationType');
+      const relationType = assertIdentifier(command.relationType, 'relationType');
       if (!base.relationTypes) {
         return assertThenSet(
           'relationTypes',
@@ -264,14 +273,14 @@ export function compileWorkspaceSchemaEditCommand(
     }
 
     case 'remove_relation_type': {
-      const relationType = assertKey(command.relationType, 'relationType');
+      const relationType = assertIdentifier(command.relationType, 'relationType');
       const existing = base.relationTypes?.[relationType];
       if (!existing) commandError(`Relation type ${relationType} does not exist`);
       return assertThenUnset(`relationTypes/${relationType}`, asYValue(existing));
     }
 
     case 'put_rule': {
-      const ruleId = assertKey(command.rule.id, 'rule.id');
+      const ruleId = assertIdentifier(command.rule.id, 'rule.id');
       const rules = base.rules ?? [];
       const matching = rules.filter((rule) => rule.id === ruleId);
       if (matching.length > 1) commandError(`Rule id ${ruleId} is ambiguous`);
@@ -282,7 +291,7 @@ export function compileWorkspaceSchemaEditCommand(
     }
 
     case 'remove_rule': {
-      const ruleId = assertKey(command.ruleId, 'ruleId');
+      const ruleId = assertIdentifier(command.ruleId, 'ruleId');
       const rules = base.rules ?? [];
       if (!rules.some((rule) => rule.id === ruleId)) commandError(`Rule ${ruleId} does not exist`);
       return assertThenSet(

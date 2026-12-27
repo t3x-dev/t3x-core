@@ -9,7 +9,7 @@ import {
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
   REPOSITORY_SEMANTIC_CONTENT_VERSION,
 } from '@t3x-dev/core';
-import type { YSchema } from '@t3x-dev/yschema';
+import { isSchemaKey, type YSchema } from '@t3x-dev/yschema';
 import {
   generatedSemanticEnvelopeIssue,
   newSemanticLayoutIssues,
@@ -72,7 +72,7 @@ function trialOperations(
 function itemKey(append: Record<string, unknown>): string | undefined {
   // A malformed append can still name its intended item, e.g. key beside value.
   const key = isRecord(append.value) ? append.value.key : append.key;
-  return typeof key === 'string' && /^[a-z][a-z0-9_]*$/u.test(key) ? key : undefined;
+  return isSchemaKey(key) ? key : undefined;
 }
 
 /** Single-target edits. A move or rename can write another path, too. */

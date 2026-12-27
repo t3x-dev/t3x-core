@@ -155,10 +155,16 @@ export type NormalizePathResult =
  * "field absent (try next)" apart from "field present but malformed
  * (fail compile, ask the model to fix this specific field)".
  */
-export function normalizePath(raw: string | undefined | null): NormalizePathResult {
+export function normalizePath(
+  raw: string | undefined | null,
+  existing?: BaselineIndex
+): NormalizePathResult {
   if (raw == null) return { kind: 'absent' };
   const trimmed = raw.trim();
   if (trimmed.length === 0) return { kind: 'absent' };
+  // A saved node keeps its own spelling, such as `services/my-app`.
+  if (existing?.nodes.has(trimmed) || existing?.slots.has(trimmed))
+    return { kind: 'ok', path: trimmed };
 
   const slashed = trimmed.replace(/\./g, '/');
   const segments = slashed.split('/').filter((s) => s.length > 0);
@@ -374,17 +380,22 @@ function buildSource(
  * through to the next field. See `resolvePathFromCandidates` for details.
  */
 function resolveTargetPath(
-  item: ExtractionDraftItem
+  item: ExtractionDraftItem,
+  existing: BaselineIndex
 ):
   | { kind: 'ok'; path: string }
   | { kind: 'invalid'; failure: ExtractionFailure }
   | { kind: 'absent' } {
-  return resolvePathFromCandidates(item.id, [
-    { field: 'target_ref.path', raw: item.target_ref?.path },
-    { field: 'target_ref.node_key', raw: item.target_ref?.node_key },
-    { field: 'candidate.path_hint', raw: item.candidate.path_hint },
-    { field: 'candidate.key', raw: item.candidate.key },
-  ]);
+  return resolvePathFromCandidates(
+    item.id,
+    [
+      { field: 'target_ref.path', raw: item.target_ref?.path },
+      { field: 'target_ref.node_key', raw: item.target_ref?.node_key },
+      { field: 'candidate.path_hint', raw: item.candidate.path_hint },
+      { field: 'candidate.key', raw: item.candidate.key },
+    ],
+    { normalizer: (raw) => normalizePath(raw, existing) }
+  );
 }
 
 /**
@@ -413,13 +424,13 @@ function resolveTargetPath(
  *     suppressing ancestor defines that surviving items legitimately
  *     need.
  */
-function preExistingTargetPath(item: ExtractionDraftItem): string | null {
+function preExistingTargetPath(item: ExtractionDraftItem, existing: BaselineIndex): string | null {
   const fields: Array<string | undefined | null> = [
     item.target_ref?.path,
     item.target_ref?.node_key,
   ];
   for (const raw of fields) {
-    const result = normalizePath(raw);
+    const result = normalizePath(raw, existing);
     if (result.kind === 'ok') return result.path;
     if (result.kind === 'invalid') return null;
     // 'absent' → continue to the next priority candidate.
@@ -721,7 +732,7 @@ function compileItem(
   }
 
   if (item.intent === 'remove') {
-    const resolved = resolveTargetPath(item);
+    const resolved = resolveTargetPath(item, baselineIndex);
     if (resolved.kind === 'invalid') {
       return { ok: false, failure: resolved.failure, warnings: [] };
     }
@@ -740,7 +751,7 @@ function compileItem(
   }
 
   if (item.intent === 'update' || item.intent === 'reinforce') {
-    const resolved = resolveTargetPath(item);
+    const resolved = resolveTargetPath(item, baselineIndex);
     if (resolved.kind === 'invalid') {
       return { ok: false, failure: resolved.failure, warnings: [] };
     }
@@ -1119,7 +1130,7 @@ export function compileExtractionDraft(input: CompileInput): CompileResult {
     // target_ref during bootstrap, trusting it as pre-existing suppresses
     // required ancestor defines (e.g. `beijing` before
     // `beijing/roast_duck`) and the compiled batch fails at apply time.
-    const seeded = item.intent === 'add' ? null : preExistingTargetPath(item);
+    const seeded = item.intent === 'add' ? null : preExistingTargetPath(item, baselineIndex);
     if (
       seeded !== null &&
       (input.baseline === undefined ||

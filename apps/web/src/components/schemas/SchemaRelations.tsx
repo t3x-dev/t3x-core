@@ -71,6 +71,7 @@ function RelationForm({
       <div className={s.name}>
         <span>Relationship type</span>
         <SchemaFieldName
+          kind="relation"
           label={'Relationship type name ' + name}
           name={name}
           names={Object.keys(schemaRecord(definition.relationTypes))}

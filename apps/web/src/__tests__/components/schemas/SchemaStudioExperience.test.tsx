@@ -2245,7 +2245,7 @@ it.each([
   expect(screen.getByText('Ready for review')).toBeVisible();
   fireEvent.focus(screen.getByLabelText('Name task/title'));
   if (invalid) {
-    fireEvent.change(screen.getByLabelText('Name task/title'), { target: { value: 'title-' } });
+    fireEvent.change(screen.getByLabelText('Name task/title'), { target: { value: '1title' } });
   } else {
     fireEvent.change(screen.getByLabelText('Description for slot task/title'), {
       target: { value: 'Unsaved description' },

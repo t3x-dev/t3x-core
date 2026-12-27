@@ -1066,6 +1066,16 @@ describe('extractors/v2 compiler', () => {
       expect(normalizePath('story//overview')).toEqual({ kind: 'ok', path: 'story/overview' });
     });
 
+    it('keeps the spelling of a path that already exists', () => {
+      const existing = { nodes: new Set(['services/my-app']), slots: new Set(['spec/apiVersion']) };
+      expect(normalizePath('services/my-app', existing)).toEqual({
+        kind: 'ok',
+        path: 'services/my-app',
+      });
+      expect(normalizePath('spec/apiVersion', existing).kind).toBe('ok');
+      expect(normalizePath('services/my-db', existing).kind).toBe('invalid');
+    });
+
     it('returns invalid (with reason) for segments that violate SNAKE_CASE_KEY', () => {
       // Uppercase, leading digit, kebab-case, hyphen, etc. all fail. The
       // discriminated result lets compiler callers tell present-but-bad

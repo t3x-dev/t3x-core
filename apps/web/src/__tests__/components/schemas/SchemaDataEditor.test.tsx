@@ -918,10 +918,12 @@ it('locates an invalid field without discarding its input', () => {
   );
   const input = screen.getByLabelText('Name item/title');
   fireEvent.focus(input);
-  fireEvent.change(input, { target: { value: 'title-' } });
+  fireEvent.change(input, { target: { value: '1title' } });
   navigationRef.current?.focusError?.();
   expect(input).toHaveFocus();
-  expect(input).toHaveValue('title-');
+  expect(input).toHaveValue('1title');
   expect(input).toHaveAttribute('aria-invalid', 'true');
-  expect(input).toHaveAccessibleDescription('Use _ instead of -.');
+  expect(input).toHaveAccessibleDescription(
+    'Start with a letter, then use letters, numbers, _ or -.'
+  );
 });

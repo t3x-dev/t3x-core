@@ -1,4 +1,5 @@
 import type { SchemaPreparationPreview, TransitionProtocolValue } from '@t3x-dev/api-client';
+import { isSchemaKey } from '@t3x-dev/yschema';
 import { draftPathSegment, isSemanticEnvelope } from '@/domain/workspaces/draftStructure';
 import { editablePreparationCommand, type PreparationChange } from './SchemaPreparationFields';
 
@@ -16,7 +17,7 @@ export function requiredContentChange(
   if (!nodeMissing && !['REQUIRED_SLOT_MISSING', 'DEFAULT_REQUIRES_APPROVAL'].includes(issue.code))
     return;
   const parts = issue.path.split('/');
-  if (!parts.length || parts.some((part) => !/^[a-z][a-z0-9_]*$/.test(part))) return;
+  if (!parts.length || parts.some((part) => !isSchemaKey(part))) return;
   let children = record(data.schema.nodes);
   let definition: Record<string, unknown> = {};
   for (let index = 0; index < parts.length; index++) {

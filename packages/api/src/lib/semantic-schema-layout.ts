@@ -7,6 +7,7 @@ import {
 } from '@t3x-dev/core';
 import {
   type NodeSchema,
+  SCHEMA_KEY_PATTERN,
   type SchemaMode,
   type SlotSchema,
   validateTree,
@@ -117,7 +118,7 @@ export function semanticSchemaLayout(schema: YSchema, rootKey: string): Semantic
     schema: 't3x.dev/semantic-schema-layout/v1',
     rootKey,
     rootPath,
-    itemKeyPattern: '^[a-z][a-z0-9_]*$',
+    itemKeyPattern: SCHEMA_KEY_PATTERN,
     nodes: layoutNodes(schema.nodes, '', rootPath, schema.mode),
   };
 }

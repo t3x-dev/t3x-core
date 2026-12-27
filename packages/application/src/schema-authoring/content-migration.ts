@@ -56,7 +56,7 @@ export function compileSchemaContentMigration(
     } else {
       check(command.path);
       if (command.kind === 'rename_node') {
-        if (!semantic || !/^[a-z][a-z0-9_]*$/.test(command.toKey))
+        if (!semantic || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(command.toKey))
           throw new TypeError('rename_node requires a semantic node and a valid Schema key.');
         const node = resolveNativeYOpsPath(result as NativeYValue, command.path);
         if (

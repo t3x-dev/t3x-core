@@ -1,3 +1,5 @@
+import { isSchemaKey } from '@t3x-dev/yschema';
+
 export type SchemaDefinition = Record<string, unknown>;
 export type SchemaFieldRow = {
   path: string;
@@ -109,10 +111,8 @@ export function changeSchemaField(
   definition: SchemaDefinition | undefined,
   required = row.required
 ): SchemaDefinition {
-  if (!/^[a-z][a-z0-9_]*$/.test(name))
-    throw new Error(
-      'Use a lowercase letter followed by lowercase letters, numbers or underscores.'
-    );
+  if (!isSchemaKey(name))
+    throw new Error('Start with a letter, then use only letters, numbers, _ or -.');
   if (name !== row.name || definition === undefined) guardReferences(schema, row);
   const next = structuredClone(schema);
   const container = at(next, row.location.slice(0, -1));
@@ -212,10 +212,8 @@ export class SchemaNameConflict extends Error {
   }
 }
 function validateName(name: string) {
-  if (!/^[a-z][a-z0-9_]*$/.test(name))
-    throw new Error(
-      'Use a lowercase letter followed by lowercase letters, numbers or underscores.'
-    );
+  if (!isSchemaKey(name))
+    throw new Error('Start with a letter, then use only letters, numbers, _ or -.');
 }
 export function importSchemaField(
   schema: SchemaDefinition,
