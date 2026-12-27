@@ -357,6 +357,48 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
+.directorySearch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--state-divider, var(--stroke-divider));
+  color: var(--text-secondary);
+}
+.directorySearch:focus-within {
+  outline: 2px solid var(--state-tab-accent, var(--ring));
+  outline-offset: -2px;
+}
+.directorySearch svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.directorySearch input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+}
+.directoryMore {
+  width: 100%;
+  min-height: 44px;
+  border-top: 1px solid var(--state-divider, var(--stroke-divider));
+  color: var(--accent-commit);
+  font-size: 13px;
+  font-weight: 500;
+}
+.directoryMore:hover {
+  background: var(--state-control-hover, var(--hover-bg));
+}
+.directoryMore:focus-visible {
+  outline: 2px solid var(--state-tab-accent, var(--ring));
+  outline-offset: -2px;
+}
 .structureRow {
   display: grid;
   align-items: center;
@@ -368,6 +410,9 @@
   text-align: left;
   color: var(--text-primary);
   font-size: 13px;
+}
+.matchRow {
+  grid-template-columns: minmax(0, 1fr) 0 auto 56px 15px;
 }
 .structureRow + .structureRow {
   border-top: 1px solid var(--state-divider, var(--stroke-divider));
@@ -843,6 +888,9 @@ button.structureRow:hover .entryName {
   .structureRow {
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 3px 6px;
+  }
+  .matchRow .entryPreview {
+    display: none;
   }
   .entryDate {
     display: none;
