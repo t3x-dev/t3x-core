@@ -92,7 +92,8 @@ function contentMappings(
   for (const owner of owners) {
     if (!Object.hasOwn(owner.value, settings.name)) continue;
     const from = [...owner.segments, settings.name];
-    const slot = settings.action.endsWith('_slot');
+    // A single-value node is stored like a slot of its parent.
+    const slot = settings.action.endsWith('_slot') || nodes[settings.name]?.value !== undefined;
     if (removing) {
       clear.push({ kind: 'remove', path: native(from, slot) });
       continue;

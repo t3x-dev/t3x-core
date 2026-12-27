@@ -20,6 +20,8 @@ import {
   resolveWorkspaceExtractionContext,
   WorkspaceTransitionReviewStaleError,
 } from './workspace-transition';
+import { resolveWorkspaceYSchema } from './workspace-yschema';
+import { schemaRootKeyFromBinding } from './yschema-registry';
 
 type ActorRef = ProposalStatement['actor'];
 
@@ -318,11 +320,16 @@ export async function createWorkspaceExtractionProposal(
     );
   }
 
+  const { schema } = await resolveWorkspaceYSchema(context.workspace, db, input.projectId);
+  const bindings = context.workspace.schemaBindings;
   const extraction = await runApiExtractionV2({
     db,
     conversationId: conversation.conversationId,
     turnHashes: selectedHashes,
     baselineSnapshot: context.baseline,
+    ...(schema && Array.isArray(bindings)
+      ? { schema: { definition: schema, rootKey: schemaRootKeyFromBinding(bindings[0]) } }
+      : {}),
     provider: input.provider,
     model: input.model,
     userId: input.userId,

@@ -35,6 +35,8 @@ export interface ApiExtractionV2Input {
     trees: import('@t3x-dev/core').TreeNode[];
     relations: import('@t3x-dev/core').Relation[];
   };
+  /** Schema bound to the target document, when there is one. */
+  schema?: import('@t3x-dev/core').ExtractionSchema;
   provider?: string;
   model?: string;
   userId?: string;
@@ -196,6 +198,7 @@ export async function runApiExtractionV2(
     provider,
     model: providerResolution.model,
     snapshot: replayedSnapshot.trees.length > 0 ? replayedSnapshot : undefined,
+    ...(input.schema ? { schema: input.schema } : {}),
   });
 
   if (!result.ok) {

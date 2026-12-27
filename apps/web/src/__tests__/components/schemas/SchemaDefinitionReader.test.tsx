@@ -108,6 +108,7 @@ it('shows each node mode and its restrictions in plain words', () => {
         },
       },
       notes: { mode: 'free' },
+      kind: { value: { type: 'string', const: 'Deployment' } },
     },
   };
   render(<SchemaDefinitionReader definition={definition} version="1" />);
@@ -120,4 +121,7 @@ it('shows each node mode and its restrictions in plain words', () => {
     'item.name: Text',
     'item.port: Whole number · 1 to 65535',
   ]);
+  expect(
+    screen.getByRole('list', { name: 'Restrictions for kind', hidden: true })
+  ).toHaveTextContent('Text · always Deployment');
 });

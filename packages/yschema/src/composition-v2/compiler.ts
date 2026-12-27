@@ -83,6 +83,7 @@ const NODE_SCALAR_FIELDS = [
   'repeated',
   'description',
   'contentGuidance',
+  'value',
 ] as const;
 
 function clone<T>(value: T): T {

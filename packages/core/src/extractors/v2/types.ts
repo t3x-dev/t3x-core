@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { SemanticContent } from '../../semantic/types';
 import type { SourcedYOp, YValue } from '../../t3x-yops/types';
+import type { ExtractionSchema } from './schemaPaths';
 
 export const EXTRACTION_DRAFT_SCHEMA = 't3x/extraction-draft' as const;
 export const EXTRACTION_MODES = ['bootstrap', 'incremental'] as const;
@@ -93,6 +94,8 @@ export interface CompileInput {
    * for paths that already exist in the baseline.
    */
   baseline?: SemanticContent;
+  /** Paths this schema declares keep their exact spelling. */
+  schema?: ExtractionSchema;
   sourceModel: string;
   extractedAt: string;
   turnHashByTag: Record<string, string>;

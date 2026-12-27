@@ -34,8 +34,8 @@ schemas.set(
     version: 'v1',
     mode: 'strict',
     nodes: {
-      apiVersion: { required: true },
-      kind: { required: true },
+      apiVersion: { required: true, value: { const: 'apps/v1' } },
+      kind: { required: true, value: { const: 'Deployment' } },
       metadata: { mode: 'free' },
       spec: {
         required: true,
@@ -173,19 +173,34 @@ describe('names from real files reach a commit unchanged', () => {
     await edit('deployment', { deployment });
     expect((await decide('deployment', 'accepted')).commit).toBeTruthy();
     expect(await committedState('deployment')).toEqual({ deployment });
+
+    await edit('deployment', { 'deployment/kind': 'StatefulSet' });
+    await expect(decide('deployment', 'accepted')).rejects.toMatchObject({
+      failures: [expect.objectContaining({ code: 'VALIDATION_FAILED' })],
+    });
   });
 
   it('edits one hyphenated Compose service by path, and blocks a bad port in it', async () => {
     await openWorkspace('compose', 'test/compose');
     await edit('compose', {
-      compose: { services: { 'my-app': { image: 'app:1', ports: ['80:80'] } } },
+      compose: {
+        services: { 'my-app': { image: 'app:1', ports: ['80:80'] }, '2048.game': { image: 'g' } },
+      },
     });
     expect((await decide('compose', 'accepted')).commit).toBeTruthy();
 
-    await edit('compose', { 'compose/services/my-app/image': 'app:2' });
+    await edit('compose', {
+      'compose/services/my-app/image': 'app:2',
+      'compose/services/2048.game/image': 'g:2',
+    });
     expect((await decide('compose', 'accepted')).commit).toBeTruthy();
     expect(await committedState('compose')).toEqual({
-      compose: { services: { 'my-app': { image: 'app:2', ports: ['80:80'] } } },
+      compose: {
+        services: {
+          'my-app': { image: 'app:2', ports: ['80:80'] },
+          '2048.game': { image: 'g:2' },
+        },
+      },
     });
 
     await edit('compose', { 'compose/services/my-app/ports': ['80:http'] });

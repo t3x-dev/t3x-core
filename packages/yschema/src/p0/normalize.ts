@@ -50,6 +50,7 @@ const NODE_FIELDS = new Set([
   'description',
   'contentGuidance',
   'content_guidance',
+  'value',
   'requiredSlots',
   'required_slots',
   'slots',
@@ -567,6 +568,9 @@ function normalizeNode(def: unknown, context: string): NodeSchema {
   );
   if (contentKind !== undefined) node.contentKind = contentKind;
 
+  const value = getOwnField(raw, 'value');
+  if (value !== undefined) node.value = normalizeSlot(value, `${context}.value`);
+
   const slots = normalizeSlots(getOwnField(raw, 'slots'), `${context}.slots`);
   if (slots !== undefined) node.slots = slots;
 
@@ -589,6 +593,13 @@ function normalizeNode(def: unknown, context: string): NodeSchema {
       }
       node.children = children;
     }
+  }
+
+  if (
+    node.value !== undefined &&
+    (node.repeated || node.slots || node.requiredSlots || node.children !== undefined)
+  ) {
+    invalidSchema(`${context} cannot combine value with repeated, slots or children`);
   }
 
   if (node.repeated && node.children !== undefined) {

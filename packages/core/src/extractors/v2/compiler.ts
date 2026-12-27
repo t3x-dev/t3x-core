@@ -2,6 +2,7 @@ import { registry as yopsRegistry } from '@t3x-dev/yops';
 import type { SemanticContent, TreeNode } from '../../semantic/types';
 import { SNAKE_CASE_KEY, type SourcedYOp, type YValue } from '../../t3x-yops/types';
 import { createExtractionFailure, type ExtractionFailure } from './failures';
+import { type ExtractionSchema, isDeclaredPath } from './schemaPaths';
 import type {
   CompiledMutationPlan,
   CompileInput,
@@ -11,7 +12,14 @@ import type {
 
 const DEFAULT_VALUE_SLOT = 'value';
 
-interface BaselineIndex {
+/** Paths whose exact spelling is already settled. */
+interface KnownPaths {
+  nodes: ReadonlySet<string>;
+  slots: ReadonlySet<string>;
+  schema?: ExtractionSchema;
+}
+
+interface BaselineIndex extends KnownPaths {
   nodes: Set<string>;
   slots: Set<string>;
 }
@@ -20,6 +28,7 @@ function cloneBaselineIndex(index: BaselineIndex): BaselineIndex {
   return {
     nodes: new Set(index.nodes),
     slots: new Set(index.slots),
+    ...(index.schema ? { schema: index.schema } : {}),
   };
 }
 
@@ -157,13 +166,17 @@ export type NormalizePathResult =
  */
 export function normalizePath(
   raw: string | undefined | null,
-  existing?: BaselineIndex
+  known?: KnownPaths
 ): NormalizePathResult {
   if (raw == null) return { kind: 'absent' };
   const trimmed = raw.trim();
   if (trimmed.length === 0) return { kind: 'absent' };
-  // A saved node keeps its own spelling, such as `services/my-app`.
-  if (existing?.nodes.has(trimmed) || existing?.slots.has(trimmed))
+  // A saved or schema-declared path keeps its own spelling, such as `services/my-app`.
+  if (
+    known?.nodes.has(trimmed) ||
+    known?.slots.has(trimmed) ||
+    (known?.schema && isDeclaredPath(known.schema, trimmed))
+  )
     return { kind: 'ok', path: trimmed };
 
   const slashed = trimmed.replace(/\./g, '/');
@@ -201,8 +214,11 @@ function slugifyCreatePathSegment(segment: string): string {
  * formatting issue. Existing-node references still use `normalizePath` so an
  * invalid target_ref cannot be silently redirected to another node.
  */
-function normalizeCreatePath(raw: string | undefined | null): NormalizePathResult {
-  const strict = normalizePath(raw);
+function normalizeCreatePath(
+  raw: string | undefined | null,
+  known: KnownPaths
+): NormalizePathResult {
+  const strict = normalizePath(raw, known);
   if (strict.kind !== 'invalid') return strict;
   if (raw == null) return strict;
 
@@ -381,7 +397,7 @@ function buildSource(
  */
 function resolveTargetPath(
   item: ExtractionDraftItem,
-  existing: BaselineIndex
+  known: KnownPaths
 ):
   | { kind: 'ok'; path: string }
   | { kind: 'invalid'; failure: ExtractionFailure }
@@ -394,7 +410,7 @@ function resolveTargetPath(
       { field: 'candidate.path_hint', raw: item.candidate.path_hint },
       { field: 'candidate.key', raw: item.candidate.key },
     ],
-    { normalizer: (raw) => normalizePath(raw, existing) }
+    { normalizer: (raw) => normalizePath(raw, known) }
   );
 }
 
@@ -424,13 +440,13 @@ function resolveTargetPath(
  *     suppressing ancestor defines that surviving items legitimately
  *     need.
  */
-function preExistingTargetPath(item: ExtractionDraftItem, existing: BaselineIndex): string | null {
+function preExistingTargetPath(item: ExtractionDraftItem, known: KnownPaths): string | null {
   const fields: Array<string | undefined | null> = [
     item.target_ref?.path,
     item.target_ref?.node_key,
   ];
   for (const raw of fields) {
-    const result = normalizePath(raw, existing);
+    const result = normalizePath(raw, known);
     if (result.kind === 'ok') return result.path;
     if (result.kind === 'invalid') return null;
     // 'absent' → continue to the next priority candidate.
@@ -466,12 +482,12 @@ function synthesizeAddPath(item: ExtractionDraftItem): string {
 
 const GENERIC_ADD_PATHS = new Set(['root', 'roots', 'items', 'data', 'content', 'facts']);
 
-function concreteAddPathOverride(item: ExtractionDraftItem): string | null {
-  const pathHint = normalizeCreatePath(item.candidate.path_hint);
+function concreteAddPathOverride(item: ExtractionDraftItem, known: KnownPaths): string | null {
+  const pathHint = normalizeCreatePath(item.candidate.path_hint, known);
   if (pathHint.kind !== 'ok' || !GENERIC_ADD_PATHS.has(pathHint.path)) return null;
 
-  const targetPath = normalizeCreatePath(item.target_ref?.path);
-  const candidateKey = normalizeCreatePath(item.candidate.key);
+  const targetPath = normalizeCreatePath(item.target_ref?.path, known);
+  const candidateKey = normalizeCreatePath(item.candidate.key, known);
   if (targetPath.kind !== 'ok' || candidateKey.kind !== 'ok') return null;
   if (targetPath.path.includes('/') || GENERIC_ADD_PATHS.has(targetPath.path)) return null;
   return candidateKey.path === targetPath.path ? targetPath.path : null;
@@ -511,7 +527,11 @@ function compileChildren(
   const children = item.candidate.children ?? [];
   const ops: SourcedYOp[] = [];
   for (const child of children) {
-    const result = normalizePath(child.key);
+    const schema = baselineIndex.schema;
+    const result: NormalizePathResult =
+      schema && isDeclaredPath(schema, `${parentPath}/${child.key}`)
+        ? { kind: 'ok', path: child.key }
+        : normalizePath(child.key);
     if (result.kind === 'absent') {
       // Schema requires `key: z.string().min(1)`, so absent should not
       // happen — but defend anyway. Treat as invalid.
@@ -630,7 +650,7 @@ function compileItem(
     }
 
     let path: string;
-    const concreteOverride = concreteAddPathOverride(item);
+    const concreteOverride = concreteAddPathOverride(item, baselineIndex);
     if (concreteOverride) {
       path = concreteOverride;
       warnings.push(
@@ -638,7 +658,7 @@ function compileItem(
       );
     } else {
       const resolved = resolvePathFromCandidates(item.id, addCandidates, {
-        normalizer: normalizeCreatePath,
+        normalizer: (raw) => normalizeCreatePath(raw, baselineIndex),
       });
       if (resolved.kind === 'invalid') {
         return { ok: false, failure: resolved.failure, warnings };
@@ -1071,7 +1091,10 @@ function pruneUnreachableScaffold(ops: readonly SourcedYOp[]): {
 export function compileExtractionDraft(input: CompileInput): CompileResult {
   const ops: SourcedYOp[] = [];
   const warnings: string[] = [];
-  const baselineIndex = buildBaselineIndex(input.baseline);
+  const baselineIndex: BaselineIndex = {
+    ...buildBaselineIndex(input.baseline),
+    ...(input.schema ? { schema: input.schema } : {}),
+  };
   const baselineExistingPaths = [...baselineIndex.nodes];
   const initialBaselineNodes = new Set(baselineIndex.nodes);
   const initialBaselineSlots = new Set(baselineIndex.slots);

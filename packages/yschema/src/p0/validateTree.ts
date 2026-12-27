@@ -1,5 +1,12 @@
 import type { YValue } from '@t3x-dev/yops';
-import { isSchemaKey, RELATION_TYPE_RE, SCHEMA_KEY_PATTERN, SCHEMA_PATH_RE } from './names';
+import {
+  CONTENT_PATH_RE,
+  ITEM_KEY_PATTERN,
+  isItemKey,
+  isSchemaKey,
+  RELATION_TYPE_RE,
+  SCHEMA_PATH_RE,
+} from './names';
 import type {
   FixProposal,
   NodeSchema,
@@ -118,7 +125,7 @@ function matchesType(value: YValue, expected: SlotType): boolean {
 }
 
 function resolvePath(root: YValue, path: YSchemaPath): YValue | undefined {
-  if (!SCHEMA_PATH_RE.test(path)) return undefined;
+  if (!CONTENT_PATH_RE.test(path)) return undefined;
   let current: YValue | undefined = root;
   for (const segment of path.split('/')) {
     if (!isMapping(current)) return undefined;
@@ -636,56 +643,65 @@ function validateSlots(
   const requiredSlots = new Set(node.requiredSlots ?? []);
 
   for (const [slotKey, slot] of Object.entries(slots)) {
-    const slotPath = joinPath(nodePath, slotKey);
-    const slotValue = getOwnValue(value, slotKey);
-    const required = requiredSlots.has(slotKey);
+    validateSlot(
+      state,
+      slotKey,
+      joinPath(nodePath, slotKey),
+      slot,
+      requiredSlots.has(slotKey),
+      getOwnValue(value, slotKey)
+    );
+  }
+}
 
-    if (slotValue === undefined) {
-      if (slot.default !== undefined) {
-        const code = required ? 'DEFAULT_REQUIRES_APPROVAL' : 'OPTIONAL_DEFAULT';
-        const fixId = addDefaultFix(state, slotKey, slotPath, slot, code);
-        if (required) {
-          pushGap(
-            state,
-            'DEFAULT_REQUIRES_APPROVAL',
-            slotPath,
-            `${slotPath} can use a schema default after review.`,
-            {
-              gapQuestion: slot.gapQuestion,
-              fixIds: [fixId],
-            }
-          );
-        }
-      } else if (required) {
+/** Check one declared value, present or missing. */
+function validateSlot(
+  state: ValidationState,
+  slotKey: YSchemaKey,
+  slotPath: YSchemaPath,
+  slot: SlotSchema,
+  required: boolean,
+  slotValue: YValue | undefined
+): void {
+  if (slotValue === undefined) {
+    if (slot.default !== undefined) {
+      const code = required ? 'DEFAULT_REQUIRES_APPROVAL' : 'OPTIONAL_DEFAULT';
+      const fixId = addDefaultFix(state, slotKey, slotPath, slot, code);
+      if (required) {
         pushGap(
           state,
-          'REQUIRED_SLOT_MISSING',
+          'DEFAULT_REQUIRES_APPROVAL',
           slotPath,
-          `${slotPath} is required before commit.`,
+          `${slotPath} can use a schema default after review.`,
           {
             gapQuestion: slot.gapQuestion,
+            fixIds: [fixId],
           }
         );
       }
-      continue;
+    } else if (required) {
+      pushGap(state, 'REQUIRED_SLOT_MISSING', slotPath, `${slotPath} is required before commit.`, {
+        gapQuestion: slot.gapQuestion,
+      });
     }
+    return;
+  }
 
-    const slotValueIsValid = validateSlotValue(state, slotKey, slotPath, slot, slotValue);
-    if (
-      slotValueIsValid &&
-      slot.provenanceRequired === true &&
-      !hasAcceptedEvidence(state.provenanceByPath[slotPath])
-    ) {
-      pushGap(
-        state,
-        'REQUIRED_EVIDENCE_MISSING',
-        slotPath,
-        `${slotPath} needs accepted source evidence.`,
-        {
-          gapQuestion: slot.gapQuestion,
-        }
-      );
-    }
+  const slotValueIsValid = validateSlotValue(state, slotKey, slotPath, slot, slotValue);
+  if (
+    slotValueIsValid &&
+    slot.provenanceRequired === true &&
+    !hasAcceptedEvidence(state.provenanceByPath[slotPath])
+  ) {
+    pushGap(
+      state,
+      'REQUIRED_EVIDENCE_MISSING',
+      slotPath,
+      `${slotPath} needs accepted source evidence.`,
+      {
+        gapQuestion: slot.gapQuestion,
+      }
+    );
   }
 }
 
@@ -730,6 +746,16 @@ function validateNode(
   node: NodeSchema,
   nodeValue: YValue | undefined
 ): void {
+  if (node.value !== undefined) {
+    const parentMode = state.mode;
+    // As for other nodes, a missing value follows the parent's mode.
+    if (nodeValue !== undefined) state.mode = node.mode ?? parentMode;
+    const key = nodePath.split('/').at(-1) as YSchemaKey;
+    validateSlot(state, key, nodePath, node.value, node.required === true, nodeValue);
+    state.mode = parentMode;
+    return;
+  }
+
   if (node.required === true && nodeValue === undefined) {
     const fixId = addDefineFix(state, nodePath);
     pushGap(state, 'REQUIRED_NODE_MISSING', nodePath, `${nodePath} is required before commit.`, {
@@ -769,14 +795,14 @@ function validateNodeValue(
 
     for (const [itemKey, itemValue] of Object.entries(nodeValue)) {
       const itemPath = joinPath(nodePath, itemKey);
-      if (!isSchemaKey(itemKey)) {
+      if (!isItemKey(itemKey)) {
         pushError(
           state,
           'INVALID_REPEATED_ITEM_KEY',
           itemPath,
-          `${itemPath} must start with a letter and use only letters, numbers, _ or -.`,
+          `${itemPath} must start with a letter or number and use only letters, numbers, _, . or -.`,
           {
-            keyPattern: SCHEMA_KEY_PATTERN,
+            keyPattern: ITEM_KEY_PATTERN,
           }
         );
       }
@@ -901,7 +927,7 @@ function validateRelations(state: ValidationState, relations: YSchemaRelation[])
     ];
     let structurallyValid = true;
     for (const [side, endpoint, pattern] of endpoints) {
-      if (!SCHEMA_PATH_RE.test(endpoint)) {
+      if (!CONTENT_PATH_RE.test(endpoint)) {
         pushRelationError(
           state,
           'INVALID_RELATION_ENDPOINT',

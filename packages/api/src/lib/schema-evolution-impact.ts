@@ -111,6 +111,7 @@ function definitionPaths(nodes: Record<string, NodeSchema>, prefix = 'nodes') {
       const path = `${definition}.${key}`;
       const location = content ? `${content}/${key}` : key;
       paths.set(path, location);
+      if (node.value) paths.set(`${path}.value`, location);
       for (const slot of Object.keys(node.slots ?? {}))
         paths.set(`${path}.slots.${slot}`, `${location}${node.repeated ? '/*' : ''}/${slot}`);
       if (node.children && node.children !== 'any')

@@ -117,10 +117,22 @@ nodes:
 `result.warnings` and never affect `valid` or `ready`. A mode does not decide who
 approves a change.
 
+## Single values
+
+A node can be one value instead of a group of slots. This checks fields at the
+top of a file:
+
+```yaml
+nodes:
+  apiVersion: { required: true, value: { const: apps/v1 } }
+  kind: { required: true, value: { const: Deployment } }
+```
+
 ## Names
 
-Node, slot and repeated item names start with a letter and may use letters,
-numbers, `_` and `-`, so `apiVersion` and `my-app` work as written. Case matters.
+Node and slot names start with a letter and may use letters, numbers, `_` and
+`-`, so `apiVersion` works as written. Items of a repeated node may also use dots
+and start with a number, such as `my-app`, `api.v2` or `2048-game`. Case matters.
 Relation types use lowercase letters, numbers and `_`.
 
 Other names, such as the label `app.kubernetes.io/name`, can appear inside an

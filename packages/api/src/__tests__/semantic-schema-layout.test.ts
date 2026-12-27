@@ -191,4 +191,23 @@ describe('schema mode for generated content', () => {
       slots: [{ key: 'ports', items: { type: 'integer' } }],
     });
   });
+
+  it('places top-level single values in the root tree and checks them there', () => {
+    const file: YSchema = {
+      ...schema,
+      mode: 'strict',
+      nodes: { ...schema.nodes, kind: { required: true, value: { const: 'Deployment' } } },
+    };
+    const layout = semanticSchemaLayout(file, 'candidate');
+    expect(layout.slotsPath).toBe('content/trees/[key=candidate]/slots');
+    expect(layout.slots).toEqual([{ key: 'kind', required: true, const: 'Deployment' }]);
+    expect(layout.nodes.map(({ node }) => node)).toEqual(['service']);
+    const withKind = (kind: string) => {
+      const value = document({});
+      Object.assign(value.content.trees[0]!.slots, { kind });
+      return semanticLayoutIssues(value, file, 'candidate').map(({ code }) => code);
+    };
+    expect(withKind('Deployment')).toEqual([]);
+    expect(withKind('Job')).toEqual(['INVALID_CONST']);
+  });
 });

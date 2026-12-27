@@ -103,6 +103,8 @@ export type {
 export {
   diffValidationResults,
   generatePromptContract,
+  ITEM_KEY_PATTERN,
+  isItemKey,
   isSchemaKey,
   normalizeYSchemaObject,
   parseYSchema,

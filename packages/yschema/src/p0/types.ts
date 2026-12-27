@@ -59,6 +59,8 @@ export interface NodeSchema {
   repeated?: boolean;
   description?: string;
   contentGuidance?: string;
+  /** The node is one value, such as `kind: Deployment`, instead of a group of slots. */
+  value?: SlotSchema;
   requiredSlots?: YSchemaKey[];
   slots?: Record<YSchemaKey, SlotSchema>;
   children?: Record<YSchemaKey, NodeSchema> | 'any';
@@ -135,6 +137,8 @@ export interface PromptNodeContract {
   description?: string;
   contentGuidance?: string;
   requiredSlots?: YSchemaKey[];
+  /** Present when the node is one value instead of a group of slots. */
+  value?: PromptSlotContract;
   slots: PromptSlotContract[];
 }
 

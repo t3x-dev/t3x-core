@@ -204,7 +204,7 @@ function collectYSchemaTargets(yschema: YSchema | undefined, rootKey?: string): 
   if (!yschema) return [];
   const contract = generatePromptContract(yschema);
   return contract.nodes.flatMap((node) =>
-    node.slots.flatMap((slot) => {
+    [...node.slots, ...(node.value ? [node.value] : [])].flatMap((slot) => {
       const target = slotToTarget(slot, rootKey);
       return target ? [target] : [];
     })
