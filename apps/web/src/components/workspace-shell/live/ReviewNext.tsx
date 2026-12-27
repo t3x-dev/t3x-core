@@ -4,7 +4,7 @@ import type { Tool } from '../shell';
 import { LiveDraft } from './LiveDraft';
 import ui from './RichMessage.module.css';
 
-/** The next step after a save. Only the latest saved action can lead to the current review scope. */
+/** The next step after a save, while that save is still the latest content of the Draft. */
 export function ReviewNext({
   action,
   open,
@@ -14,8 +14,9 @@ export function ReviewNext({
 }) {
   const draft = useContext(LiveDraft);
   if (!draft || !action || !draft.view.hasChanges) return null;
-  const { view, review } = draft;
+  const { activity, view, review } = draft;
   if (
+    activity.newActivity ||
     action.afterRevision !== view.compositionRevision ||
     !view.actions.some(({ actionId }) => actionId === action.actionId)
   )

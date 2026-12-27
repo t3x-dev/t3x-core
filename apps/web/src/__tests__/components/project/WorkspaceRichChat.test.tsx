@@ -12,7 +12,7 @@ import {
   within,
 } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import RepositoryWorkspaceShell from '@/components/project/RepositoryWorkspaceShell';
 import { invalidateSessionReads } from '@/infrastructure/session';
 import { usePinsStore } from '@/store/pinsStore';
@@ -3581,6 +3581,8 @@ describe('live Workspace Shell replies', () => {
     latest,
     compositionRevision,
   }) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => vi.useRealTimers());
     await open();
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
     send();
@@ -3590,14 +3592,15 @@ describe('live Workspace Shell replies', () => {
       compositionRevision: 3,
       action: saved,
     });
-    api.read.mockResolvedValue({
+    const after = {
       ...view,
       hasChanges: true,
       actions: [saved],
       workspaceRevision: 9,
       compositionRevision,
       selected: { action: saved, cards: preview.cards },
-    });
+    };
+    api.read.mockResolvedValue(after);
     fireEvent.click(await screen.findByRole('button', { name: 'Apply to draft' }));
     const card = within(await screen.findByRole('region', { name: 'Proposal receipt' }));
     if (!latest) {
@@ -3609,6 +3612,10 @@ describe('live Workspace Shell replies', () => {
     expect(
       within(screen.getByRole('tabpanel')).getByRole('heading', { name: 'Review scope' })
     ).toBeVisible();
+    api.read.mockResolvedValue({ ...after, workspaceRevision: 10, actions: [], hasChanges: false });
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByText('A newer draft is available.')).toBeVisible();
+    expect(card.queryByRole('button', { name: 'Review changes' })).toBeNull();
   });
 
   it('revalidates a restored preview before allowing a save, then keeps the exact result visible', async () => {
