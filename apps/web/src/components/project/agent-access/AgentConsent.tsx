@@ -4,7 +4,7 @@ import { ArrowRight, ChevronDown, GitBranch, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { T3XMark } from '@/components/layout/T3XMark';
+import { T3XLogo } from '@/components/layout/T3XMark';
 import {
   type AttemptStatus,
   authorizationPage,
@@ -56,7 +56,7 @@ function ConsentRequest({ request }: { request: string }) {
     <section aria-label="Agent authorization" className={s.page}>
       <header className={s.topbar}>
         <span className={s.brand}>
-          <T3XMark /> T3X
+          <T3XLogo />
         </span>
       </header>
       <div className={s.body}>
