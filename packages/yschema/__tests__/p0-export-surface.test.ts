@@ -28,6 +28,7 @@ describe('YSchema public export surface', () => {
       'parseYSchema',
       'renderComposedYSchemaMarkdown',
       'renderYSchemaMarkdown',
+      'resolveSchemaMode',
       'sha256CompositionValue',
       't3xPrdP0Fixtures',
       't3xPromptP0Fixtures',

@@ -77,6 +77,7 @@ function derivedOrigin(
 }
 
 const NODE_SCALAR_FIELDS = [
+  'mode',
   'required',
   'contentKind',
   'repeated',

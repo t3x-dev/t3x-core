@@ -3,6 +3,12 @@
 import { dump } from 'js-yaml';
 import { Check, CircleAlert, Copy } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  describeFieldRestrictions,
+  describeSchemaMode,
+  nodeMode,
+  schemaModeLabels,
+} from '@/domain/schemas/schemaRestrictions';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import styles from './SchemaDefinitionReader.module.css';
@@ -122,6 +128,7 @@ export function SchemaDefinitionReader({
           <p>
             {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · exact version
           </p>
+          <p>{describeSchemaMode(definition)}</p>
         </div>
         <div className={styles.actions}>
           <button
@@ -163,6 +170,7 @@ export function SchemaDefinitionReader({
               {visible.map(({ path, spec }, index) => {
                 const slots = record(spec.slots) ?? {};
                 const required = Array.isArray(spec.requiredSlots) ? spec.requiredSlots : [];
+                const mode = nodeMode(spec);
                 const properties = Object.entries(spec).filter(
                   ([key]) => !['slots', 'requiredSlots', 'children'].includes(key)
                 );
@@ -176,6 +184,7 @@ export function SchemaDefinitionReader({
                     <summary>
                       <strong>{path}</strong>
                       <span>
+                        {mode ? `${schemaModeLabels[mode].name} · ` : ''}
                         {spec.required === true ? 'Required node · ' : ''}
                         {spec.repeated === true ? 'Named set · ' : ''}
                         {Object.keys(slots).length}{' '}
@@ -183,6 +192,11 @@ export function SchemaDefinitionReader({
                       </span>
                     </summary>
                     <div className={styles.nodeBody}>
+                      {mode ? (
+                        <p>
+                          {schemaModeLabels[mode].name}: {schemaModeLabels[mode].effect}.
+                        </p>
+                      ) : null}
                       {properties.length ? (
                         <dl className={styles.metadata}>
                           {properties.map(([key, value]) => (
@@ -209,6 +223,11 @@ export function SchemaDefinitionReader({
                                 {required.includes(key) ? 'required' : 'optional'}
                               </span>
                             </summary>
+                            <ul aria-label={`Restrictions for ${key}`}>
+                              {describeFieldRestrictions(slot).map((line) => (
+                                <li key={line}>{line}</li>
+                              ))}
+                            </ul>
                             <dl className={styles.metadata}>
                               {Object.entries(slot).map(([property, value]) => (
                                 <div key={property}>

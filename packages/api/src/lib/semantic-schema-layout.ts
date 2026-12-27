@@ -5,7 +5,13 @@ import {
   REPOSITORY_SEMANTIC_CONTENT_VERSION,
   repositorySemanticYSchemaTree,
 } from '@t3x-dev/core';
-import { type NodeSchema, validateTree, type YSchema } from '@t3x-dev/yschema';
+import {
+  type NodeSchema,
+  type SchemaMode,
+  type SlotSchema,
+  validateTree,
+  type YSchema,
+} from '@t3x-dev/yschema';
 import { schemaRootKeyFromBinding } from './yschema-registry';
 
 export interface SemanticSchemaLayoutSlot {
@@ -14,6 +20,10 @@ export interface SemanticSchemaLayoutSlot {
   type?: string;
   enum?: unknown[];
   description?: string;
+  items?: SlotSchema;
+  itemKey?: string;
+  properties?: Record<string, SlotSchema>;
+  requiredProperties?: string[];
 }
 
 export interface SemanticSchemaLayoutNode {
@@ -28,6 +38,8 @@ export interface SemanticSchemaLayoutNode {
   /** Where this node's (or each item's) slots live. */
   slotsPath: string;
   slots: SemanticSchemaLayoutSlot[];
+  /** Present when the schema chooses a mode for this node or a parent. */
+  mode?: SchemaMode;
   /** Child trees beyond the declared schema nodes are allowed. */
   openChildren?: true;
   description?: string;
@@ -50,13 +62,15 @@ const ITEM_KEY_PLACEHOLDER = '<item_key>';
 function layoutNodes(
   nodes: Record<string, NodeSchema>,
   parentNode: string,
-  parentPath: string
+  parentPath: string,
+  parentMode?: SchemaMode
 ): SemanticSchemaLayoutNode[] {
   return Object.entries(nodes).flatMap(([key, node]) => {
     const nodePath = parentNode ? `${parentNode}/${key}` : key;
     const path = `${parentPath}/children/[key=${key}]`;
     const repeated = node.repeated === true;
     const itemPath = repeated ? `${path}/children/[key=${ITEM_KEY_PLACEHOLDER}]` : undefined;
+    const mode = node.mode ?? parentMode;
     const requiredSlots = new Set(node.requiredSlots ?? []);
     const entry: SemanticSchemaLayoutNode = {
       node: nodePath,
@@ -71,12 +85,19 @@ function layoutNodes(
         ...(slot.type ? { type: slot.type } : {}),
         ...(slot.enum ? { enum: slot.enum } : {}),
         ...(slot.description ? { description: slot.description } : {}),
+        ...(slot.items ? { items: slot.items } : {}),
+        ...(slot.itemKey ? { itemKey: slot.itemKey } : {}),
+        ...(slot.properties ? { properties: slot.properties } : {}),
+        ...(slot.requiredProperties ? { requiredProperties: slot.requiredProperties } : {}),
       })),
+      ...(mode ? { mode } : {}),
       ...(node.children === 'any' ? { openChildren: true as const } : {}),
       ...(node.description ? { description: node.description } : {}),
     };
     const children =
-      node.children && node.children !== 'any' ? layoutNodes(node.children, nodePath, path) : [];
+      node.children && node.children !== 'any'
+        ? layoutNodes(node.children, nodePath, path, mode)
+        : [];
     return [entry, ...children];
   });
 }
@@ -97,7 +118,7 @@ export function semanticSchemaLayout(schema: YSchema, rootKey: string): Semantic
     rootKey,
     rootPath,
     itemKeyPattern: '^[a-z][a-z0-9_]*$',
-    nodes: layoutNodes(schema.nodes, '', rootPath),
+    nodes: layoutNodes(schema.nodes, '', rootPath, schema.mode),
   };
 }
 
@@ -189,8 +210,9 @@ export function generatedSemanticEnvelopeIssue(document: unknown): SemanticLayou
 
 /**
  * Structural issues of a semantic-content document against its layout: exactly one root tree,
- * and the root validated by YSchema as strict, since generated content must not rely on a
- * non-strict schema silently ignoring misplaced nodes. Gaps are not issues; drafts may be partial.
+ * and the root validated by YSchema. A schema that states its mode applies it to generated and
+ * hand-written content alike. An older schema without one keeps the strict check for generated
+ * content, so it cannot silently ignore misplaced nodes. Gaps are not issues; drafts may be partial.
  */
 export function semanticLayoutIssues(
   document: unknown,
@@ -229,7 +251,7 @@ export function semanticLayoutIssues(
   }
   const result = validateTree({
     tree: repositorySemanticYSchemaTree(state, rootKey),
-    schema: { ...schema, strict: true },
+    schema: schema.mode === undefined ? { ...schema, strict: true } : schema,
   });
   for (const error of result.errors) {
     issues.push({

@@ -2,26 +2,33 @@ import { z } from 'zod';
 
 // Visitor reading exposes the published field contract. Registry, authoring and provenance
 // records inside old manifests can still point at commits or Workspaces in a private source.
-const visitorSlot = z.object({
-  type: z.string().optional(),
-  enum: z.array(z.unknown()).optional(),
-  const: z.unknown().optional(),
-  description: z.string().optional(),
-  contentGuidance: z.string().optional(),
-  contentKind: z.string().optional(),
-  examples: z.array(z.unknown()).optional(),
-  minimum: z.number().optional(),
-  maximum: z.number().optional(),
-  minLength: z.number().optional(),
-  maxLength: z.number().optional(),
-  maxWords: z.number().optional(),
-  pattern: z.string().optional(),
-  format: z.string().optional(),
-  provenanceRequired: z.boolean().optional(),
-  gapQuestion: z.string().optional(),
-});
+const visitorSlot: z.ZodType<Record<string, unknown>> = z.lazy(() =>
+  z.object({
+    type: z.string().optional(),
+    enum: z.array(z.unknown()).optional(),
+    const: z.unknown().optional(),
+    description: z.string().optional(),
+    contentGuidance: z.string().optional(),
+    contentKind: z.string().optional(),
+    examples: z.array(z.unknown()).optional(),
+    minimum: z.number().optional(),
+    maximum: z.number().optional(),
+    minLength: z.number().optional(),
+    maxLength: z.number().optional(),
+    maxWords: z.number().optional(),
+    pattern: z.string().optional(),
+    format: z.string().optional(),
+    provenanceRequired: z.boolean().optional(),
+    gapQuestion: z.string().optional(),
+    items: visitorSlot.optional(),
+    itemKey: z.string().optional(),
+    properties: z.record(z.string(), visitorSlot).optional(),
+    requiredProperties: z.array(z.string()).optional(),
+  })
+);
 const visitorNode: z.ZodType<Record<string, unknown>> = z.lazy(() =>
   z.object({
+    mode: z.string().optional(),
     required: z.boolean().optional(),
     repeated: z.boolean().optional(),
     description: z.string().optional(),
@@ -38,6 +45,7 @@ const visitorDefinition = z.object({
   version: z.union([z.string(), z.number()]).optional(),
   description: z.string().optional(),
   strict: z.boolean().optional(),
+  mode: z.string().optional(),
   nodes: z.record(z.string(), visitorNode).optional(),
   relationTypes: z
     .record(

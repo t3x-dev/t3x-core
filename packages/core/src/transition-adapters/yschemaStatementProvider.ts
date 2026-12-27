@@ -9,6 +9,7 @@ import {
 } from '@t3x-dev/transition';
 import {
   type ProvenanceIndex,
+  resolveSchemaMode,
   type ValidationInput,
   type ValidationResult,
   validateTree,
@@ -48,6 +49,12 @@ export interface YSchemaStatementProviderInput {
   environment: ResourceBinding;
   relations?: YSchemaRelation[];
   provenanceByPath?: ProvenanceIndex;
+  /**
+   * Top-level sections, besides the Schema root, that the Base already has. When
+   * supplied, a strict Schema rejects any other section outside its root. Sections
+   * already in history stay valid, so an older document can still be changed.
+   */
+  inheritedRoots?: string[];
   actor: ActorRef;
   tool: ToolBinding;
   run: RunBinding;
@@ -62,6 +69,7 @@ interface YSchemaContextDescriptorInput {
   relations?: YSchemaRelation[];
   provenanceByPath?: ProvenanceIndex;
   rootKey?: string;
+  inheritedRoots?: string[];
 }
 
 function profileIsSupported(profile: ProfileBinding): boolean {
@@ -92,6 +100,7 @@ export function createYSchemaContextDescriptor(
       relations: (context.relations ?? []) as unknown as ProtocolValue,
       provenanceByPath: (context.provenanceByPath ?? {}) as unknown as ProtocolValue,
       ...(context.rootKey === undefined ? {} : { rootKey: context.rootKey }),
+      ...(context.inheritedRoots === undefined ? {} : { inheritedRoots: context.inheritedRoots }),
     }),
   };
 }
@@ -132,6 +141,38 @@ function assertSupportedState(state: State): void {
       `YSchema provider requires State codec ${YOPS_STATE_MEDIA_TYPE}@${YOPS_STATE_CODEC_VERSION}`
     );
   }
+}
+
+/** Top-level sections of a State document that sit outside the Schema root. */
+export function yschemaSiblingRoots(state: State, rootKey: string): string[] {
+  const value = state.value;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return [];
+  const keys =
+    (value as Record<string, unknown>).domain === 't3x.dev/semantic-content'
+      ? decodeRepositorySemanticState(state).trees.map((tree) => tree.key)
+      : Object.keys(yopsStateCodec.decode(value) as Record<string, unknown>);
+  return [...new Set(keys)].filter((key) => key !== rootKey).sort();
+}
+
+function newSiblingRootErrors(
+  input: YSchemaStatementProviderInput & { rootKey?: string }
+): ValidationResult['errors'] {
+  const { inheritedRoots, rootKey } = input;
+  if (
+    resolveSchemaMode(input.schema) !== 'strict' ||
+    rootKey === undefined ||
+    inheritedRoots === undefined
+  ) {
+    return [];
+  }
+  return yschemaSiblingRoots(input.state, rootKey)
+    .filter((key) => !inheritedRoots.includes(key))
+    .map((key) => ({
+      code: 'UNEXPECTED_NODE' as const,
+      path: key,
+      message: `Section "${key}" is outside the "${rootKey}" section that this strict schema describes. Move it inside "${rootKey}" or remove it.`,
+      details: { rootKey, scope: 'document' },
+    }));
 }
 
 /**
@@ -186,13 +227,17 @@ function runYSchemaStatementProviderForTree(
 
   assertSupportedState(input.state);
 
+  const native = validateTree({
+    tree: resolveTree(),
+    relations: input.relations,
+    schema: input.schema,
+    provenanceByPath: input.provenanceByPath,
+  });
+  const rootErrors = newSiblingRootErrors(input);
   const result = normalizedNativeResult(
-    validateTree({
-      tree: resolveTree(),
-      relations: input.relations,
-      schema: input.schema,
-      provenanceByPath: input.provenanceByPath,
-    })
+    rootErrors.length === 0
+      ? native
+      : { ...native, valid: false, ready: false, errors: [...rootErrors, ...native.errors] }
   );
   const predicate: YSchemaValidationPredicate = {
     ...common,

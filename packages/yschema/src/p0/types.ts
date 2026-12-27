@@ -34,9 +34,26 @@ export interface SlotSchema {
   contentKind?: ContentKind;
   provenanceRequired?: boolean;
   yopsHint?: YOpsHint;
+  /** Contract for every item of an `array` value. */
+  items?: SlotSchema;
+  /** Property that identifies an item. It is required and must be unique in the list. */
+  itemKey?: string;
+  /** Contracts for the properties of an `object` value. Names may use any case. */
+  properties?: Record<string, SlotSchema>;
+  requiredProperties?: string[];
 }
 
+/**
+ * What happens to content that does not match the schema.
+ * - `strict`: undeclared fields, wrong values and missing required content all block.
+ * - `guided`: undeclared fields are allowed and listed as warnings; the rest blocks.
+ * - `free`: nothing blocks; mismatches with declared fields are listed as warnings.
+ */
+export type SchemaMode = 'strict' | 'guided' | 'free';
+
 export interface NodeSchema {
+  /** Overrides the mode for this node and everything inside it. */
+  mode?: SchemaMode;
   required?: boolean;
   contentKind?: ContentKind;
   repeated?: boolean;
@@ -76,7 +93,9 @@ export interface YSchema {
   name: string;
   version?: string | number;
   description?: string;
+  /** Same as `mode: strict` when true and `mode: guided` when false or omitted. */
   strict?: boolean;
+  mode?: SchemaMode;
   nodes: Record<YSchemaKey, NodeSchema>;
   relationTypes?: Record<YSchemaKey, RelationTypeSchema>;
   rules?: YSchemaRuleSchema[];
@@ -109,6 +128,8 @@ export interface PromptContract {
 export interface PromptNodeContract {
   path: YSchemaPath;
   contentKind?: ContentKind;
+  /** Set only where the node or its parent chooses a mode explicitly. */
+  mode?: SchemaMode;
   repeated?: boolean;
   required?: boolean;
   description?: string;
@@ -138,6 +159,10 @@ export interface PromptSlotContract {
   provenanceRequired?: boolean;
   gapQuestion?: string;
   yopsHint?: YOpsHint;
+  items?: SlotSchema;
+  itemKey?: string;
+  properties?: Record<string, SlotSchema>;
+  requiredProperties?: string[];
 }
 
 export interface PromptRelationTypeContract {
@@ -195,6 +220,13 @@ export interface ValidationGap {
   details?: Record<string, unknown>;
 }
 
+/** A mismatch the active mode allows. Never affects `valid` or `ready`. */
+export interface ValidationWarning {
+  code: 'UNDECLARED_FIELD' | ValidationErrorCode | ValidationGapCode;
+  path: ValidationLocation;
+  message: string;
+}
+
 export interface FixProposal {
   id: string;
   code: string;
@@ -216,6 +248,8 @@ export interface ValidationResult {
   errors: ValidationError[];
   gaps: ValidationGap[];
   fixes: FixProposal[];
+  /** Present only when a guided or free part of the schema allowed a mismatch. */
+  warnings?: ValidationWarning[];
 }
 
 export interface ProvenanceRef {

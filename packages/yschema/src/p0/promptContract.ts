@@ -5,6 +5,7 @@ import type {
   PromptNodeContract,
   PromptRelationTypeContract,
   PromptSlotContract,
+  SchemaMode,
   SlotSchema,
   YSchema,
   YSchemaKey,
@@ -68,11 +69,21 @@ function buildPromptSlot(
   }
   if (slot.gapQuestion !== undefined) promptSlot.gapQuestion = slot.gapQuestion;
   if (slot.yopsHint !== undefined) promptSlot.yopsHint = { ...slot.yopsHint };
+  if (slot.items !== undefined) promptSlot.items = structuredClone(slot.items);
+  if (slot.itemKey !== undefined) promptSlot.itemKey = slot.itemKey;
+  if (slot.properties !== undefined) promptSlot.properties = structuredClone(slot.properties);
+  if (slot.requiredProperties !== undefined) {
+    promptSlot.requiredProperties = [...slot.requiredProperties];
+  }
 
   return promptSlot;
 }
 
-function buildPromptNode(path: YSchemaPath, node: NodeSchema): PromptNodeContract {
+function buildPromptNode(
+  path: YSchemaPath,
+  node: NodeSchema,
+  mode: SchemaMode | undefined
+): PromptNodeContract {
   const promptNode: PromptNodeContract = {
     path,
     slots: Object.entries(node.slots ?? {}).map(([slotKey, slot]) =>
@@ -81,6 +92,7 @@ function buildPromptNode(path: YSchemaPath, node: NodeSchema): PromptNodeContrac
   };
 
   if (node.contentKind !== undefined) promptNode.contentKind = node.contentKind;
+  if (mode !== undefined) promptNode.mode = mode;
   if (node.repeated !== undefined) promptNode.repeated = node.repeated;
   if (node.required !== undefined) promptNode.required = node.required;
   if (node.description !== undefined) promptNode.description = node.description;
@@ -92,16 +104,18 @@ function buildPromptNode(path: YSchemaPath, node: NodeSchema): PromptNodeContrac
 
 function collectPromptNodes(
   nodes: Record<YSchemaKey, NodeSchema>,
-  parentPath?: YSchemaPath
+  parentPath?: YSchemaPath,
+  parentMode?: SchemaMode
 ): PromptNodeContract[] {
   const promptNodes: PromptNodeContract[] = [];
 
   for (const [nodeKey, node] of Object.entries(nodes)) {
     const path = parentPath === undefined ? nodeKey : `${parentPath}/${nodeKey}`;
-    promptNodes.push(buildPromptNode(path, node));
+    const mode = node.mode ?? parentMode;
+    promptNodes.push(buildPromptNode(path, node, mode));
 
     if (node.children !== undefined && node.children !== 'any') {
-      promptNodes.push(...collectPromptNodes(node.children, path));
+      promptNodes.push(...collectPromptNodes(node.children, path, mode));
     }
   }
 
@@ -135,7 +149,7 @@ function buildPromptRelationTypes(
 export function generatePromptContract(schema: YSchema): PromptContract {
   const contract: PromptContract = {
     schemaName: schema.name,
-    nodes: collectPromptNodes(schema.nodes),
+    nodes: collectPromptNodes(schema.nodes, undefined, schema.mode),
   };
 
   if (schema.version !== undefined) contract.schemaVersion = schema.version;

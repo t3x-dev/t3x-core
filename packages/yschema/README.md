@@ -59,3 +59,60 @@ if (!result.valid) {
   console.log(result.errors);
 }
 ```
+
+## Lists and objects
+
+A field of type `array` or `object` is unchecked inside until the schema
+describes its contents:
+
+```yaml
+yschema: "0.1"
+name: kubernetes-pod
+strict: true
+nodes:
+  spec:
+    slots:
+      containers:
+        type: array
+        itemKey: name # required and unique in the list
+        items:
+          type: object
+          requiredProperties: [name, image]
+          properties:
+            name: { type: string }
+            image: { type: string }
+            imagePullPolicy: { enum: [Always, IfNotPresent, Never] }
+```
+
+An error names the exact item, such as `spec/containers/1/image`. Property names
+may use any case. `default`, `provenanceRequired` and `yopsHint` apply to a whole
+field, not to a value inside it.
+
+## Strict, guided and free
+
+A mode decides what happens when content does not match the schema.
+
+| | Undeclared field | Wrong value | Missing required field |
+| --- | --- | --- | --- |
+| `strict` | Blocks | Blocks | Blocks |
+| `guided` (default) | Warning | Blocks | Blocks |
+| `free` | Allowed | Warning | Warning |
+
+Set `mode` on the schema, and on any node that should differ. A node's mode
+covers everything inside it:
+
+```yaml
+yschema: "0.1"
+name: service
+mode: strict
+nodes:
+  service:
+    slots:
+      image: { type: string }
+  notes:
+    mode: free
+```
+
+`strict: true` still means `mode: strict`. Warnings are listed in
+`result.warnings` and never affect `valid` or `ready`. A mode does not decide who
+approves a change.

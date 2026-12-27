@@ -6,6 +6,7 @@ import type {
   RelationTypeSchema,
   RequiredRelationRuleSchema,
   ReservedRuleSchema,
+  SchemaMode,
   SlotSchema,
   SlotType,
   YOpsHint,
@@ -35,12 +36,14 @@ const ROOT_FIELDS = new Set([
   'version',
   'description',
   'strict',
+  'mode',
   'nodes',
   'relationTypes',
   'relation_types',
   'rules',
 ]);
 const NODE_FIELDS = new Set([
+  'mode',
   'required',
   'contentKind',
   'content_kind',
@@ -80,6 +83,12 @@ const SLOT_FIELDS = new Set([
   'provenance_required',
   'yopsHint',
   'yops_hint',
+  'items',
+  'itemKey',
+  'item_key',
+  'properties',
+  'requiredProperties',
+  'required_properties',
 ]);
 const YOPS_HINT_FIELDS = new Set(['preferredOp', 'preferred_op', 'path', 'slot']);
 const RELATION_TYPE_FIELDS = new Set([
@@ -193,6 +202,12 @@ function asOptionalContentKind(value: unknown, context: string): ContentKind | u
   invalidSchema(`${context} must be "prose" or "structured"`);
 }
 
+function asOptionalMode(value: unknown, context: string): SchemaMode | undefined {
+  if (value === undefined) return undefined;
+  if (value === 'strict' || value === 'guided' || value === 'free') return value;
+  invalidSchema(`${context} must be "strict", "guided", or "free"`);
+}
+
 function isYValue(value: unknown): value is YValue {
   if (
     value === null ||
@@ -288,6 +303,67 @@ function normalizeYOpsHint(value: unknown, context: string): YOpsHint | undefine
   }
 
   return hint;
+}
+
+/** Evidence and edit hints are tracked per slot, not per value inside a slot. */
+function normalizeNestedSlot(def: unknown, context: string): SlotSchema {
+  const slot = normalizeSlot(def, context);
+  for (const field of ['provenanceRequired', 'yopsHint', 'default'] as const) {
+    if (slot[field] !== undefined) invalidSchema(`${context}.${field} is only supported on a slot`);
+  }
+  return slot;
+}
+
+function normalizeSlotStructure(
+  raw: Record<string, unknown>,
+  slot: SlotSchema,
+  context: string
+): void {
+  const items = getOwnField(raw, 'items');
+  const itemKey = asOptionalString(getField(raw, 'itemKey', 'item_key'), `${context}.itemKey`);
+  const properties = getOwnField(raw, 'properties');
+  const requiredProperties = getField(raw, 'requiredProperties', 'required_properties');
+
+  if (items !== undefined) {
+    if (slot.type !== 'array') invalidSchema(`${context}.items requires type array`);
+    slot.items = normalizeNestedSlot(items, `${context}.items`);
+  }
+  if (properties !== undefined) {
+    if (slot.type !== 'object') invalidSchema(`${context}.properties requires type object`);
+    slot.properties = {};
+    for (const [key, value] of Object.entries(asRecord(properties, `${context}.properties`))) {
+      if (key === '' || key === '__proto__') {
+        invalidSchema(`${context}.properties has an invalid name "${key}"`);
+      }
+      slot.properties[key] = normalizeNestedSlot(value, `${context}.properties.${key}`);
+    }
+  }
+  if (requiredProperties !== undefined) {
+    if (!Array.isArray(requiredProperties)) {
+      invalidSchema(`${context}.requiredProperties must be an array`);
+    }
+    slot.requiredProperties = requiredProperties.map((key) => {
+      if (typeof key !== 'string' || !Object.hasOwn(slot.properties ?? {}, key)) {
+        invalidSchema(
+          `${context}.requiredProperties references undeclared property "${String(key)}"`
+        );
+      }
+      return key;
+    });
+  }
+  if (itemKey !== undefined) {
+    const property =
+      slot.items?.properties && Object.hasOwn(slot.items.properties, itemKey)
+        ? slot.items.properties[itemKey]
+        : undefined;
+    if (property === undefined) {
+      invalidSchema(`${context}.itemKey must name a property declared in ${context}.items`);
+    }
+    if (property.type !== 'string' && property.type !== 'integer') {
+      invalidSchema(`${context}.itemKey property "${itemKey}" must be a string or integer`);
+    }
+    slot.itemKey = itemKey;
+  }
 }
 
 function normalizeSlot(def: unknown, context: string): SlotSchema {
@@ -440,6 +516,8 @@ function normalizeSlot(def: unknown, context: string): SlotSchema {
   const normalizedYOpsHint = normalizeYOpsHint(yopsHint, `${context}.yopsHint`);
   if (normalizedYOpsHint !== undefined) slot.yopsHint = normalizedYOpsHint;
 
+  normalizeSlotStructure(raw, slot, context);
+
   return slot;
 }
 
@@ -459,6 +537,9 @@ function normalizeNode(def: unknown, context: string): NodeSchema {
   rejectDeprecatedFields(raw, context);
   rejectUnknownFields(raw, context, NODE_FIELDS);
   const node: NodeSchema = {};
+
+  const mode = asOptionalMode(getOwnField(raw, 'mode'), `${context}.mode`);
+  if (mode !== undefined) node.mode = mode;
 
   const required = asOptionalBoolean(getOwnField(raw, 'required'), `${context}.required`);
   if (required !== undefined) node.required = required;
@@ -726,12 +807,17 @@ export function normalizeYSchemaObject(rawInput: unknown): YSchema {
     nodes
   );
   const rules = normalizeRules(getOwnField(raw, 'rules'), nodes, relationTypes ?? {});
-  const strict = getOwnField(raw, 'strict');
+  const strict = asOptionalBoolean(getOwnField(raw, 'strict'), 'strict');
+  const mode = asOptionalMode(getOwnField(raw, 'mode'), 'mode');
+  if (mode !== undefined && strict !== undefined && strict !== (mode === 'strict')) {
+    invalidSchema(`strict: ${strict} contradicts mode: ${mode}`);
+  }
 
   const schema: YSchema = {
     yschema: '0.1',
     name,
-    strict: strict === undefined ? false : asOptionalBoolean(strict, 'strict'),
+    strict: strict ?? mode === 'strict',
+    ...(mode === undefined ? {} : { mode }),
     nodes,
     rules,
   };

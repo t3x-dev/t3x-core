@@ -94,4 +94,5 @@ export {
   YSCHEMA_NATIVE_PROFILE,
   YSCHEMA_RESOURCE_MEDIA_TYPE,
   type YSchemaStatementProviderInput,
+  yschemaSiblingRoots,
 } from './yschemaStatementProvider';

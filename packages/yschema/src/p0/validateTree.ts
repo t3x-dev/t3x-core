@@ -4,6 +4,7 @@ import type {
   NodeSchema,
   ProvenanceRef,
   RequiredRelationRuleSchema,
+  SchemaMode,
   SlotSchema,
   SlotType,
   ValidationError,
@@ -13,6 +14,7 @@ import type {
   ValidationInput,
   ValidationLocation,
   ValidationResult,
+  ValidationWarning,
   YSchema,
   YSchemaKey,
   YSchemaPath,
@@ -24,10 +26,13 @@ const PATH_RE = /^[a-z][a-z0-9_]*(\/[a-z][a-z0-9_]*)*$/;
 
 interface ValidationState {
   schema: YSchema;
+  /** Mode of the part of the document being checked. */
+  mode: SchemaMode;
   tree: YValue;
   errors: ValidationError[];
   gaps: ValidationGap[];
   fixes: FixProposal[];
+  warnings: ValidationWarning[];
   fixIds: Set<string>;
   provenanceByPath: NonNullable<ValidationInput['provenanceByPath']>;
 }
@@ -139,6 +144,10 @@ function pushError(
   message: string,
   details?: Record<string, unknown>
 ): void {
+  if (state.mode === 'free') {
+    state.warnings.push({ code, path, message });
+    return;
+  }
   const error: ValidationError = { code, path, message };
   if (details !== undefined) error.details = details;
   state.errors.push(error);
@@ -155,6 +164,10 @@ function pushGap(
     details?: Record<string, unknown>;
   } = {}
 ): void {
+  if (state.mode === 'free') {
+    state.warnings.push({ code, path, message });
+    return;
+  }
   const gap: ValidationGap = { code, path, message };
   if (options.gapQuestion !== undefined) gap.gapQuestion = options.gapQuestion;
   if (options.fixIds !== undefined) gap.fixIds = options.fixIds;
@@ -163,7 +176,7 @@ function pushGap(
 }
 
 function addFix(state: ValidationState, fix: FixProposal): void {
-  if (state.fixIds.has(fix.id)) return;
+  if (state.mode === 'free' || state.fixIds.has(fix.id)) return;
   state.fixIds.add(fix.id);
   state.fixes.push(fix);
 }
@@ -367,6 +380,103 @@ function validateSchemaShape(state: ValidationState): void {
   }
 }
 
+export function resolveSchemaMode(schema: Pick<YSchema, 'mode' | 'strict'>): SchemaMode {
+  return schema.mode ?? (schema.strict === true ? 'strict' : 'guided');
+}
+
+/** Strict rejects undeclared content, guided allows and lists it, free expects it. */
+function reportUndeclared(
+  state: ValidationState,
+  code: 'UNEXPECTED_NODE' | 'UNEXPECTED_SLOT',
+  path: YSchemaPath
+): void {
+  const message = `${path} is not declared in schema.`;
+  if (state.mode === 'strict') pushError(state, code, path, message);
+  else if (state.mode === 'guided')
+    state.warnings.push({ code: 'UNDECLARED_FIELD', path, message });
+}
+
+function validateItems(
+  state: ValidationState,
+  path: YSchemaPath,
+  slot: SlotSchema,
+  value: YValue[]
+): boolean {
+  if (slot.items === undefined) return true;
+  let valid = true;
+  const seen = new Map<YValue, number>();
+  for (const [index, item] of value.entries()) {
+    const itemPath = joinPath(path, String(index));
+    if (!validateSlotValue(state, itemPath, itemPath, slot.items, item)) valid = false;
+    if (slot.itemKey === undefined || !isMapping(item)) continue;
+
+    const key = getOwnValue(item, slot.itemKey);
+    if (key === undefined) {
+      // requiredProperties already reports the same missing property.
+      if (!slot.items.requiredProperties?.includes(slot.itemKey)) {
+        pushMissingProperty(state, itemPath, slot.itemKey, slot.items);
+      }
+      continue;
+    }
+    const first = seen.get(key);
+    if (first === undefined) {
+      seen.set(key, index);
+      continue;
+    }
+    pushError(
+      state,
+      'INVALID_REPEATED_ITEM_KEY',
+      joinPath(itemPath, slot.itemKey),
+      `${itemPath} repeats ${slot.itemKey} "${String(key)}" from ${joinPath(path, String(first))}.`,
+      { itemKey: slot.itemKey, firstIndex: first }
+    );
+    valid = false;
+  }
+  return valid;
+}
+
+function pushMissingProperty(
+  state: ValidationState,
+  path: YSchemaPath,
+  key: string,
+  slot: SlotSchema
+): void {
+  const propertyPath = joinPath(path, key);
+  pushGap(
+    state,
+    'REQUIRED_SLOT_MISSING',
+    propertyPath,
+    `${propertyPath} is required before commit.`,
+    { gapQuestion: slot.properties?.[key]?.gapQuestion }
+  );
+}
+
+function validateProperties(
+  state: ValidationState,
+  path: YSchemaPath,
+  slot: SlotSchema,
+  value: Record<string, YValue>
+): boolean {
+  if (slot.properties === undefined) return true;
+  let valid = true;
+  for (const key of slot.requiredProperties ?? []) {
+    if (getOwnValue(value, key) === undefined) pushMissingProperty(state, path, key, slot);
+  }
+  for (const [key, propertyValue] of Object.entries(value)) {
+    const propertyPath = joinPath(path, key);
+    if (!hasOwnField(slot.properties, key)) {
+      reportUndeclared(state, 'UNEXPECTED_SLOT', propertyPath);
+      if (state.mode === 'strict') valid = false;
+      continue;
+    }
+    const property = slot.properties[key] as SlotSchema;
+    if (!validateSlotValue(state, propertyPath, propertyPath, property, propertyValue)) {
+      valid = false;
+    }
+  }
+  return valid;
+}
+
 function validateSlotValue(
   state: ValidationState,
   slotKey: YSchemaKey,
@@ -511,7 +621,9 @@ function validateSlotValue(
       );
       valid = false;
     }
+    if (!validateItems(state, slotPath, slot, value)) valid = false;
   }
+  if (isMapping(value) && !validateProperties(state, slotPath, slot, value)) valid = false;
 
   return valid;
 }
@@ -585,8 +697,6 @@ function validateUnexpectedKeys(
   node: NodeSchema,
   value: Record<string, YValue>
 ): void {
-  if (state.schema.strict !== true) return;
-
   const allowed = new Set(Object.keys(node.slots ?? {}));
   const allowsAnyChild = node.children === 'any';
   if (!allowsAnyChild && node.children !== undefined) {
@@ -595,12 +705,7 @@ function validateUnexpectedKeys(
 
   for (const key of Object.keys(value)) {
     if (allowed.has(key) || allowsAnyChild) continue;
-    pushError(
-      state,
-      'UNEXPECTED_SLOT',
-      joinPath(nodePath, key),
-      `${joinPath(nodePath, key)} is not declared in schema.`
-    );
+    reportUndeclared(state, 'UNEXPECTED_SLOT', joinPath(nodePath, key));
   }
 }
 
@@ -637,6 +742,18 @@ function validateNode(
 
   if (nodeValue === undefined) return;
 
+  const parentMode = state.mode;
+  state.mode = node.mode ?? parentMode;
+  validateNodeValue(state, nodePath, node, nodeValue);
+  state.mode = parentMode;
+}
+
+function validateNodeValue(
+  state: ValidationState,
+  nodePath: YSchemaPath,
+  node: NodeSchema,
+  nodeValue: YValue
+): void {
   if (node.repeated === true) {
     if (!isMapping(nodeValue)) {
       pushError(
@@ -690,11 +807,11 @@ function validateNode(
 }
 
 function validateTopLevelUnexpectedNodes(state: ValidationState): void {
-  if (state.schema.strict !== true || !isMapping(state.tree)) return;
+  if (!isMapping(state.tree)) return;
   const declaredNodes = new Set(Object.keys(state.schema.nodes));
   for (const key of Object.keys(state.tree)) {
     if (!declaredNodes.has(key)) {
-      pushError(state, 'UNEXPECTED_NODE', key, `${key} is not declared in schema.`);
+      reportUndeclared(state, 'UNEXPECTED_NODE', key);
     }
   }
 }
@@ -952,10 +1069,13 @@ function compareGaps(left: ValidationGap, right: ValidationGap): number {
 export function validateTree(input: ValidationInput): ValidationResult {
   const state: ValidationState = {
     schema: input.schema,
+    // Definition problems block in every mode.
+    mode: 'strict',
     tree: input.tree,
     errors: [],
     gaps: [],
     fixes: [],
+    warnings: [],
     fixIds: new Set(),
     provenanceByPath: input.provenanceByPath ?? {},
   };
@@ -967,7 +1087,9 @@ export function validateTree(input: ValidationInput): ValidationResult {
       expected: 'object',
       actual: actualType(input.tree),
     });
-  } else {
+  }
+  state.mode = resolveSchemaMode(input.schema);
+  if (isMapping(input.tree)) {
     validateTopLevelUnexpectedNodes(state);
     for (const [nodeKey, node] of Object.entries(input.schema.nodes)) {
       validateNode(state, nodeKey, node, getOwnValue(input.tree, nodeKey));
@@ -984,5 +1106,6 @@ export function validateTree(input: ValidationInput): ValidationResult {
     errors: state.errors,
     gaps: [...state.gaps].sort(compareGaps),
     fixes: state.fixes,
+    ...(state.warnings.length > 0 ? { warnings: state.warnings } : {}),
   };
 }
