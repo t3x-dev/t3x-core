@@ -69,6 +69,20 @@ export interface ClaudeProviderConfig {
   baseUrl?: string;
 }
 
+interface ClaudeMessage {
+  content: Array<{
+    type: string;
+    id?: string;
+    name?: string;
+    input?: unknown;
+    text?: string;
+    thinking?: string;
+    signature?: string;
+  }>;
+  stop_reason?: string;
+  usage?: { input_tokens?: number; output_tokens?: number };
+}
+
 /**
  * Claude LLM Provider
  */
@@ -568,33 +582,24 @@ export class ClaudeProvider implements LLMProvider {
             input_schema: t.input_schema,
           })),
           tool_choice: { type: 'auto' },
+          ...(options.onText ? { stream: true } : {}),
           ...(options.stopSequences && { stop_sequences: options.stopSequences }),
         }),
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
-      const responseText = await response.text();
-
       if (!response.ok) {
         throw new LLMProviderError(
           this.id,
           response.status,
-          `API request failed: ${response.status} ${responseText}`
+          `API request failed: ${response.status} ${await response.text()}`
         );
       }
 
-      const data = JSON.parse(responseText) as {
-        content: Array<{
-          type: string;
-          id?: string;
-          name?: string;
-          input?: unknown;
-          text?: string;
-        }>;
-        stop_reason?: string;
-        usage?: { input_tokens?: number; output_tokens?: number };
-      };
+      const data = options.onText
+        ? await this.readMessageStream(response, options.onText)
+        : (JSON.parse(await response.text()) as ClaudeMessage);
+      clearTimeout(timeoutId);
 
       const usage = {
         inputTokens: data.usage?.input_tokens ?? 0,
@@ -633,6 +638,72 @@ export class ClaudeProvider implements LLMProvider {
         `Request failed: ${error instanceof Error ? error.message : String(error)}`
       );
     }
+  }
+
+  // Rebuild the message a non-streaming call returns, including signed thinking.
+  private async readMessageStream(
+    response: Response,
+    onText: NonNullable<LLMGenerateOptions['onText']>
+  ): Promise<ClaudeMessage> {
+    const message: ClaudeMessage = { content: [], usage: {} };
+    const toolInputs = new Map<number, string>();
+    for await (const frame of readProviderSse(response)) {
+      let event: {
+        type?: string;
+        index?: number;
+        message?: { usage?: ClaudeMessage['usage'] };
+        content_block?: ClaudeMessage['content'][number];
+        delta?: {
+          type?: string;
+          text?: string;
+          partial_json?: string;
+          thinking?: string;
+          signature?: string;
+          stop_reason?: string;
+        };
+        usage?: ClaudeMessage['usage'];
+      };
+      try {
+        event = JSON.parse(frame.data) as typeof event;
+      } catch {
+        throw new LLMProviderError(this.id, undefined, 'Invalid stream data');
+      }
+      const { delta, index = 0 } = event;
+      const block = message.content[index];
+      switch (event.type) {
+        case 'message_start':
+          message.usage = { ...event.message?.usage };
+          break;
+        case 'content_block_start':
+          if (event.content_block) message.content[index] = { ...event.content_block };
+          break;
+        case 'content_block_delta':
+          if (!block || !delta) break;
+          if (delta.type === 'text_delta' && delta.text) {
+            block.text = (block.text ?? '') + delta.text;
+            await onText(delta.text);
+          } else if (delta.type === 'input_json_delta')
+            toolInputs.set(index, (toolInputs.get(index) ?? '') + (delta.partial_json ?? ''));
+          else if (delta.type === 'thinking_delta')
+            block.thinking = (block.thinking ?? '') + (delta.thinking ?? '');
+          else if (delta.type === 'signature_delta') block.signature = delta.signature;
+          break;
+        case 'content_block_stop': {
+          const input = toolInputs.get(index);
+          if (block && input) block.input = JSON.parse(input);
+          break;
+        }
+        case 'message_delta':
+          if (delta?.stop_reason) message.stop_reason = delta.stop_reason;
+          message.usage = { ...message.usage, ...event.usage };
+          break;
+        case 'message_stop':
+          return message;
+        case 'error':
+          throw new LLMProviderError(this.id, undefined, 'Provider stream failed');
+      }
+    }
+    throw new LLMProviderError(this.id, undefined, 'Stream ended before completion');
   }
 
   async resolveConflict(

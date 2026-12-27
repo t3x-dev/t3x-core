@@ -28,6 +28,7 @@ export async function invokeAssistantModel(
     tools?: ToolDefinitions;
     streamPlainText: boolean;
     emitText: (text: string) => Promise<void>;
+    emitProvisional: (text: string) => Promise<void>;
   }
 ): Promise<AssistantModelResponse> {
   const { prompt, maxOutputTokens, tools, emitText } = step;
@@ -63,7 +64,10 @@ export async function invokeAssistantModel(
       const { provider } = input;
       if (tools) {
         if (!provider.generateWithTools) throw new TypeError('Tool calling is unavailable');
-        const result = await provider.generateWithTools(prompt, tools, options);
+        const result = await provider.generateWithTools(prompt, tools, {
+          ...options,
+          onText: step.emitProvisional,
+        });
         return { value: result, usage: result.usage };
       }
       if (step.streamPlainText && provider.streamFromPrompt) {

@@ -92,7 +92,8 @@ export type AssistantCapabilities = Record<string, AssistantCapability>;
 
 export type AssistantEvent =
   | { type: 'capabilities'; tools: boolean; proposal: boolean }
-  | { type: 'text'; content: string }
+  // Provisional text is live display only. A final text or an operation replaces it.
+  | { type: 'text'; content: string; provisional?: true }
   | {
       type: 'operation';
       name: string;

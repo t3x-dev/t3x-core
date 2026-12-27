@@ -129,6 +129,12 @@ export interface LLMGenerateOptions {
   temperature?: number;
   maxTokens?: number;
   stopSequences?: string[];
+  /**
+   * Receive visible text while a tool-capable response is still being written.
+   * The response can still end in a tool call, so this text is provisional. The
+   * returned result stays authoritative. Providers without support ignore it.
+   */
+  onText?: (text: string) => void | Promise<void>;
 }
 
 export interface LLMResult {

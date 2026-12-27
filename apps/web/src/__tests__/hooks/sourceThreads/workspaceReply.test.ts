@@ -57,6 +57,38 @@ function run(events: unknown[], richMessages = false) {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Workspace reply stream and recovery', () => {
+  it('shows live text, withdraws it for a tool, and keeps only the confirmed reply', async () => {
+    const live = (content: string) => ({ type: 'text', content, provisional: true });
+    const { request, receive } = run(
+      [
+        live('All done.'),
+        { ...started, name: 'readStructure' },
+        { type: 'operation', operationId: 'op', name: 'readStructure', status: 'completed' },
+        live('Four '),
+        live('replicas.'),
+        { type: 'text', content: 'Four replicas.' },
+        { ...done, content: 'Four replicas.' },
+      ],
+      true
+    );
+    const reply = await receive();
+    expect(request.onText.mock.calls).toEqual([
+      ['All done.', false],
+      ['', false],
+      ['Four ', false],
+      ['Four replicas.', false],
+      ['Four replicas.', false],
+      ['Four replicas.', true],
+    ]);
+    expect(reply?.message.content).toBe('Four replicas.');
+  });
+
+  it('never keeps live text from a reply that was cut off', async () => {
+    const { request, receive } = run([{ type: 'text', content: 'Half', provisional: true }], true);
+    expect(await receive()).toBeUndefined();
+    expect(request.onWarning).toHaveBeenCalled();
+  });
+
   it('keeps one activity and one receipt despite repeated progress and late events', async () => {
     const { request, receive } = run([
       started,

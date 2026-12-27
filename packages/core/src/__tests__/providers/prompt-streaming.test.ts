@@ -135,6 +135,120 @@ describe('provider prompt streaming', () => {
     expect(body.temperature).toBeUndefined();
   });
 
+  const tools = [{ name: 'read', description: 'Read', input_schema: { type: 'object' } }];
+  const sse = (events: Array<{ type: string } & Record<string, unknown>>) =>
+    response(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`));
+
+  it('shows OpenAI text live while tools are available and returns the terminal response', async () => {
+    const output = [
+      { type: 'reasoning', id: 'r', encrypted_content: 'opaque' },
+      { type: 'message', content: [{ type: 'output_text', text: 'Hello' }] },
+      { type: 'function_call', call_id: 'call', name: 'read', arguments: '{"path":"a"}' },
+    ];
+    mockFetch.mockResolvedValue(
+      sse([
+        { type: 'response.output_text.delta', delta: 'Hel' },
+        { type: 'response.output_text.delta', delta: 'lo' },
+        {
+          type: 'response.completed',
+          response: {
+            status: 'completed',
+            output,
+            usage: { input_tokens: 5, output_tokens: 4 },
+          },
+        },
+      ])
+    );
+    const onText = vi.fn();
+    const result = await new OpenAIProvider({ apiKey: 'test' }).generateWithTools(prompt, tools, {
+      model: 'gpt-5.4',
+      onText,
+    });
+    expect(onText.mock.calls).toEqual([['Hel'], ['lo']]);
+    expect(result).toMatchObject({
+      tool_calls: [{ id: 'call', name: 'read', input: { path: 'a' } }],
+      stop_reason: 'tool_use',
+      usage: { inputTokens: 5, outputTokens: 4 },
+    });
+    expect(result._rawAssistantContent?.[0]).toMatchObject({ item: output[0] });
+    expect(JSON.parse(mockFetch.mock.calls[0]?.[1].body).stream).toBe(true);
+  });
+
+  it('rebuilds a Claude tool response, with signed thinking, from its live events', async () => {
+    mockFetch.mockResolvedValue(
+      sse([
+        { type: 'message_start', message: { usage: { input_tokens: 7, output_tokens: 1 } } },
+        {
+          type: 'content_block_start',
+          index: 0,
+          content_block: { type: 'thinking', thinking: '' },
+        },
+        {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'thinking_delta', thinking: 'Plan' },
+        },
+        {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'signature_delta', signature: 'signed' },
+        },
+        { type: 'content_block_stop', index: 0 },
+        { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
+        { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Checking' } },
+        { type: 'content_block_stop', index: 1 },
+        {
+          type: 'content_block_start',
+          index: 2,
+          content_block: { type: 'tool_use', id: 'call', name: 'read', input: {} },
+        },
+        {
+          type: 'content_block_delta',
+          index: 2,
+          delta: { type: 'input_json_delta', partial_json: '{"path":' },
+        },
+        {
+          type: 'content_block_delta',
+          index: 2,
+          delta: { type: 'input_json_delta', partial_json: '"a"}' },
+        },
+        { type: 'content_block_stop', index: 2 },
+        { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 9 } },
+        { type: 'message_stop' },
+      ])
+    );
+    const onText = vi.fn();
+    const result = await new ClaudeProvider({ apiKey: 'test' }).generateWithTools(prompt, tools, {
+      model: 'claude-test',
+      onText,
+    });
+    expect(onText.mock.calls).toEqual([['Checking']]);
+    expect(result).toEqual({
+      tool_calls: [{ id: 'call', name: 'read', input: { path: 'a' } }],
+      stop_reason: 'tool_use',
+      usage: { inputTokens: 7, outputTokens: 9 },
+      _rawAssistantContent: [
+        { type: 'thinking', thinking: 'Plan', signature: 'signed' },
+        { type: 'text', text: 'Checking' },
+        { type: 'tool_use', id: 'call', name: 'read', input: { path: 'a' } },
+      ],
+    });
+  });
+
+  it.each([
+    ['OpenAI', new OpenAIProvider({ apiKey: 'test' }), 'response.output_text.delta'],
+    ['Claude', new ClaudeProvider({ apiKey: 'test' }), 'message_start'],
+  ])('never accepts a %s tool response that stops early', async (_name, provider, type) => {
+    mockFetch.mockImplementation(async () => sse([{ type, delta: 'partial' }]));
+    await expect(
+      provider.generateWithTools(prompt, tools, { model: 'test', onText: vi.fn() })
+    ).rejects.toThrow(/before completion/);
+    mockFetch.mockImplementation(async () => sse([{ type: 'error' }]));
+    await expect(
+      provider.generateWithTools(prompt, tools, { model: 'test', onText: vi.fn() })
+    ).rejects.toThrow(/stream failed/);
+  });
+
   it('streams Gemini visible parts and usage', async () => {
     mockFetch.mockResolvedValue(
       response([

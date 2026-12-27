@@ -221,7 +221,12 @@ export function RichMessage({
   const question = active && block?.kind === 'input' ? block.question : undefined;
   const unavailable = reply.unavailable || (block?.kind === 'display' && !display);
   return (
-    <div className={shell.answer} data-workspace-message={messageId} tabIndex={-1}>
+    <div
+      className={shell.answer}
+      data-workspace-message={messageId}
+      data-streaming={streaming || undefined}
+      tabIndex={-1}
+    >
       <strong>
         <Sparkles size={17} data-tone="purple" />
         T3X
@@ -243,15 +248,11 @@ export function RichMessage({
             if (tool) open(tool, anchor);
           }}
         >
-          {streaming ? (
-            <p>{text}</p>
-          ) : (
-            <Suspense fallback={<p>{text}</p>}>
-              <Markdown references skipHtml>
-                {text}
-              </Markdown>
-            </Suspense>
-          )}
+          <Suspense fallback={<p>{text}</p>}>
+            <Markdown references live={streaming} skipHtml>
+              {text}
+            </Markdown>
+          </Suspense>
         </div>
       )}
       {question && answer && <Question question={question} {...answer} />}

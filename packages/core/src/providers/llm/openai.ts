@@ -104,6 +104,13 @@ interface OpenAIResponsesOutputItem {
   [key: string]: unknown;
 }
 
+interface OpenAIResponsesResult {
+  status?: string;
+  incomplete_details?: { reason?: string } | null;
+  output?: OpenAIResponsesOutputItem[];
+  usage?: { input_tokens?: number; output_tokens?: number };
+}
+
 function toOpenAIChatMessages(prompt: LLMPrompt): OpenAIChatMessage[] {
   const messages: OpenAIChatMessage[] = [];
   if (prompt.system) messages.push({ role: 'system', content: prompt.system });
@@ -647,6 +654,7 @@ export class OpenAIProvider implements LLMProvider {
           tool_choice: 'auto',
           max_output_tokens: maxTokens,
           store: false,
+          ...(options.onText ? { stream: true } : {}),
           ...(reasoning
             ? { reasoning: { effort: reasoning }, include: ['reasoning.encrypted_content'] }
             : { temperature }),
@@ -654,21 +662,17 @@ export class OpenAIProvider implements LLMProvider {
         signal: options?.signal,
       });
 
-      const responseText = await response.text();
       if (!response.ok) {
         throw new LLMProviderError(
           this.id,
           response.status,
-          `API request failed: ${response.status} ${responseText}`
+          `API request failed: ${response.status} ${await response.text()}`
         );
       }
 
-      const data = JSON.parse(responseText) as {
-        status?: string;
-        incomplete_details?: { reason?: string } | null;
-        output?: OpenAIResponsesOutputItem[];
-        usage?: { input_tokens?: number; output_tokens?: number };
-      };
+      const data: OpenAIResponsesResult = options.onText
+        ? await this.readResponsesStream(response, options.onText)
+        : (JSON.parse(await response.text()) as OpenAIResponsesResult);
       if (data.status && !['completed', 'incomplete'].includes(data.status)) {
         throw new LLMProviderError(this.id, undefined, 'Provider did not complete the response');
       }
@@ -736,6 +740,35 @@ export class OpenAIProvider implements LLMProvider {
     } catch (error) {
       throw requestError(error, options?.signal);
     }
+  }
+
+  // The terminal event repeats the complete response, so deltas are display only.
+  private async readResponsesStream(
+    response: Response,
+    onText: NonNullable<LLMGenerateOptions['onText']>
+  ): Promise<OpenAIResponsesResult> {
+    for await (const frame of readProviderSse(response)) {
+      if (frame.data === '[DONE]') break;
+      let event: { type?: string; delta?: string; response?: OpenAIResponsesResult };
+      try {
+        event = JSON.parse(frame.data) as typeof event;
+      } catch {
+        throw new LLMProviderError(this.id, undefined, 'Invalid stream data');
+      }
+      switch (event.type) {
+        case 'response.output_text.delta':
+          if (event.delta) await onText(event.delta);
+          break;
+        case 'response.completed':
+        case 'response.incomplete':
+          if (event.response) return event.response;
+          break;
+        case 'response.failed':
+        case 'error':
+          throw new LLMProviderError(this.id, undefined, 'Provider stream failed');
+      }
+    }
+    throw new LLMProviderError(this.id, undefined, 'Stream ended before completion');
   }
 
   async resolveConflict(

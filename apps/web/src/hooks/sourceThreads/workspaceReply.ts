@@ -42,6 +42,8 @@ export async function receiveWorkspaceReply(request: ReplyRequest) {
     operations: [],
   };
   let text = '';
+  // Shown while it is being written. It never becomes part of a saved reply.
+  let provisional = '';
   let lastDeltaLength = 0;
   let done: Completion | undefined;
   let failure: { cause: unknown } | undefined;
@@ -109,10 +111,18 @@ export async function receiveWorkspaceReply(request: ReplyRequest) {
             onActivity(activity);
           }
           lastDeltaLength = event.content.length;
-          text += event.content;
-          onText(text, false);
+          if (event.provisional) provisional += event.content;
+          else {
+            text += event.content;
+            provisional = '';
+          }
+          onText(text + provisional, false);
           break;
         case 'operation':
+          if (provisional) {
+            provisional = '';
+            onText(text, false);
+          }
           observeOperation(event);
           break;
         case 'proposal_ready':

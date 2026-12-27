@@ -64,6 +64,10 @@ export async function runAssistantTurn(input: TurnInput) {
   let corrected = false;
   let explanation: Explanation | undefined;
   const emitText = (content: string) => emit({ type: 'text', content });
+  // Until the response is complete it may still turn into a tool request.
+  const emitProvisional = async (content: string) => {
+    if (!signal?.aborted) await emit({ type: 'text', content, provisional: true });
+  };
   async function finish(reason: StopReason, text?: string) {
     if (text) await emitText(text);
     await emit({ type: 'done', reason });
@@ -88,8 +92,9 @@ export async function runAssistantTurn(input: TurnInput) {
       prompt,
       maxOutputTokens: proposalReply ? 512 : 4096,
       tools: allowTools ? tools : undefined,
-      streamPlainText: !allowTools && !explanation,
+      streamPlainText: !allowTools,
       emitText,
+      emitProvisional,
     });
     if (signal?.aborted) return finish('cancelled');
     const calls = response.tool_calls;
