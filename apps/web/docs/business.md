@@ -199,18 +199,6 @@ users to read protocol digests for routine work.
 **Acceptance:** users can match the same object/version across views, distinguish
 counts from revisions, and distinguish a confirmed empty base from a failed load.
 
-#### Workspace Shell sample data
-
-The repository name identifies where the user opened the preview. Keep
-**Sample data** visible above the examples and explain
-[when the examples reset](architecture.md#workspace-shell-navigation).
-Label simulated decisions and receipts clearly. They establish no saved
-Draft, Review readiness or Commit in that repository. A preview of edits to
-a real working copy still follows [B-01](#b-01-local-edits-and-save-meaning).
-
-**Verify** After a simulated confirmation, the user can tell which example
-was confirmed and that repository history remains unchanged.
-
 #### Workspace chat proposals
 
 In [live chat](workspace-shell.md#live-chat), sending a message saves the

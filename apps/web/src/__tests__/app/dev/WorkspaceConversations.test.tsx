@@ -82,14 +82,12 @@ describe('Project conversations', () => {
     render(<WorkspacePreview />);
     click('打开会话侧栏');
     click('打开工具');
-    click('编辑内容');
-    write('超时时间', '120');
+    click('消息通知');
+    write('目标用户', '旅客');
     click('下载指南');
     click('打开工具');
-    expect(screen.queryByRole('button', { name: '编辑内容' })).toBeNull();
-    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('网络设置');
+    expect(screen.queryByRole('button', { name: '消息通知' })).toBeNull();
     fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: '样稿控制' }));
-    expect(screen.queryByRole('button', { name: '模拟草稿更新' })).toBeNull();
     click('双卡');
     click('应用到本页');
     click('需求讨论');
@@ -97,7 +95,7 @@ describe('Project conversations', () => {
       'data-appearance',
       'cards'
     );
-    expect(input('超时时间')).toHaveValue('120');
+    expect(input('目标用户')).toHaveValue('旅客');
   });
 
   it('finds messages in a folded project, creates a chat there and titles it from the first send', () => {

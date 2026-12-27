@@ -66,7 +66,7 @@ describe('Workspace shell preview', () => {
     click('样稿控制');
     pick('追加示例回复');
     expect(shell()).toHaveAttribute('data-space', 'split');
-    expect(screen.getByRole('log').querySelectorAll('strong')).toHaveLength(3);
+    expect(screen.getByRole('log').querySelectorAll('strong')).toHaveLength(2);
     pick('双卡');
     expect(shell()).toHaveAttribute('data-appearance', 'cards');
     pick('应用到本页');

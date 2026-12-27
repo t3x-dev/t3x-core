@@ -1349,12 +1349,7 @@ describe('Workspace Shell project branches', () => {
     expect(api.draft).not.toHaveBeenCalled();
   });
 
-  it('retains the live conversation while the optional sample runs locally', async ({
-    onTestFinished,
-  }) => {
-    // The five-second activity poll is independent of entering and leaving the sample.
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    onTestFinished(() => vi.useRealTimers());
+  it('finds a branch without offering to create one when the user can only read', async () => {
     await open(false);
     branches();
     expect(screen.queryByRole('button', { name: 'New branch' })).toBeNull();
@@ -1364,18 +1359,8 @@ describe('Workspace Shell project branches', () => {
     expect(screen.getByText('No matching branches.')).toBeVisible();
     fireEvent.keyDown(readOnly, { key: 'Escape' });
     expect(get('dev')).toBeEnabled();
-    click('Sample data');
-    await screen.findByRole('button', { name: 'Back to chat' });
-    const sample = within(screen.getByRole('region', { name: 'Workspace' }));
-    expect(sample.getByText('Sample data')).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Workspace' })).toHaveTextContent('Local preview');
-    type('Sample only');
-    click('Back to chat');
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
-    expect(screen.getByRole('tab', { name: 'Branches' })).toBeVisible();
     expect(api.create).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
-    expect(api.read).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the search input through validation, tab close and failure, then starts from the current branch', async () => {
@@ -1519,32 +1504,6 @@ describe('Workspace Shell project branches', () => {
     fireEvent.keyDown(prefix, { key: 'Enter' });
     await screen.findByRole('button', { name: 'Send message' });
     expect(api.read.mock.calls.at(-1)?.[1]).toBe(api.workspaceId);
-    expect(api.create).not.toHaveBeenCalled();
-  });
-
-  it('keeps example tags read-only and their search separate from the branch name', async () => {
-    await open();
-    branches();
-    const input = searchFor('unsubmitted');
-    click('Tags');
-    expect(screen.getByText('Read-only examples')).toBeVisible();
-    const tags = screen.getByRole('list', { name: 'Sample tags' });
-    expect(within(tags).getAllByRole('listitem')).toHaveLength(3);
-    const findTag = screen.getByRole('searchbox', { name: 'Find a sample tag' });
-    fireEvent.change(findTag, { target: { value: 'a41d935' } });
-    expect(within(tags).getAllByRole('listitem')).toHaveLength(1);
-    expect(tags).toHaveTextContent('v1.1.0');
-    fireEvent.keyDown(findTag, { key: 'Enter' });
-    expect(screen.queryByRole('button', { name: 'Create & switch' })).toBeNull();
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Browse references' })).getByRole('button', {
-        name: /Branches/,
-      })
-    );
-    expect(input).toHaveValue('unsubmitted');
-    fireEvent.keyDown(input, { key: 'Escape' });
-    expect(input).toHaveValue('');
-    expect(get('main')).toBeDisabled();
     expect(api.create).not.toHaveBeenCalled();
   });
 

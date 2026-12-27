@@ -47,8 +47,8 @@ The [repository tab](../src/components/project/projectTabModel.ts) follows
 [Workspace Shell navigation](architecture.md#workspace-shell-navigation).
 The [page](../src/components/project/RepositoryWorkspaceShell.tsx) opens a
 [live conversation](workspace-shell.md#live-chat). The [Branches card](../src/components/workspace-shell/live/BranchCard.tsx)
-offers branch selection, creation and an optional local sample. Follow B-02 for
-[sample results](business.md#workspace-shell-sample-data) and [live saves](business.md#workspace-chat-proposals).
+offers branch selection and creation. Follow the rules for
+[live saves](business.md#workspace-chat-proposals).
 The [development preview](../src/app/dev/workspace-shell/WorkspacePreview.tsx)
 can supply its own language and controls. Keep those overrides local so the
 repository view retains its [English interface](design.md#interface-language).

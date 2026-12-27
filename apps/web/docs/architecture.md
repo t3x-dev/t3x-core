@@ -565,13 +565,8 @@ branch's inherited workspace even if an older project list is cached.
 Isolate open tools, conversations and pending input by their owning scope.
 Keep the existing [Workspace editor protections](business.md#b-01-local-edits-and-save-meaning).
 
-Load the [sample](../src/components/project/RepositoryWorkspaceSample.tsx)
-only on request. Its actions stay local. Returning to chat, leaving the page
-or reloading clears the [examples](business.md#workspace-shell-sample-data).
-
 **Verify** Switch branches with unsent text, return and check the original
-composer. Reject late data for a different branch. Check that a sample edit
-leaves the live [conversation and Draft](workspace-chat.md) unchanged.
+composer. Reject late data for a different branch.
 
 ## Current implementation gaps
 

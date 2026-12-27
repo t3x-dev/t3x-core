@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, FileClock, MessageSquarePlus, PanelsTopLeft } from 'lucide-react';
+import { ArrowUpRight, Check, MessageSquarePlus, PanelsTopLeft } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { AppearanceState } from '@/components/workspace-shell/appearance';
 import {
@@ -9,21 +9,14 @@ import { ToolCard } from '@/components/workspace-shell/ToolCard';
 import styles from './Preview.module.css';
 import { previewCopy } from './previewCopy';
 
-export interface PreviewActions {
-  onReply: () => void;
-  onUpdate?: () => void;
-  sampleShown?: boolean;
-}
-
 export function PreviewControls({
   appearance,
   openAppearance,
   onReply,
-  onUpdate,
-  sampleShown,
-}: PreviewActions & {
+}: {
   appearance: AppearanceState;
   openAppearance: () => void;
+  onReply: () => void;
 }) {
   const applied = useRef<HTMLButtonElement>(null);
   const trial = useRef<HTMLButtonElement>(null);
@@ -68,16 +61,6 @@ export function PreviewControls({
         </div>
         <section className={styles.examples}>
           <h3>模拟数据</h3>
-          {sampleShown !== undefined && (
-            <button type="button" className={styles.reply} disabled={!onUpdate} onClick={onUpdate}>
-              <FileClock size={17} />
-              {onUpdate
-                ? '模拟草稿更新'
-                : sampleShown
-                  ? '已模拟更新至工作区修订 8'
-                  : '已手动编辑，暂停模拟更新'}
-            </button>
-          )}
           <button
             type="button"
             className={styles.reply}

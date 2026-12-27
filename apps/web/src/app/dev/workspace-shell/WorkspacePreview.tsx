@@ -28,7 +28,6 @@ import { PreviewControls } from './PreviewControls';
 import { previewCopy } from './previewCopy';
 import { productId, usePreviewProjects } from './previewProjects';
 import { SampleForm, SampleList } from './SampleCards';
-import { designSample } from './sample';
 
 const navigation = [
   [Database, 'State'],
@@ -82,37 +81,25 @@ function DesignPreview() {
   const appearance = useAppearance('inset');
   const settings = useAppearanceTool(appearance);
   const conversations = usePreviewProjects();
-  const { projects, active, send, add } = conversations;
+  const { projects, active, send } = conversations;
   const { workspace, forProject } = useShellNavigation(conversations);
-  const { tools: examplesForProject, session, simulate } = designSample.useTools();
-  function simulateUpdate() {
-    if (!simulate) return;
-    simulate();
-    add(productId, 'requirements', designSample.draftUpdate);
-  }
 
   const controls: Tool = {
     id: 'preview-controls',
     label: '样稿控制',
     icon: PanelsTopLeft,
     tone: 'teal',
-    entries: [{ section: 'settings', keywords: '模拟 草稿更新 追加 示例回复' }],
+    entries: [{ section: 'settings', keywords: '模拟 追加 示例回复' }],
     closePrompt: settings.closePrompt,
     render: ({ openTool }) => (
       <PreviewControls
         key={active.thread}
         appearance={appearance}
         openAppearance={() => openTool(settings.id)}
-        sampleShown={
-          active.project === productId ? session.some((step) => step.kind === 'sample') : undefined
-        }
-        onUpdate={active.project === productId && simulate ? simulateUpdate : undefined}
         onReply={() => send()}
       />
     ),
   };
-
-  const productTools = [...examplesForProject, ...sampleTools];
 
   return (
     <div className={`${palette.scope} ${styles.preview}`} lang="zh-CN">
@@ -159,7 +146,7 @@ function DesignPreview() {
       <div className={styles.workArea}>
         {projects.map((project) => {
           const visible = project.id === active.project;
-          const tools = project.id === productId ? productTools : guideTools;
+          const tools = project.id === productId ? sampleTools : guideTools;
           return (
             <div key={project.id} hidden={!visible} className={styles.project}>
               <WorkspaceShell

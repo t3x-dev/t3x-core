@@ -1,13 +1,4 @@
-import {
-  ArrowRight,
-  BookOpen,
-  GitBranch,
-  GitBranchPlus,
-  GitCommitHorizontal,
-  LockKeyhole,
-  Search,
-  X,
-} from 'lucide-react';
+import { ArrowRight, GitBranch, GitBranchPlus, GitCommitHorizontal, Search, X } from 'lucide-react';
 import {
   type KeyboardEvent,
   useContext,
@@ -22,13 +13,12 @@ import { shortHash } from '@/domain/format/formatters';
 import { type BranchChoice, branchChoices } from '@/domain/project/branchPicker';
 import { useBranchHeadReader } from '@/hooks/commits/useBranchHeadSummary';
 import type { UseBranchesResult } from '@/hooks/shared/useBranches';
-import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { preventRepeatedActivation } from '../CardDecision';
 import type { Tool } from '../shell';
 import { CardCloseAction, ToolCard } from '../ToolCard';
 import picker from '../ToolPicker.module.css';
 import styles from './BranchCard.module.css';
-import { BranchRow, CreateBranchRow, SampleTagRows } from './BranchRows';
+import { BranchRow, CreateBranchRow } from './BranchRows';
 
 export interface BranchControls {
   projectId: string;
@@ -38,7 +28,6 @@ export interface BranchControls {
   canEdit: boolean;
   blocked?: string;
   change: (branch: string) => void;
-  showSample: () => void;
 }
 
 export function branchTool(controls: BranchControls): Tool {
@@ -47,7 +36,7 @@ export function branchTool(controls: BranchControls): Tool {
     label: 'Branches',
     icon: GitBranch,
     tone: 'teal',
-    entries: [{ section: 'settings', keywords: 'branch switch new create tags sample example' }],
+    entries: [{ section: 'settings', keywords: 'branch switch new create' }],
     closePrompt: (dirty) =>
       dirty
         ? {
@@ -67,17 +56,10 @@ function BranchCard({
   controls: BranchControls;
   onDirtyChange: (dirty: boolean) => void;
 }) {
-  const { projectId, branch, inventory, canEdit, blocked, change, showSample } = controls;
+  const { projectId, branch, inventory, canEdit, blocked, change } = controls;
   const { branches, branchHeads, loading, error, hasFullList, refresh } = inventory;
   const closing = !!useContext(CardCloseAction);
   const [query, setQuery] = useState('');
-  const [tagQuery, setTagQuery] = useState('');
-  const { value: tags, select: setTags } = useViewPreference({
-    key: 't3x.workspace.branch-tags',
-    scope: { projectId },
-    options: [false, true],
-    defaultValue: false,
-  });
   const [naming, setNaming] = useState(false);
   const [cursor, setCursor] = useState<BranchChoice>();
   const [failure, setFailure] = useState<string>();
@@ -105,12 +87,7 @@ function BranchCard({
   const switching = selected?.kind === 'switch';
   const current = switching && selected.name === branch;
   const head = branchHeads[branch];
-  const label = tags
-    ? 'Find a sample tag'
-    : canCreate
-      ? 'Find or create a branch'
-      : 'Find a branch';
-  const value = tags ? tagQuery : query;
+  const label = canCreate ? 'Find or create a branch' : 'Find a branch';
 
   useEffect(() => {
     if (incomplete && !loading && !error) void refresh();
@@ -125,13 +102,12 @@ function BranchCard({
     onDirtyChange(canCreate && (initial?.kind === 'create' || !!failure || (naming && !!invalid)));
   }, [canCreate, naming, failure, invalid, initial?.kind, onDirtyChange]);
   useLayoutEffect(() => {
-    if (cursor && !tags)
+    if (cursor)
       list.current?.querySelector('[data-selected]')?.scrollIntoView?.({ block: 'nearest' });
     else if (list.current) list.current.scrollTop = 0;
-  }, [cursor, query, tags, tagQuery]);
+  }, [cursor, query]);
 
   function edit(text: string) {
-    if (tags) return setTagQuery(text);
     setQuery(text);
     setFailure(undefined);
     setCursor(undefined);
@@ -144,7 +120,7 @@ function BranchCard({
   }
 
   async function choose(choice: BranchChoice) {
-    if (disabled || tags || pending.current) return;
+    if (disabled || pending.current) return;
     const { name } = choice;
     if (choice.kind === 'switch') {
       if (name !== branch) change(name);
@@ -175,7 +151,7 @@ function BranchCard({
       clear();
       return;
     }
-    if (tags || disabled) return;
+    if (disabled) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       if (!event.repeat && selected) void choose(selected);
@@ -194,11 +170,11 @@ function BranchCard({
       : query.trim()
         ? 'Create & switch'
         : 'New branch';
+  const branchCount = branches.length + (branches.length === 1 ? ' branch' : ' branches');
   const problem = error || failure || invalid;
   return (
     <ToolCard
       action={
-        !tags &&
         canCreate && (
           <div className={styles.footer}>
             <div className={styles.source}>
@@ -246,18 +222,8 @@ function BranchCard({
             <span>
               <GitBranch size={20} aria-hidden="true" />
             </span>
-            {!tags && !switching && (naming || selected?.kind === 'create')
-              ? 'New branch'
-              : 'Switch branch'}
+            {!switching && (naming || selected?.kind === 'create') ? 'New branch' : 'Switch branch'}
           </h2>
-          <button
-            type="button"
-            className={styles.sample}
-            onClick={showSample}
-            disabled={locked || !!blocked}
-          >
-            <BookOpen size={15} /> Sample data
-          </button>
         </header>
         <div className={picker.search}>
           <Search size={16} aria-hidden="true" />
@@ -265,10 +231,10 @@ function BranchCard({
             ref={search}
             type="search"
             aria-label={label}
-            placeholder={!tags && naming ? 'Type a new branch name' : label}
-            value={value}
+            placeholder={naming ? 'Type a new branch name' : label}
+            value={query}
             disabled={locked}
-            aria-invalid={!tags && !!invalid}
+            aria-invalid={!!invalid}
             aria-describedby={hintId}
             aria-controls={resultsId}
             autoComplete="off"
@@ -277,46 +243,29 @@ function BranchCard({
             onChange={(event) => edit(event.target.value)}
             onKeyDown={handleKey}
           />
-          {(value || (!tags && naming)) && (
+          {(query || naming) && (
             <button
               type="button"
               disabled={locked}
-              aria-label={value ? 'Clear search' : 'Cancel new branch'}
+              aria-label={query ? 'Clear search' : 'Cancel new branch'}
               onClick={clear}
             >
               <X size={15} />
             </button>
           )}
         </div>
-        <fieldset className={styles.modes} aria-label="Browse references">
-          <button
-            type="button"
-            aria-pressed={!tags}
-            onClick={() => setTags(false)}
-            disabled={locked}
-          >
-            Branches{!loading && !error && !incomplete && <span>{branches.length}</span>}
-          </button>
-          <button type="button" aria-pressed={tags} onClick={() => setTags(true)} disabled={locked}>
-            Tags
-          </button>
-          {tags ? (
-            <small>
-              <LockKeyhole size={13} />
-              Read-only examples
-            </small>
-          ) : (
-            <small className={styles.keys} aria-hidden="true">
-              <kbd>↑</kbd>
-              <kbd>↓</kbd> Browse <kbd>↵</kbd>
-              {switching && !current ? 'Switch' : selected?.kind === 'create' ? 'Create' : 'Select'}
-            </small>
-          )}
-        </fieldset>
+        <div className={styles.modes}>
+          <span>{!loading && !error && !incomplete && branchCount}</span>
+          <small className={styles.keys} aria-hidden="true">
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> Browse <kbd>↵</kbd>
+            {switching && !current ? 'Switch' : selected?.kind === 'create' ? 'Create' : 'Select'}
+          </small>
+        </div>
         <div id={hintId} className={styles.hint}>
-          {!tags && blocked && <output>{blocked}</output>}
-          {!tags && (loading || (incomplete && !error)) && <output>Loading branches…</output>}
-          {!tags && problem && (
+          {blocked && <output>{blocked}</output>}
+          {(loading || (incomplete && !error)) && <output>Loading branches…</output>}
+          {problem && (
             <p role="alert">
               {problem}{' '}
               {(error || failure) && (
@@ -334,7 +283,7 @@ function BranchCard({
               )}
             </p>
           )}
-          {!tags && !disabled && selected && (
+          {!disabled && selected && (
             <span className="sr-only" aria-live="polite">
               {current
                 ? 'Current branch'
@@ -344,39 +293,30 @@ function BranchCard({
               {selected.name}
             </span>
           )}
-          {!tags && !problem && !loading && !incomplete && !options.length && (
+          {!problem && !loading && !incomplete && !options.length && (
             <output>No matching branches.</output>
           )}
         </div>
-        <ul
-          ref={list}
-          className={styles.list}
-          id={resultsId}
-          aria-label={tags ? 'Sample tags' : 'Branches'}
-        >
-          {tags ? (
-            <SampleTagRows query={tagQuery} />
-          ) : (
-            options.map((item) => {
-              const choice = {
-                name: item.name,
-                selected: item === selected,
-                disabled,
-                onSelect: () => void choose(item),
-              };
-              return item.kind === 'create' ? (
-                <CreateBranchRow key="create" {...choice} branch={branch} head={head} />
-              ) : (
-                <BranchRow
-                  key={`branch:${item.name}`}
-                  {...choice}
-                  current={item.name === branch}
-                  inventory={inventory}
-                  readHead={readHead}
-                />
-              );
-            })
-          )}
+        <ul ref={list} className={styles.list} id={resultsId} aria-label="Branches">
+          {options.map((item) => {
+            const choice = {
+              name: item.name,
+              selected: item === selected,
+              disabled,
+              onSelect: () => void choose(item),
+            };
+            return item.kind === 'create' ? (
+              <CreateBranchRow key="create" {...choice} branch={branch} head={head} />
+            ) : (
+              <BranchRow
+                key={`branch:${item.name}`}
+                {...choice}
+                current={item.name === branch}
+                inventory={inventory}
+                readHead={readHead}
+              />
+            );
+          })}
         </ul>
       </section>
     </ToolCard>

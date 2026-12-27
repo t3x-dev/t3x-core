@@ -16,7 +16,7 @@ in the status bar to switch.
   PNG of the card. Use **Export full State** in State for YAML or JSON.
 - Choose **Classic workspace** in the tool picker for Schema settings,
   delivery or the earlier editor. Existing review links open their original
-  snapshots. The optional sample uses local data.
+  snapshots.
 - In **Workspace**, you choose which applied edits to save. **Classic
   workspace** automatically saves applied manual edits to its private
   draft. Check your saved changes before switching editors.
@@ -33,11 +33,8 @@ Choose **Open tools → Branches**. If a tool is already open, use **+ → Branc
   edits stay on the original branch.
 - With a partial match, the create option appears first if you can edit.
   Use **↑** and **↓** to select an existing branch. **Esc** clears the field.
-- **Tags** shows searchable, read-only examples only.
 
-For a walkthrough, choose **Sample data** in **Branches**. **Back to chat**
-returns to the live conversation and discards the local example. See
-[navigation and isolation](architecture.md#workspace-shell-navigation).
+See [navigation and isolation](architecture.md#workspace-shell-navigation).
 
 ## Live chat
 
@@ -200,29 +197,6 @@ to try another layout. Live chat remembers the layout you apply.
 **Current work** depends on the task. For example, after saving the last
 local change, **Save changes** leaves the picker. Its open tab still shows
 the result. Repository-wide pages remain available in repository navigation.
-
-## Trace one change
-
-In **Network settings**, open the Draft and local changes from chat.
-The [sample](../src/components/workspace-shell/examples/network.ts) starts
-with a 30-second timeout in Commit A, 60 seconds in Draft revision 7 and
-90 seconds in the working copy. Review S1 captures revision 7.
-
-1. In **Edit content**, set **Timeout** to 120 seconds and **Max retries**
-   to 5. Choose **Apply to working copy**.
-2. In **Save changes**, select only **Timeout** and choose **Save selected changes**.
-   The sample Draft now has 120 seconds and 3 retries. The working copy
-   still has 5 retries.
-3. Save the remaining field. In **Activity**, the last save shows just the
-   retry change. **Review and submit** compares the selected saved Draft
-   with Commit A, including the earlier timeout change.
-4. Choose **Prepare review**. Check the snapshot identity before confirming.
-   **Back to scope** leaves it unconfirmed. A simulated confirmation adds
-   an activity record. S1 still shows 60 seconds and Commit A still shows 30.
-
-The [edit stages](business.md#b-01-local-edits-and-save-meaning) and
-[review identity](business.md#b-03-the-version-being-reviewed) explain which
-values can change at each step.
 
 ## Scope a tool change
 

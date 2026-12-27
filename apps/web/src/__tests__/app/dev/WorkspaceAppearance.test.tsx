@@ -25,6 +25,8 @@ const input = (name: string) => screen.getByRole('textbox', { name });
 const workspace = () => screen.getByRole('region', { name: '工作区' });
 const appearanceTab = () => screen.getByRole('tab', { name: '外观设置' });
 
+const tag = () => screen.getByRole('button', { name: /^项目标签/ });
+
 function StandaloneSettings() {
   const appearance = useAppearance('inset');
   return <AppearanceSettings appearance={appearance} />;
@@ -131,13 +133,13 @@ describe('Workspace appearance', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
-  it('guards only the appearance tab and retains unrelated inputs and comparison state', async () => {
+  it('guards only the appearance tab and retains unrelated inputs and a selected row', async () => {
     render(<WorkspacePreview />);
     fireEvent.change(input('输入消息'), { target: { value: '还没有发送' } });
     click('离线查看');
     fireEvent.change(input('目标用户'), { target: { value: '出差同事' } });
-    click('网络设置 · 草稿差异');
-    click('版本详情');
+    click('功能清单');
+    fireEvent.click(tag());
     click('添加工具');
     choose('外观设置');
     fireEvent.click(radio('通栏'));
@@ -158,8 +160,8 @@ describe('Workspace appearance', () => {
     click('关闭跨设备同步');
     fireEvent.mouseDown(appearanceTab(), { button: 0 });
     expect(radio('双卡')).toBeChecked();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: '网络设置 · 草稿差异' }), { button: 0 });
-    expect(screen.getByText('network-settings')).toBeVisible();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '功能清单' }), { button: 0 });
+    expect(tag()).toHaveAttribute('aria-pressed', 'true');
     click('关闭外观设置');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('tabpanel', { name: '外观设置' })).toHaveTextContent('继续试看');
@@ -167,7 +169,7 @@ describe('Workspace appearance', () => {
     click('放弃试看并关闭');
     await waitFor(() => expect(screen.queryByRole('tab', { name: '外观设置' })).toBeNull());
     expect(workspace()).toHaveAttribute('data-appearance', 'inset');
-    expect(screen.getByText('network-settings')).toBeVisible();
+    expect(tag()).toHaveAttribute('aria-pressed', 'true');
     click('需求讨论');
     expect(input('输入消息')).toHaveValue('还没有发送');
     click('离线查看');

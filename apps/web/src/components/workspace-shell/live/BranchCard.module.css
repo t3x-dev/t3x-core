@@ -11,9 +11,7 @@
 
 .body header,
 .body h2,
-.sample,
 .modes,
-.modes button,
 .body small,
 .name,
 .meta,
@@ -46,19 +44,11 @@
   color: var(--accent-commit);
 }
 
-.sample,
-.modes button,
+.modes,
 .body output,
 .hint {
   color: var(--text-secondary);
   font-size: 0.8125rem;
-}
-
-.sample,
-.modes button {
-  padding: 6px 10px;
-  border-radius: var(--corner-control);
-  font-weight: 500;
 }
 
 .modes,
@@ -71,20 +61,6 @@
 
 .modes {
   flex-wrap: wrap;
-}
-
-.modes button[aria-pressed="true"] {
-  color: var(--action);
-  background: var(--action-soft);
-  font-weight: 600;
-}
-
-.modes button span {
-  padding-inline: 5px;
-  background: var(--stroke-divider);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  border-radius: var(--corner-control);
 }
 
 .body small {
@@ -131,8 +107,7 @@
 }
 
 .row,
-.create,
-.tag {
+.create {
   width: 100%;
   display: flex;
   align-items: flex-start;
@@ -147,8 +122,7 @@
 }
 
 .row > svg,
-.create > svg,
-.tag > svg {
+.create > svg {
   margin-top: 3px;
 }
 
@@ -186,7 +160,6 @@
 }
 
 .meta,
-.tag .summary,
 .create .summary,
 .source {
   color: var(--text-secondary);
@@ -204,15 +177,6 @@
 .meta > span + time::before {
   content: "·";
   margin-inline-end: 5px;
-}
-
-.tag + .tag {
-  border-top: 1px solid var(--stroke-divider);
-  border-radius: 0;
-}
-
-.tag code {
-  margin-inline-end: 6px;
 }
 
 .row[aria-current] {
@@ -245,9 +209,7 @@
   box-shadow: inset 0 0 0 1.5px var(--accent-commit);
 }
 
-.modes button:enabled:hover,
-.row:enabled:hover,
-.sample:enabled:hover {
+.row:enabled:hover {
   background: var(--surface-hover);
 }
 
@@ -296,7 +258,6 @@
     display: none;
   }
   .row,
-  .tag,
   .create {
     padding-inline: 9px;
     gap: 8px;
@@ -305,8 +266,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .row,
-  .create,
-  .modes button {
+  .create {
     transition: background 120ms ease;
   }
   .name > svg {
