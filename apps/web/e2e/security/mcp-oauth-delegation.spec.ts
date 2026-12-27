@@ -476,7 +476,9 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         await expect(version).toContainText(byline);
         await expect(version).toContainText(title);
         await versionPage.screenshot({ path: test.info().outputPath('mcp03-state.png') });
-        await versionPage.goto(`${issuer}/${repository}/history/${commit.address_number}`);
+        await versionPage.goto(
+          `${issuer}/${repository}/history/${commit.address_number}?view=list`
+        );
         const list = versionPage.getByRole('region', { name: 'Commit list' });
         await expect(list.locator(`[data-commit-hash="${agentCommit}"]`)).toContainText(agentName);
         await expect(versionPage.getByRole('region', { name: 'Selected commit' })).toContainText(
