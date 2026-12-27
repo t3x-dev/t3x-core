@@ -148,9 +148,21 @@ describe('Shell proposal lists', () => {
 
   it('keeps the chat summary short and shows an explicit empty state', () => {
     const { rerender, container } = render(<ProposalSummary cards={examples} />);
-    expect(within(container).getAllByRole('listitem')).toHaveLength(3 + 4);
-    expect(screen.getByText('Retries')).toBeVisible();
-    expect(screen.getByText('Assertions')).toBeVisible();
+    expect(
+      within(container)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    ).toEqual([
+      '~No actions › Expected output New wording',
+      '+No actions › Assertions 4 items',
+      '−Network › Retries 0',
+    ]);
+    rerender(
+      <ProposalSummary
+        cards={[{ nodeId: 'l', path: 'tools/points', before: ['a'], after: ['a', 'b'] }]}
+      />
+    );
+    expect(container).toHaveTextContent('~Tools › Points 1 item added');
     rerender(<ProposalList changes={proposalChanges([])} />);
     expect(screen.getByText('No content changes.')).toBeVisible();
   });

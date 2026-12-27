@@ -37,6 +37,7 @@ export function branchTool(controls: BranchControls): Tool {
     icon: GitBranch,
     tone: 'teal',
     entries: [{ section: 'settings', keywords: 'branch switch new create' }],
+    nav: { label: 'Branches' },
     closePrompt: (dirty) =>
       dirty
         ? {

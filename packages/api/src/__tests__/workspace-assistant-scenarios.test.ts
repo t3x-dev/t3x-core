@@ -459,10 +459,11 @@ describe('Workspace conversation', () => {
       rich
     );
     expect(result.candidate.previewOnly).toBe(true);
-    expect(runtime.generate).not.toHaveBeenCalled();
+    // One text-only reply explains the candidate. It cannot create another one.
+    expect(runtime.generate).toHaveBeenCalledOnce();
     expect(result.reply).toMatchObject({
       reason: 'awaiting_confirmation',
-      content: 'Proposed draft changes.',
+      content: '已生成候选。',
     });
     expect(result.reply.richMessage.block).toEqual({
       kind: 'proposal',

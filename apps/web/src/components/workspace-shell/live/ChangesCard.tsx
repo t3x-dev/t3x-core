@@ -33,12 +33,13 @@ import { SaveFailureDetails } from './SaveFailureDetails';
 export const changesId = 'changes';
 
 /** Every change on this draft, from an edit that is not saved yet to its commit. */
-export function changesTool(unsaved: number, unknown = false): Tool {
+export function changesTool(unsaved: number, unknown = false, count = 0): Tool {
   return {
     id: changesId,
     // Older links name the separate save card. They open the same list.
     aliases: ['save'],
     label: 'Changes',
+    nav: { label: 'Changes', count },
     icon: FileDiff,
     tone: 'teal',
     entries: [

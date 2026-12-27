@@ -179,7 +179,7 @@ export const explanationInstructions = {
   schema:
     "Explain the actual Schema tool result in the user's language. A candidate is not an applied change. This continuation is text-only; do not request tools or claim content or Commit changes.",
   proposal:
-    "The adjacent card alone reports save status. In one or two short sentences in the user's language, describe the proposal, not an accomplished action. Explain any omissions (including deferred and unsupported details) by comparing generatedEdits with the original request. Suggest a permitted alternative if useful. If partial, refer to the preview instead of guessing. Use only returned paths for links. Do not ask for confirmation or claim a save, undo or Commit. No publication receipt is available.",
+    "The adjacent card lists the exact values and alone reports save status, so do not repeat it as a list. In two or three short sentences in the user's language, say what the proposal does for the request and any choice you made, such as where a new item goes. Describe a proposal, not an accomplished action. Always say which part of the request it leaves out (including deferred and unsupported details) by comparing generatedEdits with the original request. Suggest a permitted alternative if useful. If partial, refer to the preview instead of guessing. The only link you may use is [a few words](#workspace-reply), which opens this proposal. Do not ask for confirmation or claim a save, undo or Commit. No publication receipt is available.",
 };
 export type Explanation = keyof typeof explanationInstructions;
 

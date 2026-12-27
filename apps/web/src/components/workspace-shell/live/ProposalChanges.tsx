@@ -4,6 +4,8 @@ import { memo, type ReactNode, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
+import { listChanges } from '@/domain/changes/changePresentation';
+import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import {
   type ChangeGroup,
   type ChangeKind,
@@ -16,6 +18,7 @@ import styles from './ProposalChanges.module.css';
 const kinds: ChangeKind[] = ['added', 'edited', 'removed'];
 const pageSize = 8;
 const preview = 3;
+const signs = { added: '+', edited: '~', removed: '−' } as const;
 
 function countLabels(counts: ChangeGroup['counts']) {
   return kinds.filter((kind) => counts[kind]).map((kind) => counts[kind] + ' ' + kind);
@@ -218,7 +221,20 @@ export const ProposalHeadline = memo(function ProposalHeadline({
   return proposalChanges(cards).headline;
 });
 
-/** The changes inside a chat card. A large one is summarized by category. */
+/** An edited list says what happened to its items. Its length alone would hide that. */
+function briefValue(kind: ChangeKind, before: unknown, after: unknown) {
+  if (Array.isArray(before) && Array.isArray(after)) {
+    const { changes, reordered } = listChanges(before, after);
+    const parts = kinds.flatMap((item) => {
+      const count = changes.filter((change) => change.kind === item).length;
+      return count ? [`${count} ${count === 1 ? 'item' : 'items'} ${item}`] : [];
+    });
+    return [...parts, reordered && 'Order changed'].filter(Boolean).join(', ') || 'Edited';
+  }
+  return previewDraftValue(kind === 'removed' ? before : after) || 'Empty value';
+}
+
+/** One line for each change. The full values open beside the chat. A large change is summarized. */
 export const ProposalSummary = memo(function ProposalSummary({
   cards,
 }: {
@@ -254,17 +270,19 @@ export const ProposalSummary = memo(function ProposalSummary({
   }
   return (
     <>
-      <ChangeRows>
-        {(all ? rows : rows.slice(0, preview)).map((row) => (
-          <ChangeRow
-            key={row.key}
-            crumbs={row.crumbs}
-            kind={row.kind}
-            before={row.before}
-            after={row.after}
-          />
+      <ul className={styles.brief}>
+        {(all ? rows : rows.slice(0, preview)).map(({ key, kind, crumbs, before, after }) => (
+          <li key={key} data-kind={kind}>
+            <span role="img" aria-label={kind}>
+              {signs[kind]}
+            </span>
+            <p>
+              <strong>{crumbs.slice(-2).join(' › ')}</strong>{' '}
+              <span>{briefValue(kind, before, after)}</span>
+            </p>
+          </li>
         ))}
-      </ChangeRows>
+      </ul>
       {total > preview && (
         <button type="button" className={styles.reveal} onClick={() => setAll(!all)}>
           {all

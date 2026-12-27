@@ -120,7 +120,20 @@
 }
 
 .warnings svg {
+  flex: none;
   margin-top: 2px;
+}
+
+.concerns summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.concerns summary svg,
+.warnings svg {
   color: var(--orange);
 }
 

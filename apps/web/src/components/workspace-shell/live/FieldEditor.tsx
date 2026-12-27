@@ -34,6 +34,7 @@ export function editTool(): Tool {
     tone: 'blue',
     icon: FilePenLine,
     entries: [{ section: 'common' }],
+    nav: { label: 'Edit' },
     render: () => <FieldList />,
   };
 }

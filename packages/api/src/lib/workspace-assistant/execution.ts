@@ -68,7 +68,7 @@ export async function runAssistantTurn(input: TurnInput) {
     if (text) await emitText(text);
     await emit({ type: 'done', reason });
   }
-  // Legacy proposals have one separately metered, text-only follow-up, even
+  // A proposal has one separately metered, text-only follow-up, even
   // if the candidate was the final permitted tool step.
   for (let step = 0; step < maxSteps || explanation === 'proposal'; step++) {
     if (signal?.aborted) return finish('cancelled');
@@ -84,7 +84,7 @@ export async function runAssistantTurn(input: TurnInput) {
       runId: proposalReply ? input.inference.runId + ':proposal-reply' : input.inference.runId,
       attemptIndex: proposalReply ? 0 : step,
       prompt,
-      maxOutputTokens: proposalReply ? 128 : 4096,
+      maxOutputTokens: proposalReply ? 256 : 4096,
       tools: allowTools ? tools : undefined,
       streamPlainText: !allowTools && !explanation,
       emitText,
@@ -97,7 +97,9 @@ export async function runAssistantTurn(input: TurnInput) {
       // render free text on a response without tool requests.
       for (const block of blocks)
         if (block.type === 'text' && typeof block.text === 'string') await emitText(block.text);
-      return finish(explanation === 'settings' ? 'awaiting_confirmation' : 'completed');
+      const awaiting =
+        explanation === 'settings' || (explanation === 'proposal' && input.richMessages);
+      return finish(awaiting ? 'awaiting_confirmation' : 'completed');
     }
     if (!allowTools) throw new TypeError('Invalid Assistant tool response');
     const plan = planToolBatch(calls, capabilities, seen, corrected);
@@ -165,7 +167,6 @@ export async function runAssistantTurn(input: TurnInput) {
       if (next.kind === 'finish') return finish(next.reason, next.text);
       if (next.kind === 'candidate') {
         await emit({ type: 'proposal_ready', transitionId: next.transitionId });
-        if (input.richMessages) return finish('awaiting_confirmation', 'Proposed draft changes.');
         explanation = 'proposal';
       } else if (next.kind === 'explain') explanation = next.what;
       results.push(toolResult(call, result));

@@ -17,6 +17,7 @@ export function ChangeCard({
   proof,
   secondary,
   action,
+  open,
 }: {
   /** The accessible name of this region. */
   label: string;
@@ -30,9 +31,11 @@ export function ChangeCard({
   proof?: ReactNode;
   secondary?: ReactNode;
   action?: ReactNode;
+  /** The full change is showing beside this card. */
+  open?: boolean;
 }) {
   return (
-    <section aria-label={label} className={styles.card}>
+    <section aria-label={label} className={styles.card} data-open={open || undefined}>
       <header>
         <p className={styles.stage}>
           <ChangeStatus stage={stage}>{stageLabel}</ChangeStatus>

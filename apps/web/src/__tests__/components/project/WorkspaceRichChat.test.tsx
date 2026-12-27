@@ -2016,7 +2016,7 @@ describe('live Workspace Shell replies', () => {
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
     send();
     await screen.findByRole('button', { name: 'View diff' });
-    expect(screen.getByText(/entire proposal/)).toBeVisible();
+    expect(screen.getByText(/Nothing is saved yet/)).toBeVisible();
     click('Open tools');
     click('Edit content');
     click('network/timeout number');
@@ -3587,7 +3587,7 @@ describe('live Workspace Shell replies', () => {
     api.fetch.mockImplementation(async () => receipt());
     api.previewCandidate.mockClear();
     await open();
-    const panel = within(await screen.findByRole('tabpanel', { name: /Proposal preview/ }));
+    const panel = within(await screen.findByRole('tabpanel', { name: /^Edit Timeout/ }));
     const apply = await panel.findByRole('button', { name: 'Apply to draft' });
     expect(api.previewCandidate).toHaveBeenCalledWith(
       'project',
@@ -3613,6 +3613,37 @@ describe('live Workspace Shell replies', () => {
     expect(panel.getByText('Saved')).toBeVisible();
     expect(panel.getByText('90')).toBeVisible();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it('shows a new proposal beside the chat without taking focus and marks its card', async () => {
+    await open();
+    click('Open tools');
+    fireEvent.click(screen.getByRole('button', { name: /^Go to Changes/ }));
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'View diff' });
+    const tab = await screen.findByRole('tab', { name: /^Edit Timeout/ });
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('region', { name: 'Tool panel' })).not.toContainElement(
+      document.activeElement as HTMLElement
+    );
+    expect(screen.getByRole('region', { name: 'Proposal preview' })).toHaveAttribute('data-open');
+    // The fixed places stay one click away, and say which one is open.
+    click('Go to Activity');
+    expect(get('Go to Activity')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('region', { name: 'Proposal preview' })).not.toHaveAttribute(
+      'data-open'
+    );
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
+  it('leaves a closed panel closed when a proposal arrives', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'View diff' });
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(get('Open tools')).toBeVisible();
   });
 
   it('keeps a pinned preview readable but disarms it when the conversation changes', async () => {

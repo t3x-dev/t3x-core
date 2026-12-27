@@ -48,6 +48,8 @@ export interface WorkspaceShellHandle {
   openTool: (id: string | Tool) => void;
   openEntry: (tool: Tool, resumeEditor?: string) => void;
   showConversation: () => void;
+  /** Show a result beside the chat without taking focus. A closed or busy panel stays as it is. */
+  offerTool: (tool: Tool) => void;
 }
 
 export interface ConversationSurface {
@@ -166,6 +168,7 @@ export function WorkspaceShell({
   const threadName = threads.find((thread) => thread.id === current)?.name;
   const openButton = useRef<HTMLButtonElement>(null);
   const chat = useRef<HTMLElement>(null);
+  const toolsPane = useRef<HTMLElement>(null);
   const trail = useResultTrail(current, active);
   const [missing, setMissing] = useState<string>();
   const returning = useRef<typeof trail.source>(undefined);
@@ -254,6 +257,21 @@ export function WorkspaceShell({
       }
       open(tool, undefined, active === pickerId ? pickerId : undefined);
     },
+    offerTool(tool) {
+      const current = tools.find((item) => item.id === active);
+      if (
+        space !== 'split' ||
+        panels.narrow ||
+        current?.fieldTab?.mode === 'edit' ||
+        toolsPane.current?.contains(document.activeElement)
+      )
+        return;
+      if (tool.pinnedRead)
+        setReads((reads) => (reads.some(({ id }) => id === tool.id) ? reads : [...reads, tool]));
+      trail.visit(tool.id, tool.suggestedBy ? { message: tool.suggestedBy } : undefined);
+      dispatch({ type: 'open', id: tool.id, replace: pickerId });
+      dispatch({ type: 'side', side: 'chat' });
+    },
     showConversation() {
       setMissing(undefined);
       focus.current = 'composer';
@@ -323,6 +341,7 @@ export function WorkspaceShell({
   }
 
   const focused = space === 'focus';
+  const places = tools.flatMap((tool) => (tool.nav ? [{ ...tool, nav: tool.nav }] : []));
   const collapse = focused ? copy.returnToChat : copy.collapseTools;
   const expand = focused ? copy.restorePanels : copy.focusTools;
 
@@ -418,12 +437,30 @@ export function WorkspaceShell({
         </section>
         {panels.divider}
         <section
+          ref={toolsPane}
           className={styles.tools}
           aria-label={copy.toolsArea}
           hidden={space === 'chat'}
           onFocusCapture={() => markSide('tools')}
           onPointerDownCapture={() => markSide('tools')}
         >
+          {places.length > 0 && (
+            <nav className={styles.places} aria-label={copy.places}>
+              {places.map(({ id, icon: Icon, nav }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={copy.goTo(nav.label, nav.count)}
+                  aria-current={id === active ? 'page' : undefined}
+                  onClick={() => open(id, undefined, active === pickerId ? pickerId : undefined)}
+                >
+                  <Icon size={18} aria-hidden="true" />
+                  <span>{nav.label}</span>
+                  {!!nav.count && <small>{nav.count}</small>}
+                </button>
+              ))}
+            </nav>
+          )}
           <ToolTabs
             onDetail={detail}
             back={

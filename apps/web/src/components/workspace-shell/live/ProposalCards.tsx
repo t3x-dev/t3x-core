@@ -131,7 +131,7 @@ export function DraftPreview({
         <div>
           <h2>
             <ListChecks size={20} data-tone="blue" aria-hidden="true" />
-            Proposal preview
+            {changes.headline}
           </h2>
         </div>
       </header>
@@ -155,7 +155,7 @@ export function DraftPreview({
       <Evidence
         block={block}
         action={saved}
-        label={saved ? 'Recorded action' : 'Candidate details'}
+        label={saved ? 'Recorded action' : 'Proposal details'}
       />
     </Frame>
   );

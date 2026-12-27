@@ -1,7 +1,15 @@
 'use client';
 
 import { GitBranch } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorkspaceContentNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
@@ -607,6 +615,20 @@ function LiveShell({
         ? catalog.proposal(latest.block, proposal.preview)
         : undefined;
   const tools = withSuggestion(catalog.tools, suggestion, session.chat.messages.at(-1)?.id);
+  // A reply that finishes here shows its proposal beside the chat. Reopening an old chat does not.
+  const { isStreaming } = session.chat;
+  const awaited = useRef<string>(undefined);
+  useEffect(() => {
+    if (isStreaming) awaited.current = current;
+    else if (awaited.current && awaited.current !== current) awaited.current = undefined;
+  }, [isStreaming, current]);
+  const offered = latest?.block?.kind === 'proposal' ? suggestion : undefined;
+  const answered = session.chat.messages.at(-1)?.id;
+  useEffect(() => {
+    if (!offered || isStreaming || awaited.current !== current) return;
+    awaited.current = undefined;
+    workspace.current?.offerTool({ ...offered, suggestedBy: answered });
+  }, [offered, isStreaming, current, answered, workspace]);
   const afterBrowse = tools.findIndex((tool) => tool.id === catalog.browse?.id) + 1;
   const shell = (
     <WorkspaceShell

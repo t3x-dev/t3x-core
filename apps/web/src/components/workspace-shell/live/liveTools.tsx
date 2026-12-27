@@ -27,6 +27,7 @@ import { chatReference } from '@/domain/workspaces/chatReferences';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
 import { cardFromDraftOp, writtenReason } from '@/domain/workspaces/manualStaging';
+import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import {
   type ChatScope,
   type ProposalBlock,
@@ -91,13 +92,14 @@ function reading(
   return tool;
 }
 
+export const readNav = { browse: { label: 'Content' }, history: { label: 'Activity' } };
 // The picker keeps the same names and icons before and after the first draft.
 export const commonReads = {
   browse: ['Browse content', Layers, 'blue'],
   history: ['Activity', Clock3, 'orange'],
 } as const;
 export function committedContentTool(scope: ChatScope, branch: string, hash: string) {
-  return reading(
+  const tool = reading(
     encodeURIComponent(
       JSON.stringify([scope.projectId, scope.workspaceId, 'committed-content', hash])
     ),
@@ -108,6 +110,7 @@ export function committedContentTool(scope: ChatScope, branch: string, hash: str
     { section: 'common' },
     shortHash(hash)
   );
+  return { ...tool, nav: readNav.browse };
 }
 
 function CompareLink({ tool, children }: { tool: Tool; children: ReactNode }) {
@@ -165,7 +168,12 @@ export function liveTools({
     );
   // The list follows the working draft. Activity and History keep the earlier versions.
   const changes: ReadTool = {
-    ...changesTool(local?.items.length ?? 0, unknownSave),
+    ...changesTool(
+      local?.items.length ?? 0,
+      unknownSave,
+      new Set([...diff, ...(local?.items.map(({ card }) => card) ?? [])].map(({ path }) => path))
+        .size
+    ),
     identity: base + ' → ' + draft,
     summary: <ChangeRows compact cards={diff} />,
   };
@@ -180,7 +188,10 @@ export function liveTools({
           <ContentReader scope={scope} view={view} />,
           common
         );
-  if (browse) tools.push(browse);
+  if (browse) {
+    browse.nav = readNav.browse;
+    tools.push(browse);
+  }
   tools.push(changes);
   const comparisons = [{ id: range('changes'), identity: changes.identity, cards: diff }];
   if (refHead) tools.push(commit(refHead));
@@ -244,6 +255,7 @@ export function liveTools({
     />,
     common
   );
+  history.nav = readNav.history;
   tools.push(history);
   if (view.fixedReview) tools.push(snapshot(view.fixedReview.snapshotId));
   for (const row of rows) {
@@ -380,7 +392,7 @@ export function liveTools({
         refHead
       ),
       label: 'Proposal preview',
-      tabLabel: 'Proposal preview · ' + block.transitionId.replace(/^trn_/, '').slice(0, 7),
+      tabLabel: proposalChanges(preview.cards).headline,
       icon: ListChecks,
       tone: 'purple',
       pinnedRead: true,

@@ -9,6 +9,9 @@ export const english = {
   jumpToLatest: 'Scroll to latest message',
   tools: 'Tools',
   toolsArea: 'Tool panel',
+  places: 'Tool panel navigation',
+  goTo: (name: string, count?: number) =>
+    'Go to ' + name + (count ? ', ' + count + (count === 1 ? ' item' : ' items') : ''),
   openSidebar: 'Open conversations',
   earlier: 'earlier',
   openTools: 'Open tools',

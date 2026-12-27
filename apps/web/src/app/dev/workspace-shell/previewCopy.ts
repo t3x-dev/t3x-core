@@ -7,6 +7,8 @@ export const previewCopy: ShellCopy = {
   jumpToLatest: '回到最新消息',
   tools: '工具',
   toolsArea: '工具区',
+  places: '工具区导航',
+  goTo: (name, count) => '前往' + name + (count ? '，' + count + ' 项' : ''),
   openSidebar: '打开会话侧栏',
   earlier: '较早',
   openTools: '打开工具',

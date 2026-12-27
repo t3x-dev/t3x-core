@@ -95,6 +95,17 @@ syncing.
 
 ### Preview and apply a proposal
 
+**A chat reply** has two parts. The assistant first explains the proposal and says
+which part of the request it left out. A short card follows with the change's name
+and one line for each field. The full red and green values open in the tool panel.
+If the panel is already open, a new proposal shows there without taking focus. It
+does not replace a field that is being edited, and a closed panel stays closed. The
+card has a blue border while its proposal or receipt is showing.
+
+**The panel's navigation** holds the fixed places: Content, Edit, Changes, Activity
+and Branches. Changes shows how many fields differ from the last commit. Tabs hold
+only what is open, and a proposal's tab uses the same name as its card in chat.
+
 **Proposal preview** lists each change with its place and value. Proposals with
 more than eight changes start with totals for each object. Open an object to
 compare values, then select a field to see its complete value and exact path.

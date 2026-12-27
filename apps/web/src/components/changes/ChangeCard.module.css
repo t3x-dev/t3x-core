@@ -14,6 +14,10 @@
   overflow-wrap: anywhere;
 }
 
+.card[data-open] {
+  border-color: var(--accent-commit);
+}
+
 .card > header {
   padding: 16px 16px 12px;
 }

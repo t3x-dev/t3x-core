@@ -117,6 +117,7 @@ function ProposalCard({
       <ChangeCard
         label="Saved change"
         stage="draft"
+        open={current}
         title={tool.headline ?? 'Saved changes'}
         secondary={
           <ToolLink tool={tool} open={open} current={current}>
@@ -147,17 +148,18 @@ function ProposalCard({
     <ChangeCard
       label="Proposal preview"
       stage="proposed"
+      open={current}
       title={preview ? tool.headline : 'Proposal preview'}
       notice={
         <>
-          {preview && <ProposalWarnings warnings={preview.warnings} />}
+          {preview && <ProposalWarnings brief warnings={preview.warnings} />}
           <ProposalFeedback proposal={proposal} />
         </>
       }
       proof={preview && <ProposalScope proposal={proposal} />}
       secondary={
         preview && (
-          <ToolLink tool={tool} open={open}>
+          <ToolLink tool={tool} open={open} current={current}>
             View diff
           </ToolLink>
         )
@@ -183,6 +185,9 @@ interface AnswerProps {
   streaming?: boolean;
   progress?: ReactNode;
 }
+
+// Earlier replies stored this sentence in place of an explanation. The card already says it.
+const placeholder = 'Proposed draft changes.';
 
 export function RichMessage({
   messageId,
@@ -222,7 +227,7 @@ export function RichMessage({
         T3X
       </strong>
       {progress}
-      {text && text.trim() !== question?.question && (
+      {text && text.trim() !== question?.question && !(turn && text === placeholder) && (
         <div
           className={styles.markdown}
           onClickCapture={(event) => {

@@ -701,7 +701,7 @@ describe('metered Assistant loop', () => {
     expect(generateFromPrompt).toHaveBeenCalledOnce();
     expect(generateFromPrompt).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ maxTokens: 128 })
+      expect.objectContaining({ maxTokens: 256 })
     );
     expect(metered.mock.calls[1]?.[0]).toMatchObject({
       runId: 'inference-parent:proposal-reply',

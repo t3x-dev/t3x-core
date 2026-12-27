@@ -402,6 +402,62 @@
   padding-inline: 12px;
 }
 
+/* The fixed places in the panel. The tabs beside them hold what is open. */
+.tools:has(> .places) {
+  flex-direction: row;
+}
+
+.places {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 76px;
+  padding: 8px;
+  border-inline-end: 1px solid var(--stroke-divider);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.places button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  border-radius: var(--corner-control);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.places button:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.places button[aria-current] {
+  background: var(--surface-soft);
+  color: var(--accent-commit);
+}
+
+.places small {
+  position: absolute;
+  top: 4px;
+  inset-inline-start: calc(50% + 6px);
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: var(--corner-pill);
+  background: var(--accent-commit);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
 .tabList {
   display: flex;
   flex: 1;
@@ -816,6 +872,21 @@
   .chatBar,
   .toolbar {
     padding-inline: 6px;
+  }
+  .tools:has(> .places) {
+    flex-direction: column;
+  }
+  .places {
+    flex-direction: row;
+    width: auto;
+    padding: 4px 8px;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--stroke-divider);
+  }
+  .places button {
+    flex: 1 0 auto;
+    padding: 4px 8px;
+    min-height: 44px;
   }
   .references button {
     min-height: 36px;

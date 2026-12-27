@@ -6,7 +6,7 @@ import { changesTool } from './ChangesCard';
 import { DraftFeedback } from './ChatComposer';
 import { syncTool } from './Continuation';
 import { editTool } from './FieldEditor';
-import { committedContentTool, commonReads, type LiveTools } from './liveTools';
+import { committedContentTool, commonReads, type LiveTools, readNav } from './liveTools';
 import { manageTool } from './ManageChanges';
 import { ReadCard } from './ReadCards';
 import styles from './RichMessage.module.css';
@@ -20,7 +20,14 @@ export interface OpeningDraft {
 
 function common(name: keyof typeof commonReads) {
   const [label, icon, tone] = commonReads[name];
-  return { id: 'opening:' + name, label, icon, tone, entries: [{ section: 'common' as const }] };
+  return {
+    id: 'opening:' + name,
+    label,
+    icon,
+    tone,
+    nav: readNav[name],
+    entries: [{ section: 'common' as const }],
+  };
 }
 
 // Only empty, unversioned cards acquire a draft target. A committed read keeps its hash.

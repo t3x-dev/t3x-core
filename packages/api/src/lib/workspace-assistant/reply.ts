@@ -74,7 +74,7 @@ export async function deliverWorkspaceReply(
       ? 'The proposal was generated. The follow-up reply timed out.'
       : 'The proposal was generated. The follow-up reply could not be completed.';
     content = content.trim() ? content.trim() + '\n\n' + notice : notice;
-    progress.reason = 'completed';
+    progress.reason = input.context.richMessages ? 'awaiting_confirmation' : 'completed';
   }
   const { reason, candidate } = progress;
   if (input.signal?.aborted || reason === 'cancelled') return;
