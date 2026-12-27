@@ -8,24 +8,44 @@ function readText(path) {
   return readFileSync(new URL(path, root), 'utf8');
 }
 
-test('root README presents the product before its internal architecture', () => {
+test('root README gives the idea and leaves technical detail to the developer page', () => {
   const readme = readText('README.md');
+  const { scripts: rootScripts } = JSON.parse(readText('package.json'));
 
-  assert.match(readme, /Version control for structured state\./);
-  assert.match(readme, /Review, validate, and commit changes from people and agents\./);
-  assert.match(readme, /control plane for structured state changes/i);
-  assert.match(readme, /Review before commit\./);
-  assert.match(readme, /One path for people and agents\./);
-  assert.match(readme, /remain internal\s+or preview surfaces and may change/);
-  assert.doesNotMatch(readme, /## Architecture/);
-  assert.doesNotMatch(readme, /## The Transition model/);
-  assert.doesNotMatch(readme, /State, Effect, Statement, and CommitV2/);
-  assert.doesNotMatch(readme, /Result = Replay\(Base, DefinitionOf\(Effect\)\)/);
-  assert.doesNotMatch(readme, /Git for structured AI work/);
-  assert.doesNotMatch(readme, /T3X is a standalone engine for YAML-structured context/);
+  assert.match(readme, /Say what should change\. Stay in control of what does\./);
+  assert.match(readme, /If it keeps changing, use T3X\./);
+  assert.match(readme, /change engine/);
+  assert.match(readme, /## When to use T3X/);
+  // Say so in the README until infrastructure support ships.
+  assert.match(
+    readme,
+    /Docker Compose support is partial today, and Kubernetes\s+support is not available yet/
+  );
+  assert.match(readme, /\(docs\/developers\.md\)/);
+  assert.match(readme, /## Run it on your computer/);
+  for (const script of readme.match(/pnpm dev:\w+/g) ?? []) {
+    assert.ok(
+      rootScripts[script.slice('pnpm '.length)],
+      `README.md uses missing script: ${script}`
+    );
+  }
+  assert.doesNotMatch(readme, /YOps|YSchema|deterministic/);
 });
 
-test('docs README starts from the same plain product frame as the root README', () => {
+test('the developer page states coverage without exposing internal architecture', () => {
+  const page = readText('docs/developers.md');
+
+  // Kubernetes and full Compose coverage are goals, not shipped behavior.
+  assert.match(page, /\| Kubernetes manifests \| Not yet \|/);
+  assert.match(page, /does not validate items inside lists/i);
+  assert.match(page, /remain internal\s+or preview surfaces and may change/);
+  assert.doesNotMatch(page, /State, Effect, Statement, and CommitV2/);
+  assert.doesNotMatch(page, /Result = Replay\(Base, DefinitionOf\(Effect\)\)/);
+  assert.doesNotMatch(page, /Git for structured AI work/);
+  assert.doesNotMatch(page, /T3X is a standalone engine for YAML-structured context/);
+});
+
+test('docs README starts from the plain product frame', () => {
   const docsReadme = readText('docs/README.md');
 
   assert.match(docsReadme, /version control for structured state/i);
@@ -38,6 +58,7 @@ test('public first-impression surfaces avoid the retired meaning-first frame', (
   const surfaces = [
     'README.md',
     'docs/README.md',
+    'docs/developers.md',
     'apps/cli/README.md',
     'apps/local/README.md',
     'apps/web/README.md',

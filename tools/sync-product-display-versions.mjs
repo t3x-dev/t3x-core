@@ -4,15 +4,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findProductReleasePull, parseProductReleaseVersion } from './lib/productRelease.mjs';
+import {
+  DEVELOPER_PAGE_PATH,
+  README_PATH,
+  withDeveloperPageVersions,
+  withReadmeVersion,
+} from './lib/readmeVersions.mjs';
 import { validateReleaseSurfaceOrThrow } from './lib/releaseSurface.mjs';
 
 const rootUrl = new URL('..', import.meta.url);
 const rootPath = fileURLToPath(rootUrl);
 const semverPattern = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const productVersionPath = path.join('release', 'product-version.json');
-const readmePath = 'README.md';
-const readmeBadgePattern =
-  /<img src="https:\/\/img\.shields\.io\/badge\/alpha-v([^"]+?)%20public-green" alt="public alpha v([^"]+?)" \/>/;
 
 function parseArgs(argv) {
   const options = {
@@ -197,17 +200,14 @@ export function planProductDisplayVersionSync({
     });
   }
 
-  const localPackageVersion = workspacePackages.find(
-    (packageRecord) => packageRecord.name === '@t3x-dev/local'
-  )?.packageJson.version;
-  if (localPackageVersion) {
-    changes.push(
-      ...planRootReadmeAlphaBadgeSync({
-        localPackageVersion,
-        repoRoot,
-      })
-    );
-  }
+  changes.push(
+    ...planProductPageVersionSync({
+      releaseSurface: resolvedReleaseSurface,
+      repoRoot,
+      version,
+      workspacePackages,
+    })
+  );
 
   changes.push(
     ...planPackageReadmeReleaseStatusSync({
@@ -251,32 +251,38 @@ export function planProductDisplayVersionSync({
   return changes;
 }
 
-function planRootReadmeAlphaBadgeSync({ localPackageVersion, repoRoot }) {
-  const rootReadmePath = path.join(repoRoot, readmePath);
-  if (!existsSync(rootReadmePath)) {
-    return [];
-  }
+function planProductPageVersionSync({ releaseSurface, repoRoot, version, workspacePackages }) {
+  const publishedNames = new Set(
+    releaseSurface.packages.filter((entry) => entry.npm_publish === true).map((entry) => entry.name)
+  );
+  const packages = workspacePackages
+    .filter((record) => publishedNames.has(record.name))
+    .map((record) => ({ name: record.name, version: record.packageJson.version }));
+  const changes = [];
 
-  const readme = readFileSync(rootReadmePath, 'utf8');
-  if (!readmeBadgePattern.test(readme)) {
-    throw new Error(`${readmePath} must contain the public alpha version badge`);
-  }
-
-  const nextBadge = `<img src="https://img.shields.io/badge/alpha-v${localPackageVersion}%20public-green" alt="public alpha v${localPackageVersion}" />`;
-  const nextReadme = readme.replace(readmeBadgePattern, nextBadge);
-  if (nextReadme === readme) {
-    return [];
-  }
-
-  return [
-    {
-      kind: 'readme-badge',
-      relativePath: readmePath,
+  for (const [relativePath, withVersions] of [
+    [README_PATH, withReadmeVersion],
+    [DEVELOPER_PAGE_PATH, withDeveloperPageVersions],
+  ]) {
+    const filePath = path.join(repoRoot, relativePath);
+    if (!existsSync(filePath)) {
+      continue;
+    }
+    const text = readFileSync(filePath, 'utf8');
+    const nextText = withVersions({ text, productVersion: version, packages });
+    if (nextText === text) {
+      continue;
+    }
+    changes.push({
+      kind: 'product-page-versions',
+      relativePath,
       write() {
-        writeFileSync(rootReadmePath, nextReadme, 'utf8');
+        writeFileSync(filePath, nextText, 'utf8');
       },
-    },
-  ];
+    });
+  }
+
+  return changes;
 }
 
 function planPackageReadmeReleaseStatusSync({

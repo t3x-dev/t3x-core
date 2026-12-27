@@ -1,8 +1,8 @@
 # T3X Documentation
 
-T3X is version control for structured state. It helps people and agents review,
-validate, and commit changes without losing their source, checks, decisions, or
-history.
+T3X is the change engine for YAML and JSON: version control for structured state.
+It helps people and agents review, validate, and commit changes without losing
+their source, checks, decisions, or history.
 
 YOps and YSchema remain independently useful engines. Their detailed package
 documentation lives next to the code.
@@ -22,6 +22,7 @@ repository.
 
 ## Current Public Docs
 
+- [T3X for developers](developers.md)
 - [Deployment guide](deployment.md)
 - [Alpha limitations](limitations.md)
 - [Stability summary](stability.md)
@@ -38,7 +39,7 @@ repository.
 
 - [`WebUI documentation`](../apps/web/README.md) indexes frontend architecture,
   core business contracts and agent guidance.
-- [`README.md`](../README.md) is the first-stop product overview and quickstart.
+- [`README.md`](../README.md) is the first-stop product overview.
 - [`AGENTS.md`](../AGENTS.md) gives cross-agent development guidance.
 - [`CONTRIBUTING.md`](../CONTRIBUTING.md) covers contributor basics.
 - [`SECURITY.md`](../SECURITY.md) covers security reporting expectations.

@@ -57,23 +57,23 @@ test('release surface keeps non-promoted packages restricted', () => {
   assert.equal(result.packagesByName.get('@t3x-dev/mcp')?.access, 'restricted');
 });
 
-test('README mirrors the public alpha surface instead of the old broad package list', () => {
-  const readme = readText('README.md');
+test('the developer page mirrors the public alpha surface instead of the old broad package list', () => {
+  const page = readText('docs/developers.md');
 
-  assert.match(readme, /Its published npm surface is intentionally narrow/);
+  assert.match(page, /Its published npm surface is intentionally narrow/);
   assert.match(
-    readme,
-    /\| \[`@t3x-dev\/local`\]\(apps\/local\/\) \| public alpha, release-train paused \|/
+    page,
+    /\| \[`@t3x-dev\/local`\]\(\.\.\/apps\/local\/\) \| public alpha, release-train paused \|/
   );
-  assert.match(readme, /\| \[`@t3x-dev\/yops`\]\(packages\/yops\/\) \| public alpha \|/);
+  assert.match(page, /\| \[`@t3x-dev\/yops`\]\(\.\.\/packages\/yops\/\) \| public alpha \|/);
   assert.match(
-    readme,
-    /\| \[`@t3x-dev\/transition`\]\(packages\/transition\/\) \| public alpha \|/
+    page,
+    /\| \[`@t3x-dev\/transition`\]\(\.\.\/packages\/transition\/\) \| public alpha \|/
   );
-  assert.match(readme, /\| \[`@t3x-dev\/yschema`\]\(packages\/yschema\/\) \| public alpha \|/);
-  assert.match(readme, /npx -p @t3x-dev\/local t3x-local/);
-  assert.doesNotMatch(readme, /npx -p @t3x-dev\/local t3x-local start/);
-  assert.doesNotMatch(readme, /public npm surface is centered on `@t3x-dev\/core`/);
+  assert.match(page, /\| \[`@t3x-dev\/yschema`\]\(\.\.\/packages\/yschema\/\) \| public alpha \|/);
+  assert.match(page, /npx -p @t3x-dev\/local t3x-local/);
+  assert.doesNotMatch(page, /npx -p @t3x-dev\/local t3x-local start/);
+  assert.doesNotMatch(page, /public npm surface is centered on `@t3x-dev\/core`/);
 });
 
 test('CODEOWNERS protects release surface files', () => {

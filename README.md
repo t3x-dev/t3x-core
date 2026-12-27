@@ -5,138 +5,118 @@
 <h1 align="center">T3X</h1>
 
 <p align="center">
-  <strong>Version control for structured state.</strong><br />
-  <sub>Review, validate, and commit changes from people and agents.</sub>
+  <strong>If it keeps changing, use T3X.</strong><br />
+  <sub>The change engine for everything you and your AI work on. From book notes to Kubernetes.</sub>
 </p>
 
 <p align="center">
-  <a href="https://docs.t3x.dev">Docs</a> &middot;
   <a href="https://www.t3x.dev">Website</a> &middot;
-  <a href="#quickstart">Quickstart</a>
+  <a href="https://docs.t3x.dev">Docs</a> &middot;
+  <a href="#run-it-on-your-computer">Run it locally</a> &middot;
+  <a href="docs/developers.md">For developers</a>
 </p>
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563eb" alt="Apache 2.0 license" /></a>
-  <img src="https://img.shields.io/badge/alpha-v1.0.0%20public-green" alt="public alpha v1.0.0" />
-  <img src="https://img.shields.io/badge/Node.js-20%2B-10b981" alt="Node.js 20 or newer" />
+  <img src="https://img.shields.io/badge/alpha-v1.15.0%20public-green" alt="public alpha v1.15.0" />
 </p>
 
-T3X is a control plane for structured state changes. It gives people and agents
-one place to propose, validate, review, and commit changes—with provenance and
-reversible history.
+## Everything important changes
 
-State can be YAML or another machine-readable artifact. T3X can render it into
-a human-facing form, such as a technical PRD, without losing the structured
-source of truth.
+Plans change. Notes grow. Settings move. Now AI changes all of them, faster than
+anyone can check.
+
+Most tools save the latest version. **T3X manages the change itself.** Say what
+should be different, in your own words. See exactly what would change. Approve
+it. T3X remembers what changed, why, and who agreed.
+
+**Say what should change. Stay in control of what does.**
 
 <p align="center">
-  <img src=".github/assets/t3x-prd-render.png" alt="A technical Agent Release Control PRD rendered from structured state in T3X" width="960" />
+  <img src=".github/assets/t3x-how-it-works.svg" alt="Any idea becomes one clear change, and then shared truth that keeps evolving." width="960" />
 </p>
 
-## Change as a verifiable object
+## When to use T3X
 
-Each transition binds the previous state and proposed change to the resulting
-state, together with its source, rationale, checks, and decision.
+| When you are... | T3X gives you... |
+|:--|:--|
+| Reading a novel or doing research | Notes and summaries that grow with you, not a pile of chats |
+| Talking something through as a group | One agreed version of what was decided, and why |
+| Planning a launch, a product or a trip | A plan everyone trusts, with every change explained |
+| Building AI assistants | Instructions you can improve, compare and undo |
+| Working with JSON or YAML | Exact edits that are checked before they count |
+| Running Docker Compose or Kubernetes | Infrastructure changes you can read, check and approve *(Compose is partial, Kubernetes is next)* |
+
+One simple rule: **if it has to stay right while it changes, it belongs in T3X.**
+
+## Why T3X
+
+- **You decide.** Nothing becomes final until someone approves it.
+- **Only the change changes.** Everything else stays exactly as it was.
+- **Your rules apply.** T3X points out what is missing or does not fit.
+- **Nothing is forgotten.** Look back at any change, understand it, and undo it.
+- **People and AI work the same way.** Every suggestion gets the same review.
+
+Here is a change in T3X today:
 
 <p align="center">
-  <img src=".github/assets/t3x-state-transition.png" alt="A transition connecting one version of structured state to the next" width="960" />
+  <img src=".github/assets/t3x-change-history.png" alt="A launch plan in T3X, showing the date and budget before and after a change" width="960" />
 </p>
 
-## Review before history moves
+## Our vision
 
-People and agents follow the same review path: propose a change, inspect the
-diff, run checks, and decide whether it advances history.
+AI will write most of the world's plans, knowledge and infrastructure. People
+should still decide what becomes true.
 
-<p align="center">
-  <img src=".github/assets/t3x-release-agent-review.png" alt="Reviewing a structured Release Agent state transition in T3X" width="960" />
-</p>
+We are building the place where that happens: one engine that takes any idea,
+from a person or an AI, and turns it into a change everyone can trust. The same
+way for a page of notes and for the systems a company runs on.
 
-## Features
+## Run it on your computer
 
-- **Review before commit.** Inspect the exact state diff before history moves.
-- **Deterministic transitions.** Apply ordered, fail-fast YAML operations with
-  [YOps](packages/yops/).
-- **Checks that stay attached.** Run [YSchema](packages/yschema/) and external
-  checks without hiding failures or overrides.
-- **Decisions with provenance.** Keep source, rationale, actor, and evidence
-  connected to the change they describe.
-- **Reversible history.** Compare, branch, merge, and revert structured state
-  without erasing how it changed.
-- **One path for people and agents.** Agent proposals remain as reviewable as
-  human changes.
+T3X is open source and runs locally, with your data in a folder on your own
+machine. You need [Node.js](https://nodejs.org) 20 or newer and
+[pnpm](https://pnpm.io/installation) 10 or newer.
 
-## Quickstart
-
-Run the public alpha locally:
-
-```bash
-npx -p @t3x-dev/local t3x-local
-```
-
-The launcher guides setup, starts the API and WebUI, and asks before opening a
-browser. Use `--yes --no-open` for non-interactive evaluation.
-
-### Develop from source
+**1. Get T3X**
 
 ```bash
 git clone https://github.com/t3x-dev/t3x-core.git
 cd t3x-core
 pnpm install
-pnpm dev:api     # http://localhost:8000
-pnpm dev:webui   # http://localhost:3000
 ```
 
-Requires Node.js 20+ and pnpm 10+.
-
-### Use the engines directly
+**2. Start it** in two terminals, both inside the `t3x-core` folder
 
 ```bash
-npm install @t3x-dev/yops @t3x-dev/yschema @t3x-dev/transition
+pnpm dev:api
 ```
-
-- **YOps** applies declarative YAML changes.
-- **YSchema** validates schema-backed structured state and can produce
-  YOps-compatible fixes.
-- **Transition** verifies protocol objects, replay definitions, and commit
-  integrity for integrations.
-
-These packages can be used without the T3X application.
-
-### Self-hosted evaluation
 
 ```bash
-cp .env.example .env
-docker compose up -d --build
+pnpm dev:webui
 ```
 
-WebUI: [localhost:3000](http://localhost:3000) · API:
-[localhost:8000](http://localhost:8000)
+**3. Open [localhost:3000](http://localhost:3000)**, choose **New repository**, and
+make your first change. No account or database setup is needed.
 
-Review the [deployment guide](docs/deployment.md) before exposing the stack
-beyond localhost.
+**To chat with AI**, run `cp .env.example .env`, add your OpenAI or Anthropic key
+to the new `.env` file, and restart `pnpm dev:api`. Everything else works without
+a key.
 
-## Availability
-
-T3X is in public alpha. Its published npm surface is intentionally narrow:
-
-| Package | Status | Use |
-|:--|:--|:--|
-| [`@t3x-dev/local`](apps/local/) | public alpha, release-train paused | Run T3X locally |
-| [`@t3x-dev/yops`](packages/yops/) | public alpha | Apply YAML operations |
-| [`@t3x-dev/transition`](packages/transition/) | public alpha | Verify transition protocol objects |
-| [`@t3x-dev/yschema`](packages/yschema/) | public alpha | Validate structured state |
-
-The WebUI, API, CLI, MCP integrations, runner, and storage packages remain internal
-or preview surfaces and may change.
+This setup has no login, so keep it on your own machine. For Docker, using the
+engines in your own code, and what is supported today, see the
+[developer page](docs/developers.md).
 
 ## Learn more
 
-[Documentation](https://docs.t3x.dev) ·
-[Alpha limitations](docs/limitations.md) ·
-[Stability](docs/stability.md) ·
+- Visit [t3x.dev](https://www.t3x.dev).
+- Read the [documentation](https://docs.t3x.dev).
+
+T3X is in public alpha. Docker Compose support is partial today, and Kubernetes
+support is not available yet. This README describes [**T3X v1.15.0**](https://github.com/t3x-dev/t3x-core/releases/tag/t3x-v1.15.0).
+Earlier releases are discontinued.
+
+[Limitations](docs/limitations.md) ·
 [Security](SECURITY.md) ·
-[Contributing](CONTRIBUTING.md)
-
-## License
-
+[Contributing](CONTRIBUTING.md) ·
 [Apache License 2.0](./LICENSE)
