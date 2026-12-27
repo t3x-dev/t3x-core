@@ -20,7 +20,7 @@ const tabsListVariants = cva('inline-flex w-fit items-center justify-center', {
   variants: {
     variant: {
       default:
-        'h-7 gap-[3px] rounded-[4px] bg-[var(--surface-app)] p-[1.5px] text-[var(--text-secondary)]',
+        'h-7 gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px] text-[var(--text-secondary)]',
       pill: 'h-9 rounded-full border border-border/60 bg-muted/80 p-1 elevation-2 backdrop-blur-md',
     },
   },
@@ -50,7 +50,7 @@ const tabsTriggerVariants = cva(
     variants: {
       variant: {
         default: cn(
-          'h-full flex-1 rounded-[4px] border border-transparent px-3 text-xs text-[var(--text-secondary)]',
+          'h-full flex-1 rounded-xs border border-transparent px-3 text-xs text-[var(--text-secondary)]',
           'hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)]',
           'data-[state=active]:border-primary/30 data-[state=active]:bg-[var(--surface-elevated)] data-[state=active]:text-primary',
           'focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'

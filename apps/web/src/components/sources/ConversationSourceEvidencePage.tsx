@@ -167,7 +167,7 @@ function TurnCard({
             </span>
           )}
         </div>
-        <span className="flex items-center gap-1 text-[11px] text-[var(--text-tertiary)]">
+        <span className="flex items-center gap-1 text-xs text-[var(--text-tertiary)]">
           <Clock3 className="h-3 w-3" />
           {formatTimestamp(turn.created_at)}
         </span>
@@ -177,7 +177,7 @@ function TurnCard({
       </div>
       {turn.content_blocks && turn.content_blocks.length > 0 && (
         <details className="mt-3 rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-app)] px-3 py-2">
-          <summary className="cursor-pointer text-[11px] font-medium text-[var(--text-secondary)]">
+          <summary className="cursor-pointer text-xs font-medium text-[var(--text-secondary)]">
             {turn.content_blocks.length} structured content block
             {turn.content_blocks.length === 1 ? '' : 's'}
           </summary>
@@ -324,7 +324,7 @@ export function ConversationSourceEvidencePage({
             />
           </div>
           <span
-            className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${presentation.className}`}
+            className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${presentation.className}`}
           >
             {presentation.label}
           </span>
@@ -338,7 +338,7 @@ export function ConversationSourceEvidencePage({
         <section className="rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-5 shadow-[var(--fx-shadow-sm)]">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div className="min-w-0">
-              <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent-conversation)]">
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--accent-conversation)]">
                 <MessageSquare className="h-3.5 w-3.5" /> Conversation source
               </div>
               <h1 className="truncate text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
@@ -346,7 +346,7 @@ export function ConversationSourceEvidencePage({
               </h1>
               <p className="mt-2 font-mono text-xs text-[var(--text-tertiary)]">{conversationId}</p>
             </div>
-            <div className="flex flex-wrap gap-2 text-[11px] text-[var(--text-secondary)]">
+            <div className="flex flex-wrap gap-2 text-xs text-[var(--text-secondary)]">
               {branch && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2.5 py-1">
                   <GitBranch className="h-3 w-3" /> {branch}
@@ -382,7 +382,7 @@ export function ConversationSourceEvidencePage({
                 </p>
               </div>
               {data.turns.completeness === 'partial' && (
-                <span className="text-[11px] font-medium text-[var(--status-warning)]">
+                <span className="text-xs font-medium text-[var(--status-warning)]">
                   Partial history
                 </span>
               )}
@@ -490,7 +490,7 @@ export function ConversationSourceEvidencePage({
                         <span className="font-medium capitalize">{revision.action}</span>{' '}
                         <span className="text-[var(--text-tertiary)]">· {revision.status}</span>
                       </summary>
-                      <div className="mt-2 space-y-2 text-[11px] leading-5 text-[var(--text-tertiary)]">
+                      <div className="mt-2 space-y-2 text-xs leading-5 text-[var(--text-tertiary)]">
                         {revision.selected_text && (
                           <p className="rounded bg-[var(--status-error-muted)] px-2 py-1 line-through">
                             {revision.selected_text}

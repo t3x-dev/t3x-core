@@ -3,7 +3,6 @@ import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { FileText } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import SampleWorkspace from '@/components/project/RepositoryWorkspaceSample';
 import type { Tool } from '@/components/workspace-shell/shell';
 import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
 
@@ -12,8 +11,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const tool = (id: string, label: string): Tool => ({
+  id,
+  label,
+  icon: FileText,
+  tone: 'blue',
+  entries: [{ section: 'common' }],
+  render: () => <p>{label} content</p>,
+});
+
 function mount() {
-  return render(<SampleWorkspace projectId="project-1" name="Flight notes" exit={vi.fn()} />);
+  return render(
+    <WorkspaceShell
+      title="Workspace"
+      current="thread"
+      appearance="cards"
+      onMessage={() => {}}
+      threads={[{ id: 'thread', name: 'Chat', messages: [] }]}
+      tools={[tool('draft', 'Draft'), tool('local', 'Local')]}
+    />
+  );
 }
 
 const button = (name: string) => screen.getByRole('button', { name });
@@ -24,81 +41,14 @@ const enter = (name: string, value: string) => fireEvent.change(field(name), { t
 const choose = (name: string) => fireEvent.click(panel().getByRole('button', { name }));
 
 describe('Repository Workspace Shell', () => {
-  it('starts in English with local conversations and retains text across tool and layout changes', () => {
-    mount();
-    const shell = screen.getByRole('region', { name: 'Workspace' });
-    expect(shell).toHaveAttribute('data-appearance', 'cards');
-    expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
-    expect(shell).toHaveAttribute('data-space', 'chat');
-    expect(shell).toHaveTextContent('Sample data');
-    expect(shell).toHaveTextContent('Local preview');
-    enter('Message', 'Unsent note');
-    click('Open conversations');
-    expect(screen.getByRole('region', { name: 'Flight notes' })).toBeVisible();
-    click('New chat');
-    enter('Message', 'Second conversation');
-    click('Send preview message');
-    expect(screen.getByRole('log', { name: 'Second conversation' })).toHaveTextContent(
-      'Second conversation'
-    );
-    click('Network settings');
-    expect(field('Message')).toHaveValue('Unsent note');
-    click('Close conversations');
-    click('Open tools');
-    const directory = panel();
-    for (const name of [
-      'Browse content',
-      'Edit content',
-      'View changes',
-      'Version history',
-      'Activity',
-      'Review and submit',
-      'Save changes',
-      'Appearance',
-    ]) {
-      expect(directory.getByText(name)).toBeVisible();
-    }
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    choose('Edit content');
-    enter('Timeout', '120');
-    click('Add tool');
-    choose('Appearance');
-    fireEvent.click(screen.getByRole('radio', { name: 'Right panel' }));
-    expect(shell).toHaveAttribute('data-appearance', 'inset');
-    click('Close Appearance');
-    choose('Discard preview and close');
-    expect(shell).toHaveAttribute('data-appearance', 'cards');
-    expect(field('Timeout')).toHaveValue('120');
-    click('Close Edit content');
-    choose('Keep editing');
-    expect(field('Timeout')).toHaveValue('120');
-    expect(field('Message')).toHaveValue('Unsent note');
-  });
-
-  it('keeps separate comparison targets, opens versions from search and keeps the YAML label', () => {
-    mount();
-    const draft = 'Network settings · Draft changes';
-    const local = 'Network settings · Local changes';
-    click(draft);
-    click(local);
-    click(draft);
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
-    expect(screen.getByRole('tab', { name: draft })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: local })).toHaveAttribute('aria-selected', 'false');
-    click('Add tool');
-    fireEvent.change(panel().getByRole('searchbox'), { target: { value: 'version history' } });
-    choose('Version history');
-    choose('View commit A');
-    choose('YAML');
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('timeoutSeconds: 30');
-  });
-
   it('lists open versions in tab order and moves focus to the selected tab without replacing it', async () => {
     mount();
-    const draft = 'Network settings · Draft changes';
-    const local = 'Network settings · Local changes';
-    click(draft);
-    click(local);
+    const draft = 'Draft';
+    const local = 'Local';
+    click('Open tools');
+    choose(draft);
+    click('Add tool');
+    choose(local);
     click('Add tool');
     const openMenu = async () => {
       fireEvent.keyDown(button('All tabs'), { key: 'Enter' });
@@ -175,36 +125,6 @@ describe('Repository Workspace Shell', () => {
     expect(wheel({ deltaY: 1 })).toBe(true);
     expect(wheel({ deltaY: -60 })).toBe(false);
     expect(list.scrollLeft).toBe(440);
-  });
-
-  it('keeps edits, review receipts and messages local to a single mount', () => {
-    const requests = vi
-      .spyOn(globalThis, 'fetch')
-      .mockRejectedValue(new Error('Unexpected transport'));
-    const view = mount();
-    enter('Message', 'Local only');
-    click('Send preview message');
-    click('Open tools');
-    choose('Edit content');
-    enter('Timeout', '120');
-    choose('Apply to working copy');
-    choose('Choose changes');
-    fireEvent.click(panel().getByRole('checkbox', { name: 'Timeout' }));
-    choose('Save selected changes');
-    choose('Review and submit');
-    choose('Prepare review');
-    choose('Back to scope');
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Snapshot S2 is awaiting confirmation.');
-    choose('View snapshot S2');
-    choose('Confirm simulated commit S2');
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Version history is unchanged.');
-    view.unmount();
-    mount();
-    expect(screen.queryByText('Local only')).not.toBeInTheDocument();
-    click('Open tools');
-    choose('Edit content');
-    expect(field('Timeout')).toHaveValue('90');
-    expect(requests).not.toHaveBeenCalled();
   });
 
   it('confines a throwing tool to its own tab and retries without remounting its neighbors', () => {

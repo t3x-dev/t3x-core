@@ -43,7 +43,7 @@
   gap: 7px;
   padding-inline: 9px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   color: var(--text-secondary);
   font-size: 12px;
@@ -280,7 +280,7 @@
   border: 2px solid currentColor;
 }
 .dot[data-side] {
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
 }
 .dot[data-selected] {
   background: currentColor;
@@ -623,7 +623,7 @@
   font-weight: 600;
 }
 .evidence h3 {
-  font-size: 15px;
+  font-size: 14px;
   margin-right: auto;
 }
 .evidence h4 {
@@ -654,13 +654,6 @@
 }
 .action pre {
   white-space: pre-wrap;
-}
-.actionCard {
-  margin-block: 10px;
-}
-.actionCard > code {
-  display: block;
-  margin-bottom: 6px;
 }
 @media (max-width: 840px) {
   .reader[data-tracing] {

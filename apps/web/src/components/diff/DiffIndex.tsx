@@ -69,7 +69,7 @@ function TreeRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1">
           <span
-            className={`truncate text-[11px] font-medium ${isRemoved ? 'line-through text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}
+            className={`truncate text-xs font-medium ${isRemoved ? 'line-through text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}
           >
             {treeType}
           </span>

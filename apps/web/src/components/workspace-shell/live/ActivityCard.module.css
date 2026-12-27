@@ -9,7 +9,7 @@
 .timeline button {
   width: 100%;
   padding: 14px 10px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   text-align: start;
   overflow-wrap: anywhere;
 }
@@ -34,7 +34,7 @@
   flex: 1;
   min-width: 0;
   color: var(--text-primary);
-  font-size: 0.9375rem;
+  font-size: 16px;
   font-weight: 600;
 }
 .title svg {

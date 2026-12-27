@@ -1,9 +1,10 @@
-import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
-import { ArrowRight, ChevronDown, ChevronRight, Minus, PenLine, Plus } from 'lucide-react';
-import { memo, useState } from 'react';
-import { StateValueReader } from '@/components/project/StateValueReader';
+import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
+import { ArrowRight, ChevronRight } from 'lucide-react';
+import { memo, type ReactNode, useState } from 'react';
+import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
-import { type ReviewSegment, reviewHighlight } from '@/domain/diff/reviewHighlight';
+import { listChanges } from '@/domain/changes/changePresentation';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import {
   type ChangeGroup,
@@ -14,178 +15,32 @@ import {
 } from '@/domain/workspaces/proposalChanges';
 import styles from './ProposalChanges.module.css';
 
-const marks = { added: Plus, edited: PenLine, removed: Minus };
-const kinds = Object.keys(marks) as ChangeKind[];
+const kinds: ChangeKind[] = ['added', 'edited', 'removed'];
 const pageSize = 8;
+const preview = 3;
+const signs = { added: '+', edited: '~', removed: '−' } as const;
 
-function Mark({ kind }: { kind: ChangeKind }) {
-  const Icon = marks[kind];
-  return (
-    <span data-kind={kind} className={styles.mark}>
-      <Icon size={13} aria-hidden="true" />
-    </span>
-  );
+function countLabels(counts: ChangeGroup['counts']) {
+  return kinds.filter((kind) => counts[kind]).map((kind) => counts[kind] + ' ' + kind);
 }
 
-function Counts({ changes }: { changes: ProposalChanges }) {
+export function Counts({ total, parts }: { total: number; parts: string[] }) {
   return (
-    <div className={styles.counts}>
+    <p className={styles.counts}>
       <strong>
-        {changes.total} {changes.total === 1 ? 'change' : 'changes'}
+        {total} {total === 1 ? 'change' : 'changes'}
       </strong>
-      {kinds.map(
-        (kind) =>
-          changes.counts[kind] > 0 && (
-            <span key={kind}>
-              <Mark kind={kind} />
-              {changes.counts[kind]} {kind}
-            </span>
-          )
-      )}
-    </div>
+      {parts.map((part) => (
+        <span key={part}>{part}</span>
+      ))}
+    </p>
   );
 }
 
-function brief(value: TransitionProtocolValue) {
-  if (typeof value !== 'string') return JSON.stringify(value);
-  // A string changing to a number, null or a boolean must not look unchanged.
-  return !value.trim() || /^(null|false|true|-?\d+(\.\d+)?([eE][+-]?\d+)?)$/.test(value)
-    ? JSON.stringify(value)
-    : value;
-}
-
-function groupLabel(group: ChangeGroup) {
-  const counts = kinds
-    .filter((kind) => group.counts[kind])
-    .map((kind) => group.counts[kind] + ' ' + kind);
-  return [group.title, group.path || (!group.title && 'Document'), ...counts]
-    .filter(Boolean)
-    .join(' · ');
-}
-
-function GroupName({ group }: { group: ChangeGroup }) {
-  const { path, title } = group;
-  const split = path.lastIndexOf('/') + 1;
-  return (
-    <>
-      <span className={styles.groupName}>
-        {title ? (
-          <>
-            <strong>{title}</strong> {path && <span>{path}</span>}
-          </>
-        ) : (
-          <>
-            {split > 0 && <span>{path.slice(0, split)}</span>}
-            <strong>{path.slice(split) || 'Document'}</strong>
-          </>
-        )}
-      </span>
-      <span className={styles.groupCounts}>
-        {kinds.map(
-          (kind) =>
-            group.counts[kind] > 0 && (
-              <span key={kind}>
-                <Mark kind={kind} />
-                {group.counts[kind]}
-              </span>
-            )
-        )}
-      </span>
-    </>
-  );
-}
-
-function ChangeValue({
-  value,
-  expanded,
-  changes,
-  side,
-}: {
-  value: TransitionProtocolValue;
-  expanded: boolean;
-  changes?: ReviewSegment[];
-  side: 'removed' | 'added';
-}) {
-  if (changes) {
-    let offset = 0;
-    return (
-      <span className={styles.text}>
-        {changes.map(({ type, text }) => {
-          offset += text.length;
-          if (type === 'unchanged') return text;
-          return type === side ? <mark key={offset}>{text}</mark> : null;
-        })}
-      </span>
-    );
-  }
-  if (expanded && value && typeof value === 'object')
-    return <StateValueReader compact value={value} />;
-  if (value && typeof value === 'object') {
-    const items = Object.entries(value);
-    if (items.length) {
-      const list = Array.isArray(value);
-      return (
-        <ul className={styles.items} data-list={list}>
-          {items.slice(0, 3).map(([key, item]) => (
-            <li key={key}>
-              {!list && <strong>{key}</strong>}
-              <span>
-                {item && typeof item === 'object' ? previewDraftValue(item) : brief(item)}
-              </span>
-            </li>
-          ))}
-          {items.length > 3 && <li className={styles.more}>+ {items.length - 3} more</li>}
-        </ul>
-      );
-    }
-  }
-  return <span className={styles.text}>{brief(value)}</span>;
-}
-
-function short(value: TransitionProtocolValue) {
-  return (
-    (value === null || typeof value !== 'object') &&
-    brief(value).length <= 16 &&
-    !brief(value).includes('\n')
-  );
-}
-
-function Values({ row, expanded }: { row: ProposalChange; expanded: boolean }) {
-  const { before, after } = row;
-  const paired = before !== undefined && after !== undefined;
-  const inline = paired && short(before) && short(after);
-  const changes =
-    !inline &&
-    typeof before === 'string' &&
-    typeof after === 'string' &&
-    before === brief(before) &&
-    after === brief(after)
-      ? reviewHighlight(before, after)
-      : undefined;
-  return (
-    <div
-      className={styles.values}
-      data-paired={paired}
-      data-inline={inline}
-      data-expanded={expanded}
-    >
-      {before !== undefined && (
-        <div className={styles.before}>
-          <span className="sr-only">Before</span>
-          {paired && !inline && <Minus size={14} aria-hidden="true" />}
-          <ChangeValue side="removed" changes={changes} value={before} expanded={expanded} />
-        </div>
-      )}
-      {inline && <ArrowRight size={15} aria-label="to" />}
-      {after !== undefined && (
-        <div className={styles.after}>
-          <span className="sr-only">After</span>
-          {paired && !inline && <Plus size={14} aria-hidden="true" />}
-          <ChangeValue side="added" changes={changes} value={after} expanded={expanded} />
-        </div>
-      )}
-    </div>
-  );
+/** Marks the rows of a list that holds changes at more than one stage. */
+interface RowStage {
+  stage?: ChangeStage;
+  link?: (row: ProposalChange) => ReactNode;
 }
 
 function RawValues({ row }: { row: ProposalChange }) {
@@ -209,51 +64,53 @@ function revealDetails(button: HTMLButtonElement) {
   );
 }
 
-function FieldRow({ row }: { row: ProposalChange }) {
+export function FieldRow({
+  row,
+  stage,
+  select,
+  link,
+}: Omit<RowStage, 'link'> & { row: ProposalChange; select?: ReactNode; link?: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <li className={styles.row}>
-      <button
-        type="button"
-        className={styles.field}
-        aria-expanded={expanded}
-        aria-label={row.name + ' · ' + row.kind + ' · Details'}
-        onClick={(event) => {
-          setExpanded(!expanded);
-          if (!expanded) revealDetails(event.currentTarget);
-        }}
-      >
-        <Mark kind={row.kind} />
-        <span>{row.name}</span>
-        <ChevronDown aria-hidden="true" size={15} />
-      </button>
-      <Values row={row} expanded={expanded} />
-      {expanded && <RawValues row={row} />}
-      {expanded && (
-        <div className={styles.path}>
-          {row.beforePath !== undefined && (
-            <>
-              <code>{row.beforePath}</code>
-              <ArrowRight aria-label="to" size={13} />
-            </>
-          )}
-          <code>{row.path || 'Document'}</code>
-        </div>
-      )}
-    </li>
+    <ChangeRow
+      crumbs={row.crumbs}
+      kind={row.kind}
+      before={row.before}
+      after={row.after}
+      stage={stage}
+      select={select}
+      link={link}
+      expanded={expanded}
+      toggleLabel={row.crumbs.join(' › ') + ' · ' + row.kind + ' · Details'}
+      onToggle={(event) => {
+        setExpanded(!expanded);
+        if (!expanded) revealDetails(event.currentTarget);
+      }}
+    >
+      <p className={styles.path}>
+        {row.beforePath !== undefined && (
+          <>
+            <code>{row.beforePath}</code>
+            <ArrowRight aria-label="to" size={12} />
+          </>
+        )}
+        <code>{row.path || 'Document'}</code>
+      </p>
+      <RawValues row={row} />
+    </ChangeRow>
   );
 }
 
-function Fields({ rows }: { rows: ProposalChange[] }) {
+function Fields({ rows, stage, link }: RowStage & { rows: ProposalChange[] }) {
   const [shown, setShown] = useState(pageSize);
   const remaining = rows.length - shown;
   return (
     <>
-      <ul className={styles.fields}>
+      <ChangeRows>
         {rows.slice(0, shown).map((row) => (
-          <FieldRow row={row} key={row.key} />
+          <FieldRow row={row} key={row.key} stage={stage} link={link?.(row)} />
         ))}
-      </ul>
+      </ChangeRows>
       {remaining > 0 && (
         <button type="button" className={styles.reveal} onClick={() => setShown(shown + pageSize)}>
           Show {Math.min(pageSize, remaining)} more · {remaining} left
@@ -263,14 +120,60 @@ function Fields({ rows }: { rows: ProposalChange[] }) {
   );
 }
 
+function Group({
+  group,
+  expanded,
+  onToggle,
+  stage,
+  link,
+}: RowStage & {
+  group: ChangeGroup;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const place = group.rows[0]!.crumbs.slice(0, -1).join(' › ') || 'Document';
+  const counts = [...countLabels(group.counts), ...(stage ? [stageLabel(stage)] : [])].join(' · ');
+  return (
+    <section className={styles.group}>
+      <h3>
+        <button
+          type="button"
+          aria-label={place + ' · ' + counts}
+          aria-expanded={expanded}
+          onClick={(event) => {
+            onToggle();
+            if (!expanded) revealDetails(event.currentTarget);
+          }}
+        >
+          <ChevronRight size={16} aria-hidden="true" />
+          {place}
+          <span>{counts}</span>
+        </button>
+      </h3>
+      {expanded && <Fields rows={group.rows} stage={stage} link={link} />}
+    </section>
+  );
+}
+
 // A large proposal starts with a short reading list. Counts and the save always
 // refer to the whole candidate, regardless of how much has been expanded.
-export function ProposalList({ changes }: { changes: ProposalChanges }) {
-  const { groups, total } = changes;
+export function ProposalList({
+  changes,
+  stage,
+  link,
+  counts,
+  children,
+}: RowStage & {
+  changes: ProposalChanges;
+  /** Totals for the whole list, when it starts with rows of another stage. */
+  counts?: ReactNode;
+  children?: ReactNode;
+}) {
+  const { groups, rows, total } = changes;
   const overview = total > pageSize && groups.length > 1;
-  const [open, setOpen] = useState(() => new Set(overview ? [] : groups.map((group) => group.key)));
+  const [open, setOpen] = useState(() => new Set<string>());
   const allOpen = open.size === groups.length;
-  if (!total) return <p className={styles.empty}>No content changes.</p>;
+  if (!total && !children) return <p className={styles.empty}>No content changes.</p>;
   function toggle(key: string) {
     const next = new Set(open);
     if (next.has(key)) next.delete(key);
@@ -278,10 +181,10 @@ export function ProposalList({ changes }: { changes: ProposalChanges }) {
     setOpen(next);
   }
   return (
-    <>
+    <div className={styles.list}>
       <div className={styles.overview}>
-        <Counts changes={changes} />
-        {groups.length > 1 && (
+        {counts ?? <Counts total={total} parts={countLabels(changes.counts)} />}
+        {overview && (
           <button
             type="button"
             onClick={() => setOpen(new Set(allOpen ? [] : groups.map((group) => group.key)))}
@@ -290,80 +193,103 @@ export function ProposalList({ changes }: { changes: ProposalChanges }) {
           </button>
         )}
       </div>
-      {groups.map((group) => {
-        const expanded = open.has(group.key);
-        return (
-          <section key={group.key} className={styles.group} data-overview={overview}>
-            <h3>
-              <button
-                type="button"
-                className={styles.groupTitle}
-                aria-label={groupLabel(group)}
-                aria-expanded={expanded}
-                onClick={(event) => {
-                  toggle(group.key);
-                  if (!expanded) revealDetails(event.currentTarget);
-                }}
-              >
-                <ChevronRight size={15} aria-hidden="true" />
-                <GroupName group={group} />
-              </button>
-            </h3>
-            {expanded && <Fields rows={group.rows} />}
-          </section>
-        );
-      })}
-    </>
+      {children}
+      {overview ? (
+        groups.map((group) => (
+          <Group
+            key={group.key}
+            group={group}
+            expanded={open.has(group.key)}
+            onToggle={() => toggle(group.key)}
+            stage={stage}
+            link={link}
+          />
+        ))
+      ) : (
+        <Fields rows={rows} stage={stage} link={link} />
+      )}
+    </div>
   );
 }
 
+/** What the change does, in the same words as its Review, commit and History entry. */
+export const ProposalHeadline = memo(function ProposalHeadline({
+  cards,
+}: {
+  cards: WorkspaceAuthoringCard[];
+}) {
+  return proposalChanges(cards).headline;
+});
+
+/** An edited list says what happened to its items. Its length alone would hide that. */
+function briefValue(kind: ChangeKind, before: unknown, after: unknown) {
+  if (Array.isArray(before) && Array.isArray(after)) {
+    const { changes, reordered } = listChanges(before, after);
+    const parts = kinds.flatMap((item) => {
+      const count = changes.filter((change) => change.kind === item).length;
+      return count ? [`${count} ${count === 1 ? 'item' : 'items'} ${item}`] : [];
+    });
+    return [...parts, reordered && 'Order changed'].filter(Boolean).join(', ') || 'Edited';
+  }
+  return previewDraftValue(kind === 'removed' ? before : after) || 'Empty value';
+}
+
+/** One line for each change. The full values open beside the chat. A large change is summarized. */
 export const ProposalSummary = memo(function ProposalSummary({
   cards,
 }: {
   cards: WorkspaceAuthoringCard[];
 }) {
-  const changes = proposalChanges(cards);
-  if (!changes.total) return <p>No content changes.</p>;
-  const { summary: rows, categories } = changes;
-  function scope({ key, name, fields, cases }: (typeof categories)[number]) {
+  const { rows, categories, total } = proposalChanges(cards);
+  const [all, setAll] = useState(false);
+  if (!total) return <p className={styles.empty}>No content changes.</p>;
+  if (total > pageSize) {
+    const shown = all ? categories : categories.slice(0, 6);
     return (
-      <li className={styles.category} key={key}>
-        <span>
-          {name}
-          {cases > 0 && (
-            <small>
-              {' '}
-              · {cases} {cases === 1 ? 'case' : 'cases'}
-            </small>
-          )}
-        </span>
-        <span>
-          {fields} {fields === 1 ? 'field' : 'fields'}
-        </span>
-      </li>
+      <>
+        <ul className={styles.categories}>
+          {shown.map(({ key, name, fields, cases }) => (
+            <li key={key}>
+              <span>
+                {name}
+                {cases > 0 && ` · ${cases} ${cases === 1 ? 'case' : 'cases'}`}
+              </span>
+              <span>
+                {fields} {fields === 1 ? 'field' : 'fields'}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {categories.length > 6 && (
+          <button type="button" className={styles.reveal} onClick={() => setAll(!all)}>
+            {all ? 'Show fewer' : `Show ${categories.length - 6} more categories`}
+          </button>
+        )}
+      </>
     );
   }
   return (
-    <div className={styles.summary}>
-      <Counts changes={changes} />
-      <ul>
-        {rows.map((row) => (
-          <li key={row.key} className={styles.row}>
-            <div className={styles.field}>
-              <Mark kind={row.kind} />
-              <span>{row.label || row.name}</span>
-            </div>
-            <Values row={row} expanded={false} />
+    <>
+      <ul className={styles.brief}>
+        {(all ? rows : rows.slice(0, preview)).map(({ key, kind, crumbs, before, after }) => (
+          <li key={key} data-kind={kind}>
+            <span role="img" aria-label={kind}>
+              {signs[kind]}
+            </span>
+            <p>
+              <strong>{crumbs.slice(-2).join(' › ')}</strong>{' '}
+              <span>{briefValue(kind, before, after)}</span>
+            </p>
           </li>
         ))}
-        {!rows.length && categories.slice(0, 6).map(scope)}
       </ul>
-      {categories.length > 6 && (
-        <details className={styles.exact}>
-          <summary>Show {categories.length - 6} more categories</summary>
-          <ul>{categories.slice(6).map(scope)}</ul>
-        </details>
+      {total > preview && (
+        <button type="button" className={styles.reveal} onClick={() => setAll(!all)}>
+          {all
+            ? 'Show fewer'
+            : `Show ${total - preview} more ${total - preview === 1 ? 'change' : 'changes'}`}
+        </button>
       )}
-    </div>
+    </>
   );
 });

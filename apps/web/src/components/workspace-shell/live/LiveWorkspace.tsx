@@ -1,7 +1,15 @@
 'use client';
 
 import { GitBranch } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorkspaceContentNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
@@ -35,6 +43,7 @@ import {
 } from '../WorkspaceShell';
 import { LiveActivity } from './ActivityCard';
 import { branchTool } from './BranchCard';
+import { changesId } from './ChangesCard';
 import { type Uploads, useChatAttachments } from './ChatAttachments';
 import { OpeningConversation } from './ChatComposer';
 import { ContinueDraft, syncTool } from './Continuation';
@@ -49,7 +58,6 @@ import { type OpeningDraft, openingTools, resumeTools } from './OpeningTools';
 import { LiveProposals } from './ProposalCards';
 import { type EntryControls, useRepositoryTools } from './RepositoryTools';
 import styles from './RichMessage.module.css';
-import { saveTool } from './SaveChanges';
 import { useFirstMessage } from './useFirstMessage';
 
 type LiveProps = Omit<EntryControls, 'inventory' | 'blocked'>;
@@ -452,7 +460,7 @@ function OpeningShell({
     workspace,
     controls,
     undefined,
-    tools.find((tool) => tool.id === 'opening:review')
+    tools.find((tool) => tool.id === changesId)
   );
   return (
     <WorkspaceShell
@@ -535,7 +543,13 @@ function LiveShell({
     save: saving.save,
     discard: saving.discard,
   });
-  const open = (id: string | Tool) => workspace.current?.openTool(id);
+  const [listRequest, setListRequest] = useState(0);
+  const showList = () => setListRequest((count) => count + 1);
+  const open = (target: string | Tool) => {
+    const id = typeof target === 'string' ? target : target.id;
+    if (id === changesId || id === 'save') showList();
+    workspace.current?.openTool(target);
+  };
   const user = useSessionUserId();
   const { current, scope, revision, proposal, latest } = session;
   const { toolsPreference } = useContext(LiveLayout)!;
@@ -562,6 +576,7 @@ function LiveShell({
         view,
         local: { items: edits.items, preview: edits.preview },
         savedManual: saving.receipt,
+        unknownSave: !!saving.attempt || !!saving.restoreError,
         rows: session.fields,
         actions: activity.actions,
         cards: activity.cards,
@@ -577,6 +592,8 @@ function LiveShell({
       edits.items,
       edits.preview,
       saving.receipt,
+      saving.attempt,
+      saving.restoreError,
     ]
   );
   const repository = useRepositoryTools(workspace, controls, {
@@ -598,6 +615,20 @@ function LiveShell({
         ? catalog.proposal(latest.block, proposal.preview)
         : undefined;
   const tools = withSuggestion(catalog.tools, suggestion, session.chat.messages.at(-1)?.id);
+  // A reply that finishes here shows its proposal beside the chat. Reopening an old chat does not.
+  const { isStreaming } = session.chat;
+  const awaited = useRef<string>(undefined);
+  useEffect(() => {
+    if (isStreaming) awaited.current = current;
+    else if (awaited.current && awaited.current !== current) awaited.current = undefined;
+  }, [isStreaming, current]);
+  const offered = latest?.block?.kind === 'proposal' ? suggestion : undefined;
+  const answered = session.chat.messages.at(-1)?.id;
+  useEffect(() => {
+    if (!offered || isStreaming || awaited.current !== current) return;
+    awaited.current = undefined;
+    workspace.current?.offerTool({ ...offered, suggestedBy: answered });
+  }, [offered, isStreaming, current, answered, workspace]);
   const afterBrowse = tools.findIndex((tool) => tool.id === catalog.browse?.id) + 1;
   const shell = (
     <WorkspaceShell
@@ -632,9 +663,6 @@ function LiveShell({
         ...tools.slice(0, afterBrowse),
         ...editTools(edits),
         ...tools.slice(afterBrowse),
-        ...(edits.canEdit
-          ? [saveTool(edits.items.length, !!saving.attempt || !!saving.restoreError)]
-          : []),
         ...(repository.share ? [repository.share] : []),
         ...(context.canEdit ? [manageTool()] : []),
         syncTool((activity.newActivity ?? view).synchronization?.required),
@@ -674,7 +702,9 @@ function LiveShell({
             reconciliation,
             commit: catalog.commit,
             history: catalog.history,
-            review: catalog.review,
+            changes: catalog.changes,
+            showList,
+            listRequest,
             browse: catalog.browse,
             working:
               reconciliation.blocked ||

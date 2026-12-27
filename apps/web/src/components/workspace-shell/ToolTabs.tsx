@@ -90,7 +90,7 @@ interface ToolTabsProps {
 }
 
 function pendingInput(tool: Tool) {
-  return tool.fieldTab?.mode === 'edit' && tool.fieldTab.pending ? 'Not applied' : undefined;
+  return tool.fieldTab?.mode === 'edit' && tool.fieldTab.pending ? 'Editing' : undefined;
 }
 
 function TabLabel({ tool, opened }: { tool: Tool; opened: Tool[] }) {
@@ -127,7 +127,7 @@ function TabLabel({ tool, opened }: { tool: Tool; opened: Tool[] }) {
         {name}
       </bdi>
       {parent && <bdi className={styles.context}>{parent}</bdi>}
-      {field.mode === 'read' && <small>{field.version}</small>}
+      {field.mode === 'read' && field.version && <small>{field.version}</small>}
       {pendingInput(tool) && <span className={styles.pending} aria-hidden="true" />}
     </span>
   );

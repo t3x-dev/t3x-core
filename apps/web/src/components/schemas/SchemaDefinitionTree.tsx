@@ -110,7 +110,7 @@ function SchemaPreviewNode({
             />
           ))}
           {Object.keys(slots).length === 0 && Object.keys(children).length === 0 ? (
-            <p className="py-2 text-[11px] text-[var(--text-tertiary)]">
+            <p className="py-2 text-xs text-[var(--text-tertiary)]">
               {node.children === 'any' ? 'Any children allowed' : 'No slots or child nodes'}
             </p>
           ) : null}

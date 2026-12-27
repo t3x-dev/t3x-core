@@ -20,7 +20,7 @@
 }
 .header > p {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .header > h2 {
   font-size: 20px;
@@ -35,7 +35,7 @@
   width: fit-content;
   max-width: 100%;
   gap: 2px;
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-app);
   padding: 3px;
 }
@@ -47,7 +47,7 @@
   gap: 6px;
   min-height: 32px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   padding: 0 12px;
   background: var(--surface-panel);
   color: var(--text-secondary);
@@ -112,7 +112,7 @@
   margin: 8px 0;
   overflow-wrap: anywhere;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .editor > p {
   overflow-wrap: anywhere;
@@ -151,7 +151,7 @@
 }
 .yamlHeading small {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .yamlHeading button {
   min-height: 28px;
@@ -212,7 +212,7 @@
 }
 .footer output {
   flex: 1;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 @media (max-width: 760px) {

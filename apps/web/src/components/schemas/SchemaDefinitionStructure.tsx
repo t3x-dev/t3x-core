@@ -114,7 +114,7 @@ export function SchemaDefinitionStructure({
         {showNodes && value.yschema !== undefined ? (
           <details className={panelClass}>
             <summary className={disclosureClass}>Schema metadata (read-only)</summary>
-            <p className="text-[11px] text-[var(--text-tertiary)]">
+            <p className="text-xs text-[var(--text-tertiary)]">
               Root metadata and constraints belong to the immutable Base.
             </p>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
@@ -374,7 +374,7 @@ function SectionHeader({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
         {title}
       </h3>
       <Button onClick={onAdd} size="sm" type="button" variant="canvas-outline">
@@ -435,7 +435,7 @@ function NodesEditor({
         onAdd={() => onChange({ ...nodes, [freshKey(nodes, 'new_node')]: { slots: {} } })}
       />
       {!path ? (
-        <p className="text-[11px] text-[var(--text-tertiary)]">
+        <p className="text-xs text-[var(--text-tertiary)]">
           Edit nodes, Slots, relationships and rules above the immutable Base. Renames may require
           updating relation endpoints.
         </p>
@@ -524,7 +524,7 @@ function NodeEditor({
           <summary className={disclosureClass}>Node settings</summary>
           <div className="flex flex-wrap gap-4">
             {['required', 'repeated'].map((key) => (
-              <label className="flex h-9 items-center gap-1 text-[11px]" key={key}>
+              <label className="flex h-9 items-center gap-1 text-xs" key={key}>
                 <input
                   aria-label={`${key} for node ${path}`}
                   type="checkbox"
@@ -570,7 +570,7 @@ function NodeEditor({
                 <option value="any">Any children</option>
               </select>
             </label>
-            <p className="text-[11px] text-[var(--text-tertiary)]">
+            <p className="text-xs text-[var(--text-tertiary)]">
               Changing children mode replaces its current definition. A repeated node cannot also
               define children.
             </p>
@@ -694,10 +694,10 @@ function SlotEditor({
         hidden={!expanded}
         className="mt-2 space-y-3 border-t border-[var(--stroke-divider)] px-1 pt-3"
       >
-        <h4 className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
           Slot settings
         </h4>
-        <label className="flex h-9 items-center gap-1 text-[11px]">
+        <label className="flex h-9 items-center gap-1 text-xs">
           <input
             aria-label={`required for slot ${path}`}
             type="checkbox"
@@ -969,7 +969,7 @@ function DefinitionField({
   const multiline = ['text', 'json', 'array'].includes(field.kind ?? '');
   return (
     <div className={`min-w-0 space-y-1 ${multiline ? 'sm:col-span-2' : ''}`}>
-      <label className="block text-[11px] font-medium text-[var(--text-secondary)]" htmlFor={id}>
+      <label className="block text-xs font-medium text-[var(--text-secondary)]" htmlFor={id}>
         {field.label ?? field.key}
         {field.kind === 'json' || field.kind === 'array' ? ' (JSON)' : ''}
       </label>
@@ -1025,7 +1025,7 @@ function DefinitionField({
         />
       )}
       {error ? (
-        <p id={`${id}-error`} className="text-[11px] text-[var(--destructive)]" role="alert">
+        <p id={`${id}-error`} className="text-xs text-[var(--destructive)]" role="alert">
           {error}
         </p>
       ) : null}

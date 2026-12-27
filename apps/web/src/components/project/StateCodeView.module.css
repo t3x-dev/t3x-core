@@ -84,7 +84,7 @@
 .switch {
   width: 32px;
   height: 19px;
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   background: var(--stroke-default);
   padding: 2px;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
@@ -109,7 +109,7 @@
   width: 32px;
   height: 32px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--state-button-radius, 7px);
+  border-radius: var(--corner-control);
   display: grid;
   place-items: center;
   color: var(--text-secondary);
@@ -183,7 +183,7 @@
 .closeSearch {
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   display: grid;
   place-items: center;
   color: var(--text-secondary);

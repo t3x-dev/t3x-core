@@ -43,11 +43,12 @@ export function LiveSearch({
   const terms = useMemo(() => query.toLowerCase().split(/\s+/), [query]);
   const changes = useMemo(
     () =>
-      catalog.comparisons.flatMap(({ tool, cards }) => {
+      catalog.comparisons.flatMap((comparison) => {
+        const { cards } = comparison;
         const hits = cards
           .map((card) => ({ card, label: readable(contentCardLabel(card)) }))
           .filter(({ label }) => matchesCard(label, terms));
-        return hits.length ? [{ tool, hits }] : [];
+        return hits.length ? [{ comparison, hits }] : [];
       }),
     [terms, catalog.comparisons]
   );
@@ -76,16 +77,16 @@ export function LiveSearch({
 
   return (
     <div className={cards.results}>
-      {changes.map(({ tool, hits }) => (
-        <section key={tool.id} aria-label={tool.identity}>
-          <h3>{tool.identity}</h3>
+      {changes.map(({ comparison, hits }) => (
+        <section key={comparison.id} aria-label={comparison.identity}>
+          <h3>{comparison.identity}</h3>
           {hits.map(({ card, label }) => (
             <CardResult
               key={JSON.stringify([card.nodeId, card.path])}
               card={label}
               terms={terms}
               pathLabel="Changed · "
-              onClick={() => select(catalog.change(tool, card))}
+              onClick={() => select(catalog.change(comparison, card))}
             />
           ))}
         </section>

@@ -392,7 +392,7 @@ function BranchComparison({
               </div>
             </div>
             {preview ? (
-              <div className="flex flex-wrap gap-2 text-[11px] text-[var(--text-tertiary)]">
+              <div className="flex flex-wrap gap-2 text-xs text-[var(--text-tertiary)]">
                 <span className="rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1">
                   Base {preview.baseHead?.slice(0, 12) ?? 'empty'}
                 </span>

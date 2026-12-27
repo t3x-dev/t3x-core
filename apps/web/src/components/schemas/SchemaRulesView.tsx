@@ -21,7 +21,7 @@ export function SchemaRulesView({ release }: SchemaRulesViewProps) {
           >
             Schema rules
           </h4>
-          <p className="mt-0.5 text-[11px] text-[var(--text-tertiary)]">
+          <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
             Executable rules run deterministically; descriptive rules guide authors and reviewers.
           </p>
         </div>
@@ -80,7 +80,7 @@ export function SchemaRulesView({ release }: SchemaRulesViewProps) {
                     <dt className="text-[10px] font-bold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">
                       Scope
                     </dt>
-                    <dd className="m-0 min-w-0 break-all font-mono text-[11px] text-[var(--text-primary)]">
+                    <dd className="m-0 min-w-0 break-all font-mono text-xs text-[var(--text-primary)]">
                       {rule.scope}
                     </dd>
                   </div>

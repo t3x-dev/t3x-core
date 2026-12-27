@@ -12,7 +12,7 @@
 
 /* Native controls inherit from the page. Shared buttons own their foreground. */
 .scope :global([data-slot="button"]) {
-  border-radius: 7px;
+  border-radius: var(--corner-control);
 }
 .scope :global([data-slot="button"][data-variant="default"]) {
   color: var(--primary-foreground);

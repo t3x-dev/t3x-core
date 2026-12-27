@@ -68,7 +68,7 @@
   padding: 8px 10px;
   border: 1px solid var(--stroke-default);
   background: var(--surface-soft);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   font-size: 0.8125rem;
 }
 .confirm p {

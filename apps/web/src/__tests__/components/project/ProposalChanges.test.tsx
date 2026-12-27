@@ -16,13 +16,14 @@ const examples: WorkspaceAuthoringCard[] = [
 ];
 
 describe('Shell proposal lists', () => {
-  it('groups by subject, separates edit kinds, and reveals exact paths and values on demand', () => {
+  it('lists a few changes flat, separates edit kinds, and reveals exact paths and values on demand', () => {
     render(<ProposalList changes={proposalChanges(examples)} />);
     for (const label of ['3 changes', '1 added', '1 edited', '1 removed'])
       expect(screen.getByText(label)).toBeVisible();
     expect(screen.getByText('Expected output')).toBeVisible();
-    expect(screen.getByText('Old wording')).toBeVisible();
-    expect(screen.getByText('New wording')).toBeVisible();
+    expect(screen.getByText('Old').tagName).toBe('MARK');
+    expect(screen.getByText('Old').closest('[data-kind]')).toHaveTextContent('−Old wording');
+    expect(screen.getByText('New').closest('[data-kind]')).toHaveTextContent('+New wording');
     expect(screen.getByText('0')).toBeVisible();
     expect(screen.getByText('+ 1 more')).toBeVisible();
     expect(screen.queryByText('Fourth')).toBeNull();
@@ -30,11 +31,8 @@ describe('Shell proposal lists', () => {
     fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
     expect(screen.getByText(group + '/assertions')).toBeVisible();
     expect(screen.getByText(/Fourth/)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
-    expect(screen.queryByText('New wording')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /candidate\/evals\/no_actions/ }));
-    expect(screen.getByText('New wording')).toBeVisible();
-    expect(screen.queryByText('Retries')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
+    expect(screen.queryByText(group + '/assertions')).toBeNull();
   });
 
   it('summarizes a large receipt before listing fields, and preserves counts through folding', async () => {
@@ -47,7 +45,7 @@ describe('Shell proposal lists', () => {
     expect(screen.getByText('69 changes')).toBeVisible();
     expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(12);
     expect(screen.queryByText('Value 0')).toBeNull();
-    const last = screen.getByRole('button', { name: /area11 / });
+    const last = screen.getByRole('button', { name: /^Area11 ·/ });
     const reveal = vi.fn();
     last.closest('section')!.scrollIntoView = reveal;
     fireEvent.click(last);
@@ -94,7 +92,8 @@ describe('Shell proposal lists', () => {
       '全部',
       '明确',
     ]);
-    expect(container).toHaveTextContent(after);
+    expect(container.querySelector('[data-kind="removed"]')).toHaveTextContent('−' + before);
+    expect(container.querySelector('[data-kind="added"]')).toHaveTextContent('+' + after);
     fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
     expect(screen.getByRole('cell', { name: '检查投影设备' })).toBeVisible();
     expect(screen.getByRole('cell', { name: '已打扫会议室' })).toBeVisible();
@@ -135,7 +134,6 @@ describe('Shell proposal lists', () => {
       ).flat(),
     ];
     const { container } = render(<ProposalSummary cards={cards} />);
-    expect(container).toHaveTextContent('29 changes');
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Instructions3 fields',
       'Checks1 field',
@@ -150,9 +148,21 @@ describe('Shell proposal lists', () => {
 
   it('keeps the chat summary short and shows an explicit empty state', () => {
     const { rerender, container } = render(<ProposalSummary cards={examples} />);
-    expect(screen.getByText('3 changes')).toBeVisible();
-    expect(within(container).getByText('network/retries')).toBeVisible();
-    expect(screen.getByText('candidate/evals/no_actions/assertions')).toBeVisible();
+    expect(
+      within(container)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    ).toEqual([
+      '~No actions › Expected output New wording',
+      '+No actions › Assertions 4 items',
+      '−Network › Retries 0',
+    ]);
+    rerender(
+      <ProposalSummary
+        cards={[{ nodeId: 'l', path: 'tools/points', before: ['a'], after: ['a', 'b'] }]}
+      />
+    );
+    expect(container).toHaveTextContent('~Tools › Points 1 item added');
     rerender(<ProposalList changes={proposalChanges([])} />);
     expect(screen.getByText('No content changes.')).toBeVisible();
   });

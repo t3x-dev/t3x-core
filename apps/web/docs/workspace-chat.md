@@ -1,7 +1,7 @@
 # Workspace chat content and interaction
 
 This guide covers the live conversation in [Workspace Shell](workspace-shell.md#live-chat).
-The sample workspace runs locally. The existing Workspace can still use
+The classic workspace can still use
 its original assistant flow and read the text of a rich reply.
 
 ## Choose a response

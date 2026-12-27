@@ -11,7 +11,10 @@ export const LiveDraft = createContext<
       reconciliation: ReturnType<typeof useShellReconciliation>;
       working: boolean;
       commit: (hash: string) => Tool;
-      review: Tool;
+      changes: Tool;
+      /** Bring the change list back when its tab last showed a review. */
+      showList: () => void;
+      listRequest: number;
       history: Tool;
       browse?: Tool;
     })

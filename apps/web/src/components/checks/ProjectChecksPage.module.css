@@ -68,7 +68,7 @@
 }
 .detailHeader h1,
 .listHeader h1 {
-  font-size: 22px;
+  font-size: 20px;
   line-height: 32px;
 }
 .listHeader > div > p {
@@ -205,7 +205,7 @@
 .empty {
   display: block;
   border: 1px dashed var(--stroke-divider);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 28px;
 }
 .page summary {

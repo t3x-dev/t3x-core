@@ -482,7 +482,7 @@ function ProjectComparison({ projectId }: { projectId: string }) {
             Back
           </Button>
           <div className="h-4 w-px bg-[var(--stroke-divider)]" />
-          <h1 className="text-[14px] font-semibold text-[var(--text-primary)]">
+          <h1 className="text-sm font-semibold text-[var(--text-primary)]">
             {savedSnapshotId ? 'Saved Comparison' : 'Configuration comparison'}
           </h1>
           {savedSnapshotId && (

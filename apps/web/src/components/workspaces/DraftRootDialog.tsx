@@ -78,10 +78,7 @@ export function DraftRootDialog({
             draft. Preview the Schema or prepare review again after saving.
           </DialogDescription>
         </DialogHeader>
-        <p className="text-xs text-[var(--text-secondary)]">
-          {view.basis.refName} · Workspace r{view.workspaceRevision} · Content r
-          {view.compositionRevision}
-        </p>
+        <p className="text-xs text-[var(--text-secondary)]">Draft on {view.basis.refName}</p>
         {destinations.length > 1 && (
           <label className="flex items-center gap-3 text-sm">
             Move fields into

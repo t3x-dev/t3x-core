@@ -32,7 +32,7 @@ export function SchemaPublishIntroduction({
         <span>
           Include project introduction
           {reference ? (
-            <span className="mt-1 block font-mono text-[11px] text-[var(--text-tertiary)]">
+            <span className="mt-1 block font-mono text-xs text-[var(--text-tertiary)]">
               main · {reference.commitDigest.replace('sha256:', '').slice(0, 10)}
             </span>
           ) : null}
@@ -84,7 +84,7 @@ export function SchemaPublishIntroduction({
               className="max-h-36 w-full rounded-md object-cover"
             />
           ) : null}
-          <p className="text-[11px] text-[var(--text-tertiary)]">
+          <p className="text-xs text-[var(--text-tertiary)]">
             This release keeps the selected introduction and image revision.
           </p>
         </>

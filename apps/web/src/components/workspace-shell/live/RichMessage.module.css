@@ -24,7 +24,6 @@
 .actions,
 .choices,
 .reply,
-.values,
 .feedback {
   display: flex;
   gap: 8px;
@@ -89,7 +88,7 @@
   margin-top: 10px;
   width: min(100%, 34rem);
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   padding: 14px 16px;
   background: var(--surface-card);
   font-size: 0.875rem;
@@ -134,7 +133,7 @@ button.link {
 .viewing {
   margin-inline-start: 3px;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   color: var(--text-secondary);
   background: var(--surface-soft);
   font-size: 12px;
@@ -158,10 +157,6 @@ button.link {
 .choices,
 .actions,
 .feedback,
-.values {
-  flex-wrap: wrap;
-}
-
 .choices,
 .reply,
 .actions {
@@ -173,7 +168,7 @@ button.link {
   padding: 6px 10px;
   border: 1px solid var(--stroke-default);
   background: var(--surface-soft);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
 }
 
 .reply input {
@@ -193,7 +188,7 @@ button.primary {
   color: var(--on-accent);
   font-weight: 550;
   font-size: 0.8125rem;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   padding: 8px 14px;
 }
 
@@ -233,7 +228,7 @@ button.primary:hover:not(:disabled) {
   padding: 14px;
   background: var(--surface-soft);
   margin-block: 16px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   font-size: 0.8125rem;
 }
 
@@ -263,35 +258,13 @@ button.primary:hover:not(:disabled) {
   font-weight: 550;
 }
 
-.values {
-  margin-top: 4px;
-}
-
 .value {
   composes: chat-scrollbar from global;
 }
 
-.value,
-.block .values {
+.value {
   max-height: 8em;
   overflow: auto;
-}
-
-.values ins,
-.values del {
-  background: var(--surface-soft);
-  padding: 1px 6px;
-  border-radius: 4px;
-  white-space: pre-wrap;
-}
-
-.values del {
-  color: var(--text-secondary);
-}
-
-.values ins {
-  color: var(--teal);
-  text-decoration: none;
 }
 
 .greeting {
@@ -344,7 +317,7 @@ button.primary:hover:not(:disabled) {
 .examples button {
   padding: 7px 12px;
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   color: var(--text-primary);
   font-weight: 500;
 }
@@ -385,7 +358,7 @@ button.primary:hover:not(:disabled) {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   min-width: 32px;
   height: 32px;
   padding-inline: 6px;

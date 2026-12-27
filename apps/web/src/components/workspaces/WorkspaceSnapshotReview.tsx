@@ -42,6 +42,7 @@ import {
   workspaceReviewPreferenceKey,
   workspaceReviewSubjectChanges,
 } from './WorkspaceReviewWorkbench';
+import styles from './WorkspaceReviewWorkbench.module.css';
 import { WorkspaceSchemaDiagnostics } from './WorkspaceSchemaDiagnostics';
 import { WorkspaceToolFrame } from './WorkspaceToolFrame';
 
@@ -55,7 +56,8 @@ export function WorkspaceSnapshotReview({
   tool?:
     | {
         hidden: boolean;
-        onReturn: () => void;
+        /** Leave this out where the surrounding tab already leads back. */
+        onReturn?: () => void;
         target?: never;
         onEdit?: never;
         onLocate?: never;
@@ -311,7 +313,7 @@ export function WorkspaceSnapshotReview({
               before={schemaReview?.baseContent}
               after={schemaReview?.draftContent}
               subject="Content"
-              versionLabel={`Fixed Review · Workspace r${snapshot?.review.precondition.workspaceRevision ?? 'unknown'}`}
+              versionLabel="This review"
             />
           ) : undefined
         }
@@ -468,11 +470,11 @@ export function WorkspaceSnapshotReview({
               </output>
             ) : null}
             {commit ? (
-              <div className="mt-4 grid gap-2 text-xs">
+              <div className={styles.committed}>
                 <p>
-                  Committed · <code className="break-all">{commit}</code>
+                  Committed · <code title={commit}>{shortHash(commit)}</code>
                 </p>
-                <Link className="underline" href={historyHref}>
+                <Link className="text-[var(--accent-commit)]" href={historyHref}>
                   View commit in History
                 </Link>
                 {tool?.target && tool.renderCommit?.(commit)}
@@ -486,6 +488,8 @@ export function WorkspaceSnapshotReview({
               <dl>
                 <dt>Snapshot</dt>
                 <dd>{snapshotId}</dd>
+                <dt>Draft version</dt>
+                <dd>{snapshot.review.precondition.workspaceRevision}</dd>
                 {schemaReview ? (
                   <>
                     <dt>Base Schema</dt>
@@ -560,7 +564,7 @@ export function WorkspaceSnapshotReview({
               review={schemaReview}
               branch={branch ?? 'main'}
               frozen
-              versionLabel={`Fixed Review · Workspace r${snapshot?.review.precondition.workspaceRevision ?? 'unknown'}`}
+              versionLabel="This review"
             />
           ) : pane === 'rendered' ? (
             <WorkspaceReviewContentPreview value={schemaReview?.draftContent} frozen />
@@ -586,7 +590,7 @@ export function WorkspaceSnapshotReview({
                 before={schemaReview?.baseContent}
                 after={schemaReview?.draftContent}
                 subject="Content"
-                versionLabel={`Fixed Review · Workspace r${snapshot?.review.precondition.workspaceRevision ?? 'unknown'}`}
+                versionLabel="This review"
               />
               <details className="mt-4 text-xs">
                 <summary>Recorded operations · {view.change.operations.length}</summary>
@@ -599,15 +603,7 @@ export function WorkspaceSnapshotReview({
     );
     const frame = (
       <WorkspaceToolFrame
-        title={
-          snapshotNumber
-            ? `Review · #${snapshotNumber}`
-            : tool
-              ? 'Review'
-              : snapshot
-                ? `Review · Fixed snapshot · Workspace r${snapshot.review.precondition.workspaceRevision}`
-                : 'Review · Fixed snapshot'
-        }
+        title={snapshotNumber ? `Review · #${snapshotNumber}` : 'Review'}
         headerActions={
           <>
             {tool ? (
@@ -660,8 +656,6 @@ export function WorkspaceSnapshotReview({
           (tool?.target || snapshot) && (
             <>
               {branch ?? tool?.target?.refName}
-              {(snapshotNumber || tool) &&
-                ` · Workspace r${snapshot?.review.precondition.workspaceRevision ?? tool?.target?.workspaceRevision}`}
               {state.projectEvidenceOnly
                 ? ' · Read-only snapshot'
                 : subjectChanges.content &&
@@ -680,9 +674,11 @@ export function WorkspaceSnapshotReview({
           tool || (!readOnly && view) ? (
             <>
               {tool && !tool.target ? (
-                <Button size="sm" variant="canvas-outline" onClick={tool.onReturn}>
-                  Back to chat
-                </Button>
+                tool.onReturn && (
+                  <Button size="sm" variant="canvas-outline" onClick={tool.onReturn}>
+                    Back to chat
+                  </Button>
+                )
               ) : tool?.target && commit && tool.renderCommit ? null : tool ? (
                 <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
                   {tool.canEdit === false ? 'Browse draft' : 'Edit draft'}
@@ -705,7 +701,7 @@ export function WorkspaceSnapshotReview({
                   disabled={state.deciding || !!state.recovery}
                   onClick={tool.onScope}
                 >
-                  Back to scope
+                  Back to changes
                 </Button>
               )}
               {!readOnly && more}

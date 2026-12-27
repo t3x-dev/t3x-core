@@ -2,9 +2,12 @@
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
-import { Fragment, useId, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
+import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
+import { changeCrumbs } from '@/domain/changes/changePresentation';
+import { workspaceMessage } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
 import {
@@ -45,7 +48,6 @@ export function WorkspaceReviewComparison({
     () => changedFields ?? reviewComparisonRows(before, after),
     [before, after, changedFields]
   );
-  const rowId = useId();
   const { value: fullTree, select: setFullTree } = useViewPreference({
     key: committed ? 't3x.history.full-tree' : 't3x.workspace.review-full-tree',
     options: [false, true],
@@ -104,6 +106,26 @@ export function WorkspaceReviewComparison({
       )}
     </>
   );
+  const copyPath = (
+    <>
+      <Button
+        size="sm"
+        variant="canvas-ghost"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(path);
+            setCopyStatus('Path copied');
+          } catch {
+            setCopyStatus('Could not copy. Select the path above.');
+          }
+        }}
+      >
+        <Copy size={13} aria-hidden="true" />
+        Copy path
+      </Button>
+      <output className={styles.copyStatus}>{copyStatus}</output>
+    </>
+  );
   const expandValues =
     showEvidence ||
     [selected?.before, selected?.after].some(
@@ -127,22 +149,7 @@ export function WorkspaceReviewComparison({
             </>
           )}
           {!showEvidence && <span>{versionLabel}</span>}
-          <Button
-            size="sm"
-            variant="canvas-ghost"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(path);
-                setCopyStatus('Path copied');
-              } catch {
-                setCopyStatus('Could not copy. Select the path above.');
-              }
-            }}
-          >
-            <Copy size={13} aria-hidden="true" />
-            Copy path
-          </Button>
-          <output className={styles.copyStatus}>{copyStatus}</output>
+          {copyPath}
           {expandValues && (
             <div
               className={styles.comparisonValues}
@@ -180,7 +187,7 @@ export function WorkspaceReviewComparison({
               )}
             </div>
           )}
-          {showEvidence && (inlineDetails || changedFields || design !== 'design3') && (
+          {showEvidence && (inlineDetails || design !== 'design3') && (
             <details className={styles.missingMetadata}>
               <summary>Field evidence{fieldOps.length ? ` · ${fieldOps.length}` : ''}</summary>
               {evidence}
@@ -188,7 +195,7 @@ export function WorkspaceReviewComparison({
           )}
         </aside>
       ) : null}
-      {showEvidence && !inlineDetails && !changedFields && selected && design === 'design3' && (
+      {showEvidence && !inlineDetails && selected && design === 'design3' && (
         <aside className={styles.evidenceCard} aria-label="Field evidence">
           <header>
             <h2>Field evidence</h2>
@@ -201,47 +208,47 @@ export function WorkspaceReviewComparison({
   );
   if (changedFields)
     return (
-      <ul className={styles.changedFields} aria-label={`${subject} changes`}>
-        {changedFields.map((row, index) => {
-          const expanded = selected?.node.path === row.node.path;
-          return (
-            <li key={row.node.path}>
-              <button
-                type="button"
-                aria-label={`Inspect ${row.node.path || '(root)'}`}
-                aria-describedby={`${rowId}-kind-${index} ${rowId}-values-${index}`}
-                aria-expanded={expanded}
-                onClick={() => {
+      <div className={styles.changedFields}>
+        {reviewRationale && !workspaceMessage.test(reviewRationale.trim()) && (
+          <h3>{reviewRationale}</h3>
+        )}
+        <ChangeRows label={`${subject} changes`}>
+          {changedFields.map((row) => {
+            const expanded = selected?.node.path === row.node.path;
+            const semanticPath =
+              authoringSemanticPath(row.node.path) || row.node.path || row.node.key;
+            return (
+              <ChangeRow
+                key={row.node.path}
+                crumbs={changeCrumbs(semanticPath)}
+                kind={row.kind === 'added' || row.kind === 'removed' ? row.kind : 'edited'}
+                before={row.before?.value}
+                after={row.after?.value}
+                expanded={expanded}
+                toggleLabel={`Inspect ${row.node.path || '(root)'}`}
+                onToggle={() => {
                   setSelectedPath(expanded ? undefined : row.node.path);
                   setCopyStatus('');
                 }}
               >
-                <span className={styles.fieldLabel}>
-                  <strong data-change={row.kind} id={`${rowId}-kind-${index}`}>
-                    <ChangeMarker kind={row.kind === 'changed' ? 'modified' : row.kind} />
-                  </strong>
-                  <code>
-                    {authoringSemanticPath(row.node.path) || row.node.path || row.node.key}
-                  </code>
-                  <ChevronRight aria-hidden="true" size={14} />
-                </span>
-                <span className={styles.fieldValues} id={`${rowId}-values-${index}`}>
-                  <span>
-                    <span className="sr-only">Before </span>
-                    <ComparisonValue node={row.before} />
-                  </span>
-                  <span aria-hidden="true">→</span>
-                  <span>
-                    <span className="sr-only">After </span>
-                    <ComparisonValue node={row.after} />
-                  </span>
-                </span>
-              </button>
-              {expanded && details}
-            </li>
-          );
-        })}
-      </ul>
+                <div className={styles.fieldPath}>
+                  <code>{path || '(root)'}</code>
+                  {copyPath}
+                </div>
+                {showEvidence && (
+                  <details className={styles.fieldEvidence}>
+                    <summary>
+                      Field evidence{fieldOps.length ? ` · ${fieldOps.length}` : ''}
+                    </summary>
+                    {evidence}
+                  </details>
+                )}
+                <p>{versionLabel}</p>
+              </ChangeRow>
+            );
+          })}
+        </ChangeRows>
+      </div>
     );
   return (
     <div className={styles.comparison} data-layout={inlineDetails ? 'inline' : design}>

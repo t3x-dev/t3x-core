@@ -19,7 +19,7 @@
 
 .reading p {
   margin-top: 8px;
-  font-size: 0.9375rem;
+  font-size: 14px;
   color: var(--text-secondary);
 }
 
@@ -79,7 +79,7 @@
 .option:has(input:focus-visible) {
   outline: 2px solid var(--accent-commit);
   outline-offset: -2px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
 }
 
 .actions,
@@ -103,10 +103,10 @@
 }
 
 .actions button {
-  font-size: 0.9375rem;
+  font-size: 14px;
   min-height: 40px;
   padding: 7px 16px;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   border: 1px solid var(--stroke-default);
   font-weight: 500;
 }

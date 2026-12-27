@@ -202,14 +202,14 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     await filter.fill('system_architecture');
     const addedField = changes.getByRole('button', { name: /^Inspect nodes\/system_architecture\// }).first();
     const path = await addedField.getAttribute('aria-label');
-    await expect(addedField).toContainText('Added');
+    await expect(addedField).toHaveAccessibleDescription(/^Added/);
     await addedField.click();
     await capture('changes-published');
     await capture('versions-comparison');
     await changes.getByRole('button', { name: 'Swap versions' }).click();
     await expect(changes.getByLabel('Before release').locator('option:checked')).toHaveText(canonicalName + ' · 2.0.0');
     await expect(filter).toHaveValue('system_architecture');
-    await expect(changes.getByRole('button', { name: path!, exact: true })).toContainText('Removed');
+    await expect(changes.getByRole('button', { name: path!, exact: true })).toHaveAccessibleDescription(/^Removed/);
     await capture('changes-reversed');
     await versions.click();
     await expect(older).toHaveAttribute('aria-expanded', 'true');
@@ -221,7 +221,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     await changes.getByRole('button', { name: 'Candidate', exact: true }).click();
     await expect(filter).toBeVisible();
     await filter.fill('system_architecture');
-    await expect(addedField).toContainText('Added');
+    await expect(addedField).toHaveAccessibleDescription(/^Added/);
     await capture('changes-candidate');
     const afterChanges = await workspace(targetWorkspaceId);
     expect(afterChanges.revision).toBe(beforeChanges.revision);

@@ -3,7 +3,7 @@
   align-items: center;
   height: 32px;
   padding-inline: 8px;
-  border-radius: 9px;
+  border-radius: var(--corner-control);
   gap: 6px;
   min-width: 0;
   max-width: 188px;
@@ -31,7 +31,7 @@
   border: 1px solid var(--stroke-default);
   box-shadow: var(--fx-shadow-lg);
   color: var(--text-primary);
-  border-radius: 16px;
+  border-radius: var(--corner-surface);
   overflow: auto;
   max-height: var(--radix-popover-content-available-height);
   padding: 6px;
@@ -50,7 +50,7 @@
 .toolbar button {
   height: 32px;
   width: 36px;
-  border-radius: 9px;
+  border-radius: var(--corner-control);
   display: grid;
   place-items: center;
   color: var(--text-secondary);
@@ -98,7 +98,7 @@
 .options label {
   border: 1px solid transparent;
   background: var(--surface-soft);
-  border-radius: 9px;
+  border-radius: var(--corner-surface);
   margin: 3px 2px 5px;
 }
 .options label:focus-within {

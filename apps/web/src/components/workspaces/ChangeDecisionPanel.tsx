@@ -250,7 +250,7 @@ export function ChangeDecisionPanel({
         </WorkspaceReviewValidation>
       ) : (
         <section aria-label="Checks" className="border-b border-[var(--stroke-divider)] px-4 py-3">
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
             Checks
           </h3>
           <ul className="mt-2 grid gap-1">
@@ -293,11 +293,10 @@ export function ChangeDecisionPanel({
           />
           <div>
             <p className="text-xs font-semibold text-[var(--text-primary)]">
-              Base value conflict warnings ({baseValueWarnings.length})
+              Replaces earlier values ({baseValueWarnings.length})
             </p>
             <p className="mt-0.5 text-xs leading-5 text-[var(--text-secondary)]">
-              Earlier generated actions changed existing values. See Runner in Run for the affected
-              paths.
+              A generated step changed values that already existed. Open Run to see the paths.
             </p>
           </div>
         </section>
@@ -387,7 +386,7 @@ function CheckRow({ check, summaryOnly }: { check: ChangeCheckRow; summaryOnly?:
       <Icon aria-hidden="true" className={`mt-0.5 size-3.5 shrink-0 ${tone}`} />
       <span className="min-w-0 flex-1">
         <span className="block text-xs font-medium text-[var(--text-primary)]">{check.label}</span>
-        <span className="block text-[11px] leading-4 text-[var(--text-secondary)]">
+        <span className="block text-xs leading-4 text-[var(--text-secondary)]">
           {check.summary}
         </span>
       </span>
@@ -413,7 +412,7 @@ function CheckRow({ check, summaryOnly }: { check: ChangeCheckRow; summaryOnly?:
         <ul className="mt-1 mb-1 ml-6 grid gap-1">
           {check.findings.map((finding) => (
             <li
-              className="rounded bg-[var(--surface-panel)] px-2 py-1.5 text-[11px] leading-4 text-[var(--text-secondary)]"
+              className="rounded bg-[var(--surface-panel)] px-2 py-1.5 text-xs leading-4 text-[var(--text-secondary)]"
               key={`${finding.code}-${finding.path ?? ''}-${finding.message}`}
             >
               <span className="font-mono font-semibold text-[var(--text-primary)]">

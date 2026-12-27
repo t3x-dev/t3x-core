@@ -1,0 +1,234 @@
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.row {
+  padding: 12px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  overflow-wrap: anywhere;
+}
+
+.row[data-focused-change],
+.row:has(> [data-focused-change]) {
+  box-shadow: inset 3px 0 var(--accent-commit);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.head > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-commit);
+}
+
+.stage {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.head > a,
+.head > button:last-child:not([aria-expanded]) {
+  flex: none;
+  color: var(--accent-commit);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.head > button[aria-expanded],
+.row summary,
+.head > p {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  text-align: start;
+}
+
+.row summary {
+  margin-bottom: 4px;
+}
+
+.head > button[aria-expanded] > svg,
+.row summary > svg {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+}
+
+.head > button[aria-expanded="true"] > svg,
+.row [open] > summary > svg {
+  transform: rotate(180deg);
+}
+
+.head > button[aria-expanded]:hover > svg,
+.row summary:hover > svg,
+.row :is(button, summary):hover strong {
+  color: var(--accent-commit);
+}
+
+.head > button:focus-visible,
+.row summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--corner-mark);
+}
+
+.row summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.row summary::-webkit-details-marker {
+  display: none;
+}
+
+.where {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.where strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.value {
+  display: grid;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 2px;
+}
+
+.line[data-kind="added"] {
+  background: var(--diff-added-bg);
+}
+
+.line[data-kind="removed"] {
+  background: var(--diff-removed-bg);
+}
+
+.sign {
+  font-weight: 600;
+  text-align: center;
+}
+
+.line[data-kind="added"] > .sign {
+  color: var(--status-success);
+}
+
+.line[data-kind="edited"] > .sign {
+  color: var(--status-warning);
+}
+
+.line[data-kind="removed"] > .sign {
+  color: var(--status-error);
+}
+
+.text {
+  white-space: pre-wrap;
+}
+
+.value:not([data-expanded]) .text:not([data-full]),
+.items li > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.text mark {
+  border-radius: 2px;
+  background: var(--diff-added-word-bg);
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.line[data-kind="removed"] .text mark {
+  background: var(--diff-removed-word-bg);
+}
+
+.items {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items li {
+  display: flex;
+  gap: 8px;
+}
+
+.items[data-list] li:not(.quiet)::before {
+  content: "•";
+  color: var(--text-secondary);
+}
+
+.items strong {
+  flex: none;
+  max-width: 40%;
+  font-weight: 500;
+}
+
+.quiet,
+.note {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.note,
+.details {
+  margin-inline-start: 24px;
+}
+
+.details > a,
+.details > button {
+  justify-self: start;
+}
+
+.details {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@media (pointer: coarse) {
+  .head > button,
+  .row summary {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .head > button > svg,
+  .row summary > svg {
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+}

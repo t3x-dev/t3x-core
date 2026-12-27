@@ -66,7 +66,7 @@ export function SchemaBindingActions({ actions, selectedRelease }: SchemaBinding
       {actions.feedback ? (
         <p
           aria-live="polite"
-          className={`text-right text-[11px] leading-4 ${feedbackClassName(actions.feedback.tone)}`}
+          className={`text-right text-xs leading-4 ${feedbackClassName(actions.feedback.tone)}`}
           role={actions.feedback.tone === 'error' ? 'alert' : 'status'}
         >
           {actions.feedback.message}

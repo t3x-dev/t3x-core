@@ -19,13 +19,15 @@ import {
 import { type ReactNode, useContext } from 'react';
 import { AssistantSchemaSettingsDetails } from '@/components/workspaces/AssistantSchemaSettingsCard';
 import { CommittedResult } from '@/components/workspaces/WorkspaceCardSearch';
+import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
 import { shortHash } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { type CommitCardLocation, commitCardLocation } from '@/domain/workspaces/cardSearch';
-import { chatReference } from '@/domain/workspaces/chatReferences';
+import { chatReference, replyFields } from '@/domain/workspaces/chatReferences';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
-import { cardFromDraftOp } from '@/domain/workspaces/manualStaging';
+import { cardFromDraftOp, writtenReason } from '@/domain/workspaces/manualStaging';
+import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import {
   type ChatScope,
   type ProposalBlock,
@@ -35,24 +37,18 @@ import {
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { ManualReceipt } from '@/hooks/workspaces/useShellSave';
 import type { Tool, ToolEntry } from '../shell';
-import { ActionRecord, ActivityCard, actionRange } from './ActivityCard';
+import { ActivityCard, actionRange, receiptLabel } from './ActivityCard';
+import { changesTool } from './ChangesCard';
 import { CommittedContent, ContentReader } from './ContentReader';
 import { editorId, LiveEditing } from './FieldEditor';
-import { DraftPreview, manualRange, ProposalReceipt, SaveReceipt } from './ProposalCards';
-import { ProposalSummary } from './ProposalChanges';
-import {
-  ActionDetails,
-  ChangeRows,
-  CommitChanges,
-  FixedReview,
-  ReadCard,
-  ValueSummary,
-} from './ReadCards';
+import { DraftPreview } from './ProposalCards';
+import { ProposalHeadline, ProposalSummary } from './ProposalChanges';
+import { ChangeRows, CommitChanges, ReadCard, ValueSummary } from './ReadCards';
+import { ActionLookup, ActionReceipt, ProposalReceipt, UnchangedReceipt } from './Receipt';
 import { restoreShare, shareTool } from './RepositoryTools';
-import { ReviewCard } from './ReviewCard';
 import styles from './RichMessage.module.css';
 
-export type ReadTool = Tool & { summary?: ReactNode; identity?: string };
+export type ReadTool = Tool & { headline?: ReactNode; summary?: ReactNode; identity?: string };
 
 interface CatalogInput {
   scope: ChatScope;
@@ -62,6 +58,7 @@ interface CatalogInput {
   cards: Record<string, WorkspaceAuthoringCard[]>;
   revision: number;
   savedManual?: ManualReceipt;
+  unknownSave?: boolean;
   local?: Pick<ShellEdits, 'items' | 'preview'>;
 }
 
@@ -95,20 +92,14 @@ function reading(
   return tool;
 }
 
+export const readNav = { browse: { label: 'Content' }, history: { label: 'Activity' } };
 // The picker keeps the same names and icons before and after the first draft.
 export const commonReads = {
   browse: ['Browse content', Layers, 'blue'],
-  changes: ['View changes', FileDiff, 'teal'],
   history: ['Activity', Clock3, 'orange'],
 } as const;
-export const reviewEntry = {
-  label: 'Review scope',
-  icon: ClipboardCheck,
-  tone: 'purple',
-} as const;
-
 export function committedContentTool(scope: ChatScope, branch: string, hash: string) {
-  return reading(
+  const tool = reading(
     encodeURIComponent(
       JSON.stringify([scope.projectId, scope.workspaceId, 'committed-content', hash])
     ),
@@ -119,6 +110,7 @@ export function committedContentTool(scope: ChatScope, branch: string, hash: str
     { section: 'common' },
     shortHash(hash)
   );
+  return { ...tool, nav: readNav.browse };
 }
 
 function CompareLink({ tool, children }: { tool: Tool; children: ReactNode }) {
@@ -133,33 +125,28 @@ function CompareLink({ tool, children }: { tool: Tool; children: ReactNode }) {
 
 // Search, an assistant suggestion and a Markdown fragment all use these exact
 // targets. Only the picker follows a newer Draft. An open comparison stays pinned.
-export function liveTools({ scope, view, rows, actions, cards, local, savedManual }: CatalogInput) {
+export function liveTools({
+  scope,
+  view,
+  rows,
+  actions,
+  cards,
+  local,
+  savedManual,
+  unknownSave,
+}: CatalogInput) {
   const { projectId, workspaceId } = scope;
   const { baseDigest, refHead, refName, contentEpoch } = view.basis;
   const id = (...parts: unknown[]) =>
     encodeURIComponent(JSON.stringify([projectId, workspaceId, ...parts]));
   const range = (kind: string, path?: string) =>
     id(kind, contentEpoch, baseDigest, refHead, view.compositionRevision, path);
-  const content = refName + ' · Content r' + view.compositionRevision;
+  const draft = 'Draft on ' + refName;
   const base = refHead
-    ? 'Base ' + shortHash(refHead)
+    ? 'Last commit'
     : refHead === null
-      ? 'Empty base'
-      : 'Base unavailable';
-  const version = 'r' + view.compositionRevision;
-  const versionDetails = (
-    <details>
-      <summary>Version details</summary>
-      {refHead && (
-        <p>
-          Base commit <code>{refHead}</code>
-        </p>
-      )}
-      <p>
-        Base state <code>{baseDigest}</code>
-      </p>
-    </details>
-  );
+      ? 'Empty branch'
+      : 'Last commit unavailable';
   const diff = composeDraftChangeCards(view.netDiff, view.base, view.current);
   const tools: ReadTool[] = [];
   const fields = new Map<string, ReadTool>();
@@ -179,19 +166,20 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       </>,
       { section: 'search', keywords: 'commit changes ' + hash }
     );
-  const changes = reading(
-    range('changes'),
-    ...commonReads.changes,
-    base + ' → Saved draft · ' + content,
-    <ChangeRows compact cards={diff} />,
-    <>
-      <ChangeRows cards={diff} />
-      {refHead && <CompareLink tool={commit(refHead)}>Changes in {shortHash(refHead)}</CompareLink>}
-      {versionDetails}
-    </>,
-    common,
-    (refHead ? shortHash(refHead) + ' → ' : '') + version
-  );
+  // The list follows the working draft. Activity and History keep the earlier versions.
+  const changes: ReadTool = {
+    ...changesTool(
+      local?.items.length ?? 0,
+      unknownSave,
+      new Set(
+        replyFields([...diff, ...(local?.items.map(({ card }) => card) ?? [])]).map(
+          ({ path }) => path
+        )
+      ).size
+    ),
+    identity: base + ' → ' + draft,
+    summary: <ChangeRows compact cards={diff} />,
+  };
   const browse =
     view.current === undefined
       ? undefined
@@ -201,12 +189,14 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
           refName,
           <ValueSummary value={view.current} />,
           <ContentReader scope={scope} view={view} />,
-          common,
-          version
+          common
         );
-  if (browse) tools.push(browse);
+  if (browse) {
+    browse.nav = readNav.browse;
+    tools.push(browse);
+  }
   tools.push(changes);
-  const comparisons = [{ tool: changes, cards: diff }];
+  const comparisons = [{ id: range('changes'), identity: changes.identity, cards: diff }];
   if (refHead) tools.push(commit(refHead));
   if (local?.items.length) {
     const { items, preview } = local;
@@ -221,101 +211,43 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
             view.current,
             preview.document
           );
-    const diffTool = reading(
-      id(
-        'local',
-        contentEpoch,
-        baseDigest,
-        refHead,
-        view.compositionRevision,
-        items.map((item) => item.id)
-      ),
-      'Local changes',
-      FileDiff,
-      'blue',
-      'Saved draft · ' +
-        content +
-        ' → Working copy · ' +
-        items.length +
-        (items.length === 1 ? ' edit' : ' edits'),
-      null,
-      <>
-        {cards ? <ChangeRows cards={cards} /> : <p role="alert">{preview.error}</p>}
-        <CompareLink tool={changes}>View saved changes</CompareLink>
-        {versionDetails}
-      </>,
-      { section: 'more' },
-      version + ' → Local · ' + items.length
-    );
-    diffTool.aliases = ['local-changes'];
-    tools.push(diffTool);
-    if (cards) comparisons.unshift({ tool: diffTool, cards });
+    if (cards)
+      comparisons.unshift({
+        id: id(
+          'local',
+          contentEpoch,
+          baseDigest,
+          refHead,
+          view.compositionRevision,
+          items.map((item) => item.id)
+        ),
+        identity: draft + ' → Not saved',
+        cards,
+      });
   }
 
-  const snapshot = (snapshotId: string) =>
-    reading(
-      id('snapshot', snapshotId),
-      'Fixed review · ' + snapshotId.slice(0, 12),
-      ClipboardCheck,
-      'purple',
-      '',
-      null,
-      <FixedReview scope={scope} id={snapshotId} />,
-      { section: 'search', keywords: snapshotId }
-    );
-
-  const identity =
-    refName + ' · Workspace r' + view.workspaceRevision + ' · Content r' + view.compositionRevision;
-  const review: ReadTool = {
-    id: id(
-      'review',
-      view.workspaceRevision,
-      contentEpoch,
-      baseDigest,
-      refHead,
-      view.compositionRevision,
-      view.currentSchema?.schemaHash
-    ),
-    ...reviewEntry,
-    tabLabel: 'Review scope · Workspace r' + view.workspaceRevision,
-    identity,
-    entries: [common],
+  // A linked review shows its exact snapshot. Decisions stay in the Changes card.
+  const snapshot = (snapshotId: string): ReadTool => ({
+    id: id('snapshot', snapshotId),
+    label: 'Review · ' + snapshotId.slice(0, 12),
+    icon: ClipboardCheck,
+    tone: 'purple',
     pinnedRead: true,
-    summary: (
-      <p>
-        {view.hasChanges === undefined
-          ? 'Change status unavailable.'
-          : view.hasChanges
-            ? 'Draft changes to review.'
-            : 'No draft changes.'}
-      </p>
-    ),
+    entries: [{ section: 'search', keywords: 'fixed review ' + snapshotId }],
     render: () => (
-      <ReviewCard inspected={view} identity={identity}>
-        <p>{base} → Saved draft</p>
-        {diff.length ? <ChangeRows cards={diff} /> : <p>No saved content changes.</p>}
-        {versionDetails}
-      </ReviewCard>
+      <WorkspaceSnapshotReview
+        projectId={projectId}
+        workspaceId={workspaceId}
+        snapshotId={snapshotId}
+        tool={{ hidden: false }}
+      />
     ),
-  };
-  if (savedManual) {
-    const request = savedManual.input.request_id;
-    tools.push({
-      id: id('manual', contentEpoch, request),
-      label: 'Save receipt',
-      tabLabel: 'Save receipt · ' + manualRange(savedManual),
-      aliases: ['manual-receipt'],
-      icon: ReceiptText,
-      tone: 'blue',
-      entries: [{ section: 'search', keywords: request }],
-      pinnedRead: true,
-      render: () => <SaveReceipt receipt={savedManual} />,
-    });
-  }
+  });
+
   const history = reading(
     range('activity'),
     ...commonReads.history,
-    content,
+    draft,
     <p>{actions.length} recent actions</p>,
     <ActivityCard
       view={view}
@@ -324,10 +256,10 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       targets={activity}
       changes={changes}
     />,
-    common,
-    version
+    common
   );
-  tools.push(review, history);
+  history.nav = readNav.history;
+  tools.push(history);
   if (view.fixedReview) tools.push(snapshot(view.fixedReview.snapshotId));
   for (const row of rows) {
     if (!row.path) continue;
@@ -348,46 +280,78 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
           row.key +
           ' ' +
           (typeof row.value === 'string' ? row.value : row.preview),
-      },
-      version
+      }
     );
-    tool.fieldTab = { mode: 'read', path: label, version };
+    tool.fieldTab = { mode: 'read', path: label };
     fields.set(row.path, tool);
     tools.push(tool);
   }
 
-  function actionTool(action: WorkspaceAuthoringAction) {
-    const details = cards[action.actionId];
-    const target = { kind: 'turn' as const, actionId: action.actionId };
-    return reading(
-      id('action', contentEpoch, action.actionId),
-      'Draft action · r' + action.afterRevision,
-      ReceiptText,
-      'teal',
-      actionRange(action),
-      details ? <ChangeRows cards={details} compact /> : <p>{action.reason ?? action.channel}</p>,
-      details ? (
-        <ActionRecord projectId={projectId} action={action} cards={details} />
+  function actionTool(
+    action: WorkspaceAuthoringAction,
+    details: WorkspaceAuthoringCard[] | undefined = cards[action.actionId]
+  ): ReadTool {
+    return {
+      id: id('action', contentEpoch, action.actionId),
+      label: 'Receipt',
+      tabLabel: receiptLabel(action),
+      icon: ReceiptText,
+      tone: 'teal',
+      pinnedRead: true,
+      headline: details && <ProposalHeadline cards={details} />,
+      summary: details ? (
+        <ProposalSummary cards={details} />
       ) : (
-        <ActionDetails scope={scope} target={target} />
+        <p>{writtenReason(action) ?? 'Open the receipt to see what was saved.'}</p>
       ),
-      {
-        section: 'search',
-        keywords: [
-          action.actionId,
-          action.actor?.id,
-          action.reason,
-          actionRange(action),
-          ...(details ?? []).map((card) => card.path),
-        ].join(' '),
-      }
-    );
+      entries: [
+        {
+          section: 'search',
+          label: receiptLabel(action),
+          keywords: [
+            'save saved draft action',
+            action.actionId,
+            action.actor?.id,
+            action.reason,
+            actionRange(action),
+            ...(details ?? []).map((card) => card.path),
+          ].join(' '),
+        },
+      ],
+      render: () =>
+        details ? (
+          <ActionReceipt projectId={projectId} action={action} cards={details} />
+        ) : (
+          <ActionLookup scope={scope} actionId={action.actionId} known={action} />
+        ),
+    };
   }
 
   for (const action of actions) {
     const tool = actionTool(action);
     activity.set(action.actionId, tool);
     tools.push(tool);
+  }
+  if (savedManual) {
+    const alias = 'manual-receipt';
+    const { action } = savedManual.outcome;
+    const recorded = action && activity.get(action.actionId);
+    if (recorded) recorded.aliases = [alias];
+    else if (action) {
+      // The save is confirmed even while the draft that lists it cannot be read.
+      const known = savedManual.cards.length ? savedManual.cards : undefined;
+      tools.push({ ...actionTool(action, known), aliases: [alias] });
+    } else
+      tools.push({
+        id: id('manual', contentEpoch, savedManual.input.request_id),
+        label: 'Receipt',
+        aliases: [alias],
+        icon: ReceiptText,
+        tone: 'teal',
+        entries: [{ section: 'search', keywords: savedManual.input.request_id }],
+        pinnedRead: true,
+        render: () => <UnchangedReceipt receipt={savedManual} />,
+      });
   }
   function display(target: WorkspaceDisplayTarget, reply: Reply) {
     if (reply.unavailable) return;
@@ -407,7 +371,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
         return history;
       case 'review':
         return !reply.subject || reply.subject.workspaceRevision === view.workspaceRevision
-          ? review
+          ? changes
           : undefined;
     }
   }
@@ -417,7 +381,8 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     preview?: WorkspaceGenerationPreview,
     saved?: WorkspaceAuthoringAction
   ) {
-    if (!preview || saved) return receipt(block.operationId, block.transitionId, saved);
+    if (saved) return activity.get(saved.actionId) ?? actionTool(saved);
+    if (!preview) return receipt(block.operationId, block.transitionId);
     return {
       id: id(
         'proposal',
@@ -430,33 +395,27 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
         refHead
       ),
       label: 'Proposal preview',
-      tabLabel: 'Proposal preview · ' + block.transitionId.replace(/^trn_/, '').slice(0, 7),
+      tabLabel: proposalChanges(preview.cards).headline,
       icon: ListChecks,
       tone: 'purple',
       pinnedRead: true,
       entries: [],
-      identity: 'Content r' + preview.compositionRevision + ' → Proposal',
+      headline: <ProposalHeadline cards={preview.cards} />,
       summary: <ProposalSummary cards={preview.cards} />,
       render: () => <DraftPreview block={block} preview={preview} projectId={projectId} />,
     } satisfies ReadTool;
   }
 
-  function receipt(
-    operationId: string,
-    transitionId: string,
-    saved?: WorkspaceAuthoringAction
-  ): ReadTool {
+  function receipt(operationId: string, transitionId: string): ReadTool {
     const block = { kind: 'proposal' as const, operationId, transitionId };
-    const details = saved && cards[saved.actionId];
     return {
       id: id('receipt', operationId, transitionId),
-      label: 'Proposal receipt',
-      tabLabel: 'Proposal receipt · ' + transitionId.replace(/^trn_/, '').slice(0, 7),
+      label: 'Receipt',
+      tabLabel: 'Receipt · ' + transitionId.replace(/^trn_/, '').slice(0, 7),
       icon: ReceiptText,
       tone: 'teal',
       pinnedRead: true,
       entries: [],
-      summary: details && <ProposalSummary cards={details} />,
       render: ({ showCaption }) => (
         <ProposalReceipt scope={scope} block={block} showCaption={showCaption} />
       ),
@@ -473,20 +432,20 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       return display(target, reply);
   }
 
-  function change(tool: ReadTool, card: WorkspaceAuthoringCard) {
+  function change(comparison: (typeof comparisons)[number], card: WorkspaceAuthoringCard) {
     return reading(
-      id('difference', tool.id, card.nodeId, card.path, card.beforePath, card.afterPath),
+      id('difference', comparison.id, card.nodeId, card.path, card.beforePath, card.afterPath),
       'Field change',
       FileDiff,
       'blue',
-      tool.identity ?? tool.label,
+      comparison.identity ?? '',
       null,
       <>
         <ChangeRows cards={[card]} />
-        <CompareLink tool={tool}>All changes in this comparison</CompareLink>
+        <CompareLink tool={changes}>View changes</CompareLink>
       </>,
       undefined,
-      (authoringSemanticPath(card.path) ?? card.path) + ' · ' + (tool.tabLabel ?? tool.label)
+      authoringSemanticPath(card.path) ?? card.path
     );
   }
 
@@ -503,7 +462,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       'Schema change',
       FileDiff,
       'blue',
-      refName + ' · Workspace r' + record.workspaceRevision,
+      'Draft on ' + refName,
       null,
       <AssistantSchemaSettingsDetails record={record} />,
       undefined,
@@ -558,22 +517,21 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
         address !== id('field', contentEpoch, baseDigest, refHead, revision, path)
       )
         return;
-      const previous = 'r' + revision;
       const unavailable = reading(
         address,
         current.label,
         FileQuestion,
         'orange',
-        refName + ' · ' + current.label + ' · Content r' + revision,
+        draft + ' · ' + current.label,
         null,
         <>
-          <p>This draft revision is no longer available.</p>
-          <CompareLink tool={current}>Open the field at {version}</CompareLink>
+          <p>This earlier draft is no longer available.</p>
+          <CompareLink tool={current}>Open the current field</CompareLink>
         </>,
         undefined,
-        previous + ' unavailable'
+        'earlier draft'
       );
-      unavailable.fieldTab = { mode: 'read', path: current.label, version: previous };
+      unavailable.fieldTab = { mode: 'read', path: current.label, version: 'earlier draft' };
       return unavailable;
     }
     if (kind === 'committed-card') {
@@ -583,12 +541,12 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       return result.id === address ? result : undefined;
     }
     if (kind === 'difference') {
-      const comparison = comparisons.find(({ tool }) => tool.id === first);
+      const comparison = comparisons.find((item) => item.id === first);
       const card = comparison?.cards.find(
         (card) => card.nodeId === second && card.path === parts[5]
       );
       if (!comparison || !card) return;
-      const result = change(comparison.tool, card);
+      const result = change(comparison, card);
       if (result.id === address) return result;
       return;
     }
@@ -596,28 +554,19 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     if (kind === 'snapshot' && address === id(kind, first)) return snapshot(first);
     if (typeof second !== 'string' || !second || address !== id(kind, first, second)) return;
     if (kind === 'receipt') return receipt(first, second);
-    if (kind === 'manual' && first === contentEpoch && second.startsWith('manual-')) {
-      return reading(
-        address,
-        'Save receipt',
-        ReceiptText,
-        'blue',
-        'Original request',
-        null,
-        <ActionDetails scope={scope} target={{ kind: 'turn', actionId: second }} />
-      );
-    }
-    if (kind === 'action' && first === contentEpoch) {
-      return reading(
-        address,
-        'Draft action',
-        ReceiptText,
-        'teal',
-        'Original action',
-        null,
-        <ActionDetails scope={scope} target={{ kind: 'turn', actionId: second }} />
-      );
-    }
+    if (
+      first === contentEpoch &&
+      (kind === 'action' || (kind === 'manual' && second.startsWith('manual-')))
+    )
+      return {
+        id: address,
+        label: 'Receipt',
+        icon: ReceiptText,
+        tone: 'teal',
+        pinnedRead: true,
+        entries: [],
+        render: () => <ActionLookup scope={scope} actionId={second} />,
+      } satisfies ReadTool;
   }
 
   return {
@@ -626,7 +575,6 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
     proposal,
     reference,
     restoreRead,
-    review,
     changes,
     browse,
     commit,

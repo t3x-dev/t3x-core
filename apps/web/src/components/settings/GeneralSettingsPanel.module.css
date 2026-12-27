@@ -66,7 +66,7 @@
   align-items: center;
   gap: 7px;
   padding: 5px 13px;
-  border-radius: 9999px;
+  border-radius: var(--corner-pill);
   background: var(--management-control-bg);
   color: var(--text-secondary);
   font-size: 13px;
@@ -78,7 +78,7 @@
 .settingsCard,
 .urlsCard {
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
 }
 
@@ -120,7 +120,7 @@
   width: 100%;
   min-height: 40px;
   border: 1px solid var(--stroke-strong);
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   color: var(--text-primary);
   font:
@@ -175,7 +175,7 @@
   width: 74px;
   height: 74px;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
   background: var(--management-control-bg);
   color: var(--text-primary);
 }
@@ -195,7 +195,7 @@
   min-height: 34px;
   padding: 7px 14px;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--corner-pill);
   background: var(--management-control-bg);
   color: var(--text-primary);
   font:
@@ -227,13 +227,13 @@
   padding: 1.5px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-panel);
 }
 
 .segmented button {
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: transparent;
   color: var(--text-secondary);
   font:
@@ -259,7 +259,7 @@
   min-height: 34px;
   padding: 7px 15px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   background: var(--color-brand);
   color: var(--primary-foreground);
   font:
@@ -285,7 +285,7 @@
 .urlsCard h2 {
   margin: 0 0 20px;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 22px;
 }
@@ -408,7 +408,7 @@
   display: none;
 }
 :global([data-design="design2"]) .cardGrid > section {
-  border-radius: 6px;
+  border-radius: var(--corner-control);
 }
 :global([data-design="design3"]) .page {
   border-radius: var(--design-radius);

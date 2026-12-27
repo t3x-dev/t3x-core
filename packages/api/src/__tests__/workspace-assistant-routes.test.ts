@@ -430,7 +430,7 @@ describe('Workspace Assistant streaming boundary', () => {
     expect(third?.[0]).toMatchObject({
       runId: `${first?.[0].runId}:proposal-reply`,
       attemptIndex: 0,
-      request: { maxOutputTokens: 128 },
+      request: { maxOutputTokens: 512 },
     });
     expect(third?.[0].request.tools).toBeUndefined();
     if (outcome === 'completed') {

@@ -28,7 +28,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  font-size: 1.375rem;
+  font-size: 20px;
   font-weight: 650;
   line-height: 1.3;
   letter-spacing: -0.025em;
@@ -229,7 +229,7 @@
   border-bottom: 1px solid var(--state-divider, var(--stroke-default));
 }
 .dataHeader h2 {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
 .dataModes {
@@ -865,7 +865,7 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   text-align: left;
   min-height: 32px;
@@ -985,7 +985,7 @@
 }
 .fieldDetails h3 {
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
 .fieldDetails h4 {

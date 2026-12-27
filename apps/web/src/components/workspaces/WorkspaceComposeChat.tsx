@@ -702,11 +702,11 @@ function CurrentStreamMeta({
             Thinking
           </summary>
           {thinkingContent ? (
-            <p className="mt-1 whitespace-pre-wrap text-[12px] leading-5 text-[var(--text-tertiary)]">
+            <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[var(--text-tertiary)]">
               {thinkingContent}
             </p>
           ) : (
-            <p className="mt-1 text-[12px] leading-5 text-[var(--text-tertiary)]">
+            <p className="mt-1 text-xs leading-5 text-[var(--text-tertiary)]">
               Thinking through your request…
             </p>
           )}
@@ -727,7 +727,7 @@ function CitationList({
   return (
     <div
       className={cn(
-        'flex max-w-[720px] flex-wrap gap-2 text-[12px] leading-5 text-[var(--text-secondary)]',
+        'flex max-w-[720px] flex-wrap gap-2 text-xs leading-5 text-[var(--text-secondary)]',
         compact ? 'mt-1' : '-mt-5 ml-0'
       )}
     >

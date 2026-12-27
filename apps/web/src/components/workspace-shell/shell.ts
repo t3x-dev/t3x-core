@@ -31,12 +31,14 @@ export interface Tool {
   /** Compact field context for the strip only. Keep full labels for navigation and lookup. */
   fieldTab?:
     | { path: string; mode: 'edit'; pending: boolean }
-    | { path: string; mode: 'read'; version: string };
+    | { path: string; mode: 'read'; version?: string };
   aliases?: string[];
   suggestedBy?: string;
   /** Read-only, versioned views can outlive their picker entry while open. */
   pinnedRead?: boolean;
   entries?: ToolEntry[];
+  /** A fixed place in the panel's navigation. The count says how much is waiting there. */
+  nav?: { label: string; count?: number };
   icon: LucideIcon;
   tone: 'blue' | 'purple' | 'teal' | 'orange';
   closePrompt?: (hasInput: boolean) => ClosePrompt | undefined;

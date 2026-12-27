@@ -29,7 +29,7 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   color: var(--text-secondary);
   padding: 7px 12px;
   font-size: 13px;
@@ -54,7 +54,7 @@
   padding: 0 12px;
   border: 1px solid var(--stroke-default);
   background: var(--management-control-bg);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   color: var(--text-tertiary);
 }
 .search input {
@@ -87,14 +87,14 @@
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: var(--management-control-bg);
 }
 .types button,
 .viewSwitch button {
   min-height: 32px;
   padding: 4px 12px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   line-height: 20px;
 }
 .heading {
@@ -149,12 +149,12 @@
   min-height: 26px;
 }
 .sectionHeading h2 {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 650;
 }
 .sectionHeading > span {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .sectionHeading > button {
   display: flex;
@@ -174,7 +174,7 @@
 .card {
   border: 1px solid transparent;
   background: var(--surface-app);
-  border-radius: 13px;
+  border-radius: var(--corner-surface);
   min-width: 0;
   overflow: hidden;
   transition:
@@ -220,12 +220,12 @@
 }
 .titleBlock > span {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .version {
   border: 1px solid var(--stroke-divider);
   background: var(--surface-card);
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   color: var(--text-secondary);
   font-size: 10px;
   font-family: var(--font-geist-mono), monospace;
@@ -280,7 +280,7 @@
 .tags a {
   background: var(--management-control-hover);
   color: var(--text-secondary);
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   padding: 3px 6px;
   font-size: 10px;
   overflow-wrap: anywhere;
@@ -305,7 +305,7 @@
   gap: 5px;
   align-items: center;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .cardFoot button {
   display: inline-flex;
@@ -313,7 +313,7 @@
   align-items: center;
   min-height: 27px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
   cursor: pointer;
 }
@@ -344,7 +344,7 @@
   top: 12px;
   left: 12px;
   padding: 4px 8px;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   background: #ffffffeb;
   color: #353b44;
   font-size: 10px;
@@ -368,7 +368,7 @@
 }
 .featured .cardHead > :first-child {
   outline: 4px solid var(--surface-card);
-  border-radius: 11px;
+  border-radius: var(--corner-surface);
 }
 .featured .titleBlock {
   padding-top: 23px;
@@ -378,7 +378,7 @@
 }
 .featured .cardFoot button {
   padding: 2px 10px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   background: var(--action);
   color: var(--on-accent);
 }
@@ -404,7 +404,7 @@
   gap: 2px;
 }
 .row {
-  border-radius: 9px;
+  border-radius: var(--corner-surface);
   background: transparent;
 }
 .row:hover {
@@ -433,7 +433,7 @@
   grid-row: 2;
   grid-column: 1;
   margin-left: 51px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .row .tags {
   grid-column: 2;
@@ -455,7 +455,7 @@
   align-self: start;
   padding: 22px 18px;
   border: 1px solid var(--stroke-divider);
-  border-radius: 13px;
+  border-radius: var(--corner-surface);
 }
 .collections section + section {
   margin-top: 22px;
@@ -473,7 +473,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .collections h2 {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   margin-top: 9px;
 }
@@ -504,7 +504,7 @@
   place-items: center;
   width: 33px;
   height: 33px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   color: #437c85;
   background: #e8f2f2;
 }
@@ -555,7 +555,7 @@
 .filterHeading button {
   color: var(--text-tertiary);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
 }
 .filters fieldset {
   border: 0;
@@ -571,7 +571,7 @@
 }
 .filterScope {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   margin-bottom: 8px;
 }
@@ -583,7 +583,7 @@
   text-align: left;
   padding: 8px 9px;
   width: 100%;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   color: var(--text-secondary);
   cursor: pointer;
 }
@@ -604,7 +604,7 @@
   width: 100%;
   min-height: 33px;
   border: 1px solid var(--stroke-default);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 5px 8px;
   background: var(--surface-panel);
   color: var(--text-primary);
@@ -618,7 +618,7 @@
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 6px;
-  font-size: 11px;
+  font-size: 12px;
   text-transform: none;
   letter-spacing: normal;
 }
@@ -643,7 +643,7 @@
 }
 .filterNote {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.8;
   margin-top: 30px;
 }
@@ -690,7 +690,7 @@
   min-height: 30px;
   max-width: 100%;
   padding: 5px 9px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   font-size: 12px;
   color: var(--text-primary);
   cursor: pointer;
@@ -720,7 +720,7 @@
   padding: 25px 18px;
   margin-bottom: 14px;
   background: var(--surface-app);
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   font-size: 13px;
   color: var(--text-secondary);
   line-height: 1.7;
@@ -740,7 +740,7 @@
   width: 100%;
   padding: 14px;
   border: 1px solid var(--stroke-divider);
-  border-radius: 9px;
+  border-radius: var(--corner-surface);
   color: var(--accent-commit);
   font-size: 12px;
   cursor: pointer;
@@ -819,7 +819,7 @@
   align-items: center;
   gap: 7px;
   padding: 9px 14px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   background: var(--action);
   color: var(--on-accent);
   font-size: 13px;
@@ -839,7 +839,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   margin-bottom: 22px;
 }
@@ -1023,7 +1023,7 @@
   padding-top: 10px;
 }
 .page .title {
-  font-size: 15px;
+  font-size: 14px;
 }
 .featureGrid .description {
   min-height: 0;
@@ -1033,7 +1033,7 @@
   overflow-wrap: anywhere;
 }
 :global([data-design="design1"]) .sectionHeading h2 {
-  font-size: 23px;
+  font-size: 24px;
 }
 :global([data-design="design1"]) .featureGrid .title {
   font: 600 clamp(20px, 1.8vw, 29px) / 1.12 var(--design-display);
@@ -1118,7 +1118,7 @@
 :global([data-design="design3"]) .sectionHeading > span {
   padding: 3px 9px;
   background: var(--accent-commit-soft);
-  border-radius: 99px;
+  border-radius: var(--corner-pill);
 }
 @media (min-width: 900px) {
   :global([data-design="design1"]) .featureGrid {
@@ -1245,7 +1245,7 @@
   :global([data-design="design2"]) .mobileFilters {
     display: inline-flex;
     padding: 6px 10px;
-    border-radius: 5px;
+    border-radius: var(--corner-mark);
     color: var(--action);
     background: var(--accent-commit-soft);
     cursor: pointer;

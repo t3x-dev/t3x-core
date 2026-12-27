@@ -11,14 +11,14 @@
 
 .page h2 {
   padding: var(--page-top-space) 0 var(--page-section-gap);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 32px;
 }
 
 .collaborators {
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
   overflow-wrap: anywhere;
 }
@@ -34,7 +34,7 @@
   gap: 12px;
   padding: 12px 16px;
   background: var(--surface-panel);
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
 }
 
 .headingRow h3 {
@@ -173,7 +173,7 @@
 }
 
 .contribution:focus {
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--accent-commit-soft);
   box-shadow: -3px 0 var(--accent-commit);
 }

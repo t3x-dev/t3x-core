@@ -29,7 +29,7 @@ export function SettingsModal() {
           className="overflow-hidden rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-primary)] shadow-[var(--fx-shadow-lg)]"
         >
           <div className="border-b border-[var(--stroke-divider)] px-5 py-4">
-            <DialogTitle className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <DialogTitle className="text-base font-semibold text-[var(--text-primary)]">
               Quick Settings
             </DialogTitle>
             <DialogDescription className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">

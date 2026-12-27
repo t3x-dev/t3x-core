@@ -229,8 +229,11 @@ for (const outcome of ['accepted', 'rejected'] as const) {
       expect(fixed.schema_review.draftContent.prd.title).toBe(title);
       const fields = page.getByRole('list', { name: 'Content changes' });
       const change = fields.getByRole('button', { name: 'Inspect prd/title' });
-      await expect(change).toContainText(WORKSPACE_PRD.title);
-      await expect(change).toContainText(title);
+      const changedField = fields.getByRole('listitem').filter({
+        has: page.getByRole('button', { name: 'Inspect prd/title' }),
+      });
+      await expect(changedField).toContainText(WORKSPACE_PRD.title);
+      await expect(changedField).toContainText(title);
       await expect(change).toBeInViewport({ ratio: 1 });
       await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
       const approve = page.getByRole('button', { name: 'Approve and commit', exact: true });
@@ -283,7 +286,7 @@ for (const outcome of ['accepted', 'rejected'] as const) {
       if (outcome === 'accepted') {
         expect(commit).toMatch(/^sha256:[a-f0-9]{64}$/);
         expect(workspace.baseCommitHash).toBe(commit);
-        await expect(page.getByText(commit, { exact: true })).toBeVisible();
+        await expect(page.getByTitle(commit, { exact: true }).first()).toBeVisible();
         await page.getByRole('link', { name: 'View commit in History' }).click();
         const historyLink = page.getByRole('link', { name: 'View original review' });
         await expect(historyLink).toBeVisible();
@@ -297,8 +300,11 @@ for (const outcome of ['accepted', 'rejected'] as const) {
         await expect(page).toHaveURL((url) =>
           url.pathname.endsWith('/reviews/' + original.address_number)
         );
-        await expect(page.getByRole('button', { name: 'Inspect prd/title' })).toContainText(title);
-        await expect(page.getByText(commit, { exact: true })).toBeVisible();
+        const committedField = page
+          .getByRole('listitem')
+          .filter({ has: page.getByRole('button', { name: 'Inspect prd/title' }) });
+        await expect(committedField).toContainText(title);
+        await expect(page.getByTitle(commit, { exact: true }).first()).toBeVisible();
         await expect(approve).toHaveCount(0);
         // Returning focus must not restart an earlier live Workspace subscription.
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -565,7 +571,7 @@ for (const order of ['commit before State', 'State before commit'] as const) {
         });
         expect(laterHead).not.toBe(approvedHead);
         await page.goto(fixedReviewUrl);
-        await expect(page.getByText(approvedHead, { exact: true })).toBeVisible();
+        await expect(page.getByTitle(approvedHead, { exact: true }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
         await page.goto(
           `${fixture.repoPath}?view=overview&commit=${encodeURIComponent(approvedHead)}&branch=main`

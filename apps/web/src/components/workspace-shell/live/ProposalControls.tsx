@@ -16,8 +16,19 @@ export function proposalWrite(proposal: Proposal, block: ProposalBlock) {
     : undefined;
 }
 
-export function ProposalWarnings({ warnings }: { warnings: string[] }) {
+/** A card in chat says how many there are. The proposal beside it always lists them in full. */
+export function ProposalWarnings({ warnings, brief }: { warnings: string[]; brief?: boolean }) {
   if (!warnings.length) return null;
+  if (brief && warnings.length > 1)
+    return (
+      <details className={styles.concerns}>
+        <summary>
+          <AlertTriangle size={16} aria-label="Warning" />
+          {warnings.length} things to check
+        </summary>
+        <ProposalWarnings warnings={warnings} />
+      </details>
+    );
   return (
     <ul className={styles.warnings}>
       {warnings.map((warning) => (
@@ -52,15 +63,11 @@ export function ProposalScope({ proposal }: { proposal: Proposal }) {
       <p className={styles.note}>
         Resolve your local changes first.{' '}
         <button type="button" className={ui.link} onClick={() => local.open('save')}>
-          Review local changes
+          View changes
         </button>
       </p>
     );
-  return (
-    <p className={styles.note}>
-      This saves the entire proposal to the draft, including collapsed groups.
-    </p>
-  );
+  return <p className={styles.note}>Nothing is saved yet.</p>;
 }
 
 // Both surfaces use the same controller, including its in-flight guard and retry identity.

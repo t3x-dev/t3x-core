@@ -1,7 +1,9 @@
 # WebUI Design Principles
 
 Apply these principles when designing, changing, or reviewing a WebUI surface.
-They describe the expected design for affected areas. The
+They describe the expected design for affected areas. This repository is the
+only source for the design: rules live here, values in the style files they
+link to, and the live examples at `/dev/ui-components` in development. The
 [architecture](architecture.md) and [business contracts](business.md) govern
 what the UI can do and what its states mean. For an object shown across
 views, follow the [object rendering guide](object-rendering.md) to preserve
@@ -294,7 +296,7 @@ identifiers and source evidence in their original language.
 | Situation | Example |
 | --- | --- |
 | Navigation and tab for the same tool | **Version history** |
-| Two steps with different effects | **Apply to working copy** then **Save selected changes** |
+| Two steps with different effects | **Apply edit** then **Save selected changes** |
 | A response was lost during a save | **Save unconfirmed** with the affected object and a supported way to check |
 | Several fields need attention | **3 fields need attention** with one linked row per field |
 
@@ -311,7 +313,8 @@ and the Schema binding. Let an index entry open its group in Structure, where
 Details explains the selected field. On narrow screens, keep Details reachable
 from that field and restore the selection when the reader returns.
 
-In Workspace Shell, group a tool around one user action. An information card
+In Workspace Shell, group a tool around one user action. Steps on the same
+object stay in one card, with one main action that changes as the work moves on. An information card
 supports reading or comparison. An action card makes a change or records a
 decision. Anchor the object or task at the upper left and the main action,
 when present, at the lower right. Keep other elements visually subordinate.
@@ -351,6 +354,41 @@ Reserve page-wide feedback for failures affecting the whole page. To check
 isolation, leave text in chat and another card, trigger a render failure
 and retry. Both inputs must remain usable. A display retry follows the
 [command recovery rules](business.md#b-05-failure-and-recovery-feedback).
+
+### Changes
+
+One change looks the same in chat, a tool panel, Review, History and a pull
+request. Use [`ChangeCard`](../src/components/changes/ChangeCard.tsx) for a change
+someone acts on, and [`ChangeRow`](../src/components/changes/ChangeRow.tsx) for each
+field in it. Between stages, only the stage and its next action change.
+
+- **Show the status in the list.** When rows can be at different stages, put the
+  stage on each row. Take its name and icon from
+  [`ChangeStatus`](../src/components/changes/ChangeStatus.tsx), so a stage reads
+  the same everywhere.
+- **Use four objects.** People see a **change**, the **draft**, a **review** and a
+  **commit**. Draft and content version numbers are bookkeeping. Keep them in
+  details and receipts, out of headings, rows and tabs. Name the current thing
+  plainly, and mark an open older one **earlier**.
+- **Say a status once.** Leave out a total when every row already shows the same
+  status.
+- **Link, do not copy.** A row links to the card that owns the next action. See the
+  [map of functions](workspace-shell.md#map-of-functions).
+- **Show what changed first.** Lead with the headline, then where each change is
+  and its value. Put IDs, hashes, exact paths and evidence in the row's details.
+- **Use one headline.** [`changeHeadline`](../src/domain/changes/changePresentation.ts)
+  writes the title for the proposal, its Review, its commit and History.
+- **Draw every edit one way.** Put the old value on a red line with **−** and the
+  new value under it on a green line with **+**. Mark only the words that differ,
+  with a stronger tint. Do not strike text out, and do not join two values with an
+  arrow. The signs carry the meaning without color.
+- **Keep one left edge.** Text starts 16px inside the card. Values sit 24px further
+  in, beside their sign. Use 4, 8, 12, 16 or 24px between elements.
+- **Keep one main action.** Place it lower right and name the next step.
+- **Account for what is hidden.** Say how many changes or list items are not
+  shown. Show null, empty text and missing values as different things.
+
+See every kind and stage at `/dev/ui-components` in development.
 
 ### Layout and density
 
@@ -406,18 +444,16 @@ respects access and carries the intended context.
 
 ### Corner radius
 
-Choose a scale by component size and density across the WebUI. Use **Compact**
-for everyday workbench surfaces, including wide data tables. Use **Roomy**
-for larger, more generously padded components such as a standalone reading
-card or dialog. A compact toolbar inside a large card keeps its own scale.
+Use one scale across the WebUI. The variables live in
+[globals.css](../src/app/globals.css). Do not write a pixel radius in a component.
 
-| Component | Compact | Roomy |
+| Component | Variable | Value |
 | --- | --- | --- |
-| Panel, card, or table perimeter | 8px | 12px |
-| Button | 7px | 8px |
-| Input, selector, or control group | 6px | 8px |
-| Small inset element | 4px | 6px |
-| Shared edge or continuous data row | 0px | 0px |
+| Panel, card, dialog, or table perimeter | `--corner-surface` | 8px |
+| Button, input, selector, or control group | `--corner-control` | 6px |
+| Small inset mark, such as a key or a highlighted word | `--corner-mark` | 4px |
+| Badge, status, or avatar | `--corner-pill` | Full |
+| Shared edge or continuous data row | None | 0 |
 
 Round the exposed corners of a joined surface. Use dividers between rows
 and adjoining panes. For example, a tree and its inspector share one rounded

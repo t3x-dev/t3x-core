@@ -1,4 +1,4 @@
-import { ArrowRight, Check, GitBranch, GitCommitHorizontal, Plus, Tag } from 'lucide-react';
+import { ArrowRight, Check, GitBranch, GitCommitHorizontal, Plus } from 'lucide-react';
 import { useId, useRef } from 'react';
 import { formatDate, relativeTime, shortHash } from '@/domain/format/formatters';
 import {
@@ -131,35 +131,3 @@ export function BranchRow({
 }
 
 // Repository tags are not exposed by the API. Keep examples out of the branch inventory.
-const sampleTags = [
-  ['v1.2.0', '7b312ea', 'Organize notes into a checklist', 'Dec 18'],
-  ['v1.1.0', 'a41d935', 'Publish the new notes format', 'Dec 9'],
-  ['v1.0.0', '57e1d9b', 'Save the first draft of a note', 'Nov 24'],
-];
-
-export function SampleTagRows({ query }: { query: string }) {
-  const term = query.trim().toLowerCase();
-  const filtered = sampleTags.filter(([name, hash, title]) =>
-    [name, hash, title].some((field) => field.toLowerCase().includes(term))
-  );
-  if (!filtered.length)
-    return (
-      <li>
-        <output>No matching sample tags.</output>
-      </li>
-    );
-  return filtered.map(([name, hash, title, date]) => (
-    <li key={name} className={styles.tag}>
-      <Tag size={16} data-tone="purple" />
-      <span className={styles.details}>
-        <span className={styles.name}>
-          <bdi>{name}</bdi>
-          <small>{date}</small>
-        </span>
-        <span className={styles.summary}>
-          <code>{hash}</code> {title}
-        </span>
-      </span>
-    </li>
-  ));
-}

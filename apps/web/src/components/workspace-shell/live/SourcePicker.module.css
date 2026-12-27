@@ -6,7 +6,7 @@
   min-width: 32px;
   height: 32px;
   padding: 0 5px;
-  border-radius: 12px;
+  border-radius: var(--corner-control);
   gap: 4px;
   color: var(--text-secondary);
 }
@@ -24,7 +24,7 @@
   opacity: 0.6;
 }
 .menu[role="menu"] {
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   padding: 5px;
   max-height: min(340px, var(--radix-dropdown-menu-content-available-height));
   overflow-y: auto;
@@ -34,7 +34,7 @@
 .menu [role="menuitem"],
 .menu [role="menuitemcheckbox"] {
   min-height: 36px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   gap: 9px;
   font-size: 0.875rem;
   cursor: pointer;

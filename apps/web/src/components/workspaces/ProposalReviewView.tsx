@@ -218,7 +218,7 @@ export function ProposalReviewView({
                   <h4 className="text-sm font-semibold text-[var(--text-primary)]">
                     Recommendations
                   </h4>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-tertiary)]">
+                  <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
                     Source-backed suggestions · replay order
                   </p>
                 </div>

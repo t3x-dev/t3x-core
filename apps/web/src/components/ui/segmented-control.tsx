@@ -31,7 +31,7 @@ export function SegmentedControl<T extends string>({
     <div
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex h-7 min-w-0 items-stretch gap-[3px] rounded-[4px] bg-[var(--surface-app)] p-[1.5px]',
+        'inline-flex h-7 min-w-0 items-stretch gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px]',
         className
       )}
       role="tablist"
@@ -44,7 +44,7 @@ export function SegmentedControl<T extends string>({
             aria-controls={controlsPrefix ? `${controlsPrefix}${item.value}` : undefined}
             aria-selected={selected}
             className={cn(
-              'inline-flex min-w-[96px] flex-1 items-center justify-center gap-1.5 rounded-[4px] border px-4 text-xs font-medium outline-none transition-[background-color,border-color,color] focus-visible:border-[var(--accent-commit)] focus-visible:ring-2 focus-visible:ring-[var(--accent-commit)]/10',
+              'inline-flex min-w-[96px] flex-1 items-center justify-center gap-1.5 rounded-xs border px-4 text-xs font-medium outline-none transition-[background-color,border-color,color] focus-visible:border-[var(--accent-commit)] focus-visible:ring-2 focus-visible:ring-[var(--accent-commit)]/10',
               selected
                 ? 'border-[var(--stroke-divider)] bg-[var(--surface-elevated)] text-[var(--text-primary)]'
                 : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)]',

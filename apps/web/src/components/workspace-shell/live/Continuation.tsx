@@ -169,7 +169,6 @@ export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedR
   }
   return (
     <>
-      <CommitLink candidate={candidate} hash={hash} />
       <StateLink candidate={candidate} hash={hash} />
       <button type="button" className={ui.link} onClick={() => open(commit(hash))}>
         View commit changes
@@ -177,7 +176,7 @@ export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedR
       {canEdit &&
         (dirty || saving.frozen ? (
           <button type="button" className={ui.link} onClick={() => open('save')}>
-            {saving.frozen ? 'Check save status' : 'Review local changes'}
+            {saving.frozen ? 'Check save status' : 'View changes'}
           </button>
         ) : (
           <button
@@ -292,10 +291,7 @@ function BranchChanges() {
             </button>
           ) : reconciliation.pending ? (
             <>
-              <span>
-                Sync unconfirmed. Retrying submits the original choice for Workspace r
-                {reconciliation.pending.expected_workspace_revision}.
-              </span>
+              <span>Sync unconfirmed. Retrying sends your original choice again.</span>
               <button
                 type="button"
                 className={ui.primary}
@@ -316,7 +312,7 @@ function BranchChanges() {
             <>
               <span>Check local edits before syncing.</span>
               <button type="button" className={ui.link} onClick={() => open('save')}>
-                {saving.frozen ? 'Check save status' : 'Review local changes'}
+                {saving.frozen ? 'Check save status' : 'View changes'}
               </button>
             </>
           ) : newActivity ||

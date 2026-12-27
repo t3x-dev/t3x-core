@@ -151,7 +151,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--stroke-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-card);
 }
 .selectedDetails > div {
@@ -359,7 +359,7 @@
 }
 .validation summary small {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 .validation [data-status="failed"] {
@@ -498,7 +498,7 @@
 }
 .comparisonTable td small {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   margin-bottom: 4px;
 }
 .comparisonField {
@@ -546,7 +546,7 @@
   overflow-wrap: anywhere;
 }
 .comparisonDetails header span {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
@@ -557,7 +557,7 @@
 }
 .copyStatus {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 .comparisonValues {
@@ -576,7 +576,7 @@
   padding: 10px;
 }
 .comparisonValues h3 {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   margin-bottom: 6px;
 }
@@ -595,7 +595,7 @@
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--stroke-divider);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--text-secondary);
 }
@@ -694,7 +694,7 @@
 }
 .comparisonKind {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .comparisonTable th:nth-child(2) {
   width: 18%;
@@ -713,7 +713,7 @@
 .missingMetadata pre {
   margin-top: 6px;
   padding: 8px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-panel);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -755,7 +755,7 @@
   padding: 12px 14px;
 }
 :global(html[data-design]) .comparisonFilter strong {
-  font-size: 15px;
+  font-size: 14px;
   letter-spacing: -0.02em;
 }
 .comparison[data-layout="design1"] {
@@ -817,7 +817,7 @@
   overflow-wrap: anywhere;
   background: var(--surface-panel);
   padding: 8px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
 }
 .evidenceCard p {
   margin-top: 8px;
@@ -862,6 +862,21 @@
   flex: none;
   padding: 0;
   gap: 8px;
+}
+/* The frame header, notices, cards and actions share one left edge. */
+/* The space below a short Review keeps the same ground. */
+:global(html) :has(> .workbench[data-embedded]) {
+  background: var(--design-ground);
+}
+:global(html) .workbench[data-embedded] :is(.heading, .toolbar) {
+  margin-inline: 16px;
+}
+:global(html) .workbench[data-embedded] :is(.readiness, .notice, .body, .overview) {
+  padding-inline: 16px;
+}
+.workbench[data-embedded] .notice {
+  padding-block: 0 12px;
+  border-bottom: 0;
 }
 @container draft-preview (max-width: 900px) {
   .body[data-has-inspector="true"],
@@ -964,7 +979,7 @@
   }
   .comparison[data-layout="inline"] td:nth-child(n + 3)::before {
     display: block;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-secondary);
     content: "Before";
   }
@@ -986,7 +1001,9 @@
   overflow-wrap: anywhere;
 }
 .decision[data-inline] > header {
-  padding: 8px 10px;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 .decision[data-inline] > section {
   padding: 0;
@@ -1002,7 +1019,7 @@
   display: none;
 }
 .decision[data-inline] .validation > summary {
-  padding: 9px 12px;
+  padding: 12px 16px;
 }
 .decision[data-inline] .validation:not([open]) small {
   display: none;
@@ -1019,60 +1036,40 @@
   overflow-wrap: anywhere;
 }
 .changedFields {
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
-  border: 1px solid var(--stroke-divider);
-  border-radius: var(--radius-md);
 }
-.changedFields li + li {
-  border-top: 1px solid var(--stroke-divider);
+.changedFields > ul > li:first-child {
+  border-top: 0;
 }
-.changedFields li > button {
-  width: 100%;
-  text-align: left;
-  padding: 10px 12px;
-  overflow-wrap: anywhere;
-}
-.changedFields li > button:is([aria-expanded="true"], :hover) {
-  background: var(--surface-panel);
-}
-.changedFields .comparisonDetails {
-  position: static;
-  padding: 10px;
-}
-.fieldLabel,
-.fieldValues {
-  display: grid;
-  align-items: baseline;
-  gap: 8px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-.fieldLabel strong {
-  font-size: 12px;
+.changedFields > h3 {
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--stroke-divider);
+  font-size: 16px;
   font-weight: 600;
-  color: var(--text-secondary);
+  line-height: 24px;
 }
-.fieldLabel strong[data-change="added"] {
-  color: var(--diff-added-text);
+.fieldPath {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }
-.fieldLabel strong[data-change="removed"] {
-  color: var(--diff-removed-text);
+.fieldEvidence > summary {
+  cursor: pointer;
 }
-.fieldLabel code {
+.committed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 12px;
   font-size: 12px;
+  line-height: 20px;
 }
-.fieldLabel svg {
-  align-self: center;
-}
-.changedFields [aria-expanded="true"] .fieldLabel svg {
-  transform: rotate(90deg);
-}
-.fieldValues {
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  margin-top: 6px;
-  color: var(--text-secondary);
-}
-.fieldValues > span:last-child {
-  color: var(--text-primary);
+.committed > p {
   font-weight: 500;
 }
 .expandDetails {
@@ -1080,7 +1077,7 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 8px 4px;
+  padding: 8px 0;
   min-height: 36px;
   font-weight: 600;
 }

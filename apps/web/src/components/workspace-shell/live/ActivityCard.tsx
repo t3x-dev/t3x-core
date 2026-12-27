@@ -9,6 +9,7 @@ import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { activityChannelLabel } from '@/domain/composeActivity';
 import { formatDate } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { writtenReason } from '@/domain/workspaces/manualStaging';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { sameDraft } from '@/domain/workspaces/richMessages';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
@@ -18,12 +19,20 @@ import { ActionSources } from './ActionSources';
 import styles from './ActivityCard.module.css';
 import { LiveEditing } from './FieldEditor';
 import { ProposalList } from './ProposalChanges';
+import { ProposalWarnings } from './ProposalControls';
 import ui from './RichMessage.module.css';
 
 export const LiveActivity = createContext<LiveContext['activity'] | null>(null);
 
+/** For evidence and search only. People recognize a save by its change and time. */
 export function actionRange(action: Action) {
-  return 'Content r' + action.beforeRevision + ' → r' + action.afterRevision;
+  return 'Content version ' + action.beforeRevision + ' → ' + action.afterRevision;
+}
+
+export function receiptLabel({ publishedAt }: { publishedAt?: string }) {
+  if (!publishedAt) return 'Receipt';
+  const time = new Date(publishedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return 'Receipt · ' + time;
 }
 
 const subscribeToLocale = () => () => {};
@@ -77,9 +86,9 @@ export function ActivityCard({
   return (
     <>
       <div className={styles.title}>
-        <span>Draft actions · Newest first</span>
+        <span>Saves · Newest first</span>
         <button type="button" className={ui.link} onClick={() => editing?.open(changes)}>
-          View net changes
+          View changes
         </button>
       </div>
       {!actions.length && !live?.loading && <p>No recorded actions.</p>}
@@ -89,28 +98,26 @@ export function ActivityCard({
           .map((action) => {
             const details = cards[action.actionId];
             const tool = targets.get(action.actionId);
-            const fields = details && proposalChanges(details).total;
-            const count = action.operations.length;
+            const changes = details && proposalChanges(details);
+            const fields = changes?.total;
             return (
               <li key={action.actionId}>
                 <button type="button" disabled={!tool} onClick={() => tool && editing?.open(tool)}>
                   <span className={styles.title}>
                     <strong>
-                      {action.reason || activityChannelLabel(action.channel) + ' change'}
+                      {writtenReason(action) ||
+                        (changes?.total && changes.headline) ||
+                        activityChannelLabel(action.channel) + ' change'}
                     </strong>
                     <ChevronRight size={16} aria-hidden="true" />
                   </span>
                   <Byline action={action} label={label} />
                   <span className={styles.range}>
-                    {actionRange(action)}
                     {fields !== undefined && (
                       <span>
                         {fields} {fields === 1 ? 'field' : 'fields'}
                       </span>
                     )}
-                    <span>
-                      {count} {count === 1 ? 'operation' : 'operations'}
-                    </span>
                   </span>
                 </button>
               </li>
@@ -148,10 +155,14 @@ export function ActionRecord({
 }) {
   const label = useActorLabel(authors(action));
   const changes = proposalChanges(cards);
+  const reason = writtenReason(action);
   return (
     <>
       <Byline action={action} label={label} />
-      {action.reason && <p>{action.reason}</p>}
+      {reason && <p>{reason}</p>}
+      {action.deletionConfirmation?.status === 'required' && (
+        <ProposalWarnings warnings={['Confirm the deletions in Workspace before review.']} />
+      )}
       <ProposalList changes={changes} />
       <ActionSources projectId={projectId} action={action} />
       <details>
@@ -182,8 +193,15 @@ export function ActionRecord({
       </details>
       <details>
         <summary>Recorded action</summary>
+        <p>{actionRange(action)}</p>
         <code>{action.actionId}</code>
+        {!reason && action.reason && <p>{action.reason}</p>}
         {action.actor?.id && <p>{action.actor.id}</p>}
+        {action.generation && (
+          <p>
+            Candidate <code>{action.generation.transitionId}</code>
+          </p>
+        )}
       </details>
     </>
   );

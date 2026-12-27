@@ -62,8 +62,8 @@ describe('Workspace tool choices', () => {
     pick('清空搜索');
     expect(search()).toHaveFocus();
     expect(picker().getByRole('button', { name: '离线查看' })).toBeVisible();
-    type('  CLIENT.network.timeoutSeconds    修订７  ');
-    expect(picker().getByRole('button', { name: /查看变更.*网络设置/ })).toBeVisible();
+    type('  项目    ');
+    expect(picker().getByRole('button', { name: '项目对话' })).toBeVisible();
     fireEvent.keyDown(search(), { key: 'Enter', isComposing: true });
     expect(screen.getAllByRole('tab')).toEqual([screen.getByRole('tab', { name: '选择工具' })]);
     expect(search()).toHaveFocus();
@@ -78,11 +78,9 @@ describe('Workspace tool choices', () => {
     fireEvent.keyDown(options[1], { key: 'ArrowUp' });
     fireEvent.keyDown(options[0], { key: 'ArrowUp' });
     expect(search()).toHaveFocus();
-    type('CLIENT.network.timeoutSeconds 修订７ 变更');
+    type('项目 标题 关键词');
     fireEvent.keyDown(search(), { key: 'Enter' });
-    await waitFor(() =>
-      expect(screen.getByRole('tab', { name: '网络设置 · 草稿差异' })).toHaveFocus()
-    );
+    await waitFor(() => expect(screen.getByRole('tab', { name: '项目搜索' })).toHaveFocus());
     click('添加工具');
     expect(search()).toHaveValue('');
     type('离线查看');
@@ -100,11 +98,11 @@ describe('Workspace tool choices', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: '离线查看' }), { button: 0 });
     click('添加工具');
     expect(screen.queryByRole('dialog')).toBeNull();
-    type('编辑内容');
+    type('项目搜索');
     fireEvent.mouseDown(screen.getByRole('tab', { name: '功能清单' }), { button: 0 });
     click('添加工具');
     click('添加工具');
-    expect(search()).toHaveValue('编辑内容');
+    expect(search()).toHaveValue('项目搜索');
     expect(search()).toHaveFocus();
     expect(screen.getAllByRole('tab')).toHaveLength(3);
     fireEvent.keyDown(search(), { key: 'Escape' });
@@ -121,26 +119,26 @@ describe('Workspace tool choices', () => {
     expect(input).toHaveValue('上班途中');
   });
 
-  it('moves current actions forward without moving open tabs, old message links or pinned results', () => {
-    render(<WorkspacePreview />);
-    click('网络设置 · 草稿差异');
-    click('版本详情');
-    click('样稿控制');
-    click('模拟草稿更新');
-    click('关闭样稿控制');
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('工作区修订 7');
+  it('keeps an open tab readable after the picker drops it for a newer version', () => {
+    const version = (id: string, listed: boolean): Tool => ({
+      id,
+      label: '版本 ' + id,
+      entries: listed ? [{ section: 'current' }] : [],
+      icon: FileText,
+      tone: 'blue',
+      render: () => <p>内容 {id}</p>,
+    });
+    const { rerender } = renderDesignSample(
+      <WorkspaceShell {...props} tools={[version('7', true)]} />
+    );
+    click('打开工具');
+    pick('版本 7');
+    rerender(<WorkspaceShell {...props} tools={[version('8', true), version('7', false)]} />);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('内容 7');
     click('添加工具');
-    expect(picker().queryByText('网络设置 · 草稿差异 7')).toBeNull();
-    expect(picker().queryByText('网络设置 · 本地差异 L1')).toBeNull();
-    pick(/查看变更.*草稿差异 8/);
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('工作区修订 8');
-    click('添加工具');
-    type('修订 7');
-    pick(/查看变更.*草稿差异 7/);
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('network-settings');
-    click('关闭网络设置 · 草稿差异 7');
-    click('网络设置 · 草稿差异 7');
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('工作区修订 7');
+    expect(picker().queryByText('版本 7')).toBeNull();
+    pick('版本 8');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('内容 8');
     expect(screen.getAllByRole('tab')).toHaveLength(2);
   });
 

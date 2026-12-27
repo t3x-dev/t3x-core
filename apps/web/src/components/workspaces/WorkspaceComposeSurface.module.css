@@ -95,7 +95,7 @@
   height: 34px;
   overflow: hidden;
   border: 1px solid var(--stroke-default);
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
 }
 .modes button {
   position: relative;
@@ -123,7 +123,7 @@
   height: 34px;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   background: var(--accent-commit);
   color: var(--on-accent);
 }
@@ -151,7 +151,7 @@
   gap: 8px;
 }
 .panelTitleRow h3 {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 20px;
 }
@@ -176,7 +176,7 @@
   gap: 8px;
   margin-top: 8px;
   border: 1px solid var(--accent-commit);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   font-size: 12px;
   font-weight: 600;
   color: var(--accent-commit);
@@ -194,7 +194,7 @@
   justify-content: center;
   gap: 8px;
   border: 1px solid var(--accent-commit);
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   font-size: 12px;
   font-weight: 600;
   color: var(--accent-commit);
@@ -275,7 +275,7 @@
   border-bottom: 1px solid var(--diff-modified-border);
   background: var(--diff-modified-bg);
   padding: 8px 22px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 .activitySetup {
@@ -307,7 +307,7 @@
   gap: 2px;
 }
 .activitySetup strong {
-  font-size: 11px;
+  font-size: 12px;
 }
 .activitySetup small,
 .activitySetup p,
@@ -319,10 +319,10 @@
 .activitySetup > button {
   min-height: 30px;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-card);
   padding: 0 10px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   color: var(--accent-commit);
 }
@@ -353,7 +353,7 @@
   gap: 8px 16px;
   margin: 16px 16px 0;
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   padding: 10px 12px;
   background: var(--surface-panel);
 }
@@ -382,7 +382,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
 }
@@ -390,7 +390,7 @@
 .activityImport button {
   min-height: 30px;
   border: 1px solid var(--stroke-default);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 0 12px;
   background: var(--surface-card);
   color: var(--accent-commit);
@@ -400,7 +400,7 @@
 .activityUpgrade > p {
   grid-column: 1 / -1;
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--status-error);
 }
 .activityImport {
@@ -411,7 +411,7 @@
   gap: 12px;
   border-top: 1px solid var(--stroke-divider);
   padding-top: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 .baseBar {
@@ -424,7 +424,7 @@
   gap: 6px 8px;
   margin: 0;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 6px 12px;
   background: var(--surface-card);
   font-size: 14px;
@@ -451,7 +451,7 @@
 .baseBar button {
   flex: none;
   border: 1px solid var(--stroke-default);
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   background: var(--accent-commit-soft);
   padding: 3px 6px;
   color: var(--accent-commit);
@@ -506,7 +506,7 @@
   grid-template-columns: 1fr auto auto;
   gap: 7px;
   border: 1px solid var(--stroke-default);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   background: var(--surface-elevated);
   padding: 10px;
   box-shadow: var(--fx-shadow-lg);
@@ -516,9 +516,9 @@
   grid-column: 1 / -1;
   min-width: 0;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 7px 8px;
-  font-size: 11px;
+  font-size: 12px;
   outline: none;
 }
 .inlineSourceForm textarea {
@@ -528,7 +528,7 @@
 .inlineSourceForm button {
   height: 28px;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 0 10px;
   font-size: 10px;
 }
@@ -570,7 +570,7 @@
   height: 20px;
   place-items: center;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-panel);
   font-size: 12px;
   font-weight: 600;
@@ -583,7 +583,7 @@
   align-items: center;
   gap: 6px;
   border: 1px solid var(--stroke-default);
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   background: var(--surface-card);
   padding: 0 12px;
   font-size: 12px;
@@ -603,12 +603,12 @@
   min-height: 34px;
   margin-left: auto;
   padding: 2px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   background: var(--compose-switch-bg);
 }
 .changeScope button {
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 0 10px;
   font-size: 12px;
   font-weight: 600;
@@ -639,7 +639,7 @@
   border-top: 1px solid var(--stroke-default);
   padding: 10px 22px;
   background: var(--compose-canvas);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 .composeFooter > button {
@@ -648,7 +648,7 @@
   align-items: center;
   gap: 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   background: var(--accent-commit);
   padding: 0 14px;
   font-size: 13px;
@@ -691,7 +691,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 3px 8px;
   font-weight: 600;
   line-height: 18px;
@@ -718,7 +718,7 @@
 }
 .footerBaseButton {
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 2px 7px;
   background: var(--surface-card);
   color: var(--text-primary);
@@ -779,7 +779,7 @@
   margin-left: 4px;
   padding-left: 10px;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -835,7 +835,7 @@
   gap: 2px;
 }
 .candidateNotice strong {
-  font-size: 11px;
+  font-size: 12px;
 }
 .candidateNotice small {
   overflow: hidden;
@@ -848,10 +848,10 @@
 .startConversation {
   flex: none;
   min-height: 30px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--accent-commit);
   padding: 0 10px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   color: var(--on-accent);
 }
@@ -898,7 +898,7 @@
   align-items: center;
   gap: 6px;
   border: 1px solid var(--stroke-default);
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   background: var(--surface-card);
   padding: 0 12px;
   font-size: 12px;
@@ -965,7 +965,7 @@
 .imagePreviewItem img {
   width: 48px;
   height: 48px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   object-fit: cover;
 }
 .imagePreviewItem button {
@@ -977,7 +977,7 @@
   height: 16px;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   background: var(--text-primary);
   color: var(--surface-card);
 }
@@ -994,7 +994,7 @@
   gap: 6px;
   padding: 0 10px;
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: var(--surface-app);
   color: var(--text-secondary);
   font-size: 12px;
@@ -1018,7 +1018,7 @@
   height: 16px;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   background: var(--text-primary);
   color: var(--surface-card);
 }
@@ -1053,7 +1053,7 @@
   justify-content: center;
   gap: 2px;
   border: 1px solid var(--stroke-divider);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   padding: 0 6px;
   color: var(--text-secondary);
@@ -1070,7 +1070,7 @@
   height: 14px;
 }
 .sourcesButton small {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
 }
@@ -1091,10 +1091,10 @@
   height: 28px;
   margin-right: auto;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   background: transparent;
   padding: 0 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-tertiary);
   cursor: pointer;
@@ -1112,7 +1112,7 @@
 .discussionComposer .send {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   color: var(--on-accent);
   background: var(--action);
 }
@@ -1143,7 +1143,7 @@
   align-items: center;
   gap: 5px;
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   padding: 0 9px;
   font-size: 10px;
@@ -1170,7 +1170,7 @@
   height: 16px;
   place-items: center;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-app);
   font-family: var(--font-mono);
   font-size: 8px;
@@ -1203,7 +1203,7 @@
   display: grid;
   gap: 12px;
   border: 1px solid var(--compose-selected);
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   background: var(--accent-commit-soft);
   padding: 16px;
 }
@@ -1211,7 +1211,7 @@
   display: inline-block;
   width: fit-content;
   margin: 0;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: transparent;
   padding: 2px 6px;
   overflow-wrap: anywhere;
@@ -1232,14 +1232,14 @@
   align-items: center;
   gap: 6px;
   color: var(--accent-commit);
-  font-size: 11px;
+  font-size: 12px;
 }
 .currentNodeValue > button {
   width: 100%;
   min-height: 36px;
   justify-content: center;
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   color: var(--text-primary);
 }
@@ -1252,13 +1252,13 @@
   gap: 10px;
   margin-top: 12px;
   border: 1px solid var(--stroke-default);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 12px;
 }
 .nodeEditor label {
   display: grid;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
 }
 .nodeEditor select,
@@ -1266,7 +1266,7 @@
 .nodeEditor input {
   width: 100%;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-card);
   padding: 8px 9px;
   font:
@@ -1300,9 +1300,9 @@
   align-items: center;
   gap: 5px;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 0 9px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .nodeEditor > div button:nth-child(2) {
   border-color: var(--accent-commit);
@@ -1319,7 +1319,7 @@
 .nodeHistoryNotice,
 .nodeHistoryFootnote {
   margin-top: 12px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-app);
   padding: 9px 10px;
   font-size: 10px;
@@ -1330,7 +1330,7 @@
   margin-top: 2px;
   min-height: 30px;
   color: var(--accent-commit);
-  font-size: 11px;
+  font-size: 12px;
 }
 .nodeHistoryHeading {
   display: flex;
@@ -1398,7 +1398,7 @@
 .nodeHistoryAfter {
   width: fit-content;
   max-width: 100%;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--diff-added-bg);
   padding: 2px 5px;
   color: var(--diff-added-text);
@@ -1408,25 +1408,25 @@
   color: var(--text-tertiary);
 }
 .nodeHistoryTimeline p {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
   color: var(--text-secondary);
 }
 .nodeHistoryTimeline article > button {
   min-height: 28px;
   border: 1px solid var(--stroke-default);
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   padding: 0 8px;
 }
 .loadNodeHistory {
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
   padding: 0 12px;
 }
 .nodeHistoryFootnote {
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: var(--accent-conversation-soft);
   padding: 12px;
 }
@@ -1438,7 +1438,7 @@
   min-height: 220px;
   padding: 24px;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--text-secondary);
 }
@@ -1567,7 +1567,7 @@
   background: var(--accent-pending-soft);
   padding: 0 8px;
   color: var(--accent-pending);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
 }
 .draftBadge > i {
@@ -1583,7 +1583,7 @@
   gap: 7px;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
   white-space: nowrap;
 }
@@ -1687,7 +1687,7 @@
   width: 14px;
   height: 14px;
   place-items: center;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
@@ -1720,7 +1720,7 @@
 .changeScope {
   min-height: 28px;
   margin-left: 0;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
 }
 .changeScope button {
   display: inline-flex;
@@ -1728,7 +1728,7 @@
   align-items: center;
   gap: 6px;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   padding: 0 10px;
   font-size: 12px;
   font-weight: 500;
@@ -1749,12 +1749,12 @@
   justify-content: center;
   gap: 6px;
   border: 1px solid var(--stroke-strong);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   padding: 0 10px;
   box-shadow: var(--fx-shadow-sm);
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
   white-space: nowrap;
 }
@@ -1773,7 +1773,7 @@
   height: 16px;
   align-items: center;
   border: 1px solid color-mix(in srgb, var(--on-accent) 22%, transparent);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: color-mix(in srgb, var(--on-accent) 16%, transparent);
   padding: 0 4px;
   font-family: var(--font-mono);
@@ -1840,13 +1840,13 @@
 }
 .discussionComposer .chatContext {
   padding: 6px 14px 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 .discussionComposer .chatContext small {
   min-width: 0;
   overflow-wrap: anywhere;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   background: var(--surface-app);
   padding: 2px 8px;
 }
@@ -1858,7 +1858,7 @@
   min-width: 30px;
   gap: 4px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   background: transparent;
   padding: 0 10px 0 7px;
   font-size: 12px;
@@ -1877,7 +1877,7 @@
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   background: var(--action);
   color: var(--on-accent);
   transition:
@@ -1959,7 +1959,7 @@
   color: var(--text-tertiary);
 }
 .historySummary > strong {
-  font-size: 15px;
+  font-size: 14px;
 }
 .historySummary > div {
   font-size: 12px;
@@ -1978,7 +1978,7 @@
 .historyBase {
   position: relative;
   border: 1px solid var(--stroke-default);
-  border-radius: 9px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
   padding: 9px 10px 0;
   margin-bottom: 5px;
@@ -2006,7 +2006,7 @@
   justify-content: space-between;
 }
 .historyCard header strong {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--text-primary);
 }
@@ -2016,7 +2016,7 @@
   font-weight: 600;
   background: var(--status-warning-muted);
   color: var(--status-warning);
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   padding: 1px 5px;
 }
 .historyCard header > span[data-kind="added"] {
@@ -2097,7 +2097,7 @@
   background: var(--surface-app);
 }
 .historyBase strong {
-  font-size: 11px;
+  font-size: 12px;
 }
 .historyBase small {
   font-size: 10px;
@@ -2151,7 +2151,7 @@
   min-width: 22px;
   height: 20px;
   padding: 0 7px;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   background: var(--surface-app);
   color: var(--text-tertiary);
   font-size: 12px;
@@ -2164,7 +2164,7 @@
 .composeBoard .composeToolbarActions > .addManually {
   height: 32px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   padding: 0 11px;
   background: var(--surface-app);
   font-size: 13px;
@@ -2176,7 +2176,7 @@
   order: 2;
   margin-right: auto;
   flex: none;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: var(--surface-app);
 }
 .composeBoard .sourcesHeading::after {
@@ -2185,7 +2185,7 @@
   flex-basis: 100%;
 }
 .composeBoard .changeScope button {
-  border-radius: 6px;
+  border-radius: var(--corner-control);
 }
 .composeBoard .changeScope button[aria-selected="true"] {
   background: var(--action-soft);
@@ -2248,7 +2248,7 @@
   max-width: min(220px, 42vw);
   flex: none;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   gap: 0;
 }
 .draftTab[data-active] {
@@ -2268,7 +2268,7 @@
   justify-content: center;
   gap: 6px;
   padding-inline: 6px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -2332,7 +2332,7 @@
   width: 30px;
   height: 30px;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
 }
 .browserControls svg {
   width: 15px;
@@ -2387,7 +2387,7 @@
   min-height: 36px;
   padding: 6px 10px;
   border: 1px solid var(--stroke-divider);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-panel);
   color: var(--text-primary);
   font-size: 13px;
@@ -2458,7 +2458,7 @@
   gap: 12px;
   padding: 12px;
   border: 1px solid var(--stroke-divider);
-  border-radius: var(--design-radius, 10px);
+  border-radius: var(--design-radius, var(--corner-surface));
   background: var(--surface-app);
   color: var(--text-primary);
   font-size: 13px;
@@ -2504,7 +2504,7 @@
   display: none;
 }
 .historySummary > strong {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 650;
   line-height: 1.25;
 }
@@ -2549,29 +2549,29 @@
   gap: 8px;
 }
 .historyCard header strong {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
 }
 .historyCard header > span {
-  font-size: 11px;
-  border-radius: 5px;
+  font-size: 12px;
+  border-radius: var(--corner-mark);
 }
 .historyPath {
   margin: 10px 0 0;
   padding: 12px 14px 0;
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
   background: var(--surface-app);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .historyValues {
   padding: 6px 14px 12px;
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 var(--corner-surface) var(--corner-surface);
   background: var(--surface-app);
   font-size: 14px;
 }
 .historyValues ins {
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
 }
 .historyCard footer {
   border: 0;
@@ -2595,7 +2595,7 @@
 }
 .nodeActionBar > button {
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   font-size: 13px;
 }
 @media (max-width: 1180px) {
@@ -2705,7 +2705,7 @@
   bottom: 12px;
   left: 5px;
   width: 2px;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   background: transparent;
   transition: background 120ms ease;
 }
@@ -2777,7 +2777,7 @@
   justify-content: flex-start;
   gap: 8px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   padding: 0 8px;
   color: var(--text-primary);
@@ -2808,7 +2808,7 @@
   width: 24px;
   height: 24px;
   place-items: center;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   color: var(--text-tertiary);
   opacity: 0;
   transition: opacity 120ms ease;
@@ -2829,7 +2829,7 @@
   height: 26px;
   flex: none;
   place-items: center;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   color: var(--text-tertiary);
   transition:
     background-color 120ms ease,
@@ -2874,7 +2874,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   padding-right: 4px;
   transition: background-color 120ms ease;
 }
@@ -2996,7 +2996,7 @@
   flex: none;
   place-items: center;
   margin-right: -6px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   color: var(--text-tertiary);
 }
 .currentDraftHeader > .currentDraftCollapse:hover {
@@ -3012,11 +3012,11 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 10px 0;
   background: transparent;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 .currentDraftRail:hover {
@@ -3076,7 +3076,7 @@
   min-height: 32px;
   align-items: center;
   gap: 6px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding-right: 4px;
   font-size: 13px;
   text-align: left;
@@ -3144,7 +3144,7 @@
 }
 .contentDetailsPane {
   border: 1px solid var(--stroke-default);
-  border-radius: var(--design-radius, 8px);
+  border-radius: var(--design-radius, var(--corner-surface));
   background: var(--surface-card);
 }
 .contentDetailsHeader {
@@ -3168,7 +3168,7 @@
   width: 28px;
   height: 28px;
   place-items: center;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
 }
 .contentDetailsHeader button:hover {
   background: var(--hover-bg);
@@ -3190,7 +3190,7 @@
   margin-bottom: 16px;
   overflow-wrap: anywhere;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .contentDetailValue > button,
 .contentSchemaLink {
@@ -3291,7 +3291,7 @@
   align-items: center;
   gap: 2px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   padding: 2px;
 }
 .subjectTabs {
@@ -3385,7 +3385,7 @@
   min-width: 0;
   flex: 1 1 8ch;
   overflow: hidden;
-  font-size: 15px;
+  font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3449,7 +3449,7 @@
   gap: 6px;
   padding: 4px 9px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   font-size: 13px;
 }
 .discussionHeader .draftToggle[aria-expanded="true"] {
@@ -3632,7 +3632,7 @@
 }
 .composerControl > span {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .composerControl > button {
   max-width: 220px;
@@ -3706,7 +3706,7 @@
   display: block;
   padding: 0 18px 12px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .composerSendStatus:empty {
   padding: 0;

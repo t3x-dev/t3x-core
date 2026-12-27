@@ -2,10 +2,11 @@ import type { ChatScope } from '@/domain/workspaces/richMessages';
 import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import type { Layout, Tool } from '../shell';
+import { changesTool } from './ChangesCard';
 import { DraftFeedback } from './ChatComposer';
 import { syncTool } from './Continuation';
 import { editTool } from './FieldEditor';
-import { committedContentTool, commonReads, type LiveTools, reviewEntry } from './liveTools';
+import { committedContentTool, commonReads, type LiveTools, readNav } from './liveTools';
 import { manageTool } from './ManageChanges';
 import { ReadCard } from './ReadCards';
 import styles from './RichMessage.module.css';
@@ -19,15 +20,20 @@ export interface OpeningDraft {
 
 function common(name: keyof typeof commonReads) {
   const [label, icon, tone] = commonReads[name];
-  return { id: 'opening:' + name, label, icon, tone, entries: [{ section: 'common' as const }] };
+  return {
+    id: 'opening:' + name,
+    label,
+    icon,
+    tone,
+    nav: readNav[name],
+    entries: [{ section: 'common' as const }],
+  };
 }
 
 // Only empty, unversioned cards acquire a draft target. A committed read keeps its hash.
 export function resumeTools(layout: Layout, catalog: LiveTools): Layout {
   const targets = new Map([
     ['opening:browse', catalog.browse],
-    ['opening:changes', catalog.changes],
-    ['opening:review', catalog.review],
     ['opening:history', catalog.history],
   ]);
   const resolve = (id: string) => targets.get(id)?.id ?? id;
@@ -104,11 +110,7 @@ export function openingTools(
           head === null ? 'This branch has no commits yet.' : 'Branch version unavailable.'
         ),
     card(edit),
-    card(common('changes'), empty('No saved draft changes yet.')),
-    card(
-      { ...reviewEntry, id: 'opening:review', entries: [{ section: 'common' }] },
-      empty('Save changes to review them here.')
-    ),
+    card(changesTool(0), empty('No changes yet. Edit a field or ask in chat.')),
     card(common('history'), empty('No draft activity yet.')),
     card(manageTool(), empty('There are no draft changes to discard or reset.')),
     card(syncTool(), empty('There is no draft to compare with this branch yet.')),

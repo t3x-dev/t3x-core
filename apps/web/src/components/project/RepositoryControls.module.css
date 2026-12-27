@@ -5,7 +5,7 @@
   gap: 8px;
   background: var(--surface-panel);
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   color: var(--text-primary);
   font-size: 14px;
   line-height: 20px;
@@ -28,7 +28,7 @@
   min-width: var(--radix-select-trigger-width);
   max-width: min(360px, calc(100vw - 24px));
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-elevated);
   box-shadow: var(--fx-shadow-lg);
 }

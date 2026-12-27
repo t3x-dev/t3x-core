@@ -50,7 +50,7 @@ function UnifiedLine({
   return (
     <div
       className={cn(
-        'diff-yaml-line flex items-stretch font-mono text-[12px] leading-[22px] text-[var(--dy-text-secondary)]',
+        'diff-yaml-line flex items-stretch font-mono text-xs leading-[22px] text-[var(--dy-text-secondary)]',
         status === 'unchanged' && 'opacity-90 hover:opacity-100',
         isEmpty && 'diff-yaml-empty'
       )}

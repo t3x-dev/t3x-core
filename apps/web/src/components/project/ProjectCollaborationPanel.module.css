@@ -116,7 +116,7 @@
 .dialog {
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-workbench, 10px);
+  border-radius: var(--corner-surface);
   color: var(--text-primary);
 }
 .dialog :is(input, [data-slot="button"]) {

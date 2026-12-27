@@ -6,7 +6,7 @@
   height: 24px;
   place-items: center;
   color: var(--text-secondary);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
 }
 .file button:enabled:hover,
 .tray p button:hover {
@@ -39,7 +39,7 @@
   font-size: 0.8125rem;
   background: var(--surface-soft);
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   padding: 4px 8px;
 }
 .file svg {
@@ -66,7 +66,7 @@
 .image,
 .thumbnail {
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
 }
 .image {
   object-fit: contain;

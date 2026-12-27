@@ -1,0 +1,59 @@
+import type { ReactNode } from 'react';
+import styles from './ChangeCard.module.css';
+import { type ChangeStage, ChangeStatus } from './ChangeStatus';
+
+/**
+ * One change, from proposal to commit. The change stays the same on every surface;
+ * only the stage and the next action differ.
+ */
+export function ChangeCard({
+  label,
+  stage,
+  stageLabel,
+  meta,
+  title,
+  children,
+  notice,
+  proof,
+  secondary,
+  action,
+  open,
+}: {
+  /** The accessible name of this region. */
+  label: string;
+  stage: ChangeStage;
+  stageLabel?: ReactNode;
+  meta?: ReactNode;
+  title: ReactNode;
+  children?: ReactNode;
+  /** Warnings, limits and recovery. These always stay above the action. */
+  notice?: ReactNode;
+  proof?: ReactNode;
+  secondary?: ReactNode;
+  action?: ReactNode;
+  /** The full change is showing beside this card. */
+  open?: boolean;
+}) {
+  return (
+    <section aria-label={label} className={styles.card} data-open={open || undefined}>
+      <header>
+        <p className={styles.stage}>
+          <ChangeStatus stage={stage}>{stageLabel}</ChangeStatus>
+          {meta && <span className={styles.meta}>{meta}</span>}
+        </p>
+        <h3>{title}</h3>
+      </header>
+      {children}
+      {notice && <div className={styles.notice}>{notice}</div>}
+      {(proof || secondary || action) && (
+        <footer>
+          {proof && <div className={styles.proof}>{proof}</div>}
+          <div className={styles.actions}>
+            {secondary}
+            {action}
+          </div>
+        </footer>
+      )}
+    </section>
+  );
+}

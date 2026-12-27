@@ -217,7 +217,10 @@ export function OpeningConversation({
   const feedbackInTool =
     visibleTool === 'edit' ||
     (activity.error &&
-      (visibleTool?.startsWith('opening:') || visibleTool === 'manage' || visibleTool === 'sync'));
+      (visibleTool?.startsWith('opening:') ||
+        visibleTool === 'changes' ||
+        visibleTool === 'manage' ||
+        visibleTool === 'sync'));
   return (
     <div className={shell.conversation} data-blank>
       {chat.messages.length > 0 ? (

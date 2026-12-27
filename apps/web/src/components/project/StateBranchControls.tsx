@@ -311,7 +311,7 @@ export function StateBranchControls({
       </Popover>
       {showCreate && onCreateBranch ? (
         <Button
-          className="h-7 rounded-[5px] px-2.5 text-xs font-medium shadow-[var(--fx-shadow-sm)]"
+          className="h-7 rounded-xs px-2.5 text-xs font-medium shadow-[var(--fx-shadow-sm)]"
           onClick={() => {
             setOpen(false);
             setDialogOpen(true);

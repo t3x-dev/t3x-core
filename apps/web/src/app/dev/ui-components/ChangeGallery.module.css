@@ -1,0 +1,40 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+  gap: 0 24px;
+}
+
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.tokens li {
+  border: 1px solid var(--stroke-default);
+  background: var(--surface-card);
+}
+
+.tokens li[data-token] {
+  padding: 8px 16px;
+}
+
+.tokens li[data-token="surface"] {
+  border-radius: var(--corner-surface);
+}
+
+.tokens li[data-token="control"] {
+  border-radius: var(--corner-control);
+}
+
+.tokens li[data-token="mark"] {
+  border-radius: var(--corner-mark);
+}
+
+.tokens li[data-token="pill"] {
+  border-radius: var(--corner-pill);
+}

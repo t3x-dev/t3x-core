@@ -93,7 +93,7 @@
   height: 36px;
   min-height: 36px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   color: var(--text-primary);
   box-shadow: none;
@@ -198,7 +198,7 @@
   width: 34px;
   height: 20px;
   border: 1px solid var(--stroke-default);
-  border-radius: 12px;
+  border-radius: var(--corner-control);
   background: var(--management-control-bg);
   position: relative;
   margin: 0;

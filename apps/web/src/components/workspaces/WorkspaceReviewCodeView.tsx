@@ -151,11 +151,11 @@ export function WorkspaceReviewCodeView({
         )}
       >
         <header className="flex min-h-[64px] shrink-0 flex-wrap items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-5 py-3">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-[5px] bg-[var(--accent-commit-soft)] text-[var(--accent-commit)]">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xs bg-[var(--accent-commit-soft)] text-[var(--accent-commit)]">
             <Code2 aria-hidden="true" className="size-4" strokeWidth={2.2} />
           </span>
           <div className="min-w-0">
-            <h2 className="truncate text-[14px] font-semibold leading-5 text-[var(--text-primary)]">
+            <h2 className="truncate text-sm font-semibold leading-5 text-[var(--text-primary)]">
               {fileName}
             </h2>
             <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-[18px] text-[var(--text-tertiary)]">
@@ -182,14 +182,14 @@ export function WorkspaceReviewCodeView({
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <div
               aria-label="Code format"
-              className="hidden h-8 items-center rounded-[5px] border border-[var(--stroke-divider)] bg-[var(--surface-app)] p-[2px] text-xs font-medium leading-4 sm:inline-flex"
+              className="hidden h-8 items-center rounded-xs border border-[var(--stroke-divider)] bg-[var(--surface-app)] p-[2px] text-xs font-medium leading-4 sm:inline-flex"
               role="toolbar"
             >
               {STATE_CODE_MODES.map((mode) => (
                 <button
                   aria-pressed={codeMode === mode.id}
                   className={cn(
-                    'h-full rounded-[4px] px-3 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)]',
+                    'h-full rounded-xs px-3 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)]',
                     codeMode === mode.id &&
                       'border border-[var(--stroke-divider)] bg-[var(--surface-card)] text-[var(--text-primary)] shadow-[var(--fx-shadow-sm)]'
                   )}
@@ -207,7 +207,7 @@ export function WorkspaceReviewCodeView({
                   ? 'Copied code'
                   : `Copy ${codeMode === 'json' ? 'JSON' : 'YAML'} ${review ? 'result' : 'code'}`
               }
-              className="inline-flex size-8 items-center justify-center rounded-[5px] border border-[var(--stroke-divider)] bg-[var(--surface-card)] text-[var(--text-secondary)] shadow-[var(--fx-shadow-sm)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50"
+              className="inline-flex size-8 items-center justify-center rounded-xs border border-[var(--stroke-divider)] bg-[var(--surface-card)] text-[var(--text-secondary)] shadow-[var(--fx-shadow-sm)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50"
               disabled={unavailable}
               onClick={() => void handleCopyCode()}
               title={copied ? 'Copied' : review ? 'Copy result' : 'Copy code'}
@@ -223,7 +223,7 @@ export function WorkspaceReviewCodeView({
               aria-label="Find in code"
               aria-pressed={searchOpen}
               className={cn(
-                'inline-flex size-8 items-center justify-center rounded-[5px] border border-[var(--stroke-divider)] bg-[var(--surface-card)] text-[var(--text-secondary)] shadow-[var(--fx-shadow-sm)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50',
+                'inline-flex size-8 items-center justify-center rounded-xs border border-[var(--stroke-divider)] bg-[var(--surface-card)] text-[var(--text-secondary)] shadow-[var(--fx-shadow-sm)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50',
                 searchOpen && 'border-[var(--accent-commit)]/40 text-[var(--accent-commit)]'
               )}
               onClick={() => setSearchOpen((open) => !open)}
@@ -237,13 +237,13 @@ export function WorkspaceReviewCodeView({
 
         {searchOpen ? (
           <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-5 py-2">
-            <label className="group relative h-8 w-[min(360px,42vw)] min-w-0 rounded-[5px] bg-[var(--surface-app)] p-[2px] transition-colors focus-within:bg-[var(--accent-commit)]/10">
+            <label className="group relative h-8 w-[min(360px,42vw)] min-w-0 rounded-xs bg-[var(--surface-app)] p-[2px] transition-colors focus-within:bg-[var(--accent-commit)]/10">
               <Search
                 aria-hidden="true"
                 className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-tertiary)] transition-colors group-focus-within:text-[var(--accent-commit)]"
               />
               <input
-                className="h-full w-full rounded-[4px] border border-[var(--stroke-divider)] bg-[var(--surface-card)] pl-8 pr-3 font-mono text-[12px] text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-commit)]"
+                className="h-full w-full rounded-xs border border-[var(--stroke-divider)] bg-[var(--surface-card)] pl-8 pr-3 font-mono text-xs text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-commit)]"
                 aria-label="Find in code"
                 onChange={(event) => {
                   setSearchQuery(event.target.value);
@@ -399,7 +399,7 @@ export function WorkspaceReviewCodeView({
           <span className="hidden h-4 w-px bg-[var(--stroke-divider)] sm:block" />
           <span>Indentation: 2 spaces</span>
           <span className="hidden sm:inline">{unavailable ? '—' : String(lines.length)} lines</span>
-          <span className="ml-auto rounded-[4px] bg-[var(--surface-app)] px-2 py-0.5 font-mono text-xs font-semibold leading-4 text-[var(--text-tertiary)]">
+          <span className="ml-auto rounded-xs bg-[var(--surface-app)] px-2 py-0.5 font-mono text-xs font-semibold leading-4 text-[var(--text-tertiary)]">
             {codeKindLabel}
           </span>
           <span className="font-mono text-xs">

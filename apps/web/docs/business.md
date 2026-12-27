@@ -134,7 +134,7 @@ The ownership of each stage is [A-01](architecture.md#a-01-state-ownership-and-s
 | --- | --- |
 | Editor input | The entered value is local to the editor and has not been applied. |
 | Apply edit | Valid input enters the Workspace working copy. Label it as local/unsaved; all working-copy views use the same result. |
-| Save changes | Persist the explicitly selected changes through the guarded command. Only a server acknowledgement establishes Saved Draft, with its returned outcome/version. |
+| Save selected changes | Persist the explicitly selected changes through the guarded command. Only a server acknowledgement establishes Saved Draft, with its returned outcome/version. |
 | Prepare Review | Freeze the selected saved version and run its application checks. This does not commit or publish it. |
 | Confirm a Decision | Act on the fixed Review and its exact preconditions; history advances only when the application confirms a Commit. |
 
@@ -181,7 +181,9 @@ Every editing or review context makes its project, branch, Workspace, stage and
 relevant version identifiable. Use progressive detail rather than requiring
 users to read protocol digests for routine work.
 
-- Name the revision's subject: Workspace revision, Content revision or Schema
+- Keep revision numbers in details. A heading, row or tab names the draft, the
+  review or the commit, and marks a superseded view as earlier.
+- Where a revision is shown, name its subject: Workspace revision, Content revision or Schema
   candidate revision. Do not invent a revision, default an unknown revision to
   zero, or imply these independent revisions should be equal.
 - Label counts as changed objects, operations or another actual counted unit.
@@ -198,18 +200,6 @@ users to read protocol digests for routine work.
 
 **Acceptance:** users can match the same object/version across views, distinguish
 counts from revisions, and distinguish a confirmed empty base from a failed load.
-
-#### Workspace Shell sample data
-
-The repository name identifies where the user opened the preview. Keep
-**Sample data** visible above the examples and explain
-[when the examples reset](architecture.md#workspace-shell-navigation).
-Label simulated decisions and receipts clearly. They establish no saved
-Draft, Review readiness or Commit in that repository. A preview of edits to
-a real working copy still follows [B-01](#b-01-local-edits-and-save-meaning).
-
-**Verify** After a simulated confirmation, the user can tell which example
-was confirmed and that repository history remains unchanged.
 
 #### Workspace chat proposals
 

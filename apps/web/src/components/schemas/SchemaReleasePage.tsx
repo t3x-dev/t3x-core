@@ -380,7 +380,7 @@ function ReleaseReading({
                     <summary className="cursor-pointer text-[var(--text-secondary)]">
                       Exact source
                     </summary>
-                    <p className="mt-2 break-all font-mono text-[11px] font-normal">
+                    <p className="mt-2 break-all font-mono text-xs font-normal">
                       {item.release.hash}
                     </p>
                   </details>

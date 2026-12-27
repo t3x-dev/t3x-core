@@ -27,7 +27,7 @@
   padding: 6px 10px;
   min-height: 32px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-card);
 }
 .sources {
@@ -219,7 +219,7 @@
   background: var(--source-dim);
 }
 .sourceGroup[data-studio] small {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   margin-top: 4px;
   color: var(--text-tertiary);

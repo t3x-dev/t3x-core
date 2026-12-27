@@ -78,7 +78,7 @@
   min-width: 0;
   padding: var(--settings-pad, 18px);
   border: 1px solid var(--stroke-default);
-  border-radius: var(--design-radius, 12px);
+  border-radius: var(--design-radius, var(--corner-surface));
   background: var(--surface-card);
   box-shadow: var(--design-lift);
 }
@@ -133,7 +133,7 @@
   min-width: 0;
   min-height: 36px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   color: var(--text-primary);
   font-size: 14px;
@@ -299,7 +299,7 @@
     padding: 10px;
     gap: 2px 6px;
     background: var(--design-panel);
-    border-radius: 10px;
+    border-radius: var(--corner-surface);
   }
   :global([data-design="design3"]) .stats dt {
     grid-column: 1 / -1;

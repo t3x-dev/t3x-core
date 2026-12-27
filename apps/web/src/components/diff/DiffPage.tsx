@@ -116,7 +116,7 @@ function DiffStatsBlock({ diff }: { diff: TreeDiff }) {
         {stats.map(
           (s) =>
             s.count > 0 && (
-              <div key={s.label} className="flex items-center justify-between text-[11px]">
+              <div key={s.label} className="flex items-center justify-between text-xs">
                 <span style={{ color: s.color }}>{s.label}</span>
                 <span className="font-mono text-[var(--text-secondary)]">{s.count}</span>
               </div>
@@ -144,13 +144,13 @@ function RelationChangesBlock({ diff }: { diff: TreeDiff }) {
       </div>
       <div className="space-y-1">
         {added > 0 && (
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-xs">
             <span style={{ color: 'var(--diff-added-accent)' }}>Added</span>
             <span className="font-mono text-[var(--text-secondary)]">{added}</span>
           </div>
         )}
         {removed > 0 && (
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-xs">
             <span style={{ color: 'var(--diff-removed-accent)' }}>Removed</span>
             <span className="font-mono text-[var(--text-secondary)]">{removed}</span>
           </div>

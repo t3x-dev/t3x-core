@@ -168,7 +168,7 @@ function ProposalGroupList({
           <h4 className="text-sm font-semibold text-[var(--text-primary)]">
             2 · Proposal outcomes
           </h4>
-          <p className="mt-0.5 text-[11px] text-[var(--text-tertiary)]">
+          <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
             Grouped by origin and affected fields
           </p>
         </div>

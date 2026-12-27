@@ -6,27 +6,6 @@
   background: var(--surface-app);
 }
 
-.live:not([hidden]) {
+.live {
   display: contents;
-}
-
-.back {
-  color: var(--accent-commit);
-  min-height: 34px;
-  padding-inline: 6px;
-  border-radius: 7px;
-}
-
-.back:hover {
-  background: var(--surface-hover);
-}
-
-.sample {
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-  padding: 2px 8px;
-  border: 1px solid var(--stroke-default);
-  border-radius: 99px;
-  white-space: nowrap;
 }

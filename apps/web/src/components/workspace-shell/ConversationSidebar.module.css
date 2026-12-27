@@ -133,13 +133,13 @@
 }
 
 .title h2 {
-  font-size: 0.9375rem;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .sidebar button {
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   gap: 9px;
   min-height: 34px;
   text-align: start;
@@ -176,7 +176,7 @@
   padding-inline: 11px;
   border: 1px solid transparent;
   background: var(--surface-soft);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   color: var(--text-tertiary);
 }
 
@@ -262,7 +262,7 @@
 .rename {
   margin: 2px 0 2px 20px;
   padding-inline-end: 3px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
 }
 
 .row[data-active="true"] {
@@ -304,7 +304,7 @@
   min-width: 8rem;
   background: var(--surface-card);
   color: var(--text-primary);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   border: 1px solid var(--stroke-default);
 }
 
@@ -312,7 +312,7 @@
   font-size: 0.875rem;
   padding: 8px 10px;
   gap: 8px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   cursor: pointer;
 }
 

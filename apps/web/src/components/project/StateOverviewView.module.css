@@ -27,7 +27,7 @@
   color: var(--text-secondary);
 }
 .projectHeader h1 {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -63,7 +63,7 @@
   min-height: 32px;
   padding: 4px 10px;
   border: 1px solid var(--state-control-border, var(--stroke-default));
-  border-radius: var(--state-button-radius, var(--radius-md));
+  border-radius: var(--state-button-radius, var(--corner-control));
   background: var(--state-control-bg, var(--surface-card));
   box-shadow: none;
   color: var(--text-secondary);
@@ -250,7 +250,7 @@
   padding: 10px;
   resize: vertical;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   color: var(--text-primary);
   font-size: 14px;
@@ -274,6 +274,9 @@
 .tags > [data-repository-tag] {
   min-height: 22px;
   padding: 1px 7px;
+}
+.tags > button:first-child {
+  padding-inline: 0;
 }
 .tags button {
   font-size: 13px;
@@ -702,7 +705,7 @@ button.structureRow:hover .entryName {
   resize: none;
   overflow: hidden;
   border-color: var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-card);
 }
 .readmeEditor [role="alert"] {
@@ -809,7 +812,7 @@ button.structureRow:hover .entryName {
     grid-row: 2;
   }
   .markdown h1 {
-    font-size: 1.375rem;
+    font-size: 20px;
   }
 }
 @container (max-width: 660px) {

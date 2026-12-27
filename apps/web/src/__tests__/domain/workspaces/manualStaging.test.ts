@@ -5,6 +5,7 @@ import {
   stageDraftOps,
   stagedManualReason,
   stagedObjectGroups,
+  writtenReason,
 } from '@/domain/workspaces/manualStaging';
 
 const current = { rollout: { allocation: 25, channel: 'stable' } };
@@ -34,6 +35,11 @@ describe('manualStaging', () => {
     ]);
     expect(stagedManualReason(staged.items)).toBe('Manual edits (2)');
     expect(stagedManualReason(staged.items.slice(0, 1))).toBe('set rollout/allocation');
+    for (const items of [staged.items, staged.items.slice(0, 1)])
+      expect(
+        writtenReason({ channel: 'manual', reason: stagedManualReason(items) })
+      ).toBeUndefined();
+    expect(writtenReason({ channel: 'manual', reason: 'Raise the limit' })).toBe('Raise the limit');
   });
 
   it('records rename before and after paths', () => {

@@ -139,18 +139,18 @@ export function ContentReader({
         >
           {(current || version === 'working') && (
             <option value="working">
-              Working copy{edits?.items.length ? ' · ' + edits.items.length + ' unsaved' : ''}
+              Draft with unsaved edits{edits?.items.length ? ' · ' + edits.items.length : ''}
             </option>
           )}
-          <option value="draft">Saved draft · Content r{view.compositionRevision}</option>
+          <option value="draft">Draft</option>
           <option value="base">
             {head
-              ? 'Base commit · ' + shortHash(head)
+              ? 'Last commit · ' + shortHash(head)
               : head === null
-                ? 'Base · No commit'
-                : 'Base unavailable'}
+                ? 'No commit yet'
+                : 'Last commit unavailable'}
           </option>
-          {snapshot && <option value="fixed">Fixed review · {snapshot.slice(0, 12)}</option>}
+          {snapshot && <option value="fixed">Draft in review</option>}
         </select>
         <ReadingModes mode={mode} select={setMode} />
       </div>
@@ -163,8 +163,7 @@ export function ContentReader({
           )
         ) : (
           <output>
-            This working copy has a different saved base. Open Browse content for the latest
-            version.
+            These edits started from a different draft. Open Browse content for the latest version.
           </output>
         )
       ) : version === 'fixed' && snapshot ? (
@@ -234,8 +233,7 @@ function ReviewedContent({
   return (
     <>
       <p>
-        Fixed review · Workspace r{snapshot.review.precondition.workspaceRevision} ·{' '}
-        <code>{id}</code>
+        Draft in review · <code>{id}</code>
       </p>
       <ContentSurface {...surface} value={state.data?.schema_review?.draftContent} />
     </>

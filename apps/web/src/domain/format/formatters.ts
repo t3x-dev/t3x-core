@@ -36,9 +36,14 @@ export function commitByline(
   );
 }
 
+/** Older Workspace reviews recorded a count instead of a description of the change. */
+export const workspaceMessage =
+  /^Review \d+ (?:authoring|structured) Workspace changes\.$|^Review Workspace draft$/;
+
 /** A conversation title is source context, never a substitute for a committed description. */
 export function commitTitle(message: string | null | undefined, operationCount?: number): string {
-  if (message?.trim()) return message.trim();
+  const recorded = message?.trim();
+  if (recorded) return workspaceMessage.test(recorded) ? 'Workspace submission' : recorded;
   return operationCount === undefined
     ? 'No commit message'
     : `Recorded effect · ${operationCount} operation${operationCount === 1 ? '' : 's'}`;
