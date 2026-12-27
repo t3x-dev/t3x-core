@@ -465,12 +465,10 @@ export function WorkspaceSnapshotReview({
                   </details>
                 </section>
               ) : null}
-              {stale && !commit && !decision && (
+              {tool && stale && !commit && !decision && (
                 <p role="alert">
-                  <Clock size={15} aria-hidden="true" className="inline" /> {stale}{' '}
-                  {tool
-                    ? 'Review the saved Draft again.'
-                    : 'It can no longer be approved. Prepare a new review from the current draft.'}
+                  <Clock size={15} aria-hidden="true" className="inline" /> {stale} Review the saved
+                  Draft again.
                 </p>
               )}
             </>
@@ -729,7 +727,7 @@ export function WorkspaceSnapshotReview({
           commit ? null : state.recovery ? (
             refresh
           ) : readOnly ? null : outOfDate && !tool ? (
-            <Button asChild size="sm">
+            <Button asChild size="sm" className="text-[var(--on-accent)]!">
               <Link prefetch={false} href={workspaceHref}>
                 Open current draft
               </Link>
@@ -785,7 +783,11 @@ export function WorkspaceSnapshotReview({
       onOverrideReasonChange={setOverrideReason}
       overrideReason={overrideReason}
       view={decisionView}
-      outOfDate={outOfDate}
+      outOfDate={
+        outOfDate && !tool
+          ? `${stale} It can no longer be approved. Prepare a new review from the current draft.`
+          : undefined
+      }
       commitBlocker={workspaceCommitBlocker(schemaReview, decisionView)}
       checksHref={checksHref(projectId, {
         repositoryPath,

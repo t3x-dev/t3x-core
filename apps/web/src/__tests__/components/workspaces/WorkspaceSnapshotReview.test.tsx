@@ -36,14 +36,21 @@ vi.mock('@/components/workspaces/ChangeDecisionPanel', () => ({
     renderLayout,
     busy,
     checksHref,
+    outOfDate,
   }: {
     onDecide: (outcome: 'accepted' | 'overridden' | 'rejected', reason?: string) => void;
     commitBlocker?: string;
     renderLayout?: (facts: React.ReactNode, primary: React.ReactNode) => React.ReactNode;
     busy?: boolean;
     checksHref?: string;
+    outOfDate?: string;
   }) => {
-    const facts = <a href={checksHref}>View run</a>;
+    const facts = (
+      <>
+        <a href={checksHref}>View run</a>
+        {outOfDate}
+      </>
+    );
     const button = (
       <button
         disabled={Boolean(commitBlocker) || busy}
@@ -840,7 +847,7 @@ it.each([
       snapshotId={data.snapshot_id}
     />
   );
-  expect(screen.getByRole('alert')).toHaveTextContent(text);
+  expect(screen.getByText(new RegExp(text))).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Approve and commit' })).not.toBeInTheDocument();
   expect(screen.queryByText('Ready to commit')).not.toBeInTheDocument();
   const link = screen.getByRole('link', { name: 'Open current draft' });
