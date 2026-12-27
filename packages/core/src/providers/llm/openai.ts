@@ -33,6 +33,7 @@ import { extractJsonBlock } from './jsonExtract';
 import { tryParseWithRepair } from './jsonRepair';
 import { readProviderSse } from './sse';
 import { toOpenAIStructuredSchema } from './structuredSchema';
+import { withWebSources } from './web-sources';
 
 /**
  * Get proxy URL from environment variables
@@ -86,11 +87,14 @@ function requestError(error: unknown, signal?: AbortSignal): LLMProviderError {
 }
 
 /**
- * Carries an opaque Responses `reasoning` output item through the assistant
- * loop. Reasoning models need it replayed before the matching function_call
+ * Carries an opaque Responses output item (`reasoning` or `web_search_call`)
+ * through the assistant loop. Reasoning models need it replayed before the matching function_call
  * to continue a tool round with reasoning enabled.
  */
 const OPENAI_REASONING_BLOCK = 'openai_reasoning';
+
+/** Searches are billed one by one. A chat answer rarely needs more. */
+const MAX_WEB_SEARCHES = 5;
 
 type OpenAIResponsesInputItem = Record<string, unknown>;
 
@@ -100,7 +104,12 @@ interface OpenAIResponsesOutputItem {
   call_id?: string;
   name?: string;
   arguments?: string;
-  content?: Array<{ type?: string; text?: string; refusal?: string }>;
+  content?: Array<{
+    type?: string;
+    text?: string;
+    refusal?: string;
+    annotations?: Array<{ type?: string; url?: string; title?: string }>;
+  }>;
   [key: string]: unknown;
 }
 
@@ -632,9 +641,8 @@ export class OpenAIProvider implements LLMProvider {
     const maxTokens = options.maxTokens ?? 8192;
     const url = `${this.baseUrl}/responses`;
     const reasoning = openAIReasoningEffort(options.model, options.reasoningEffort);
-
-    try {
-      const response = await fetchWithProxy(url, {
+    const request = (webSearch: boolean) =>
+      fetchWithProxy(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -644,13 +652,17 @@ export class OpenAIProvider implements LLMProvider {
           model: options.model,
           ...(prompt.system ? { instructions: prompt.system } : {}),
           input: toOpenAIResponsesInput(prompt),
-          tools: tools.map((tool) => ({
-            type: 'function',
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.input_schema,
-            strict: false,
-          })),
+          tools: [
+            ...tools.map((tool) => ({
+              type: 'function',
+              name: tool.name,
+              description: tool.description,
+              parameters: tool.input_schema,
+              strict: false,
+            })),
+            ...(webSearch ? [{ type: 'web_search' }] : []),
+          ],
+          ...(webSearch ? { max_tool_calls: MAX_WEB_SEARCHES } : {}),
           tool_choice: 'auto',
           max_output_tokens: maxTokens,
           store: false,
@@ -662,6 +674,14 @@ export class OpenAIProvider implements LLMProvider {
         signal: options?.signal,
       });
 
+    try {
+      let response = await request(!!options.webSearch);
+      // Some models and accounts cannot search. The answer still matters.
+      if (response.status === 400 && options.webSearch) {
+        await response.body?.cancel();
+        response = await request(false);
+      }
+
       if (!response.ok) {
         throw new LLMProviderError(
           this.id,
@@ -671,7 +691,7 @@ export class OpenAIProvider implements LLMProvider {
       }
 
       const data: OpenAIResponsesResult = options.onText
-        ? await this.readResponsesStream(response, options.onText)
+        ? await this.readResponsesStream(response, options.onText, options.webSearch?.onSearch)
         : (JSON.parse(await response.text()) as OpenAIResponsesResult);
       if (data.status && !['completed', 'incomplete'].includes(data.status)) {
         throw new LLMProviderError(this.id, undefined, 'Provider did not complete the response');
@@ -679,14 +699,21 @@ export class OpenAIProvider implements LLMProvider {
       const toolCalls: ToolCall[] = [];
       const blocks: ContentBlock[] = [];
       let text = '';
+      let linked = '';
+      let searched = false;
       try {
         for (const item of data.output ?? []) {
-          if (item.type === 'reasoning') {
+          if (item.type === 'web_search_call') searched = true;
+          if (item.type === 'reasoning' || item.type === 'web_search_call') {
             blocks.push({ type: OPENAI_REASONING_BLOCK, item });
           } else if (item.type === 'message') {
             const itemText = openAIResponsesMessageText(item);
             if (itemText) {
               text += itemText;
+              linked += withWebSources(
+                itemText,
+                item.content?.flatMap((part) => part.annotations ?? [])
+              );
               blocks.push({ type: 'text', text: itemText });
             }
           } else if (item.type === 'function_call' && item.call_id && item.name) {
@@ -730,6 +757,7 @@ export class OpenAIProvider implements LLMProvider {
 
       return {
         tool_calls: toolCalls,
+        ...(searched ? { text: linked } : {}),
         stop_reason: stopReason,
         usage: {
           inputTokens: data.usage?.input_tokens ?? 0,
@@ -745,11 +773,17 @@ export class OpenAIProvider implements LLMProvider {
   // The terminal event repeats the complete response, so deltas are display only.
   private async readResponsesStream(
     response: Response,
-    onText: NonNullable<LLMGenerateOptions['onText']>
+    onText: NonNullable<LLMGenerateOptions['onText']>,
+    onSearch?: NonNullable<LLMGenerateOptions['webSearch']>['onSearch']
   ): Promise<OpenAIResponsesResult> {
     for await (const frame of readProviderSse(response)) {
       if (frame.data === '[DONE]') break;
-      let event: { type?: string; delta?: string; response?: OpenAIResponsesResult };
+      let event: {
+        type?: string;
+        delta?: string;
+        item?: OpenAIResponsesOutputItem;
+        response?: OpenAIResponsesResult;
+      };
       try {
         event = JSON.parse(frame.data) as typeof event;
       } catch {
@@ -758,6 +792,14 @@ export class OpenAIProvider implements LLMProvider {
       switch (event.type) {
         case 'response.output_text.delta':
           if (event.delta) await onText(event.delta);
+          break;
+        case 'response.output_item.added':
+        case 'response.output_item.done':
+          if (event.item?.type === 'web_search_call' && event.item.id)
+            await onSearch?.({
+              id: event.item.id,
+              status: event.type.endsWith('done') ? 'completed' : 'started',
+            });
           break;
         case 'response.completed':
         case 'response.incomplete':

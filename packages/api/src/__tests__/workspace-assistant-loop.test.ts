@@ -106,6 +106,42 @@ describe('metered Assistant loop', () => {
     expect(events.some((event) => event.type === 'operation')).toBe(false);
   });
 
+  it('shows a provider web search and saves the text that links its sources', async () => {
+    const { input, events } = fixture();
+    const generateWithTools = vi.fn(async (_prompt, _tools, options) => {
+      await options.webSearch.onSearch({ id: 'ws', status: 'started' });
+      await options.webSearch.onSearch({ id: 'ws', status: 'completed' });
+      return {
+        tool_calls: [],
+        stop_reason: 'end_turn',
+        text: 'It shipped ([example.com](https://example.com/)).',
+        _rawAssistantContent: [{ type: 'text', text: 'It shipped.' }],
+        usage,
+      };
+    });
+    const turn = {
+      ...input,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+      capabilities: {
+        readStructure: {
+          definition: { name: 'readStructure', description: 'Read', input_schema: {} },
+          execute: vi.fn(),
+        },
+      },
+    };
+    await runAssistantTurn({ ...turn, webSearch: true });
+    const operationId = expect.stringMatching(/^assistant:[a-f0-9]{64}$/);
+    expect(events.slice(1)).toEqual([
+      { type: 'operation', name: 'searchWeb', operationId, status: 'started' },
+      { type: 'operation', name: 'searchWeb', operationId, status: 'completed' },
+      { type: 'text', content: 'It shipped ([example.com](https://example.com/)).' },
+      { type: 'done', reason: 'completed' },
+    ]);
+    generateWithTools.mockResolvedValue({ tool_calls: [], usage } as never);
+    await runAssistantTurn(turn);
+    expect(generateWithTools.mock.calls[1]?.[2]).not.toHaveProperty('webSearch');
+  });
+
   it('cannot repeat a proposal after receiving an incomplete business outcome', async () => {
     const { input, events } = fixture();
     const execute = vi.fn().mockResolvedValue({ kind: 'content', status: 'candidate' });

@@ -6,7 +6,7 @@ import { actionFields, actionsByTurn } from './activity';
 import type { AssistantCapabilities } from './contracts';
 import type { ToolContext } from './tool-context';
 
-function bounded(value: unknown, ...fallbacks: unknown[]) {
+export function bounded(value: unknown, ...fallbacks: unknown[]) {
   for (const result of [value, ...fallbacks])
     if (JSON.stringify(result).length <= 16_000) return result;
   return {

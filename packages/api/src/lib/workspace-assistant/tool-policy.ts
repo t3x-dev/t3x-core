@@ -18,6 +18,7 @@ const toolRoles = {
   readAction: 'read',
   readNodeHistory: 'read',
   searchSources: 'read',
+  calculateTable: 'read',
   askClarification: 'question',
   presentWorkspace: 'display',
   showSchemaChangeCard: 'settings',

@@ -24,6 +24,7 @@ import { extractJsonBlock } from './jsonExtract';
 import { tryParseWithRepair } from './jsonRepair';
 import { readProviderSse } from './sse';
 import { normalizeClaudeStructuredData, toClaudeStructuredSchema } from './structuredSchema';
+import { withWebSources } from './web-sources';
 
 /**
  * Get proxy URL from environment variables
@@ -69,6 +70,15 @@ export interface ClaudeProviderConfig {
   baseUrl?: string;
 }
 
+/** Searches are billed one by one. A chat answer rarely needs more. */
+const MAX_WEB_SEARCHES = 5;
+
+interface ClaudeCitation {
+  url?: string;
+  title?: string;
+  [key: string]: unknown;
+}
+
 interface ClaudeMessage {
   content: Array<{
     type: string;
@@ -78,6 +88,8 @@ interface ClaudeMessage {
     text?: string;
     thinking?: string;
     signature?: string;
+    tool_use_id?: string;
+    citations?: ClaudeCitation[] | null;
   }>;
   stop_reason?: string;
   usage?: { input_tokens?: number; output_tokens?: number };
@@ -552,8 +564,8 @@ export class ClaudeProvider implements LLMProvider {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 120_000);
 
-    try {
-      const response = await fetchWithProxy(url, {
+    const request = (messages: LLMPrompt['messages'], webSearch: boolean) =>
+      fetchWithProxy(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -575,12 +587,17 @@ export class ClaudeProvider implements LLMProvider {
               }
             : { temperature }),
           ...(prompt.system && { system: prompt.system }),
-          messages: prompt.messages,
-          tools: tools.map((t) => ({
-            name: t.name,
-            description: t.description,
-            input_schema: t.input_schema,
-          })),
+          messages,
+          tools: [
+            ...tools.map((t) => ({
+              name: t.name,
+              description: t.description,
+              input_schema: t.input_schema,
+            })),
+            ...(webSearch
+              ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: MAX_WEB_SEARCHES }]
+              : []),
+          ],
           tool_choice: { type: 'auto' },
           ...(options.onText ? { stream: true } : {}),
           ...(options.stopSequences && { stop_sequences: options.stopSequences }),
@@ -588,25 +605,43 @@ export class ClaudeProvider implements LLMProvider {
         signal: controller.signal,
       });
 
-      if (!response.ok) {
-        throw new LLMProviderError(
-          this.id,
-          response.status,
-          `API request failed: ${response.status} ${await response.text()}`
-        );
-      }
-
-      const data = options.onText
-        ? await this.readMessageStream(response, options.onText)
-        : (JSON.parse(await response.text()) as ClaudeMessage);
+    try {
+      const content: ClaudeMessage['content'] = [];
+      const usage = { inputTokens: 0, outputTokens: 0 };
+      let webSearch = !!options.webSearch;
+      let data: ClaudeMessage;
+      let pauses = 0;
+      do {
+        const messages: LLMPrompt['messages'] = content.length
+          ? [...prompt.messages, { role: 'assistant', content: content as ContentBlock[] }]
+          : prompt.messages;
+        let response = await request(messages, webSearch);
+        // Some models and accounts cannot search. The answer still matters.
+        if (response.status === 400 && webSearch && !content.length) {
+          await response.body?.cancel();
+          webSearch = false;
+          response = await request(messages, false);
+        }
+        if (!response.ok) {
+          throw new LLMProviderError(
+            this.id,
+            response.status,
+            `API request failed: ${response.status} ${await response.text()}`
+          );
+        }
+        data = options.onText
+          ? await this.readMessageStream(response, options.onText, options.webSearch?.onSearch)
+          : (JSON.parse(await response.text()) as ClaudeMessage);
+        content.push(...data.content);
+        usage.inputTokens += data.usage?.input_tokens ?? 0;
+        usage.outputTokens += data.usage?.output_tokens ?? 0;
+        // A long search can pause. Sending the message back unchanged continues it.
+      } while (data.stop_reason === 'pause_turn' && pauses++ < 3);
+      if (data.stop_reason === 'pause_turn')
+        throw new LLMProviderError(this.id, undefined, 'Web search did not finish');
       clearTimeout(timeoutId);
 
-      const usage = {
-        inputTokens: data.usage?.input_tokens ?? 0,
-        outputTokens: data.usage?.output_tokens ?? 0,
-      };
-
-      const toolCalls: ToolCall[] = data.content
+      const toolCalls: ToolCall[] = content
         .filter(
           (c): c is typeof c & { id: string; name: string } =>
             c.type === 'tool_use' && typeof c.name === 'string' && typeof c.id === 'string'
@@ -620,11 +655,23 @@ export class ClaudeProvider implements LLMProvider {
             ? ('max_tokens' as const)
             : ('end_turn' as const);
 
+      const searched = content.some((block) => block.type === 'server_tool_use');
       return {
         tool_calls: toolCalls,
+        ...(searched
+          ? {
+              text: content
+                .map((block) =>
+                  block.type === 'text'
+                    ? withWebSources(block.text ?? '', block.citations ?? undefined)
+                    : ''
+                )
+                .join(''),
+            }
+          : {}),
         stop_reason: stopReason,
         usage,
-        _rawAssistantContent: data.content as ContentBlock[],
+        _rawAssistantContent: content as ContentBlock[],
       };
     } catch (error) {
       clearTimeout(timeoutId);
@@ -643,7 +690,8 @@ export class ClaudeProvider implements LLMProvider {
   // Rebuild the message a non-streaming call returns, including signed thinking.
   private async readMessageStream(
     response: Response,
-    onText: NonNullable<LLMGenerateOptions['onText']>
+    onText: NonNullable<LLMGenerateOptions['onText']>,
+    onSearch?: NonNullable<LLMGenerateOptions['webSearch']>['onSearch']
   ): Promise<ClaudeMessage> {
     const message: ClaudeMessage = { content: [], usage: {} };
     const toolInputs = new Map<number, string>();
@@ -660,6 +708,7 @@ export class ClaudeProvider implements LLMProvider {
           thinking?: string;
           signature?: string;
           stop_reason?: string;
+          citation?: ClaudeCitation;
         };
         usage?: ClaudeMessage['usage'];
       };
@@ -676,6 +725,13 @@ export class ClaudeProvider implements LLMProvider {
           break;
         case 'content_block_start':
           if (event.content_block) message.content[index] = { ...event.content_block };
+          if (event.content_block?.type === 'server_tool_use' && event.content_block.id)
+            await onSearch?.({ id: event.content_block.id, status: 'started' });
+          else if (
+            event.content_block?.type === 'web_search_tool_result' &&
+            event.content_block.tool_use_id
+          )
+            await onSearch?.({ id: event.content_block.tool_use_id, status: 'completed' });
           break;
         case 'content_block_delta':
           if (!block || !delta) break;
@@ -686,6 +742,8 @@ export class ClaudeProvider implements LLMProvider {
             toolInputs.set(index, (toolInputs.get(index) ?? '') + (delta.partial_json ?? ''));
           else if (delta.type === 'thinking_delta')
             block.thinking = (block.thinking ?? '') + (delta.thinking ?? '');
+          else if (delta.type === 'citations_delta' && delta.citation)
+            block.citations = [...(block.citations ?? []), delta.citation];
           else if (delta.type === 'signature_delta') block.signature = delta.signature;
           break;
         case 'content_block_stop': {

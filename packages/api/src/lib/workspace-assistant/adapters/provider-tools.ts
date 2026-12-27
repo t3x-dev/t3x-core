@@ -29,6 +29,7 @@ export async function invokeAssistantModel(
     streamPlainText: boolean;
     emitText: (text: string) => Promise<void>;
     emitProvisional: (text: string) => Promise<void>;
+    onWebSearch?: (search: { id: string; status: 'started' | 'completed' }) => Promise<void>;
   }
 ): Promise<AssistantModelResponse> {
   const { prompt, maxOutputTokens, tools, emitText } = step;
@@ -67,6 +68,7 @@ export async function invokeAssistantModel(
         const result = await provider.generateWithTools(prompt, tools, {
           ...options,
           onText: step.emitProvisional,
+          ...(step.onWebSearch ? { webSearch: { onSearch: step.onWebSearch } } : {}),
         });
         return { value: result, usage: result.usage };
       }

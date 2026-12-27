@@ -1,11 +1,13 @@
 import { WorkspaceAssistantEventSchema } from '@t3x-dev/api-client';
 import {
   BookOpen,
+  Calculator,
   Check,
   ChevronRight,
   CircleAlert,
   CircleDashed,
   GitCompare,
+  Globe,
   History,
   ListTree,
   type LucideIcon,
@@ -31,6 +33,8 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['readAction', [History, 'Activity']],
   ['readNodeHistory', [History, 'Field history']],
   ['searchSources', [Search, 'Sources']],
+  ['searchWeb', [Globe, 'Web search']],
+  ['calculateTable', [Calculator, 'Calculation']],
   ['requestProposal', [Sparkles, 'Proposed changes']],
   ['askClarification', [MessageCircleQuestion, 'Question']],
   ['presentWorkspace', [PanelsTopLeft, 'Preview']],
@@ -76,6 +80,10 @@ function runningLabel(activity?: WorkspaceAssistantActivity | null) {
       return 'Generating changes…';
     case 'searchSources':
       return 'Searching sources…';
+    case 'searchWeb':
+      return 'Searching the web…';
+    case 'calculateTable':
+      return 'Calculating…';
     case 'presentWorkspace':
       return 'Preparing preview…';
     case 'askClarification':
