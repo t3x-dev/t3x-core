@@ -1,14 +1,8 @@
+/** One part changes, the rest stays: a square with one block moved out. */
 export function T3XMark() {
   return (
-    <svg aria-hidden="true" width="28" height="28" viewBox="0 0 26 26">
-      <rect width="26" height="26" rx="7" fill="var(--text-primary)" />
-      <path
-        d="M7 8.5h12M13 8.5v10"
-        stroke="var(--surface-card)"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      <circle cx="19" cy="17.5" r="2.2" fill="var(--swatch-blue)" />
+    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 14 14" fill="currentColor">
+      <path d="M0 3h6v5h5v6H0zM9 0h5v5H9z" />
     </svg>
   );
 }
