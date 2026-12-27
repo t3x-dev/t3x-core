@@ -12,11 +12,17 @@ test('root README gives the idea and leaves technical detail to the developer pa
   const readme = readText('README.md');
 
   assert.match(readme, /Say what should change\. Stay in control of what does\./);
+  assert.match(readme, /If it keeps changing, use T3X\./);
   assert.match(readme, /change engine/);
-  assert.match(readme, /## What you can use it for/);
+  assert.match(readme, /## When to use T3X/);
+  // Say so in the README until infrastructure support ships.
+  assert.match(
+    readme,
+    /Docker Compose support is partial today, and Kubernetes\s+support is not available yet/
+  );
   assert.match(readme, /\(docs\/developers\.md\)/);
   assert.doesNotMatch(readme, /```/);
-  assert.doesNotMatch(readme, /YOps|YSchema|YAML|JSON|npm|deterministic/);
+  assert.doesNotMatch(readme, /YOps|YSchema|npm|deterministic/);
 });
 
 test('the developer page states coverage without exposing internal architecture', () => {

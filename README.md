@@ -5,8 +5,8 @@
 <h1 align="center">T3X</h1>
 
 <p align="center">
-  <strong>Say what should change. Stay in control of what does.</strong><br />
-  <sub>T3X is the change engine for the information you and your AI work on together.</sub>
+  <strong>If it keeps changing, use T3X.</strong><br />
+  <sub>The change engine for everything you and your AI work on. From book notes to Kubernetes.</sub>
 </p>
 
 <p align="center">
@@ -20,45 +20,50 @@
   <img src="https://img.shields.io/badge/alpha-v1.15.0%20public-green" alt="public alpha v1.15.0" />
 </p>
 
-## The idea
+## Everything important changes
 
-AI is good at writing things. It is less good at changing them. Ask it to update
-a plan, and you often get a whole new version back, with no easy way to see what
-moved, what was lost, or why.
+Plans change. Notes grow. Settings move. Now AI changes all of them, faster than
+anyone can check.
 
-T3X works on the change itself. You say what should be different, in your own
-words. T3X shows you exactly what would change, checks it against your rules, and
-waits for your yes. Then it remembers what changed, why, and who agreed.
+Most tools save the latest version. **T3X manages the change itself.** Say what
+should be different, in your own words. See exactly what would change. Approve
+it. T3X remembers what changed, why, and who agreed.
+
+**Say what should change. Stay in control of what does.**
 
 <p align="center">
   <img src=".github/assets/t3x-change-history.png" alt="A launch plan in T3X, showing the date and budget before and after a change" width="960" />
 </p>
 
-## What you can use it for
+## When to use T3X
 
-- **Plans and decisions.** Move a launch date or a budget, and keep the reason
-  with it.
-- **Product and team knowledge.** Turn conversations and notes into one agreed
-  version that everyone works from.
-- **AI assistants.** Improve the instructions your assistants follow, and see how
-  they changed over time.
-- **Settings behind your software.** Let people and AI suggest updates without
-  letting mistakes slip through.
+| When you are... | T3X gives you... |
+|:--|:--|
+| Reading a novel or doing research | Notes and summaries that grow with you, not a pile of chats |
+| Talking something through as a group | One agreed version of what was decided, and why |
+| Planning a launch, a product or a trip | A plan everyone trusts, with every change explained |
+| Building AI assistants | Instructions you can improve, compare and undo |
+| Working with JSON or YAML | Exact edits that are checked before they count |
+| Running Docker Compose or Kubernetes | Infrastructure changes you can read, check and approve *(Compose is partial, Kubernetes is next)* |
 
-## Why use T3X
+One simple rule: **if it has to stay right while it changes, it belongs in T3X.**
 
-- **See it first.** Nothing becomes final until someone approves it.
-- **Small, exact changes.** Everything you did not ask to change stays as it was.
+## Why T3X
+
+- **You decide.** Nothing becomes final until someone approves it.
+- **Only the change changes.** Everything else stays exactly as it was.
 - **Your rules apply.** T3X points out what is missing or does not fit.
 - **Nothing is forgotten.** Look back at any change, understand it, and undo it.
-- **People and AI follow the same path.** An AI's suggestion gets the same review
-  as anyone else's.
+- **People and AI work the same way.** Every suggestion gets the same review.
 
-## Where we are going
+## Our vision
 
-More of our work will be written and updated by AI. We think people should still
-decide what becomes true. Our goal is one trusted place where ideas from people
-and AI become agreed changes, for any kind of structured information.
+AI will write most of the world's plans, knowledge and infrastructure. People
+should still decide what becomes true.
+
+We are building the place where that happens: one engine that takes any idea,
+from a person or an AI, and turns it into a change everyone can trust. The same
+way for a page of notes and for the systems a company runs on.
 
 ## Get started
 
@@ -67,8 +72,9 @@ and AI become agreed changes, for any kind of structured information.
 - Building with T3X? Go to the [developer page](docs/developers.md) for a
   one-minute example, local setup and what is supported today.
 
-T3X is in public alpha, so things can still change. This README describes
-[**T3X v1.15.0**](https://github.com/t3x-dev/t3x-core/releases/tag/t3x-v1.15.0).
+T3X is in public alpha. Docker Compose support is partial today, and Kubernetes
+support is not available yet. The developer page lists what works now. This
+README describes [**T3X v1.15.0**](https://github.com/t3x-dev/t3x-core/releases/tag/t3x-v1.15.0).
 Earlier releases are discontinued.
 
 [Limitations](docs/limitations.md) ·
