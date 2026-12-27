@@ -33,7 +33,7 @@ it. T3X remembers what changed, why, and who agreed.
 **Say what should change. Stay in control of what does.**
 
 <p align="center">
-  <img src=".github/assets/t3x-how-it-works.svg" alt="You, your team or your AI suggest a change. T3X shows it, checks it and asks for approval. Everyone gets one trusted version, and every change is remembered." width="960" />
+  <img src=".github/assets/t3x-how-it-works.svg" alt="Any idea becomes one clear change, and then shared truth that keeps evolving." width="960" />
 </p>
 
 ## When to use T3X
