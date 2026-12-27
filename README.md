@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://www.t3x.dev">Website</a> &middot;
   <a href="https://docs.t3x.dev">Docs</a> &middot;
+  <a href="#run-it-on-your-computer">Run it locally</a> &middot;
   <a href="docs/developers.md">For developers</a>
 </p>
 
@@ -65,16 +66,48 @@ We are building the place where that happens: one engine that takes any idea,
 from a person or an AI, and turns it into a change everyone can trust. The same
 way for a page of notes and for the systems a company runs on.
 
-## Get started
+## Run it on your computer
 
-- Visit [t3x.dev](https://www.t3x.dev) to learn more.
+T3X is open source and runs locally, with your data in a folder on your own
+machine. You need [Node.js](https://nodejs.org) 20 or newer and
+[pnpm](https://pnpm.io/installation) 10 or newer.
+
+**1. Get T3X**
+
+```bash
+git clone https://github.com/t3x-dev/t3x-core.git
+cd t3x-core
+pnpm install
+```
+
+**2. Start it** in two terminals, both inside the `t3x-core` folder
+
+```bash
+pnpm dev:api
+```
+
+```bash
+pnpm dev:webui
+```
+
+**3. Open [localhost:3000](http://localhost:3000)**, choose **New repository**, and
+make your first change. No account or database setup is needed.
+
+**To chat with AI**, run `cp .env.example .env`, add your OpenAI or Anthropic key
+to the new `.env` file, and restart `pnpm dev:api`. Everything else works without
+a key.
+
+This setup has no login, so keep it on your own machine. For Docker, using the
+engines in your own code, and what is supported today, see the
+[developer page](docs/developers.md).
+
+## Learn more
+
+- Visit [t3x.dev](https://www.t3x.dev).
 - Read the [documentation](https://docs.t3x.dev).
-- Building with T3X? Go to the [developer page](docs/developers.md) for a
-  one-minute example, local setup and what is supported today.
 
 T3X is in public alpha. Docker Compose support is partial today, and Kubernetes
-support is not available yet. The developer page lists what works now. This
-README describes [**T3X v1.15.0**](https://github.com/t3x-dev/t3x-core/releases/tag/t3x-v1.15.0).
+support is not available yet. This README describes [**T3X v1.15.0**](https://github.com/t3x-dev/t3x-core/releases/tag/t3x-v1.15.0).
 Earlier releases are discontinued.
 
 [Limitations](docs/limitations.md) ·

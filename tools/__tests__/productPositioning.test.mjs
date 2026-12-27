@@ -10,6 +10,7 @@ function readText(path) {
 
 test('root README gives the idea and leaves technical detail to the developer page', () => {
   const readme = readText('README.md');
+  const { scripts: rootScripts } = JSON.parse(readText('package.json'));
 
   assert.match(readme, /Say what should change\. Stay in control of what does\./);
   assert.match(readme, /If it keeps changing, use T3X\./);
@@ -21,8 +22,14 @@ test('root README gives the idea and leaves technical detail to the developer pa
     /Docker Compose support is partial today, and Kubernetes\s+support is not available yet/
   );
   assert.match(readme, /\(docs\/developers\.md\)/);
-  assert.doesNotMatch(readme, /```/);
-  assert.doesNotMatch(readme, /YOps|YSchema|npm|deterministic/);
+  assert.match(readme, /## Run it on your computer/);
+  for (const script of readme.match(/pnpm dev:\w+/g) ?? []) {
+    assert.ok(
+      rootScripts[script.slice('pnpm '.length)],
+      `README.md uses missing script: ${script}`
+    );
+  }
+  assert.doesNotMatch(readme, /YOps|YSchema|deterministic/);
 });
 
 test('the developer page states coverage without exposing internal architecture', () => {

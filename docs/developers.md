@@ -131,18 +131,11 @@ and you need to know that each change was exact, checked and agreed.
 
 ## Run the full application
 
-The WebUI adds chat, private drafts, review and history. Chat needs an AI
-provider key. Editing, review and history do not.
+The [README](../README.md#run-it-on-your-computer) covers local setup. The API
+runs at `localhost:8000` and the WebUI at `localhost:3000`. Local data is kept in
+`.t3x/` inside the repository folder.
 
-```bash
-git clone https://github.com/t3x-dev/t3x-core.git
-cd t3x-core
-pnpm install
-pnpm dev:api     # http://localhost:8000
-pnpm dev:webui   # http://localhost:3000, in a second terminal
-```
-
-Requires Node.js 20+ and pnpm 10+. To run it with Docker instead:
+To run T3X with Docker instead:
 
 ```bash
 cp .env.example .env
