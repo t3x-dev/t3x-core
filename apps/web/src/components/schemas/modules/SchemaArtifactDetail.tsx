@@ -127,14 +127,14 @@ function ModuleArtifactDetail({
             </SectionHeading>
             <div
               aria-label={`${artifact.title} instance views`}
-              className="flex h-7 w-full gap-[3px] rounded-[4px] bg-[var(--surface-app)] p-[1.5px] min-[561px]:w-auto"
+              className="flex h-7 w-full gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px] min-[561px]:w-auto"
               role="tablist"
             >
               {MODULE_VIEWS.map((item) => (
                 <button
                   aria-controls={`${panelId}-panel`}
                   aria-selected={view === item.id}
-                  className={`h-full flex-1 rounded-[4px] border px-3 text-[10px] font-semibold transition-colors min-[561px]:flex-none ${view === item.id ? 'border-[var(--stroke-divider)] bg-[var(--surface-elevated)] text-[var(--text-primary)]' : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)]'}`}
+                  className={`h-full flex-1 rounded-xs border px-3 text-[10px] font-semibold transition-colors min-[561px]:flex-none ${view === item.id ? 'border-[var(--stroke-divider)] bg-[var(--surface-elevated)] text-[var(--text-primary)]' : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)]'}`}
                   id={`${panelId}-${item.id}-tab`}
                   key={item.id}
                   onClick={() => setView(item.id)}
@@ -286,7 +286,7 @@ function RenderedField({
 
 function ModuleYamlView({ yaml }: { yaml: string }) {
   return (
-    <pre className="min-h-[320px] overflow-auto bg-[var(--surface-panel)] p-4 font-mono text-[11px] leading-5 text-[var(--text-primary)]">
+    <pre className="min-h-[320px] overflow-auto bg-[var(--surface-panel)] p-4 font-mono text-xs leading-5 text-[var(--text-primary)]">
       <code>{yaml}</code>
     </pre>
   );
@@ -388,7 +388,7 @@ function SectionHeading({
 }) {
   return (
     <div>
-      <h4 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.07em] text-[var(--text-primary)]">
+      <h4 className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.07em] text-[var(--text-primary)]">
         <span className="flex size-5 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--accent-commit)_10%,transparent)] text-[10px] text-[var(--accent-commit)]">
           {index}
         </span>
@@ -454,12 +454,12 @@ function ArtifactHeader({ artifact }: { artifact: SchemaArtifactPreview }) {
       <SchemaArtifactIcon artifact={artifact} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">{artifact.title}</h3>
+          <h3 className="text-base font-semibold text-[var(--text-primary)]">{artifact.title}</h3>
           <Badge variant={artifact.kind === 'core' ? 'commit' : 'outline'}>{artifact.kind}</Badge>
           <Badge variant="outline">{familyLabel(artifact.family)}</Badge>
           <Badge variant="success">{artifact.status}</Badge>
         </div>
-        <p className="mt-1 font-mono text-[11px] text-[var(--text-tertiary)]">
+        <p className="mt-1 font-mono text-xs text-[var(--text-tertiary)]">
           {artifact.canonicalName}@{artifact.version}
         </p>
         <p className="mt-2 max-w-[760px] text-[13px] leading-5 text-[var(--text-secondary)]">

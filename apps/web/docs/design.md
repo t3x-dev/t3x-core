@@ -352,6 +352,25 @@ isolation, leave text in chat and another card, trigger a render failure
 and retry. Both inputs must remain usable. A display retry follows the
 [command recovery rules](business.md#b-05-failure-and-recovery-feedback).
 
+### Changes
+
+One change looks the same in chat, a tool panel, Review, History and a pull
+request. Use [`ChangeCard`](../src/components/changes/ChangeCard.tsx) for a change
+someone acts on, and [`ChangeRow`](../src/components/changes/ChangeRow.tsx) for each
+field in it. Between stages, only the stage and its next action change.
+
+- **Show what changed first.** Lead with the headline, then where each change is
+  and its value. Put IDs, hashes, exact paths and evidence in the row's details.
+- **Use one headline.** [`changeHeadline`](../src/domain/changes/changePresentation.ts)
+  writes the title for the proposal, its Review, its commit and History.
+- **Keep one left edge.** Text starts 16px inside the card. Values sit 24px further
+  in, beside their sign. Use 4, 8, 12, 16 or 24px between elements.
+- **Keep one main action.** Place it lower right and name the next step.
+- **Account for what is hidden.** Say how many changes or list items are not
+  shown. Show null, empty text and missing values as different things.
+
+See every kind and stage at `/dev/ui-components` in development.
+
 ### Layout and density
 
 Choose density by region and task. A single page can use both patterns.
@@ -406,18 +425,16 @@ respects access and carries the intended context.
 
 ### Corner radius
 
-Choose a scale by component size and density across the WebUI. Use **Compact**
-for everyday workbench surfaces, including wide data tables. Use **Roomy**
-for larger, more generously padded components such as a standalone reading
-card or dialog. A compact toolbar inside a large card keeps its own scale.
+Use one scale across the WebUI. The variables live in
+[globals.css](../src/app/globals.css). Do not write a pixel radius in a component.
 
-| Component | Compact | Roomy |
+| Component | Variable | Value |
 | --- | --- | --- |
-| Panel, card, or table perimeter | 8px | 12px |
-| Button | 7px | 8px |
-| Input, selector, or control group | 6px | 8px |
-| Small inset element | 4px | 6px |
-| Shared edge or continuous data row | 0px | 0px |
+| Panel, card, dialog, or table perimeter | `--corner-surface` | 8px |
+| Button, input, selector, or control group | `--corner-control` | 6px |
+| Small inset mark, such as a key or a highlighted word | `--corner-mark` | 4px |
+| Badge, status, or avatar | `--corner-pill` | Full |
+| Shared edge or continuous data row | None | 0 |
 
 Round the exposed corners of a joined surface. Use dividers between rows
 and adjoining panes. For example, a tree and its inspector share one rounded

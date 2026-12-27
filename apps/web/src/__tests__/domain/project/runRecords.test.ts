@@ -144,7 +144,7 @@ describe('Run list identity and filtering', () => {
     Object.assign((changed.payload.snapshot as { transition: object }).transition, { checks: {} });
     expect(recordGroups([receipt, changed])).toHaveLength(2);
   });
-  it('uses the operation name and exact location without inventing a title for an unsupported shape', () => {
+  it('uses the operation name and the field it changes without inventing a title for an unsupported shape', () => {
     const row = review(16);
     const preview = {
       name: 'set',
@@ -153,10 +153,10 @@ describe('Run list identity and filtering', () => {
       total: 2,
     };
     row.payload.operation_preview = preview;
-    expect(runTitle(row)).toBe('Set items/setup/done +1 more');
+    expect(runTitle(row)).toBe('Set Done in Setup +1 more');
     preview.path = 'content/trees/[key=candidate]/children/[key="x/y"]/slots/done';
     preview.location = preview.path;
-    expect(runTitle(row)).toBe('Set ' + preview.path + ' +1 more');
+    expect(runTitle(row)).toBe('Set Done in x/y +1 more');
     preview.name = 'other';
     expect(runTitle(row)).toBe('Review #16');
     delete row.payload.operation_preview;

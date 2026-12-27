@@ -161,20 +161,25 @@ html[data-reduced-motion="true"] *::after {
   --h-header: 42px;
   --h-toolbar: 36px;
 
-  /* Border Radius - rounder, modern */
-  --radius: 0.75rem;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-2xl: 20px;
-  --radius-full: 9999px;
+  /* Corners. Choose by role: a card or panel, a control, a mark inside a row, or a pill.
+     Never write a pixel radius in a component. See docs/design.md. */
+  --corner-surface: 8px;
+  --corner-control: 6px;
+  --corner-mark: 4px;
+  --corner-pill: 9999px;
 
-  /* Dense workbench radius profile — matched to the State surface */
-  --radius-workbench: 10px;
-  --radius-workbench-group: 6px;
-  --radius-workbench-control: 5px;
-  --radius-workbench-inner: 4px;
+  /* Earlier names for the same corners. */
+  --radius: var(--corner-surface);
+  --radius-sm: var(--corner-control);
+  --radius-md: var(--corner-surface);
+  --radius-lg: var(--corner-surface);
+  --radius-xl: var(--corner-surface);
+  --radius-2xl: var(--corner-surface);
+  --radius-full: var(--corner-pill);
+  --radius-workbench: var(--corner-surface);
+  --radius-workbench-group: var(--corner-control);
+  --radius-workbench-control: var(--corner-control);
+  --radius-workbench-inner: var(--corner-mark);
 
   /* Modern Shadows - softer, layered (Linear/Vercel style) */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -325,7 +330,7 @@ html[data-reduced-motion="true"] *::after {
   --glass-blur: 8px;
   --noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
   /* Layout */
-  --radius-xs: 6px;
+  --radius-xs: var(--corner-control);
   --shadow-sm-unified: 0 1px 3px rgba(0, 0, 0, 0.06);
   --shadow-md-unified: 0 4px 12px rgba(0, 0, 0, 0.08);
 
@@ -732,11 +737,11 @@ h3,
 }
 
 .react-flow__handle-left {
-  border-radius: 4px 8px 8px 4px;
+  border-radius: var(--corner-mark) var(--corner-surface) var(--corner-surface) var(--corner-mark);
 }
 
 .react-flow__handle-right {
-  border-radius: 8px 4px 4px 8px;
+  border-radius: var(--corner-surface) var(--corner-mark) var(--corner-mark) var(--corner-surface);
 }
 
 /* Shimmer effect for skeleton loaders */
@@ -859,7 +864,7 @@ h3,
   cursor: pointer;
   font-weight: 500;
   transition: all 0.15s ease;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 2px 6px;
   color: #374151;
 }
@@ -908,14 +913,15 @@ h3,
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 
-  /* Radius - using var() for calc expressions */
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  /* Radius utilities use the same corners as the style sheets. */
+  --radius-xs: var(--corner-mark);
+  --radius-sm: var(--corner-mark);
+  --radius-md: var(--corner-control);
+  --radius-lg: var(--corner-surface);
+  --radius-xl: var(--corner-surface);
+  --radius-2xl: var(--corner-surface);
+  --radius-3xl: var(--corner-surface);
+  --radius-4xl: var(--corner-surface);
 
   /* Colors - Reference CSS variables so .dark override works */
   --color-background: var(--background);
@@ -964,7 +970,7 @@ h3,
   display: flex;
   align-items: stretch;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 22px;
   min-height: 22px;
 }
@@ -1035,7 +1041,7 @@ h3,
 .word-add {
   background: var(--diff-add-word);
   color: var(--text-primary);
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   padding: 1px 4px;
   font-weight: 600;
   box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.3);
@@ -1043,7 +1049,7 @@ h3,
 .word-rm {
   background: var(--diff-rm-word);
   color: var(--text-primary);
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   padding: 1px 4px;
   text-decoration: line-through;
   box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.3);
@@ -1051,7 +1057,7 @@ h3,
 .word-src {
   background: var(--merge-src-word);
   color: var(--text-primary);
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   padding: 1px 4px;
   font-weight: 600;
   box-shadow: 0 0 0 1px rgba(107, 138, 255, 0.3);
@@ -1059,7 +1065,7 @@ h3,
 .word-tgt {
   background: var(--merge-tgt-word);
   color: var(--text-primary);
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   padding: 1px 4px;
   font-weight: 600;
   box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.3);
@@ -1103,7 +1109,7 @@ h3,
 .ext-yaml-tree {
   margin: 6px 6px;
   padding: 6px 0 4px;
-  border-radius: var(--radius-xs, 6px);
+  border-radius: var(--corner-mark);
   background: var(--surface, rgba(255, 255, 255, 0.03));
   border: 1px solid var(--stroke-default);
   position: relative;
@@ -1133,7 +1139,7 @@ h3,
   align-items: center;
   gap: 0;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 24px;
   padding: 0 8px;
 }
@@ -1288,7 +1294,7 @@ h3,
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.6px;
@@ -1328,9 +1334,9 @@ h3,
 }
 .diff-pill {
   padding: 3px 10px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  border-radius: 20px;
+  border-radius: var(--corner-pill);
   font-family: var(--font-mono);
   display: flex;
   align-items: center;
@@ -1349,12 +1355,12 @@ h3,
 .diff-toggle-group {
   display: flex;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-xs, 6px);
+  border-radius: var(--corner-mark);
   overflow: hidden;
 }
 .diff-toggle {
   padding: 4px 10px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   background: transparent;
@@ -1370,7 +1376,7 @@ h3,
 /* ═══ 4. MERGE — YAML Tree Cards ═══ */
 .merge-yaml-card {
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--corner-surface);
   margin-bottom: 12px;
   overflow: hidden;
   background: var(--surface, rgba(255, 255, 255, 0.03));
@@ -1391,7 +1397,7 @@ h3,
   background: var(--surface-alt, rgba(255, 255, 255, 0.02));
 }
 .merge-yaml-card-head .mch-type {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-family: var(--font-mono);
   text-transform: uppercase;
@@ -1450,19 +1456,19 @@ h3,
   padding: 10px 14px;
   background: var(--surface-alt, rgba(255, 255, 255, 0.02));
   align-items: center;
-  border-radius: 0 0 var(--radius-lg, 12px) var(--radius-lg, 12px);
+  border-radius: 0 0 var(--corner-surface) var(--corner-surface);
 }
 .merge-yaml-actions.unresolved-bar {
   border-left: 3px solid var(--diff-mod-accent);
 }
 .res-btn {
   padding: 6px 16px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.12));
   background: var(--surface, rgba(255, 255, 255, 0.03));
   color: var(--text-2);
-  border-radius: var(--radius-xs, 6px);
+  border-radius: var(--corner-mark);
   cursor: pointer;
   transition: all 0.15s;
   font-family: var(--font-geist-sans, "Geist"), system-ui, sans-serif;
@@ -1501,7 +1507,7 @@ h3,
 }
 .merge-source-only {
   border: 1px solid var(--merge-src-accent);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--corner-surface);
   margin-bottom: 12px;
   overflow: hidden;
   background: var(--merge-src-bg);
@@ -1512,10 +1518,10 @@ h3,
 .merge-auto-collapsed {
   padding: 10px 14px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--corner-surface);
   margin-bottom: 16px;
   background: var(--surface-alt, rgba(255, 255, 255, 0.02));
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-dim);
   display: flex;
   align-items: center;
@@ -1527,7 +1533,7 @@ h3,
 .leaf-frame {
   margin: 6px 8px;
   padding: 4px 0;
-  border-radius: var(--radius-xs, 6px);
+  border-radius: var(--corner-mark);
   border: 1px solid var(--stroke-default);
   background: var(--surface, transparent);
   transition:
@@ -1541,7 +1547,7 @@ h3,
 .leaf-frame-head {
   padding: 5px 10px;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1561,7 +1567,7 @@ h3,
   font-size: 10px;
   font-weight: 600;
   padding: 1px 6px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
 }
 .leaf-slot {
   padding: 2px 10px 2px 24px;
@@ -1628,7 +1634,7 @@ h3,
 .leaf-highlight-pass {
   background: rgba(74, 222, 128, 0.15);
   padding: 1px 5px;
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   border-bottom: 2px solid rgba(74, 222, 128, 0.5);
   cursor: help;
   transition: background 0.15s;
@@ -1639,7 +1645,7 @@ h3,
 .leaf-highlight-fail {
   background: rgba(248, 113, 113, 0.15);
   padding: 1px 5px;
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   border-bottom: 2px solid rgba(248, 113, 113, 0.5);
   color: #f87171;
   cursor: help;
@@ -1657,9 +1663,9 @@ h3,
   align-items: center;
   gap: 4px;
   padding: 4px 10px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  border-radius: var(--radius-xs, 6px);
+  border-radius: var(--corner-mark);
 }
 .leaf-assertion-badge.passed {
   background: rgba(74, 222, 128, 0.1);
@@ -1671,7 +1677,7 @@ h3,
 }
 .constraint-card {
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-xs, 6px);
+  border-radius: var(--corner-mark);
   padding: 8px 10px;
   margin-bottom: 6px;
   background: var(--surface, rgba(255, 255, 255, 0.03));
@@ -1703,7 +1709,7 @@ h3,
   font-family: var(--font-mono);
 }
 .constraint-card .ct-value {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-2);
   margin-top: 4px;
 }
@@ -1725,7 +1731,7 @@ h3,
   gap: 6px;
   padding: 6px 8px;
   font-size: 12px;
-  border-radius: var(--radius-xs, 6px);
+  border-radius: var(--corner-mark);
   margin-bottom: 4px;
 }
 .assertion-row.pass-bg {
@@ -1908,7 +1914,7 @@ h3,
 }
 .dark ::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
-  border-radius: 9999px;
+  border-radius: var(--corner-pill);
 }
 .dark ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
@@ -1934,7 +1940,7 @@ h3,
 
 .chat-scrollbar::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 9999px;
+  border-radius: var(--corner-pill);
 }
 
 .chat-scrollbar:hover::-webkit-scrollbar-thumb {
@@ -2070,7 +2076,7 @@ h3,
 .prose-chat code {
   font-size: 0.875em;
   padding: 0.15em 0.35em;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--hover-bg);
   color: var(--accent-commit);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -2079,7 +2085,7 @@ h3,
 .prose-chat pre {
   margin: 0.6em 0;
   padding: 0.75em 1em;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: oklch(0.15 0.01 260);
   overflow-x: auto;
 }

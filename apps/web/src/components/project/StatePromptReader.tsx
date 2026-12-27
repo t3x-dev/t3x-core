@@ -150,7 +150,7 @@ export function StatePromptReader({
         <div className="flex flex-wrap items-center gap-2 pb-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+              <span className="font-mono text-xs font-semibold text-[var(--text-secondary)]">
                 prompt <span className="text-[var(--text-tertiary)]">/</span>{' '}
                 <span className="text-[var(--text-primary)]">{model.name}</span>
               </span>
@@ -181,7 +181,7 @@ export function StatePromptReader({
                 aria-controls={`prompt-reader-panel-${view.id}`}
                 aria-selected={activeView === view.id}
                 className={cn(
-                  'flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[11px] font-bold text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)]',
+                  'flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-xs font-bold text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)]',
                   activeView === view.id &&
                     'border-[var(--accent-commit)] text-[var(--accent-commit)]'
                 )}

@@ -40,21 +40,21 @@
 .controls select {
   padding: 4px;
   background: var(--surface-card);
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   font: inherit;
 }
 .variants {
   background: var(--surface-panel);
   border: 1px solid var(--stroke-divider);
   padding: 2px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   gap: 2px;
 }
 .variants button {
   padding: 5px 11px;
   min-height: 28px;
   white-space: nowrap;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   display: flex;
   gap: 6px;
   align-items: center;
@@ -169,7 +169,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
 }
 .page[data-layout="list"] .item {
@@ -188,13 +188,13 @@
   box-shadow: none;
 }
 .page[data-layout="list"] .item:first-child {
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
 }
 .page[data-layout="list"] .item:last-child {
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 var(--corner-surface) var(--corner-surface);
 }
 .page[data-layout="list"] .item:only-child {
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
 }
 .page[data-layout="list"] .item + .item {
   border-top: 1px solid var(--stroke-divider);
@@ -214,7 +214,7 @@
 .page[data-layout="list"] .name > span {
   border: 1px solid var(--stroke-divider);
   padding: 0 6px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .page[data-layout="list"] .item p {
   font-size: 13px;
@@ -340,7 +340,7 @@
     display: none;
   }
   .controls {
-    font-size: 11px;
+    font-size: 12px;
     padding-inline: 10px;
   }
   .controls select {
@@ -352,7 +352,7 @@
     padding: 4px 5px;
   }
   .variants b {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 @media (max-width: 440px) {
@@ -371,7 +371,7 @@
     height: 30px;
   }
   .page[data-layout="list"] .metadata {
-    font-size: 11px;
+    font-size: 12px;
     gap: 8px;
   }
 }
@@ -437,7 +437,7 @@
   aspect-ratio: 2.08;
   overflow: hidden;
   border: 1px solid var(--stroke-default);
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
   background: var(--workbench-ground);
   box-shadow: 0 1px 4px #192c4608;
 }

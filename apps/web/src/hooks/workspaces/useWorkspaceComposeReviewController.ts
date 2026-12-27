@@ -16,6 +16,7 @@ import {
   matchesReviewDraft,
 } from '@/domain/workspaces/authoringReview';
 import { EMPTY_WORKSPACE_REVIEW } from '@/domain/workspaces/changeDecision';
+import { reviewTitle } from '@/domain/workspaces/reviewTitle';
 import {
   rebindWorkspaceCandidate,
   workspaceSchemaBindingsEqual,
@@ -495,7 +496,7 @@ export function useWorkspaceComposeReviewController({
               expected_workspace_revision: (inspected ?? authoringView).workspaceRevision,
               expected_revision: (inspected ?? authoringView).compositionRevision,
               expected_ref_head: (inspected ?? authoringView).basis.refHead,
-              reason: `Review ${authoringView.netDiff.length} authoring Workspace changes.`,
+              reason: reviewTitle(authoringView),
             }
           );
           if (

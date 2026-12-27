@@ -125,9 +125,7 @@ function FieldGroups({ groups }: { groups: readonly FieldChangeGroup[] }) {
                   {group.label}
                 </h3>
                 {group.breadcrumb ? (
-                  <p className="truncate text-[11px] text-[var(--text-tertiary)]">
-                    {group.breadcrumb}
-                  </p>
+                  <p className="truncate text-xs text-[var(--text-tertiary)]">{group.breadcrumb}</p>
                 ) : null}
               </div>
               <Badge variant={KIND_BADGE[group.kind]}>{KIND_LABEL[group.kind]}</Badge>
@@ -200,7 +198,7 @@ function OperationList({ operations }: { operations: readonly unknown[] }) {
                 <div className="font-mono font-semibold text-[var(--text-primary)]">
                   {operationLabel(operation, index)}
                 </div>
-                <div className="mt-0.5 line-clamp-2 break-words font-mono text-[11px] text-[var(--text-secondary)]">
+                <div className="mt-0.5 line-clamp-2 break-words font-mono text-xs text-[var(--text-secondary)]">
                   {operationDetail(operation)}
                 </div>
               </div>

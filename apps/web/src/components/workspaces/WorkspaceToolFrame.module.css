@@ -21,7 +21,7 @@
   border-bottom: 1px solid var(--stroke-divider);
 }
 .frame > header h2 {
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.25;
   font-weight: 600;
 }
@@ -90,9 +90,8 @@
   padding-block: 8px;
 }
 .frame:has(.title) > footer {
-  padding-inline: 12px;
-  gap: 6px;
+  gap: 8px;
 }
 .frame:has(.title) > footer button {
-  padding-inline: 8px;
+  padding-inline: 12px;
 }

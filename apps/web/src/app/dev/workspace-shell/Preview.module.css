@@ -48,7 +48,7 @@
   padding: 4px;
   color: var(--teal);
   background: color-mix(in srgb, var(--teal) 10%, transparent);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
 }
 
 .preview [aria-current="page"] svg {
@@ -63,7 +63,7 @@
   min-height: 34px;
   padding: 5px 11px;
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   font-size: 0.8125rem;
   font-weight: 500;
 }
@@ -100,7 +100,7 @@
 
 .options h3 {
   font-weight: 600;
-  font-size: 0.9375rem;
+  font-size: 16px;
 }
 
 .choices {
@@ -112,7 +112,7 @@
   flex: 1;
   min-width: 0;
   padding: 12px 8px 8px;
-  border-radius: 10px;
+  border-radius: var(--corner-control);
   font-size: 0.875rem;
   color: var(--text-secondary);
   border: 1px solid var(--stroke-default);
@@ -202,7 +202,7 @@
   width: 100%;
   text-align: start;
   padding: 10px 8px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   gap: 10px;
 }
 

@@ -1,0 +1,201 @@
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.row {
+  padding: 12px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  overflow-wrap: anywhere;
+}
+
+.row[data-focused-change],
+.row:has(> [data-focused-change]) {
+  box-shadow: inset 3px 0 var(--accent-commit);
+}
+
+.row > button,
+.row summary,
+.row > p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 4px;
+  text-align: start;
+}
+
+.row > button > svg,
+.row summary > svg {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+}
+
+.row > button[aria-expanded="true"] > svg,
+.row [open] > summary > svg {
+  transform: rotate(180deg);
+}
+
+.row > button:hover > svg,
+.row summary:hover > svg,
+.row :is(button, summary):hover strong {
+  color: var(--accent-commit);
+}
+
+.row > button:focus-visible,
+.row summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--corner-mark);
+}
+
+.row summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.row summary::-webkit-details-marker {
+  display: none;
+}
+
+.where {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.where strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.value {
+  display: grid;
+  gap: 4px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.sign {
+  font-weight: 600;
+  text-align: center;
+}
+
+.line[data-kind="added"] > .sign {
+  color: var(--status-success);
+}
+
+.line[data-kind="edited"] > .sign {
+  color: var(--status-warning);
+}
+
+.line[data-kind="removed"] > .sign {
+  color: var(--status-error);
+}
+
+.text {
+  white-space: pre-wrap;
+}
+
+.value:not([data-expanded]) .text:not([data-full]),
+.items li > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.line[data-kind="removed"] .text,
+.text del {
+  color: var(--text-secondary);
+}
+
+.text del {
+  text-decoration-color: var(--status-error);
+  text-decoration-thickness: 1px;
+}
+
+.text del:has(+ ins) {
+  margin-inline-end: 4px;
+}
+
+.text ins {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--status-success) 16%, transparent);
+  text-decoration: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.items {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items li {
+  display: flex;
+  gap: 8px;
+}
+
+.items[data-list] li:not(.quiet)::before {
+  content: "•";
+  color: var(--text-secondary);
+}
+
+.items strong {
+  flex: none;
+  max-width: 40%;
+  font-weight: 500;
+}
+
+.quiet,
+.note {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.note,
+.details {
+  margin-inline-start: 24px;
+}
+
+.details > a,
+.details > button {
+  justify-self: start;
+}
+
+.details {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@media (pointer: coarse) {
+  .row > button,
+  .row summary {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row > button > svg,
+  .row summary > svg {
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+}

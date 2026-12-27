@@ -413,7 +413,7 @@ export function SchemaModuleRegistry({
             </div>
             {selectedTags.size > 0 ? (
               <button
-                className="text-[11px] font-medium text-[var(--accent-commit)] hover:underline"
+                className="text-xs font-medium text-[var(--accent-commit)] hover:underline"
                 onClick={() => setSelectedTags([])}
                 type="button"
               >
@@ -445,7 +445,7 @@ export function SchemaModuleRegistry({
                 <div className="flex items-center justify-between">
                   <h3
                     id={`tag-section-${section.id}`}
-                    className="text-[11px] font-semibold text-[var(--text-secondary)]"
+                    className="text-xs font-semibold text-[var(--text-secondary)]"
                   >
                     {section.label}
                   </h3>
@@ -457,7 +457,7 @@ export function SchemaModuleRegistry({
                   {visible.map((tag) => (
                     <button
                       aria-pressed={selectedTags.has(tag)}
-                      className={`rounded-[9px] border px-2.5 py-1.5 text-[11px] shadow-[var(--fx-shadow-sm)] transition-colors ${selectedTags.has(tag) ? 'border-[var(--accent-commit)] bg-[color-mix(in_srgb,var(--accent-commit)_10%,var(--surface-card))] font-semibold text-[var(--text-primary)]' : 'border-[var(--stroke-divider)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--stroke-strong)]'}`}
+                      className={`rounded-lg border px-2.5 py-1.5 text-xs shadow-[var(--fx-shadow-sm)] transition-colors ${selectedTags.has(tag) ? 'border-[var(--accent-commit)] bg-[color-mix(in_srgb,var(--accent-commit)_10%,var(--surface-card))] font-semibold text-[var(--text-primary)]' : 'border-[var(--stroke-divider)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--stroke-strong)]'}`}
                       key={tag}
                       onClick={() => toggleTag(tag)}
                       title={tag}
@@ -468,7 +468,7 @@ export function SchemaModuleRegistry({
                   ))}
                   {section.tags.length > 8 ? (
                     <button
-                      className="flex items-center gap-1 rounded-[9px] border border-[var(--stroke-divider)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--hover-bg)]"
+                      className="flex items-center gap-1 rounded-lg border border-[var(--stroke-divider)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--hover-bg)]"
                       onClick={() =>
                         setExpandedSections((current) => {
                           const next = new Set(current);
@@ -495,13 +495,13 @@ export function SchemaModuleRegistry({
       <main className="min-w-0">
         <div className="flex flex-col gap-3 min-[641px]:flex-row min-[641px]:items-end min-[641px]:justify-between">
           <div>
-            <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
               Modules{' '}
               <span className="font-normal text-[var(--text-tertiary)]">
                 {visibleModules.length}
               </span>
             </h2>
-            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
               Filter by tags on the left, search by Module name here, compose on the right.
             </p>
           </div>
@@ -509,7 +509,7 @@ export function SchemaModuleRegistry({
             <Search aria-hidden="true" className="size-4 text-[var(--text-tertiary)]" />
             <span className="sr-only">Search Modules by name</span>
             <input
-              className="min-w-0 flex-1 bg-transparent text-[12px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
+              className="min-w-0 flex-1 bg-transparent text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
               onChange={(event) => setNameQuery(event.target.value)}
               placeholder="Search modules by name..."
               value={nameQuery}
@@ -563,14 +563,14 @@ export function SchemaModuleRegistry({
                   <SchemaArtifactIcon artifact={module} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
-                      <span className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
+                      <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
                         {module.title}
                       </span>
                       {module.tags?.includes('role:core') ? (
                         <Badge variant="outline">Core tag</Badge>
                       ) : null}
                     </span>
-                    <span className="mt-1 line-clamp-2 block text-[11px] leading-4 text-[var(--text-secondary)]">
+                    <span className="mt-1 line-clamp-2 block text-xs leading-4 text-[var(--text-secondary)]">
                       {module.description}
                     </span>
                     <span className="mt-2 flex flex-wrap items-center gap-1 text-[10px] text-[var(--text-tertiary)]">
@@ -605,7 +605,7 @@ export function SchemaModuleRegistry({
           })}
         </div>
         {visibleModules.length === 0 ? (
-          <div className="mt-3 rounded-[var(--radius-md)] border border-dashed border-[var(--stroke-strong)] p-10 text-center text-[12px] text-[var(--text-secondary)]">
+          <div className="mt-3 rounded-[var(--radius-md)] border border-dashed border-[var(--stroke-strong)] p-10 text-center text-xs text-[var(--text-secondary)]">
             No Modules match this name and Tag selection.
           </div>
         ) : null}
@@ -623,11 +623,9 @@ export function SchemaModuleRegistry({
             <div>
               <div className="flex items-center gap-2">
                 <Layers3 className="size-4 text-[var(--accent-commit)]" />
-                <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
-                  Composition
-                </h2>
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">Composition</h2>
               </div>
-              <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">
+              <p className="mt-1 text-xs text-[var(--text-tertiary)]">
                 {compositionModules.length} Modules · no required Core
               </p>
             </div>
@@ -658,7 +656,7 @@ export function SchemaModuleRegistry({
           {compositionModules.length === 0 ? (
             <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--stroke-strong)] p-6 text-center">
               <Sparkles className="mx-auto size-5 text-[var(--text-tertiary)]" />
-              <p className="mt-2 text-[12px] font-medium text-[var(--text-primary)]">
+              <p className="mt-2 text-xs font-medium text-[var(--text-primary)]">
                 Start from any Module
               </p>
               <p className="mt-1 text-[10px] leading-4 text-[var(--text-tertiary)]">
@@ -906,7 +904,7 @@ function SortableCompositionModule({
         </span>
         <SchemaArtifactIcon artifact={module} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[11px] font-semibold text-[var(--text-primary)]">
+          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
             {module.title}
           </p>
           <p className="mt-0.5 truncate font-mono text-[9px] text-[var(--text-tertiary)]">

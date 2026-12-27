@@ -46,7 +46,7 @@
 
 .reading button {
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   min-height: 32px;
   font-weight: 500;
   text-align: start;
@@ -54,7 +54,7 @@
 
 .reading .version {
   margin-inline-start: -8px;
-  font-size: 0.9375rem;
+  font-size: 14px;
 }
 
 .version svg {
@@ -70,7 +70,7 @@
 .options {
   composes: chat-scrollbar from global;
   padding: 6px;
-  border-radius: 11px;
+  border-radius: var(--corner-surface);
   width: min(21rem, calc(100vw - 24px));
   max-height: var(--radix-popover-content-available-height);
   overflow-y: auto;
@@ -81,7 +81,7 @@
 .options button {
   padding: 9px 10px;
   width: 100%;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   text-align: start;
   justify-content: space-between;
 }
@@ -116,7 +116,7 @@
   padding: 3px;
   gap: 2px;
   background: var(--surface-soft);
-  border-radius: 9px;
+  border-radius: var(--corner-surface);
   min-width: 0;
   max-width: 100%;
   flex-wrap: wrap;
@@ -178,7 +178,7 @@
 
 .reading pre {
   background: var(--surface-soft);
-  border-radius: 9px;
+  border-radius: var(--corner-surface);
   padding: 14px;
   white-space: pre-wrap;
 }
@@ -189,7 +189,7 @@
   cursor: pointer;
   padding-block: 5px;
   color: var(--accent-commit);
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
 }
 
 .tree summary:focus-visible {

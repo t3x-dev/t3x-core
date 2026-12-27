@@ -24,7 +24,7 @@
   align-items: center;
   gap: 10px;
   padding: 7px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   color: var(--text-primary);
   font-size: 14px;
   line-height: 1.5;
@@ -85,7 +85,7 @@
     color: var(--text-primary);
     background: var(--management-control-bg);
     border: 1px solid var(--stroke-default);
-    border-radius: var(--radius-md);
+    border-radius: var(--corner-control);
     font: inherit;
     font-size: 14px;
   }
@@ -101,7 +101,7 @@
     align-content: start;
     padding: 12px;
     border: 1px solid var(--stroke-default);
-    border-radius: var(--design-radius, 10px);
+    border-radius: var(--design-radius, var(--corner-surface));
     background: var(--surface-card);
   }
   .desktop {

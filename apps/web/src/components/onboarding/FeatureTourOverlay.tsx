@@ -397,7 +397,7 @@ export function FeatureTourOverlay({
             </div>
             <h2
               id="feature-tour-title"
-              className="text-[17px] font-semibold leading-6 text-[var(--text-primary)]"
+              className="text-base font-semibold leading-6 text-[var(--text-primary)]"
             >
               {step.title}
             </h2>

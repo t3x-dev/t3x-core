@@ -5,7 +5,7 @@ import type { MergeSchemaResolution, MergeWorkspaceDecision } from '@t3x-dev/api
 import type { MergeDecision } from '@t3x-dev/core';
 import { ChevronLeft, ChevronRight, Copy, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChangeValues } from '@/components/diff/ChangeValues';
+import { ChangeValue } from '@/components/changes/ChangeValue';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -1383,13 +1383,21 @@ function FieldChange({
       <p>
         {reason} {before === after ? `The result keeps ${target} unchanged here.` : null}
       </p>
-      <ChangeValues
-        stacked
-        before={before}
-        after={after}
-        beforeNote={target}
-        afterNote="Proposed result"
-      />
+      {before === after ? (
+        <pre>{after ?? 'Absent'}</pre>
+      ) : (
+        <>
+          <p>{target} → proposed result</p>
+          <ChangeValue
+            expanded
+            kind={
+              slot.target === undefined ? 'added' : slot.merged === undefined ? 'removed' : 'edited'
+            }
+            before={slot.target}
+            after={slot.merged}
+          />
+        </>
+      )}
       {ancestor && (
         <details>
           <summary>

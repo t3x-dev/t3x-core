@@ -1,6 +1,6 @@
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { ClipboardCheck } from 'lucide-react';
-import { type ReactNode, useContext, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { DraftRootDialog } from '@/components/workspaces/DraftRootDialog';
 import {
@@ -13,6 +13,7 @@ import { type DraftRootPlacement, missingDraftRoot } from '@/domain/workspaces/d
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import { useWorkspaceComposeReviewController } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
+import type { TabCaption } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import { CommitNext } from './Continuation';
@@ -24,10 +25,12 @@ import ui from './RichMessage.module.css';
 export function ReviewCard({
   inspected,
   identity,
+  showCaption,
   children,
 }: {
   inspected: WorkspaceAuthoringView;
   identity: string;
+  showCaption?: (caption?: TabCaption) => void;
   children: ReactNode;
 }) {
   const { candidate, canEdit, view, activity, revision, working, review, browse } =
@@ -36,6 +39,15 @@ export function ReviewCard({
   const [fixed, setFixed] = useState<ReviewTarget>();
   const [move, setMove] = useState<DraftRootPlacement>();
   const position = useReadingPosition();
+  const reviewNumber = fixed?.number;
+  const reviewing = !!fixed;
+  // The tab names what it shows: a scope first, then the fixed review of it.
+  useEffect(() => {
+    if (!showCaption || !reviewing) return;
+    const label = reviewNumber ? 'Review · #' + reviewNumber : 'Fixed review';
+    showCaption({ label, detail: label });
+    return () => showCaption();
+  }, [reviewing, reviewNumber, showCaption]);
   const controller = useWorkspaceComposeReviewController({ candidate });
   const savedSchema = useStudioSchemaEditCandidate(
     candidate.projectId,

@@ -30,9 +30,9 @@
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--action) 30%, var(--stroke-default));
   border-left: 2px solid var(--action);
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   background: color-mix(in srgb, var(--action) 5%, var(--surface-panel));
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -53,7 +53,7 @@
 .badge,
 .tag {
   display: inline-block;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 1px 6px;
   background: color-mix(in srgb, var(--action) 12%, transparent);
   color: var(--action);
@@ -79,7 +79,7 @@
   margin: 5px 0;
   padding: 2px 6px;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-panel);
 }
 .comparison p {
@@ -110,7 +110,7 @@
   height: 24px;
   padding: 0 7px;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .card .footer button svg {
   width: 12px;
@@ -144,7 +144,7 @@
   grid-column: 1 / -1;
 }
 .confirmationCard .header h3 {
-  font-size: 11px;
+  font-size: 12px;
 }
 .pendingStatus {
   margin-left: auto;
@@ -234,7 +234,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12px;
 }
 .resultHeader > span:first-of-type,
 .resultStatus {
@@ -270,7 +270,7 @@
   min-width: 0;
   padding: 1px 4px;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
 }
 .resultPath {
   display: block;
@@ -349,7 +349,7 @@
 .afterValue {
   min-width: 0;
   padding: 0 3px;
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   color: var(--action);
   background: color-mix(in srgb, var(--action) 8%, transparent);
 }
@@ -360,7 +360,7 @@
 .resultDescription {
   margin: 5px 0 0;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .contentGaps {
   min-width: 0;
@@ -374,7 +374,7 @@
 }
 .gapDescription {
   margin: 2px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 .affectedItems summary,
@@ -437,7 +437,7 @@
 }
 .affectedItems small {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .technicalDetails {
   margin-top: 5px;
@@ -448,9 +448,9 @@
   gap: 8px;
   margin: 12px 0 0;
   padding: 12px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   background: var(--surface-panel);
-  font-size: 11px;
+  font-size: 12px;
 }
 .technicalDetails dl > div {
   display: grid;
@@ -477,7 +477,7 @@
   gap: 2px;
   padding: 8px 0;
   border-top: 1px solid var(--stroke-divider);
-  font-size: 11px;
+  font-size: 12px;
 }
 .validationDetails small {
   color: var(--text-tertiary);

@@ -406,7 +406,7 @@ describe('Repository Checks', () => {
     render(<ProjectChecksPage projectId="p" />);
     const row = await screen.findByRole('row', { name: /Review #20/ });
     expect(screen.getAllByRole('row')).toHaveLength(2);
-    expect(row).toHaveTextContent('Set list/title');
+    expect(row).toHaveTextContent('Set Title in List');
     expect(row).toHaveTextContent('Failed');
     expect(row).toHaveTextContent('Schema validation');
     expect(row).toHaveTextContent('Overridden');
@@ -488,7 +488,7 @@ describe('Repository Checks', () => {
     mocks.detail.mockResolvedValue(passed);
     render(<ProjectChecksPage projectId="p" recordId="review:r12" />);
     const detail = await screen.findByRole('region', { name: 'Selected check' });
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Set list/title');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Set Title in List');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Review #12');
     expect(detail).toHaveTextContent('Replayed State');
     expect(detail).toHaveTextContent('c0ffee1');

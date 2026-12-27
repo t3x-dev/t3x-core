@@ -2,13 +2,14 @@
 
 import { History } from 'lucide-react';
 import Link from 'next/link';
+import { ChangeDetailsRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { changeCrumbs, storedCrumbs } from '@/domain/changes/changePresentation';
 import type { CommittedStateDiff } from '@/domain/diff/committedStateDiff';
 import { revisionLabel } from '@/domain/history/historySearch';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import { getProjectIdHistoryPath } from '@/domain/project/repoPath';
 import type { ApiCommit } from '@/types/api';
 import { withReturnTo } from '@/utils/navigationReturn';
-import { ChangeValues } from './ChangeValues';
 import styles from './CommittedChanges.module.css';
 
 type Changes = CommittedStateDiff['changes'];
@@ -42,14 +43,6 @@ export function CommittedFields({
       : paths.findIndex(
           (path) => field && (path.startsWith(field + '/') || field.startsWith(path + '/'))
         );
-  const compact =
-    !field &&
-    changes.length <= 2 &&
-    changes.every(({ beforeValue, afterValue }) =>
-      [beforeValue, afterValue].every(
-        (value) => !value || (value.length <= 60 && !value.includes('\n'))
-      )
-    );
   const groups = new Map<string, number[]>();
   paths.forEach((path, index) => {
     const prefix = path.slice(0, Math.max(0, path.lastIndexOf('/')));
@@ -101,38 +94,30 @@ export function CommittedFields({
   function card(index: number) {
     const change = changes[index]!;
     const path = paths[index]!;
-    const left = change.kind === 'added' ? undefined : change.beforeValue;
-    const right = change.kind === 'removed' ? undefined : change.afterValue;
     const focused = !!field && index === first;
-    const label = previewHref ? path.replace(/^candidate\//, '') : path;
+    const { before: left, after: right } = change.values ?? {
+      before: change.beforeValue,
+      after: change.afterValue,
+    };
     return (
-      <details
+      <ChangeDetailsRow
         key={change.id}
-        data-change-id={path}
-        className={styles.changeCard}
-        data-focused-change={focused || undefined}
-        aria-current={focused ? 'location' : undefined}
-        open={compact || focused || (!field && index === 0 && changes.length <= 6)}
+        changeId={path}
+        title={path}
+        crumbs={storedCrumbs(change)}
+        kind={change.kind === 'modified' ? 'edited' : change.kind}
+        before={left}
+        after={right}
+        current={focused}
+        defaultOpen={focused}
       >
-        <summary title={path}>
-          <code>{label}</code>
-          <span className={styles.inlineValues}>
-            {(left ?? 'Absent') + ' → ' + (right ?? 'Absent')}
-          </span>
-          <span className={styles.changeKind} data-kind={change.kind}>
-            {change.kind}
-          </span>
-        </summary>
-        <ChangeValues
-          before={left}
-          after={right}
-          beforeNote={left !== undefined && valueLink(before, path)}
-          afterNote={right !== undefined && valueLink(after, path)}
-        />
-        {(!tracing || field !== path) && (
-          <div className={styles.fieldLinks}>{fieldHistory(path)}</div>
-        )}
-      </details>
+        <code>{path}</code>
+        <div className={styles.fieldLinks}>
+          {change.kind !== 'added' && valueLink(before, path)}
+          {change.kind !== 'removed' && valueLink(after, path)}
+          {(!tracing || field !== path) && fieldHistory(path)}
+        </div>
+      </ChangeDetailsRow>
     );
   }
   return (
@@ -149,32 +134,29 @@ export function CommittedFields({
       )}
       {changes.length === 0 ? (
         <p className={styles.scope}>No changes to tree nodes or stored fields.</p>
+      ) : changes.length <= 6 || groups.size === 1 ? (
+        <div className={styles.changeList}>
+          <ChangeRows>{[...groups.values()].flat().map(card)}</ChangeRows>
+        </div>
       ) : (
-        [...groups].map(([path, indices]) => {
-          const fields = (
-            <div key={path} className={styles.changeList}>
-              {indices.map(card)}
-            </div>
-          );
-          return groups.size === 1 && changes.length <= 6 ? (
-            fields
-          ) : (
+        <div className={styles.changeList}>
+          {[...groups].map(([path, indices]) => (
             <details
               className={styles.objectGroup}
               key={path}
               data-change-id={'object:' + path}
-              open={indices.includes(first) || changes.length <= 6}
+              open={indices.includes(first)}
             >
               <summary>
-                <strong>{path || 'Root'}</strong>
+                <strong title={path}>{path ? changeCrumbs(path).join(' › ') : 'Document'}</strong>
                 <span>
                   {indices.length} {indices.length === 1 ? 'change' : 'changes'}
                 </span>
               </summary>
-              {fields}
+              <ChangeRows>{indices.map(card)}</ChangeRows>
             </details>
-          );
-        })
+          ))}
+        </div>
       )}
     </>
   );

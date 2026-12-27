@@ -35,7 +35,7 @@
   padding: 3px 9px;
   font: 550 14px / 1.35 var(--font-mono);
   letter-spacing: -0.02em;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: color-mix(in srgb, currentColor 8%, transparent);
   color: var(--text-secondary);
 }
@@ -51,7 +51,7 @@
   gap: 7px;
   min-height: 36px;
   color: var(--text-secondary);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   font-size: 13px;
   font-weight: 500;
 }
@@ -86,7 +86,7 @@
   isolation: isolate;
   position: relative;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--corner-surface);
   min-height: 192px;
   flex-direction: column;
   justify-content: center;
@@ -173,7 +173,7 @@
   gap: 8px;
   font-weight: 500;
   color: var(--text-primary);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   max-width: 20%;
 }
 .recent h2,
@@ -204,7 +204,7 @@
 .recent [data-tone] {
   width: 25px;
   height: 25px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
 }
 .recent [data-tone] svg {
   width: 15px;
@@ -235,7 +235,7 @@
 .toolbar button,
 .search input {
   height: 39px;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   background: var(--surface-card);
   color: var(--text-primary);
   border: 1px solid var(--stroke-default);
@@ -305,7 +305,7 @@
   align-items: start;
   padding: 18px 20px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
   box-shadow: 0 1px 2px #13274406;
   transition:
@@ -321,7 +321,7 @@
   grid-area: mark;
   width: 42px;
   height: 42px;
-  border-radius: 11px;
+  border-radius: var(--corner-surface);
 }
 .mark svg {
   width: 22px;
@@ -357,7 +357,7 @@
 .name h2 {
   min-width: 0;
   max-width: 100%;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 620;
   line-height: 21px;
   letter-spacing: -0.025em;
@@ -374,14 +374,14 @@
   text-align: left;
   overflow-wrap: anywhere;
   letter-spacing: inherit;
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
 }
 /* Keep native link actions available across the card, beneath the tag and menu buttons. */
 .name :is(button, a)::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 12px;
+  border-radius: var(--corner-control);
 }
 .item:has(.name :is(button, a):is(:hover, :focus-visible)) h2 {
   color: var(--accent-commit);
@@ -428,7 +428,7 @@
   background: var(--surface-panel);
   color: var(--text-secondary);
   font-weight: 450;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   min-height: 24px;
   flex: none;
   white-space: nowrap;
@@ -472,7 +472,7 @@
   gap: 4px;
   margin: -6px -6px -6px auto;
   padding: 6px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   font-weight: 550;
   color: var(--text-primary);
 }

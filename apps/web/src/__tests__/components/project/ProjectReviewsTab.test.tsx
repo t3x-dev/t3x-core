@@ -1868,8 +1868,10 @@ describe('ProjectReviewsTab', () => {
     const field = screen.getByRole('button', { name: 'Inspect candidate.product.owner' });
     expect(field).toHaveAttribute('aria-pressed', 'true');
     const detail = screen.getByRole('complementary', { name: 'Change inspector' });
-    expect(within(detail).getByText('Before')).toBeVisible();
-    expect(within(detail).getByText('"dev"')).toBeVisible();
+    // Both values read together in the shared change view.
+    const owner = detail.querySelector('[data-kind]')!;
+    expect(owner).toHaveTextContent('dev');
+    expect(owner.querySelector('del, ins')).not.toBeNull();
     expect(within(detail).queryByText('Dev problem')).not.toBeInTheDocument();
     const read = () =>
       screen.getByRole('checkbox', { name: 'Mark candidate.product.owner as read' });

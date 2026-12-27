@@ -57,7 +57,7 @@
 .sample,
 .modes button {
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   font-weight: 500;
 }
 
@@ -82,9 +82,9 @@
 .modes button span {
   padding-inline: 5px;
   background: var(--stroke-divider);
-  font-size: 0.6875rem;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
 }
 
 .body small {
@@ -101,7 +101,7 @@
   padding-inline: 5px;
   border: 1px solid var(--stroke-default);
   border-bottom-width: 2px;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
 }
 
 .keys kbd:last-child {
@@ -138,7 +138,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   text-align: start;
 }
 
@@ -276,7 +276,7 @@
 .primary {
   margin-inline-start: auto;
   padding: 9px 13px;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   font-weight: 550;
   background: var(--accent-commit);
   color: var(--on-accent);

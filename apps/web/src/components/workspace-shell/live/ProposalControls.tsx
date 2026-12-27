@@ -56,11 +56,7 @@ export function ProposalScope({ proposal }: { proposal: Proposal }) {
         </button>
       </p>
     );
-  return (
-    <p className={styles.note}>
-      This saves the entire proposal to the draft, including collapsed groups.
-    </p>
-  );
+  return <p className={styles.note}>Nothing is saved yet. Apply saves the entire proposal.</p>;
 }
 
 // Both surfaces use the same controller, including its in-flight guard and retry identity.

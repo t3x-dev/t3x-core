@@ -30,7 +30,7 @@ const sizes = {
   card: { px: 40, box: 'size-10 rounded-xl', icon: 'size-5' },
   library: { px: 48, box: 'size-12 rounded-[var(--radius-md)]', icon: 'size-6' },
   large: { px: 48, box: 'size-12 rounded-lg', icon: 'size-6' },
-  hero: { px: 72, box: 'size-[72px] rounded-[18px]', icon: 'size-8' },
+  hero: { px: 72, box: 'size-[72px] rounded-lg', icon: 'size-8' },
 } as const;
 
 export function CatalogLogo({

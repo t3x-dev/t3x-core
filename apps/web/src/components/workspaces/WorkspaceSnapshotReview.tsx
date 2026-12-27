@@ -42,6 +42,7 @@ import {
   workspaceReviewPreferenceKey,
   workspaceReviewSubjectChanges,
 } from './WorkspaceReviewWorkbench';
+import styles from './WorkspaceReviewWorkbench.module.css';
 import { WorkspaceSchemaDiagnostics } from './WorkspaceSchemaDiagnostics';
 import { WorkspaceToolFrame } from './WorkspaceToolFrame';
 
@@ -468,11 +469,11 @@ export function WorkspaceSnapshotReview({
               </output>
             ) : null}
             {commit ? (
-              <div className="mt-4 grid gap-2 text-xs">
+              <div className={styles.committed}>
                 <p>
-                  Committed · <code className="break-all">{commit}</code>
+                  Committed · <code title={commit}>{shortHash(commit)}</code>
                 </p>
-                <Link className="underline" href={historyHref}>
+                <Link className="text-[var(--accent-commit)]" href={historyHref}>
                   View commit in History
                 </Link>
                 {tool?.target && tool.renderCommit?.(commit)}

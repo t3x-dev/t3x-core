@@ -58,7 +58,7 @@
   height: var(--model-panel-height);
   width: 228px;
   flex: 0 0 228px;
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
   padding: 6px;
 }
 .settingsRow,
@@ -69,7 +69,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   padding: 0 6px;
   text-align: left;
   line-height: 18px;
@@ -110,7 +110,7 @@
   width: 26px;
   height: 16px;
   flex: none;
-  border-radius: var(--radius-pill, 9999px);
+  border-radius: var(--corner-pill);
   background: var(--stroke-strong);
   transition: background var(--motion-fast) var(--ease-out-soft);
 }
@@ -142,13 +142,13 @@
   flex: 0 0 230px;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
 }
 .effortPanel {
   width: 196px;
   min-height: 72px;
   flex: 0 0 196px;
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
   padding: 6px;
 }
 .searchBox {
@@ -195,7 +195,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   padding: 0 6px;
   text-align: left;
   line-height: 18px;

@@ -169,7 +169,6 @@ export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedR
   }
   return (
     <>
-      <CommitLink candidate={candidate} hash={hash} />
       <StateLink candidate={candidate} hash={hash} />
       <button type="button" className={ui.link} onClick={() => open(commit(hash))}>
         View commit changes

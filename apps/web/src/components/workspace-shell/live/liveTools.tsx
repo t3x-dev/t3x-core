@@ -39,7 +39,7 @@ import { ActionRecord, ActivityCard, actionRange } from './ActivityCard';
 import { CommittedContent, ContentReader } from './ContentReader';
 import { editorId, LiveEditing } from './FieldEditor';
 import { DraftPreview, manualRange, ProposalReceipt, SaveReceipt } from './ProposalCards';
-import { ProposalSummary } from './ProposalChanges';
+import { ProposalHeadline, ProposalSummary } from './ProposalChanges';
 import {
   ActionDetails,
   ChangeRows,
@@ -52,7 +52,7 @@ import { restoreShare, shareTool } from './RepositoryTools';
 import { ReviewCard } from './ReviewCard';
 import styles from './RichMessage.module.css';
 
-export type ReadTool = Tool & { summary?: ReactNode; identity?: string };
+export type ReadTool = Tool & { headline?: ReactNode; summary?: ReactNode; identity?: string };
 
 interface CatalogInput {
   scope: ChatScope;
@@ -290,8 +290,8 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
             : 'No draft changes.'}
       </p>
     ),
-    render: () => (
-      <ReviewCard inspected={view} identity={identity}>
+    render: ({ showCaption }) => (
+      <ReviewCard inspected={view} identity={identity} showCaption={showCaption}>
         <p>{base} → Saved draft</p>
         {diff.length ? <ChangeRows cards={diff} /> : <p>No saved content changes.</p>}
         {versionDetails}
@@ -436,6 +436,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       pinnedRead: true,
       entries: [],
       identity: 'Content r' + preview.compositionRevision + ' → Proposal',
+      headline: <ProposalHeadline cards={preview.cards} />,
       summary: <ProposalSummary cards={preview.cards} />,
       render: () => <DraftPreview block={block} preview={preview} projectId={projectId} />,
     } satisfies ReadTool;
@@ -456,6 +457,7 @@ export function liveTools({ scope, view, rows, actions, cards, local, savedManua
       tone: 'teal',
       pinnedRead: true,
       entries: [],
+      headline: details && <ProposalHeadline cards={details} />,
       summary: details && <ProposalSummary cards={details} />,
       render: ({ showCaption }) => (
         <ProposalReceipt scope={scope} block={block} showCaption={showCaption} />

@@ -53,8 +53,9 @@ function diffTokens(a: string[], b: string[], budget: { cells: number }): Review
 }
 
 const lines = (text: string) => text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? [];
-// Separate Han characters so a single edit need not mark an entire unspaced sentence.
-const words = (text: string) => text.match(/\s+|\p{Script=Han}|[^\s\p{Script=Han}]+/gu) ?? [];
+// Separate Han characters and punctuation so an edit does not mark the words beside it.
+const words = (text: string) =>
+  text.match(/\s+|\p{Script=Han}|\p{P}|[^\s\p{P}\p{Script=Han}]+/gu) ?? [];
 
 /** Each side reconstructs its input exactly, including case, tabs and line endings. */
 export function reviewHighlight(from: string, to: string): ReviewSegment[] | undefined {

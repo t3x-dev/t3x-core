@@ -60,7 +60,7 @@
   gap: 3px;
   color: var(--text-primary);
   background: var(--surface-soft);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   padding: 10px 12px;
   margin-block-end: 5px;
 }

@@ -28,7 +28,7 @@ export function SchemaReleaseList({
           <h3 className="text-base font-semibold leading-[1.35] text-[var(--text-primary)]">
             Versions
           </h3>
-          <Badge className="text-[11px]" variant="outline">
+          <Badge className="text-xs" variant="outline">
             {releases.length} {releases.length === 1 ? 'version' : 'versions'}
           </Badge>
         </header>
@@ -64,12 +64,12 @@ export function SchemaReleaseList({
                     <span className="font-mono text-[13px] [font-weight:750]">
                       {release.version}
                     </span>
-                    <Badge className="text-[11px]" variant={getSchemaStatusTone(release.status)}>
+                    <Badge className="text-xs" variant={getSchemaStatusTone(release.status)}>
                       {statusLabel}
                     </Badge>
                   </span>
                   <span
-                    className="mt-1.5 flex min-h-4 flex-wrap gap-x-2.5 gap-y-1 text-[11px] text-[var(--text-tertiary)]"
+                    className="mt-1.5 flex min-h-4 flex-wrap gap-x-2.5 gap-y-1 text-xs text-[var(--text-tertiary)]"
                     id={metadataId}
                   >
                     <span>{release.updatedLabel}</span>

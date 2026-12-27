@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { AppearancePalette } from './AppearancePalette';
+import { ChangeGallery } from './ChangeGallery';
 
 function Sample({
   name,
@@ -69,6 +70,10 @@ export function ComponentDemo() {
         </header>
 
         <AppearancePalette />
+
+        <div className="mt-7">
+          <ChangeGallery />
+        </div>
 
         <section aria-labelledby="feedback-heading" className="mt-7">
           <h2 id="feedback-heading" className="text-lg font-semibold">

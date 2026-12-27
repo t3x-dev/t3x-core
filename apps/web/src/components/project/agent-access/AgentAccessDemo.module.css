@@ -91,7 +91,7 @@
 .card {
   min-width: 0;
   border: 1px solid var(--stroke-default);
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
   box-shadow: var(--shadow-sm);
   overflow-wrap: anywhere;
@@ -117,7 +117,7 @@
   width: 42px;
   height: 42px;
   border: 1px solid var(--stroke-default);
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   background: var(--surface-panel);
   color: var(--text-primary);
 }
@@ -147,7 +147,7 @@
 .statusText {
   margin: 12px 0 0;
   color: var(--text-secondary);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.65;
 }
 
@@ -237,7 +237,7 @@
   min-height: 36px;
   padding: 6px 10px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   background: var(--surface-panel);
   color: var(--text-primary);
   font: inherit;
@@ -262,7 +262,7 @@
   min-height: 40px;
   padding: 8px 16px;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.4;

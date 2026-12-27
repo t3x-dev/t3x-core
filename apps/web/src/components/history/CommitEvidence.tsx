@@ -3,7 +3,8 @@
 import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import Link from 'next/link';
 import { useMemo } from 'react';
-import { ChangeValues } from '@/components/diff/ChangeValues';
+import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { changeCrumbs } from '@/domain/changes/changePresentation';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
 import { commitByline, historyTime } from '@/domain/format/formatters';
 import { checksHref } from '@/domain/project/checks';
@@ -80,15 +81,27 @@ function ArchivedActions({ archive }: { archive: CommitArchive }) {
               {reasons.map((reason) => (
                 <p key={reason}>Generated explanation · {reason}</p>
               ))}
-              {group.cards.map((card) => (
-                <div key={JSON.stringify([card.nodeId, card.path])} className={styles.actionCard}>
-                  <code>{authoringSemanticPath(card.path) ?? (card.path || 'Content')}</code>
-                  <ChangeValues
-                    before={card.before === undefined ? undefined : formatChangeValue(card.before)}
-                    after={card.after === undefined ? undefined : formatChangeValue(card.after)}
-                  />
-                </div>
-              ))}
+              {group.cards.length > 0 && (
+                <ChangeRows>
+                  {group.cards.map((card) => (
+                    <ChangeRow
+                      key={JSON.stringify([card.nodeId, card.path])}
+                      title={card.path}
+                      crumbs={changeCrumbs(authoringSemanticPath(card.path) ?? card.path)}
+                      kind={
+                        card.before === undefined
+                          ? 'added'
+                          : card.after === undefined
+                            ? 'removed'
+                            : 'edited'
+                      }
+                      before={card.before}
+                      after={card.after}
+                      expanded
+                    />
+                  ))}
+                </ChangeRows>
+              )}
               <details>
                 <summary>Recorded operations · {action.operations.length}</summary>
                 {description && <p>{action.reason}</p>}

@@ -74,7 +74,7 @@
   line-height: 16px;
   background: var(--management-control-bg);
   border: 1px solid var(--stroke-default);
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
 }
 
 .controls {
@@ -91,7 +91,7 @@
   color: var(--text-secondary);
   background: var(--surface-card);
   border: 1px solid var(--stroke-strong);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
 }
 
@@ -154,7 +154,7 @@
   font-weight: 600;
   background: var(--color-brand);
   border: 1px solid var(--color-brand);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   box-shadow: 0 1px 2px rgb(15 23 42 / 8%);
   cursor: pointer;
 }
@@ -173,7 +173,7 @@
   overflow-x: auto;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
 }
 
 .tableCard {
@@ -201,7 +201,7 @@
   line-height: 18px;
   background: var(--surface-panel);
   border-bottom: 1px solid var(--stroke-default);
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
 }
 
 .memberRow {
@@ -234,7 +234,7 @@
   font-size: 14px;
   font-weight: 500;
   background: var(--management-control-bg);
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
 }
 
 .identity > div {
@@ -272,7 +272,7 @@
   font-weight: 500;
   line-height: 16px;
   background: var(--management-control-bg);
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
 }
 
 .status b {
@@ -311,7 +311,7 @@
   color: var(--text-primary);
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   cursor: pointer;
 }
 
@@ -334,7 +334,7 @@
   flex-direction: column;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
-  border-radius: 9px;
+  border-radius: var(--corner-control);
   box-shadow: 0 12px 28px rgb(15 23 42 / 14%);
 }
 
@@ -353,7 +353,7 @@
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   cursor: pointer;
 }
 .actionMenu button:hover:not(:disabled) {
@@ -367,7 +367,7 @@
   margin-top: 4px;
   color: var(--status-error);
   border-top: 1px solid var(--stroke-default);
-  border-radius: 0 0 5px 5px;
+  border-radius: 0 0 var(--corner-mark) var(--corner-mark);
 }
 
 .pendingCard > header {
@@ -423,7 +423,7 @@
   font-weight: 600;
   background: var(--management-control-bg);
   border: 1px solid var(--stroke-default);
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   cursor: pointer;
 }
 .invitationActions button:disabled {
@@ -456,7 +456,7 @@
   font-size: 12px;
   background: var(--surface-panel);
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
 }
 .inviteLink code {
   min-width: 0;
@@ -491,7 +491,7 @@
   padding: 22px;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
   box-shadow: 0 24px 60px rgb(15 23 42 / 20%);
 }
 
@@ -518,7 +518,7 @@
   color: var(--text-secondary);
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   cursor: pointer;
 }
 .dialog form {
@@ -543,7 +543,7 @@
   font-size: 13px;
   background: var(--surface-card);
   border: 1px solid var(--stroke-strong);
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   outline: none;
 }
 .dialog input:focus,
@@ -566,7 +566,7 @@
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   cursor: pointer;
 }
 .dialogCancel {
@@ -596,7 +596,7 @@
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   border-bottom: 0;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
   box-shadow: 0 -2px 8px rgb(15 23 42 / 4%);
   transform: translateX(-50%);
 }
@@ -610,7 +610,7 @@
   color: var(--text-primary);
   background: var(--surface-card);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   cursor: pointer;
 }
 .prototypeTools button:hover {

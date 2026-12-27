@@ -6,7 +6,7 @@
   padding: 11px 16px;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   margin-bottom: 12px;
   align-items: center;
   font-size: 13px;
@@ -63,7 +63,7 @@
   display: flex;
   align-items: center;
   min-height: 32px;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 32px;
   overflow-wrap: anywhere;
@@ -647,7 +647,7 @@
   gap: 2px;
   padding: 10px;
   color: var(--text-secondary);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
 }
 .reviewBrowser nav button:hover {
   background: var(--management-control-hover);
@@ -668,7 +668,7 @@
   overflow-wrap: anywhere;
 }
 .reviewBrowser article h2 {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 650;
   line-height: 1.25;
 }

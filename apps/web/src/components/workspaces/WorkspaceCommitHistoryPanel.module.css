@@ -23,7 +23,7 @@
 .hint,
 .group time {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .panel h2 {
   display: flex;
@@ -38,7 +38,7 @@
 .group,
 .schema {
   border: 1px solid var(--stroke-divider);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   padding: 10px;
   margin: 12px 0;
 }
@@ -66,14 +66,14 @@
 }
 .schema p {
   margin: 4px 0;
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 .inspect {
   display: block;
   width: 100%;
   text-align: left;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   cursor: pointer;
 }
 .inspect:hover,

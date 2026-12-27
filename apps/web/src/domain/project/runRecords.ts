@@ -1,3 +1,4 @@
+import { operationCrumbs } from '@/domain/changes/changePresentation';
 import { shortHash } from '@/domain/format/formatters';
 import { DRAFT_YOP_NAMES } from '@/domain/workspaces/draftStructure';
 import { CHECK_KIND_LABELS, type CheckRecord, checkRecordView, object, textValue } from './checks';
@@ -118,7 +119,10 @@ function reviewHeading(record: CheckRecord) {
   )
     return;
   const field = typeof location === 'string' && location ? location : path;
-  return `${name[0].toUpperCase() + name.slice(1)} ${field}${total > 1 ? ` +${total - 1} more` : ''}`;
+  const crumbs = operationCrumbs(field);
+  const owner = crumbs.at(-2);
+  const place = owner ? `${crumbs.at(-1)} in ${owner}` : crumbs.at(-1);
+  return `${name[0].toUpperCase() + name.slice(1)} ${place}${total > 1 ? ` +${total - 1} more` : ''}`;
 }
 
 export function runTitle(record: CheckRecord) {

@@ -3,7 +3,7 @@
   justify-items: center;
   gap: 16px;
   border: 1px dashed var(--stroke-strong);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 32px 20px;
   color: var(--text-secondary);
   font-size: 14px;
@@ -18,7 +18,7 @@
   gap: 6px;
   min-height: 34px;
   border: 1px solid var(--stroke-strong);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 500;
@@ -191,7 +191,7 @@
 .relations li > code {
   background: var(--surface-secondary);
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 2px 6px;
   font-size: 12px;
 }
@@ -228,7 +228,7 @@
 .schemaEditor fieldset {
   min-width: 0;
   border: 1px solid var(--stroke-divider);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 10px;
 }
 .schemaEditor legend {
@@ -255,7 +255,7 @@
 .schemaEditor textarea {
   width: 100%;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 6px;
   font-family: var(--font-mono);
 }
@@ -279,7 +279,7 @@
 .schemaSides > div {
   min-width: 0;
   background: var(--surface-panel);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 6px;
 }
 .schemaEditor button[aria-pressed="true"] {
@@ -296,7 +296,7 @@
 .bulkActions button {
   min-height: 30px;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-card);
   padding: 4px 8px;
   color: var(--text-primary);
@@ -324,7 +324,7 @@
 .statusTag {
   display: inline-block;
   border: 1px solid var(--stroke-divider);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 2px 6px;
   color: var(--text-secondary);
   font-size: 12px;
@@ -363,7 +363,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--status-warning-muted);
   padding: 3px 6px;
   color: color-mix(in srgb, var(--status-warning) 72%, var(--text-primary));
@@ -457,7 +457,7 @@
   grid-template-columns: minmax(7.25rem, 38%) minmax(0, 1fr);
   align-items: start;
   gap: 8px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-panel);
   padding: 8px;
   font-size: 12px;
@@ -483,7 +483,7 @@
   align-items: flex-start;
   gap: 8px;
   border: 1px solid var(--stroke-default);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 12px;
   font-size: 13px;
   font-weight: 500;
@@ -541,7 +541,7 @@
   scroll-margin-block: 100px 158px;
   resize: vertical;
   border: 1px solid var(--stroke-strong);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-card);
   padding: 8px;
   color: var(--text-primary);

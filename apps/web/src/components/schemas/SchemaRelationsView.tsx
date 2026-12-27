@@ -14,7 +14,7 @@ export function SchemaRelationsView({ release }: SchemaRelationsViewProps) {
           <h4 className="text-[13px] font-semibold text-[var(--text-primary)]">
             Allowed relationships
           </h4>
-          <p className="mt-0.5 text-[11px] text-[var(--text-tertiary)]">
+          <p className="mt-0.5 text-xs text-[var(--text-tertiary)]">
             Typed edges connect workflow nodes without changing their structured content.
           </p>
         </div>

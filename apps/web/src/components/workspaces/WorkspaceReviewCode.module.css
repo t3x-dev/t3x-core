@@ -20,7 +20,7 @@
 .reviewCode > div {
   overflow: hidden;
   background: var(--surface-app);
-  border-radius: 16px;
+  border-radius: var(--corner-surface);
   padding: 8px;
 }
 .reviewCode > div > header {
@@ -39,17 +39,17 @@
   background: transparent;
 }
 .reviewCode > div > header > div:nth-child(2) > div {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .reviewCode [role="toolbar"] {
   display: inline-flex;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   padding: 3px;
   height: 34px;
 }
 .reviewCode [role="toolbar"] button {
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   border: 0;
   font-size: 13px;
 }
@@ -57,7 +57,7 @@
   min-height: 38px;
   border: 0;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   font-size: 12px;
   box-shadow: var(--fx-shadow-sm);
 }
@@ -69,7 +69,7 @@
 .reviewCode code > button,
 .reviewCode code > span {
   min-height: 24px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   margin-inline: 6px;
 }
 .reviewCode code > button > span:first-child,
@@ -83,7 +83,7 @@
   outline-offset: -1px;
 }
 .reviewCode .codeViewport {
-  border-radius: 16px 16px 0 0;
+  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
 }
 .counts {
   display: flex;
@@ -92,11 +92,11 @@
   margin-left: auto;
 }
 .counts span {
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   padding: 3px 8px;
   background: var(--surface-app);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .counts span[data-kind="added"] {

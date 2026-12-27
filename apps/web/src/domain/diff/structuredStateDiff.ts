@@ -13,10 +13,14 @@ import type {
 export type StructuredDiffKind = 'added' | 'modified' | 'removed';
 
 export interface StructuredDiffChange {
+  /** The position in a list, when the change is one added or removed item. */
+  item?: number;
   children?: StructuredDiffChange[];
   structurePath?: string;
   afterValue: string;
   beforeValue: string;
+  /** The stored values. Undefined means that side is absent. */
+  values?: { before?: unknown; after?: unknown };
   evidence?: string;
   evidenceSource?: string;
   id: string;
@@ -36,6 +40,7 @@ interface BuildStructuredStateDiffInput {
 }
 
 interface RawChange {
+  item?: number;
   structurePath?: string;
   afterValue: unknown;
   beforeValue: unknown;
@@ -55,9 +60,10 @@ export function buildStructuredStateDiff(
 /** The timeline can search paths and describe changes without serializing every value. */
 export function structuredChangeIndex(baseline: StateTreeContent, head: StateTreeContent) {
   return rawChangesFor({ baseline, head, literalValues: true }).map(
-    ({ kind, path, structurePath }) => ({
+    ({ kind, path, structurePath, item }) => ({
       kind,
       path: structurePath ?? path,
+      ...(item === undefined ? {} : { item }),
     })
   );
 }
@@ -194,6 +200,7 @@ function buildArrayTailChanges(
       kind: 'added',
       path: `${path}/-`,
       structurePath: `${path}/${String(beforeValue.length + index)}`,
+      item: beforeValue.length + index,
     }));
   }
 
@@ -203,6 +210,7 @@ function buildArrayTailChanges(
     id: `removed:${path}/${String(afterValue.length + index)}`,
     kind: 'removed',
     path: `${path}/${String(afterValue.length + index)}`,
+    item: afterValue.length + index,
   }));
 }
 
@@ -225,6 +233,8 @@ function enrichChange(
       : {}),
     afterValue: formatChangeValue(change.afterValue, literalValues),
     beforeValue: formatChangeValue(change.beforeValue, literalValues),
+    ...(literalValues && change.item !== undefined ? { item: change.item } : {}),
+    ...(literalValues ? { values: { before: change.beforeValue, after: change.afterValue } } : {}),
     evidence: source ? sourceExcerpt(source) : undefined,
     evidenceSource: source?.title,
     id: change.id,

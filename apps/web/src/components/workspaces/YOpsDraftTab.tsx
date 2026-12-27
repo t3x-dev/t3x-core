@@ -753,7 +753,7 @@ function ValidationReviewView({
                       {operation.summary}
                     </strong>
                   </span>
-                  <span className="font-mono text-[11px] leading-4 text-[var(--text-secondary)]">
+                  <span className="font-mono text-xs leading-4 text-[var(--text-secondary)]">
                     {formatSchemaRule(field)}
                   </span>
                   <span className="justify-self-end">
@@ -1412,7 +1412,7 @@ function ValidationMetric({
 }) {
   return (
     <div className="rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-3">
-      <div className="text-[11px] font-semibold uppercase text-[var(--text-tertiary)]">{label}</div>
+      <div className="text-xs font-semibold uppercase text-[var(--text-tertiary)]">{label}</div>
       <div
         className={cn(
           'mt-1 text-lg font-bold',
@@ -1652,7 +1652,7 @@ function PaneHeader({ icon, label, meta }: { icon: ReactNode; label: string; met
 function TreePane({ lines }: { lines: YamlTreeLine[] }) {
   return (
     <div className="min-h-0 flex-1 overflow-auto bg-[var(--editor-bg)] py-2">
-      <div className="min-w-[520px] font-mono text-[12px] leading-[20px]">
+      <div className="min-w-[520px] font-mono text-xs leading-[20px]">
         {lines.map((line) => (
           <div className={treeLineClassName(line.status)} key={line.id}>
             <span

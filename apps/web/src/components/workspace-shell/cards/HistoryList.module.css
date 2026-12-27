@@ -64,7 +64,7 @@
 }
 
 .heading h3 {
-  font-size: 0.96875rem;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -86,7 +86,7 @@
   gap: 2px;
   padding-inline: 2px;
   color: var(--accent-commit);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
 }
 .reading button:hover {
   text-decoration: underline;

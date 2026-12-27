@@ -1,6 +1,7 @@
 import type { WorkspaceAuthoringAction, WorkspaceClarification } from '@t3x-dev/api-client';
-import { Check, MessageCircleQuestion, Sparkles } from 'lucide-react';
+import { MessageCircleQuestion, Sparkles } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useState } from 'react';
+import { ChangeCard } from '@/components/changes/ChangeCard';
 import type { ProposalBlock, Reply } from '@/domain/workspaces/richMessages';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
@@ -114,20 +115,20 @@ function ProposalCard({
   const write = proposalWrite(proposal, block);
   if (action)
     return (
-      <section aria-label="Proposal receipt" className={styles.block}>
-        <h3>
-          <Check size={17} data-tone="teal" />
-          Saved to draft
-        </h3>
-        <p className={styles.identity}>{actionRange(action)}</p>
-        {tool.summary}
-        <div className={styles.actions}>
+      <ChangeCard
+        label="Proposal receipt"
+        stage="draft"
+        meta={actionRange(action)}
+        title={tool.headline ?? 'Saved changes'}
+        secondary={
           <ToolLink tool={tool} open={open} current={current}>
             View save receipt
           </ToolLink>
-          <ReviewNext action={action} open={open} />
-        </div>
-      </section>
+        }
+        action={<ReviewNext action={action} open={open} />}
+      >
+        {tool.summary}
+      </ChangeCard>
     );
   if (write?.phase === 'complete' && write.message) return <output>{write.message}</output>;
   if (
@@ -145,29 +146,29 @@ function ProposalCard({
     );
   const { preview } = proposal;
   return (
-    <section aria-label="Proposal preview" className={styles.block}>
-      <h3>
-        <tool.icon size={17} data-tone="purple" />
-        Proposal preview
-      </h3>
-      {preview && (
+    <ChangeCard
+      label="Proposal preview"
+      stage="proposed"
+      meta={preview && tool.identity}
+      title={preview ? tool.headline : 'Proposal preview'}
+      notice={
         <>
-          <p className={styles.identity}>{tool.identity}</p>
-          {tool.summary}
-          <ProposalScope proposal={proposal} />
-          <ProposalWarnings warnings={preview.warnings} />
+          {preview && <ProposalWarnings warnings={preview.warnings} />}
+          <ProposalFeedback proposal={proposal} />
         </>
-      )}
-      <ProposalFeedback proposal={proposal} />
-      {preview && (
-        <div className={styles.actions}>
+      }
+      proof={preview && <ProposalScope proposal={proposal} />}
+      secondary={
+        preview && (
           <ToolLink tool={tool} open={open}>
             View diff
           </ToolLink>
-          {applyButton(proposal)}
-        </div>
-      )}
-    </section>
+        )
+      }
+      action={preview && applyButton(proposal)}
+    >
+      {preview && tool.summary}
+    </ChangeCard>
   );
 }
 

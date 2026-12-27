@@ -57,7 +57,7 @@
   font-weight: 600;
   line-height: 16px;
   background: var(--management-control-bg);
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
 }
 .composeCard,
 .switcherCard,
@@ -89,7 +89,7 @@
   align-items: center;
   background: var(--surface-card);
   border: 1px solid var(--stroke-strong);
-  border-radius: 7px;
+  border-radius: var(--corner-control);
 }
 .modelSelect > span {
   position: absolute;
@@ -207,7 +207,7 @@
   font-style: normal;
   line-height: 16px;
   background: var(--surface-panel);
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
 }
 .switch {
   position: relative;
@@ -217,7 +217,7 @@
   padding: 0;
   background: var(--stroke-default);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   cursor: pointer;
 }
 .switch i {
@@ -255,7 +255,7 @@
   font-weight: 600;
   background: var(--color-brand);
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   box-shadow: 0 1px 2px rgb(15 23 42 / 8%);
   cursor: pointer;
 }
@@ -305,7 +305,7 @@
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   border-bottom: 0;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
   box-shadow: 0 -2px 8px rgb(15 23 42 / 4%);
   transform: translateX(-50%);
 }
@@ -319,7 +319,7 @@
   color: var(--text-primary);
   background: var(--surface-card);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   cursor: pointer;
 }
 .prototypeTools button:hover {

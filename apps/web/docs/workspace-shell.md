@@ -98,8 +98,8 @@ syncing.
 
 ### Preview and apply a proposal
 
-**Proposal preview** groups changes by object. Small proposals open with the
-fields visible. Larger proposals start with group totals. Open a group to
+**Proposal preview** lists each change with its place and value. Proposals with
+more than eight changes start with totals for each object. Open an object to
 compare values, then select a field to see its complete value and exact path.
 At the end of a long group, **Show 8 more** reveals the next batch. The
 button shows how many fields are left.

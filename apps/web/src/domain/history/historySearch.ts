@@ -1,9 +1,10 @@
 import type { WorkspaceCommitChanges } from '@t3x-dev/api-client';
+import { changeHeadline, storedCrumbs } from '@/domain/changes/changePresentation';
 import {
   type StructuredDiffChange,
   structuredChangeIndex,
 } from '@/domain/diff/structuredStateDiff';
-import { commitByline, commitTitle, shortHash } from '@/domain/format/formatters';
+import { commitByline, commitTitle, shortHash, workspaceMessage } from '@/domain/format/formatters';
 import { schemaRecord } from '@/domain/schemas/schemaFieldEditing';
 import type { ApiCommit } from '@/types/api';
 
@@ -37,17 +38,8 @@ export function historyParticipants(commit: ApiCommit) {
   return participants;
 }
 
-type Change = Pick<StructuredDiffChange, 'kind' | 'path' | 'structurePath'>;
-const workspaceMessage = /^Review \d+ (?:authoring|structured) Workspace changes\.$/;
+type Change = Pick<StructuredDiffChange, 'kind' | 'path' | 'structurePath' | 'item'>;
 const schemaMessage = 'Review Schema changes and the complete Workspace Draft.';
-
-function subject(path: string) {
-  const parts = path
-    .replace(/^candidate\//, '')
-    .split('/')
-    .map((part) => part.replace(/[_-]+/g, ' '));
-  return parts.join(parts.length > 2 ? ' / ' : ' ').trim() || path;
-}
 
 /** Summaries are local descriptions of the first-parent difference. Never replace
  * the recorded message in evidence, nor infer a change from an operation count. */
@@ -77,20 +69,12 @@ export function historyTitle(
       : !commit.parents.length
         ? 'Initial version'
         : 'Workspace submission';
-  const first = changes[0]!;
-  const verb = { added: 'Added', modified: 'Updated', removed: 'Removed' }[first.kind];
-  if (changes.length === 1) return verb + ' ' + subject(first.structurePath ?? first.path);
-  const objects = new Set(
-    changes.map((item) => {
-      const parts = (item.structurePath ?? item.path).split('/');
-      return parts.slice(0, -1).join('/') || parts[0];
-    })
+  return changeHeadline(
+    changes.map((change) => ({
+      kind: change.kind === 'modified' ? 'edited' : change.kind,
+      crumbs: storedCrumbs(change),
+    }))
   );
-  return objects.size === 1
-    ? `Updated ${subject([...objects][0]!)} · ${changes.length} changes`
-    : objects.size === 2
-      ? 'Updated ' + [...objects].map((value) => subject(value)).join(' and ')
-      : `Updated ${objects.size} objects · ${changes.length} changes`;
 }
 
 export function matchesHistory(
@@ -111,6 +95,7 @@ export function matchesHistory(
   return (
     term === commit.address_number ||
     [
+      commit.message,
       commitTitle(commit.message, commit.operation_count),
       commit.hash,
       commit.branchUnavailable ? null : commit.branch,

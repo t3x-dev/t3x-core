@@ -7,7 +7,7 @@
   margin-top: 16px;
   border-top: 1px solid var(--stroke-divider);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .panel[data-collapsed] {
   min-height: 0;
@@ -51,7 +51,7 @@
   height: 22px;
   overflow: hidden;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   padding: 0 2px;
   background: transparent;
   color: var(--text-secondary);
@@ -64,7 +64,7 @@
   height: 22px;
   flex: none;
   place-items: center;
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
 }
 .refresh:hover,
 .header select:hover {
@@ -82,7 +82,7 @@
   display: block;
   margin: 8px 12px;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .scroll > p[role="alert"] {
   color: var(--status-error);
@@ -109,10 +109,10 @@
   min-width: 0;
   align-items: center;
   gap: 6px;
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   padding: 0 7px 0 3px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 23px;
   text-decoration: none;
 }
@@ -152,7 +152,7 @@
   gap: 3px;
   overflow: hidden;
   border: 1px solid;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   padding: 0 5px;
   font-size: 9px;
   line-height: 14px;

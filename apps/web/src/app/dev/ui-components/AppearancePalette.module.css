@@ -37,7 +37,7 @@
 }
 .selection {
   padding: 9px 10px;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   background: var(--action-soft);
   color: var(--action);
 }

@@ -635,7 +635,7 @@ export function SchemaContentPreparationDialog({
                     <div className="mt-3 max-h-80 overflow-auto rounded-lg border border-[var(--stroke-divider)]">
                       <table className="w-full table-fixed text-left text-xs">
                         <thead className="sticky top-0 bg-[var(--surface-panel)]">
-                          <tr className="border-b border-[var(--stroke-divider)] text-[11px] uppercase tracking-wide text-[var(--text-tertiary)]">
+                          <tr className="border-b border-[var(--stroke-divider)] text-xs uppercase tracking-wide text-[var(--text-tertiary)]">
                             <th className="w-1/4 px-3 py-2 font-medium">Field</th>
                             <th className="px-3 py-2 font-medium">Before</th>
                             <th className="px-3 py-2 font-medium">After</th>
@@ -824,7 +824,7 @@ function PreparationShell({
 function Document({ title, value }: { title: string; value: unknown }) {
   return (
     <section aria-label={title} className="min-w-0">
-      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
         {title}
       </h3>
       <div className="max-h-80 overflow-auto rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-3 text-xs">

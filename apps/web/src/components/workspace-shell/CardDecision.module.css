@@ -35,7 +35,7 @@
 .buttons button,
 button.start {
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   padding: 7px 12px;
   min-height: 38px;
   font-weight: 550;

@@ -55,7 +55,7 @@
   font-weight: 600;
   line-height: 16px;
   background: var(--management-control-bg);
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
 }
 .settingsGrid {
   display: grid;
@@ -111,7 +111,7 @@
   font: inherit;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   cursor: pointer;
 }
 .previewOption img {
@@ -208,7 +208,7 @@
   padding: 0;
   background: var(--stroke-default);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   cursor: pointer;
 }
 .switch i {
@@ -245,7 +245,7 @@
   font-weight: 600;
   background: var(--action);
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   cursor: pointer;
 }
 .prototypeTools {
@@ -261,7 +261,7 @@
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   border-bottom: 0;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
   transform: translateX(-50%);
 }
 .prototypeTools button {
@@ -274,7 +274,7 @@
   color: var(--text-primary);
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   cursor: pointer;
 }
 .prototypeTools button:hover {
@@ -321,7 +321,7 @@
   gap: 3px;
   padding: 5px;
   border: 1px solid var(--stroke-default);
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--surface-panel);
   grid-template: 5px 1fr 1fr / 1fr 1fr;
 }

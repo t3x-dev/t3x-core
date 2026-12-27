@@ -50,7 +50,7 @@
   margin-inline-start: auto;
   font-size: 0.8125rem;
   color: var(--teal);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 4px 9px;
   background: color-mix(in srgb, var(--teal) 9%, var(--surface-card));
   font-weight: 550;
@@ -79,7 +79,7 @@
   gap: 10px;
   padding: 16px;
   background: var(--surface-soft);
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   margin-block: 20px;
 }
 

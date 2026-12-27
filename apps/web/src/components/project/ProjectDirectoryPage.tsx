@@ -473,7 +473,7 @@ function DirectoryLoadFailure({
       <h2 className="text-sm font-semibold text-[var(--text-primary)]">
         Couldn&apos;t load repositories
       </h2>
-      <p className="mt-2 max-w-[520px] text-[14px] leading-normal text-[var(--text-secondary)]">
+      <p className="mt-2 max-w-[520px] text-sm leading-normal text-[var(--text-secondary)]">
         {error}
       </p>
       <Button

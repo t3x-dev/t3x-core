@@ -14,7 +14,7 @@
   color: var(--accent-commit);
   min-height: 34px;
   padding-inline: 6px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
 }
 
 .back:hover {
@@ -27,6 +27,6 @@
   color: var(--text-secondary);
   padding: 2px 8px;
   border: 1px solid var(--stroke-default);
-  border-radius: 99px;
+  border-radius: var(--corner-pill);
   white-space: nowrap;
 }

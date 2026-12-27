@@ -63,7 +63,7 @@ describe('history timeline', () => {
     });
     expect(hashes(filtered)).toEqual(['43']);
     expect(filtered.rows[0].rail.segments).toEqual([]);
-    expect(filtered.rows[0].item.title).toBe('Added goals owner');
+    expect(filtered.rows[0].item.title).toBe('Add Owner in Goals');
     expect(hashes(historyTimeline(main, merge.hash, false, { ...none, search: '#42' }))).toEqual([
       '42',
     ]);
@@ -77,7 +77,7 @@ describe('history timeline', () => {
       'Review 1 authoring Workspace changes. Keep Friday.'
     );
     expect(historyTitle(merge, [{ kind: 'removed', path: 'candidate/list/title' }])).toBe(
-      'Removed list title'
+      'Remove Title in List'
     );
     expect(historyRows([merge, tip])[0]).toMatchObject({
       title: 'Workspace submission',

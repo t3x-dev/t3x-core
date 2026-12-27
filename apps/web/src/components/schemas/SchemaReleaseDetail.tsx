@@ -55,7 +55,7 @@ export function SchemaReleaseDetail({
     >
       <header className="grid items-start gap-3 border-b border-[var(--stroke-divider)] p-4 min-[721px]:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">
-          <p className="mb-[3px] text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
+          <p className="mb-[3px] text-xs font-bold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
             Selected version
           </p>
           <div className="flex min-w-0 flex-wrap items-center gap-2">

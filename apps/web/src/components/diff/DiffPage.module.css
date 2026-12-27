@@ -68,7 +68,7 @@
 .feedback {
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
 }
 .button {
   padding: 0 10px;
@@ -103,7 +103,7 @@
 .endpoint h2 {
   margin: 6px 0;
   font-weight: 600;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.4;
 }
 .direction {

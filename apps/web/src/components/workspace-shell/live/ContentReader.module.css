@@ -17,7 +17,7 @@
   color: var(--text-primary);
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 6px 8px;
   font-size: 13px;
 }
@@ -26,14 +26,14 @@
   gap: 2px;
   font-size: 12px;
   background: var(--surface-soft);
-  border-radius: 7px;
+  border-radius: var(--corner-control);
 }
 .modes button {
   display: inline-flex;
   gap: 5px;
   align-items: center;
   padding: 5px 8px;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   color: var(--text-secondary);
 }
 .modes button[aria-pressed="true"] {
@@ -57,7 +57,7 @@
 .selected {
   padding: 10px 12px;
   border: 1px solid var(--stroke-divider);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   margin-bottom: 12px;
   background: var(--surface-panel);
   min-width: 0;

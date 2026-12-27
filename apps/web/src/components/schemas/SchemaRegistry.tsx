@@ -453,7 +453,7 @@ function SchemaRegistryHeader({
   return (
     <header className="flex flex-col items-start justify-between gap-4 min-[721px]:flex-row min-[721px]:items-center">
       <div>
-        <p className="mb-[3px] text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
+        <p className="mb-[3px] text-xs font-bold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
           Repository contracts
         </p>
         <h2
@@ -508,7 +508,7 @@ function SchemaLibrary({
       <header className="border-b border-[var(--stroke-divider)] p-3">
         <div className="mb-2.5 flex items-center justify-between gap-3">
           <h3 className="text-sm font-semibold">Schema library</h3>
-          <span className="text-[11px] text-[var(--text-tertiary)]">{families.length} schemas</span>
+          <span className="text-xs text-[var(--text-tertiary)]">{families.length} schemas</span>
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--text-tertiary)]" />

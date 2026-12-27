@@ -177,7 +177,7 @@ export function DiffTreeOverview({ diff, baseContent, targetContent }: DiffTreeO
   const targetTree = buildTreeGraph(targetContent, diffStatusMap, targetRootId);
 
   return (
-    <div className="text-[11px]">
+    <div className="text-xs">
       {/* Section 1: Root info */}
       <div className="mb-3">
         <div className="font-mono" style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>

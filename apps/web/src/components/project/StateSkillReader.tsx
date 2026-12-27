@@ -74,7 +74,7 @@ export function StateSkillReader({
     >
       <header className="flex min-h-[55px] flex-wrap items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="truncate font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+          <span className="truncate font-mono text-xs font-semibold text-[var(--text-secondary)]">
             skill <span className="text-[var(--text-tertiary)]">/</span>{' '}
             <span className="text-[var(--text-primary)]">{model.name}</span>
           </span>
@@ -96,14 +96,14 @@ export function StateSkillReader({
           ) : null}
           <div
             aria-label="Skill preview representation"
-            className="inline-flex h-7 items-stretch gap-[3px] rounded-[4px] bg-[var(--surface-app)] p-[1.5px]"
+            className="inline-flex h-7 items-stretch gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px]"
             role="tablist"
           >
             {skillModes.map((nextMode) => (
               <button
                 aria-selected={mode === nextMode}
                 className={cn(
-                  'min-w-[72px] rounded-[4px] border border-transparent px-3 text-[11px] font-medium capitalize text-[var(--text-secondary)] transition-colors',
+                  'min-w-[72px] rounded-xs border border-transparent px-3 text-xs font-medium capitalize text-[var(--text-secondary)] transition-colors',
                   mode === nextMode &&
                     'border-[var(--stroke-divider)] bg-[var(--surface-elevated)] text-[var(--text-primary)]'
                 )}
@@ -187,7 +187,7 @@ function SkillDocument({
           <h1 className="mt-4 font-mono text-2xl font-bold tracking-[-0.025em] text-[var(--text-primary)]">
             {model.name}
           </h1>
-          <p className="mt-2 max-w-[760px] text-[14px] leading-6 text-[var(--text-secondary)]">
+          <p className="mt-2 max-w-[760px] text-sm leading-6 text-[var(--text-secondary)]">
             {generatedDescription || model.summary || 'No capability summary has been committed.'}
           </p>
           <dl className="mt-5 grid gap-px overflow-hidden rounded-lg border border-[var(--stroke-divider)] bg-[var(--stroke-divider)] sm:grid-cols-3">
@@ -199,7 +199,7 @@ function SkillDocument({
 
         <div className="space-y-7 px-5 py-7 min-[721px]:px-8">
           <SkillSection eyebrow="Contract" title="What the Skill promises">
-            <p className="text-[14px] leading-6 text-[var(--text-primary)]">{model.goal}</p>
+            <p className="text-sm leading-6 text-[var(--text-primary)]">{model.goal}</p>
             <div className="mt-4 grid gap-4 md:grid-cols-3">
               <StringList title="Inputs" values={model.inputs} />
               <StringList title="Outputs" values={model.outputs} />
@@ -523,7 +523,7 @@ function SkillBundlePreview({
             </p>
           ) : null}
         </div>
-        <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.07em] text-[var(--text-tertiary)]">
+        <p className="mt-5 text-xs font-bold uppercase tracking-[0.07em] text-[var(--text-tertiary)]">
           Bundle files
         </p>
         <div className="mt-2 space-y-1">

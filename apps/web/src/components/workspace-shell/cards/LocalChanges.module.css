@@ -64,7 +64,7 @@
 }
 
 .row label {
-  font-size: 0.9375rem;
+  font-size: 16px;
   font-weight: 550;
 }
 
@@ -76,7 +76,7 @@
 .control input {
   width: 7rem;
   min-width: 0;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   border: 1px solid var(--stroke-default);
   background: var(--surface-card);
   color: var(--text-primary);
@@ -103,7 +103,7 @@
   margin-top: 4px;
   padding: 10px 12px;
   background: var(--surface-soft);
-  border-radius: 7px;
+  border-radius: var(--corner-control);
 }
 
 .status svg {
@@ -137,7 +137,7 @@ button.primary {
   min-height: 38px;
   padding: 8px 16px;
   background: var(--accent-commit);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   color: var(--on-accent);
   font-weight: 570;
   overflow-wrap: anywhere;
@@ -240,10 +240,10 @@ button.primary:disabled {
   padding: 14px 16px 8px;
   margin-bottom: 12px;
   background: var(--surface-soft);
-  border-radius: 9px;
+  border-radius: var(--corner-surface);
 }
 .receipt output {
-  font-size: 0.9375rem;
+  font-size: 16px;
   font-weight: 580;
 }
 .receipt svg:first-child {

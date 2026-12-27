@@ -15,7 +15,7 @@
 }
 .toolbar h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
 }
 .toolbar p {
@@ -33,7 +33,7 @@
   min-height: 32px;
   padding: 5px 9px;
   border: 1px solid var(--stroke-divider);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   background: var(--surface-app);
   color: var(--text-secondary);
   font-size: 12px;
@@ -101,7 +101,7 @@
   min-height: 36px;
   padding: 6px 10px;
   border: 1px solid var(--stroke-divider);
-  border-radius: 8px;
+  border-radius: var(--corner-control);
   background: var(--surface-panel);
   color: var(--text-primary);
 }
@@ -113,7 +113,7 @@
 .field {
   min-width: 0;
   border: 1px solid var(--stroke-divider);
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
 }
 .node summary,
 .field summary {
@@ -133,7 +133,7 @@
 .node summary span,
 .field summary span {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .nodeBody {
   display: grid;

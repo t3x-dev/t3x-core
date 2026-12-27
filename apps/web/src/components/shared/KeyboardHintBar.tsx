@@ -12,7 +12,7 @@ export function KeyboardHintBar({ hints }: { hints: KeyboardHint[] }) {
   return (
     <div className="flex items-center gap-2 text-[var(--text-tertiary)]">
       {hints.map((h) => (
-        <span key={h.key + h.label} className="inline-flex items-center gap-1 text-[11px]">
+        <span key={h.key + h.label} className="inline-flex items-center gap-1 text-xs">
           {h.key.split(' ').map((k) => (
             <kbd
               key={k}

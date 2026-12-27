@@ -26,17 +26,17 @@ const RAW_RGBA_ALLOWED_FILES = new Set([
   'utils/pageAnimations.ts',
 ]);
 
-function collectFiles(dir: string, files: string[] = []): string[] {
+function collectFiles(dir: string, files: string[] = [], extensions = EXTENSIONS): string[] {
   if (!existsSync(dir)) return files;
 
   for (const entry of readdirSync(dir)) {
     const fullPath = path.join(dir, entry);
     const stat = statSync(fullPath);
     if (stat.isDirectory()) {
-      collectFiles(fullPath, files);
+      collectFiles(fullPath, files, extensions);
       continue;
     }
-    if (EXTENSIONS.has(path.extname(fullPath))) {
+    if (extensions.has(path.extname(fullPath))) {
       files.push(fullPath);
     }
   }
@@ -89,5 +89,39 @@ describe('visual token contract', () => {
 
   it('keeps raw rgba out of TS/TSX application UI except documented platform shims', () => {
     expect(collectViolations([FORBIDDEN_RAW_RGBA], RAW_RGBA_ALLOWED_FILES)).toEqual([]);
+  });
+
+  const styleSheets = collectFiles(ROOT, [], new Set(['.css'])).map((file) => ({
+    name: path.relative(ROOT, file).split(path.sep).join('/'),
+    content: readFileSync(file, 'utf8'),
+  }));
+
+  it('keeps corners on the shared scale', () => {
+    const literal = styleSheets.flatMap(({ name, content }) =>
+      Array.from(content.matchAll(/border(?:-[a-z]+)*-radius:([^;}]*)/g))
+        .filter(([, value]) => /(?<![\w.])(?:[3-9]|[1-9]\d+)(?:\.\d+)?px/.test(value ?? ''))
+        .filter(([, value]) => !/^\s*(?:999|9999)px\s*$/.test(value ?? ''))
+        .map(([rule]) => name + ' ' + rule.trim())
+    );
+    expect(literal).toEqual([]);
+  });
+
+  it('does not add more text below 12px', () => {
+    const inStyles = styleSheets.reduce(
+      (total, { content }) =>
+        total + (content.match(/font-size:\s*(?:[0-9]|1[01])(?:\.\d+)?px/g)?.length ?? 0),
+      0
+    );
+    const inClasses = collectFiles(ROOT)
+      .filter((file) => !file.includes('__tests__'))
+      .reduce(
+        (total, file) =>
+          total +
+          (readFileSync(file, 'utf8').match(/text-\[(?:[0-9]|1[01])(?:\.\d+)?px\]/g)?.length ?? 0),
+        0
+      );
+    // Older screens still hold these. Lower the limits as they are retired.
+    expect(inStyles).toBeLessThanOrEqual(94);
+    expect(inClasses).toBeLessThanOrEqual(197);
   });
 });

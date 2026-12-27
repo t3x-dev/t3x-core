@@ -352,7 +352,7 @@ export function StatePrdReader({
     >
       <header className="flex min-h-[55px] shrink-0 flex-wrap items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="truncate font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+          <span className="truncate font-mono text-xs font-semibold text-[var(--text-secondary)]">
             {rootKey} <span className="text-[var(--text-tertiary)]">/</span>{' '}
             <span className="text-[var(--text-primary)]">{model.title}</span>
           </span>
@@ -407,14 +407,14 @@ export function StatePrdReader({
           </Button>
           <div
             aria-label="Preview representation"
-            className="inline-flex h-7 items-stretch gap-[3px] rounded-[4px] bg-[var(--surface-app)] p-[1.5px]"
+            className="inline-flex h-7 items-stretch gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px]"
             role="tablist"
           >
             {readerModes.map((nextMode) => (
               <button
                 aria-selected={mode === nextMode}
                 className={cn(
-                  'min-w-[76px] rounded-[4px] border border-transparent px-3 text-[11px] font-medium capitalize text-[var(--text-secondary)] transition-colors',
+                  'min-w-[76px] rounded-xs border border-transparent px-3 text-xs font-medium capitalize text-[var(--text-secondary)] transition-colors',
                   mode === nextMode &&
                     'border-[var(--stroke-divider)] bg-[var(--surface-elevated)] text-[var(--text-primary)]'
                 )}
@@ -526,7 +526,7 @@ export function StatePrdReader({
           className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-code)] text-[var(--text-code)]"
         >
           <header className="flex min-h-11 shrink-0 items-center gap-2 border-b border-[var(--text-tertiary)]/20 bg-[var(--surface-code)] px-4">
-            <span className="font-mono text-[11px] font-semibold text-[var(--text-code)]">
+            <span className="font-mono text-xs font-semibold text-[var(--text-code)]">
               {rootKey}.yaml
             </span>
             <span className="font-mono text-[10px] text-[var(--text-tertiary)]">
@@ -586,7 +586,7 @@ function PrdDocument({
         <h1 className="mt-2.5 max-w-[820px] text-[31px] font-bold leading-[1.2] tracking-[-0.032em] text-[var(--text-primary)]">
           {model.title}
         </h1>
-        <p className="mt-3.5 max-w-[820px] text-[15.5px] leading-[1.72] text-[var(--text-secondary)]">
+        <p className="mt-3.5 max-w-[820px] text-base leading-[1.72] text-[var(--text-secondary)]">
           {model.lede ||
             model.outcome ||
             model.problem ||
@@ -594,7 +594,7 @@ function PrdDocument({
               ? 'Materialized product requirements.'
               : 'Materialized structured state.')}
         </p>
-        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-[var(--text-tertiary)]">
+        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--text-tertiary)]">
           <span>{model.schemaVersion || schemaName}</span>
           {model.owner ? <span>Owner: {model.owner}</span> : null}
           <span>
@@ -613,7 +613,7 @@ function PrdDocument({
               <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--text-tertiary)]">
                 Executive summary
               </p>
-              <h2 className="mt-2 text-[21px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--text-primary)]">
+              <h2 className="mt-2 text-xl font-bold leading-[1.35] tracking-[-0.02em] text-[var(--text-primary)]">
                 Problem, audience, and intended outcome
               </h2>
             </div>
@@ -773,7 +773,7 @@ function StructuredSection({
         )}
       </p>
       <div className="mt-2 flex flex-wrap items-start gap-2">
-        <h2 className="text-[21px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--text-primary)]">
+        <h2 className="text-xl font-bold leading-[1.35] tracking-[-0.02em] text-[var(--text-primary)]">
           <button
             aria-expanded={selected}
             className="rounded-sm text-left hover:text-[var(--accent-commit)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-commit)]"
@@ -839,7 +839,7 @@ function RequirementsSection({
           <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--text-tertiary)]">
             {sectionNumber} · Functional requirements
           </p>
-          <h2 className="mt-2 text-[21px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--text-primary)]">
+          <h2 className="mt-2 text-xl font-bold leading-[1.35] tracking-[-0.02em] text-[var(--text-primary)]">
             Launch contract
           </h2>
         </div>
@@ -959,7 +959,7 @@ function RequirementBlock({
                     {criteria.length > 0 ? 'Criterion present' : 'Criterion missing'}
                   </span>
                 </span>
-                <span className="text-[12.5px] leading-5 text-[var(--text-primary)]">
+                <span className="text-[13px] leading-5 text-[var(--text-primary)]">
                   {criterion}
                 </span>
                 <code className="font-mono text-[9px] text-[var(--text-tertiary)] max-sm:col-start-2">
@@ -1079,7 +1079,7 @@ function StructuredValue({ value, depth = 0 }: { value: unknown; depth?: number 
     );
   }
   return (
-    <p className="max-w-[78ch] text-[15px] leading-[1.72] text-[var(--text-secondary)]">{text}</p>
+    <p className="max-w-[78ch] text-base leading-[1.72] text-[var(--text-secondary)]">{text}</p>
   );
 }
 
@@ -1140,7 +1140,7 @@ function PrdOutline({
           <header className="w-full min-w-0 border-b border-[var(--stroke-divider)] px-1 pb-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <strong className="block truncate text-[11px] font-bold text-[var(--text-primary)]">
+                <strong className="block truncate text-xs font-bold text-[var(--text-primary)]">
                   {isPrdDocument ? 'PRD structure' : 'Document structure'}
                 </strong>
                 <span className="mt-0.5 block truncate text-[9px] text-[var(--text-tertiary)]">
@@ -1175,14 +1175,14 @@ function PrdOutline({
             {schemaNavigation ? (
               <div
                 aria-label="PRD navigation view"
-                className="mt-3 grid h-7 w-full grid-cols-2 gap-[3px] rounded-[4px] bg-[var(--surface-app)] p-[1.5px]"
+                className="mt-3 grid h-7 w-full grid-cols-2 gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px]"
                 role="tablist"
               >
                 {(['modules', 'outline'] as const).map((nextView) => (
                   <button
                     aria-selected={activeView === nextView}
                     className={cn(
-                      'h-full min-w-0 truncate rounded-[4px] border border-transparent px-2 text-xs font-medium capitalize text-[var(--text-secondary)] transition-colors',
+                      'h-full min-w-0 truncate rounded-xs border border-transparent px-2 text-xs font-medium capitalize text-[var(--text-secondary)] transition-colors',
                       activeView === nextView &&
                         'border-[var(--stroke-divider)] bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold'
                     )}
@@ -1395,7 +1395,7 @@ function PrdInspector({
           <button
             aria-selected={activeTab === tab}
             className={cn(
-              'h-[54px] border-b-2 border-transparent px-2 text-[11px] font-bold capitalize text-[var(--text-tertiary)]',
+              'h-[54px] border-b-2 border-transparent px-2 text-xs font-bold capitalize text-[var(--text-tertiary)]',
               activeTab === tab && 'border-[var(--source)] text-[var(--source)]'
             )}
             key={tab}
@@ -1659,7 +1659,7 @@ function EvidenceInspector({
 function InspectorTrace({ label, value }: { label: string; value: string }) {
   return (
     <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 py-3">
-      <dt className="text-[11px] font-bold text-[var(--text-secondary)]">{label}</dt>
+      <dt className="text-xs font-bold text-[var(--text-secondary)]">{label}</dt>
       <dd className="font-mono text-[10px] leading-5 text-[var(--text-primary)]">{value}</dd>
     </div>
   );
@@ -1699,9 +1699,7 @@ function ChangesInspector({
             <code className="mt-1 block truncate font-mono text-[9px] text-[var(--text-tertiary)]">
               {change.path}
             </code>
-            <p className="mt-2 text-[11px] leading-5 text-[var(--text-secondary)]">
-              {change.summary}
-            </p>
+            <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">{change.summary}</p>
           </article>
         ))
       ) : (
@@ -1716,7 +1714,7 @@ function ChangesInspector({
 function YamlCode({ yamlText }: { yamlText: string }) {
   return (
     <StateScrollArea className="min-h-0 flex-1" horizontal label="Raw YAML content">
-      <table className="w-full min-w-[760px] border-collapse font-mono text-[12.5px] leading-[1.72]">
+      <table className="w-full min-w-[760px] border-collapse font-mono text-[13px] leading-[1.72]">
         <tbody>
           {yamlText.split('\n').map((line, index) => (
             <tr key={String(index)}>

@@ -3,6 +3,8 @@
 import type { WorkspaceSchemaDefinitionSnapshot } from '@t3x-dev/api-client';
 import { ArrowRight } from 'lucide-react';
 import { useMemo } from 'react';
+import { ChangeDetailsRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { changeCrumbs } from '@/domain/changes/changePresentation';
 import { committedSchemaDiff } from '@/domain/diff/committedSchemaDiff';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
 import { shortHash } from '@/domain/format/formatters';
@@ -105,27 +107,21 @@ export function CommittedSchemaChanges({
             >
               <summary>Definition changes · {rows.length}</summary>
               <div className={styles.changeList}>
-                {rows.map(({ node, before: a, after: b, kind }) => (
-                  <details
-                    key={node.path}
-                    data-change-id={'schema:' + node.path}
-                    className={styles.changeCard}
-                  >
-                    <summary>
+                <ChangeRows>
+                  {rows.map(({ node, before: a, after: b, kind }) => (
+                    <ChangeDetailsRow
+                      key={node.path}
+                      changeId={'schema:' + node.path}
+                      title={node.path}
+                      crumbs={changeCrumbs(node.path)}
+                      kind={kind === 'added' || kind === 'removed' ? kind : 'edited'}
+                      before={a?.value}
+                      after={b?.value}
+                    >
                       <code>{node.path}</code>
-                      <span
-                        className={styles.changeKind}
-                        data-kind={kind === 'changed' ? 'modified' : kind}
-                      >
-                        {kind}
-                      </span>
-                    </summary>
-                    <ChangeValues
-                      before={a && formatChangeValue(a.value)}
-                      after={b && formatChangeValue(b.value)}
-                    />
-                  </details>
-                ))}
+                    </ChangeDetailsRow>
+                  ))}
+                </ChangeRows>
               </div>
             </details>
           )}

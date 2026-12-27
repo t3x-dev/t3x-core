@@ -1,6 +1,6 @@
 .panel {
   border: 1px solid var(--stroke-default);
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
   color: var(--text-primary);
   font-size: 13px;
@@ -15,7 +15,7 @@
   color: var(--text-secondary);
 }
 .panel header {
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
   background: var(--surface-panel);
   border-bottom: 1px solid var(--stroke-divider);
 }
@@ -191,7 +191,7 @@
   overflow: auto;
   max-height: 320px;
   background: var(--surface-panel);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   margin: 10px 0 0;
   padding: 12px;
   white-space: pre-wrap;

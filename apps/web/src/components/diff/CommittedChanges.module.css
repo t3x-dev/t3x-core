@@ -25,7 +25,7 @@
   border-bottom: 1px solid var(--stroke-divider);
   background: var(--surface-panel);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .yamlHeader code {
   color: var(--text-secondary);
@@ -137,14 +137,19 @@
 .fieldLocation code {
   color: var(--text-primary);
 }
-.changeCard[data-focused-change] > summary {
-  color: var(--accent-commit);
-  box-shadow: inset 3px 0 currentcolor;
-}
 .scope {
   margin-top: 8px;
   color: var(--text-secondary);
   font-size: 13px;
+}
+.changeList > ul > li:first-child {
+  border-top: 0;
+}
+.edge + .edge {
+  border-top: 1px solid var(--stroke-divider);
+}
+.changeList {
+  background: var(--surface-card);
 }
 .changeList,
 .yaml {
@@ -152,54 +157,9 @@
   border-radius: var(--radius-md);
   overflow: clip;
 }
-.changeCard + .changeCard,
-.edge + .edge {
-  border-top: 1px solid var(--stroke-divider);
-}
-.changeCard summary::before {
-  content: "";
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid var(--text-secondary);
-  border-bottom: 1.5px solid var(--text-secondary);
-  transform: rotate(-45deg);
-  margin-inline: 3px 4px;
-}
-.changeCard summary::-webkit-details-marker {
-  display: none;
-}
-.changeCard[open] summary::before {
-  transform: rotate(45deg) translate(-1px, -1px);
-}
-.changeCard[open] summary {
-  background: var(--surface-panel);
-}
-.changeCard summary:hover {
-  background: var(--hover-bg);
-}
-.changeCard summary:focus-visible {
-  outline: 2px solid var(--accent-commit);
-  outline-offset: -2px;
-}
-.changeCard code,
 .edge code {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.values > div > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.values a {
-  font-size: 12px;
-  color: var(--accent-commit);
-}
-.values a:hover {
-  text-decoration: underline;
 }
 .values b {
   font-weight: 550;
@@ -220,19 +180,9 @@
 .edge code span {
   color: var(--text-secondary);
 }
-.changeCard summary {
-  padding: 8px 10px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-
 .changeKind {
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   font-size: 12px;
   margin-left: auto;
   order: 1;
@@ -260,23 +210,6 @@
 .yaml {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.values[data-stacked] {
-  grid-template-columns: minmax(0, 1fr);
-  border: 1px solid var(--stroke-divider);
-  border-radius: var(--radius-workbench-group);
-  overflow: hidden;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.values[data-stacked] > div + div {
-  border-left: 0;
-}
-
-.values[data-stacked] > div:first-child {
-  border-top: 0;
 }
 
 .values > div {
@@ -315,18 +248,6 @@
     border-left: 0;
   }
 }
-.inlineValues {
-  min-width: 0;
-  max-width: 50%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.changeCard[open] .inlineValues {
-  display: none;
-}
 .fieldLinks,
 .schemaRows li,
 .schemaRows li span {
@@ -334,10 +255,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 12px;
-}
-.fieldLinks {
-  padding: 6px 10px;
-  border-top: 1px solid var(--stroke-divider);
 }
 .fieldLinks a,
 .fieldLinks button,
@@ -356,10 +273,10 @@
 }
 .objectGroup > summary,
 .definition > summary {
-  padding: 10px 2px;
+  padding: 12px 16px;
   cursor: pointer;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12px;
 }
 .objectGroup > summary strong {
   font-weight: 550;
@@ -367,7 +284,6 @@
   margin-right: 12px;
 }
 .objectGroup + .objectGroup {
-  margin-top: 6px;
   border-top: 1px solid var(--stroke-divider);
 }
 .schema {
@@ -401,13 +317,5 @@
   .edge .changeKind {
     grid-column: 2;
     grid-row: 1 / 4;
-  }
-  .changeCard summary {
-    flex-wrap: wrap;
-  }
-  .inlineValues {
-    order: 2;
-    flex-basis: 100%;
-    max-width: 100%;
   }
 }

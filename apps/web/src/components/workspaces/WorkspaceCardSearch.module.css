@@ -7,7 +7,7 @@
   padding: 0 12px;
   margin-bottom: 22px;
   border: 1px solid var(--stroke-default);
-  border-radius: 12px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
   color: var(--text-secondary);
 }
@@ -74,7 +74,7 @@
 .results h3 small {
   margin-left: auto;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 .results p {
@@ -89,7 +89,7 @@
   margin-top: 8px;
   padding: 12px 28px 12px 14px;
   text-align: left;
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   border: 1px solid var(--stroke-divider);
   background: var(--surface-card);
   overflow-wrap: anywhere;
@@ -104,7 +104,7 @@
   font-size: 13px;
 }
 .card code {
-  font-size: 11px;
+  font-size: 12px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

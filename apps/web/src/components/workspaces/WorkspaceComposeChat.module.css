@@ -19,13 +19,13 @@
   place-items: center;
   border-radius: 50%;
   background: var(--surface-app);
-  font-size: 15px;
+  font-size: 14px;
   color: var(--text-primary);
 }
 .assistantAvatar {
   width: 38px;
   height: 38px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   object-fit: cover;
 }
 .messageBody {
@@ -36,7 +36,7 @@
   align-items: center;
   gap: 9px;
   height: 20px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 .messageHeader strong {
@@ -105,7 +105,7 @@
 .discussion .assistantAvatar {
   width: 22px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   font-size: 10px;
 }
 .discussion .messageHeader {
@@ -113,15 +113,15 @@
   font-size: 10px;
 }
 .discussion .messageHeader strong {
-  font-size: 11px;
+  font-size: 12px;
 }
 .discussion .userText,
 .discussion .assistantContent {
   margin-top: 4px;
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   background: var(--accent-commit-soft);
   padding: 10px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
 }
 .discussion .assistantContent {
@@ -201,7 +201,7 @@
   width: 120px;
   height: 120px;
   border: 1px solid var(--stroke-default);
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   object-fit: cover;
   background: var(--surface-app);
 }
@@ -213,7 +213,7 @@
   gap: 8px;
   padding: 0 12px;
   border: 1px solid var(--stroke-default);
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   background: var(--surface-app);
   color: var(--text-secondary);
   font-size: 12px;
@@ -274,7 +274,7 @@
 }
 .discussionMessage[data-author="user"] .discussionBubble {
   max-width: min(85%, 560px);
-  border-radius: 18px;
+  border-radius: var(--corner-surface);
   background: var(--surface-app);
   padding: 9px 16px;
   color: var(--text-primary);
@@ -311,7 +311,7 @@
   width: 30px;
   height: 30px;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   color: var(--text-tertiary);
   opacity: 0.65;
   transition:
@@ -337,7 +337,7 @@
 }
 @media (max-width: 840px) {
   .discussionMessage[data-author="assistant"] .discussionBubble {
-    font-size: 15px;
+    font-size: 14px;
   }
 }
 .question {
@@ -357,7 +357,7 @@
 }
 .question button {
   border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
 }
 .inlineLink:hover {
   text-decoration: underline;

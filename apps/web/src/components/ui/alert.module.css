@@ -75,7 +75,7 @@
   min-height: 32px;
   max-width: 100%;
   border-color: var(--stroke-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--corner-control);
   box-shadow: none;
   font-size: 13px;
   white-space: normal;

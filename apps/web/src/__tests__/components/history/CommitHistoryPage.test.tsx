@@ -155,7 +155,7 @@ describe('History node navigation', () => {
   it('opens a direct version without reading the list until requested', async () => {
     mocks.search = '';
     render(<CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />);
-    expect(await screen.findByText('"Revised"')).toBeInTheDocument();
+    expect(await screen.findByText('Revised')).toBeInTheDocument();
     expect(mocks.loadCommits).not.toHaveBeenCalled();
     expect(mocks.loadBranches).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: 'Commit list' })).not.toBeInTheDocument();
@@ -256,7 +256,7 @@ describe('History node navigation', () => {
       },
     });
     render(<CommitHistoryPage projectId="proj_test" />);
-    expect(await screen.findByRole('heading', { name: 'Removed prd title' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Remove Title in Prd' })).toBeVisible();
     expect(screen.getByText(/The Schema still defines/)).toHaveTextContent('title');
     expect(screen.queryByText(title)).toBeNull();
     const trace = screen.getByRole('link', { name: 'Field history' });
@@ -270,7 +270,10 @@ describe('History node navigation', () => {
     const prior = new URL(earlier.getAttribute('href')!, 'https://t3x.local');
     expect(prior.searchParams.get('field')).toBe('prd/title');
     expect(prior.searchParams.get('returnTo')).toBe(href);
-    expect(screen.getByRole('link', { name: 'View in #5' })).toBeVisible();
+    const saved = screen.getByRole('link', { name: 'View in #5' });
+    if (!saved.closest('details')!.open)
+      fireEvent.click(saved.closest('details')!.querySelector('summary')!);
+    expect(saved).toBeVisible();
     expect(screen.queryByRole('link', { name: 'View in #6' })).toBeNull();
     expect(screen.getByText(title)).toBeVisible();
     const action = screen.getByText(/A1 · manual/);
@@ -384,7 +387,7 @@ describe('History node navigation', () => {
     first.unmount();
     // A missing comparison has no rows. It must not record a user collapse.
     render(<CommitHistoryPage projectId="proj_test" commitHash={revision.hash} />);
-    expect(await screen.findByText('"Revised"')).toBeVisible();
+    expect(await screen.findByText('Revised')).toBeVisible();
   });
 
   it('returns to the selected Commit, retaining filters without nesting the previous return link', async () => {
@@ -439,8 +442,8 @@ describe('History node navigation', () => {
     expect(version.searchParams.get('commit')).toBe(selected.hash);
     expect(version.searchParams.get('branch')).toBe('main');
     expect(version.searchParams.get('returnTo')).toBe('/project/proj_test/history?' + mocks.search);
-    expect(screen.getByText('"Original"', { exact: true })).toBeInTheDocument();
-    expect(screen.getByText('"Revised"', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Original', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Revised', { exact: true })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Structure YAML' })).toBeNull();
     act(() => navigate(screen.getByRole('link', { name: 'Full record' }).getAttribute('href')!));
     fireEvent.click(screen.getByRole('button', { name: 'Structure YAML' }));
@@ -518,14 +521,19 @@ describe('History node navigation', () => {
       'true'
     );
     expect(within(card).getByRole('heading', { name: 'No commit message' })).toBeInTheDocument();
-    const values = (path: string) => {
-      const change = within(card).getByText(path).closest('details');
-      return Array.from(change?.querySelectorAll('pre') ?? [], (value) => value.textContent);
+    const change = (name: string) => {
+      const row = within(card)
+        .getAllByRole('listitem')
+        .find((item) => item.querySelector('summary strong')?.textContent === name);
+      return Array.from(row?.querySelectorAll('[data-kind]') ?? [], (line) => [
+        line.getAttribute('data-kind'),
+        line.lastElementChild?.textContent,
+      ]);
     };
-    expect(values('prd/empty')).toEqual(['Absent', '{}']);
-    expect(values('prd/status')).toEqual(['"null"', 'null']);
-    expect(values('prd/removed')).toEqual(['false', 'Absent']);
-    expect(values('prd/reviewers')).toEqual(['Absent', '- second\n- first']);
+    expect(change('Empty')).toEqual([['added', '{}']]);
+    expect(change('Status')).toEqual([['edited', '"null" → null']]);
+    expect(change('Removed')).toEqual([['removed', 'false']]);
+    expect(change('Reviewers')).toEqual([['added', 'secondfirst']]);
   });
 
   it('uses the exact committer and recorded Effect when no commit message is available', async () => {
@@ -581,10 +589,10 @@ describe('History node navigation', () => {
     expect(screen.getByRole('heading', { name: 'Update title' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Retry comparison' }));
     expect(await screen.findByText(/does not match this historical revision/)).toBeVisible();
-    expect(screen.queryByText('"Revised"')).toBeNull();
+    expect(screen.queryByText('Revised')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry comparison' }));
-    expect(await screen.findByText('"Revised"')).toBeVisible();
-    expect(screen.getByText('"Original"')).toBeVisible();
+    expect(await screen.findByText('Revised')).toBeVisible();
+    expect(screen.getByText('Original')).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(mocks.loadCommit.mock.calls.map(([hash]) => hash)).toEqual([
       selected.hash,
@@ -653,7 +661,7 @@ describe('History node navigation', () => {
       root,
     ]);
     render(<CommitHistoryPage projectId="proj_test" />);
-    expect(await screen.findByText('"Revised"')).toBeInTheDocument();
+    expect(await screen.findByText('Revised')).toBeInTheDocument();
     expect(mocks.loadCommit).toHaveBeenCalledExactlyOnceWith(selected.hash, 'proj_test');
   });
 
@@ -800,12 +808,12 @@ describe('History node navigation', () => {
     mocks.search = `view=list&branch=main&commit=${encodeURIComponent(selected.hash)}`;
     mocks.loadCommits.mockResolvedValue([]);
     const first = render(<CommitHistoryPage projectId="proj_test" />);
-    expect(await screen.findByText('"Revised"', { exact: true })).toBeInTheDocument();
+    expect(await screen.findByText('Revised', { exact: true })).toBeInTheDocument();
     expect(mocks.loadCommit).toHaveBeenCalledWith(selected.hash, 'proj_test');
     expect(mocks.loadCommit).toHaveBeenCalledWith(root.hash, 'proj_test');
     first.unmount();
     render(<CommitHistoryPage projectId="proj_test" />);
-    expect(await screen.findByText('"Revised"', { exact: true })).toBeInTheDocument();
+    expect(await screen.findByText('Revised', { exact: true })).toBeInTheDocument();
   });
 
   it.each([
@@ -832,7 +840,7 @@ describe('History node navigation', () => {
     act(() => navigate('/project/proj_test/history?branch=main&view=list'));
     expect(await screen.findByRole('button', { name: /Update title/ })).toBeInTheDocument();
     act(() => navigate(detail));
-    expect(await screen.findByText('"Revised"', { exact: true })).toBeInTheDocument();
+    expect(await screen.findByText('Revised', { exact: true })).toBeInTheDocument();
   });
 
   it('uses the split History view for old canvas links and keeps the selected commit', async () => {

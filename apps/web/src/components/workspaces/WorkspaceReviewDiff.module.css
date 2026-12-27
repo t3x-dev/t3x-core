@@ -60,7 +60,7 @@
   gap: 6px;
   border-width: 1px;
   border-style: solid;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 4px 10px;
   line-height: 20px;
 }
@@ -283,7 +283,7 @@
   overflow: hidden;
   border-width: 1px;
   border-style: solid;
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 4px 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -363,7 +363,7 @@
   width: fit-content;
   max-width: 100%;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   border: 1px solid var(--stroke-default);
   background: var(--surface-app);
   padding: 3px 7px;
@@ -375,7 +375,7 @@
 .badge {
   display: inline-flex;
   margin-top: 8px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 3px 8px;
   font-size: 10px;
   font-weight: 650;
@@ -386,14 +386,14 @@
 .fieldLabel {
   display: block;
   margin-bottom: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-tertiary);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .fieldValue {
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   padding: 6px 9px;
   font-size: 12px;
   line-height: 17px;
@@ -416,12 +416,12 @@
   align-items: center;
   gap: 8px;
   margin-top: 9px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   border: 1px solid var(--stroke-default);
   background: var(--surface-panel);
   color: var(--accent-commit);
   padding: 0 9px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .source span {
   min-width: 0;
@@ -437,7 +437,7 @@
   justify-content: center;
   gap: 7px;
   margin-top: 10px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--accent-commit);
   font-size: 12px;
   font-weight: 600;
@@ -466,7 +466,7 @@
 }
 .checkCopy strong {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
 }
 .checkCopy span {
   display: block;
@@ -477,7 +477,7 @@
   color: var(--text-secondary);
 }
 .checkStatus {
-  border-radius: 3px;
+  border-radius: var(--corner-mark);
   padding: 3px 6px;
   font-size: 9px;
 }
@@ -489,8 +489,8 @@
   justify-content: center;
   margin-top: 8px;
   border: 1px solid var(--accent-commit);
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: var(--corner-mark);
+  font-size: 12px;
   font-weight: 600;
   color: var(--accent-commit);
 }
@@ -509,7 +509,7 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border-radius: 4px;
+  border-radius: var(--corner-mark);
   background: var(--accent-commit);
   font-size: 12px;
   font-weight: 600;
@@ -551,7 +551,7 @@
   font-size: 12px;
 }
 .counts span {
-  border-radius: 5px;
+  border-radius: var(--corner-mark);
   padding: 2px 8px;
   line-height: 18px;
 }
@@ -560,10 +560,10 @@
 .commitAction {
   height: 28px;
   border: 1px solid var(--stroke-strong);
-  border-radius: 6px;
+  border-radius: var(--corner-control);
   padding: 0 10px;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
   box-shadow: var(--fx-shadow-sm);
 }
@@ -656,7 +656,7 @@
 }
 .reference .counts span {
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   padding: 2px 10px;
   line-height: 20px;
 }
@@ -672,7 +672,7 @@
   height: 28px;
   padding: 0 14px;
   color: var(--text-tertiary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 .referenceTree .treeRow {
@@ -683,10 +683,10 @@
   padding: 8px 14px;
 }
 .referenceTree td:first-child {
-  border-radius: 10px 0 0 10px;
+  border-radius: var(--corner-surface) 0 0 var(--corner-surface);
 }
 .referenceTree td:last-child {
-  border-radius: 0 10px 10px 0;
+  border-radius: 0 var(--corner-surface) var(--corner-surface) 0;
 }
 .referenceTree .fieldCell {
   gap: 8px;
@@ -695,7 +695,7 @@
   display: none;
 }
 .referenceTree .fieldKey {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -707,7 +707,7 @@
 .referenceValue del,
 .referenceValue ins {
   padding: 3px 6px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   line-height: 1.8;
@@ -742,7 +742,7 @@
 }
 .reference .card {
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--corner-surface);
   background: var(--surface-app);
   padding: 18px;
 }
@@ -760,7 +760,7 @@
   font-weight: 650;
 }
 .reference .copyButton {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--accent-commit);
 }
 .reference .changeContent,
@@ -778,19 +778,19 @@
   color: var(--text-tertiary);
 }
 .reference .badge {
-  font-size: 11px;
-  border-radius: 999px;
+  font-size: 12px;
+  border-radius: var(--corner-pill);
   margin-top: 12px;
 }
 .reference .field {
   margin-top: 16px;
 }
 .reference .fieldLabel {
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.04em;
 }
 .reference .fieldValue {
-  border-radius: 10px;
+  border-radius: var(--corner-surface);
   padding: 10px 12px;
   font-size: 13px;
   line-height: 1.5;
@@ -802,17 +802,17 @@
 }
 .reference .source {
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .reference .revise,
 .reference .runChecks {
   height: 38px;
   margin-top: 16px;
-  border-radius: 9px;
-  font-size: 13.5px;
+  border-radius: var(--corner-surface);
+  font-size: 14px;
 }
 .reference .checkRow {
   grid-template-columns: 30px minmax(0, 1fr) auto;
@@ -823,7 +823,7 @@
 .reference .checkIcon {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
 }
 .reference .checkCopy strong {
@@ -836,9 +836,9 @@
   color: var(--text-tertiary);
 }
 .reference .checkStatus {
-  border-radius: 999px;
+  border-radius: var(--corner-pill);
   padding: 3px 9px;
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 @media (max-width: 1050px) {
@@ -864,7 +864,7 @@
   width: 22px;
   height: 22px;
   padding: 4px;
-  border-radius: 7px;
+  border-radius: var(--corner-control);
   flex: none;
 }
 .referenceTree .objectIcon {
