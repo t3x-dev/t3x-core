@@ -15,6 +15,7 @@ import {
   proposalWrite,
 } from './ProposalControls';
 import { ToolLink } from './ReadCards';
+import { ReviewNext } from './ReviewNext';
 import styles from './RichMessage.module.css';
 
 const Markdown = lazy(() =>
@@ -120,9 +121,12 @@ function ProposalCard({
         </h3>
         <p className={styles.identity}>{actionRange(action)}</p>
         {tool.summary}
-        <ToolLink tool={tool} open={open} current={current}>
-          View save receipt
-        </ToolLink>
+        <div className={styles.actions}>
+          <ToolLink tool={tool} open={open} current={current}>
+            View save receipt
+          </ToolLink>
+          <ReviewNext action={action} open={open} />
+        </div>
       </section>
     );
   if (write?.phase === 'complete' && write.message) return <output>{write.message}</output>;

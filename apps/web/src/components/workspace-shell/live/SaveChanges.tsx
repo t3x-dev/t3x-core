@@ -10,6 +10,7 @@ import { useReadingPosition } from '../useReadingPosition';
 import styles from './Editing.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
 import { manualRange } from './ProposalCards';
+import { ReviewNext } from './ReviewNext';
 import ui from './RichMessage.module.css';
 import { SaveFailureDetails } from './SaveFailureDetails';
 
@@ -120,6 +121,9 @@ function SaveChanges() {
               <button type="button" className={ui.link} onClick={() => open('manual-receipt')}>
                 View save receipt
               </button>
+              {!saving.refreshPending && (
+                <ReviewNext action={receipt.outcome.action} open={(tool) => open(tool)} />
+              )}
             </div>
           )}
           {saving.refreshPending && (

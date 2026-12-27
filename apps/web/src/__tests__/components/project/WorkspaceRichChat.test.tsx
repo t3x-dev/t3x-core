@@ -3570,7 +3570,45 @@ describe('live Workspace Shell replies', () => {
       'Content r2 → r3'
     );
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review changes' })).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { latest: true, compositionRevision: 3 },
+    { latest: false, compositionRevision: 4 },
+  ])('offers Review only on the latest saved change · latest $latest', async ({
+    latest,
+    compositionRevision,
+  }) => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    api.publishCandidate.mockResolvedValueOnce({
+      kind: 'published',
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      action: saved,
+    });
+    api.read.mockResolvedValue({
+      ...view,
+      hasChanges: true,
+      actions: [saved],
+      workspaceRevision: 9,
+      compositionRevision,
+      selected: { action: saved, cards: preview.cards },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply to draft' }));
+    const card = within(await screen.findByRole('region', { name: 'Proposal receipt' }));
+    if (!latest) {
+      await waitFor(() => expect(api.read).toHaveBeenCalledTimes(2));
+      expect(card.queryByRole('button', { name: 'Review changes' })).toBeNull();
+      return;
+    }
+    fireEvent.click(await card.findByRole('button', { name: 'Review changes' }));
+    expect(
+      within(screen.getByRole('tabpanel')).getByRole('heading', { name: 'Review scope' })
+    ).toBeVisible();
   });
 
   it('revalidates a restored preview before allowing a save, then keeps the exact result visible', async () => {
