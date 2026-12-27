@@ -20,8 +20,8 @@ describe('local launch flow', () => {
     expect(intro).toContain('Version control for structured state.');
     expect(intro).toContain('Local alpha runtime');
     expect(intro).toContain('WebUI-first setup');
-    expect(intro).toContain('\\____/');
-    expect(intro).toContain('/    \\');
+    expect(intro).toContain('      ##    ');
+    expect(intro).toContain('  ####      ');
     expect(intro).toContain('Runtime: install required');
     expect(intro).toContain('WebUI:    http://localhost:3000');
     expect(intro).toContain('1. Check local runtime');

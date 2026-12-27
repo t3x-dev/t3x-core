@@ -128,15 +128,11 @@ export function RepositoryStackArtwork() {
           stroke="var(--art-highlight)"
           strokeOpacity=".43"
         />
-        <g
-          transform="matrix(1 .5 -1 .5 0 0)"
-          stroke="var(--art-highlight)"
-          strokeWidth="8"
-          strokeLinecap="round"
-        >
-          <path d="M-19 -16H19M0 -16V18" />
-          <circle cx="18" cy="14" r="6" fill="var(--stack-mark-dot)" stroke="none" />
-        </g>
+        <path
+          transform="matrix(1 .5 -1 .5 0 0) translate(-28 -28) scale(4)"
+          d="M0 3h6v5h5v6H0zM9 0h5v5H9z"
+          fill="var(--art-highlight)"
+        />
         <path
           d="M24 40 40 32 M46 29 50 27"
           stroke="var(--stack-lid-glint)"

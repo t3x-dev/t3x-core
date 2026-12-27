@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { T3XMark } from '@/components/layout/T3XMark';
+import { T3XLogo } from '@/components/layout/T3XMark';
 import styles from './AgentAccessDemo.module.css';
 
 import {
@@ -220,7 +220,7 @@ function AccessForm({
     <div className={styles.topbar}>
       {isRequest && (
         <span className={styles.brand}>
-          <T3XMark /> T3X
+          <T3XLogo />
         </span>
       )}
       <Link className={styles.back} href={backHref}>

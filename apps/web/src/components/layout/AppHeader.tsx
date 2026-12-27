@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import palette from '@/styles/management-palette.module.css';
 import styles from './AppHeader.module.css';
-import { T3XMark } from './T3XMark';
+import { T3XLogo } from './T3XMark';
 
 export function AppHeader({
   homeHref,
@@ -15,13 +15,6 @@ export function AppHeader({
   end?: ReactNode;
   secondaryNavigation?: ReactNode;
 }) {
-  const brand = (
-    <>
-      <T3XMark />
-      <span>T3X</span>
-    </>
-  );
-
   return (
     <header className={`${palette.scope} ${styles.header}`}>
       <div className={styles.topRow}>
@@ -34,10 +27,12 @@ export function AppHeader({
               className={styles.brand}
               aria-label="T3X home"
             >
-              {brand}
+              <T3XLogo />
             </Link>
           ) : (
-            <span className={styles.brand}>{brand}</span>
+            <span className={styles.brand}>
+              <T3XLogo />
+            </span>
           )}
           {context && (
             <>

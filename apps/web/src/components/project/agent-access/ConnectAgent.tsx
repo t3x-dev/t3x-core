@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { T3XMark } from '@/components/layout/T3XMark';
+import { T3XLogo } from '@/components/layout/T3XMark';
 import {
   type ConnectionChoices,
   connectAgentPage,
@@ -30,7 +30,7 @@ export function ConnectAgent() {
     <section className={s.page} aria-label="Connect an Agent">
       <header className={s.topbar}>
         <span className={s.brand}>
-          <T3XMark /> T3X
+          <T3XLogo />
         </span>
         <Link
           className={s.back}

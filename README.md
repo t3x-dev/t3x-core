@@ -1,12 +1,13 @@
-<p align="center">
-  <img src=".github/assets/t3x-logo.svg" alt="T3X" width="72" />
-</p>
-
-<h1 align="center">T3X</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/t3x-wordmark-dark.svg" />
+    <img src=".github/assets/t3x-wordmark-light.svg" alt="T3X" width="240" />
+  </picture>
+</h1>
 
 <p align="center">
   <strong>If it keeps changing, use T3X.</strong><br />
-  <sub>The change engine for everything you and your AI work on. From book notes to Kubernetes.</sub>
+  <sub>The change engine for everything you and your AI work on. From book notes to Kubernetes.<br />Say it “tex”, like “text” without the last “t”.</sub>
 </p>
 
 <p align="center">

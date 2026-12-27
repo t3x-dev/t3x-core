@@ -8,7 +8,6 @@ import { buildRepositoryEntryUrl } from '../runtime/urls.js';
 import { runStartCommand, type StartProgressEvent } from './start.js';
 
 const PRODUCT_TAGLINE = 'Version control for structured state.';
-type TerminalColor = InstanceType<typeof Chalk>;
 
 export interface LaunchIntroInput {
   webUrl: string;
@@ -80,7 +79,7 @@ export type LaunchResult = 'launched' | 'cancelled' | 'needs-yes';
 
 export function formatLaunchIntro(input: LaunchIntroInput): string {
   const color = new Chalk({ level: input.color ? 1 : 0 });
-  const logo = formatTerminalLogo(color, input.color === true);
+  const logo = formatTerminalLogo(input.color === true);
   const version = `v${input.packageVersion ?? '0.0.0'}`;
   const runtimeStatus = input.runtimeInstalled
     ? color.green('installed')
@@ -94,7 +93,7 @@ export function formatLaunchIntro(input: LaunchIntroInput): string {
     `${logo[1]}   ${color.dim('WebUI-first setup')}`,
     `${logo[2]}   Runtime: ${runtimeStatus}`,
     `${logo[3]}   WebUI:    ${input.webUrl}`,
-    `             Data:     ${input.dataDir}`,
+    `               Data:     ${input.dataDir}`,
     '',
     color.bold('Setup'),
     `  ${color.cyan('1.')} Check local runtime`,
@@ -378,26 +377,11 @@ function shouldUseColor(output: LaunchOutput): boolean {
   return output.isTTY === true;
 }
 
-function formatTerminalLogo(color: TerminalColor, unicode: boolean): string[] {
-  const shell = color.dim;
-  const orange = color.hex('#FB923C');
-  const blue = color.hex('#2563EB');
+function formatTerminalLogo(unicode: boolean): string[] {
+  const block = unicode ? '██' : '##';
 
-  if (unicode) {
-    return [
-      `  ${shell('╭────────╮')}`,
-      `  ${shell('│')} ${orange('╲____')}${blue('╱')} ${shell('│')}`,
-      `  ${shell('│')} ${blue('╱    ')}${orange('╲')} ${shell('│')}`,
-      `  ${shell('╰────────╯')}`,
-    ];
-  }
-
-  return [
-    `  ${shell('.--------.')}`,
-    `  ${shell('|')} ${orange('\\____')}${blue('/')} ${shell('|')}`,
-    `  ${shell('|')} ${blue('/    ')}${orange('\\')} ${shell('|')}`,
-    `  ${shell("'--------'")}`,
-  ];
+  // One part changes, the rest stays: a square with one block moved out.
+  return [`      ${block}    `, `  ${block}        `, `  ${block}${block}      `, ' '.repeat(12)];
 }
 
 async function promptConfirm(message: string): Promise<boolean> {
