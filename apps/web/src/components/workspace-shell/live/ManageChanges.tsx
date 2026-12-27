@@ -1,7 +1,6 @@
 import type { WorkspaceReconciliationPreparation as Preview } from '@t3x-dev/api-client';
 import { RotateCcw } from 'lucide-react';
 import { useContext, useState } from 'react';
-import { shortHash } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
@@ -46,7 +45,7 @@ function ManageChanges() {
   const [intent, setIntent] = useState<Intent>();
   const [result, setResult] = useState<'local' | 'reset'>();
   const { basis, workspaceRevision, compositionRevision } = view;
-  const base = basis.refHead ? shortHash(basis.refHead) : 'empty base';
+  const base = basis.refHead ? 'the last commit' : 'an empty branch';
   const pending = reconciliation.pending;
   const retry = pending?.action === 'reset_content';
   const preview = intent?.kind === 'reset' ? intent.preview : undefined;
@@ -120,10 +119,8 @@ function ManageChanges() {
             : local
               ? localCount + '. The saved draft stays unchanged.'
               : intent.kind === 'retry'
-                ? 'Retry the original reset for Workspace r' +
-                  pending?.expected_workspace_revision +
-                  '.'
-                : 'Restore Content r' + compositionRevision + ' to ' + base + '. ' + kept
+                ? 'Retry the original reset.'
+                : 'Return the draft content to ' + base + '. ' + kept
       }
       back={{
         label: 'Back',
@@ -189,15 +186,8 @@ function ManageChanges() {
             <RotateCcw aria-hidden="true" size={20} />
             Discard or reset
           </h2>
-          <p className={ui.identity}>
-            {basis.refName} · Workspace r{workspaceRevision} · Content r{compositionRevision}
-          </p>
-          {retry && (
-            <p role="alert">
-              Reset unconfirmed. Check the reset for Workspace r
-              {pending.expected_workspace_revision} before making another change.
-            </p>
-          )}
+          <p className={ui.identity}>Draft on {basis.refName}</p>
+          {retry && <p role="alert">Reset unconfirmed. Check it before making another change.</p>}
           {result === 'local' && !dirty && (
             <output>Local edits discarded. The saved draft is unchanged.</output>
           )}

@@ -13,12 +13,16 @@ const lines = (container: HTMLElement) =>
   ]);
 
 describe('ChangeValue', () => {
-  it('marks a small edit in place and shows a rewrite as two whole lines', () => {
+  it('shows every edit as the old line above the new one and marks the words that differ', () => {
     const { container, rerender } = render(
       <ChangeValue kind="edited" before="Read only." after="Read only, except tickets." />
     );
-    expect(container.querySelector('ins')).toHaveTextContent('except tickets');
-    expect(lines(container)).toHaveLength(1);
+    expect(lines(container)).toEqual([
+      ['removed', 'Read only.'],
+      ['added', 'Read only, except tickets.'],
+    ]);
+    expect(container.querySelectorAll('mark')).toHaveLength(1);
+    expect(container.querySelector('mark')).toHaveTextContent('except tickets');
     rerender(
       <ChangeValue
         kind="edited"
@@ -30,16 +34,20 @@ describe('ChangeValue', () => {
       ['removed', 'Answer every question politely.'],
       ['added', 'Escalate billing problems to a person.'],
     ]);
+    expect(container.querySelector('mark')).toBeNull();
   });
 
   it.each([
-    [null, '', 'null → ""'],
-    ['60', 60, '"60" → 60'],
-    ['true', true, '"true" → true'],
-    [0, false, '0 → false'],
-  ])('keeps %j and %j distinct', (before, after, text) => {
+    [null, '', 'null', '""'],
+    ['60', 60, '"60"', '60'],
+    ['true', true, '"true"', 'true'],
+    [0, false, '0', 'false'],
+  ])('keeps %j and %j distinct', (before, after, removed, added) => {
     const { container } = render(<ChangeValue kind="edited" before={before} after={after} />);
-    expect(container).toHaveTextContent(text);
+    expect(lines(container)).toEqual([
+      ['removed', removed],
+      ['added', added],
+    ]);
   });
 
   it('counts what it does not show in a list', () => {

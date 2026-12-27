@@ -8,6 +8,7 @@ export const previewCopy: ShellCopy = {
   tools: '工具',
   toolsArea: '工具区',
   openSidebar: '打开会话侧栏',
+  earlier: '较早',
   openTools: '打开工具',
   returnToChat: '返回对话',
   backToMessage: '返回原消息',

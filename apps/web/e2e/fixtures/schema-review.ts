@@ -6,7 +6,6 @@ export async function expectFixedSchemaReview(page: Page) {
   const name = 'Review · #' + number;
   const review = page.getByRole('region', { name, exact: true });
   await expect(review.getByRole('heading', { name, exact: true })).toBeVisible();
-  await expect(review).toContainText(/Workspace r\d+/);
 }
 
 export async function confirmAdoption(page: Page) {

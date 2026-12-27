@@ -6,7 +6,6 @@ import { type ProposalBlock, savedAction } from '@/domain/workspaces/richMessage
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
 import { ActionSources } from './ActionSources';
-import { actionRange } from './ActivityCard';
 import styles from './ProposalCards.module.css';
 import { ProposalList } from './ProposalChanges';
 import {
@@ -102,7 +101,6 @@ export function DraftPreview({
   const button = !saved && current && applyButton(current);
   const footer = saved ? (
     <output className={styles.footer}>
-      <span>{actionRange(saved)}</span>
       {live?.refreshPending === saved.actionId && (
         <button type="button" className={ui.link} onClick={live.loadLatest} disabled={live.loading}>
           Refresh draft
@@ -110,7 +108,7 @@ export function DraftPreview({
       )}
       <span className={styles.success}>
         <Check size={15} aria-hidden="true" />
-        Saved to draft
+        Saved
       </span>
     </output>
   ) : write?.phase === 'complete' ? (
@@ -135,9 +133,6 @@ export function DraftPreview({
             <ListChecks size={20} data-tone="blue" aria-hidden="true" />
             Proposal preview
           </h2>
-          <p className={styles.byline}>
-            {'Content r' + preview.compositionRevision + ' → Proposal'}
-          </p>
         </div>
       </header>
       {!saved && write?.phase !== 'complete' && (

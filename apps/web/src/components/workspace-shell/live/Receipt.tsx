@@ -11,7 +11,7 @@ import { useReplyResult, useWorkspaceReply } from '@/hooks/workspaces/useWorkspa
 import type { TabCaption } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { useReadingPosition } from '../useReadingPosition';
-import { ActionRecord, actionRange } from './ActivityCard';
+import { ActionRecord, actionRange, receiptLabel } from './ActivityCard';
 import { LiveProposals } from './ProposalCards';
 import styles from './ProposalCards.module.css';
 import { proposalWrite } from './ProposalControls';
@@ -19,25 +19,8 @@ import ui from './RichMessage.module.css';
 
 type Action = WorkspaceAuthoringAction;
 
-export function manualRange({ input, outcome }: ManualReceipt) {
-  return outcome.action
-    ? actionRange(outcome.action)
-    : 'Content r' +
-        input.expected_revision +
-        ' → r' +
-        (outcome.kind === 'no_change' ? input.expected_revision : outcome.compositionRevision);
-}
-
 /** One card for every save, whether it came from chat, the editor or Activity. */
-function ReceiptFrame({
-  identity,
-  saved,
-  children,
-}: {
-  identity?: string;
-  saved?: boolean;
-  children: ReactNode;
-}) {
+function ReceiptFrame({ saved, children }: { saved?: boolean; children: ReactNode }) {
   const position = useReadingPosition();
   return (
     <ToolCard>
@@ -49,7 +32,6 @@ function ReceiptFrame({
                 <ReceiptText size={20} data-tone="teal" aria-hidden="true" />
                 Receipt
               </h2>
-              {identity && <p className={styles.byline}>{identity}</p>}
             </div>
             {saved && (
               <span className={styles.saved}>
@@ -105,7 +87,7 @@ export function ActionReceipt({
   cards: WorkspaceAuthoringCard[];
 }) {
   return (
-    <ReceiptFrame identity={actionRange(action)} saved>
+    <ReceiptFrame saved>
       <ActionRecord projectId={projectId} action={action} cards={cards} />
     </ReceiptFrame>
   );
@@ -131,7 +113,7 @@ export function ActionLookup({
       <ActionReceipt projectId={scope.projectId} action={changes.action} cards={changes.cards} />
     );
   return (
-    <ReceiptFrame identity={known && actionRange(known)} saved={!!known}>
+    <ReceiptFrame saved={!!known}>
       {error ? (
         <Outcome
           failed
@@ -142,6 +124,12 @@ export function ActionLookup({
       ) : (
         <output className={styles.progress}>Checking receipt…</output>
       )}
+      {known && (
+        <details>
+          <summary>Recorded action</summary>
+          <p>{actionRange(known)}</p>
+        </details>
+      )}
     </ReceiptFrame>
   );
 }
@@ -150,13 +138,14 @@ export function ActionLookup({
 export function UnchangedReceipt({ receipt }: { receipt: ManualReceipt }) {
   const { input, outcome } = receipt;
   return (
-    <ReceiptFrame identity={manualRange(receipt)} saved={outcome.kind !== 'no_change'}>
+    <ReceiptFrame saved={outcome.kind !== 'no_change'}>
       <p>
         {outcome.kind === 'no_change'
           ? 'Already up to date. No action was added.'
           : 'Original save confirmed.'}
       </p>
       <JsonDetails summary={'Recorded request · ' + input.operations.length}>
+        <p>Based on content version {input.expected_revision}</p>
         <code>{input.request_id}</code>
         <JsonBlock value={input.operations} />
       </JsonDetails>
@@ -187,28 +176,20 @@ export function ProposalReceipt({
   const { changes, error, retry, status, workspaceRevision } = result;
   const action = changes?.action ?? known;
   const recorded = action?.publishedAt;
-  const revision = action?.afterRevision;
   useEffect(() => {
-    if (!showCaption || revision === undefined) return;
-    const label = 'Receipt · r' + revision;
-    showCaption({ label, detail: recorded ? label + ' · ' + formatDate(recorded) : label });
+    if (!showCaption || !recorded) return;
+    showCaption({
+      label: receiptLabel({ publishedAt: recorded }),
+      detail: 'Receipt · ' + formatDate(recorded),
+    });
     return () => showCaption();
-  }, [recorded, revision, showCaption]);
+  }, [recorded, showCaption]);
   if (changes)
     return (
       <ActionReceipt projectId={scope.projectId} action={changes.action} cards={changes.cards} />
     );
   return (
-    <ReceiptFrame
-      identity={
-        action
-          ? actionRange(action)
-          : workspaceRevision === undefined
-            ? 'Original request'
-            : 'Workspace r' + workspaceRevision
-      }
-      saved={!!action}
-    >
+    <ReceiptFrame saved={!!action}>
       {error ? (
         <Outcome
           failed
@@ -231,6 +212,11 @@ export function ProposalReceipt({
       )}
       <details>
         <summary>Request details</summary>
+        {action ? (
+          <p>{actionRange(action)}</p>
+        ) : (
+          workspaceRevision !== undefined && <p>Draft version {workspaceRevision}</p>
+        )}
         <p>
           Candidate <code>{transitionId}</code>
         </p>

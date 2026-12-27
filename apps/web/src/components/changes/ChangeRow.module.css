@@ -111,13 +111,21 @@
 
 .value {
   display: grid;
-  gap: 4px;
 }
 
 .line {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 8px;
+  padding-block: 2px;
+}
+
+.line[data-kind="added"] {
+  background: var(--diff-added-bg);
+}
+
+.line[data-kind="removed"] {
+  background: var(--diff-removed-bg);
 }
 
 .sign {
@@ -149,26 +157,16 @@
   -webkit-line-clamp: 4;
 }
 
-.line[data-kind="removed"] .text,
-.text del {
-  color: var(--text-secondary);
-}
-
-.text del {
-  text-decoration-color: var(--status-error);
-  text-decoration-thickness: 1px;
-}
-
-.text del:has(+ ins) {
-  margin-inline-end: 4px;
-}
-
-.text ins {
+.text mark {
   border-radius: 2px;
-  background: color-mix(in srgb, var(--status-success) 16%, transparent);
-  text-decoration: none;
+  background: var(--diff-added-word-bg);
+  color: inherit;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+
+.line[data-kind="removed"] .text mark {
+  background: var(--diff-removed-word-bg);
 }
 
 .items {

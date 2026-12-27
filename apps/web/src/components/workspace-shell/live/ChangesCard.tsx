@@ -10,7 +10,6 @@ import {
 } from '@/components/workspaces/useDraftReviewPreparation';
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
 import { changeCrumbs } from '@/domain/changes/changePresentation';
-import { shortHash } from '@/domain/format/formatters';
 import { authoringSemanticPath, matchesReviewDraft } from '@/domain/workspaces/authoringReview';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { type DraftRootPlacement, missingDraftRoot } from '@/domain/workspaces/draftRoot';
@@ -28,7 +27,6 @@ import styles from './Editing.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
 import { Counts, FieldRow, ProposalList } from './ProposalChanges';
-import { manualRange } from './Receipt';
 import ui from './RichMessage.module.css';
 import { SaveFailureDetails } from './SaveFailureDetails';
 
@@ -87,7 +85,7 @@ function savingAction(saving: ShellSave, count: number): ReactNode {
       <span>
         {attempt
           ? 'Original save · ' + attempt.input.operations.length + ' selected'
-          : selected.length + ' selected for draft' + (left ? ' · ' + left + ' kept local' : '')}
+          : selected.length + ' selected' + (left ? ' · ' + left + ' not selected' : '')}
       </span>
       <button
         className={attempt ? ui.link : ui.primary}
@@ -127,8 +125,7 @@ function SaveOutcome() {
         <output className={styles.ok}>
           <Check size={16} aria-hidden="true" />
           <span>
-            {receipt.outcome.kind === 'no_change' ? 'Already up to date' : 'Saved to draft'} ·{' '}
-            {manualRange(receipt)}
+            {receipt.outcome.kind === 'no_change' ? 'Already up to date' : 'Changes saved'}
           </span>
           <button type="button" className={ui.link} onClick={() => open('manual-receipt')}>
             View receipt
@@ -147,7 +144,8 @@ function SaveOutcome() {
       {saving.restoreError && <p role="alert">{saving.restoreError}</p>}
       {attempt && (
         <details>
-          <summary>Original request · Content r{attempt.input.expected_revision}</summary>
+          <summary>Original request</summary>
+          <p>Based on content version {attempt.input.expected_revision}</p>
           <code>{attempt.input.request_id}</code>
           <StateValueReader value={attempt.input.operations} compact />
         </details>
@@ -177,6 +175,7 @@ function ChangeList() {
     [items.length, stageLabel('local')],
     [saved.total, stageLabel(stage)],
   ] as const;
+  const stages = parts.filter(([count]) => count);
   return (
     <>
       {preview.error && <p role="alert">{preview.error}</p>}
@@ -187,9 +186,12 @@ function ChangeList() {
         counts={
           <Counts
             total={inputs.size + items.length + saved.total}
-            parts={parts.flatMap(([count, label]) =>
-              count ? [count + ' ' + label.toLowerCase()] : []
-            )}
+            // One shared status is already on every row.
+            parts={
+              stages.length > 1
+                ? stages.map(([count, label]) => count + ' ' + label.toLowerCase())
+                : []
+            }
           />
         }
       >
@@ -236,7 +238,7 @@ function ChangeList() {
 export function ChangesCard({ showCaption }: { showCaption?: (caption?: TabCaption) => void }) {
   const { candidate, canEdit, view, activity, revision, working, browse, commit, listRequest } =
     useContext(LiveDraft)!;
-  const { dirty, inputs, items, saving, open } = useContext(LiveEditing)!;
+  const { dirty, items, saving, open } = useContext(LiveEditing)!;
   // The review stays mounted behind the list, so a decision in progress keeps its result.
   const [fixed, setFixed] = useState<{ target: ReviewTarget; opened: number }>();
   const [reading, setReading] = useState(false);
@@ -424,11 +426,7 @@ export function ChangesCard({ showCaption }: { showCaption?: (caption?: TabCapti
                 <FileDiff aria-hidden="true" size={20} />
                 Changes
               </h2>
-              <p className={ui.identity}>
-                {view.basis.refName} · Workspace r{view.workspaceRevision} · Content r
-                {view.compositionRevision}
-                {refHead ? ' · Base ' + shortHash(refHead) : refHead === null && ' · Empty base'}
-              </p>
+              <p className={ui.identity}>Draft on {view.basis.refName}</p>
               {error && <p role="alert">{error}</p>}
               <SaveOutcome />
               {placement && (
@@ -464,7 +462,7 @@ export function ChangesCard({ showCaption }: { showCaption?: (caption?: TabCapti
                 )}
                 {refHead && (
                   <button type="button" className={ui.link} onClick={() => open(commit(refHead))}>
-                    Changes in {shortHash(refHead)}
+                    Last commit
                   </button>
                 )}
                 {canEdit && !saving.frozen && (dirty || view.compositionRevision > 0) && (
@@ -475,6 +473,11 @@ export function ChangesCard({ showCaption }: { showCaption?: (caption?: TabCapti
               </div>
               <details>
                 <summary>Version details</summary>
+                <p>
+                  Draft version {view.workspaceRevision} · Content version{' '}
+                  {view.compositionRevision}
+                </p>
+                {refHead === null && <p>Empty base</p>}
                 {refHead && (
                   <p>
                     Base commit <code>{refHead}</code>

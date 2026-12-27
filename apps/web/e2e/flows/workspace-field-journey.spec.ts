@@ -32,8 +32,8 @@ test('a saved draft field survives a visit to History while State stays on the l
     const editor = page.getByRole('textbox', { name: /^New value/ });
     await expect(editor).toHaveValue(WORKSPACE_PRD.summary.audience);
     await editor.fill(next);
-    await page.getByRole('button', { name: 'Apply to working copy' }).click();
-    await expect(page.getByText(/Applied to the working copy/)).toBeVisible();
+    await page.getByRole('button', { name: 'Apply edit' }).click();
+    await expect(page.getByText(/Edit applied/)).toBeVisible();
     await capture('working');
     expect((await readWorkspace(request, fixture)).authoringLedger.compositionRevision).toBe(0);
 
@@ -60,17 +60,17 @@ test('a saved draft field survives a visit to History while State stays on the l
     await expect(back).toBeVisible();
     await expect(page.getByRole('tab', { name: `Edit ${field}`, selected: true })).toBeVisible();
     await expect(editor).toHaveValue(next);
-    const expired = page.getByRole('tab', { name: `${field} · r0 unavailable` });
+    const expired = page.getByRole('tab', { name: `${field} · earlier draft` });
     await expect(expired).toBeVisible();
     await capture('returned');
     await page.reload();
     await expect(editor).toHaveValue(next);
     await expired.click();
     await expect(page.getByRole('tabpanel')).not.toContainText(next);
-    await expect(page.getByText('This draft revision is no longer available.')).toBeVisible();
+    await expect(page.getByText('This earlier draft is no longer available.')).toBeVisible();
     expect(await expired.evaluate((tab) => tab.scrollWidth <= tab.clientWidth)).toBe(true);
     await capture('expired');
-    await page.getByRole('button', { name: 'Open the field at r1' }).click();
+    await page.getByRole('button', { name: 'Open the current field' }).click();
     await expect(selected).toContainText(next);
     await capture('newer');
     await back.click();

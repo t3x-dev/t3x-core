@@ -24,8 +24,15 @@ import ui from './RichMessage.module.css';
 
 export const LiveActivity = createContext<LiveContext['activity'] | null>(null);
 
+/** For evidence and search only. People recognize a save by its change and time. */
 export function actionRange(action: Action) {
-  return 'Content r' + action.beforeRevision + ' → r' + action.afterRevision;
+  return 'Content version ' + action.beforeRevision + ' → ' + action.afterRevision;
+}
+
+export function receiptLabel({ publishedAt }: { publishedAt?: string }) {
+  if (!publishedAt) return 'Receipt';
+  const time = new Date(publishedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return 'Receipt · ' + time;
 }
 
 const subscribeToLocale = () => () => {};
@@ -79,7 +86,7 @@ export function ActivityCard({
   return (
     <>
       <div className={styles.title}>
-        <span>Draft actions · Newest first</span>
+        <span>Saves · Newest first</span>
         <button type="button" className={ui.link} onClick={() => editing?.open(changes)}>
           View changes
         </button>
@@ -93,7 +100,6 @@ export function ActivityCard({
             const tool = targets.get(action.actionId);
             const changes = details && proposalChanges(details);
             const fields = changes?.total;
-            const count = action.operations.length;
             return (
               <li key={action.actionId}>
                 <button type="button" disabled={!tool} onClick={() => tool && editing?.open(tool)}>
@@ -107,15 +113,11 @@ export function ActivityCard({
                   </span>
                   <Byline action={action} label={label} />
                   <span className={styles.range}>
-                    {actionRange(action)}
                     {fields !== undefined && (
                       <span>
                         {fields} {fields === 1 ? 'field' : 'fields'}
                       </span>
                     )}
-                    <span>
-                      {count} {count === 1 ? 'operation' : 'operations'}
-                    </span>
                   </span>
                 </button>
               </li>
@@ -191,6 +193,7 @@ export function ActionRecord({
       </details>
       <details>
         <summary>Recorded action</summary>
+        <p>{actionRange(action)}</p>
         <code>{action.actionId}</code>
         {!reason && action.reason && <p>{action.reason}</p>}
         {action.actor?.id && <p>{action.actor.id}</p>}

@@ -21,8 +21,9 @@ describe('Shell proposal lists', () => {
     for (const label of ['3 changes', '1 added', '1 edited', '1 removed'])
       expect(screen.getByText(label)).toBeVisible();
     expect(screen.getByText('Expected output')).toBeVisible();
-    expect(screen.getByText('Old').tagName).toBe('DEL');
-    expect(screen.getByText('New').tagName).toBe('INS');
+    expect(screen.getByText('Old').tagName).toBe('MARK');
+    expect(screen.getByText('Old').closest('[data-kind]')).toHaveTextContent('−Old wording');
+    expect(screen.getByText('New').closest('[data-kind]')).toHaveTextContent('+New wording');
     expect(screen.getByText('0')).toBeVisible();
     expect(screen.getByText('+ 1 more')).toBeVisible();
     expect(screen.queryByText('Fourth')).toBeNull();
@@ -87,11 +88,12 @@ describe('Shell proposal lists', () => {
         ])}
       />
     );
-    expect(Array.from(container.querySelectorAll('del, ins'), (node) => node.textContent)).toEqual([
+    expect(Array.from(container.querySelectorAll('mark'), (node) => node.textContent)).toEqual([
       '全部',
       '明确',
     ]);
-    expect(container.querySelector('del')?.parentElement).toHaveTextContent('请提取全部明确行动项');
+    expect(container.querySelector('[data-kind="removed"]')).toHaveTextContent('−' + before);
+    expect(container.querySelector('[data-kind="added"]')).toHaveTextContent('+' + after);
     fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
     expect(screen.getByRole('cell', { name: '检查投影设备' })).toBeVisible();
     expect(screen.getByRole('cell', { name: '已打扫会议室' })).toBeVisible();

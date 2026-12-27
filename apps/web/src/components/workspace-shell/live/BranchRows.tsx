@@ -1,4 +1,4 @@
-import { ArrowRight, Check, GitBranch, GitCommitHorizontal, Plus, Tag } from 'lucide-react';
+import { ArrowRight, Check, GitBranch, GitCommitHorizontal, Plus } from 'lucide-react';
 import { useId, useRef } from 'react';
 import { formatDate, relativeTime, shortHash } from '@/domain/format/formatters';
 import {

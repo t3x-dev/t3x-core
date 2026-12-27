@@ -64,17 +64,28 @@ function around(text: string, first: boolean, last: boolean) {
   return start + '…' + end;
 }
 
-function Segments({ segments, expanded }: { segments: ReviewSegment[]; expanded: boolean }) {
+/** One side of an edit. The words that differ from the other side are marked. */
+function Side({
+  kind,
+  segments,
+  expanded,
+}: {
+  kind: 'removed' | 'added';
+  segments: ReviewSegment[];
+  expanded: boolean;
+}) {
+  const own = segments.filter(({ type }) => type === kind || type === 'unchanged');
   let offset = 0;
   return (
-    <span className={styles.text} data-full>
-      {segments.map(({ type, text }, index) => {
-        offset += text.length;
-        if (type === 'removed') return <del key={offset}>{text}</del>;
-        if (type === 'added') return <ins key={offset}>{text}</ins>;
-        return expanded ? text : around(text, index === 0, index === segments.length - 1);
-      })}
-    </span>
+    <Line kind={kind}>
+      <span className={styles.text} data-full>
+        {own.map(({ type, text }, index) => {
+          offset += text.length;
+          if (type !== 'unchanged') return <mark key={offset}>{text}</mark>;
+          return expanded ? text : around(text, index === 0, index === own.length - 1);
+        })}
+      </span>
+    </Line>
   );
 }
 
@@ -84,16 +95,18 @@ function Edited({ before, after, expanded }: { before: string; after: string; ex
     (total, { type, text }) => total + (type === 'unchanged' ? text.trim().length : 0),
     0
   );
-  // Marks help while most of the text is the same. A rewrite reads better whole.
+  // Marks help while most of the text is the same. A rewrite reads better without them.
   if (segments && shared && shared >= Math.min(before.length, after.length) * 0.6)
     return (
-      <Line kind="edited">
-        <Segments segments={segments} expanded={expanded} />
-      </Line>
+      <>
+        <Side kind="removed" segments={segments} expanded={expanded} />
+        <Side kind="added" segments={segments} expanded={expanded} />
+      </>
     );
   return <Replaced before={before} after={after} expanded={expanded} />;
 }
 
+/** Every edit is the old value above the new one, whatever its type or length. */
 function Replaced({
   before,
   after,
@@ -103,19 +116,6 @@ function Replaced({
   after: unknown;
   expanded: boolean;
 }) {
-  const short = [before, after].every(
-    (value) => !isObject(value) && plain(value).length <= 24 && !plain(value).includes('\n')
-  );
-  if (short)
-    return (
-      <Line kind="edited">
-        <span className={styles.text} data-full>
-          <del>{plain(before)}</del>
-          <span> → </span>
-          <ins>{plain(after)}</ins>
-        </span>
-      </Line>
-    );
   return (
     <>
       <Line kind="removed">

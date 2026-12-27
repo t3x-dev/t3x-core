@@ -1080,18 +1080,18 @@ describe('Workspace Shell view preferences', () => {
     click('Open tools');
     api.fetch.mockResolvedValueOnce(published());
     click('Check receipt');
-    await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    await within(screen.getByRole('tabpanel')).findByText('Content version 2 → 3');
     expect(get('Check receipt')).toHaveAttribute('aria-current', 'true');
-    const label = (await screen.findByRole('tab', { name: 'Receipt · r3' })).textContent!;
+    const label = (await screen.findByRole('tab', { name: /^Receipt · / })).textContent!;
     expect(screen.getByRole('tab', { name: label })).toHaveAttribute(
       'title',
-      expect.stringMatching(/^Receipt · r3 · \S+/)
+      expect.stringMatching(/^Receipt · \S+/)
     );
     click('Add tool');
     click('Branches');
     expect(get('Check receipt')).not.toHaveAttribute('aria-current');
     fireEvent.mouseDown(screen.getByRole('tab', { name: label }), { button: 0 });
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content version 2 → 3');
     // Keep the picker alongside the exact read as in a chat link opened over it.
     click('Add tool');
     fireEvent.mouseDown(screen.getByRole('tab', { name: label }), { button: 0 });
@@ -1099,7 +1099,7 @@ describe('Workspace Shell view preferences', () => {
 
     api.fetch.mockResolvedValueOnce(published());
     await open();
-    await within(screen.getByRole('tabpanel')).findByText('Content r2 → r3');
+    await within(screen.getByRole('tabpanel')).findByText('Content version 2 → 3');
     await screen.findByRole('tab', { name: label });
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Branches',
@@ -1107,7 +1107,7 @@ describe('Workspace Shell view preferences', () => {
       'Choose a tool',
     ]);
     expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content version 2 → 3');
     expect(api.fetch.mock.calls.at(-1)?.[0]).toContain('/operations/operation');
     expect(api.save).toHaveBeenCalledTimes(2);
     expect(api.publishCandidate).not.toHaveBeenCalled();
@@ -1120,7 +1120,7 @@ describe('Workspace Shell view preferences', () => {
     expect(api.fetch).toHaveBeenCalledTimes(requests);
     click('Open tools');
     expect(await screen.findByText(/original receipt could not be verified/)).toBeVisible();
-    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content r2 → r3');
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content version 2 → 3');
     click('Close Receipt · candida');
     cleanup();
     await open();
@@ -1139,7 +1139,7 @@ describe('Workspace Shell view preferences', () => {
     );
     click('Add tool');
     click('Activity');
-    expect(screen.getByRole('tab', { name: 'Activity · r3' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Activity' })).toBeVisible();
     cleanup();
     api.workspaceId = crypto.randomUUID();
     await open();
@@ -1787,7 +1787,7 @@ describe('live Workspace Shell replies', () => {
     const secondTab = screen.getByRole('tab', { name: 'Edit ' + second });
     expect(firstTab()).toHaveTextContent('first');
     expect(firstTab()).not.toHaveTextContent('candidate');
-    expect(firstTab()).toHaveAccessibleDescription('Not applied');
+    expect(firstTab()).toHaveAccessibleDescription('Editing');
     expect(secondTab).toHaveTextContent('second');
     expect(secondTab).not.toHaveAttribute('aria-description');
     expect(within(screen.getByRole('tabpanel')).getByText(second)).toBeVisible();
@@ -1795,10 +1795,10 @@ describe('live Workspace Shell replies', () => {
     const menu = within(await screen.findByRole('menu', { name: 'All tabs' }));
     const item = menu.getByRole('menuitemradio', { name: 'Edit ' + first });
     expect(item).toHaveTextContent(first);
-    expect(item).toHaveTextContent('Not applied');
+    expect(item).toHaveTextContent('Editing');
     fireEvent.click(item);
     expect(screen.getByRole('combobox', { name: /New value/ })).toHaveValue('true');
-    click('Apply to working copy');
+    click('Apply edit');
     expect(firstTab()).not.toHaveAttribute('aria-description');
     expect(api.save).not.toHaveBeenCalled();
   });
@@ -1813,12 +1813,12 @@ describe('live Workspace Shell replies', () => {
     fireEvent.click(selectedField.getByRole('button', { name: 'Edit field' }));
     const box = () => screen.getByRole('textbox', { name: 'New value · number' });
     fireEvent.change(box(), { target: { value: 'not a number' } });
-    expect(get('Apply to working copy')).toBeDisabled();
+    expect(get('Apply edit')).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('valid number');
     expect(box()).toHaveAccessibleDescription('Not applied. Enter a valid number.');
     expect(box()).toHaveAttribute('aria-invalid', 'true');
     fireEvent.change(box(), { target: { value: '120' } });
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Browse content · r2' }), { button: 0 });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Browse content' }), { button: 0 });
     click('Close Edit network/timeout');
     click('Keep editing');
     expect(box()).toHaveValue('120');
@@ -1851,8 +1851,8 @@ describe('live Workspace Shell replies', () => {
     click('report/ok boolean');
     const select = screen.getByLabelText(/New value/);
     fireEvent.change(select, { target: { value: 'true' } });
-    click('Apply to working copy');
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Applied to the working copy');
+    click('Apply edit');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Edit applied');
     click('Close Edit report/ok');
     click('report/ok boolean');
     expect(screen.getByLabelText(/New value/)).toHaveValue('true');
@@ -1862,7 +1862,7 @@ describe('live Workspace Shell replies', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'New value · number' }), {
       target: { value },
     });
-    click('Apply to working copy');
+    click('Apply edit');
   }
   it('saves only the selected edit, keeps the other local and guards leaving the workspace', async () => {
     const current = { network: { timeout: 60, retry: 3 } };
@@ -1875,7 +1875,7 @@ describe('live Workspace Shell replies', () => {
     await stageNumber('network/retry', '5');
     click('View changes');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Save network/retry' }));
-    expect(screen.getByText('1 selected for draft · 1 kept local')).toBeVisible();
+    expect(screen.getByText('1 selected · 1 not selected')).toBeVisible();
     api.publish.mockImplementationOnce(manualReceipt('published'));
     api.read.mockResolvedValue({
       ...view,
@@ -1884,9 +1884,7 @@ describe('live Workspace Shell replies', () => {
       current: { network: { timeout: 120, retry: 3 } },
     });
     click('Save selected changes');
-    await waitFor(() =>
-      expect(screen.getByRole('tabpanel')).toHaveTextContent('Saved to draft · Content r2 → r3')
-    );
+    await waitFor(() => expect(screen.getByRole('tabpanel')).toHaveTextContent('Changes saved'));
     expect(api.publish).toHaveBeenCalledWith(
       'project',
       api.workspaceId,
@@ -1900,7 +1898,7 @@ describe('live Workspace Shell replies', () => {
     );
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
     expect(screen.getByRole('checkbox', { name: 'Save network/retry' })).not.toBeChecked();
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('3 → 5');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('−3+5');
     const link = document.createElement('a');
     link.href = '/another';
     document.body.appendChild(link);
@@ -1982,13 +1980,13 @@ describe('live Workspace Shell replies', () => {
     });
     click('View changes');
     const panel = screen.getByRole('tabpanel', { name: 'Changes' });
-    expect(panel).toHaveTextContent('3 changes1 not applied1 not saved1 saved to draft');
+    expect(panel).toHaveTextContent('3 changes1 editing1 not saved1 saved');
     const rows = within(panel).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     for (const [index, status, values] of [
-      [0, 'Not applied', '120 → 125'],
-      [1, 'Not saved', '60 → 120'],
-      [2, 'Saved to draft', '30 → 60'],
+      [0, 'Editing', '−120+125'],
+      [1, 'Not saved', '−60+120'],
+      [2, 'Saved', '−30+60'],
     ] as const) {
       expect(rows[index]).toHaveTextContent(status);
       expect(rows[index]).toHaveTextContent(values);
@@ -2005,7 +2003,7 @@ describe('live Workspace Shell replies', () => {
         commitDigest: 'head-main',
         netDiff: [{ ...changes[0], before: 10, after: 30 }],
       });
-    fireEvent.click(screen.getByRole('button', { name: /Changes in head/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Last commit' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('do not match');
     click('Retry lookup');
     await within(screen.getByRole('tabpanel')).findByText('10');
@@ -2026,7 +2024,7 @@ describe('live Workspace Shell replies', () => {
       target: { value: '120' },
     });
     expect(screen.getByRole('button', { name: 'Apply to draft' })).toBeDisabled();
-    click('Apply to working copy');
+    click('Apply edit');
     click('View diff');
     const buttons = screen.getAllByRole('button', { name: 'Apply to draft' });
     expect(buttons).toHaveLength(2);
@@ -2088,7 +2086,7 @@ describe('live Workspace Shell replies', () => {
     click('Load older actions');
     const older = await screen.findByRole('button', { name: /Raise timeout/ });
     expect(older).toHaveTextContent('You · Manual');
-    expect(older).toHaveTextContent('Content r0 → r1');
+    expect(older).not.toHaveTextContent('version');
     expect(older).toHaveTextContent('1 field');
     fireEvent.click(older);
     const panel = within(screen.getByRole('tabpanel'));
@@ -2096,7 +2094,7 @@ describe('live Workspace Shell replies', () => {
     expect(panel.getByText('60')).toBeVisible();
     fireEvent.click(panel.getByText('Recorded operations · 1'));
     expect(panel.getByText(/1. set network\/timeout/)).toBeVisible();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Activity · r2' }), { button: 0 });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Activity' }), { button: 0 });
     click('View changes');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('No content changes.');
     expect(api.publish).not.toHaveBeenCalled();
@@ -2125,14 +2123,14 @@ describe('live Workspace Shell replies', () => {
       throw new Error('Network offline');
     });
     click('Save selected changes');
-    await screen.findByText('Saved to draft · Content r2 → r3');
+    await screen.findByText('Changes saved');
     expect(api.read).toHaveBeenCalledWith('project', api.workspaceId, {
       action_id: api.publish.mock.calls[0][2].request_id,
       limit: 1,
     });
     click('View receipt');
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
-    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content r2 → r5');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content version 2 → 3');
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content version 2 → 5');
     expect(api.publish).toHaveBeenCalledOnce();
   });
 
@@ -2171,7 +2169,7 @@ describe('live Workspace Shell replies', () => {
     api.publish.mockImplementationOnce(manualReceipt('reused'));
     api.read.mockResolvedValue({ ...view, compositionRevision: 3, workspaceRevision: 8 });
     click('Retry same save');
-    await screen.findByText('Saved to draft · Content r2 → r3');
+    await screen.findByText('Changes saved');
     expect(api.publish.mock.calls[1]).toEqual([project, workspace, command]);
     expect(sessionStorage.getItem(key)).toBeNull();
   });
@@ -2235,7 +2233,7 @@ describe('live Workspace Shell replies', () => {
       selected: { action: { ...manual, operations: command.operations }, cards: [] },
     });
     click('Check save status');
-    await screen.findByText('Saved to draft · Content r2 → r3');
+    await screen.findByText('Changes saved');
     expect(api.publish).toHaveBeenCalledOnce();
   });
   it('erases pending retry data on invalidation and never restores unverified commands', async () => {
@@ -2744,7 +2742,7 @@ describe('live Workspace Shell replies', () => {
     });
     click('Back to Edit content');
     expect(list).toHaveValue('timeout');
-    click('network/timeout Not applied');
+    click('network/timeout Editing');
     expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('95');
     click('Close Edit content');
     expect(screen.queryByRole('button', { name: 'Back to Edit content' })).toBeNull();
@@ -2811,7 +2809,7 @@ describe('live Workspace Shell replies', () => {
     expect(diff).toHaveFocus();
     fireEvent.click(diff);
     const panel = screen.getByRole('tabpanel');
-    expect(panel).toHaveTextContent('Empty base → Saved draft · main · Content r2');
+    expect(panel).toHaveTextContent('Empty branch → Draft on main');
     expect(panel).toHaveTextContent('30');
     expect(panel).toHaveTextContent('60');
     click('View changes');
@@ -2897,7 +2895,7 @@ describe('live Workspace Shell replies', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '120' } });
     fireEvent.click(screen.getByRole('button', { name: /Changed · network\/timeout/ }));
     const panel = screen.getByRole('tabpanel');
-    expect(panel).toHaveTextContent('Saved draft · main · Content r2 → Working copy');
+    expect(panel).toHaveTextContent('Draft on main → Not saved');
     expect(panel).toHaveTextContent('120');
     expect(api.publish).not.toHaveBeenCalled();
   });
@@ -2995,12 +2993,12 @@ describe('live Workspace Shell replies', () => {
       current: { network: { timeout: 120 } },
     });
     await open();
-    expect(screen.getByRole('tab', { name: 'network/timeout · r2 unavailable' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'network/timeout · earlier draft' })).toBeVisible();
     expect(screen.getByRole('tabpanel')).toHaveTextContent(
-      'This draft revision is no longer available.'
+      'This earlier draft is no longer available.'
     );
     expect(screen.getByRole('tabpanel')).not.toHaveTextContent('120');
-    click('Open the field at r3');
+    click('Open the current field');
     expect(screen.getByRole('region', { name: 'Selected field' })).toHaveTextContent('120');
     cleanup();
     api.read.mockResolvedValue({
@@ -3196,17 +3194,17 @@ describe('live Workspace Shell replies', () => {
     click('Save selected changes');
     await screen.findByText(/This receipt still shows your original save/);
     const panel = within(screen.getByRole('tabpanel'));
-    expect(panel.getByText('Saved to draft · Content r2 → r3')).toBeVisible();
+    expect(panel.getByText('Changes saved')).toBeVisible();
     expect(panel.queryByText(/couldn’t refresh/i)).toBeNull();
     expect(panel.queryByText('Refreshing the draft…')).toBeNull();
     expect(panel.queryByText('Save selected changes')).toBeNull();
     expect(get('Refresh draft')).toBeEnabled();
     click('Refresh draft');
     await waitFor(() => expect(panel.queryByText('Refresh draft')).toBeNull());
-    expect(panel.getByText('Saved to draft · Content r2 → r3')).toBeVisible();
+    expect(panel.getByText('Changes saved')).toBeVisible();
     click('View receipt');
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2 → r3');
-    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content r2 → r5');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content version 2 → 3');
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Content version 2 → 5');
     expect(api.publish).toHaveBeenCalledOnce();
   });
   it('returns refresh to chat when the saved result is in a hidden narrow pane', async () => {
@@ -3358,7 +3356,7 @@ describe('live Workspace Shell replies', () => {
     fireEvent.click(picker.getByRole('button', { name: 'network/timeout' }));
     click('View details');
     expect(screen.getAllByRole('tab')).toHaveLength(1);
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Content r2');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Draft');
     api.fetch.mockResolvedValueOnce(
       turn('Use the comparison.', { kind: 'display', format: 'tool', target: { kind: 'changes' } })
     );
@@ -3511,10 +3509,8 @@ describe('live Workspace Shell replies', () => {
         action: saved,
       })
     );
-    expect(await previewPanel.findByText('Saved to draft')).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Saved change' })).toHaveTextContent(
-      'Content r2 → r3'
-    );
+    expect(await previewPanel.findByText('Saved')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Saved change' })).toHaveTextContent('90');
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Review changes' })).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
@@ -3614,7 +3610,7 @@ describe('live Workspace Shell replies', () => {
     });
     fireEvent.click(apply);
     await screen.findByRole('region', { name: 'Saved change' });
-    expect(panel.getByText('Saved to draft')).toBeVisible();
+    expect(panel.getByText('Saved')).toBeVisible();
     expect(panel.getByText('90')).toBeVisible();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
   });
@@ -3647,7 +3643,7 @@ describe('live Workspace Shell replies', () => {
     const panel = within(screen.getByRole('tabpanel'));
     expect(await panel.findByText('No save recorded')).toBeVisible();
     expect(panel.queryByRole('alert')).toBeNull();
-    expect(panel.getByText('Workspace r8')).toBeVisible();
+    expect(panel.getByText('Draft version 8')).toBeInTheDocument();
     api.fetch.mockResolvedValueOnce(
       Response.json({
         success: true,
@@ -3660,8 +3656,8 @@ describe('live Workspace Shell replies', () => {
       })
     );
     fireEvent.click(panel.getByRole('button', { name: 'Check again' }));
-    expect(await panel.findByText('Saved to draft')).toBeVisible();
-    expect(panel.getByText('Content r2 → r3')).toBeVisible();
+    expect(await panel.findByText('Saved')).toBeVisible();
+    expect(panel.getByText('Content version 2 → 3')).toBeInTheDocument();
     expect(panel.getByText('90')).toBeVisible();
     expect(api.publishCandidate).not.toHaveBeenCalled();
   });
@@ -3696,11 +3692,11 @@ describe('live Workspace Shell replies', () => {
       confirm({ kind: 'published', workspaceRevision: 9, compositionRevision: 3, action: saved })
     );
     expect(await screen.findByRole('region', { name: 'Saved change' })).toHaveTextContent(
-      'Content r2 → r3'
+      'Open the receipt to see what was saved.'
     );
     expect(screen.getByText(/The draft couldn’t refresh/)).toBeVisible();
     const panel = within(screen.getByRole('tabpanel'));
-    expect(panel.getByText('Saved to draft')).toBeVisible();
+    expect(panel.getByText('Saved')).toBeVisible();
     expect(panel.getByRole('button', { name: 'Refresh draft' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
@@ -3750,7 +3746,7 @@ describe('live Workspace Shell replies', () => {
     );
     fireEvent.click(apply);
     expect(await screen.findByRole('region', { name: 'Saved change' })).toHaveTextContent(
-      'Content r2 → r3'
+      'Open the receipt to see what was saved.'
     );
     expect(api.publishCandidate).toHaveBeenCalledTimes(1);
     expect(api.read).toHaveBeenCalledWith('project', api.workspaceId, {
@@ -3799,7 +3795,7 @@ describe('live Workspace Shell replies', () => {
     );
     expect(screen.getByText('FORBIDDEN')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
-    expect(screen.queryByText('Saved to draft')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
   });
 
@@ -3830,7 +3826,7 @@ describe('live Workspace Shell replies', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Apply to draft' }));
     expect(await panel.findByText('Already up to date. No action was added.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
-    expect(screen.queryByText('Saved to draft')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
   });
 

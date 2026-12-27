@@ -31,7 +31,7 @@ export interface Tool {
   /** Compact field context for the strip only. Keep full labels for navigation and lookup. */
   fieldTab?:
     | { path: string; mode: 'edit'; pending: boolean }
-    | { path: string; mode: 'read'; version: string };
+    | { path: string; mode: 'read'; version?: string };
   aliases?: string[];
   suggestedBy?: string;
   /** Read-only, versioned views can outlive their picker entry while open. */

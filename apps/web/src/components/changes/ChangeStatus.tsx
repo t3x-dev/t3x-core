@@ -23,11 +23,11 @@ export type ChangeStage =
 
 /** The one set of names for where a change is. Lists, cards and Activity all use it. */
 const stages: Record<ChangeStage, { icon: LucideIcon; label: string }> = {
-  input: { icon: PenLine, label: 'Not applied' },
+  input: { icon: PenLine, label: 'Editing' },
   local: { icon: Circle, label: 'Not saved' },
   proposed: { icon: PenLine, label: 'Proposed' },
   earlier: { icon: Clock3, label: 'Earlier proposal' },
-  draft: { icon: CircleDot, label: 'Saved to draft' },
+  draft: { icon: CircleDot, label: 'Saved' },
   reviewing: { icon: ClipboardCheck, label: 'In review' },
   review: { icon: Check, label: 'Ready to approve' },
   committed: { icon: GitCommitHorizontal, label: 'Committed' },

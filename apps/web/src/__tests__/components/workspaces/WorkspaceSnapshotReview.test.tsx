@@ -220,9 +220,7 @@ describe('WorkspaceSnapshotReview', () => {
       'href',
       '/project/proj_1?tab=workspaces&workspace=workspace_prd_handoff&workspaceMode=review&branch=feature%2Frelease&reviewPane=yaml'
     );
-    expect(
-      await screen.findByRole('heading', { name: 'Review · Fixed snapshot · Workspace r3' })
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument();
     const checks = new URL(
       screen.getByRole('link', { name: 'View run' }).getAttribute('href')!,
       'http://localhost'
@@ -306,15 +304,15 @@ describe('WorkspaceSnapshotReview', () => {
     const inspect = screen.getByRole('button', { name: 'Inspect timeout' });
     const field = inspect.closest('li')!;
     // The values read without opening the row.
-    expect(field).toHaveTextContent('10 → 30');
-    expect(inspect).toHaveAccessibleDescription(/10\s*→\s*30/);
+    expect(field).toHaveTextContent('−10+30');
+    expect(inspect).toHaveAccessibleDescription(/10.*30/);
     expect(inspect).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(inspect);
     expect(inspect).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
     rendered.rerender(pane('The target branch has moved.'));
     expect(screen.getByRole('alert')).toHaveTextContent('The target branch has moved.');
-    expect(field).toHaveTextContent('10 → 30');
+    expect(field).toHaveTextContent('−10+30');
     expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Edit draft' }));
     expect(onEdit).toHaveBeenCalledOnce();
@@ -339,7 +337,7 @@ describe('WorkspaceSnapshotReview', () => {
       />
     );
 
-    await screen.findByRole('heading', { name: /^Review ·/ });
+    await screen.findByRole('heading', { name: 'Review' });
     fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
     await waitFor(() => expect(load).toHaveBeenCalledOnce());
   });
@@ -626,9 +624,7 @@ it('keeps the fixed Review visible and offers refresh when its decision update f
       snapshotId={data.snapshot_id}
     />
   );
-  expect(
-    screen.getByRole('heading', { name: 'Review · Fixed snapshot · Workspace r3' })
-  ).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Review' })).toBeVisible();
   expect(
     screen.getByRole('alert', { name: 'Could not refresh decision status' })
   ).toHaveTextContent('You can still read this snapshot and its recorded checks.');

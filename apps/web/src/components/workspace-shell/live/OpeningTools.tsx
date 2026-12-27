@@ -2,7 +2,7 @@ import type { ChatScope } from '@/domain/workspaces/richMessages';
 import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import type { Layout, Tool } from '../shell';
-import { changesId, changesTool } from './ChangesCard';
+import { changesTool } from './ChangesCard';
 import { DraftFeedback } from './ChatComposer';
 import { syncTool } from './Continuation';
 import { editTool } from './FieldEditor';

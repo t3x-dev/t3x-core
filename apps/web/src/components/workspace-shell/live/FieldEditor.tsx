@@ -52,8 +52,7 @@ export function editTools(edits: ShellEdits): Tool[] {
         const state = edits.field(path);
         return state.dirty
           ? {
-              description:
-                'Apply this input to your working copy or discard it. The saved draft stays unchanged.',
+              description: 'Apply this edit or discard it. Nothing is saved to the draft yet.',
               keepLabel: 'Keep editing',
               discardLabel: 'Discard input',
               onDiscard: () => edits.input(path),
@@ -82,10 +81,7 @@ function FieldList() {
             <FilePenLine size={19} />
             Edit content
           </h2>
-          <p className={ui.identity}>
-            Working copy · {edits.view.basis.refName} · Based on Content r
-            {edits.view.compositionRevision}
-          </p>
+          <p className={ui.identity}>Draft on {edits.view.basis.refName}</p>
           <input
             type="search"
             className={styles.input}
@@ -100,7 +96,7 @@ function FieldList() {
               const index = label.lastIndexOf('/');
               const parent = index > 0 ? label.slice(0, index) : '';
               const start = parent.lastIndexOf('/') + 1;
-              const status = edits.inputs.has(path) ? 'Not applied' : stateValueType(value);
+              const status = edits.inputs.has(path) ? 'Editing' : stateValueType(value);
               return (
                 <li key={path}>
                   <button
@@ -224,9 +220,7 @@ function EditField({ path }: { path: string }) {
             <FilePenLine size={19} />
             Edit field
           </h2>
-          <p className={ui.identity}>
-            {edits.view.basis.refName} · Working copy · Content r{edits.view.compositionRevision}
-          </p>
+          <p className={ui.identity}>Draft on {edits.view.basis.refName}</p>
           <h3>{display(path)}</h3>
           {display(path) !== path && (
             <details>
@@ -264,7 +258,7 @@ function EditField({ path }: { path: string }) {
           ) : applied && edits.items.some((item) => item.card.path === path) ? (
             <output className={styles.ok}>
               <Check size={15} />
-              Applied to the working copy. The saved draft is unchanged.
+              Edit applied. Not saved to the draft yet.
             </output>
           ) : (
             <p className={ui.identity}>This edit stays local until you save it to the draft.</p>

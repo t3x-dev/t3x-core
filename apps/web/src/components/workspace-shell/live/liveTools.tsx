@@ -26,7 +26,7 @@ import { type CommitCardLocation, commitCardLocation } from '@/domain/workspaces
 import { chatReference } from '@/domain/workspaces/chatReferences';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
-import { cardFromDraftOp } from '@/domain/workspaces/manualStaging';
+import { cardFromDraftOp, writtenReason } from '@/domain/workspaces/manualStaging';
 import {
   type ChatScope,
   type ProposalBlock,
@@ -36,20 +36,14 @@ import {
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { ManualReceipt } from '@/hooks/workspaces/useShellSave';
 import type { Tool, ToolEntry } from '../shell';
-import { ActivityCard, actionRange } from './ActivityCard';
+import { ActivityCard, actionRange, receiptLabel } from './ActivityCard';
 import { changesTool } from './ChangesCard';
 import { CommittedContent, ContentReader } from './ContentReader';
 import { editorId, LiveEditing } from './FieldEditor';
 import { DraftPreview } from './ProposalCards';
 import { ProposalHeadline, ProposalSummary } from './ProposalChanges';
 import { ChangeRows, CommitChanges, ReadCard, ValueSummary } from './ReadCards';
-import {
-  ActionLookup,
-  ActionReceipt,
-  manualRange,
-  ProposalReceipt,
-  UnchangedReceipt,
-} from './Receipt';
+import { ActionLookup, ActionReceipt, ProposalReceipt, UnchangedReceipt } from './Receipt';
 import { restoreShare, shareTool } from './RepositoryTools';
 import styles from './RichMessage.module.css';
 
@@ -144,13 +138,12 @@ export function liveTools({
     encodeURIComponent(JSON.stringify([projectId, workspaceId, ...parts]));
   const range = (kind: string, path?: string) =>
     id(kind, contentEpoch, baseDigest, refHead, view.compositionRevision, path);
-  const content = refName + ' · Content r' + view.compositionRevision;
+  const draft = 'Draft on ' + refName;
   const base = refHead
-    ? 'Base ' + shortHash(refHead)
+    ? 'Last commit'
     : refHead === null
-      ? 'Empty base'
-      : 'Base unavailable';
-  const version = 'r' + view.compositionRevision;
+      ? 'Empty branch'
+      : 'Last commit unavailable';
   const diff = composeDraftChangeCards(view.netDiff, view.base, view.current);
   const tools: ReadTool[] = [];
   const fields = new Map<string, ReadTool>();
@@ -173,7 +166,7 @@ export function liveTools({
   // The list follows the working draft. Activity and History keep the earlier versions.
   const changes: ReadTool = {
     ...changesTool(local?.items.length ?? 0, unknownSave),
-    identity: base + ' → Saved draft · ' + content,
+    identity: base + ' → ' + draft,
     summary: <ChangeRows compact cards={diff} />,
   };
   const browse =
@@ -185,8 +178,7 @@ export function liveTools({
           refName,
           <ValueSummary value={view.current} />,
           <ContentReader scope={scope} view={view} />,
-          common,
-          version
+          common
         );
   if (browse) tools.push(browse);
   tools.push(changes);
@@ -215,7 +207,7 @@ export function liveTools({
           view.compositionRevision,
           items.map((item) => item.id)
         ),
-        identity: 'Saved draft · ' + content + ' → Working copy',
+        identity: draft + ' → Not saved',
         cards,
       });
   }
@@ -241,7 +233,7 @@ export function liveTools({
   const history = reading(
     range('activity'),
     ...commonReads.history,
-    content,
+    draft,
     <p>{actions.length} recent actions</p>,
     <ActivityCard
       view={view}
@@ -250,8 +242,7 @@ export function liveTools({
       targets={activity}
       changes={changes}
     />,
-    common,
-    version
+    common
   );
   tools.push(history);
   if (view.fixedReview) tools.push(snapshot(view.fixedReview.snapshotId));
@@ -274,10 +265,9 @@ export function liveTools({
           row.key +
           ' ' +
           (typeof row.value === 'string' ? row.value : row.preview),
-      },
-      version
+      }
     );
-    tool.fieldTab = { mode: 'read', path: label, version };
+    tool.fieldTab = { mode: 'read', path: label };
     fields.set(row.path, tool);
     tools.push(tool);
   }
@@ -289,21 +279,20 @@ export function liveTools({
     return {
       id: id('action', contentEpoch, action.actionId),
       label: 'Receipt',
-      tabLabel: 'Receipt · r' + action.afterRevision,
+      tabLabel: receiptLabel(action),
       icon: ReceiptText,
       tone: 'teal',
       pinnedRead: true,
-      identity: actionRange(action),
       headline: details && <ProposalHeadline cards={details} />,
       summary: details ? (
         <ProposalSummary cards={details} />
       ) : (
-        <p>{action.reason ?? action.channel}</p>
+        <p>{writtenReason(action) ?? 'Open the receipt to see what was saved.'}</p>
       ),
       entries: [
         {
           section: 'search',
-          label: 'Receipt · r' + action.afterRevision,
+          label: receiptLabel(action),
           keywords: [
             'save saved draft action',
             action.actionId,
@@ -341,7 +330,6 @@ export function liveTools({
       tools.push({
         id: id('manual', contentEpoch, savedManual.input.request_id),
         label: 'Receipt',
-        tabLabel: 'Receipt · ' + manualRange(savedManual),
         aliases: [alias],
         icon: ReceiptText,
         tone: 'teal',
@@ -397,7 +385,6 @@ export function liveTools({
       tone: 'purple',
       pinnedRead: true,
       entries: [],
-      identity: 'Content r' + preview.compositionRevision + ' → Proposal',
       headline: <ProposalHeadline cards={preview.cards} />,
       summary: <ProposalSummary cards={preview.cards} />,
       render: () => <DraftPreview block={block} preview={preview} projectId={projectId} />,
@@ -443,7 +430,7 @@ export function liveTools({
         <CompareLink tool={changes}>View changes</CompareLink>
       </>,
       undefined,
-      (authoringSemanticPath(card.path) ?? card.path) + ' · ' + version
+      authoringSemanticPath(card.path) ?? card.path
     );
   }
 
@@ -460,7 +447,7 @@ export function liveTools({
       'Schema change',
       FileDiff,
       'blue',
-      refName + ' · Workspace r' + record.workspaceRevision,
+      'Draft on ' + refName,
       null,
       <AssistantSchemaSettingsDetails record={record} />,
       undefined,
@@ -515,22 +502,21 @@ export function liveTools({
         address !== id('field', contentEpoch, baseDigest, refHead, revision, path)
       )
         return;
-      const previous = 'r' + revision;
       const unavailable = reading(
         address,
         current.label,
         FileQuestion,
         'orange',
-        refName + ' · ' + current.label + ' · Content r' + revision,
+        draft + ' · ' + current.label,
         null,
         <>
-          <p>This draft revision is no longer available.</p>
-          <CompareLink tool={current}>Open the field at {version}</CompareLink>
+          <p>This earlier draft is no longer available.</p>
+          <CompareLink tool={current}>Open the current field</CompareLink>
         </>,
         undefined,
-        previous + ' unavailable'
+        'earlier draft'
       );
-      unavailable.fieldTab = { mode: 'read', path: current.label, version: previous };
+      unavailable.fieldTab = { mode: 'read', path: current.label, version: 'earlier draft' };
       return unavailable;
     }
     if (kind === 'committed-card') {

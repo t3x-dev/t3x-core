@@ -60,19 +60,19 @@ The conversation enters history when the first message is saved.
 
 ### Edit and save selected changes
 
-1. Choose **Browse content** to inspect the saved draft, working copy or
-   base commit. If there’s a fixed review, you can also read its snapshot.
+1. Choose **Browse content** to read the draft, your unsaved edits or
+   the last commit. If there’s a fixed review, you can also read its snapshot.
    Switch between **Read**, **Structure** and **YAML** on the same version.
 2. Use **Edit field** on an editable field, or find it in **Edit content**.
-   **Apply to working copy** keeps the edit local. Switching tabs preserves
+   **Apply edit** keeps the edit local. Switching tabs preserves
    input. When closing an editor, choose whether to apply pending input,
    discard it or keep editing.
 3. Open **Changes**. Every change on the draft is in one list, and each row
-   says where it is: **Not applied**, **Not saved**, **Saved to draft** or
+   says where it is: **Editing**, **Not saved**, **Saved** or
    **In review**. Select the rows you want, then choose **Save selected
-   changes**. Unchecked rows stay in the working copy. **Edit** on a row
+   changes**. Unchecked rows stay unsaved. **Edit** on a row
    opens its field.
-4. Choose **View receipt** for the result and original Content revisions.
+4. Choose **View receipt** to see what one save recorded.
    **Activity** lists earlier saves, even if later edits cancelled one.
 
 **Discard or reset** separates two decisions. Discarding clears local input
@@ -114,7 +114,7 @@ range. The Commit stays unchanged.
 A save has one **Receipt**, whether it came from chat, the editor or
 Activity. Choose **View receipt** after a save, or **Check receipt** on an
 earlier proposal. It shows the [confirmed outcome](business.md#workspace-chat-proposals)
-and the original Content revisions. Expand **Recorded action** for identifiers.
+and what changed. Expand **Recorded action** for version numbers and identifiers.
 
 - **No save recorded** means the lookup found the proposal without a saved
   action. **Check again** only reads its status.
@@ -191,12 +191,12 @@ another one, and link to it from the others.
 
 | Card | Its one job | Status it shows | Links to |
 | --- | --- | --- | --- |
-| Changes | Take every change on the draft from edit to commit | Not applied, Not saved, Saved to draft, In review | Edit content, Receipt, Branch changes, Discard or reset, the base commit |
-| Edit content | Change one field in the working copy | Input not applied, applied locally | Changes, Browse content |
-| Browse content | Read one version as Read, Structure or YAML | The version shown | Edit content |
+| Changes | Take every change on the draft from edit to commit | Editing, Not saved, Saved, In review | Edit content, Receipt, Branch changes, Discard or reset, the base commit |
+| Edit content | Change one field | Editing, not saved | Changes, Browse content |
+| Browse content | Read one version as Read, Structure or YAML | Draft, unsaved edits or last commit | Edit content |
 | Proposal preview | Read a whole chat proposal before it is applied | Proposed, Earlier proposal | Changes |
-| Receipt | Show what one save recorded | Saved to draft, No save recorded, Receipt unavailable | None |
-| Activity | List every save on this draft | Saved, by revision | Receipt, Changes |
+| Receipt | Show what one save recorded | Saved, No save recorded, Receipt unavailable | None |
+| Activity | List every save on this draft | Saved, by time | Receipt, Changes |
 | Version history | Read committed versions and what each changed | Committed | State, Share card |
 | Review | Read the fixed snapshot a chat message links to. It cannot decide. | Its recorded decision | None |
 | Branches | Switch or create a branch | Current branch | None |

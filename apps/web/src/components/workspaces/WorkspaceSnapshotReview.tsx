@@ -313,7 +313,7 @@ export function WorkspaceSnapshotReview({
               before={schemaReview?.baseContent}
               after={schemaReview?.draftContent}
               subject="Content"
-              versionLabel={`Fixed Review · Workspace r${snapshot?.review.precondition.workspaceRevision ?? 'unknown'}`}
+              versionLabel="This review"
             />
           ) : undefined
         }
@@ -488,6 +488,8 @@ export function WorkspaceSnapshotReview({
               <dl>
                 <dt>Snapshot</dt>
                 <dd>{snapshotId}</dd>
+                <dt>Draft version</dt>
+                <dd>{snapshot.review.precondition.workspaceRevision}</dd>
                 {schemaReview ? (
                   <>
                     <dt>Base Schema</dt>
@@ -562,7 +564,7 @@ export function WorkspaceSnapshotReview({
               review={schemaReview}
               branch={branch ?? 'main'}
               frozen
-              versionLabel={`Fixed Review · Workspace r${snapshot?.review.precondition.workspaceRevision ?? 'unknown'}`}
+              versionLabel="This review"
             />
           ) : pane === 'rendered' ? (
             <WorkspaceReviewContentPreview value={schemaReview?.draftContent} frozen />
@@ -588,7 +590,7 @@ export function WorkspaceSnapshotReview({
                 before={schemaReview?.baseContent}
                 after={schemaReview?.draftContent}
                 subject="Content"
-                versionLabel={`Fixed Review · Workspace r${snapshot?.review.precondition.workspaceRevision ?? 'unknown'}`}
+                versionLabel="This review"
               />
               <details className="mt-4 text-xs">
                 <summary>Recorded operations · {view.change.operations.length}</summary>
@@ -601,15 +603,7 @@ export function WorkspaceSnapshotReview({
     );
     const frame = (
       <WorkspaceToolFrame
-        title={
-          snapshotNumber
-            ? `Review · #${snapshotNumber}`
-            : tool
-              ? 'Review'
-              : snapshot
-                ? `Review · Fixed snapshot · Workspace r${snapshot.review.precondition.workspaceRevision}`
-                : 'Review · Fixed snapshot'
-        }
+        title={snapshotNumber ? `Review · #${snapshotNumber}` : 'Review'}
         headerActions={
           <>
             {tool ? (
@@ -662,8 +656,6 @@ export function WorkspaceSnapshotReview({
           (tool?.target || snapshot) && (
             <>
               {branch ?? tool?.target?.refName}
-              {(snapshotNumber || tool) &&
-                ` · Workspace r${snapshot?.review.precondition.workspaceRevision ?? tool?.target?.workspaceRevision}`}
               {state.projectEvidenceOnly
                 ? ' · Read-only snapshot'
                 : subjectChanges.content &&

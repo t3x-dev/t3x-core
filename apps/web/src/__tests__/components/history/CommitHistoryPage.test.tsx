@@ -531,7 +531,10 @@ describe('History node navigation', () => {
       ]);
     };
     expect(change('Empty')).toEqual([['added', '{}']]);
-    expect(change('Status')).toEqual([['edited', '"null" → null']]);
+    expect(change('Status')).toEqual([
+      ['removed', '"null"'],
+      ['added', 'null'],
+    ]);
     expect(change('Removed')).toEqual([['removed', 'false']]);
     expect(change('Reviewers')).toEqual([['added', 'secondfirst']]);
   });

@@ -24,7 +24,6 @@
 .actions,
 .choices,
 .reply,
-.values,
 .feedback {
   display: flex;
   gap: 8px;
@@ -158,10 +157,6 @@ button.link {
 .choices,
 .actions,
 .feedback,
-.values {
-  flex-wrap: wrap;
-}
-
 .choices,
 .reply,
 .actions {
@@ -263,35 +258,13 @@ button.primary:hover:not(:disabled) {
   font-weight: 550;
 }
 
-.values {
-  margin-top: 4px;
-}
-
 .value {
   composes: chat-scrollbar from global;
 }
 
-.value,
-.block .values {
+.value {
   max-height: 8em;
   overflow: auto;
-}
-
-.values ins,
-.values del {
-  background: var(--surface-soft);
-  padding: 1px 6px;
-  border-radius: var(--corner-mark);
-  white-space: pre-wrap;
-}
-
-.values del {
-  color: var(--text-secondary);
-}
-
-.values ins {
-  color: var(--teal);
-  text-decoration: none;
 }
 
 .greeting {

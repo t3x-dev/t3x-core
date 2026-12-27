@@ -296,7 +296,7 @@ identifiers and source evidence in their original language.
 | Situation | Example |
 | --- | --- |
 | Navigation and tab for the same tool | **Version history** |
-| Two steps with different effects | **Apply to working copy** then **Save selected changes** |
+| Two steps with different effects | **Apply edit** then **Save selected changes** |
 | A response was lost during a save | **Save unconfirmed** with the affected object and a supported way to check |
 | Several fields need attention | **3 fields need attention** with one linked row per field |
 
@@ -366,12 +366,22 @@ field in it. Between stages, only the stage and its next action change.
   stage on each row. Take its name and icon from
   [`ChangeStatus`](../src/components/changes/ChangeStatus.tsx), so a stage reads
   the same everywhere.
+- **Use four objects.** People see a **change**, the **draft**, a **review** and a
+  **commit**. Draft and content version numbers are bookkeeping. Keep them in
+  details and receipts, out of headings, rows and tabs. Name the current thing
+  plainly, and mark an open older one **earlier**.
+- **Say a status once.** Leave out a total when every row already shows the same
+  status.
 - **Link, do not copy.** A row links to the card that owns the next action. See the
   [map of functions](workspace-shell.md#map-of-functions).
 - **Show what changed first.** Lead with the headline, then where each change is
   and its value. Put IDs, hashes, exact paths and evidence in the row's details.
 - **Use one headline.** [`changeHeadline`](../src/domain/changes/changePresentation.ts)
   writes the title for the proposal, its Review, its commit and History.
+- **Draw every edit one way.** Put the old value on a red line with **−** and the
+  new value under it on a green line with **+**. Mark only the words that differ,
+  with a stronger tint. Do not strike text out, and do not join two values with an
+  arrow. The signs carry the meaning without color.
 - **Keep one left edge.** Text starts 16px inside the card. Values sit 24px further
   in, beside their sign. Use 4, 8, 12, 16 or 24px between elements.
 - **Keep one main action.** Place it lower right and name the next step.

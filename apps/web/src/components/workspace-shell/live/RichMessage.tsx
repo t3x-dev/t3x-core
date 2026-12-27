@@ -5,7 +5,6 @@ import { ChangeCard } from '@/components/changes/ChangeCard';
 import type { ProposalBlock, Reply } from '@/domain/workspaces/richMessages';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
-import { actionRange } from './ActivityCard';
 import type { LiveTools, ReadTool } from './liveTools';
 import {
   applyButton,
@@ -118,7 +117,6 @@ function ProposalCard({
       <ChangeCard
         label="Saved change"
         stage="draft"
-        meta={actionRange(action)}
         title={tool.headline ?? 'Saved changes'}
         secondary={
           <ToolLink tool={tool} open={open} current={current}>
@@ -149,7 +147,6 @@ function ProposalCard({
     <ChangeCard
       label="Proposal preview"
       stage="proposed"
-      meta={preview && tool.identity}
       title={preview ? tool.headline : 'Proposal preview'}
       notice={
         <>

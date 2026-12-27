@@ -291,10 +291,7 @@ function BranchChanges() {
             </button>
           ) : reconciliation.pending ? (
             <>
-              <span>
-                Sync unconfirmed. Retrying submits the original choice for Workspace r
-                {reconciliation.pending.expected_workspace_revision}.
-              </span>
+              <span>Sync unconfirmed. Retrying sends your original choice again.</span>
               <button
                 type="button"
                 className={ui.primary}

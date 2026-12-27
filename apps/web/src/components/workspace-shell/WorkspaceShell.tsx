@@ -148,7 +148,20 @@ export function WorkspaceShell({
     });
     if (resolved.length) setReads([...reads, ...resolved]);
   }, [restored, tabs, reads, tools]);
-  const retained = reads.filter((read) => !tools.some((tool) => tool.id === read.id));
+  const retained = reads
+    .filter((read) => !tools.some((tool) => tool.id === read.id))
+    .map((read) => {
+      // The catalog now offers a newer version under the same name.
+      const name = read.tabLabel ?? read.label;
+      if (!tools.some((tool) => tool.pinnedRead && (tool.tabLabel ?? tool.label) === name))
+        return read;
+      const { fieldTab } = read;
+      return {
+        ...read,
+        tabLabel: name + ' · ' + copy.earlier,
+        fieldTab: fieldTab?.mode === 'read' ? { ...fieldTab, version: copy.earlier } : fieldTab,
+      };
+    });
   const composer = useRef<HTMLTextAreaElement>(null);
   const threadName = threads.find((thread) => thread.id === current)?.name;
   const openButton = useRef<HTMLButtonElement>(null);

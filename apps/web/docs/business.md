@@ -181,7 +181,9 @@ Every editing or review context makes its project, branch, Workspace, stage and
 relevant version identifiable. Use progressive detail rather than requiring
 users to read protocol digests for routine work.
 
-- Name the revision's subject: Workspace revision, Content revision or Schema
+- Keep revision numbers in details. A heading, row or tab names the draft, the
+  review or the commit, and marks a superseded view as earlier.
+- Where a revision is shown, name its subject: Workspace revision, Content revision or Schema
   candidate revision. Do not invent a revision, default an unknown revision to
   zero, or imply these independent revisions should be equal.
 - Label counts as changed objects, operations or another actual counted unit.
