@@ -155,19 +155,27 @@ test('syncProductDisplayVersions updates changed public package README release s
   );
 });
 
-test('syncProductDisplayVersions maps the root README to the product and package versions', () => {
+test('syncProductDisplayVersions maps product pages to the product and package versions', () => {
   const repoRoot = makeTempRoot();
   const readmePath = join(repoRoot, 'README.md');
+  const developerPagePath = join(repoRoot, 'docs/developers.md');
+  const releaseLink =
+    '[**T3X v1.2.0**](https://github.com/t3x-dev/t3x-core/releases/tag/t3x-v1.2.0)';
 
   writePackageJson(repoRoot, 'apps/local', '@t3x-dev/local', '1.0.0');
   writePackageJson(repoRoot, 'packages/yops', '@t3x-dev/yops', '1.2.1');
+  mkdirSync(join(repoRoot, 'docs'));
   writeFileSync(
     readmePath,
+    `<img src="https://img.shields.io/badge/alpha-v1.2.0%20public-green" alt="public alpha v1.2.0" />\n${releaseLink}\n`,
+    'utf8'
+  );
+  writeFileSync(
+    developerPagePath,
     [
-      '<img src="https://img.shields.io/badge/alpha-v1.2.0%20public-green" alt="public alpha v1.2.0" />',
-      '[**T3X v1.2.0**](https://github.com/t3x-dev/t3x-core/releases/tag/t3x-v1.2.0)',
-      '| [`@t3x-dev/local`](apps/local/) | public alpha | 0.9.0 | Run locally |',
-      '| [`@t3x-dev/yops`](packages/yops/) | public alpha | 1.1.0 | Change YAML |',
+      releaseLink,
+      '| [`@t3x-dev/local`](../apps/local/) | public alpha | 0.9.0 | Run locally |',
+      '| [`@t3x-dev/yops`](../packages/yops/) | public alpha | 1.1.0 | Change YAML |',
       '',
     ].join('\n'),
     'utf8'
@@ -180,12 +188,15 @@ test('syncProductDisplayVersions maps the root README to the product and package
       version: '1.3.0',
     }).map((change) => change.relativePath);
 
-  assert.deepEqual(sync(), ['release/product-version.json', 'README.md']);
+  assert.deepEqual(sync(), ['release/product-version.json', 'README.md', 'docs/developers.md']);
   const readme = readFileSync(readmePath, 'utf8');
+  const developerPage = readFileSync(developerPagePath, 'utf8');
   assert.match(readme, /alpha-v1\.3\.0%20public-green" alt="public alpha v1\.3\.0"/);
-  assert.match(readme, /\[\*\*T3X v1\.3\.0\*\*\]\([^)]+\/t3x-v1\.3\.0\)/);
-  assert.match(readme, /\(apps\/local\/\) \| public alpha \| 1\.0\.0 \| Run locally \|/);
-  assert.match(readme, /\(packages\/yops\/\) \| public alpha \| 1\.2\.1 \| Change YAML \|/);
+  for (const text of [readme, developerPage]) {
+    assert.match(text, /\[\*\*T3X v1\.3\.0\*\*\]\([^)]+\/t3x-v1\.3\.0\)/);
+  }
+  assert.match(developerPage, /\| public alpha \| 1\.0\.0 \| Run locally \|/);
+  assert.match(developerPage, /\| public alpha \| 1\.2\.1 \| Change YAML \|/);
   assert.deepEqual(sync(), []);
 });
 

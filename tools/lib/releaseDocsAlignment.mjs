@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifyVersions } from '../verify-versions.mjs';
-import { findReadmeVersionProblems } from './readmeVersions.mjs';
+import { DEVELOPER_PAGE_PATH, findVersionProblems, README_PATH } from './readmeVersions.mjs';
 import { validateReleaseSurface } from './releaseSurface.mjs';
 
 function toRootUrl(rootDir) {
@@ -46,22 +46,22 @@ function validateReadmeWorkflowBadges({ rootDir, readme, errors }) {
   }
 }
 
-function validateReadmeAvailability({ readme, releaseSurface, errors }) {
+function validatePackageAvailability({ developerPage, releaseSurface, errors }) {
   for (const entry of releaseSurface.packages.filter((item) => item.npm_publish === true)) {
     const expectedStatus =
       entry.release_train === 'paused'
         ? `${entry.access} ${entry.stability_tier}, release-train paused`
         : `${entry.access} ${entry.stability_tier}`;
     const rowPattern = new RegExp(
-      `\\|\\s*\\[\\\`${escapeRegex(entry.name)}\\\`\\]\\(${escapeRegex(
+      `\\|\\s*\\[\\\`${escapeRegex(entry.name)}\\\`\\]\\(\\.\\./${escapeRegex(
         entry.path
       )}/\\)\\s*\\|\\s*${escapeRegex(expectedStatus)}\\s*\\|`,
       'm'
     );
 
-    if (!rowPattern.test(readme)) {
+    if (!rowPattern.test(developerPage)) {
       errors.push(
-        `README.md Versions table must list ${entry.name} at ${entry.path}/ with status "${expectedStatus}".`
+        `${DEVELOPER_PAGE_PATH} Versions table must list ${entry.name} at ${entry.path}/ with status "${expectedStatus}".`
       );
     }
   }
@@ -147,7 +147,8 @@ export async function validateReleaseDocsAlignment({
   const releaseSurface = validateReleaseSurface({ rootDir: rootUrl });
   errors.push(...releaseSurface.errors);
 
-  const readme = readRepoText(rootUrl, 'README.md');
+  const readme = readRepoText(rootUrl, README_PATH);
+  const developerPage = readRepoText(rootUrl, DEVELOPER_PAGE_PATH);
   const stability = readRepoText(rootUrl, 'docs/stability.md');
 
   if (versionResult.expectedVersion) {
@@ -155,8 +156,9 @@ export async function validateReleaseDocsAlignment({
       readRepoText(rootUrl, 'release/product-version.json')
     ).version;
     errors.push(
-      ...findReadmeVersionProblems({
+      ...findVersionProblems({
         readme,
+        developerPage,
         productVersion,
         packages: releaseSurface.packages
           .filter((entry) => entry.npm_publish === true)
@@ -174,10 +176,11 @@ export async function validateReleaseDocsAlignment({
   }
 
   validateReadmeWorkflowBadges({ rootDir: rootUrl, readme, errors });
-  validateReadmeAvailability({ readme, releaseSurface, errors });
+  validatePackageAvailability({ developerPage, releaseSurface, errors });
   validateStabilitySurface({ stability, releaseSurface, errors });
   validateLocalMarkdownLinks({ rootDir: rootUrl, relativePath: 'README.md', errors });
   validateLocalMarkdownLinks({ rootDir: rootUrl, relativePath: 'docs/README.md', errors });
+  validateLocalMarkdownLinks({ rootDir: rootUrl, relativePath: DEVELOPER_PAGE_PATH, errors });
   validateLocalMarkdownLinks({ rootDir: rootUrl, relativePath: 'docs/stability.md', errors });
 
   return {

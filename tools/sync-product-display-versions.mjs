@@ -4,14 +4,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findProductReleasePull, parseProductReleaseVersion } from './lib/productRelease.mjs';
-import { withReadmeVersions } from './lib/readmeVersions.mjs';
+import {
+  DEVELOPER_PAGE_PATH,
+  README_PATH,
+  withDeveloperPageVersions,
+  withReadmeVersion,
+} from './lib/readmeVersions.mjs';
 import { validateReleaseSurfaceOrThrow } from './lib/releaseSurface.mjs';
 
 const rootUrl = new URL('..', import.meta.url);
 const rootPath = fileURLToPath(rootUrl);
 const semverPattern = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const productVersionPath = path.join('release', 'product-version.json');
-const readmePath = 'README.md';
 
 function parseArgs(argv) {
   const options = {
@@ -197,7 +201,7 @@ export function planProductDisplayVersionSync({
   }
 
   changes.push(
-    ...planRootReadmeVersionSync({
+    ...planProductPageVersionSync({
       releaseSurface: resolvedReleaseSurface,
       repoRoot,
       version,
@@ -247,36 +251,38 @@ export function planProductDisplayVersionSync({
   return changes;
 }
 
-function planRootReadmeVersionSync({ releaseSurface, repoRoot, version, workspacePackages }) {
-  const rootReadmePath = path.join(repoRoot, readmePath);
-  if (!existsSync(rootReadmePath)) {
-    return [];
-  }
-
+function planProductPageVersionSync({ releaseSurface, repoRoot, version, workspacePackages }) {
   const publishedNames = new Set(
     releaseSurface.packages.filter((entry) => entry.npm_publish === true).map((entry) => entry.name)
   );
-  const readme = readFileSync(rootReadmePath, 'utf8');
-  const nextReadme = withReadmeVersions({
-    readme,
-    productVersion: version,
-    packages: workspacePackages
-      .filter((record) => publishedNames.has(record.name))
-      .map((record) => ({ name: record.name, version: record.packageJson.version })),
-  });
-  if (nextReadme === readme) {
-    return [];
+  const packages = workspacePackages
+    .filter((record) => publishedNames.has(record.name))
+    .map((record) => ({ name: record.name, version: record.packageJson.version }));
+  const changes = [];
+
+  for (const [relativePath, withVersions] of [
+    [README_PATH, withReadmeVersion],
+    [DEVELOPER_PAGE_PATH, withDeveloperPageVersions],
+  ]) {
+    const filePath = path.join(repoRoot, relativePath);
+    if (!existsSync(filePath)) {
+      continue;
+    }
+    const text = readFileSync(filePath, 'utf8');
+    const nextText = withVersions({ text, productVersion: version, packages });
+    if (nextText === text) {
+      continue;
+    }
+    changes.push({
+      kind: 'product-page-versions',
+      relativePath,
+      write() {
+        writeFileSync(filePath, nextText, 'utf8');
+      },
+    });
   }
 
-  return [
-    {
-      kind: 'readme-versions',
-      relativePath: readmePath,
-      write() {
-        writeFileSync(rootReadmePath, nextReadme, 'utf8');
-      },
-    },
-  ];
+  return changes;
 }
 
 function planPackageReadmeReleaseStatusSync({
