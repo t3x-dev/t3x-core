@@ -738,6 +738,8 @@ export interface ReviewedDraftAction {
   channel: 'manual' | 'mcp' | 'assistant' | 'import';
   actor: { kind: string; id: string; delegator?: { kind: string; id: string } };
   reason?: string;
+  /** The conversation turn that asked for this edit, when T3X recorded one. */
+  source?: { conversation_id: string; turn_hash: string };
   published_at: string;
 }
 
