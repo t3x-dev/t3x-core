@@ -116,13 +116,13 @@ function ProposalCard({
   if (action)
     return (
       <ChangeCard
-        label="Proposal receipt"
+        label="Saved change"
         stage="draft"
         meta={actionRange(action)}
         title={tool.headline ?? 'Saved changes'}
         secondary={
           <ToolLink tool={tool} open={open} current={current}>
-            View save receipt
+            View receipt
           </ToolLink>
         }
         action={<ReviewNext action={action} open={open} />}

@@ -65,7 +65,7 @@ export function useRepositoryTools(
     revision: number;
     schemaHash?: string | null;
   },
-  openingReview?: Tool
+  openingChanges?: Tool
 ) {
   const repository = getCanonicalRepositoryPath(usePathname());
   const base = repository ?? getProjectIdRepoPath(projectId);
@@ -94,7 +94,7 @@ export function useRepositoryTools(
       : source?.intent === 'propose'
         ? (field?.tool ?? draft?.catalog.browse)
         : review
-          ? (draft?.catalog.review ?? openingReview)
+          ? (draft?.catalog.changes ?? openingChanges)
           : inspection;
   const address = JSON.stringify([
     projectId,

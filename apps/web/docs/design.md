@@ -1,7 +1,9 @@
 # WebUI Design Principles
 
 Apply these principles when designing, changing, or reviewing a WebUI surface.
-They describe the expected design for affected areas. The
+They describe the expected design for affected areas. This repository is the
+only source for the design: rules live here, values in the style files they
+link to, and the live examples at `/dev/ui-components` in development. The
 [architecture](architecture.md) and [business contracts](business.md) govern
 what the UI can do and what its states mean. For an object shown across
 views, follow the [object rendering guide](object-rendering.md) to preserve
@@ -311,7 +313,8 @@ and the Schema binding. Let an index entry open its group in Structure, where
 Details explains the selected field. On narrow screens, keep Details reachable
 from that field and restore the selection when the reader returns.
 
-In Workspace Shell, group a tool around one user action. An information card
+In Workspace Shell, group a tool around one user action. Steps on the same
+object stay in one card, with one main action that changes as the work moves on. An information card
 supports reading or comparison. An action card makes a change or records a
 decision. Anchor the object or task at the upper left and the main action,
 when present, at the lower right. Keep other elements visually subordinate.
@@ -359,6 +362,12 @@ request. Use [`ChangeCard`](../src/components/changes/ChangeCard.tsx) for a chan
 someone acts on, and [`ChangeRow`](../src/components/changes/ChangeRow.tsx) for each
 field in it. Between stages, only the stage and its next action change.
 
+- **Show the status in the list.** When rows can be at different stages, put the
+  stage on each row. Take its name and icon from
+  [`ChangeStatus`](../src/components/changes/ChangeStatus.tsx), so a stage reads
+  the same everywhere.
+- **Link, do not copy.** A row links to the card that owns the next action. See the
+  [map of functions](workspace-shell.md#map-of-functions).
 - **Show what changed first.** Lead with the headline, then where each change is
   and its value. Put IDs, hashes, exact paths and evidence in the row's details.
 - **Use one headline.** [`changeHeadline`](../src/domain/changes/changePresentation.ts)

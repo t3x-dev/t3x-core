@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { Fragment, type MouseEvent, type ReactNode, useId, useState } from 'react';
 import type { ChangeKind } from '@/domain/changes/changePresentation';
 import styles from './ChangeRow.module.css';
+import { type ChangeStage, StageIcon, stageLabel } from './ChangeStatus';
 import { ChangeValue } from './ChangeValue';
 
 export function ChangeRows({ label, children }: { label?: string; children: ReactNode }) {
@@ -39,6 +40,9 @@ export function ChangeRow({
   onToggle,
   current,
   changeId,
+  stage,
+  select,
+  link,
   children,
 }: {
   crumbs: readonly string[];
@@ -52,9 +56,16 @@ export function ChangeRow({
   onToggle?: (event: MouseEvent<HTMLButtonElement>) => void;
   current?: boolean;
   changeId?: string;
+  /** Where this change is. Set it in a list whose rows can be at different stages. */
+  stage?: ChangeStage;
+  /** A checkbox in place of the stage mark, when the person chooses which rows to act on. */
+  select?: ReactNode;
+  /** One link to the place that owns this change, such as its editor. */
+  link?: ReactNode;
   children?: ReactNode;
 }) {
   const valueId = useId();
+  const stageId = useId();
   return (
     <li
       className={styles.row}
@@ -62,24 +73,33 @@ export function ChangeRow({
       data-focused-change={current || undefined}
       aria-current={current ? 'location' : undefined}
     >
-      {onToggle ? (
-        <button
-          type="button"
-          title={title}
-          aria-label={toggleLabel}
-          // The button names the place. Its description says what changed there.
-          aria-describedby={valueId}
-          aria-expanded={expanded}
-          onClick={onToggle}
-        >
-          <Where crumbs={crumbs} />
-          <ChevronDown size={16} aria-hidden="true" />
-        </button>
-      ) : (
-        <p title={title}>
-          <Where crumbs={crumbs} />
-        </p>
-      )}
+      <div className={styles.head}>
+        {stage && (select ?? <StageIcon stage={stage} />)}
+        {onToggle ? (
+          <button
+            type="button"
+            title={title}
+            aria-label={toggleLabel}
+            // The button names the place. Its description says what changed there.
+            aria-describedby={stage ? stageId + ' ' + valueId : valueId}
+            aria-expanded={expanded}
+            onClick={onToggle}
+          >
+            <Where crumbs={crumbs} />
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>
+        ) : (
+          <p title={title}>
+            <Where crumbs={crumbs} />
+          </p>
+        )}
+        {stage && (
+          <span id={stageId} className={styles.stage}>
+            {stageLabel(stage)}
+          </span>
+        )}
+        {link}
+      </div>
       <ChangeValue id={valueId} kind={kind} before={before} after={after} expanded={expanded} />
       {expanded && children && <div className={styles.details}>{children}</div>}
     </li>

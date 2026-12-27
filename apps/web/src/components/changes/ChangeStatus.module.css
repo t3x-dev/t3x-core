@@ -1,0 +1,22 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.icon:is([data-stage="input"], [data-stage="local"]) {
+  color: var(--status-warning);
+}
+
+.icon:is([data-stage="draft"], [data-stage="review"], [data-stage="committed"]) {
+  color: var(--status-success);
+}
+
+.icon[data-stage="reviewing"] {
+  color: var(--accent-commit);
+}

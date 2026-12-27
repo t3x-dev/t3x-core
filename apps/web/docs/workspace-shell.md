@@ -67,13 +67,13 @@ The conversation enters history when the first message is saved.
    **Apply to working copy** keeps the edit local. Switching tabs preserves
    input. When closing an editor, choose whether to apply pending input,
    discard it or keep editing.
-3. Open **Save changes**. Compare the values, select the edits you want,
-   then choose **Save selected changes**. Unchecked changes stay in the
-   working copy. Input still in the editor stays out of this save.
-4. Choose **View save receipt** for the result and original Content
-   revisions. **Activity** lists individual actions. **View changes**
-   compares the saved draft with its base, even if later edits cancelled
-   an earlier change.
+3. Open **Changes**. Every change on the draft is in one list, and each row
+   says where it is: **Not applied**, **Not saved**, **Saved to draft** or
+   **In review**. Select the rows you want, then choose **Save selected
+   changes**. Unchecked rows stay in the working copy. **Edit** on a row
+   opens its field.
+4. Choose **View receipt** for the result and original Content revisions.
+   **Activity** lists earlier saves, even if later edits cancelled one.
 
 **Discard or reset** separates two decisions. Discarding clears local input
 and applied edits, including unchecked ones. Resetting restores all saved
@@ -81,10 +81,10 @@ content to the draft base and keeps sources, Schema edits and past reviews.
 
 ### Review and continue
 
-Open **Review scope** after saving or discarding local edits. Verify the
-saved content and Schema. **Prepare fixed review** creates a snapshot for
-checks and a separate decision. If a snapshot exists, **Open fixed review**
-shows that version. A newer draft requires a fresh look at its scope.
+Stay in **Changes**. Once nothing is waiting to be saved, its main button
+becomes **Prepare review**. That fixes a snapshot for checks and a separate
+decision. If a snapshot exists, **Open review** shows that version. **Back to
+changes** returns to the list. A newer draft needs a new review.
 
 After a confirmed commit, use the commit link to see that version in
 State or choose **Continue on main** to edit again on `main`. Other branches
@@ -106,13 +106,14 @@ proposal**, including collapsed groups. Switching chats keeps the original
 preview open for reading. Only the current verified proposal can be applied.
 
 For example, saving a timeout change from 60 to 90 seconds updates the
-Draft. An earlier comparison keeps its original range. The Commit stays
-unchanged.
+Draft and the open **Changes** list. The earlier proposal keeps its original
+range. The Commit stays unchanged.
 
-### Check a proposal receipt
+### Check a receipt
 
-Choose **View save receipt** after a save, or **Check receipt** on an earlier
-proposal. **Proposal receipt** shows the [confirmed outcome](business.md#workspace-chat-proposals)
+A save has one **Receipt**, whether it came from chat, the editor or
+Activity. Choose **View receipt** after a save, or **Check receipt** on an
+earlier proposal. It shows the [confirmed outcome](business.md#workspace-chat-proposals)
 and the original Content revisions. Expand **Recorded action** for identifiers.
 
 - **No save recorded** means the lookup found the proposal without a saved
@@ -174,7 +175,7 @@ A folder can be pinned, renamed or removed. Removing it keeps its chats.
 Start in chat. A message reference opens the object it names. **Open tools**
 restores the last tool or opens **Choose a tool** if there are no tabs.
 Use **+** to return to the picker. Search by object, field, value or version.
-Compare local changes, saved changes and matching commits on this branch.
+Results cover local changes, saved changes and matching commits on this branch.
 Choose a commit to see its full comparison, or a card for the selected
 action. **Share this version** opens a share card for that commit.
 Selecting a result opens it in place or returns to its existing tab.
@@ -183,20 +184,29 @@ Escape cancels the picker.
 The default layout is **Two cards**. Choose **Appearance** in the tool picker
 to try another layout. Live chat remembers the layout you apply.
 
-| Tool | What to look for in the sample |
-| --- | --- |
-| Browse content | Read, Structure and YAML show the same selected version. |
-| View changes | Compare field values between two versions. Each comparison range has its own tab. |
-| Edit content | Apply valid input to the working copy. The saved Draft stays unchanged. |
-| Save changes | Select applied changes to save. Unselected fields remain local. |
-| Activity | Inspect an operation, its receipt and the versions it involved. |
-| Version history | Inspect committed versions and their differences. |
-| Review and submit | Check the full Draft against its base, then confirm a fixed snapshot in the same card. |
-| Appearance | Preview a layout, apply it to the sample or cancel to restore the last applied layout. |
+### Map of functions
 
-**Current work** depends on the task. For example, after saving the last
-local change, **Save changes** leaves the picker. Its open tab still shows
-the result. Repository-wide pages remain available in repository navigation.
+Each function has one card. Extend the card that owns the job before adding
+another one, and link to it from the others.
+
+| Card | Its one job | Status it shows | Links to |
+| --- | --- | --- | --- |
+| Changes | Take every change on the draft from edit to commit | Not applied, Not saved, Saved to draft, In review | Edit content, Receipt, Branch changes, Discard or reset, the base commit |
+| Edit content | Change one field in the working copy | Input not applied, applied locally | Changes, Browse content |
+| Browse content | Read one version as Read, Structure or YAML | The version shown | Edit content |
+| Proposal preview | Read a whole chat proposal before it is applied | Proposed, Earlier proposal | Changes |
+| Receipt | Show what one save recorded | Saved to draft, No save recorded, Receipt unavailable | None |
+| Activity | List every save on this draft | Saved, by revision | Receipt, Changes |
+| Version history | Read committed versions and what each changed | Committed | State, Share card |
+| Review | Read the fixed snapshot a chat message links to. It cannot decide. | Its recorded decision | None |
+| Branches | Switch or create a branch | Current branch | None |
+| Branch changes | Bring a newer branch commit into the draft | Conflicts, ready to sync | Changes |
+| Discard or reset | Drop local edits, or return the draft to its base | What will be lost | Changes |
+| Share card | Share one committed version | Committed | State |
+| Appearance | Choose the layout | Preview, applied | None |
+
+**Current work** in the picker shows the next step, such as **Changes · 2 not
+saved**. Repository-wide pages remain available in repository navigation.
 
 ## Scope a tool change
 

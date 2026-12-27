@@ -8,6 +8,7 @@ import type { LiveContext, LiveSession } from '@/hooks/workspaces/useLiveWorkspa
 import { ChatHistory } from '../ChatHistory';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
+import { changesId } from './ChangesCard';
 import { SentAttachments, type Uploads } from './ChatAttachments';
 import { ChatComposer, ChatWelcome } from './ChatComposer';
 import { syncTool } from './Continuation';
@@ -46,7 +47,7 @@ export function LiveConversation({
   // A failed refresh belongs to the visible action. Keep a way back from chat
   // when that card is hidden, or when its footer is resolving another choice.
   const cardHasRefresh =
-    (visibleTool === 'save' && saving.refreshPending) ||
+    (visibleTool === changesId && saving.refreshPending) ||
     ((visibleTool === 'sync' || visibleTool === 'manage') &&
       !!activity.error &&
       !dirty &&

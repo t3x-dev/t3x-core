@@ -5,6 +5,7 @@ import {
   changeHeadline,
   displayName,
 } from '@/domain/changes/changePresentation';
+import { authoringSemanticPath } from './authoringReview';
 import { replyFields } from './chatReferences';
 
 type Field = ReturnType<typeof replyFields>[number];
@@ -21,6 +22,28 @@ export interface ChangeGroup {
   title?: string;
   counts: Record<ChangeKind, number>;
   rows: ProposalChange[];
+}
+
+/** One staged edit as one row, because it is selected and saved as one. */
+export function cardChange(card: WorkspaceAuthoringCard): ProposalChange {
+  const fields = replyFields([card]);
+  const only = fields.length === 1 ? fields[0]! : undefined;
+  const label = only?.label ?? authoringSemanticPath(card.path) ?? card.path;
+  const before = only ? only.before : card.before;
+  const after = only ? only.after : card.after;
+  const crumbs = changeCrumbs(label, only?.title);
+  return {
+    path: only?.path ?? card.path,
+    beforePath: only?.beforePath,
+    label,
+    title: only?.title,
+    before,
+    after,
+    crumbs,
+    name: crumbs.at(-1)!,
+    kind: before === undefined ? 'added' : after === undefined ? 'removed' : 'edited',
+    key: card.nodeId + card.path,
+  };
 }
 
 export function proposalChanges(cards: WorkspaceAuthoringCard[]) {

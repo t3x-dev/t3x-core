@@ -9,7 +9,6 @@
 .footer,
 .heading h2,
 .success,
-.timestamp,
 .progress,
 .evidence summary {
   display: flex;
@@ -30,7 +29,6 @@
 }
 
 .heading p,
-.timestamp,
 .notice,
 .note,
 .error,
@@ -54,6 +52,14 @@
   padding: 4px 9px;
   background: color-mix(in srgb, var(--teal) 9%, var(--surface-card));
   font-weight: 550;
+}
+
+.saved {
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
 }
 
 .byline {

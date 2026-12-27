@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { ChangeCard, type ChangeStage } from '@/components/changes/ChangeCard';
+import { ChangeCard } from '@/components/changes/ChangeCard';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import type { ChangeStage } from '@/components/changes/ChangeStatus';
 import { Button } from '@/components/ui/button';
 import { type ChangeKind, changeHeadline } from '@/domain/changes/changePresentation';
 import styles from './ChangeGallery.module.css';

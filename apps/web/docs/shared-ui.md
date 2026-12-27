@@ -62,7 +62,7 @@ repository view retains its [English interface](design.md#interface-language).
 | Change how a tool opens or closes | [Shell](../src/components/workspace-shell/WorkspaceShell.tsx) and [tab handling](../src/components/workspace-shell/ToolTabs.tsx) | Check pending input in the tab being closed and [card recovery](design.md#card-recovery). |
 | Change card content or confirmation | [Card frame](../src/components/workspace-shell/ToolCard.tsx), [decision controls](../src/components/workspace-shell/CardDecision.tsx) and the affected [card](../src/components/workspace-shell/cards/) | Verify the [visual priorities](design.md#cards-and-modules) and that cancelling preserves input. |
 
-The card body owns scrolling. For example, the [proposal receipt](../src/components/workspace-shell/live/ProposalCards.tsx)
+The card body owns scrolling. For example, the [receipt](../src/components/workspace-shell/live/Receipt.tsx)
 applies [`composes: reading from "../ToolCard.module.css"`](../src/components/workspace-shell/live/ProposalCards.module.css)
 to the element that fills the available height.
 

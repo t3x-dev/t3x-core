@@ -204,7 +204,7 @@ function EditField({ path }: { path: string }) {
           </span>
           {edits.items.length > 0 && (
             <button type="button" className={ui.link} onClick={() => edits.open('save')}>
-              Save changes
+              View changes
             </button>
           )}
           <button

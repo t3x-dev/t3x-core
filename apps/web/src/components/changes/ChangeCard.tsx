@@ -1,23 +1,6 @@
-import {
-  Check,
-  CircleDot,
-  Clock3,
-  GitCommitHorizontal,
-  type LucideIcon,
-  PenLine,
-} from 'lucide-react';
 import type { ReactNode } from 'react';
 import styles from './ChangeCard.module.css';
-
-export type ChangeStage = 'proposed' | 'earlier' | 'draft' | 'review' | 'committed';
-
-const stages: Record<ChangeStage, { icon: LucideIcon; label: string }> = {
-  proposed: { icon: PenLine, label: 'Proposed' },
-  earlier: { icon: Clock3, label: 'Earlier proposal' },
-  draft: { icon: CircleDot, label: 'Saved to draft' },
-  review: { icon: Check, label: 'Ready to approve' },
-  committed: { icon: GitCommitHorizontal, label: 'Committed' },
-};
+import { type ChangeStage, ChangeStatus } from './ChangeStatus';
 
 /**
  * One change, from proposal to commit. The change stays the same on every surface;
@@ -48,14 +31,12 @@ export function ChangeCard({
   secondary?: ReactNode;
   action?: ReactNode;
 }) {
-  const { icon: Icon, label: name } = stages[stage];
   return (
     <section aria-label={label} className={styles.card}>
       <header>
-        <p className={styles.stage} data-stage={stage}>
-          <Icon size={16} aria-hidden="true" />
-          {stageLabel ?? name}
-          {meta && <span>{meta}</span>}
+        <p className={styles.stage}>
+          <ChangeStatus stage={stage}>{stageLabel}</ChangeStatus>
+          {meta && <span className={styles.meta}>{meta}</span>}
         </p>
         <h3>{title}</h3>
       </header>

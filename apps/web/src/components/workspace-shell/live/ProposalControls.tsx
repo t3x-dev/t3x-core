@@ -52,7 +52,7 @@ export function ProposalScope({ proposal }: { proposal: Proposal }) {
       <p className={styles.note}>
         Resolve your local changes first.{' '}
         <button type="button" className={ui.link} onClick={() => local.open('save')}>
-          Review local changes
+          View changes
         </button>
       </p>
     );

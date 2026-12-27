@@ -134,7 +134,7 @@ The ownership of each stage is [A-01](architecture.md#a-01-state-ownership-and-s
 | --- | --- |
 | Editor input | The entered value is local to the editor and has not been applied. |
 | Apply edit | Valid input enters the Workspace working copy. Label it as local/unsaved; all working-copy views use the same result. |
-| Save changes | Persist the explicitly selected changes through the guarded command. Only a server acknowledgement establishes Saved Draft, with its returned outcome/version. |
+| Save selected changes | Persist the explicitly selected changes through the guarded command. Only a server acknowledgement establishes Saved Draft, with its returned outcome/version. |
 | Prepare Review | Freeze the selected saved version and run its application checks. This does not commit or publish it. |
 | Confirm a Decision | Act on the fixed Review and its exact preconditions; history advances only when the application confirms a Commit. |
 

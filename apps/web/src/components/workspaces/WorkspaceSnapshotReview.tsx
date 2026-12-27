@@ -56,7 +56,8 @@ export function WorkspaceSnapshotReview({
   tool?:
     | {
         hidden: boolean;
-        onReturn: () => void;
+        /** Leave this out where the surrounding tab already leads back. */
+        onReturn?: () => void;
         target?: never;
         onEdit?: never;
         onLocate?: never;
@@ -681,9 +682,11 @@ export function WorkspaceSnapshotReview({
           tool || (!readOnly && view) ? (
             <>
               {tool && !tool.target ? (
-                <Button size="sm" variant="canvas-outline" onClick={tool.onReturn}>
-                  Back to chat
-                </Button>
+                tool.onReturn && (
+                  <Button size="sm" variant="canvas-outline" onClick={tool.onReturn}>
+                    Back to chat
+                  </Button>
+                )
               ) : tool?.target && commit && tool.renderCommit ? null : tool ? (
                 <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
                   {tool.canEdit === false ? 'Browse draft' : 'Edit draft'}
@@ -706,7 +709,7 @@ export function WorkspaceSnapshotReview({
                   disabled={state.deciding || !!state.recovery}
                   onClick={tool.onScope}
                 >
-                  Back to scope
+                  Back to changes
                 </Button>
               )}
               {!readOnly && more}

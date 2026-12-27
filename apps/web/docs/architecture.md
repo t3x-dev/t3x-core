@@ -336,12 +336,14 @@ The [current shell surface](#workspace-shell-navigation) limits both values.
 For live references, include the workspace, content epoch, baseline and
 Content revision in a Draft target. A reset can restart revision numbering.
 A fixed Review uses the exact snapshot ID. Keep an open read-only card on
-its inspected data when the picker advances. The [live tool catalog](../src/components/workspace-shell/live/liveTools.tsx)
+its inspected data when the picker advances. **Changes** is the exception: it
+owns the working draft, so it follows acknowledged local writes. An external
+change is announced there and waits for an explicit reload. The [live tool catalog](../src/components/workspace-shell/live/liveTools.tsx)
 resolves links, card actions, search and **Current work**. The shell owns
 navigation and retains open reads. It has no authority to save.
 
-**Verify** Open a comparison from chat and search after reordering the tools.
-Change one version and check that both ranges remain inspectable. Switch
+**Verify** Open a field comparison from search, then save a newer draft. The
+comparison must keep its range while **Changes** shows the new one. Switch
 layouts and cancel closing an inactive editor. Its input and the unsent
 message must still belong to their original targets. Apply one layout,
 try another and cancel. Reopening Appearance must show the applied choice.

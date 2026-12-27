@@ -1,7 +1,8 @@
 import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import { ArrowRight, ChevronRight } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo, type ReactNode, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import {
   type ChangeGroup,
@@ -20,17 +21,23 @@ function countLabels(counts: ChangeGroup['counts']) {
   return kinds.filter((kind) => counts[kind]).map((kind) => counts[kind] + ' ' + kind);
 }
 
-function Counts({ changes }: { changes: ProposalChanges }) {
+export function Counts({ total, parts }: { total: number; parts: string[] }) {
   return (
     <p className={styles.counts}>
       <strong>
-        {changes.total} {changes.total === 1 ? 'change' : 'changes'}
+        {total} {total === 1 ? 'change' : 'changes'}
       </strong>
-      {countLabels(changes.counts).map((count) => (
-        <span key={count}>{count}</span>
+      {parts.map((part) => (
+        <span key={part}>{part}</span>
       ))}
     </p>
   );
+}
+
+/** Marks the rows of a list that holds changes at more than one stage. */
+interface RowStage {
+  stage?: ChangeStage;
+  link?: (row: ProposalChange) => ReactNode;
 }
 
 function RawValues({ row }: { row: ProposalChange }) {
@@ -54,7 +61,12 @@ function revealDetails(button: HTMLButtonElement) {
   );
 }
 
-function FieldRow({ row }: { row: ProposalChange }) {
+export function FieldRow({
+  row,
+  stage,
+  select,
+  link,
+}: Omit<RowStage, 'link'> & { row: ProposalChange; select?: ReactNode; link?: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <ChangeRow
@@ -62,6 +74,9 @@ function FieldRow({ row }: { row: ProposalChange }) {
       kind={row.kind}
       before={row.before}
       after={row.after}
+      stage={stage}
+      select={select}
+      link={link}
       expanded={expanded}
       toggleLabel={row.crumbs.join(' › ') + ' · ' + row.kind + ' · Details'}
       onToggle={(event) => {
@@ -83,14 +98,14 @@ function FieldRow({ row }: { row: ProposalChange }) {
   );
 }
 
-function Fields({ rows }: { rows: ProposalChange[] }) {
+function Fields({ rows, stage, link }: RowStage & { rows: ProposalChange[] }) {
   const [shown, setShown] = useState(pageSize);
   const remaining = rows.length - shown;
   return (
     <>
       <ChangeRows>
         {rows.slice(0, shown).map((row) => (
-          <FieldRow row={row} key={row.key} />
+          <FieldRow row={row} key={row.key} stage={stage} link={link?.(row)} />
         ))}
       </ChangeRows>
       {remaining > 0 && (
@@ -106,13 +121,15 @@ function Group({
   group,
   expanded,
   onToggle,
-}: {
+  stage,
+  link,
+}: RowStage & {
   group: ChangeGroup;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const place = group.rows[0]!.crumbs.slice(0, -1).join(' › ') || 'Document';
-  const counts = countLabels(group.counts).join(' · ');
+  const counts = [...countLabels(group.counts), ...(stage ? [stageLabel(stage)] : [])].join(' · ');
   return (
     <section className={styles.group}>
       <h3>
@@ -130,19 +147,30 @@ function Group({
           <span>{counts}</span>
         </button>
       </h3>
-      {expanded && <Fields rows={group.rows} />}
+      {expanded && <Fields rows={group.rows} stage={stage} link={link} />}
     </section>
   );
 }
 
 // A large proposal starts with a short reading list. Counts and the save always
 // refer to the whole candidate, regardless of how much has been expanded.
-export function ProposalList({ changes }: { changes: ProposalChanges }) {
+export function ProposalList({
+  changes,
+  stage,
+  link,
+  counts,
+  children,
+}: RowStage & {
+  changes: ProposalChanges;
+  /** Totals for the whole list, when it starts with rows of another stage. */
+  counts?: ReactNode;
+  children?: ReactNode;
+}) {
   const { groups, rows, total } = changes;
   const overview = total > pageSize && groups.length > 1;
   const [open, setOpen] = useState(() => new Set<string>());
   const allOpen = open.size === groups.length;
-  if (!total) return <p className={styles.empty}>No content changes.</p>;
+  if (!total && !children) return <p className={styles.empty}>No content changes.</p>;
   function toggle(key: string) {
     const next = new Set(open);
     if (next.has(key)) next.delete(key);
@@ -152,7 +180,7 @@ export function ProposalList({ changes }: { changes: ProposalChanges }) {
   return (
     <div className={styles.list}>
       <div className={styles.overview}>
-        <Counts changes={changes} />
+        {counts ?? <Counts total={total} parts={countLabels(changes.counts)} />}
         {overview && (
           <button
             type="button"
@@ -162,6 +190,7 @@ export function ProposalList({ changes }: { changes: ProposalChanges }) {
           </button>
         )}
       </div>
+      {children}
       {overview ? (
         groups.map((group) => (
           <Group
@@ -169,10 +198,12 @@ export function ProposalList({ changes }: { changes: ProposalChanges }) {
             group={group}
             expanded={open.has(group.key)}
             onToggle={() => toggle(group.key)}
+            stage={stage}
+            link={link}
           />
         ))
       ) : (
-        <Fields rows={rows} />
+        <Fields rows={rows} stage={stage} link={link} />
       )}
     </div>
   );

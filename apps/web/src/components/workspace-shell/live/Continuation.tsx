@@ -176,7 +176,7 @@ export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedR
       {canEdit &&
         (dirty || saving.frozen ? (
           <button type="button" className={ui.link} onClick={() => open('save')}>
-            {saving.frozen ? 'Check save status' : 'Review local changes'}
+            {saving.frozen ? 'Check save status' : 'View changes'}
           </button>
         ) : (
           <button
@@ -315,7 +315,7 @@ function BranchChanges() {
             <>
               <span>Check local edits before syncing.</span>
               <button type="button" className={ui.link} onClick={() => open('save')}>
-                {saving.frozen ? 'Check save status' : 'Review local changes'}
+                {saving.frozen ? 'Check save status' : 'View changes'}
               </button>
             </>
           ) : newActivity ||

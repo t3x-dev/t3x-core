@@ -37,13 +37,7 @@
   line-height: 16px;
 }
 
-.stage[data-stage="draft"] svg,
-.stage[data-stage="review"] svg,
-.stage[data-stage="committed"] svg {
-  color: var(--status-success);
-}
-
-.stage > span {
+.meta {
   margin-inline-start: auto;
   font-weight: 400;
   font-variant-numeric: tabular-nums;

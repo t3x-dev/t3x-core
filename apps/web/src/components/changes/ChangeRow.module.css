@@ -17,36 +17,71 @@
   box-shadow: inset 3px 0 var(--accent-commit);
 }
 
-.row > button,
-.row summary,
-.row > p {
+.head {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
   margin-bottom: 4px;
+}
+
+.head > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-commit);
+}
+
+.stage {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.head > a,
+.head > button:last-child:not([aria-expanded]) {
+  flex: none;
+  color: var(--accent-commit);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.head > button[aria-expanded],
+.row summary,
+.head > p {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
   text-align: start;
 }
 
-.row > button > svg,
+.row summary {
+  margin-bottom: 4px;
+}
+
+.head > button[aria-expanded] > svg,
 .row summary > svg {
   flex: none;
   margin-inline-start: auto;
   color: var(--text-secondary);
 }
 
-.row > button[aria-expanded="true"] > svg,
+.head > button[aria-expanded="true"] > svg,
 .row [open] > summary > svg {
   transform: rotate(180deg);
 }
 
-.row > button:hover > svg,
+.head > button[aria-expanded]:hover > svg,
 .row summary:hover > svg,
 .row :is(button, summary):hover strong {
   color: var(--accent-commit);
 }
 
-.row > button:focus-visible,
+.head > button:focus-visible,
 .row summary:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -187,14 +222,14 @@
 }
 
 @media (pointer: coarse) {
-  .row > button,
+  .head > button,
   .row summary {
     min-height: 44px;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .row > button > svg,
+  .head > button > svg,
   .row summary > svg {
     transition: transform var(--duration-fast) var(--ease-out);
   }

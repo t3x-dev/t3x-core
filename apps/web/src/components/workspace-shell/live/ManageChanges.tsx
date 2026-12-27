@@ -217,7 +217,7 @@ function ManageChanges() {
                 )}
               </ul>
               <button type="button" className={ui.link} onClick={() => open('save')}>
-                Review local changes
+                View changes
               </button>
             </>
           )}

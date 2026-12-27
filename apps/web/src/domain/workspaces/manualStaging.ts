@@ -154,6 +154,13 @@ export function stagedManualReason(items: readonly StagedManualCard[]) {
   return `Manual edits (${items.length})`;
 }
 
+/** The reason a person or model gave. Manual saves without one record an operation label. */
+export function writtenReason(action: { channel: string; reason?: string }) {
+  const generated =
+    action.channel === 'manual' && /^(Manual edits \(\d+\)|[a-z_]+ \S+)$/.test(action.reason ?? '');
+  return generated ? undefined : action.reason;
+}
+
 export function stagedActivityOperation(item: StagedManualCard): WorkspaceYOpsDraftOperation {
   return activityOperation(item.card, item.reason);
 }
