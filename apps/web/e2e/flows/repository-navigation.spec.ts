@@ -65,7 +65,7 @@ test('State opens History and Commit with its inline parent Diff and a complete 
     const fullRecord = selected.getByRole('link', { name: 'Full record' });
     await expect(page.getByRole('region', { name: 'Commit list' })).toBeVisible();
     await expect(selected.getByText('3 structure changes', { exact: true })).toBeVisible();
-    await expect(selected.getByText(/good_reply/).first()).toBeVisible();
+    await expect(selected.getByText('Good reply', { exact: true })).toBeVisible();
     await fullRecord.click();
     await expect(selected.getByRole('button', { name: 'Structure diff' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to History', exact: true }).click();
