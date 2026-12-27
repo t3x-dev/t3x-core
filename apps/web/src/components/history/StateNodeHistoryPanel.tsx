@@ -13,11 +13,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
 import { Badge } from '@/components/ui/badge';
 import { commitByline, historyTime, shortHash } from '@/domain/format/formatters';
-import { historyTitle, revisionLabel } from '@/domain/history/historySearch';
+import { commitActorIds, historyTitle, revisionLabel } from '@/domain/history/historySearch';
 import type {
   StateNodeHistoryEntry,
   StateNodeHistoryValue,
 } from '@/domain/project/stateNodeHistory';
+import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useStateNodeHistory } from '@/hooks/commits/useStateNodeHistory';
 import type { ApiCommit } from '@/types/api';
 import { cn } from '@/utils/cn';
@@ -219,6 +220,7 @@ function HistoryEntry({
   remember: (hash: string) => void;
   focus?: boolean;
 }) {
+  const actorName = useActorName(commitActorIds(entry.commit), entry.commit.project_id);
   const tone =
     entry.kind === 'added'
       ? 'border-[var(--diff-added-border)] bg-[var(--diff-added-bg)] text-[var(--diff-added-text)]'
@@ -277,7 +279,7 @@ function HistoryEntry({
           )}
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-[var(--text-tertiary)]">
             <span className="min-w-0 truncate" title={commitByline(entry.commit)}>
-              {commitByline(entry.commit)}
+              {commitByline(entry.commit, actorName)}
             </span>
             <time dateTime={entry.commit.committed_at} title={entry.commit.committed_at}>
               {historyTime(entry.commit.committed_at)}

@@ -60,6 +60,7 @@ export function CommitHistoryRow({
   showBranch,
   isActive,
   isSelected,
+  actorName,
   onOpen,
 }: {
   item: HistoryRow;
@@ -69,6 +70,7 @@ export function CommitHistoryRow({
   showBranch: boolean;
   isActive?: boolean;
   isSelected?: boolean;
+  actorName?: (id: string) => string | undefined;
   onOpen: (hash: string) => void;
 }) {
   const { commit, title, diffStats } = item;
@@ -104,7 +106,7 @@ export function CommitHistoryRow({
               {revisionLabel(commit)}
             </span>
             <span className={styles.author} title={commitByline(commit)}>
-              {participantName(commit)}
+              {participantName(commit, actorName)}
             </span>
             {showBranch && commit.branch && !commit.branchUnavailable && (
               <span className={styles.branch} style={{ color: rail.color }} title={commit.branch}>

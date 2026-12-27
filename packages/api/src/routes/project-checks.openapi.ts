@@ -9,6 +9,10 @@ import { getDB } from '../lib/db';
 import { createError } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
+import {
+  attachRecordedReviewOutcomes,
+  findReviewCommittedByCommand,
+} from '../lib/workspace-review-artifacts';
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
@@ -89,9 +93,13 @@ projectChecksRoutes.openapi(listProjectChecksRoute, async (c) => {
       return c.json(createError('INVALID_REQUEST', 'The checks cursor is invalid.'), 400);
     }
   }
+  const commitReviewId = filters.commit
+    ? await findReviewCommittedByCommand(db, projectId, filters.commit)
+    : undefined;
   const rows = await timeRepositoryRead(c, 'run_query', () =>
     listProjectCheckRecords(db, {
       projectId,
+      commitReviewId,
       validationOwner: workspaceOwnerFromContext(c),
       summary: view === 'summary',
       ...filters,
@@ -100,6 +108,7 @@ projectChecksRoutes.openapi(listProjectChecksRoute, async (c) => {
     })
   );
   const records = rows.slice(0, limit);
+  await attachRecordedReviewOutcomes(db, projectId, records);
   const last = records.at(-1);
   const next =
     rows.length > limit && last
@@ -142,6 +151,7 @@ projectChecksRoutes.openapi(getProjectCheckRoute, async (c) => {
         limit: 1,
       });
       if (!found) return null;
+      await attachRecordedReviewOutcomes(readDB, projectId, [found]);
       if (found.kind === 'validation') {
         found.payload.details = await findValidationRunDetailsById(
           readDB,

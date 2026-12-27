@@ -1,7 +1,8 @@
 import type { TransitionScope } from '@t3x-dev/core';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { apiKeys, projectGrants, repositoryAgentDelegations } from '../schema-trees';
+import { findUserProfilesByIds } from './users';
 
 export type DelegationMode = 'read' | 'prepare' | 'commit';
 export interface DelegationOptions {
@@ -44,6 +45,33 @@ export async function selectAgentDelegations(db: AnyDB, projectId: string, userI
     .innerJoin(apiKeys, eq(apiKeys.id, repositoryAgentDelegations.keyId))
     .where(and(eq(apiKeys.projectId, projectId), eq(apiKeys.userId, userId)))
     .orderBy(desc(apiKeys.createdAt));
+}
+
+/** Names for recorded agents and services. Revoked keys still name their past work. */
+export async function listProjectMachineActors(db: AnyDB, projectId: string, keyIds: string[]) {
+  if (!keyIds.length) return [];
+  const keys = await db
+    .select({
+      id: apiKeys.id,
+      kind: apiKeys.principalKind,
+      name: apiKeys.name,
+      delegatorUserId: apiKeys.delegatorUserId,
+    })
+    .from(apiKeys)
+    .where(
+      and(
+        inArray(apiKeys.id, keyIds),
+        eq(apiKeys.projectId, projectId),
+        ne(apiKeys.principalKind, 'human')
+      )
+    );
+  const people = await findUserProfilesByIds(db, [
+    ...new Set(keys.flatMap((key) => key.delegatorUserId ?? [])),
+  ]);
+  return keys.map(({ delegatorUserId, ...key }) => ({
+    ...key,
+    delegator: people.find((person) => person.id === delegatorUserId) ?? null,
+  }));
 }
 
 /** Serialize rotation, revocation and permission edits for one client and delegator. */

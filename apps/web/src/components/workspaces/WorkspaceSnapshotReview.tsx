@@ -26,6 +26,7 @@ import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import { ChangeDecisionPanel } from './ChangeDecisionPanel';
 import { ChangeReviewChanges } from './ChangeReviewChanges';
+import { ReviewDraftActions } from './ReviewDraftActions';
 import type { ReviewTarget } from './useDraftReviewPreparation';
 import { WorkspaceReviewComparison } from './WorkspaceReviewComparison';
 import {
@@ -391,6 +392,7 @@ export function WorkspaceSnapshotReview({
           view ? (
             <>
               {recoveryNotice}
+              <ReviewDraftActions projectId={projectId} actions={state.data?.draft_actions} />
               {state.projectEvidenceOnly && (
                 <p className="text-xs">
                   This shared Run includes the recorded operations and checks. The full Draft and

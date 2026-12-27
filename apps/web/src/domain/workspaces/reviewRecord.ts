@@ -15,15 +15,18 @@ export function commitReviewTarget(record: CheckRecord, hash: string) {
     !exactReview.test(result) ||
     !workspace ||
     !textValue(p.transition_id) ||
-    object(object(snapshot.objects).commit).digest !== hash
+    (object(object(snapshot.objects).commit).digest ?? object(p.recorded_outcome).commit_digest) !==
+      hash
   )
     return null;
+  // Without a result snapshot, the matching record is the review people decided on.
+  const decidedDirectly = !object(object(snapshot.objects).commit).digest;
   const source = object(p.original_review);
   const id = textValue(source.snapshot_id);
   const original = exactReview.test(id) && id !== result;
   const number = original ? textValue(source.number) : record.address?.replace(/^review-/, '');
   return {
-    original,
+    original: original || decidedDirectly,
     workspace,
     snapshotId: original ? id : result,
     snapshotNumber: number && /^[1-9][0-9]{0,17}$/.test(number) ? number : undefined,
@@ -96,6 +99,8 @@ export function sharedReviewRecord(
     created_at: record.created_at,
     supersedes_snapshot_id: textValue(p.supersedes_snapshot_id) || null,
     supersedes_snapshot_digest: textValue(p.supersedes_snapshot_digest) || null,
+    recorded_outcome:
+      p.recorded_outcome as WorkspaceTransitionReviewSnapshotEnvelope['recorded_outcome'],
     snapshot: p.snapshot as WorkspaceTransitionReviewSnapshotEnvelope['snapshot'],
     change_projection:
       p.change_projection as WorkspaceTransitionReviewSnapshotEnvelope['change_projection'],

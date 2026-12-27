@@ -74,6 +74,23 @@ describe('Draft Review MCP tool', () => {
     });
   });
 
+  it('starts with the Review page so the person can open it', async () => {
+    const path = '/dana/launch/reviews/3';
+    getReviewSnapshot.mockResolvedValue({
+      ...review,
+      review_path: path,
+      review_url: `https://t3x.example.test${path}`,
+    });
+    const linked = JSON.parse((await draftReviewHandler(prepare)).content[0]!.text);
+    expect(Object.keys(linked).slice(0, 3)).toEqual(['status', 'review_page', 'next_step']);
+    expect(linked.review_page).toBe(`https://t3x.example.test${path}`);
+
+    getReviewSnapshot.mockResolvedValue({ ...review, review_path: path });
+    const unknownSite = JSON.parse((await draftReviewHandler(prepare)).content[0]!.text);
+    expect(unknownSite.review_page).toBe(path);
+    expect(unknownSite.next_step).toMatch(/path on their T3X site/);
+  });
+
   it('reads a specific snapshot without preparing or looking up the latest one', async () => {
     const result = await draftReviewHandler({
       ...context,

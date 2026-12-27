@@ -165,6 +165,7 @@ vi.mock('@t3x-dev/storage', async (importOriginal) => {
     findMaterialsByProject: storageMock.findMaterialsByProject,
     findProjectById: storageMock.findProjectById,
     findRepositoryObjectAddress: storageMock.findRepositoryObjectAddress,
+    getRepositoryAddresses: vi.fn(() => Promise.resolve(new Map())),
     findProjectAuthorityFacts: storageMock.findProjectAuthorityFacts,
     findBranchByName: storageMock.findBranchByName,
     findWorkspaceDraft: storageMock.findWorkspaceDraft,

@@ -9,6 +9,7 @@ export function HistoryFilters({
   onBranch,
   author,
   authors,
+  authorLabel = (value) => value,
   onAuthor,
   from,
   to,
@@ -24,6 +25,7 @@ export function HistoryFilters({
   onBranch: (value: string) => void;
   author: string;
   authors: string[];
+  authorLabel?: (value: string) => string;
   onAuthor: (value: string) => void;
   from: string;
   to: string;
@@ -89,7 +91,7 @@ export function HistoryFilters({
               {Array.from(new Set([...authors, ...(author === 'all' ? [] : [author])])).map(
                 (name) => (
                   <option key={name} value={name}>
-                    {name}
+                    {authorLabel(name)}
                   </option>
                 )
               )}
