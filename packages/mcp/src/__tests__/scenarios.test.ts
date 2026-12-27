@@ -209,36 +209,6 @@ vi.mock('@t3x-dev/core', async (importOriginal) => ({
   generateLeafOutput: vi.fn(),
 }));
 
-vi.mock('../validate/pipeline.js', () => ({
-  validateYOps: vi.fn(
-    async (
-      yopsYaml: string,
-      currentContent: {
-        trees: Array<{ key: string; slots: Record<string, unknown>; children: unknown[] }>;
-        relations: unknown[];
-      }
-    ) => {
-      const valueMatch = yopsYaml.match(/value:\s*(\d+)/);
-      const nextBudget = valueMatch ? Number(valueMatch[1]) : 5000;
-      const nextTrees = currentContent.trees.map((tree) =>
-        tree.key === 'trip' ? { ...tree, slots: { ...tree.slots, budget: nextBudget } } : tree
-      );
-
-      return {
-        ok: true,
-        errors: [],
-        auto_fixes: [],
-        warnings: [],
-        parsed_yops: [{ set: { path: 'trip/budget', value: nextBudget } }],
-        result_doc: {
-          trees: nextTrees,
-          relations: currentContent.relations,
-        },
-      };
-    }
-  ),
-}));
-
 vi.mock('@t3x-dev/storage', () => ({
   ensureMainBranch: vi.fn(() => Promise.resolve()),
   findProjects: vi.fn(async () => [...mockState.projects.values()]),
@@ -573,10 +543,8 @@ function seedScenarioCommit(input: {
 }
 
 describe('mcp audit scenarios', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     resetMockState();
-    const { resetProviderRegistry } = await import('../provider-runtime.js');
-    resetProviderRegistry();
   });
 
   it('keeps compatibility mutation names behind the API Transition boundary', async () => {

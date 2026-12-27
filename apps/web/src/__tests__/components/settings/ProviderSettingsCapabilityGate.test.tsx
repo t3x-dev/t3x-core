@@ -10,7 +10,6 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DeploymentCapabilitiesProvider } from '@/components/deployment/DeploymentCapabilitiesProvider';
 import { ProviderSettingsCapabilityGate } from '@/components/settings/ProviderSettingsCapabilityGate';
-import { ProviderSettingsOverviewCard } from '@/components/settings/ProviderSettingsOverviewCard';
 
 vi.mock('@/infrastructure/auth', () => ({ getAuthCapabilities: async () => ({ operator: true }) }));
 
@@ -59,22 +58,5 @@ describe('ProviderSettingsCapabilityGate', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Provider settings unavailable');
     expect(screen.queryByText('Local provider credential controls')).not.toBeInTheDocument();
-  });
-
-  it('advertises provider setup on the overview only when local administration is enabled', async () => {
-    const selfHosted = render(
-      <DeploymentCapabilitiesProvider initialCapabilities={SELF_HOSTED_DEPLOYMENT_CAPABILITIES}>
-        <ProviderSettingsOverviewCard />
-      </DeploymentCapabilitiesProvider>
-    );
-    expect(await screen.findByRole('link', { name: 'AI Providers Configure' })).toBeInTheDocument();
-
-    selfHosted.unmount();
-    render(
-      <DeploymentCapabilitiesProvider initialCapabilities={MANAGED_CAPABILITIES}>
-        <ProviderSettingsOverviewCard />
-      </DeploymentCapabilitiesProvider>
-    );
-    expect(screen.queryByRole('link', { name: 'AI Providers Configure' })).not.toBeInTheDocument();
   });
 });

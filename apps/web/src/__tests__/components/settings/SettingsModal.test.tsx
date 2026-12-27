@@ -169,10 +169,6 @@ vi.mock('@/components/settings/ProvidersSettingsPanel', () => ({
   ProvidersSettingsPanel: () => <div>Mock Providers Panel</div>,
 }));
 
-vi.mock('@/components/shared/VerificationBadge', () => ({
-  VerificationBadge: () => null,
-}));
-
 vi.mock('@/components/ui/sonner', () => ({
   Toaster: () => null,
 }));

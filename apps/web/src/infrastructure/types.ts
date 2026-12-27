@@ -178,7 +178,7 @@ export interface SourceRef {
 // ============================================================================
 // Anchor Types — re-export from @/types/anchors (canonical home).
 // Pre-existing infra consumers keep working; new code should import
-// directly from @/types/anchors. Parsers live in @/domain/commitAnchors.
+// directly from @/types/anchors.
 // ============================================================================
 
 import type { ApiCommitAnchors } from '@/types/anchors';

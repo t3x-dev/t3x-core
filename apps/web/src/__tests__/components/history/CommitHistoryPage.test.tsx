@@ -15,7 +15,6 @@ const mocks = vi.hoisted(() => ({
   loadCommit: vi.fn(),
   loadCommits: vi.fn(),
   loadBranches: vi.fn(),
-  loadDiff: vi.fn(),
   routerReplace: vi.fn(),
   routerPush: vi.fn(),
   pathname: '/project/proj_test/history',
@@ -62,7 +61,6 @@ vi.mock('@/infrastructure/branches', () => ({
   listBranches: mocks.loadBranches,
   createBranch: vi.fn(),
 }));
-vi.mock('@/hooks/shared/useDiffRaw', () => ({ useDiffRaw: () => ({ loadDiff: mocks.loadDiff }) }));
 vi.mock('@/hooks/shared/useKeyboardNavigation', () => ({
   useKeyboardNavigation: () => ({ activeId: null }),
 }));
@@ -120,9 +118,6 @@ describe('History node navigation', () => {
       throw new Error('Commit unavailable');
     });
     mocks.loadBranches.mockResolvedValue({ branches: [{ branch_id: 'main', name: 'main' }] });
-    mocks.loadDiff.mockResolvedValue({
-      stats: { addedCount: 0, modifiedCount: 1, removedCount: 0 },
-    });
   });
   it('chooses by full hash, keeps its single-commit preview and rejects equal endpoints', async () => {
     mocks.pathname = '/org/demo/branches/main/history';
@@ -623,7 +618,6 @@ describe('History node navigation', () => {
     );
     expect(screen.getByText('1 match · 101 commits loaded')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Load older commits' })).toBeNull();
-    expect(mocks.loadDiff).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(document.querySelectorAll('[data-commit-hash]')).toHaveLength(101);
