@@ -1,4 +1,5 @@
 import type { RequestPrincipal } from '@t3x-dev/application';
+import { LLMProviderError } from '@t3x-dev/core';
 import {
   createMaterial,
   findTurnsByConversation,
@@ -526,6 +527,19 @@ describe('Workspace Assistant streaming boundary', () => {
     expect(generate).not.toHaveBeenCalled();
     expect(resolveProviderAndModel).not.toHaveBeenCalled();
     expect(hosted.settle).not.toHaveBeenCalled();
+  });
+  it('explains a rejected key without exposing the provider response', async () => {
+    const f = await fixture('rejected-key');
+    runtime.generate.mockRejectedValueOnce(
+      new LLMProviderError(
+        'openai',
+        401,
+        'API request failed: 401 {"error":{"message":"Incorrect API key provided: test-****abcd"}}'
+      )
+    );
+    const body = await (await send(f.url, { ...f.body, message_format: 'rich-v1' })).text();
+    expect(body).toContain('OpenAI did not accept the API key.');
+    expect(body).not.toMatch(/abcd|API request failed/);
   });
   it('does not acknowledge or persist an empty rich reply', async () => {
     const f = await fixture('empty-reply');

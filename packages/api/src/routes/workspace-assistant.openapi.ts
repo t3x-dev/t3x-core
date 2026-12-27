@@ -27,6 +27,7 @@ import {
   PROPOSAL_GENERATOR_ACTOR,
   proposalGenerationMembershipRequestId,
 } from '../lib/proposal-generation';
+import { describeProviderFailure } from '../lib/provider-failure';
 import { resolveProviderAndModel } from '../lib/provider-resolver';
 import {
   defaultGenerationProviderRuntime,
@@ -49,6 +50,7 @@ import {
 } from '../lib/workspace-assistant/schema-settings';
 import { workspaceAuthoringState } from '../lib/workspace-authoring';
 import { readGenerationReceipt } from '../lib/workspace-generation-publication';
+import { pinoLogger } from '../middleware/logger';
 import { ErrorResponseSchema } from '../schemas/common';
 
 import { workspaceChatHistoryRoutes } from './workspace-chat-history.openapi';
@@ -279,15 +281,19 @@ workspaceAssistantRoutes.post(
           }
         );
       } catch (error) {
-        if (!signal.aborted)
-          await stream.writeSSE({
-            event: 'assistant',
-            data: JSON.stringify({
-              type: 'error',
-              message: error instanceof Error ? error.message : 'Workspace Assistant failed',
-              recoverOperations: true,
-            }),
-          });
+        if (signal.aborted) return;
+        const failure = describeProviderFailure(error);
+        if (failure) pinoLogger.warn(failure.log, 'Workspace Assistant provider request failed');
+        await stream.writeSSE({
+          event: 'assistant',
+          data: JSON.stringify({
+            type: 'error',
+            message:
+              failure?.message ??
+              (error instanceof Error ? error.message : 'Workspace Assistant failed'),
+            recoverOperations: true,
+          }),
+        });
       }
     });
   }

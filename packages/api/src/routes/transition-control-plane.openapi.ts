@@ -42,6 +42,7 @@ import {
 } from '../lib/proposal-generation';
 import { defaultProposalGenerationModel } from '../lib/proposal-generation-model';
 import { createProposalGenerationPostureProvider } from '../lib/proposal-generation-posture-provider';
+import { describeProviderFailure } from '../lib/provider-failure';
 import { getRequestPrincipal } from '../lib/request-principal';
 import {
   requireTransitionAuthority,
@@ -462,7 +463,9 @@ function controlPlaneError(c: Context, error: unknown) {
     });
   }
   if (error instanceof LLMProviderError) {
-    return errorResponse(c, 'GENERATION_FAILED', error.message, {
+    const failure = describeProviderFailure(error);
+    if (failure) pinoLogger.warn(failure.log, 'Proposal generation provider request failed');
+    return errorResponse(c, 'GENERATION_FAILED', failure?.message ?? error.message, {
       provider_code: error.code,
       issues: error.details.issues,
     });
