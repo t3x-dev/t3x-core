@@ -152,8 +152,25 @@ export function outOfScopeOperation(
       value.trees.every((tree) => initialTree('content/trees', tree))
     );
   }
+  /** A move or rename writes two places. Both must be in scope. */
+  function relocation(operation: unknown) {
+    if (!isRecord(operation) || Object.keys(operation).length !== 1) return;
+    const { move, rename } = operation;
+    if (isRecord(move)) return [move.from, move.to];
+    if (!isRecord(rename) || typeof rename.path !== 'string' || typeof rename.to !== 'string')
+      return;
+    const parent = rename.path.slice(0, rename.path.lastIndexOf('/') + 1);
+    // A quoted name can hold a slash, which would cut the parent short.
+    if (/["/]/.test(rename.to) || rename.path.endsWith('"')) return;
+    return [rename.path, parent + rename.to];
+  }
   for (let index = operations.length - 1; index >= 0; index--) {
     const op = operations[index];
+    const places = relocation(op);
+    if (places) {
+      if (places.every((path) => typeof path === 'string' && inScope(path))) continue;
+      return index;
+    }
     const edit = fieldEditPayload(op);
     if (!edit || (!inScope(edit.path) && !initialWrite(op))) return index;
   }
