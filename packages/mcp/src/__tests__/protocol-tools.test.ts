@@ -608,10 +608,8 @@ afterEach(() => {
 });
 
 describe('MCP protocol tool flows', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     resetState();
-    const { resetProviderRegistry } = await import('../provider-runtime.js');
-    resetProviderRegistry();
   });
 
   it('advertises the current tool surface to clients', async () => {

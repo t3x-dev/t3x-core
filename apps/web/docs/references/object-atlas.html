@@ -1160,7 +1160,6 @@ const db = [
     full: '两版定义和受影响的任务',
     src: [
       'apps/web/src/components/schemas/SchemaChangesView.tsx',
-      'apps/web/src/components/workspaces/SchemaReviewTab.tsx',
     ],
     note: '将定义变化与内容影响分开。保存候选、采用和发布各有独立结果。',
   },
@@ -1361,7 +1360,6 @@ const db = [
     full: '两端取值、单位和差值',
     src: [
       'apps/web/src/components/optimiser/metrics/DimensionScoreCard.tsx',
-      'apps/web/src/components/optimiser/metrics/MetricsDelta.tsx',
       'apps/runner/src/schemas/eval-result.ts',
     ],
     note: '先核对数据集、规则与单位是否可比。延迟更低与得分更低的含义不同。',
@@ -1667,8 +1665,6 @@ const db = [
     brief: '起点、方向和终点',
     full: '围绕选中对象的关系与节点信息',
     src: [
-      'apps/web/src/components/relations/RelationsList.tsx',
-      'apps/web/src/components/relations/RelationsGraph.tsx',
       'apps/web/src/components/schemas/SchemaRelationsView.tsx',
     ],
     note: '简单关系可以用一行表达。方向影响判断时，关系图可帮助追踪上下游。',
