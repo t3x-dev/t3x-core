@@ -14,6 +14,7 @@ import {
   ProposalWarnings,
   proposalWrite,
 } from './ProposalControls';
+import { PullRequestCard } from './PullRequestCard';
 import { ToolLink } from './ReadCards';
 import { ReviewNext } from './ReviewNext';
 import styles from './RichMessage.module.css';
@@ -278,6 +279,9 @@ export function RichMessage({
           action={saved}
           open={open}
         />
+      )}
+      {block?.kind === 'pull_request' && reply.subject && (
+        <PullRequestCard projectId={reply.subject.projectId} block={block} active={active} />
       )}
       {(unavailable || missing) && (
         <output className={styles.notice}>

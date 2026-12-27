@@ -35,6 +35,17 @@ export const WorkspaceChatBlockSchema = z.discriminatedUnion('kind', [
     transitionId: identifier,
     operationId: identifier,
   }),
+  // A prepared pull request. The person's own request creates it, against these exact commits.
+  z.strictObject({
+    kind: z.literal('pull_request'),
+    title: z.string().min(1).max(200),
+    description: z.string().max(4000),
+    sourceBranch: identifier,
+    targetBranch: identifier,
+    sourceCommitId: identifier,
+    targetCommitId: identifier,
+    changes: z.number().int().nonnegative(),
+  }),
 ]);
 
 export const WorkspaceRichMessageSchema = z.strictObject({

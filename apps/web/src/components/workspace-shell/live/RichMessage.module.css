@@ -398,3 +398,11 @@ button.primary:hover:not(:disabled) {
 .origin [role="alert"] {
   color: var(--status-error);
 }
+
+.description {
+  padding: 0 16px 14px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

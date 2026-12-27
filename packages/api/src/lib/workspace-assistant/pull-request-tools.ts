@@ -1,0 +1,143 @@
+import {
+  type AnyDB,
+  findBranchesByProject,
+  findPullRequestByNumber,
+  listPullRequestChecks,
+  listPullRequestsByProject,
+  type PullRequest,
+} from '@t3x-dev/storage';
+import { z } from 'zod';
+import { buildCompareCandidates } from '../pull-request-comparison';
+import type { AssistantCapabilities } from './contracts';
+import { bounded } from './read-tools';
+import type { ToolContext } from './tool-context';
+
+const activeStatuses = ['draft', 'open', 'checking', 'ready', 'blocked'] as const;
+const branch = z.string().trim().min(1).max(200);
+
+const summary = (pullRequest: PullRequest) => ({
+  number: pullRequest.number,
+  title: pullRequest.title,
+  status: pullRequest.status,
+  from: pullRequest.sourceBranch,
+  into: pullRequest.targetBranch,
+  updatedAt: pullRequest.updatedAt,
+});
+
+async function compare(db: AnyDB, projectId: string, into: string) {
+  const branches = await findBranchesByProject(db, { projectId });
+  const base = branches.find((item) => item.name === into);
+  if (!base) return;
+  const active = await listPullRequestsByProject(db, projectId, [...activeStatuses]);
+  return buildCompareCandidates(db, projectId, base, branches, active);
+}
+
+/** Read pull requests and prepare one. Only the person's click on the card creates it. */
+export function createPullRequestTools(
+  db: AnyDB,
+  { capability, prepared, version }: ToolContext
+): AssistantCapabilities {
+  if (!prepared.input.richMessages) return {};
+  const { projectId } = prepared.input;
+  const currentBranch = prepared.basis.refName;
+  return {
+    readPullRequests: capability(
+      'readPullRequests',
+      'Read T3X pull requests in this repository, and which branches have committed changes ready for one. Give a number to read one pull request with its checks. These are T3X pull requests, not GitHub ones.',
+      z
+        .object({
+          number: z.number().int().positive().optional(),
+          into: branch.default('main').describe('The branch to compare the others with.'),
+          includeFinished: z.boolean().default(false),
+        })
+        .strict(),
+      async ({ number, into, includeFinished }) => {
+        if (number !== undefined) {
+          const found = await findPullRequestByNumber(db, projectId, number);
+          if (!found) return { ...version, status: 'not_found', number };
+          const checks = await listPullRequestChecks(db, found.pullRequestId);
+          return bounded({
+            ...version,
+            ...summary(found),
+            description: found.description.slice(0, 4000),
+            changes: found.diffSummary,
+            checks: checks.map(({ title, status, message }) => ({ title, status, message })),
+          });
+        }
+        const listed = await listPullRequestsByProject(
+          db,
+          projectId,
+          includeFinished ? [...activeStatuses, 'merged', 'closed'] : [...activeStatuses]
+        );
+        const candidates = await compare(db, projectId, into);
+        return bounded({
+          ...version,
+          currentBranch,
+          pullRequests: listed.slice(0, 20).map(summary),
+          ...(listed.length > 20 ? { partial: true, total: listed.length } : {}),
+          into,
+          branches:
+            candidates?.slice(0, 30).map((item) => ({
+              name: item.branch,
+              state: item.status_label,
+              changes: item.changed_nodes,
+              openPullRequest: item.open_pull_request_number,
+            })) ?? 'The branch to compare with does not exist.',
+        });
+      }
+    ),
+    preparePullRequest: capability(
+      'preparePullRequest',
+      'Prepare a T3X pull request as a card. Call alone, after readPullRequests, and only when the user asks for a pull request. It covers committed changes only, never unsaved Draft edits. The user creates it by pressing the button on the card, and merges it on the pull request page.',
+      z
+        .object({
+          message: z
+            .string()
+            .trim()
+            .min(1)
+            .max(500)
+            .describe('One or two sentences on what it covers. Never say that it was created.'),
+          title: z.string().trim().min(1).max(200),
+          description: z.string().trim().max(4000).default(''),
+          from: branch.optional().describe('Defaults to the branch of this Workspace.'),
+          into: branch.default('main'),
+        })
+        .strict(),
+      async ({ message, title, description, from = currentBranch, into }) => {
+        const unavailable = (reason: string) => ({ status: 'unavailable', message: reason });
+        if (from === into)
+          return unavailable(
+            `A pull request needs two different branches, and both are ${into}. Commit the changes to another branch first.`
+          );
+        const candidates = await compare(db, projectId, into);
+        if (!candidates) return unavailable(`There is no branch called ${into}.`);
+        const found = candidates.find((item) => item.branch === from);
+        if (!found)
+          return unavailable(`There is no branch called ${from} with a commit to compare.`);
+        if (found.status === 'already_open')
+          return unavailable(
+            `Pull request ${found.open_pull_request_number} already covers ${from} into ${into}.`
+          );
+        if (found.status !== 'ready' || !found.base_commit_id)
+          return unavailable(
+            found.status === 'no_changes'
+              ? `${from} has no committed changes that ${into} does not have.`
+              : `${from} cannot be compared with ${into}: ${found.status_label}.`
+          );
+        return {
+          status: 'available',
+          message,
+          pullRequest: {
+            title,
+            description,
+            sourceBranch: from,
+            targetBranch: into,
+            sourceCommitId: found.head_commit_id,
+            targetCommitId: found.base_commit_id,
+            changes: found.changed_nodes ?? 0,
+          },
+        };
+      }
+    ),
+  };
+}

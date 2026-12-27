@@ -40,6 +40,8 @@ import {
 } from '../lib/repository-state-transition';
 import { inspectTransition } from '../lib/transition-control-plane';
 import { INDEPENDENT_REVIEW_REF_POLICY } from '../lib/transition-control-plane/applicable-policy';
+import { blockFromResult } from '../lib/workspace-assistant/presentation';
+import { createPullRequestTools } from '../lib/workspace-assistant/pull-request-tools';
 import {
   decideWorkspaceTransition,
   reviewWorkspaceTransition,
@@ -315,6 +317,80 @@ describe('Pull request routes', () => {
     });
     return { response, data: (await response.json()) as ApiResponse };
   }
+
+  it('lets the Workspace assistant read and prepare a pull request without creating one', async () => {
+    const fixture = await createBranchFixture();
+    const tools = (refName: string) =>
+      createPullRequestTools(mockDB, {
+        capability: (name: string, description: string, schema: any, execute: any) => ({
+          definition: { name, description, input_schema: {} },
+          execute: (input: unknown, id: string) => execute(schema.parse(input), id),
+        }),
+        prepared: {
+          input: { projectId: fixture.projectId, richMessages: true },
+          basis: { refName },
+        },
+        version: {},
+      } as any);
+    const prepare = (refName: string, input = {}) =>
+      tools(refName).preparePullRequest!.execute(
+        { message: 'Ready.', title: 'Update the product', ...input },
+        'op'
+      );
+
+    const listed: any = await tools('main').readPullRequests!.execute({}, 'op');
+    const source = listed.branches[0].name;
+    expect(listed).toMatchObject({ pullRequests: [], branches: [{ state: 'Available' }] });
+
+    const ready: any = await prepare(source);
+    const [sourceBranch, targetBranch] = await Promise.all([
+      findBranchByName(mockDB, fixture.projectId, source),
+      findBranchByName(mockDB, fixture.projectId, 'main'),
+    ]);
+    expect(ready).toMatchObject({
+      status: 'available',
+      pullRequest: {
+        title: 'Update the product',
+        sourceBranch: source,
+        targetBranch: 'main',
+        sourceCommitId: sourceBranch?.headCommitHash,
+        targetCommitId: targetBranch?.headCommitHash,
+      },
+    });
+    expect(blockFromResult('preparePullRequest', 'op', ready)).toMatchObject({
+      kind: 'pull_request',
+    });
+    // Preparing is a read. Nothing exists until the person asks for it.
+    expect(await tools('main').readPullRequests!.execute({}, 'op')).toMatchObject({
+      pullRequests: [],
+    });
+
+    const blocked: any = await prepare('main');
+    expect(blocked).toMatchObject({ status: 'unavailable' });
+    expect(blocked.message).toContain('two different branches');
+    expect(blockFromResult('preparePullRequest', 'op', blocked)).toBeUndefined();
+    expect(await prepare('missing')).toMatchObject({ status: 'unavailable' });
+
+    const response = await app.request(`/v1/projects/${fixture.projectId}/pull-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: ready.pullRequest.title,
+        source_branch: ready.pullRequest.sourceBranch,
+        target_branch: ready.pullRequest.targetBranch,
+        expected_source_commit_id: ready.pullRequest.sourceCommitId,
+        expected_target_commit_id: ready.pullRequest.targetCommitId,
+      }),
+    });
+    expect(response.status).toBe(201);
+    const { number } = ((await response.json()) as ApiResponse).data;
+    expect(await prepare(source)).toMatchObject({
+      status: 'unavailable',
+      message: expect.stringContaining(`Pull request ${number} already covers`),
+    });
+    const detail: any = await tools(source).readPullRequests!.execute({ number }, 'op');
+    expect(detail.checks.length).toBeGreaterThan(0);
+  });
 
   it('rejects pull request access for a project that does not exist', async () => {
     const response = await app.request('/v1/projects/proj_missing/pull-requests');
