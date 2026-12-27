@@ -24,6 +24,7 @@ import {
 import { workspaceSemanticSchemaLayout } from '../semantic-schema-layout';
 import { readWorkspaceAuthoringCandidates, workspaceAuthoringState } from '../workspace-authoring';
 import { authoringManifestDigest } from '../workspace-authoring-generation';
+import { withStarterSchema } from '../workspace-starter-schema';
 import { resolveWorkspaceTransitionContext } from '../workspace-transition';
 import { resolveWorkspaceYSchema } from '../workspace-yschema';
 import {
@@ -333,7 +334,11 @@ export async function prepareAssistantContext(
     input.projectId,
     [...new Set(turns.flatMap((turn) => turn.imageMaterialIds ?? []))].slice(-MAX_IMAGES)
   );
-  const resolvedSchema = await resolveWorkspaceYSchema(workspace.workspace, db, input.projectId);
+  const resolvedSchema = await resolveWorkspaceYSchema(
+    withStarterSchema(workspace.workspace),
+    db,
+    input.projectId
+  );
   const schema =
     resolvedSchema.schema && resolvedSchema.canonicalName
       ? {
@@ -344,7 +349,10 @@ export async function prepareAssistantContext(
             resolvedSchema.schema
           ),
           value: resolvedSchema.schema,
-          layout: workspaceSemanticSchemaLayout(workspace.workspace, resolvedSchema.schema),
+          layout: workspaceSemanticSchemaLayout(
+            withStarterSchema(workspace.workspace),
+            resolvedSchema.schema
+          ),
         }
       : undefined;
   const candidates = await readWorkspaceAuthoringCandidates(db, {
@@ -394,7 +402,11 @@ export async function assertAssistantContextCurrent(
       throw new DraftAuthoringConflictError('Conversation context changed; prepare again');
   }
   if (prepared.schema) {
-    const schema = await resolveWorkspaceYSchema(workspace.workspace, db, prepared.input.projectId);
+    const schema = await resolveWorkspaceYSchema(
+      withStarterSchema(workspace.workspace),
+      db,
+      prepared.input.projectId
+    );
     if (
       !schema.schema ||
       createYSchemaResourceDescriptor(prepared.schema.resource.uri, schema.schema).digest !==

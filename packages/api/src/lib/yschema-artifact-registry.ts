@@ -19,13 +19,14 @@ import {
 import type { Context } from 'hono';
 import { schemaEcosystemStarters } from './schema-ecosystem-starters';
 import { SchemaSourceUnavailableError, schemaSourceAdoptionReason } from './schema-studio';
+import { STARTER_SCHEMA_NAME } from './workspace-starter-schema';
 import { resolveBuiltInYSchema } from './yschema-registry';
 
 export async function ensureBuiltInYSchemaArtifacts(db: AnyDB): Promise<number> {
   const entries: Omit<UpsertYSchemaArtifactVersionInput, 'artifact_hash'>[] = [];
   // The legacy default bindings are exact versioned contracts too, not aliases
   // to the current Core or Starter. Persist their own immutable source releases.
-  for (const canonicalName of ['t3x/prd', 't3x/skill', 't3x/prompt']) {
+  for (const canonicalName of ['t3x/prd', 't3x/skill', 't3x/prompt', STARTER_SCHEMA_NAME]) {
     const schema = resolveBuiltInYSchema(canonicalName)!;
     const version = String(schema.version);
     const manifest = {

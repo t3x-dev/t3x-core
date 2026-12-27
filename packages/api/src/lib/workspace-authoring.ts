@@ -52,6 +52,7 @@ import {
   committedWorkspaceSchemaAtHead,
   workspaceSchemaReviewHasChanges,
 } from './workspace-schema-review';
+import { withStarterSchema } from './workspace-starter-schema';
 import { schemaRootKeyFromBinding } from './yschema-registry';
 
 export interface WorkspaceAuthoringBasis {
@@ -506,7 +507,9 @@ export async function publishWorkspaceAuthoringAction(
       )
         throw new TypeError('Authoring replay mismatch');
       if (timings) timings.replay_ms = performance.now() - replayStarted;
-      return { workspace: { ...workspace, authoringLedger: result.ledger }, value: result };
+      // A generated change to a never-bound Draft was prepared against the starter Schema.
+      const bound = input.generation ? withStarterSchema(workspace) : workspace;
+      return { workspace: { ...bound, authoringLedger: result.ledger }, value: result };
     },
     timings
   );

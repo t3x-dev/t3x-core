@@ -25,6 +25,7 @@ import {
   resolveWorkspaceGenerationBasis,
   WORKSPACE_GENERATION_PREPARATION_SCHEMA,
 } from './workspace-authoring-generation';
+import { withStarterSchema } from './workspace-starter-schema';
 import { resolveWorkspaceYSchema } from './workspace-yschema';
 
 /** Resolve a proposal's own publication, even outside the activity page or after Commit. */
@@ -244,7 +245,7 @@ export async function publishWorkspaceGeneration(input: {
         if (timings) timings.source_validation_ms = performance.now() - sourcesStarted;
         const schemaStarted = performance.now();
         const schema = await resolveWorkspaceYSchema(
-          lockedDraft.workspace_state!,
+          withStarterSchema(lockedDraft.workspace_state!),
           tx,
           input.projectId
         );

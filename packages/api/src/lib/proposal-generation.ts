@@ -57,6 +57,7 @@ import {
 } from './transition-control-plane/materialize';
 import { ensureWorkspaceAuthoringSchema } from './workspace-authoring';
 import { authoringModelContext, buildWorkspaceGeneration } from './workspace-authoring-generation';
+import { withStarterSchema } from './workspace-starter-schema';
 import {
   buildWorkspaceYOpsProposalFromContext,
   resolveWorkspaceTransitionContext,
@@ -862,8 +863,9 @@ async function generateContentTransitionProposal(
       workspaceId: input.request.workspaceId,
       expectedRevision,
     });
+    const schemaWorkspace = withStarterSchema(workspace.workspace);
     const resolvedSchema = await resolveWorkspaceYSchema(
-      workspace.workspace,
+      schemaWorkspace,
       input.db,
       input.projectId
     );
@@ -874,7 +876,7 @@ async function generateContentTransitionProposal(
       );
     }
     const yschema = resolvedSchema.schema;
-    const schemaLayout = workspaceSemanticSchemaLayout(workspace.workspace, yschema);
+    const schemaLayout = workspaceSemanticSchemaLayout(schemaWorkspace, yschema);
     const sources = await resolveProposalGenerationSources(
       input.db,
       input.projectId,

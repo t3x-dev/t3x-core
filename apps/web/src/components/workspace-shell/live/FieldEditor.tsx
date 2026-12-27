@@ -123,7 +123,9 @@ function FieldList() {
           {fields.length === 0 && (
             <p>
               {edits.preview.error ??
-                (query.trim() ? 'No matching fields.' : 'This draft has no editable fields.')}
+                (query.trim()
+                  ? 'No matching fields.'
+                  : 'This draft has no fields to edit yet. Describe what you want to add in chat, then edit it here.')}
             </p>
           )}
         </div>
