@@ -1,5 +1,5 @@
 import type { WorkspaceChatBlock } from '@t3x-dev/api-client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   type ApiProjectPullRequest,
   fetchProjectPullRequests,
@@ -29,16 +29,15 @@ export function usePreparedPullRequest(projectId: string, block: PullRequestBloc
   const [error, setError] = useState<string>();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a saved block never changes, but each render parses a new object.
-  useEffect(() => {
-    let current = true;
-    findCreated(projectId, block).then(
-      (found) => current && setCreated(found ?? null),
-      () => current && setError('Could not check whether this pull request exists.')
-    );
-    return () => {
-      current = false;
-    };
+  const check = useCallback(async () => {
+    setError(undefined);
+    try {
+      setCreated((await findCreated(projectId, block)) ?? null);
+    } catch {
+      setError('Could not check whether this pull request exists.');
+    }
   }, [projectId, block.sourceBranch, block.targetBranch, block.sourceCommitId]);
+  useEffect(() => void check(), [check]);
 
   async function create() {
     if (creating || created !== null) return;
@@ -65,5 +64,5 @@ export function usePreparedPullRequest(projectId: string, block: PullRequestBloc
     }
   }
 
-  return { created, creating, error, ready: created === null, create };
+  return { created, creating, error, ready: created === null, create, check };
 }

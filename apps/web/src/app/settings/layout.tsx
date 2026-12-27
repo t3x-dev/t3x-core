@@ -5,6 +5,7 @@ import {
   Bot,
   Box,
   Circle,
+  FolderGit2,
   HelpCircle,
   KeyRound,
   LogOut,
@@ -54,6 +55,12 @@ const PERSONAL_NAV: SettingsNavItem[] = [
     label: 'API tokens',
     icon: KeyRound,
     activePaths: ['/settings/api-tokens', '/settings/access'],
+  },
+  {
+    href: '/settings/github',
+    label: 'GitHub',
+    icon: FolderGit2,
+    activePaths: ['/settings/github'],
   },
   { href: connectAgentPage, label: 'Connect an Agent', icon: Bot, activePaths: [connectAgentPage] },
   {

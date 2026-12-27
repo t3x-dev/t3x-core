@@ -144,7 +144,10 @@ export function LiveConversation({
               active={
                 active &&
                 last === message &&
-                ((block?.kind !== 'input' && block?.kind !== 'pull_request') || context.canEdit)
+                ((block?.kind !== 'input' &&
+                  block?.kind !== 'pull_request' &&
+                  block?.kind !== 'github') ||
+                  context.canEdit)
               }
               proposal={proposal}
               saved={recorded}

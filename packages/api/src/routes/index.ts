@@ -27,6 +27,7 @@ export { exploreRoutes } from './explore.openapi';
 export { createExploreEditorPicksRoutes } from './explore-editor-picks.openapi';
 export { exportRoutes } from './export.openapi';
 export { gateRoutes } from './gate.openapi';
+export { githubRoutes } from './github.openapi';
 export { healthRoutes } from './health.openapi';
 export { importRoutes } from './import.openapi';
 export { ingestRoutes } from './ingest.openapi';

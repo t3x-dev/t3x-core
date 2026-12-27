@@ -252,3 +252,12 @@
     grid-area: 1 / 2 / 3 / 3;
   }
 }
+
+.link {
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+
+.link:hover {
+  text-decoration: underline;
+}

@@ -118,6 +118,19 @@ covers committed changes only. **Create pull request** sends the person's own re
 against the exact commits on the card, so a branch that moved is refused. The card then
 shows the live status and links to the pull request, where it is reviewed and merged.
 
+**Public GitHub** needs no setup. Given a link or a repository name, the assistant can read
+its README, files, issues, pull requests and commits. GitHub allows about 60 lookups an
+hour for each T3X server without a key; reading a file by its path does not count. Set
+`T3X_ASSISTANT_GITHUB=false` on the API to turn GitHub off.
+
+**Private repositories and changes** need a key that each person can add in
+**Settings > GitHub**. The assistant can then also prepare an issue, a comment, or a pull
+request with small file edits as a card. The button on the card sends exactly what the
+card shows, once, as that person, through GitHub's MCP server. File edits go to a new
+branch, and each one must still match the file. If GitHub does not confirm a change, the
+card says so and never sends it again. The assistant cannot merge, and agents cannot use
+a person's key. Text from GitHub is never evidence for a proposal.
+
 **A reply with a proposal** has two parts. The assistant first explains the proposal and says
 which part of the request it left out. A short card follows with the change's name
 and one line for each field. The full red and green values open in the tool panel.
