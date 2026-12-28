@@ -18,12 +18,14 @@ const examples: WorkspaceAuthoringCard[] = [
 describe('Shell proposal lists', () => {
   it('lists a few changes flat, separates edit kinds, and reveals exact paths and values on demand', () => {
     render(<ProposalList changes={proposalChanges(examples)} />);
-    for (const label of ['3 changes', '1 added', '1 edited', '1 removed'])
+    for (const label of ['3 changes', '1 added', '1 updated', '1 removed'])
       expect(screen.getByText(label)).toBeVisible();
     expect(screen.getByText('Expected output')).toBeVisible();
     expect(screen.getByText('Old').tagName).toBe('MARK');
-    expect(screen.getByText('Old').closest('[data-kind]')).toHaveTextContent('−Old wording');
-    expect(screen.getByText('New').closest('[data-kind]')).toHaveTextContent('+New wording');
+    expect(screen.getByText('Old').closest('[data-side]')).toHaveTextContent('Old wording');
+    expect(screen.getByText('New').closest('[data-kind]')).toHaveTextContent(
+      '~Old wording→New wording'
+    );
     expect(screen.getByText('0')).toBeVisible();
     expect(screen.getByText('+ 1 more')).toBeVisible();
     expect(screen.queryByText('Fourth')).toBeNull();
@@ -130,8 +132,8 @@ describe('Shell proposal lists', () => {
       '全部',
       '明确',
     ]);
-    expect(container.querySelector('[data-kind="removed"]')).toHaveTextContent('−' + before);
-    expect(container.querySelector('[data-kind="added"]')).toHaveTextContent('+' + after);
+    expect(container.querySelector('[data-side="before"]')).toHaveTextContent(before);
+    expect(container.querySelector('[data-side="after"]')).toHaveTextContent(after);
     fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
     expect(screen.getByRole('cell', { name: '检查投影设备' })).toBeVisible();
     expect(screen.getByRole('cell', { name: '已打扫会议室' })).toBeVisible();

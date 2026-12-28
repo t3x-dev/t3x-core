@@ -311,7 +311,7 @@ describe('WorkspaceSnapshotReview', () => {
     const inspect = screen.getByRole('button', { name: 'Inspect timeout' });
     const field = inspect.closest('li')!;
     // The values read without opening the row.
-    expect(field).toHaveTextContent('−10+30');
+    expect(field).toHaveTextContent('~10→30');
     expect(inspect).toHaveAccessibleDescription(/10.*30/);
     expect(inspect).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(inspect);
@@ -319,7 +319,7 @@ describe('WorkspaceSnapshotReview', () => {
     expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
     rendered.rerender(pane('The target branch has moved.'));
     expect(screen.getByRole('alert')).toHaveTextContent('The target branch has moved.');
-    expect(field).toHaveTextContent('−10+30');
+    expect(field).toHaveTextContent('~10→30');
     expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Edit draft' }));
     expect(onEdit).toHaveBeenCalledOnce();

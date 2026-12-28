@@ -120,14 +120,6 @@
   padding-block: 2px;
 }
 
-.line[data-kind="added"] {
-  background: var(--diff-added-bg);
-}
-
-.line[data-kind="removed"] {
-  background: var(--diff-removed-bg);
-}
-
 .sign {
   font-weight: 600;
   text-align: center;
@@ -137,12 +129,78 @@
   color: var(--status-success);
 }
 
-.line[data-kind="edited"] > .sign {
-  color: var(--status-warning);
+.line[data-kind="edited"] > .sign,
+.update .sign {
+  color: var(--accent-commit);
 }
 
 .line[data-kind="removed"] > .sign {
   color: var(--status-error);
+}
+
+/* One update: the wave, the old value, the arrow, the new value. */
+.update {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 2px 8px;
+  padding-block: 2px;
+}
+
+.now {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.line > div,
+.side {
+  min-width: 0;
+  padding: 2px 8px;
+  border-radius: var(--corner-mark);
+}
+
+.line[data-kind="removed"] > div,
+.side[data-side="before"] {
+  background: var(--diff-removed-bg);
+}
+
+.line[data-kind="added"] > div,
+.side[data-side="after"] {
+  background: var(--diff-added-bg);
+}
+
+/* A short value takes only the width it needs, the same alone or in an update. */
+.line[data-inline] > div {
+  justify-self: start;
+}
+
+/* The wave is small in most typefaces. Match the weight of the other signs. */
+.line[data-kind="edited"] > .sign,
+.update > .sign {
+  font-size: 20px;
+}
+
+.line > .sign,
+.update > .sign,
+.now > .sign {
+  padding-block: 2px;
+}
+
+/* The arrow stays with the new value, so a narrow screen wraps to the stacked reading. */
+.update[data-inline] {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.update[data-inline] .sign {
+  flex: none;
+  width: 16px;
+}
+
+.update[data-inline] > .now {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
 }
 
 .text {
@@ -165,7 +223,7 @@
   box-decoration-break: clone;
 }
 
-.line[data-kind="removed"] .text mark {
+.side[data-side="before"] .text mark {
   background: var(--diff-removed-word-bg);
 }
 
@@ -208,7 +266,7 @@
 .note,
 .source,
 .details {
-  margin-inline-start: 24px;
+  margin-inline-start: 32px;
 }
 
 .details > a,

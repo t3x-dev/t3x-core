@@ -78,7 +78,9 @@ export function storedCrumbs({
   return crumbs;
 }
 
-const verbs = { added: 'Add', edited: 'Edit', removed: 'Remove' } as const;
+/** The words people read. An edit keeps the field and gives it a new value, so it is an update. */
+export const changeWords = { added: 'added', edited: 'updated', removed: 'removed' } as const;
+const verbs = { added: 'Add', edited: 'Update', removed: 'Remove' } as const;
 
 /** One headline for the same change in chat, Review and its commit. */
 export function changeHeadline(changes: readonly NamedChange[]) {

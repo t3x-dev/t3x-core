@@ -43,6 +43,12 @@ const values: Example[] = [
     after: 'Look up recent orders before you reply, then confirm the right one.',
   },
   {
+    crumbs: ['Values', 'Object to object'],
+    kind: 'edited',
+    before: { owner: 'Support', hours: 24 },
+    after: { owner: 'Success', hours: 8 },
+  },
+  {
     crumbs: ['Values', 'Reordered list'],
     kind: 'edited',
     before: ['Billing', 'Shipping', 'Returns'],

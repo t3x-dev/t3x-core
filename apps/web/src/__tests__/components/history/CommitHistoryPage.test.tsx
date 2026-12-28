@@ -527,14 +527,11 @@ describe('History node navigation', () => {
         .find((item) => item.querySelector('summary strong')?.textContent === name);
       return Array.from(row?.querySelectorAll('[data-kind]') ?? [], (line) => [
         line.getAttribute('data-kind'),
-        line.lastElementChild?.textContent,
+        (line.getAttribute('data-kind') === 'edited' ? line : line.lastElementChild)?.textContent,
       ]);
     };
     expect(change('Empty')).toEqual([['added', '{}']]);
-    expect(change('Status')).toEqual([
-      ['removed', '"null"'],
-      ['added', 'null'],
-    ]);
+    expect(change('Status')).toEqual([['edited', '~"null"→null']]);
     expect(change('Removed')).toEqual([['removed', 'false']]);
     expect(change('Reviewers')).toEqual([['added', 'secondfirst']]);
   });

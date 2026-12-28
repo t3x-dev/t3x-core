@@ -21,9 +21,9 @@ describe('review title', () => {
       before: { limit: 1 },
       after: { limit: 2 },
     });
-    expect(reviewTitle(view([edit('network')]))).toBe('Edit Limit in Network');
+    expect(reviewTitle(view([edit('network')]))).toBe('Update Limit in Network');
     expect(reviewTitle(view([edit('network')], true))).toBe(
-      'Edit Limit in Network and update Schema'
+      'Update Limit in Network and update Schema'
     );
     const long = reviewTitle(view([edit('😀'.repeat(200))]));
     expect(Array.from(long)).toHaveLength(120);

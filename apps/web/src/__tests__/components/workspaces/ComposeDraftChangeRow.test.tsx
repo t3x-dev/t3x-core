@@ -70,10 +70,10 @@ it('keeps an added object together and disables its Edit action', () => {
 
 it.each([
   [undefined, 0, '+', 'Added', 'Not present', '0'],
-  [false, '', '~', 'Modified', 'false', 'Empty text'],
+  [false, '', '~', 'Updated', 'false', 'Empty text'],
   ['', undefined, '−', 'Removed', 'Empty text', 'Not present'],
-  [0, false, '~', 'Modified', '0', 'false'],
-  [null, 0, '~', 'Modified', 'null', '0'],
+  [0, false, '~', 'Updated', '0', 'false'],
+  [null, 0, '~', 'Updated', 'null', '0'],
 ] as const)('distinguishes %s → %s without relying on color', (beforeValue, afterValue, symbol, label, left, right) => {
   const inspect = vi.fn();
   const edit = vi.fn();
