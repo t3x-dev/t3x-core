@@ -7,10 +7,9 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { createClient } from '@t3x-dev/api-client';
 import type { Command } from 'commander';
 import { collectFiles, type FileFormat, type ImportResult, importFile } from '../lib/importFile.js';
-import { createSpinner, error, getApiUrl, info, success } from '../utils.js';
+import { createSpinner, error, getClientWithAuth, info, success } from '../utils.js';
 
 export function registerImportCommands(program: Command): void {
   const imp = program.command('import').alias('i').description('Import content into a project');
@@ -34,7 +33,7 @@ export function registerImportCommands(program: Command): void {
         process.exit(1);
       }
 
-      const client = createClient({ baseUrl: getApiUrl() });
+      const client = getClientWithAuth();
       const stat = fs.statSync(resolvedPath);
       const format = (options.format || 'auto') as FileFormat;
 
@@ -135,7 +134,7 @@ export function registerImportCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const result = await client.importUrl({
           url,
           project_id: options.project,
@@ -175,7 +174,7 @@ export function registerImportCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const buffer = fs.readFileSync(resolvedPath);
         const blob = new Blob([buffer]);
         const filename = path.basename(resolvedPath);
@@ -216,7 +215,7 @@ export function registerImportCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const platformData = fs.readFileSync(resolvedPath, 'utf-8');
 
         const result = await client.importPlatform(options.project, platformData);
@@ -264,7 +263,7 @@ export function registerImportCommands(program: Command): void {
 
       info(`Found ${files.length} file(s) to import`);
 
-      const client = createClient({ baseUrl: getApiUrl() });
+      const client = getClientWithAuth();
       let successCount = 0;
       let failCount = 0;
 

@@ -3,9 +3,8 @@
  */
 
 import * as fs from 'node:fs';
-import { createClient } from '@t3x-dev/api-client';
 import type { Command } from 'commander';
-import { createSpinner, error, getApiUrl, success } from '../utils.js';
+import { createSpinner, error, getClientWithAuth, success } from '../utils.js';
 
 export function registerExportCommands(program: Command): void {
   const exp = program.command('export').alias('x').description('Export project data');
@@ -21,7 +20,7 @@ export function registerExportCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const blob = await client.exportCfpack({ project_id: options.project });
         const content = await blob.text();
 
@@ -48,7 +47,7 @@ export function registerExportCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const content = await client.exportLedger({ project_id: options.project });
 
         spinner.stop();

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockClient, createClientMock } = vi.hoisted(() => ({
   mockClient: { commitTransition: vi.fn() },
@@ -27,7 +27,11 @@ function createProgram() {
 describe('registerCommitCommand', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    delete process.env.T3X_API_KEY;
+    vi.stubEnv('T3X_API_KEY', undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('commits an accepted Transition with exact expected-head CAS', async () => {
@@ -80,7 +84,8 @@ describe('registerCommitCommand', () => {
   });
 
   it('passes bearer auth via getClientWithAuth', async () => {
-    process.env.T3X_API_KEY = 't3xk_test';
+    vi.stubEnv('T3X_API_URL', 'http://localhost:8000/api');
+    vi.stubEnv('T3X_API_KEY', 't3xk_test');
     mockClient.commitTransition.mockResolvedValue({ transition_id: 'trn_1' });
 
     await createProgram().parseAsync([

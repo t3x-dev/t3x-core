@@ -6,7 +6,7 @@
 
 import chalk from 'chalk';
 import type { Command } from 'commander';
-import { createSpinner, error, getApiUrl } from '../utils.js';
+import { createSpinner, error, getApiUrl, getAuthHeaders } from '../utils.js';
 
 // ============================================================
 // Types (mirror API response shapes)
@@ -100,7 +100,7 @@ async function fetchSemanticContent(apiUrl: string, commitHash: string): Promise
   const encodedHash = encodeURIComponent(commitHash);
   const url = `${apiUrl}/v1/commits-v4/${encodedHash}`;
 
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: getAuthHeaders() });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as {
       error?: { message?: string };
@@ -141,7 +141,7 @@ async function runGateCheck(
 
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: JSON.stringify({ content, gates }),
   });
 
