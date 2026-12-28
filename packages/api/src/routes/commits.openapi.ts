@@ -16,7 +16,13 @@ import {
   StateExportIntegrityError,
 } from '@t3x-dev/application';
 import type { SemanticContent } from '@t3x-dev/core';
-import { projectCommitV2, validateTree, YOPS_STATE_MEDIA_TYPE, yvalueToTrees } from '@t3x-dev/core';
+import {
+  describeCommitV2,
+  projectCommitV2,
+  validateTree,
+  YOPS_STATE_MEDIA_TYPE,
+  yvalueToTrees,
+} from '@t3x-dev/core';
 import {
   ensureMainBranch,
   findBranchesByProject,
@@ -39,6 +45,7 @@ import { readCommitChanges } from '../lib/commit-changes';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { commitMoves, writtenMovePath } from '../lib/recorded-moves';
 import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
@@ -352,6 +359,8 @@ const CommitDisplayFields = {
   decided_by: CommitActorSchema.nullable().optional(),
   operation_count: z.number().int().nonnegative().optional(),
   message: z.string().nullable().optional(),
+  /** Entries renamed or moved since the first parent, oldest first. */
+  moves: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
 };
 const StoredCommitV2ResponseSchema = z.object({
   ...CommitDisplayFields,
@@ -445,6 +454,14 @@ async function commitReadFields(
     projectId,
     graph.commit.decision.digest
   );
+  const moves = summary
+    ? []
+    : await commitMoves(
+        db,
+        projectId,
+        describeCommitV2(graph.commit).digest,
+        graph.commit.parents.map((parent) => parent.digest)
+      );
   return {
     project_id: projectId,
     branch: audit?.refName ?? 'unknown',
@@ -453,6 +470,14 @@ async function commitReadFields(
     operation_count: graph.effect.operations.length,
     ...(summary ? {} : { content: semanticContentFromTransitionState(graph.state) }),
     message: proposalMessage(graph),
+    ...(moves.length
+      ? {
+          moves: moves.map(({ from, to }) => ({
+            from: writtenMovePath(from),
+            to: writtenMovePath(to),
+          })),
+        }
+      : {}),
   };
 }
 

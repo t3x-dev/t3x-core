@@ -301,6 +301,8 @@ export interface CommitDisplayFields {
   decided_by?: TransitionActorRef | null;
   operation_count?: number;
   message?: string | null;
+  /** Entries renamed or moved since the first parent, oldest first. */
+  moves?: Array<{ from: string; to: string }>;
 }
 
 export interface StoredRepositoryCommit extends CommitDisplayFields {

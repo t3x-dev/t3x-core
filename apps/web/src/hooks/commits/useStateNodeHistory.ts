@@ -8,6 +8,8 @@ import type { ApiCommit } from '@/types/api';
 const PAGE_SIZE = 20;
 interface HistoryContext {
   cursor: ApiCommit | null;
+  /** Where the entry is at the cursor. Changes when the walk passes a recorded move. */
+  path: string;
   entries: StateNodeHistoryEntry[];
   seen: Set<string>;
   scanned: number;
@@ -64,8 +66,9 @@ export function useStateNodeHistory(
         if (parent && (parent.hash !== parentHash || parent.project_id !== commit.project_id)) {
           throw new Error('The parent revision does not match this history.');
         }
-        const entry = stateNodeHistoryEntry(revision, parent, path);
+        const entry = stateNodeHistoryEntry(revision, parent, current.path);
         if (entry) current.entries.push(entry);
+        if (entry?.movedFrom) current.path = entry.movedFrom.path;
         current.seen.add(revision.hash);
         current.scanned++;
         current.cursor = parent;
@@ -90,11 +93,12 @@ export function useStateNodeHistory(
           error,
         });
     }
-  }, [commit.project_id, readParent, path]);
+  }, [commit.project_id, readParent]);
 
   useEffect(() => {
     const current: HistoryContext = {
       cursor: commit,
+      path,
       entries: [],
       seen: new Set(),
       scanned: 0,
@@ -107,7 +111,7 @@ export function useStateNodeHistory(
     return () => {
       current.cancelled = true;
     };
-  }, [commit, loadMore]);
+  }, [commit, loadMore, path]);
 
   return { ...state, loadMore };
 }

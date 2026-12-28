@@ -25,16 +25,19 @@ import { cn } from '@/utils/cn';
 export function StateNodeHistoryPanel({
   commit,
   path,
+  writtenPath = path,
   name,
   onBack,
   field,
 }: {
   commit: ApiCommit;
   path: string;
+  /** The path with its original file names, for reading. */
+  writtenPath?: string;
   name: string;
   onBack: () => void;
   field: {
-    href: (revision: ApiCommit) => string | undefined;
+    href: (revision: ApiCommit, path: string) => string | undefined;
     readParent: (hash: string, projectId: string) => Promise<ApiCommit>;
     remember: (hash: string, scanned: number, scroll?: number) => void;
     scroll?: number;
@@ -102,10 +105,10 @@ export function StateNodeHistoryPanel({
             {name}
           </h2>
           <p
-            title={path}
+            title={writtenPath}
             className="mt-0.5 truncate font-mono text-xs leading-5 text-[var(--text-tertiary)]"
           >
-            {path}
+            {writtenPath}
           </p>
           <p className="mt-2 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
             <History aria-hidden="true" className="size-3.5 text-[var(--text-tertiary)]" />
@@ -127,8 +130,7 @@ export function StateNodeHistoryPanel({
               <HistoryEntry
                 key={entry.commit.hash}
                 entry={entry}
-                path={path}
-                href={field.href(entry.commit)}
+                href={field.href(entry.commit, entry.path)}
                 remember={(hash) => field.remember(hash, scanned, panel.current?.scrollTop)}
                 focus={entry.commit.hash === field.focus}
                 selected={entry.commit.hash === commit.hash}
@@ -195,8 +197,9 @@ export function StateNodeHistoryPanel({
             />
           </summary>
           <p className="mt-2 text-[13px] leading-5 text-[var(--text-secondary)]">
-            First-parent history through {revisionLabel(commit)}. Only this path is tracked and
-            renames are not followed.
+            First-parent history through {revisionLabel(commit)}. Recorded moves and renames are
+            followed to the earlier path. A file that was deleted and added again starts a new
+            history.
           </p>
         </details>
       </footer>
@@ -206,21 +209,22 @@ export function StateNodeHistoryPanel({
 
 function HistoryEntry({
   entry,
-  path,
   selected,
   href,
   remember,
   focus,
 }: {
   entry: StateNodeHistoryEntry;
-  path: string;
   selected: boolean;
   href?: string;
   remember: (hash: string) => void;
   focus?: boolean;
 }) {
-  const tone =
-    entry.kind === 'added'
+  const moved = entry.movedFrom;
+  const onlyMoved = moved !== undefined && entry.before.text === entry.after.text;
+  const tone = moved
+    ? 'border-[var(--stroke-default)] bg-[var(--surface-panel)] text-[var(--text-primary)]'
+    : entry.kind === 'added'
       ? 'border-[var(--diff-added-border)] bg-[var(--diff-added-bg)] text-[var(--diff-added-text)]'
       : entry.kind === 'removed'
         ? 'border-[var(--diff-removed-border)] bg-[var(--diff-removed-bg)] text-[var(--diff-removed-text)]'
@@ -260,19 +264,28 @@ function HistoryEntry({
           className={cn('h-5 px-1.5 py-0 text-xs font-medium shadow-none', tone)}
           variant="outline"
         >
-          {entry.kind === 'added'
-            ? '+ Added'
-            : entry.kind === 'removed'
-              ? '− Removed'
-              : '~ Modified'}
+          {moved
+            ? onlyMoved
+              ? '→ Moved'
+              : '→ Moved and modified'
+            : entry.kind === 'added'
+              ? '+ Added'
+              : entry.kind === 'removed'
+                ? '− Removed'
+                : '~ Modified'}
         </Badge>
         {selected && <span className="text-xs text-[var(--text-secondary)]">Selected version</span>}
       </div>
+      {moved && (
+        <p className="mt-2 text-[13px] leading-5 text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+          From <code>{moved.written}</code> to <code>{moved.to}</code>
+        </p>
+      )}
       {!selected && (
         <>
           {(entry.commit.message || entry.commit.operation_count !== undefined) && (
             <p className="mt-2 text-[13px] font-medium leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere]">
-              {historyTitle(entry.commit, [{ path, kind: entry.kind }])}
+              {historyTitle(entry.commit, [{ path: entry.path, kind: entry.kind }])}
             </p>
           )}
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-[var(--text-tertiary)]">
@@ -283,15 +296,17 @@ function HistoryEntry({
               {historyTime(entry.commit.committed_at)}
             </time>
           </div>
-          <div className="mt-3 overflow-hidden rounded-lg">
-            <HistoryValue
-              label="Before"
-              value={entry.before}
-              absent="No parent value"
-              removed={entry.kind === 'removed'}
-            />
-            <HistoryValue label="Result" value={entry.after} absent="Removed" />
-          </div>
+          {!onlyMoved && (
+            <div className="mt-3 overflow-hidden rounded-lg">
+              <HistoryValue
+                label="Before"
+                value={entry.before}
+                absent="No parent value"
+                removed={entry.kind === 'removed'}
+              />
+              <HistoryValue label="Result" value={entry.after} absent="Removed" />
+            </div>
+          )}
         </>
       )}
     </article>

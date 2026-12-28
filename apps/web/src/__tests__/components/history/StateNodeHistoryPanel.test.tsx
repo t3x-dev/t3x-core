@@ -97,7 +97,7 @@ describe('Field history', () => {
     expect(within(article).queryByText('No commit message')).not.toBeInTheDocument();
     const scope = screen.getByText('History scope').closest('details');
     expect(scope).not.toHaveAttribute('open');
-    expect(scope).toHaveTextContent('renames are not followed');
+    expect(scope).toHaveTextContent('Recorded moves and renames are followed');
   });
 
   it('renders legacy commits without inventing missing author metadata', async () => {

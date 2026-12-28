@@ -74,6 +74,7 @@ import {
   filterStateStructureRows,
   isStateStructureRowExpanded,
 } from '@/domain/project/stateFieldTable';
+import { stateAddress } from '@/domain/project/stateNodeHistory';
 import {
   buildCanonicalStateYaml,
   indexStatePointValues,
@@ -1695,12 +1696,12 @@ function StateFieldTracePanel({
       ? versionReturn
       : buildReturnTo(pathname, searchParams);
   const path = row.path;
-  const commitTarget = (revision: ApiCommit) =>
+  const commitTarget = (revision: ApiCommit, at = path) =>
     historyCommitHref(
       getProjectIdHistoryPath(headCommit.project_id, {
         branch: revision.address_number && repositoryPath ? undefined : branch,
         repositoryPath,
-        field: path,
+        field: at,
         returnTo: versionReturn,
       }),
       revision
@@ -1714,6 +1715,7 @@ function StateFieldTracePanel({
         <StateNodeHistoryPanel
           key={path}
           path={path}
+          writtenPath={row.writtenPath}
           name={row.key}
           commit={headCommit}
           onBack={() => setHistory()}
@@ -1740,9 +1742,7 @@ function StateFieldTracePanel({
       ? history.data.actions
           .filter(({ cards, before: actionBefore, after: actionAfter }) =>
             composeDraftChangeCards(cards, actionBefore, actionAfter).some((card) => {
-              const path = normalizeStateStructurePath(
-                authoringSemanticPath(card.path) ?? card.path
-              );
+              const path = stateAddress(authoringSemanticPath(card.path) ?? card.path);
               return (
                 path === row.path ||
                 path.startsWith(`${row.path}/`) ||
@@ -2069,7 +2069,7 @@ function annotateStateStructureRowsWithDiff(
   if (!diffChanges.length) return rows;
   const normalizedChanges = diffChanges.map((change) => ({
     ...change,
-    path: normalizeStateStructurePath(change.path),
+    path: stateAddress(change.path),
   }));
   const exactChangeByPath = new Map<string, StructuredDiffChange>();
   for (const change of normalizedChanges) {
@@ -2119,15 +2119,6 @@ function findArrayAppendDiffForRow(
     const parentPath = change.path.slice(0, -2);
     return row.parentPath === parentPath && row.value === change.afterValue;
   });
-}
-
-function normalizeStateStructurePath(path: string): string {
-  return path
-    .trim()
-    .replace(/^\/+/, '')
-    .replace(/\.+/g, '/')
-    .replace(/\/{2,}/g, '/')
-    .replace(/\/$/, '');
 }
 
 function collapseCollectionContainers(rows: StateStructureRow[]): StateStructureRow[] {
