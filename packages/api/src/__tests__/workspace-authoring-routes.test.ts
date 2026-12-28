@@ -253,7 +253,7 @@ describe('Workspace authoring HTTP boundary', () => {
       page: 1,
       addedByAgent: false,
       before: filler,
-      after: `Terms apply. ${filler} Terms apply.`,
+      after: 'Terms apply.',
     });
     expect(await attempt(refund, {})).toMatchObject({ ...found, page: 1 });
     expect(await attempt(refund, { page: 2 })).toMatch('They are on page 1.');
