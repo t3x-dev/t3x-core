@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type CheckRecord, checkRecordView } from '@/domain/project/checks';
 import {
+  recordedDecision,
   recordGroups,
   recordLabel,
   reviewTarget,
@@ -8,6 +9,7 @@ import {
   runSubject,
   runTitle,
 } from '@/domain/project/runRecords';
+import { commitReviewTarget } from '@/domain/workspaces/reviewRecord';
 
 function review(
   number: number,
@@ -144,6 +146,32 @@ describe('Run list identity and filtering', () => {
     Object.assign((changed.payload.snapshot as { transition: object }).transition, { checks: {} });
     expect(recordGroups([receipt, changed])).toHaveLength(2);
   });
+  it('reads a decision recorded beside the snapshot and links its commit to that review', () => {
+    const hash = `sha256:${'c'.repeat(64)}`;
+    const id = `rvs_${'a'.repeat(32)}`;
+    const record: CheckRecord = {
+      id: `review:${id}`,
+      address: 'review-3',
+      kind: 'review',
+      created_at: '2026-12-28T01:00:00.000Z',
+      payload: {
+        snapshot_id: id,
+        workspace_id: 'ws',
+        transition_id: 'trn',
+        snapshot: { transition: { decision: { observation: 'not_supplied' } } },
+        recorded_outcome: { outcome: 'accepted', commit_digest: hash },
+      },
+    };
+    expect(recordedDecision(record)).toBe('accepted');
+    expect(checkRecordView(record).commit).toBe(hash);
+    expect(commitReviewTarget(record, hash)).toMatchObject({
+      original: true,
+      snapshotId: id,
+      snapshotNumber: '3',
+    });
+    expect(commitReviewTarget(record, `sha256:${'d'.repeat(64)}`)).toBeNull();
+  });
+
   it('uses the operation name and the field it changes without inventing a title for an unsupported shape', () => {
     const row = review(16);
     const preview = {

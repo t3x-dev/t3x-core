@@ -8,7 +8,12 @@ import {
 } from '@t3x-dev/application';
 import {
   type AnyDB,
+  findTransitionCommitReceipt,
+  getTransitionReviewSnapshot,
+  listDecidedTransitionIds,
   listTransitionCommandResults,
+  listTransitionReviewSnapshots,
+  type ProjectCheckRecord,
   type StoredTransitionReviewSnapshot,
   saveTransitionReviewSnapshot,
 } from '@t3x-dev/storage';
@@ -103,4 +108,47 @@ export async function readWorkspaceReviewOutcome(
     latestDecision ??= decision;
   }
   return latestDecision;
+}
+
+/** Add Decisions recorded outside the snapshot (for example through MCP) without rewriting it. */
+export async function attachRecordedReviewOutcomes(
+  db: AnyDB,
+  projectId: string,
+  records: ProjectCheckRecord[]
+): Promise<void> {
+  const reviews = records.filter((record) => record.kind === 'review');
+  const decided = await listDecidedTransitionIds(db, projectId, [
+    ...new Set(reviews.map((record) => String(record.payload.transition_id))),
+  ]);
+  for (const { payload } of reviews) {
+    if (!decided.has(String(payload.transition_id))) continue;
+    const snapshot = await getTransitionReviewSnapshot(db, {
+      projectId,
+      snapshotId: String(payload.snapshot_id),
+    });
+    const outcome = snapshot && (await readWorkspaceReviewOutcome(db, snapshot));
+    if (outcome) payload.recorded_outcome = outcome;
+  }
+}
+
+/** The review behind a Commit when no snapshot itself records that Commit. */
+export async function findReviewCommittedByCommand(
+  db: AnyDB,
+  projectId: string,
+  commitDigest: string
+): Promise<string | undefined> {
+  const receipt = await findTransitionCommitReceipt(db, projectId, commitDigest);
+  if (!receipt) return;
+  const snapshots = await listTransitionReviewSnapshots(db, {
+    projectId,
+    transitionId: receipt.transitionId,
+  });
+  const recorded = (snapshot: StoredTransitionReviewSnapshot) =>
+    (snapshot.snapshot as unknown as ReviewSnapshotV1).objects.commit?.digest;
+  if (snapshots.some((snapshot) => recorded(snapshot) === commitDigest)) return;
+  for (const snapshot of snapshots) {
+    const outcome = await readWorkspaceReviewOutcome(db, snapshot);
+    if (outcome && 'commit_digest' in outcome && outcome.commit_digest === commitDigest)
+      return snapshot.snapshotId;
+  }
 }

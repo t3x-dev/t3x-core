@@ -277,7 +277,11 @@ export function checkRecordView(record: CheckRecord) {
     workspace: textValue(p.workspace_id),
     snapshot: textValue(p.snapshot_id),
     branch: textValue(precondition.refName ?? p.source_branch),
-    commit: textValue(p.commit_hash ?? object(object(snapshot.objects).commit).digest),
+    commit: textValue(
+      p.commit_hash ??
+        object(object(snapshot.objects).commit).digest ??
+        object(p.recorded_outcome).commit_digest
+    ),
     target:
       record.kind === 'pull-request'
         ? `${textValue(p.source_branch)} → ${textValue(p.target_branch)}`

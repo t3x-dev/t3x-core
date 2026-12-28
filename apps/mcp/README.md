@@ -516,6 +516,7 @@ connects to that API through `T3X_API_URL`.
 | Variable | Value |
 | --- | --- |
 | `T3X_MCP_RESOURCE_URL` | Canonical MCP resource, such as `https://mcp.example.com/mcp`. Use the same URL in the client and in `T3X_MCP_PUBLIC_URL` if set. |
+| `T3X_WEB_URL` | Set on the API: Web origin for the Review links it returns. Defaults to `T3X_MCP_OAUTH_ISSUER`; without either, `t3x_draft_review` returns the page path alone. |
 | `T3X_MCP_OAUTH_ISSUER` | Public Web origin serving the authorization page and discovery, such as `https://t3x.example.com`. HTTP loopback is supported for local development. |
 | `T3X_MCP_OAUTH_SECRET` | A shared 32-byte random key encoded as base64url, stored in the deployment secret manager. Rotating the key invalidates previously issued OAuth access tokens. |
 

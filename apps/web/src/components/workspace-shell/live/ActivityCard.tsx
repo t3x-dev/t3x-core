@@ -7,6 +7,7 @@ import { ChevronRight } from 'lucide-react';
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { activityChannelLabel } from '@/domain/composeActivity';
+import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
@@ -55,8 +56,8 @@ function Byline({ action, label }: { action: Action; label: (id: string) => stri
   return (
     <span className={styles.byline}>
       <span>
-        {actor?.id ? label(actor.id) : 'Unknown author'} · {activityChannelLabel(action.channel)}
-        {actor?.delegator?.id && ' · via ' + label(actor.delegator.id)}
+        {actor?.id ? delegatedActorLabel(actor, label) : 'Unknown author'} ·{' '}
+        {activityChannelLabel(action.channel)}
       </span>
       {publishedAt && <ActionTime value={publishedAt} />}
     </span>
@@ -72,16 +73,18 @@ export function ActivityCard({
   cards,
   targets,
   changes,
+  projectId,
 }: {
   view: WorkspaceAuthoringView;
   actions: Action[];
   cards: Record<string, WorkspaceAuthoringCard[]>;
   targets: Map<string, Tool>;
   changes: Tool;
+  projectId: string;
 }) {
   const live = useContext(LiveActivity);
   const editing = useContext(LiveEditing);
-  const label = useActorLabel(actions.flatMap(authors));
+  const label = useActorLabel(actions.flatMap(authors), projectId);
   const current = live?.view && sameDraft(view, live.view);
   return (
     <>
@@ -153,7 +156,7 @@ export function ActionRecord({
   cards: WorkspaceAuthoringCard[];
   projectId: string;
 }) {
-  const label = useActorLabel(authors(action));
+  const label = useActorLabel(authors(action), projectId);
   const changes = proposalChanges(cards);
   const reason = writtenReason(action);
   return (

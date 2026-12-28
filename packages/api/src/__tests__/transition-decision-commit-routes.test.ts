@@ -64,6 +64,7 @@ import {
 } from '../lib/workspace-review-artifacts';
 import { createWorkspaceSourceRunnerProvider } from '../lib/workspace-source-transition';
 import type { LocalOciCommandExecutor } from '../lib/workspace-validation/local-oci-provider';
+import { projectChecksRoutes } from '../routes/project-checks.openapi';
 import { createTransitionControlPlaneRoutes } from '../routes/transition-control-plane.openapi';
 import { workspaceRoutes } from '../routes/workspaces.openapi';
 
@@ -503,6 +504,28 @@ describe('Transition Decision and Commit routes', () => {
     await expect(readPinned()).resolves.toMatchObject({
       commit_digest: committedPayload.data.commit_digest,
     });
+
+    // Run and History lists agree with the Review page, though the snapshot stays unchanged.
+    const checks = new Hono().route('/', projectChecksRoutes);
+    const listReviews = async (query = '') => {
+      const response = await checks.request(
+        `/v1/projects/${project.projectId}/checks?kind=review${query}`
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()).data.records;
+    };
+    const outcome = {
+      outcome: 'accepted',
+      decision_digest: acceptedPayload.data.decision_digest,
+      commit_digest: committedPayload.data.commit_digest,
+    };
+    for (const query of ['', '&view=summary', `&commit=${committedPayload.data.commit_digest}`]) {
+      const [record, ...others] = await listReviews(query);
+      expect(others).toEqual([]);
+      expect(record.payload.recorded_outcome).toEqual(outcome);
+      expect(record.payload.snapshot.transition.decision.observation).toBe('not_supplied');
+    }
+    await expect(listReviews(`&commit=${later.commitDigest}`)).resolves.toEqual([]);
   });
 
   it('rolls back CommitV2 ref advance workspace state and receipt when projection fails', async () => {

@@ -27,7 +27,7 @@ import { committedStateDiff } from '@/domain/diff/committedStateDiff';
 import { structuredChangeIndex } from '@/domain/diff/structuredStateDiff';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { commitByline, historyTime, shortHash } from '@/domain/format/formatters';
-import { historyTitle, revisionLabel } from '@/domain/history/historySearch';
+import { commitActorIds, historyTitle, revisionLabel } from '@/domain/history/historySearch';
 import { comparisonReturnLabel } from '@/domain/project/historyLocation';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import {
@@ -38,6 +38,7 @@ import {
   repositoryBranch,
 } from '@/domain/project/repoPath';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
+import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useHistoryPosition } from '@/hooks/commits/useHistoryPosition';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
@@ -181,6 +182,7 @@ function Endpoint({
       archive.data?.schemaReview
     );
   }, [archive.data, commit]);
+  const actorName = useActorName(commitActorIds(commit), commit.project_id);
   const history = getProjectIdHistoryPath(commit.project_id, { repositoryPath, returnTo: back });
   return (
     <section className={styles.endpoint} aria-label={label + ' version'}>
@@ -209,7 +211,7 @@ function Endpoint({
       </div>
       <h2 title={commit.message ?? undefined}>{title}</h2>
       <div className={styles.line}>
-        {commitByline(commit)}
+        <span title={commitByline(commit)}>{commitByline(commit, actorName)}</span>
         <time dateTime={commit.committed_at} title={commit.committed_at}>
           {historyTime(commit.committed_at)}
         </time>

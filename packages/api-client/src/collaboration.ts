@@ -110,6 +110,26 @@ export const ResolveCollaborationUsersResponseSchema = z
   })
   .strict();
 
+export const ResolveProjectActorsResponseSchema = z
+  .object({
+    actors: z
+      .array(
+        z
+          .object({
+            actor_id: z.string().min(1).max(300),
+            kind: z.enum(['agent', 'service']),
+            name: z.string(),
+            delegator: z
+              .object({ user_id: ResourceIdSchema, username: CollaborationUsernameSchema })
+              .strict()
+              .nullable(),
+          })
+          .strict()
+      )
+      .max(50),
+  })
+  .strict();
+
 export const NamespaceMembershipSchema = z
   .object({
     membership_id: ResourceIdSchema,
@@ -483,6 +503,7 @@ export type SearchCollaborationUsersResponse = z.infer<
 export type ResolveCollaborationUsersResponse = z.infer<
   typeof ResolveCollaborationUsersResponseSchema
 >;
+export type ResolveProjectActorsResponse = z.infer<typeof ResolveProjectActorsResponseSchema>;
 export type NamespaceMembership = z.infer<typeof NamespaceMembershipSchema>;
 export type ProjectGrant = z.infer<typeof ProjectGrantSchema>;
 export type CollaborationInvitationRecipient = z.infer<

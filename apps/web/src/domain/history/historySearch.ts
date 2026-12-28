@@ -20,10 +20,17 @@ export function revisionLabel(commit: Pick<ApiCommit, 'hash' | 'address_number'>
   return commit.address_number ? '#' + commit.address_number : shortHash(commit.hash);
 }
 
-export function participantName(commit: ApiCommit) {
+export function participantName(commit: ApiCommit, actorName?: (id: string) => string | undefined) {
   const actor = commit.committed_by ?? commit.decided_by;
   if (!actor) return commitByline(commit);
+  const name = actorName?.(actor.id);
+  if (name) return name;
   return actor.kind === 'human' ? actor.id.replace(/^human:/, '') : actor.id;
+}
+
+/** Every actor a commit records, for resolving their names together. */
+export function commitActorIds(commit?: Pick<ApiCommit, 'committed_by' | 'decided_by'> | null) {
+  return [commit?.committed_by?.id, commit?.decided_by?.id];
 }
 
 export function historyParticipants(commit: ApiCommit) {

@@ -79,6 +79,8 @@ import {
   ListReceivedCollaborationInvitationsResponseSchema,
   type ResolveCollaborationUsersResponse,
   ResolveCollaborationUsersResponseSchema,
+  type ResolveProjectActorsResponse,
+  ResolveProjectActorsResponseSchema,
   type SearchCollaborationUsersResponse,
   SearchCollaborationUsersResponseSchema,
   type TransferNamespaceOwnershipRequest,
@@ -717,6 +719,22 @@ export class T3xClient {
       undefined,
       options,
       ResolveCollaborationUsersResponseSchema
+    );
+  }
+
+  /** Names of the agents and services recorded in a project the caller can read. */
+  async resolveProjectActors(
+    projectId: string,
+    ids: string[],
+    options?: T3xRequestOptions
+  ): Promise<ResolveProjectActorsResponse> {
+    return this.request<ResolveProjectActorsResponse>(
+      'GET',
+      `/v1/projects/${encodeURIComponent(projectId)}/actors`,
+      undefined,
+      { ids: ids.join(',') },
+      options,
+      ResolveProjectActorsResponseSchema
     );
   }
 

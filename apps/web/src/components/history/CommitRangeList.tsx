@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { commitByline } from '@/domain/format/formatters';
 import {
+  commitActorIds,
   type HistoryRow,
   historyRows,
   participantName,
@@ -11,6 +12,7 @@ import {
 } from '@/domain/history/historySearch';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import { getProjectIdHistoryPath } from '@/domain/project/repoPath';
+import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitRange } from '@/hooks/commits/useCommitRange';
 import type { ApiCommit } from '@/types/api';
 import styles from './HistoryList.module.css';
@@ -35,7 +37,10 @@ export function CommitRangeList({
     const rows = loaded && loaded.length === known.size ? loaded : historyRows([...known.values()]);
     return new Map(rows.map((row) => [row.commit.hash, row.title]));
   }, [known, loaded, range]);
-  const contributors = loaded ? [...new Set(range?.revisions.map(participantName))] : [];
+  const actorName = useActorName(range?.revisions.flatMap(commitActorIds), target.project_id);
+  const contributors = loaded
+    ? [...new Set(range?.revisions.map((commit) => participantName(commit, actorName)))]
+    : [];
   const href = getProjectIdHistoryPath(target.project_id, { repositoryPath, returnTo });
   const title = loaded ? 'Commits introduced by this merge' : 'First-parent commits';
   if (error || range?.missing || loading)
@@ -96,7 +101,7 @@ export function CommitRangeList({
               {revisionLabel(commit)} · {titles.get(commit.hash)}
             </Link>
             <span title={commitByline(commit)}>
-              {participantName(commit)}
+              {participantName(commit, actorName)}
               {!commit.branchUnavailable && commit.branch ? ' · ' + commit.branch : ''}
             </span>
           </li>

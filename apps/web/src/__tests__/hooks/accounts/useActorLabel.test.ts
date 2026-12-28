@@ -2,14 +2,15 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useActorLabel, useRecordedUser } from '@/hooks/accounts/useActorLabel';
+import { useActorLabel, useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const identity = vi.hoisted(() => ({
   resolveCollaborationUsers: vi.fn(),
+  resolveProjectActors: vi.fn(),
 }));
 vi.mock('@/infrastructure/sharedApiClient', () => ({
-  getSharedApiClient: () => ({ resolveCollaborationUsers: identity.resolveCollaborationUsers }),
+  getSharedApiClient: () => identity,
 }));
 
 beforeEach(() => {
@@ -68,4 +69,29 @@ it('resolves an exact recorded account without carrying a previous display name 
   expect(result.current).toBeUndefined();
   rerender('agent:api-key:one');
   expect(result.current).toBeUndefined();
+});
+
+it('names an agent and the person it works for, within its own project', async () => {
+  identity.resolveProjectActors.mockResolvedValue({
+    actors: [
+      {
+        actor_id: 'agent:api-key:ak_1',
+        kind: 'agent',
+        name: 'Claude',
+        delegator: { user_id: 'user_a1', username: 'dana' },
+      },
+    ],
+  });
+  const ids = ['agent:api-key:ak_1', 'agent:api-key:ak_2'];
+  const { result } = renderHook(() => useActorLabel(ids, 'proj_1'));
+  await waitFor(() => expect(result.current(ids[0]!)).toBe('Claude for @dana'));
+  expect(identity.resolveProjectActors).toHaveBeenCalledWith('proj_1', ids);
+  expect(result.current(ids[1]!)).toBe('AI agent');
+  const elsewhere = renderHook(() => useActorLabel(ids));
+  expect(elsewhere.result.current(ids[0]!)).toBe('AI agent');
+});
+
+it('leaves an unknown recorded identity to the caller', () => {
+  const { result } = renderHook(() => useActorName(['agent:editor']));
+  expect(result.current('agent:editor')).toBeUndefined();
 });

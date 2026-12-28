@@ -46,9 +46,29 @@ export function composePathBreadcrumb(path: string | null | undefined, fallback 
   return segments.map(humanizeComposeIdentifier).join(' / ');
 }
 
+export function isMachineCredential(actor: string) {
+  return /^(agent|service):api-key:/.test(actor);
+}
+
+export function machineActorLabel(name: string, username?: string) {
+  return username ? `${name} for @${username}` : name;
+}
+
 export function composeActorLabel(actor: string) {
+  // A credential ID is not a name. Its exact value stays in record details.
+  if (isMachineCredential(actor)) return actor.startsWith('agent:') ? 'AI agent' : 'Service';
   const identity = actor.split(':').at(-1) ?? actor;
   return humanizeComposeIdentifier(identity);
+}
+
+/** Use the delegator kept with the action when the agent itself cannot be named. */
+export function delegatedActorLabel(
+  actor: { id: string; delegator?: { id: string } },
+  label: (id: string) => string
+) {
+  const name = label(actor.id);
+  if (!actor.delegator || name.includes(' for @')) return name;
+  return `${name} for ${label(actor.delegator.id)}`;
 }
 
 export function composeNodeTitle(value: unknown): string | undefined {

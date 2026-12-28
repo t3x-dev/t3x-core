@@ -47,6 +47,7 @@ import {
   relativeTime,
   shortHash,
 } from '@/domain/format/formatters';
+import { commitActorIds } from '@/domain/history/historySearch';
 import { checksHref } from '@/domain/project/checks';
 import {
   commitStructureHref,
@@ -93,6 +94,7 @@ import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
+import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitOperations } from '@/hooks/commits/useCommitOperations';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
@@ -492,6 +494,8 @@ export function ProjectStateTab({
   const inspectedBranch = focusedCommitHash && headCommit ? headCommit.branch : branchFocus;
   const reading = useStateReading(projectId, inspectedBranch, headCommit?.hash);
   const addressedField = searchParams.get('field') || undefined;
+  const actorName = useActorName(commitActorIds(headCommit), projectId);
+
   function changeArtifactVisibility(open: boolean) {
     if (!headCommit) return;
     const params = new URLSearchParams(routeQueryRef.current);
@@ -1134,7 +1138,9 @@ export function ProjectStateTab({
                   <Link href={historyCommitHref(historyHref, headCommit)}>
                     {commitTitle(headCommit.message, headCommit.operation_count)}
                   </Link>
-                  <span>{commitByline(headCommit)}</span>
+                  <span title={commitByline(headCommit)}>
+                    {commitByline(headCommit, actorName)}
+                  </span>
                   {activeView === 'structure' ? (
                     <span className={inspectionStyles.validation} data-passed={validationPassed}>
                       <span>{readinessLabel}</span>
@@ -1650,6 +1656,7 @@ function StateFieldTracePanel({
   const panelRef = useRef<HTMLElement>(null);
   const fieldId = row?.id;
   const [trace, setTrace] = useState(reading?.state.fieldHistory);
+  const actorName = useActorName(commitActorIds(headCommit), headCommit.project_id);
   function setHistory(path?: string, revision?: string, scanned?: number, scroll?: number) {
     const next = path ? { path, revision, scanned, scroll } : undefined;
     setTrace(next);
@@ -1801,7 +1808,7 @@ function StateFieldTracePanel({
           <ComposeChangeReason
             heading="Commit details"
             reason={changeReason || 'No commit reason recorded.'}
-            channelLabel={commitByline(headCommit)}
+            channelLabel={commitByline(headCommit, actorName)}
             timestamp={headCommit.committed_at}
           />
         ) : null}
