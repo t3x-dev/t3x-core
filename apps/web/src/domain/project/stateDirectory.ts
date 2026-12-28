@@ -2,6 +2,8 @@ import type { StatePointRow } from './stateViewModel';
 
 const FILE_NAME = /\.(?:ya?ml|json)$/i;
 
+export const isConfigFileName = (name: string) => FILE_NAME.test(name);
+
 export interface StateDirectoryEntry {
   row: StatePointRow;
   /** Path as people write it. `row.path` is normalized and only suits navigation. */

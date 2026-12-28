@@ -1,0 +1,270 @@
+'use client';
+
+import { FolderUp } from 'lucide-react';
+import { type DragEvent, useMemo, useRef, useState } from 'react';
+import { isConfigFileName } from '@/domain/project/stateDirectory';
+import {
+  type DroppedFile,
+  defaultFolder,
+  type FileMoveQuestion,
+  planFolder,
+  tooManyFileChanges,
+} from '@/domain/workspaces/draftFiles';
+import type { DraftYOp } from '@/domain/workspaces/draftStructure';
+import { readDroppedEntries } from '@/utils/droppedFiles';
+import styles from './DraftFolderImport.module.css';
+
+const LIST_LIMIT = 100;
+const count = (value: number, one: string, many = `${one}s`) =>
+  `${value.toLocaleString('en')} ${value === 1 ? one : many}`;
+
+export function DraftFolderImport({
+  document,
+  rootKey,
+  blocked,
+  pending,
+  onAdd,
+  onSelectionChange,
+}: {
+  document: unknown;
+  rootKey?: string;
+  blocked?: string;
+  pending: boolean;
+  onAdd: (operations: DraftYOp[], reason: string) => Promise<void>;
+  onSelectionChange: (selected: boolean) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<DroppedFile[] | null>(null);
+  const [skipped, setSkipped] = useState(0);
+  const [folder, setFolder] = useState('');
+  const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [over, setOver] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState('');
+  const plan = useMemo(
+    () => (files ? planFolder({ files, document, folder, answers }) : null),
+    [files, document, folder, answers]
+  );
+
+  const select = async (read: Promise<{ path: string; file: File }[]>) => {
+    setReading(true);
+    setError('');
+    try {
+      const found = await read;
+      const config = found.filter(({ path }) => isConfigFileName(path));
+      if (!config.length) {
+        setError('No .yaml, .yml or .json files were found.');
+        return;
+      }
+      const next = await Promise.all(
+        config.map(async ({ path, file }) => ({ path, text: await file.text() }))
+      );
+      setFiles(next);
+      setSkipped(found.length - config.length);
+      setFolder(defaultFolder(next, document, rootKey));
+      setAnswers(new Map());
+      onSelectionChange(true);
+    } catch {
+      setError('This folder could not be read. Try choosing it again.');
+    } finally {
+      setReading(false);
+    }
+  };
+  const clear = () => {
+    setFiles(null);
+    setError('');
+    onSelectionChange(false);
+  };
+  const drop = (event: DragEvent) => {
+    event.preventDefault();
+    setOver(false);
+    void select(readDroppedEntries(event.dataTransfer));
+  };
+
+  if (!plan)
+    return (
+      <div className={styles.panel}>
+        {error ? <p role="alert">{error}</p> : null}
+        <section
+          aria-label="Drop a folder"
+          className={styles.drop}
+          data-over={over || undefined}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={drop}
+        >
+          <FolderUp aria-hidden="true" />
+          <strong>Drop a folder of YAML or JSON files</strong>
+          <span>Folders and names stay as they are.</span>
+          <button type="button" disabled={reading} onClick={() => input.current?.click()}>
+            {reading ? 'Reading…' : 'Choose folder'}
+          </button>
+          <input
+            ref={(element) => {
+              input.current = element;
+              element?.setAttribute('webkitdirectory', '');
+            }}
+            aria-label="Folder"
+            hidden
+            multiple
+            type="file"
+            onChange={(event) => {
+              const chosen = [...(event.target.files ?? [])];
+              event.target.value = '';
+              if (chosen.length)
+                void select(
+                  Promise.resolve(
+                    chosen
+                      .map((file) => ({ path: file.webkitRelativePath || file.name, file }))
+                      .filter(({ path }) => !/(?:^|\/)(?:\.|node_modules\/)/.test(path))
+                  )
+                );
+            }}
+          />
+        </section>
+        <p>
+          Each file keeps its own history. Comments and formatting inside files are not kept, only
+          their values.
+        </p>
+      </div>
+    );
+
+  const unanswered = plan.questions.filter(({ to }) => !answers.has(to));
+  const answer = (questions: readonly FileMoveQuestion[], moved: boolean) =>
+    setAnswers(new Map([...answers, ...questions.map(({ to }) => [to, moved] as const)]));
+  const waiting = unanswered.length
+    ? 'Answer the questions about moved files first.'
+    : tooManyFileChanges(plan)
+      ? 'This is too many separate changes for one save. Drop fewer files at once.'
+      : blocked;
+  const summary = [
+    plan.added.length ? `add ${count(plan.added.length, 'file')}` : '',
+    plan.moved.length ? `move ${count(plan.moved.length, 'file')}` : '',
+    plan.changed.length ? `change ${count(plan.changed.length, 'file')}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const add = async () => {
+    setError('');
+    try {
+      await onAdd(plan.operations, `${summary[0]!.toUpperCase()}${summary.slice(1)}`);
+      clear();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The files could not be added.');
+    }
+  };
+  const asking = new Set(unanswered.map(({ to }) => to));
+  const changes = new Map(
+    plan.changed.map(({ path, values }) => [path, `${count(values, 'value')} changed`])
+  );
+  const rows = [
+    ...plan.problems.map(({ path, reason }) => ({ path, tone: 'problem', label: reason })),
+    ...plan.moved.map(({ from, to }) => ({
+      path: to,
+      tone: 'moved',
+      label: [`Moved from ${from}`, changes.get(to)].filter(Boolean).join(' · '),
+    })),
+    ...plan.changed
+      .filter(({ path }) => !plan.moved.some(({ to }) => to === path))
+      .map(({ path }) => ({ path, tone: 'changed', label: changes.get(path)! })),
+    ...plan.added
+      .filter((path) => !asking.has(path))
+      .map((path) => ({ path, tone: 'added', label: 'New' })),
+  ];
+  return (
+    <div className={styles.panel}>
+      <label className={styles.folder}>
+        Add into
+        <input
+          value={folder}
+          onChange={(event) => {
+            setFolder(event.target.value);
+            setAnswers(new Map());
+          }}
+        />
+      </label>
+      {error ? <p role="alert">{error}</p> : null}
+      <div className={styles.scroll}>
+        {unanswered.length ? (
+          <section className={styles.questions} aria-label="Moved files">
+            <h3>
+              {unanswered.length === 1
+                ? 'Was this file moved?'
+                : `Were these ${count(unanswered.length, 'file')} moved?`}
+            </h3>
+            {unanswered.length > 1 ? (
+              <div className={styles.choice}>
+                <button type="button" onClick={() => answer(unanswered, true)}>
+                  Yes, all of them
+                </button>
+                <button type="button" onClick={() => answer(unanswered, false)}>
+                  No, all are new files
+                </button>
+              </div>
+            ) : null}
+            {unanswered.slice(0, LIST_LIMIT).map((question) => (
+              <div key={question.to} className={styles.question}>
+                <code>
+                  {question.from}
+                  <br />→ {question.to}
+                </code>
+                <div className={styles.choice}>
+                  <button type="button" onClick={() => answer([question], true)}>
+                    Yes, keep its history
+                  </button>
+                  <button type="button" onClick={() => answer([question], false)}>
+                    No, it is a new file
+                  </button>
+                </div>
+              </div>
+            ))}
+          </section>
+        ) : null}
+        <ul className={styles.files} aria-label="Files to add">
+          {rows.slice(0, LIST_LIMIT).map((row) => (
+            <li key={row.path} data-tone={row.tone}>
+              <code>{row.path}</code>
+              <span>{row.label}</span>
+            </li>
+          ))}
+        </ul>
+        <p>
+          {[
+            rows.length > LIST_LIMIT ? `${count(rows.length - LIST_LIMIT, 'more file')} below` : '',
+            plan.unchanged ? `${count(plan.unchanged, 'file')} unchanged` : '',
+            plan.untouched
+              ? `${count(plan.untouched, 'project file')} not in this folder, left as ${plan.untouched === 1 ? 'it is' : 'they are'}`
+              : '',
+            skipped ? `${count(skipped, 'other file')} skipped` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      </div>
+      <div className={styles.end}>
+        <output>
+          {waiting ??
+            (!plan.operations.length
+              ? 'Nothing to add. The project already has these values.'
+              : plan.problems.length
+                ? `${count(plan.problems.length, 'file')} will be left out.`
+                : '')}
+        </output>
+        <button type="button" disabled={pending} onClick={clear}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={pending || Boolean(waiting) || !plan.operations.length}
+          onClick={() => void add()}
+        >
+          {pending ? 'Adding…' : 'Add to Draft'}
+        </button>
+      </div>
+    </div>
+  );
+}

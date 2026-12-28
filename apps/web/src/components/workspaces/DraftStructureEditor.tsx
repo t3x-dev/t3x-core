@@ -408,6 +408,8 @@ function IntentEditor({
         ]);
         return;
       }
+      if (kind !== 'item' && intent.node.childKeys.includes(name.trim()))
+        throw new TypeError(`"${name.trim()}" already exists here. Choose another name.`);
       onPublish([createDraftChildOp(intent.node, name, kind, value ? parse() : '')]);
       return;
     }

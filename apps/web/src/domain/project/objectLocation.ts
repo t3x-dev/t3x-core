@@ -12,6 +12,21 @@ export function numberedRepositoryObject(suffix: string) {
   };
 }
 
+/** A file as it was called in one numbered Commit. Moves are followed when the link opens. */
+export function permanentFile(suffix: string) {
+  const match = /^\/files\/([1-9][0-9]{0,17})\/(.+?)\/?$/.exec(suffix);
+  if (!match) return null;
+  try {
+    return { commit: match[1], path: match[2].split('/').map(decodeURIComponent).join('/') };
+  } catch {
+    return null;
+  }
+}
+
+export function permanentFileHref(base: string, commitNumber: string, path: string) {
+  return `${base}/files/${commitNumber}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
 export function repositoryObjectHref(
   base: string,
   section: 'commits' | 'history' | 'reviews',

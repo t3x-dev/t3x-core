@@ -2,19 +2,24 @@ import { yamlLanguage } from '@codemirror/lang-yaml';
 import { highlightTree, tagHighlighter, tags } from '@lezer/highlight';
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import * as yaml from 'js-yaml';
-import { Code2, Copy, FileCode2, ListTree, MessageSquare } from 'lucide-react';
+import { Code2, Copy, FileCode2, FolderUp, ListTree, MessageSquare } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { SchemaEditorNavigation } from '@/components/schemas/useSchemaNavigationGuard';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { composeValueLabel } from '@/domain/composePresentation';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
-import type { DraftStructureNode, DraftYOp } from '@/domain/workspaces/draftStructure';
+import {
+  type DraftStructureNode,
+  type DraftYOp,
+  isSemanticEnvelope,
+} from '@/domain/workspaces/draftStructure';
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { ComposeDraftValueEditor } from './ComposeDraftValueEditor';
 import styles from './ComposeFieldDialog.module.css';
+import { DraftFolderImport } from './DraftFolderImport';
 import { DraftStructureEditor } from './DraftStructureEditor';
 import { WorkspaceSchemaEditor } from './WorkspaceSchemaEditor';
 
@@ -60,6 +65,7 @@ export function ComposeFieldDialog({
   initialSubject = 'content',
   onSubjectChange,
   schemaBlocked,
+  unsavedContent,
   onSchemaChanged,
   focusSchemaPath,
 }: {
@@ -80,6 +86,8 @@ export function ComposeFieldDialog({
   initialSubject?: 'content' | 'schema';
   onSubjectChange?: (subject: 'content' | 'schema') => void;
   schemaBlocked?: string;
+  /** Why a whole folder cannot be saved yet. */
+  unsavedContent?: string;
   onSchemaChanged?: () => Promise<void>;
 }) {
   const [subject, setSubject] = useState(initialSubject);
@@ -96,9 +104,11 @@ export function ComposeFieldDialog({
     initialValue: initialView,
   });
   const [selected, setSelected] = useState<DraftStructureNode | null>(null);
+  const [addingFiles, setAddingFiles] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingStructure, setEditingStructure] = useState(false);
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const rootKey = getWorkspaceYOpsRootKey(candidate?.schemaBindings ?? []);
   const contentInputOpen = Boolean(selected || editingStructure);
   useEffect(() => {
     onContentInputChange?.(contentInputOpen);
@@ -190,20 +200,36 @@ export function ComposeFieldDialog({
           <fieldset className={styles.tabs} aria-label="Draft structure view">
             <button
               type="button"
-              aria-pressed={view === 'structure'}
+              aria-pressed={!addingFiles && view === 'structure'}
               disabled={Boolean(selected) || editingStructure || saving || pending}
-              onClick={() => setView('structure')}
+              onClick={() => {
+                setAddingFiles(false);
+                setView('structure');
+              }}
             >
               <ListTree aria-hidden="true" /> Structure
             </button>
             <button
               type="button"
-              aria-pressed={view === 'yaml'}
+              aria-pressed={!addingFiles && view === 'yaml'}
               disabled={Boolean(selected) || editingStructure || saving || pending}
-              onClick={() => setView('yaml')}
+              onClick={() => {
+                setAddingFiles(false);
+                setView('yaml');
+              }}
             >
               <Code2 aria-hidden="true" /> YAML
             </button>
+            {candidate && document !== undefined && !isSemanticEnvelope(document) ? (
+              <button
+                type="button"
+                aria-pressed={addingFiles}
+                disabled={Boolean(selected) || editingStructure || saving || pending}
+                onClick={() => setAddingFiles(true)}
+              >
+                <FolderUp aria-hidden="true" /> Add files
+              </button>
+            ) : null}
           </fieldset>
           {error ? (
             <p className={styles.error} role="alert">
@@ -219,6 +245,29 @@ export function ComposeFieldDialog({
                     ? 'Save confirmed. Return to Structure to check the saved Draft.'
                     : 'Loading current Draft…')}
               </output>
+            ) : addingFiles ? (
+              <DraftFolderImport
+                key={contentReset}
+                document={document}
+                rootKey={rootKey}
+                blocked={unsavedContent}
+                pending={saving || schemaSaving || pending}
+                onSelectionChange={setEditingStructure}
+                onAdd={async (operations, reason) => {
+                  setSaving(true);
+                  try {
+                    // One save for the whole folder, so it is added completely or not at all.
+                    await activity.publish({
+                      request_id: crypto.randomUUID(),
+                      operations,
+                      reason,
+                    });
+                    setAddingFiles(false);
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+              />
             ) : view === 'yaml' ? (
               <section aria-label="Current Draft YAML" className={styles.yaml}>
                 <header className={styles.yamlHeading}>
@@ -260,7 +309,7 @@ export function ComposeFieldDialog({
             ) : (
               <DraftStructureEditor
                 current={document}
-                rootKey={getWorkspaceYOpsRootKey(candidate?.schemaBindings ?? [])}
+                rootKey={rootKey}
                 key={contentReset}
                 pending={saving || schemaSaving || pending}
                 onEditField={setSelected}
