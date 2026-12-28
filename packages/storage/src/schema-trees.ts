@@ -25,7 +25,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { conversations, namespaces, projects } from './schema';
+import { bytea, conversations, namespaces, projects } from './schema';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // users: Authentication (identity, keyed by email)
@@ -624,6 +624,17 @@ export const materials = pgTable(
     uniqueMaterial: uniqueIndex('idx_materials_unique_hash').on(table.projectId, table.contentHash),
   })
 );
+
+/** The unchanged file a material was read from, so a person can open the original. */
+export const materialFiles = pgTable('material_files', {
+  materialId: text('material_id')
+    .primaryKey()
+    .references(() => materials.id, { onDelete: 'cascade' }),
+  sha256: text('sha256').notNull(),
+  byteLength: integer('byte_length').notNull(),
+  bytes: bytea('bytes').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 // ═══════════════════════════════════════════════════════════════════════════
 // pins: Source Selection Mechanism

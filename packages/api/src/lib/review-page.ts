@@ -66,6 +66,19 @@ export function reviewedDraftActions(
             reported_source: {
               quote: quoted.quote,
               ...(quoted.url ? { url: quoted.url } : {}),
+              ...(quoted.file
+                ? {
+                    file: {
+                      material_id: quoted.file.materialId,
+                      name: quoted.file.name,
+                      ...(quoted.file.page ? { page: quoted.file.page } : {}),
+                      check: quoted.file.check,
+                      added_by_agent: quoted.file.addedByAgent,
+                      ...(quoted.file.before ? { before: quoted.file.before } : {}),
+                      ...(quoted.file.after ? { after: quoted.file.after } : {}),
+                    },
+                  }
+                : {}),
               ...(quoted.confirmation
                 ? {
                     confirmation: {

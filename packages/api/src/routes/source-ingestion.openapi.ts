@@ -13,7 +13,9 @@ import {
   findSourceIngestionReceipt,
   insertConversation,
   insertTurn,
+  MaterialFileConflictError,
   SourceIngestionConflictError,
+  saveMaterialFile,
   transactSourceIngestion,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
@@ -152,7 +154,7 @@ async function ingest(tx: AnyDB, projectId: string, actorId: string, input: Sour
   ) {
     throw new SourceAttachmentError('Provide canonical base64 for an attachment up to 5 MiB.');
   }
-  const attachment = await parseSourceAttachment(
+  const { material: attachment, file } = await parseSourceAttachment(
     buffer,
     input.filename,
     input.mime_type ?? ''
@@ -174,6 +176,7 @@ async function ingest(tx: AnyDB, projectId: string, actorId: string, input: Sour
       'An existing material with this import digest has a different parsed representation.'
     );
   }
+  if (file) await saveMaterialFile(tx, material.id, file);
   return {
     action,
     material_id: material.id,
@@ -198,7 +201,7 @@ sourceIngestionRoutes.openapi(writeRoute, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json({ success: true as const, data: responseReceipt(receipt) }, 200);
   } catch (error) {
-    if (error instanceof SourceIngestionConflictError)
+    if (error instanceof SourceIngestionConflictError || error instanceof MaterialFileConflictError)
       return errorResponse(c, 'CONFLICT', error.message);
     if (error instanceof UnknownSourceThreadError)
       return errorResponse(c, 'NOT_FOUND', 'Source Thread not found.');

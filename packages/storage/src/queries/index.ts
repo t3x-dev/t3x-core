@@ -63,6 +63,9 @@ export {
   confirmChangeSource,
   insertChangeSource,
   listChangeSources,
+  type QuoteCheck,
+  type QuoteContext,
+  type ReportedSourceInput,
 } from './change-sources';
 // Collaboration lifecycle
 export {
@@ -244,6 +247,13 @@ export {
   updateLeafOutput,
   updateLeafRunnerAssertions,
 } from './leaves';
+export {
+  findMaterialFile,
+  hasMaterialFile,
+  type MaterialFile,
+  MaterialFileConflictError,
+  saveMaterialFile,
+} from './material-files';
 // Materials (raw imported source objects)
 export {
   archiveMaterial,

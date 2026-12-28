@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 94;
+export const POSTGRES_SCHEMA_VERSION = 95;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2950,6 +2950,29 @@ async function recordSchemaVersion(
       confirmed_at TIMESTAMPTZ(3),
       PRIMARY KEY (project_id, workspace_id, action_id),
       CONSTRAINT change_sources_confirmation CHECK ((confirmed_at IS NULL) = (confirmed_by IS NULL))
+    );
+  `);
+  // v95. Original files, so a quote can point to a page. T3X keeps the text around the quote only.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS material_files (
+      material_id TEXT PRIMARY KEY REFERENCES materials(id) ON DELETE CASCADE,
+      sha256 TEXT NOT NULL,
+      byte_length INTEGER NOT NULL,
+      bytes BYTEA NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS material_id TEXT;
+    ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS page INTEGER;
+    ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS quote_check TEXT;
+    ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS text_before TEXT;
+    ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS text_after TEXT;
+    ALTER TABLE change_sources DROP CONSTRAINT IF EXISTS change_sources_file;
+    ALTER TABLE change_sources ADD CONSTRAINT change_sources_file CHECK (
+      (material_id IS NULL) = (quote_check IS NULL)
+      AND (material_id IS NOT NULL OR page IS NULL)
+      AND (quote_check IS NULL OR quote_check IN ('found', 'unreadable'))
+      AND (page IS NULL OR page > 0)
+      AND (quote_check IS NOT DISTINCT FROM 'found' OR (text_before IS NULL AND text_after IS NULL))
     );
   `);
   await sql.unsafe(`

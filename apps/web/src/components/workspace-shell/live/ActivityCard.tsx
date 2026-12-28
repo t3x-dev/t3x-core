@@ -171,6 +171,7 @@ export function ActionRecord({
       {reason && <p>{reason}</p>}
       <ReportedSource
         action={action}
+        projectId={projectId}
         source={action.reportedSource}
         confirmedBy={confirmer && label(confirmer)}
       />

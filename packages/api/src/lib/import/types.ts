@@ -15,6 +15,8 @@ export interface ParseResult {
   paragraphs: ParsedParagraph[];
   metadata: ImportMetadata;
   raw_text: string;
+  /** Text of each page, for a format that has pages. */
+  pages?: string[];
 }
 
 export interface TurnProvenance {

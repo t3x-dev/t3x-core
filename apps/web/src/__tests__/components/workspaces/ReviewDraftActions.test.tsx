@@ -120,3 +120,38 @@ it('warns when an AI edit has no source and never links an unsafe address', () =
   expect(screen.getByText('1 of 2 edits have no source.')).toBeVisible();
   expect(screen.queryByRole('link', { name: /Open original/ })).toBeNull();
 });
+
+it('opens the original at the quoted page and says what T3X could check', () => {
+  const file = { material_id: 'mat_1', name: 'terms.pdf', added_by_agent: false };
+  render(
+    <ReviewDraftActions
+      workspaceId="ws"
+      returnTo="/team/repo/reviews/7"
+      projectId="p"
+      actions={[
+        edit(1, {
+          reported_source: {
+            quote: 'Paid in 14 days',
+            file: { ...file, page: 12, check: 'found' },
+          },
+        }),
+        edit(2, {
+          reported_source: {
+            quote: 'Signed by Dana',
+            file: { ...file, name: 'scan.pdf', page: 3, check: 'unreadable', added_by_agent: true },
+          },
+        }),
+      ]}
+    />
+  );
+  expect(screen.getByRole('link', { name: 'terms.pdf, page 12' })).toHaveAttribute(
+    'href',
+    '/api/v1/projects/p/materials/mat_1/file#page=12'
+  );
+  expect(screen.getByText('T3X found these words on this page')).toBeVisible();
+  expect(
+    screen.getByText('T3X could not check these words. Look at the original. · File added by AI')
+  ).toBeVisible();
+  // Finding the words is not the same as a person agreeing that they justify the change.
+  expect(screen.getAllByRole('button', { name: 'Confirm this is right' })).toHaveLength(2);
+});

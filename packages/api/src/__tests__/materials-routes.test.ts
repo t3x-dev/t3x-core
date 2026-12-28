@@ -21,6 +21,7 @@ vi.mock('../lib/db', () => ({
 }));
 
 import { materialsRoutes } from '../routes/materials.openapi';
+import { pdfWithPages } from './fixtures/pdf';
 
 describe('Materials Routes', () => {
   let cleanup: () => Promise<void>;
@@ -328,5 +329,52 @@ describe('Materials Routes', () => {
     expect(restoredListed.data).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: uploaded.data.id })])
     );
+  });
+
+  describe('original files', () => {
+    const base = () => `/v1/projects/${testProjectId}/materials`;
+    async function upload(bytes: Buffer, name: string, type: string): Promise<ApiResponse> {
+      const form = new FormData();
+      form.append('file', new File([new Uint8Array(bytes)], name, { type }));
+      const response = await app.request(`${base()}/document`, { method: 'POST', body: form });
+      expect(response.status).toBe(200);
+      return (await response.json()).data;
+    }
+
+    it('keeps a long PDF unchanged, with the text of every page', async () => {
+      const line = (page: number) => `Page ${page}: ${'plain contract wording '.repeat(3)}`;
+      const pages = Array.from({ length: 60 }, (_, i) => Array(8).fill(line(i + 1)));
+      const bytes = pdfWithPages(pages);
+      const { id } = await upload(bytes, 'Long “terms”.pdf', 'application/pdf');
+
+      const detail = (await (await app.request(`${base()}/${id}`)).json()).data;
+      expect(detail).toMatchObject({ page_count: 60, has_file: true });
+      expect(detail.content_text.length).toBeLessThanOrEqual(20_000);
+      expect(detail.parse_quality.message).toMatch(/^Chat reads pages 1 to \d+ of 60\./);
+
+      const page = (await (await app.request(`${base()}/${id}/pages/57`)).json()).data;
+      expect(page).toMatchObject({ page: 57, page_count: 60, readable: true });
+      expect(page.text).toContain('Page 57:');
+      expect((await app.request(`${base()}/${id}/pages/61`)).status).toBe(404);
+
+      const file = await app.request(`${base()}/${id}/file`);
+      expect(Buffer.from(await file.arrayBuffer()).equals(bytes)).toBe(true);
+      expect(file.headers.get('content-type')).toBe('application/pdf');
+      expect(file.headers.get('content-disposition')).toBe(
+        "inline; filename*=UTF-8''Long%20%E2%80%9Cterms%E2%80%9D.pdf"
+      );
+      // The same file again is the same material.
+      expect((await upload(bytes, 'copy.pdf', 'application/pdf')).id).toBe(id);
+      expect((await app.request(`/v1/projects/proj_other/materials/${id}/file`)).status).toBe(404);
+    });
+
+    it('never opens an uploaded web page in the browser', async () => {
+      const html = Buffer.from('<p>Readable words</p><script>alert(1)</script>');
+      const { id } = await upload(html, 'page.pdf', 'text/html');
+      const file = await app.request(`${base()}/${id}/file`);
+      expect(file.headers.get('content-type')).toBe('application/octet-stream');
+      expect(file.headers.get('content-disposition')).toMatch(/^attachment;/);
+      expect(file.headers.get('x-content-type-options')).toBe('nosniff');
+    });
   });
 });

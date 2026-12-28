@@ -91,6 +91,7 @@ function ArchivedActions({ archive, projectId }: { archive: CommitArchive; proje
               {action.actor.delegator && <p>On behalf of {action.actor.delegator.id}</p>}
               <ReportedSource
                 action={action}
+                projectId={projectId}
                 source={action.reportedSource}
                 confirmedBy={confirmer && label(confirmer)}
               />

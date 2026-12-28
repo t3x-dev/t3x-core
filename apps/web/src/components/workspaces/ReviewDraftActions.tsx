@@ -6,7 +6,7 @@ import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
-import { lacksSource } from '@/domain/workspaces/reportedSource';
+import { lacksSource, reviewedFile } from '@/domain/workspaces/reportedSource';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useConfirmChangeSource } from '@/hooks/workspaces/useConfirmChangeSource';
 
@@ -74,7 +74,13 @@ export function ReviewDraftActions({
         </p>
         <ReportedSource
           action={action}
-          source={action.reported_source}
+          projectId={projectId}
+          source={
+            action.reported_source && {
+              ...action.reported_source,
+              file: reviewedFile(action.reported_source.file),
+            }
+          }
           confirmedBy={confirmer && label(confirmer)}
         >
           {!confirmer && (

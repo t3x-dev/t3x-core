@@ -173,6 +173,7 @@ import type {
   PlatformImportResult,
   Project,
   ProjectSourceMaterial,
+  ProjectSourceMaterialPage,
   ProjectWithStats,
   ProjectYSchemaVersionHistory,
   ProposeTransitionInput,
@@ -975,6 +976,13 @@ export class T3xClient {
     return this.request<ProjectSourceMaterial & { content_text: string }>(
       'GET',
       `/v1/projects/${encodeURIComponent(projectId)}/materials/${encodeURIComponent(materialId)}`
+    );
+  }
+
+  async getProjectSourceMaterialPage(projectId: string, materialId: string, page: number) {
+    return this.request<ProjectSourceMaterialPage>(
+      'GET',
+      `/v1/projects/${encodeURIComponent(projectId)}/materials/${encodeURIComponent(materialId)}/pages/${page}`
     );
   }
 
