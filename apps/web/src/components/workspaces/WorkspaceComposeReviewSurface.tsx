@@ -924,22 +924,27 @@ function ComposeSurface({
   }, [entry]);
   const reviewHistory = useReviewHistory();
   const lastReviewRequest = useRef<ReviewTarget | undefined>(undefined);
+  const reviewArrivals = reviewHistory?.arrivals ?? 0;
+  const lastReviewArrivals = useRef(reviewArrivals);
   const visibleReview = inspectorOpen && rightView === 'review' && !chatTabActive && !mobileChats;
   const wasViewingReview = useRef(false);
   useEffect(() => {
     const previous = lastReviewRequest.current;
     lastReviewRequest.current = reviewRequest;
+    const arrived = lastReviewArrivals.current !== reviewArrivals;
+    lastReviewArrivals.current = reviewArrivals;
     if (!reviewRequest) {
       // Back can restore an addressed preview or tool while the Review is still visible.
       if (previous && visibleReview && !entry) setLayout('chat');
       return;
     }
-    if (previous === reviewRequest) return;
+    // A quick Back can return here before React rendered the page without this Review.
+    if (previous === reviewRequest && !arrived) return;
     setPinnedReview(reviewRequest);
     setLayout((current) => (current === 'chat' ? 'split' : current));
     setMobileChats(false);
     setRightView('review');
-  }, [entry, reviewRequest, setRightView, visibleReview]);
+  }, [entry, reviewArrivals, reviewRequest, setRightView, visibleReview]);
   useEffect(() => {
     if (wasViewingReview.current === visibleReview) return;
     wasViewingReview.current = visibleReview;
