@@ -37,6 +37,9 @@ async function loadRunPage(
       throw error;
     }
   }
+  // Reviews have their own tab. A search, filter or older link still finds them here.
+  if (!Array.from(new URLSearchParams(query).keys()).some((key) => key !== 'cursor'))
+    params.set('exclude', 'review');
   if (!needsFilter)
     return { ...(await fetchProjectChecks(projectId, params.toString(), signal)), matchedCommit };
   // A full page with no matches does not mean the repository has none.
@@ -58,7 +61,7 @@ async function loadRunPage(
 export function prefetchProjectCheckList(projectId: string) {
   prefetchQuery(
     projectChecksKey(projectId),
-    (signal) => fetchProjectChecks(projectId, '', signal),
+    (signal) => loadRunPage(projectId, '', signal),
     RUN_LIST_FRESH_MS
   );
 }

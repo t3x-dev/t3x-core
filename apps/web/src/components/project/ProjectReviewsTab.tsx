@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { shortHash } from '@/domain/format/formatters';
@@ -1612,6 +1613,7 @@ export function ProjectReviewsTab({
         <header className={listStyles.pageHeader}>
           <div>
             <h1>Pull requests</h1>
+            <ReviewSections repositoryPath={repositoryPath} pullRequests />
           </div>
         </header>
         <div className={listStyles.listFrame}>
@@ -1636,6 +1638,7 @@ export function ProjectReviewsTab({
       <header className={listStyles.pageHeader}>
         <div>
           <h1>Pull requests</h1>
+          <ReviewSections repositoryPath={repositoryPath} pullRequests />
         </div>
         {canEdit && !filterUnavailable ? (
           <Button

@@ -218,7 +218,11 @@ function OwnerRepoProjectPageContent() {
         />
       );
   }
-  if (['settings', 'diff', 'merge', 'changes', 'checks', 'history', 'sources'].includes(view))
+  if (
+    ['settings', 'diff', 'merge', 'changes', 'checks', 'reviews', 'history', 'sources'].includes(
+      view
+    )
+  )
     return (
       <RepositoryNestedPage
         key={address.project_id}

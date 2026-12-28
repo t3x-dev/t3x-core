@@ -100,6 +100,7 @@ for (const designVariant of ['design1', 'design2', 'design3']) {
       for (const [route, region] of [
         ['branches/main/history', header('History')],
         ['checks', header('Run')],
+        ['reviews', header('Reviews')],
         ['pull-requests', header('Pull requests')],
         ['community', page.getByRole('heading', { name: 'Community', exact: true })],
         ['settings', page.locator('[data-repository-settings]')],

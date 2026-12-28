@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import styles from '@/components/layout/AppHeader.module.css';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
-import { prefetchPullRequestList } from '@/hooks/projects/usePrefetchPullRequestList';
 import { prefetchProjectCheckList } from '@/hooks/projects/useProjectChecks';
+import { prefetchProjectReviews } from '@/hooks/projects/useProjectReviews';
 import { useSettingsStore } from '@/store/settingsStore';
 import { beginNavigationTiming } from '@/utils/navigationTiming';
 import { tabIcons } from './projectTabIcons';
@@ -70,7 +70,7 @@ export function RepositoryNavigation({
               branch ?? (workspaceId || projectIdNavigation ? null : 'main'),
               workspaceId
             );
-          if (tab.id === 'reviews' && projectId) prefetchPullRequestList(projectId);
+          if (tab.id === 'reviews' && projectId) prefetchProjectReviews(projectId);
           if (tab.id === 'checks' && projectId) prefetchProjectCheckList(projectId);
         }}
         scroll={false}

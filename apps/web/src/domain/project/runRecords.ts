@@ -106,8 +106,9 @@ export function recordLabel(record: CheckRecord) {
   return record.address || CHECK_KIND_LABELS[record.kind];
 }
 
-function reviewHeading(record: CheckRecord) {
-  const { name, path, location, total } = object(record.payload.operation_preview);
+/** Name a Review by its first recorded operation. */
+export function operationHeading(preview: unknown) {
+  const { name, path, location, total } = object(preview);
   if (
     typeof name !== 'string' ||
     !DRAFT_YOP_NAMES.some((op) => op === name) ||
@@ -127,7 +128,8 @@ function reviewHeading(record: CheckRecord) {
 
 export function runTitle(record: CheckRecord) {
   const p = record.payload;
-  if (record.kind === 'review') return reviewHeading(record) ?? recordLabel(record);
+  if (record.kind === 'review')
+    return operationHeading(record.payload.operation_preview) ?? recordLabel(record);
   if (record.kind === 'pull-request')
     return [`PR #${p.number}`, textValue(p.title)].filter(Boolean).join(' · ');
   if (record.kind === 'validation') return textValue(p.workflow_name) || 'Content validation';

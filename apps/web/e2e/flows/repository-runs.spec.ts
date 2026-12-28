@@ -59,7 +59,8 @@ test('find the exact workspace checks, separate a receipt and return to the same
     const q = page.getByRole('searchbox', { name: 'Search run records' });
     const kind = page.getByRole('combobox', { name: 'Record type' });
     const result = page.getByRole('combobox', { name: 'Check result' });
-    await expect(list).toBeVisible();
+    // Reviews have their own tab, so only a search or filter lists them here.
+    await expect(q).toBeVisible();
     await kind.selectOption('review');
     await result.selectOption('passed');
     await q.fill(fixture.workspaceId);

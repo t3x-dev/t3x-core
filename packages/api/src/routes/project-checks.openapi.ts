@@ -27,6 +27,7 @@ const RecordSchema = z.object({
 const params = z.object({ projectId: z.string().min(1) });
 const query = z.object({
   kind: Kind.optional(),
+  exclude: Kind.optional(),
   workspace: z.string().min(1).optional(),
   pr: z.coerce.number().int().positive().optional(),
   commit: z.string().min(1).optional(),
