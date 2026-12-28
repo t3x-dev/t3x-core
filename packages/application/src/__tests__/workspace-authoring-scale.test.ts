@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createDraftActionLedger, publishDraftAction } from '../workspace-authoring';
+import {
+  createDraftActionLedger,
+  parseDraftActionLedger,
+  publishDraftAction,
+} from '../workspace-authoring';
 import { yValuesEqual } from '../workspace-authoring/replay';
 
 const publish = (ledger: ReturnType<typeof createDraftActionLedger>, operations: unknown[]) => {
@@ -48,6 +52,26 @@ describe('Drafts with many files', () => {
       { nodeId: 'node:a/b', path: 'a/b', fromRevision: 0, toRevision: 1 },
       { nodeId: 'node:a/b@2:0', path: 'a/b', fromRevision: 2, toRevision: null },
     ]);
+  });
+});
+
+describe('reading a saved Draft again', () => {
+  const saved = () =>
+    JSON.parse(
+      JSON.stringify(publish(createDraftActionLedger({ a: 1 }), [{ set: { path: 'a', value: 2 } }]))
+    );
+
+  it('returns its own copy each time', () => {
+    const first = parseDraftActionLedger(saved());
+    (first.base as { a: number }).a = 99;
+    expect(parseDraftActionLedger(saved())).toEqual(saved());
+  });
+
+  it('still rejects a changed lineage after the same Draft was accepted', () => {
+    parseDraftActionLedger(saved());
+    const changed = saved();
+    changed.lineage[0].nodeId = 'node:other';
+    expect(() => parseDraftActionLedger(changed)).toThrow('does not match replay');
   });
 });
 

@@ -8,6 +8,10 @@ import {
   type DraftActionRecord,
 } from './types';
 
+const VERIFIED_LIMIT = 4;
+// Ledgers by their full content. One request reads the same Draft several times.
+const verified = new Map<string, DraftActionLedger>();
+
 /** Reconstruct persisted identity from the immutable trace; never trust a cached lineage. */
 export function parseDraftActionLedger(value: unknown): DraftActionLedger {
   if (!value || typeof value !== 'object') throw new TypeError('Missing Draft action ledger');
@@ -20,7 +24,16 @@ export function parseDraftActionLedger(value: unknown): DraftActionLedger {
   )
     throw new TypeError('Unsupported Draft action ledger');
   // Reject non-JSON values and detach the caller-owned object.
-  const clean = JSON.parse(canonicalJson(ledger)) as DraftActionLedger;
+  const content = canonicalJson(ledger);
+  const known = verified.get(content);
+  if (known) return structuredClone(known);
+  const replayed = replayLedger(JSON.parse(content) as DraftActionLedger);
+  if (verified.size >= VERIFIED_LIMIT) verified.delete(verified.keys().next().value!);
+  verified.set(content, structuredClone(replayed));
+  return replayed;
+}
+
+function replayLedger(clean: DraftActionLedger): DraftActionLedger {
   let reconstructed = createDraftActionLedger(clean.base);
   for (const action of clean.actions) {
     validateAction(action);

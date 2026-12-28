@@ -17,11 +17,13 @@ function renameTarget(path: string, key: string): string {
     );
   return [...encoded, JSON.stringify(key)].join('/');
 }
-function samePath(a: string, b: string) {
-  return JSON.stringify(parsePath(a)) === JSON.stringify(parsePath(b));
-}
+/** One spelling for a path, because quoting a segment is optional. */
+const pathKey = (path: string) => JSON.stringify(parsePath(path));
+
 function pathExists(paths: string[], target: string) {
-  return paths.find((path) => samePath(path, target));
+  if (paths.includes(target)) return target;
+  const wanted = pathKey(target);
+  return paths.find((path) => pathKey(path) === wanted);
 }
 
 export function affectedNodeCards(
@@ -35,7 +37,8 @@ export function affectedNodeCards(
   const lineageBefore = lineageIndexAt(ledger, beforeRevision);
   const lineageAfter = lineageIndexAt(ledger, afterRevision);
   const paths = [...new Set([...documentPaths(after), ...documentPaths(before)])];
-  const touched = operationPaths(operations);
+  const touchedKeys = new Set(operationPaths(operations).map(pathKey));
+  const touched = (path: string) => touchedKeys.has(pathKey(path));
   const changed = paths.filter(
     (path) =>
       !yValuesEqual(mappingGet(before, path), mappingGet(after, path)) ||
@@ -46,7 +49,7 @@ export function affectedNodeCards(
       const b = mappingGet(before, path),
         a = mappingGet(after, path);
       // Nested mappings are represented by changed children unless structurally replaced.
-      return !(isMapping(a) && isMapping(b) && !touched.some((t) => samePath(t, path)));
+      return !(isMapping(a) && isMapping(b) && !touched(path));
     })
     .filter(
       (path) =>
@@ -56,7 +59,7 @@ export function affectedNodeCards(
             path.startsWith(`${parent}/`) &&
             (mappingGet(before, parent) === undefined ||
               mappingGet(after, parent) === undefined ||
-              touched.some((t) => samePath(t, parent)))
+              touched(parent))
         )
     );
   const cards = new Map<string, DraftNodeCard>();

@@ -2,8 +2,8 @@ import {
   compileNativeYOpsToPrimitives as compileYOpsOperationsToPrimitiveProfile,
   type NativeYOp as YOp,
 } from '@t3x-dev/core';
-import { applyDraftYOps, canonicalJson } from './document';
-import { currentComposition } from './replay';
+import { applyDraftYOps } from './document';
+import { currentComposition, yValuesEqual } from './replay';
 import type { DraftActionLedger } from './types';
 
 /** Lower at each operation's actual input, retaining an exact source-to-Effect map. */
@@ -24,7 +24,7 @@ export function compileDraftComposition(ledger: DraftActionLedger) {
         operations: [operation],
       });
       const replay = applyDraftYOps(current, lowered.operations);
-      if (!replay.ok || canonicalJson(source.doc) !== canonicalJson(replay.doc))
+      if (!replay.ok || !yValuesEqual(source.doc, replay.doc))
         throw new TypeError('Primitive lowering changed the authoring result');
       const offset = operations.length;
       operations.push(...lowered.operations);
@@ -36,7 +36,7 @@ export function compileDraftComposition(ledger: DraftActionLedger) {
       current = source.doc;
     }
   }
-  if (canonicalJson(current) !== canonicalJson(currentComposition(ledger)))
+  if (!yValuesEqual(current, currentComposition(ledger)))
     throw new TypeError('Compiled Draft differs from replay');
   return { operations, bindings, result: current };
 }
