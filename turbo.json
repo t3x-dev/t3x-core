@@ -44,10 +44,16 @@
     "clean": {
       "cache": false
     },
+    "@t3x-dev/api#test:ci": {
+      "dependsOn": ["build"],
+      "outputs": [],
+      "env": ["DATABASE_URL", "T3X_TEST_PG_PORT", "T3X_TEST_PG_DATA_DIR", "T3X_TEST_SHARD"],
+      "cache": true
+    },
     "t3x-webui#test:ci": {
       "dependsOn": ["^build"],
       "outputs": [],
-      "env": ["DATABASE_URL", "T3X_TEST_PG_PORT", "T3X_TEST_PG_DATA_DIR", "T3X_TEST_SHARD"],
+      "env": ["T3X_TEST_SHARD"],
       "cache": true
     }
   }

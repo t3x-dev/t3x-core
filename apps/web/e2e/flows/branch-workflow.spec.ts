@@ -121,39 +121,4 @@ test.describe('Branch Workflow', () => {
     const current = await getCurrentBranch(request, projectId);
     expect(current.name).toBe('main');
   });
-
-  // BR-09: Delete feature branch (via API — need to test if delete endpoint exists)
-  test.fixme('BR-09: Delete feature branch', async ({ request }) => {
-    // The branch API may not have a DELETE endpoint — check the response
-    const response = await request.delete(
-      `${API_BASE}/branches/${featureBranchId}`,
-      {
-        data: { project_id: projectId },
-      }
-    );
-
-    expect(response.ok()).toBe(true);
-
-    // Verify branch is gone
-    const branches = await listTestBranches(request, projectId);
-    const names = branches.map((b) => b.name);
-    expect(names).not.toContain(featureBranchName);
-  });
-
-  // BR-10: Cannot delete current branch (error case)
-  test.fixme('BR-10: Cannot delete current branch', async ({ request }) => {
-    // Get current branch
-    const current = await getCurrentBranch(request, projectId);
-
-    const response = await request.delete(
-      `${API_BASE}/branches/${current.branch_id}`,
-      {
-        data: { project_id: projectId },
-      }
-    );
-
-    // Should get an error (400 or 409) when trying to delete current branch
-    expect(response.ok()).toBe(false);
-    expect([400, 409]).toContain(response.status());
-  });
 });

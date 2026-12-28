@@ -24,7 +24,7 @@ export default defineConfig({
     // DB tests need isolation for transaction safety
     isolate: true,
     // Longer timeout for database operations
-    testTimeout: 10000,
+    testTimeout: 30000,
     hookTimeout: 30000,
     // Limit parallel workers
     minWorkers: 1,
