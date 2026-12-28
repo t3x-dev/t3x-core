@@ -553,6 +553,11 @@
   max-width: 8.5rem;
 }
 
+/* A version note needs room beside the longest field name. */
+.fieldTab:has(> small) {
+  max-width: 13rem;
+}
+
 .fieldTab bdi {
   overflow: hidden;
   text-overflow: ellipsis;
