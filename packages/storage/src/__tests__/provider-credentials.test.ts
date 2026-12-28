@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnyDB } from '../adapters';
 import { encryptCredential } from '../lib/credential-encryption';
 import * as queries from '../queries';
@@ -18,16 +18,20 @@ describe('provider credentials', () => {
   let sql: Awaited<ReturnType<typeof createTestDB>>['sql'];
   let cleanup: (() => Promise<void>) | null = null;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     const env = await createTestDB();
     db = env.db;
     sql = env.sql;
     cleanup = env.cleanup;
   });
 
-  afterEach(async () => {
+  // Credentials live only in this table, so clearing it gives each test a clean start.
+  beforeEach(async () => {
+    await sql`DELETE FROM global_settings`;
+  });
+
+  afterAll(async () => {
     await cleanup?.();
-    cleanup = null;
   });
 
   it('round-trips a local provider credential without leaking secret in safe metadata', async () => {
