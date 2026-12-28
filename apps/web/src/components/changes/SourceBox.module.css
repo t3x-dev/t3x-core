@@ -1,0 +1,99 @@
+/* Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
+.box {
+  max-width: 36rem;
+  margin-block: 8px;
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-control);
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.box :is(p, blockquote, figcaption) {
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.head > svg,
+.check > svg,
+.note svg {
+  flex: none;
+}
+
+.head strong {
+  min-width: 0;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.head a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+
+.box .quote {
+  padding: 4px 12px 12px;
+  border: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-style: normal;
+  line-height: 20px;
+  white-space: pre-wrap;
+}
+
+.quote mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent-branch) 24%, transparent);
+  color: var(--text-primary);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 12px;
+  color: var(--status-warning);
+}
+
+.check[data-found] {
+  color: var(--status-success);
+}
+
+.note,
+.foot {
+  padding: 8px 12px;
+  border-top: 1px solid var(--stroke-divider);
+}
+
+.note {
+  background: var(--surface-app);
+}
+
+.note > p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.box .note > p + p {
+  margin-top: 4px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+}

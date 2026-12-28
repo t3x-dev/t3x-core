@@ -1,4 +1,10 @@
-import { type AnyDB, findMaterialById, type ReportedSourceInput } from '@t3x-dev/storage';
+import type { Material } from '@t3x-dev/core';
+import {
+  type AnyDB,
+  findMaterialById,
+  type QuoteContext,
+  type ReportedSourceInput,
+} from '@t3x-dev/storage';
 import { readMaterialPages } from './material-pages';
 import { hasReadableText, pagesWithQuote, quoteContext } from './source-quote';
 
@@ -76,4 +82,21 @@ export async function resolveReportedSource(
       ? `These words are on page ${pageList(found)}. Send the page you mean.`
       : 'These words are not in the text of this file. Copy them exactly, or send the page when they are on a scanned page.'
   );
+}
+
+/** Where saved words are now, for a source that was recorded without a page. */
+export async function locateQuote(
+  db: AnyDB,
+  material: Material,
+  quote: string
+): Promise<{ found: boolean; pages: number[] } & QuoteContext> {
+  if (material.source_type === 'image') return { found: false, pages: [] };
+  const text = await readMaterialPages(db, material);
+  const pages = pagesWithQuote(text, quote);
+  const first = pages[0];
+  const context = quoteContext(
+    first ? text.slice(first - 1, first + 1).join('\n') : material.content_text,
+    quote
+  );
+  return { found: !!context, pages, ...context };
 }

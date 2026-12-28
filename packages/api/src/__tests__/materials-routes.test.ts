@@ -368,6 +368,42 @@ describe('Materials Routes', () => {
       expect((await app.request(`/v1/projects/proj_other/materials/${id}/file`)).status).toBe(404);
     });
 
+    it('finds quoted words again without storing the text of the file', async () => {
+      const filler = 'Ordinary words that make this page readable text for T3X.';
+      const bytes = pdfWithPages([
+        [filler, 'Shared line.'],
+        [filler, 'Pay in 45 days.', 'Shared line.'],
+      ]);
+      const { id } = await upload(bytes, 'fees.pdf', 'application/pdf');
+      const locate = async (quote: string) => {
+        const response = await app.request(`${base()}/${id}/quote-location`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ quote }),
+        });
+        return (await response.json()).data;
+      };
+      expect(await locate('Pay in 45 days.')).toEqual({
+        material_id: id,
+        name: 'fees.pdf',
+        has_file: true,
+        found: true,
+        pages: [2],
+        before: filler,
+        after: 'Shared line.',
+      });
+      expect(await locate('Shared line.')).toMatchObject({ found: true, pages: [1, 2] });
+      expect(await locate('Pay in 54 days.')).toMatchObject({ found: false, pages: [] });
+
+      const note = await upload(Buffer.from('Notes. Add undo. Thanks.'), 'n.txt', 'text/plain');
+      const plain = await app.request(`${base()}/${note.id}/quote-location`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ quote: 'Add undo.' }),
+      });
+      expect((await plain.json()).data).toMatchObject({ found: true, pages: [], before: 'Notes.' });
+    });
+
     it('never opens an uploaded web page in the browser', async () => {
       const html = Buffer.from('<p>Readable words</p><script>alert(1)</script>');
       const { id } = await upload(html, 'page.pdf', 'text/html');

@@ -1,11 +1,14 @@
 import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import { useState } from 'react';
+import { SourceBox } from '@/components/changes/SourceBox';
 import {
   actionSources,
   excerptOffset,
   type SourceExcerpt,
 } from '@/domain/workspaces/actionSources';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { describeQuoteLocation } from '@/domain/workspaces/reportedSource';
+import { useQuoteLocation } from '@/hooks/materials/useQuoteLocation';
 import { useTurn } from '@/hooks/shared/useApi';
 import ui from './RichMessage.module.css';
 import styles from './SourcePicker.module.css';
@@ -79,6 +82,65 @@ function Reference({
   );
 }
 
+function MaterialQuote({
+  materialId,
+  quote,
+  projectId,
+  note,
+}: {
+  materialId: string;
+  quote: string;
+  projectId: string;
+  note?: string;
+}) {
+  const location = useQuoteLocation(projectId, materialId, quote);
+  return (
+    <SourceBox
+      kind="file"
+      name={materialId}
+      {...describeQuoteLocation(projectId, location)}
+      quote={quote}
+      before={location?.before}
+      after={location?.after}
+      note={note}
+    />
+  );
+}
+
+/** Words the AI cited. The conversation or the file they came from opens on demand. */
+function Citation({
+  source,
+  projectId,
+  note,
+  visible,
+}: {
+  source: SourceExcerpt;
+  projectId: string;
+  note?: string;
+  /** T3X reads the file only when a person looks. */
+  visible: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!source.quote) return <Reference source={source} projectId={projectId} />;
+  if (!source.hash)
+    return visible ? (
+      <MaterialQuote
+        materialId={source.name}
+        quote={source.quote}
+        projectId={projectId}
+        note={note}
+      />
+    ) : null;
+  return (
+    <SourceBox kind="chat" name="Conversation in T3X" quote={source.quote} note={note}>
+      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary>Original message</summary>
+        {open && <OriginalMessage source={source} projectId={projectId} />}
+      </details>
+    </SourceBox>
+  );
+}
+
 export function ActionSources({
   projectId,
   action,
@@ -86,10 +148,16 @@ export function ActionSources({
   projectId: string;
   action: WorkspaceAuthoringAction;
 }) {
+  const [open, setOpen] = useState(false);
   if (!action.generation) return null;
   const { bindings, related } = actionSources(projectId, action);
   return (
-    <details className={styles.evidence}>
+    <details
+      className={styles.evidence}
+      onToggle={(event) =>
+        event.target === event.currentTarget && setOpen(event.currentTarget.open)
+      }
+    >
       <summary>Sources and reasoning</summary>
       {bindings.map(({ index, paths, evidence, reason, assumptions }) => (
         <section key={index}>
@@ -100,17 +168,19 @@ export function ActionSources({
             <>
               <h4>Recorded sources</h4>
               {evidence.map((source, i) => (
-                <Reference
+                <Citation
                   key={JSON.stringify([source, i])}
                   projectId={projectId}
                   source={source}
+                  note={i === 0 ? reason : undefined}
+                  visible={open}
                 />
               ))}
             </>
           ) : (
             <p>No source cited for this change.</p>
           )}
-          {reason && (
+          {reason && !evidence[0]?.quote && (
             <>
               <h4>AI explanation</h4>
               <p>{reason}</p>

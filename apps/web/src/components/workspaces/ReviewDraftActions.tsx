@@ -43,9 +43,11 @@ export function ReviewDraftActions({
     const confirmer = confirmedBy(action);
     return (
       <li key={action.action_id}>
-        <p className="text-sm text-[var(--text-primary)] [overflow-wrap:anywhere]">
-          {writtenReason(action) || 'No reason given'}
-        </p>
+        {!action.reported_source && (
+          <p className="text-sm text-[var(--text-primary)] [overflow-wrap:anywhere]">
+            {writtenReason(action) || 'No reason given'}
+          </p>
+        )}
         <p>
           <span title={action.actor.id}>{delegatedActorLabel(action.actor, label)}</span> ·{' '}
           {activityChannelLabel(action.channel)} ·{' '}
@@ -81,6 +83,7 @@ export function ReviewDraftActions({
               file: reviewedFile(action.reported_source.file),
             }
           }
+          note={writtenReason(action) || undefined}
           confirmedBy={confirmer && label(confirmer)}
         >
           {!confirmer && (
@@ -111,11 +114,11 @@ export function ReviewDraftActions({
           {unsourced} of {shown.length} edits have no source.
         </p>
       )}
-      <ul className="mt-1 space-y-2">{shown.slice(0, VISIBLE).map(row)}</ul>
+      <ul className="mt-1 space-y-3">{shown.slice(0, VISIBLE).map(row)}</ul>
       {shown.length > VISIBLE && (
         <details className="mt-2">
           <summary className="cursor-pointer">Earlier edits · {shown.length - VISIBLE}</summary>
-          <ul className="mt-1 space-y-2">{shown.slice(VISIBLE).map(row)}</ul>
+          <ul className="mt-1 space-y-3">{shown.slice(VISIBLE).map(row)}</ul>
         </details>
       )}
     </section>

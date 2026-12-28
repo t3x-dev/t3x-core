@@ -80,14 +80,15 @@
 .evidence h4 {
   margin-top: 10px;
 }
-.evidence blockquote {
+.evidence section > div > blockquote,
+.evidence details blockquote {
   white-space: pre-wrap;
   border-inline-start: 2px solid var(--stroke-default);
   margin: 6px 0;
   padding-inline-start: 10px;
   color: var(--text-primary);
 }
-.evidence mark {
+.evidence details mark {
   background: var(--action-soft);
   color: var(--action);
 }

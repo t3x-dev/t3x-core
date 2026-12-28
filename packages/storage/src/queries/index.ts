@@ -64,6 +64,7 @@ export {
   insertChangeSource,
   listChangeSources,
   type QuoteCheck,
+  type QuoteContext,
   type ReportedSourceInput,
 } from './change-sources';
 // Collaboration lifecycle

@@ -23,6 +23,7 @@ import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { readMaterialPages } from '../lib/material-pages';
 import { assertProjectAccess } from '../lib/project-access';
+import { locateQuote } from '../lib/reported-source';
 import { parseSourceAttachment, type SourceAttachment } from '../lib/source-attachments';
 import { hasReadableText } from '../lib/source-quote';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
@@ -259,6 +260,66 @@ materialsRoutes.openapi(getMaterialPageRoute, async (c) => {
         page_count: pages.length,
         text,
         readable: hasReadableText(text),
+      },
+    },
+    200
+  );
+});
+
+const locateQuoteRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/materials/{materialId}/quote-location',
+  tags: ['Materials'],
+  summary: 'Find where exact words are in a material',
+  description: 'Reads the original again. It changes nothing.',
+  request: {
+    params: materialParams,
+    body: {
+      required: true,
+      content: {
+        'application/json': { schema: z.object({ quote: z.string().trim().min(1).max(20_000) }) },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The pages with these words, and the text around the first one.',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({
+              material_id: z.string(),
+              name: z.string(),
+              has_file: z.boolean(),
+              found: z.boolean(),
+              pages: z.array(z.number()),
+              before: z.string().optional(),
+              after: z.string().optional(),
+            })
+          ),
+        },
+      },
+    },
+    404: notFound,
+  },
+});
+
+materialsRoutes.openapi(locateQuoteRoute, async (c) => {
+  const { projectId, materialId } = c.req.valid('param');
+  const found = await readableMaterial(c, projectId, materialId);
+  // An error response has no route type, as in errorResponse.
+  if (found instanceof Response) return found as never;
+  const { db, material } = found;
+  const { quote } = c.req.valid('json');
+  const location = await locateQuote(db, material, quote);
+  return c.json(
+    {
+      success: true as const,
+      data: {
+        material_id: materialId,
+        name: material.filename ?? material.title ?? materialId,
+        has_file: await hasMaterialFile(db, materialId),
+        ...location,
       },
     },
     200

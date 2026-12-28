@@ -168,11 +168,12 @@ export function ActionRecord({
   return (
     <>
       <Byline action={action} label={label} />
-      {reason && <p>{reason}</p>}
+      {reason && !action.reportedSource && <p>{reason}</p>}
       <ReportedSource
         action={action}
         projectId={projectId}
         source={action.reportedSource}
+        note={reason || undefined}
         confirmedBy={confirmer && label(confirmer)}
       />
       {action.deletionConfirmation?.status === 'required' && (

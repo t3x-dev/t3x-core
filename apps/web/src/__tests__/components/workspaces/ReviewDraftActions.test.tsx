@@ -96,7 +96,7 @@ it('shows what an outside chat reported and lets a person confirm it', async () 
   );
   expect(screen.getByText('Please add the city')).toBeVisible();
   expect(screen.getByText(/Source reported by AI, not confirmed/)).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Open original (chatgpt.com)' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Open link' })).toHaveAttribute(
     'href',
     'https://chatgpt.com/share/abc'
   );
@@ -118,7 +118,7 @@ it('warns when an AI edit has no source and never links an unsafe address', () =
   );
   expect(screen.getByText(/No source given/)).toBeVisible();
   expect(screen.getByText('1 of 2 edits have no source.')).toBeVisible();
-  expect(screen.queryByRole('link', { name: /Open original/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /Open (link|page)/ })).toBeNull();
 });
 
 it('opens the original at the quoted page and says what T3X could check', () => {
@@ -132,7 +132,7 @@ it('opens the original at the quoted page and says what T3X could check', () => 
         edit(1, {
           reported_source: {
             quote: 'Paid in 14 days',
-            file: { ...file, page: 12, check: 'found' },
+            file: { ...file, page: 12, check: 'found', before: 'Refunds are' },
           },
         }),
         edit(2, {
@@ -144,10 +144,15 @@ it('opens the original at the quoted page and says what T3X could check', () => 
       ]}
     />
   );
-  expect(screen.getByRole('link', { name: 'terms.pdf, page 12' })).toHaveAttribute(
+  expect(screen.getByText('terms.pdf, page 12')).toBeVisible();
+  expect(screen.getAllByRole('link', { name: 'Open page' })[1]).toHaveAttribute(
     'href',
     '/api/v1/projects/p/materials/mat_1/file#page=12'
   );
+  // The original words are marked apart from the text around them and from the AI's note.
+  expect(screen.getByText('Paid in 14 days').tagName).toBe('MARK');
+  expect(screen.getByText(/Refunds are/).tagName).toBe('BLOCKQUOTE');
+  expect(screen.getAllByText('AI note, not part of the source')).toHaveLength(2);
   expect(screen.getByText('T3X found these words on this page')).toBeVisible();
   expect(
     screen.getByText('T3X could not check these words. Look at the original. · File added by AI')
