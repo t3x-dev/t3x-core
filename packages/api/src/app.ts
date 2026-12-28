@@ -128,6 +128,7 @@ import {
   yschemaValidationRoutes,
 } from './routes';
 import { mcpDelegationRoutes } from './routes/mcp-delegations.openapi';
+import { projectFileRoutes } from './routes/project-files.openapi';
 import { repositoryObjectAddressRoutes } from './routes/repository-object-addresses.openapi';
 import { repositoryPathRoutes } from './routes/repository-paths.openapi';
 import { createWsRoute } from './routes/ws';
@@ -263,6 +264,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', collaborationCommandRoutes);
   api.route('/', collaborationInvitationRoutes);
   api.route('/', repositoryPathRoutes);
+  api.route('/', projectFileRoutes);
   api.route('/', repositoryObjectAddressRoutes);
   api.route('/', projectRoutes);
   api.route('/', createProjectVisibilityRoutes(options?.projectVisibilityPolicy));

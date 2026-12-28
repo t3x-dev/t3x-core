@@ -1,0 +1,375 @@
+import type { TransitionProtocolValue } from '@t3x-dev/api-client';
+import { CORE_SCHEMA, loadAll, Type } from 'js-yaml';
+import { isConfigFileName } from '@/domain/project/stateDirectory';
+import { composeValuesEqual } from './composeObjectChanges';
+import { type DraftYOp, type DraftYValue, draftPathSegment } from './draftStructure';
+
+export interface DroppedFile {
+  /** Path inside the dropped folder, with the folder's own name first. */
+  path: string;
+  text: string;
+}
+
+export interface FileMoveQuestion {
+  from: string;
+  to: string;
+}
+
+export interface FolderPlan {
+  added: string[];
+  changed: { path: string; values: number }[];
+  moved: FileMoveQuestion[];
+  /** Files that look moved. Nothing is recorded as a move until a person says so. */
+  questions: FileMoveQuestion[];
+  problems: { path: string; reason: string }[];
+  unchanged: number;
+  /** Project files the folder does not contain. They stay as they are. */
+  untouched: number;
+  operations: DraftYOp[];
+}
+
+type Mapping = Record<string, DraftYValue>;
+interface ProjectFile {
+  keys: string[];
+  value: DraftYValue;
+}
+
+// Dates stay text, and merge keys are expanded.
+const FILE_SCHEMA = CORE_SCHEMA.extend({
+  implicit: [
+    new Type('tag:yaml.org,2002:merge', { kind: 'scalar', resolve: (key) => key === '<<' }),
+  ],
+});
+const OPERATION_LIMIT = 1000;
+const SIMILAR = 0.8;
+const SIMILAR_WITH_SAME_NAME = 0.5;
+const COMPARISON_LIMIT = 100_000;
+
+const isMapping = (value: unknown): value is Mapping =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const equal = (left: unknown, right: unknown) =>
+  composeValuesEqual(left as TransitionProtocolValue, right as TransitionProtocolValue);
+const written = (keys: readonly string[]) => keys.join('/');
+const address = (keys: readonly string[]) => keys.map(draftPathSegment).join('/');
+export const pathNames = (path: string) =>
+  path
+    .split('/')
+    .map((name) => name.trim())
+    .filter(Boolean);
+
+function unsupportedNumber(value: unknown): boolean {
+  if (typeof value === 'number')
+    return !Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value));
+  return (
+    value !== null && typeof value === 'object' && Object.values(value).some(unsupportedNumber)
+  );
+}
+
+export function readConfigFile(file: DroppedFile): { value: DraftYValue } | { reason: string } {
+  try {
+    const documents = /\.json$/i.test(file.path)
+      ? [JSON.parse(file.text) as unknown]
+      : loadAll(file.text, undefined, { schema: FILE_SCHEMA });
+    if (documents.length > 1)
+      return { reason: 'It holds several documents separated by ---. Save each as its own file.' };
+    const value = documents[0];
+    if (value === undefined || (value === null && !file.text.includes('null')))
+      return { reason: 'It is empty.' };
+    if (unsupportedNumber(value))
+      return { reason: 'It has a number too large to keep exactly. Put quotes around it.' };
+    return { value: value as DraftYValue };
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message.split('\n')[0] : '';
+    return { reason: `It could not be read. ${reason}`.trim() };
+  }
+}
+
+function filesIn(document: unknown, keys: string[] = []): ProjectFile[] {
+  if (!isMapping(document)) return [];
+  return Object.entries(document).flatMap(([key, value]) =>
+    isConfigFileName(key) ? [{ keys: [...keys, key], value }] : filesIn(value, [...keys, key])
+  );
+}
+
+function valueAt(document: unknown, keys: readonly string[]): unknown {
+  let current = document;
+  for (const key of keys) {
+    if (!isMapping(current) || !Object.hasOwn(current, key)) return undefined;
+    current = current[key];
+  }
+  return current;
+}
+
+/** The smallest edits between two versions, so unchanged values keep their own history. */
+function valueChanges(path: string, before: unknown, after: DraftYValue): DraftYOp[] {
+  if (equal(before, after)) return [];
+  if (isMapping(before) && isMapping(after) && Object.keys(after).length)
+    return [
+      ...Object.keys(before)
+        .filter((key) => !Object.hasOwn(after, key))
+        .map((key) => ({ unset: { path: `${path}/${draftPathSegment(key)}` } })),
+      ...Object.entries(after).flatMap(([key, value]) =>
+        valueChanges(
+          `${path}/${draftPathSegment(key)}`,
+          Object.hasOwn(before, key) ? before[key] : undefined,
+          value
+        )
+      ),
+    ];
+  if (Array.isArray(before) && Array.isArray(after) && before.length === after.length)
+    return after.flatMap((value, index) =>
+      valueChanges(`${path}/[${index}]`, before[index], value)
+    );
+  return [{ set: { path, value: after } }];
+}
+
+function leaves(value: unknown, path = ''): string[] {
+  if (value !== null && typeof value === 'object' && Object.keys(value).length)
+    return Object.entries(value).flatMap(([key, child]) => leaves(child, `${path}/${key}`));
+  return [`${path}=${JSON.stringify(value)}`];
+}
+
+function similarity(left: Set<string>, right: Set<string>) {
+  let shared = 0;
+  for (const leaf of left) if (right.has(leaf)) shared++;
+  return shared / (left.size + right.size - shared);
+}
+
+/** Pair new files with project files the folder no longer has at their path. */
+function lookMoved(added: readonly ProjectFile[], missing: readonly ProjectFile[]) {
+  const all = added.length * missing.length <= COMPARISON_LIMIT;
+  const read = (file: ProjectFile) => ({
+    file,
+    name: file.keys.at(-1),
+    text: JSON.stringify(leaves(file.value).sort()),
+    leaves: new Set(leaves(file.value)),
+  });
+  const sources = missing.map(read);
+  const pairs = added.map(read).flatMap((target) =>
+    sources.flatMap((source) => {
+      const sameName = source.name === target.name;
+      const same = source.text === target.text;
+      if (!same && !sameName && !all) return [];
+      const score = same ? 1 : similarity(source.leaves, target.leaves);
+      return score >= (sameName ? SIMILAR_WITH_SAME_NAME : SIMILAR)
+        ? [{ source: source.file, target: target.file, score: score + (sameName ? 1 : 0) }]
+        : [];
+    })
+  );
+  const used = new Set<ProjectFile>();
+  return pairs
+    .sort((left, right) => right.score - left.score)
+    .filter(({ source, target }) => {
+      if (used.has(source) || used.has(target)) return false;
+      used.add(source).add(target);
+      return true;
+    });
+}
+
+/** Where a dropped folder belongs: its own place when the project has one, else the top. */
+export function defaultFolder(files: readonly DroppedFile[], document: unknown, rootKey = '') {
+  const names = new Set(files.map((file) => pathNames(file.path)[0]));
+  const [name] = names;
+  const root = pathNames(rootKey);
+  if (names.size !== 1 || !name || isConfigFileName(name)) return written(root);
+  return isMapping(valueAt(document, [...root, name])) ? written([...root, name]) : written(root);
+}
+
+/**
+ * Work out what a dropped folder does to a Draft. `answers` maps a new path to whether the person
+ * said the file moved there. Files that the folder does not contain are never removed.
+ */
+export function planFolder(input: {
+  files: readonly DroppedFile[];
+  document: unknown;
+  folder: string;
+  answers?: ReadonlyMap<string, boolean>;
+}): FolderPlan {
+  const { files, document, answers = new Map<string, boolean>() } = input;
+  const folder = pathNames(input.folder);
+  const wrapped = files.every((file) => pathNames(file.path).length > 1);
+  const problems: FolderPlan['problems'] = [];
+  const dropped: ProjectFile[] = [];
+  for (const file of files) {
+    const keys = [...folder, ...pathNames(file.path).slice(wrapped ? 1 : 0)];
+    const result = readConfigFile(file);
+    if ('reason' in result) problems.push({ path: written(keys), reason: result.reason });
+    else if (keys.some((_, index) => index > 0 && blocks(document, keys.slice(0, index))))
+      problems.push({ path: written(keys), reason: 'A value already uses part of this path.' });
+    else dropped.push({ keys, value: result.value });
+  }
+
+  const project = filesIn(document);
+  const present = new Set([
+    ...dropped.map((file) => written(file.keys)),
+    ...problems.map((problem) => problem.path),
+  ]);
+  const missing = project.filter((file) => !present.has(written(file.keys)));
+  const isNew = (file: ProjectFile) => valueAt(document, file.keys) === undefined;
+  const pairs = lookMoved(dropped.filter(isNew), missing);
+  const questions = pairs.map(({ source, target }) => ({
+    from: written(source.keys),
+    to: written(target.keys),
+  }));
+  const confirmed = pairs.filter(({ target }) => answers.get(written(target.keys)));
+  const sourceOf = new Map(confirmed.map(({ source, target }) => [target, source]));
+
+  const moves = smallestMoves(document, confirmed);
+  const operations: DraftYOp[] = moves.map(({ from, to }) => ({
+    move: { from: address(from), to: address(to) },
+  }));
+  const gone = new Set(moves.map(({ from }) => address(from)));
+  operations.push(
+    ...emptiedFolders(document, confirmed)
+      .map(address)
+      .filter((path) => !gone.has(path))
+      .map((path) => ({ unset: { path } }))
+  );
+
+  const added = dropped.filter((file) => isNew(file) && !sourceOf.has(file));
+  const changed: FolderPlan['changed'] = [];
+  const edits: { file: ProjectFile; operations: DraftYOp[] }[] = [];
+  let unchanged = 0;
+  for (const file of dropped) {
+    if (added.includes(file)) continue;
+    const before = sourceOf.get(file)?.value ?? valueAt(document, file.keys);
+    const changes = valueChanges(address(file.keys), before, file.value);
+    if (changes.length) {
+      changed.push({ path: written(file.keys), values: changes.length });
+      edits.push({ file, operations: changes });
+    } else if (!sourceOf.has(file)) unchanged++;
+  }
+  const additions = addedFiles(document, added, confirmed);
+  const editCount = edits.reduce((count, edit) => count + edit.operations.length, 0);
+  const whole = operations.length + additions.length + editCount > OPERATION_LIMIT;
+  operations.push(
+    ...edits.flatMap((edit) =>
+      whole ? [{ set: { path: address(edit.file.keys), value: edit.file.value } }] : edit.operations
+    ),
+    ...additions
+  );
+  return {
+    added: added.map((file) => written(file.keys)),
+    changed,
+    moved: confirmed.map(({ source, target }) => ({
+      from: written(source.keys),
+      to: written(target.keys),
+    })),
+    questions,
+    problems,
+    unchanged,
+    untouched: missing.length - confirmed.length,
+    operations,
+  };
+}
+
+export const tooManyFileChanges = (plan: FolderPlan) => plan.operations.length > OPERATION_LIMIT;
+
+function blocks(document: unknown, keys: string[]) {
+  const value = valueAt(document, keys);
+  return value !== undefined && !isMapping(value);
+}
+
+/** Move a whole folder at once when everything in it went to the same new place. */
+function smallestMoves(
+  document: unknown,
+  pairs: readonly { source: ProjectFile; target: ProjectFile }[]
+): { from: string[]; to: string[] }[] {
+  const targetOf = new Map(
+    pairs.map(({ source, target }) => [written(source.keys), written(target.keys)])
+  );
+  const sourceOf = new Map([...targetOf].map(([source, target]) => [target, source]));
+  const checked = new Map<string, boolean>();
+  const wholeFolder = (from: string[], to: string[]) => {
+    const [source, target] = [`${written(from)}/`, `${written(to)}/`];
+    const id = `${source}\n${target}`;
+    const known = checked.get(id);
+    if (known !== undefined) return known;
+    const goes = (value: unknown, keys: string[]): boolean => {
+      const path = written(keys);
+      if (targetOf.has(path)) return targetOf.get(path) === target + path.slice(source.length);
+      return (
+        isMapping(value) &&
+        Object.keys(value).length > 0 &&
+        Object.entries(value).every(([key, child]) => goes(child, [...keys, key]))
+      );
+    };
+    const result =
+      !target.startsWith(source) &&
+      valueAt(document, to) === undefined &&
+      goes(valueAt(document, from), from) &&
+      [...sourceOf].every(
+        ([path, origin]) => !path.startsWith(target) || origin.startsWith(source)
+      );
+    checked.set(id, result);
+    return result;
+  };
+  const moves = new Map<string, { from: string[]; to: string[] }>();
+  for (const { source, target } of pairs) {
+    let move = { from: source.keys, to: target.keys };
+    for (let shared = 1; ; shared++) {
+      const from = source.keys.slice(0, -shared);
+      const to = target.keys.slice(0, -shared);
+      if (!from.length || !to.length || source.keys.at(-shared) !== target.keys.at(-shared)) break;
+      if (wholeFolder(from, to)) move = { from, to };
+    }
+    moves.set(written(move.from), move);
+  }
+  return [...moves.values()];
+}
+
+/** Folders that only held moved files. */
+function emptiedFolders(
+  document: unknown,
+  moves: readonly { source: ProjectFile; target: ProjectFile }[]
+): string[][] {
+  const gone = new Set(moves.map(({ source }) => written(source.keys)));
+  const kept = moves.map(({ target }) => written(target.keys));
+  const empty = (value: unknown, keys: string[]): boolean =>
+    gone.has(written(keys)) ||
+    (isMapping(value) &&
+      Object.keys(value).length > 0 &&
+      Object.entries(value).every(([key, child]) => empty(child, [...keys, key])));
+  const found = new Map<string, string[]>();
+  for (const { source } of moves) {
+    for (let length = 1; length < source.keys.length; length++) {
+      const keys = source.keys.slice(0, length);
+      if (kept.some((path) => path.startsWith(`${written(keys)}/`))) continue;
+      if (!empty(valueAt(document, keys), keys)) continue;
+      found.set(written(keys), keys);
+      break;
+    }
+  }
+  return [...found.values()];
+}
+
+/** Add files, writing each new folder once with everything in it. */
+function addedFiles(
+  document: unknown,
+  files: readonly ProjectFile[],
+  moves: readonly { target: ProjectFile }[]
+): DraftYOp[] {
+  const created = new Map<string, { keys: string[]; value: DraftYValue }>();
+  const present = (keys: string[]) =>
+    valueAt(document, keys) !== undefined ||
+    moves.some(({ target }) => written(target.keys).startsWith(`${written(keys)}/`));
+  for (const file of files) {
+    let length = 1;
+    while (length < file.keys.length && present(file.keys.slice(0, length))) length++;
+    const keys = file.keys.slice(0, length);
+    const rest = file.keys.slice(length);
+    const id = written(keys);
+    if (!rest.length) {
+      created.set(id, { keys, value: file.value });
+      continue;
+    }
+    if (!created.has(id)) created.set(id, { keys, value: {} });
+    let parent = created.get(id)!.value as Mapping;
+    for (const key of rest.slice(0, -1)) {
+      if (!Object.hasOwn(parent, key)) parent[key] = {};
+      parent = parent[key] as Mapping;
+    }
+    parent[rest.at(-1)!] = file.value;
+  }
+  return [...created.values()].map(({ keys, value }) => ({ set: { path: address(keys), value } }));
+}

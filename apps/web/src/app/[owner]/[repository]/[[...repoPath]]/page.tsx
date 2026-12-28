@@ -7,6 +7,7 @@ import { ProjectDetailPageContent } from '@/app/project/[projectId]/page';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import { NewRepositoryPage } from '@/components/project/NewRepositoryPage';
 import { OrganizationSettingsPage } from '@/components/project/OrganizationSettingsPage';
+import { PermanentFilePage } from '@/components/project/PermanentFilePage';
 import { ProjectShell } from '@/components/project/ProjectShell';
 import { parseProjectTab, resolveProjectRouteTab } from '@/components/project/projectTabModel';
 import { RepositoryNestedPage } from '@/components/project/RepositoryNestedPage';
@@ -17,7 +18,11 @@ import {
 } from '@/components/project/RepositoryRouteContext';
 import { Button } from '@/components/ui/button';
 import { useWorkspaceLocation } from '@/components/workspaces/WorkspaceReviewHistory';
-import { numberedRepositoryObject, repositoryObjectHref } from '@/domain/project/objectLocation';
+import {
+  numberedRepositoryObject,
+  permanentFile,
+  repositoryObjectHref,
+} from '@/domain/project/objectLocation';
 import { getProjectIdRepoPath, repositoryBranchRoute } from '@/domain/project/repoPath';
 import {
   isRetiredRepositoryLocation,
@@ -193,6 +198,16 @@ function OwnerRepoProjectPageContent() {
     );
   if (!address.canonical_path)
     return <LoadingSpinner message="Opening repository by ID; its name needs migration." />;
+  const file = permanentFile(suffix);
+  if (file)
+    return (
+      <PermanentFilePage
+        key={suffix}
+        projectId={address.project_id}
+        repositoryPath={address.canonical_path}
+        {...file}
+      />
+    );
   if (branchForPage && !branches.branches.includes(branchForPage)) {
     const readsHeadDirectly = legacyView === 'state';
     const studioSelectsWorkspace =

@@ -1,7 +1,7 @@
 'use client';
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
-import { Copy } from 'lucide-react';
+import { Copy, Link2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { JsonBlock } from '@/components/shared/JsonView';
 import { stateValueType } from '@/domain/project/stateFieldTable';
@@ -54,6 +54,7 @@ function FieldValue({ value, copy = true }: { value: unknown; copy?: boolean }) 
 export function StateFieldDetails({
   name,
   path,
+  permanentHref,
   revision,
   current,
   previous,
@@ -62,6 +63,8 @@ export function StateFieldDetails({
 }: {
   name: string;
   path: string;
+  /** An address that keeps opening this entry after it moves. */
+  permanentHref?: string;
   revision: string;
   current: unknown;
   previous: unknown;
@@ -82,6 +85,15 @@ export function StateFieldDetails({
       setNotice(success ? 'Field path copied.' : 'Could not copy. Select the path to copy it.');
     }
   };
+  const copyLink = async () => {
+    const sequence = ++copySequence.current;
+    setNotice('');
+    const success = await copy(new URL(permanentHref!, window.location.origin).href);
+    if (sequence !== copySequence.current) return;
+    setNotice(
+      success ? 'Link copied. It keeps working if this moves.' : 'Could not copy the link.'
+    );
+  };
   const unchanged =
     !comparisonUnavailable &&
     composeValuesEqual(
@@ -100,6 +112,11 @@ export function StateFieldDetails({
           <Copy aria-hidden="true" />
         </button>
       </div>
+      {permanentHref ? (
+        <button type="button" className={styles.copyValue} onClick={copyLink}>
+          <Link2 aria-hidden="true" /> Copy permanent link
+        </button>
+      ) : null}
       {notice ? <output>{notice}</output> : null}
       <section aria-label="Value at this Commit" className={styles.big}>
         <div className={styles.fieldLine}>

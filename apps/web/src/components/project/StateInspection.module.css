@@ -998,6 +998,9 @@
   align-items: baseline;
   gap: 4px 8px;
 }
+.fieldDetails > output {
+  display: block;
+}
 .fieldDetails .crumb {
   align-items: center;
 }

@@ -39,7 +39,7 @@ import {
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
-import { movedEditTarget } from './recorded-moves';
+import { movedEditTarget, reservedFileName } from './recorded-moves';
 import {
   DELETION_AUTHORIZATIONS,
   deletionAuthorizations,
@@ -509,6 +509,18 @@ export async function publishWorkspaceAuthoringAction(
       if (moved)
         throw new DraftAuthoringConflictError(
           `"${moved.from}" was moved to "${moved.to}". Make this edit at the new path.`
+        );
+      const reserved = await reservedFileName(tx, {
+        projectId: input.projectId,
+        refHead: current.basis.refHead,
+        before: currentComposition(current.ledger),
+        after: currentComposition(result.ledger),
+        draftOperations: current.ledger.actions.flatMap((action) => action.operations),
+        operations: input.operations,
+      });
+      if (reserved)
+        throw new DraftAuthoringConflictError(
+          `The name "${reserved.name}" belongs to the file that moved to "${reserved.owner}". Choose another name.`
         );
       const replayStarted = performance.now();
       // Revalidate the complete ordered Effect against protocol Base. Never use effective Draft as Effect.base.
