@@ -1099,3 +1099,54 @@
   font-weight: 400;
   color: var(--text-secondary);
 }
+
+.checks {
+  padding: 0 24px 16px;
+}
+
+/* The single Review page: title, numbers, then the change on the same width. */
+.page {
+  height: 100%;
+  overflow: auto;
+}
+.page > section {
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: 0 24px 40px;
+}
+:global(html) .page .workbench {
+  overflow: visible;
+  background: none;
+}
+:global(html) .page .workbench[data-embedded] :is(.heading, .toolbar) {
+  margin-inline: 0;
+}
+:global(html) .page .workbench[data-embedded] :is(.readiness, .notice, .overview, .checks, .body) {
+  padding-inline: 0;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.back svg {
+  width: 14px;
+}
+:global(html) .page .workbench[data-overview] .readiness {
+  padding-block: 0;
+}
+.written {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+}
+@media (max-width: 760px) {
+  .page > section {
+    padding-inline: 16px;
+  }
+}

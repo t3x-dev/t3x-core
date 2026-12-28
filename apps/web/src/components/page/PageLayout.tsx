@@ -57,15 +57,26 @@ export interface PageNumber {
   value: string | number | readonly number[];
   /** What the value counts towards, and how much of it is used, from 0 to 1. */
   limit?: { of: string; used: number };
+  /** A link filters the list below to what the number counts. */
+  href?: string;
+  current?: boolean;
 }
 
 /** Up to four numbers. A list of numbers is drawn as one bar for each day, oldest first. */
 export function PageNumbers({ items }: { items: readonly PageNumber[] }) {
   return (
     <dl className={styles.numbers}>
-      {items.map(({ label, value, limit }) => (
-        <div key={label}>
-          <dt>{label}</dt>
+      {items.map(({ label, value, limit, href, current }) => (
+        <div key={label} data-current={current || undefined}>
+          <dt>
+            {href ? (
+              <Link href={href} scroll={false} aria-current={current || undefined}>
+                {label}
+              </Link>
+            ) : (
+              label
+            )}
+          </dt>
           <dd>
             {typeof value === 'object' ? (
               <span

@@ -131,7 +131,7 @@ export function DraftPreview({
         <div>
           <h2>
             <ListChecks size={20} data-tone="blue" aria-hidden="true" />
-            {changes.headline}
+            {changes.name}
           </h2>
         </div>
       </header>

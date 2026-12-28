@@ -150,4 +150,6 @@ export interface WorkspaceAssistantReceipt {
   workspaceRevision?: number;
   actionId?: string;
   changes?: { action: WorkspaceAuthoringAction; cards: WorkspaceAuthoringCard[] };
+  /** The Commit that took in this change. */
+  commit?: { hash: string; committedAt: string };
 }

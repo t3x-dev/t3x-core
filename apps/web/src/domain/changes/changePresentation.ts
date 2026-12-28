@@ -12,8 +12,10 @@ export interface NamedChange {
   kind: ChangeKind;
   /** The object that holds the field, then the field. */
   crumbs: string[];
-  /** The old name of a renamed item. */
+  /** The old name of a renamed item, or what was removed. */
   before?: unknown;
+  /** What was added. A whole item is named by its own title. */
+  after?: unknown;
 }
 
 /** A plain key reads as words. Any other key is shown exactly as it is stored. */

@@ -209,6 +209,11 @@ same order:
   the tooltip.
 - **On a phone, use two lines.** Name and status, then value and time.
 
+The page of one Review keeps the title line and the numbers. The change takes the
+place of the list, followed by one line for its checks, which opens by itself only
+when a check failed. The title is the name of the change, and that name and its
+count are the same on every page and in chat.
+
 See it at `/dev/ui-components` in development.
 
 ### Responsive page spacing

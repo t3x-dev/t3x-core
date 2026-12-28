@@ -252,7 +252,7 @@ for (const outcome of ['accepted', 'rejected'] as const) {
           (button as HTMLButtonElement).click();
           (button as HTMLButtonElement).click();
         });
-        await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
         await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
       } else {
         // Lose only the receipt after the real write, then recover from the original Transition.
@@ -266,7 +266,7 @@ for (const outcome of ['accepted', 'rejected'] as const) {
           page.getByText(/keeps an audit record and leaves the branch unchanged/)
         ).toBeVisible();
         await page.getByRole('menuitem', { name: 'Reject change' }).press('Enter');
-        await expect(page.getByText(/records the rejection|Rejected\. The Draft/)).toBeVisible();
+        await expect(page.getByText(/^Rejected\. The branch/)).toBeVisible();
         await expect(page.getByRole('button', { name: 'Retry original decision' })).toHaveCount(0);
       }
       const get = async (suffix: string) => {
@@ -288,7 +288,7 @@ for (const outcome of ['accepted', 'rejected'] as const) {
         expect(commit).toMatch(/^sha256:[a-f0-9]{64}$/);
         expect(workspace.baseCommitHash).toBe(commit);
         await expect(page.getByTitle(commit, { exact: true }).first()).toBeVisible();
-        await page.getByRole('link', { name: 'View commit in History' }).click();
+        await page.getByRole('link', { name: 'View in History' }).click();
         const historyLink = page.getByRole('link', { name: 'View original review' });
         await expect(historyLink).toBeVisible();
         const historyPath = new URL(page.url()).pathname;
@@ -396,12 +396,12 @@ test('inline Review: preserve the chat on back and forward, resolve only the pin
     await expect(page.getByRole('button', { name: 'Open review', exact: true })).toHaveCount(0);
     await expect(page).toHaveURL(/\/reviews\/\d+\?reviewPane=changes$/);
     const exact = page.url();
-    await page.getByRole('button', { name: /^Details Full tree/ }).click();
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
     await page.getByRole('button', { name: 'YAML', exact: true }).click();
     await expect(page).toHaveURL(/reviewPane=yaml$/);
     await expect(chat).toHaveValue('Unsent note');
     await page.getByRole('button', { name: 'Structure', exact: true }).click();
-    await page.getByRole('button', { name: /^Details Full tree/ }).click();
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
     await expect(page).toHaveURL(exact);
     const number = new URL(exact).pathname.split('/').at(-1)!;
     await expect(chat).toHaveValue('Unsent note');
@@ -525,7 +525,7 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       } else {
         const [decision] = await Promise.all([waitForDecision(), approve.click()]);
         expect(decision.ok()).toBe(true);
-        await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
         await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
       }
       await expect(page).toHaveURL(fixedReviewUrl);

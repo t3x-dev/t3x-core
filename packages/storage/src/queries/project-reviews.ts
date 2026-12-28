@@ -51,12 +51,23 @@ export interface ProjectReviewCounts extends Record<string, unknown> {
   ready: number;
 }
 
+/** The numbers above the list. Each one also filters it. */
+export type ProjectReviewNeed = 'needs_decision' | 'blocked' | 'ready';
+
 export interface ProjectReviewQuery {
   projectId: string;
   state: 'open' | 'done';
+  /** Only open reviews in this state. The counts always cover every review. */
+  need?: ProjectReviewNeed;
   before?: { updatedAt: string; id: string };
   limit: number;
 }
+
+const NEEDS = {
+  needs_decision: sql`(status = 'waiting' AND NOT blocked)`,
+  blocked: sql`(is_open AND blocked)`,
+  ready: sql`(status IN ('approved', 'pr_ready'))`,
+} satisfies Record<ProjectReviewNeed, unknown>;
 
 /**
  * Everything that waits for, or received, a decision: the newest saved Review of
@@ -145,6 +156,7 @@ export async function listProjectReviews(
     ), page AS (
       SELECT * FROM sorted
       WHERE is_open = ${input.state === 'open'}
+        ${input.need ? sql`AND ${NEEDS[input.need]}` : sql``}
         ${input.before ? sql`AND (updated_at, id) < (${input.before.updatedAt}::timestamptz, ${input.before.id})` : sql``}
       ORDER BY updated_at DESC, id DESC
       LIMIT ${Math.max(1, Math.min(input.limit, 101))}
@@ -188,9 +200,9 @@ export async function listProjectReviews(
         FROM rows) AS reviews,
       (SELECT count(*)::int FROM sorted WHERE is_open) AS open,
       (SELECT count(*)::int FROM sorted WHERE NOT is_open) AS done,
-      (SELECT count(*)::int FROM sorted WHERE status = 'waiting' AND NOT blocked) AS needs_decision,
-      (SELECT count(*)::int FROM sorted WHERE is_open AND blocked) AS blocked,
-      (SELECT count(*)::int FROM sorted WHERE status IN ('approved', 'pr_ready')) AS ready,
+      (SELECT count(*)::int FROM sorted WHERE ${NEEDS.needs_decision}) AS needs_decision,
+      (SELECT count(*)::int FROM sorted WHERE ${NEEDS.blocked}) AS blocked,
+      (SELECT count(*)::int FROM sorted WHERE ${NEEDS.ready}) AS ready,
       (SELECT COALESCE(jsonb_agg(
           to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ORDER BY updated_at
         ), '[]'::jsonb)

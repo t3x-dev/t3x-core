@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 
-import type { ReviewedDraftAction } from '@t3x-dev/api-client';
+import type {
+  ReviewedDraftAction,
+  TransitionProtocolValue,
+  WorkspaceMove,
+} from '@t3x-dev/api-client';
 import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { changedPlace, ReviewChangeList } from '@/components/workspaces/ReviewChangeList';
 import { useReviewSources } from '@/components/workspaces/ReviewSources';
-import { WorkspaceReviewComparison } from '@/components/workspaces/WorkspaceReviewComparison';
-import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
+import { documentChanges } from '@/domain/workspaces/proposalChanges';
 
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
   useActorLabel: () => (id: string) => (id === 'user:dana' ? '@dana' : 'AI agent'),
@@ -30,26 +34,28 @@ const edit = (id: number, facts: Partial<ReviewedDraftAction> = {}): ReviewedDra
   ...facts,
 });
 
-function Review({ after, actions }: { after: object; actions: ReviewedDraftAction[] }) {
-  const changedFields = reviewChangedFields({}, after);
+function Review({
+  before = {},
+  after,
+  moves,
+  actions,
+}: {
+  before?: TransitionProtocolValue;
+  after: TransitionProtocolValue;
+  moves?: WorkspaceMove[];
+  actions: ReviewedDraftAction[];
+}) {
+  const changes = documentChanges(before, after, moves).rows;
   const reviewSources = useReviewSources({
     actions,
-    fields: changedFields.map((row) => row.node.path),
+    fields: changes.map(changedPlace),
     workspaceId: 'ws',
     returnTo: '/team/repo/reviews/7',
     projectId: 'p',
   });
   return (
     <>
-      <WorkspaceReviewComparison
-        before={{}}
-        after={after}
-        changedFields={changedFields}
-        inlineDetails
-        reviewSources={reviewSources}
-        subject="Content"
-        versionLabel="This review"
-      />
+      <ReviewChangeList label="Content changes" changes={changes} sources={reviewSources} />
       {reviewSources.others}
     </>
   );
@@ -179,4 +185,25 @@ it('keeps replaced edits in one closed list and leaves out generated manual desc
   expect(screen.getByText('Other edits · 1')).toBeVisible();
   expect(screen.getByText('Fee, Owner and 1 more')).toBeInTheDocument();
   expect(screen.queryByText('set title')).toBeNull();
+});
+
+it('shows a moved value as one row, and its own edit as another', () => {
+  render(
+    <Review
+      before={{ now: { fee: 'None' }, later: {} }}
+      after={{ now: {}, later: { fee: '$20' } }}
+      moves={[{ from: 'now/fee', to: 'later/fee' }]}
+      actions={[
+        edit(1, { paths: ['now/fee'], reported_source: { quote: 'The fee is $20' } }),
+        edit(2, { paths: ['now/fee', 'later/fee'], reported_source: { quote: 'Do it later' } }),
+      ]}
+    />
+  );
+  const [move, value, ...rest] = screen.getAllByRole('button', { name: 'Inspect later/fee' });
+  expect(rest).toHaveLength(0);
+  expect(move!.closest('li')).toHaveTextContent('now/fee to later/fee');
+  expect(move!.closest('li')).toHaveTextContent('Do it later');
+  fireEvent.click(value!);
+  expect(move).toHaveAttribute('aria-expanded', 'false');
+  expect(value!.closest('li')).toHaveTextContent('The fee is $20');
 });

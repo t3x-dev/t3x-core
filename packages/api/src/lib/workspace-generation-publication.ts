@@ -17,6 +17,7 @@ import {
 } from '@t3x-dev/storage';
 import { isMachineIngestedMaterial } from './source-attachments';
 import {
+  findAuthoringCommit,
   findRetiredAuthoringLedger,
   publishWorkspaceAuthoringAction,
   workspaceAuthoringState,
@@ -48,9 +49,10 @@ export async function readGenerationReceipt(
     return action ? selectedActionView(ledger, action.actionId) : null;
   };
   const active = match(workspaceAuthoringState(workspace).ledger);
-  if (active) return active;
+  if (active) return { ...active, commit: undefined };
   const archived = await findRetiredAuthoringLedger(db, workspace, candidate.basis);
-  return archived ? match(archived) : null;
+  const saved = archived && match(archived);
+  return saved ? { ...saved, commit: findAuthoringCommit(workspace, candidate.basis) } : null;
 }
 
 export async function previewWorkspaceGeneration(input: {

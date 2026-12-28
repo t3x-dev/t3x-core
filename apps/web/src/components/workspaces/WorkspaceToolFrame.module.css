@@ -73,10 +73,16 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 6px 12px;
 }
 .title h2 {
-  margin-right: auto;
+  min-width: 0;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 .title a {
   display: inline-flex;

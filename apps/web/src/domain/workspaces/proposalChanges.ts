@@ -1,4 +1,9 @@
-import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
+import type {
+  TransitionProtocolValue,
+  WorkspaceAuthoringCard,
+  WorkspaceMove,
+} from '@t3x-dev/api-client';
+import { REPOSITORY_SEMANTIC_CONTENT_DOMAIN } from '@t3x-dev/core';
 import {
   type ChangeKind,
   changeCrumbs,
@@ -7,8 +12,10 @@ import {
   pathSteps,
 } from '@/domain/changes/changePresentation';
 import { isMoved, moveChange } from '@/domain/changes/moves';
+import { changePlaces } from '@/domain/format/valueText';
 import { authoringSemanticPath } from './authoringReview';
 import { replyFields } from './chatReferences';
+import { composeDraftChangeCards } from './composeDraftChanges';
 import { composePathSegment, composeValuesEqual } from './composeObjectChanges';
 
 type Field = ReturnType<typeof replyFields>[number];
@@ -94,6 +101,14 @@ function changedParts(field: Field): Field[] {
   return [field];
 }
 
+/** Every document stores what kind it is. Nobody wrote that, so it is not one of the changes. */
+function withoutEnvelope(fields: Field[]) {
+  const marked = fields.some(
+    ({ path, after }) => path === 'domain' && after === REPOSITORY_SEMANTIC_CONTENT_DOMAIN
+  );
+  return marked ? fields.filter(({ path }) => path !== 'domain' && path !== 'version') : fields;
+}
+
 const noChanges = (): Record<ChangeKind, number> => ({
   added: 0,
   edited: 0,
@@ -125,13 +140,13 @@ function movedField(card: WorkspaceAuthoringCard) {
 export function proposalChanges(cards: WorkspaceAuthoringCard[]) {
   const counts = noChanges();
   const groups = new Map<string, ChangeGroup>();
+  const edited = cards.filter(
+    (card) => !isMoved(card) || !composeValuesEqual(card.before, card.after)
+  );
   const fields: (Field & { moved?: 'moved' | 'renamed' })[] = [
     ...cards.flatMap(movedField),
-    ...replyFields(
-      cards.filter((card) => !isMoved(card) || !composeValuesEqual(card.before, card.after))
-    ).flatMap(changedParts),
+    ...withoutEnvelope(replyFields(edited)).flatMap(changedParts),
   ];
-  const categories = new Map<string, { name: string; fields: number; cases: Set<string> }>();
   const rows: ProposalChange[] = [];
   fields.forEach(({ moved, ...field }, index) => {
     const { label, path, title, before, after } = field;
@@ -159,19 +174,6 @@ export function proposalChanges(cards: WorkspaceAuthoringCard[]) {
     } satisfies ProposalChange;
     group.rows.push(row);
     rows.push(row);
-    // Only the candidate envelope is structural. Preserve unknown categories
-    // and count a case once even when it has multiple changed fields.
-    if (parts.length > 1 && parts[0] === 'candidate') parts.shift();
-    const category = parts[0] || 'Document';
-    const current = categories.get(category) ?? {
-      name: displayName(category),
-      fields: 0,
-      cases: new Set<string>(),
-    };
-    current.fields++;
-    if ((category === 'evals' || category === 'evaluations') && parts.length >= 3 && parts[1])
-      current.cases.add(parts[1]);
-    categories.set(category, current);
     groups.set(key, group);
   });
   return {
@@ -179,13 +181,20 @@ export function proposalChanges(cards: WorkspaceAuthoringCard[]) {
     total: fields.length,
     groups: [...groups.values()],
     rows,
-    headline: changeHeadline(rows),
-    categories: [...categories].map(([key, { name, fields, cases }]) => ({
-      key,
-      name,
-      fields,
-      cases: cases.size,
-    })),
+    /** The name of this change on every screen. */
+    name: changePlaces(rows),
+    /** The sentence that its commit records. */
+    message: changeHeadline(rows),
   };
 }
 export type ProposalChanges = ReturnType<typeof proposalChanges>;
+
+/** The rows, name and count of a change that is stored as two whole documents. */
+export function documentChanges(
+  before?: TransitionProtocolValue,
+  after?: TransitionProtocolValue,
+  moves?: readonly WorkspaceMove[]
+) {
+  const card = { nodeId: 'document', path: '', before, after };
+  return proposalChanges(composeDraftChangeCards([card], before, after, moves));
+}

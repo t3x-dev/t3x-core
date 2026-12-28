@@ -1,13 +1,19 @@
 import type { TransitionProtocolValue, WorkspaceMove } from '@t3x-dev/api-client';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces, changeValues } from '@/domain/format/valueText';
-import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
-import { proposalChanges } from '@/domain/workspaces/proposalChanges';
+import { documentChanges } from '@/domain/workspaces/proposalChanges';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { getProjectIdRepoPath, pullRequestsHref } from './repoPath';
 import { operationHeading } from './runRecords';
 
 export type ProjectReviewState = 'open' | 'done';
+/** The numbers above the list. Each one also filters it. */
+export const REVIEW_NEEDS = {
+  needs_decision: 'Needs decision',
+  blocked: 'Blocked',
+  ready: 'Ready',
+} as const satisfies Record<string, ItemStatus>;
+export type ProjectReviewNeed = keyof typeof REVIEW_NEEDS;
 export type ProjectReviewStatus =
   | 'waiting'
   | 'approved'
@@ -91,8 +97,7 @@ export function reviewState(review: ProjectReview): ReviewState {
 export function reviewChanges(review: ProjectReview) {
   if (!review.change) return [];
   const { before, after, moves } = review.change;
-  const card = { nodeId: review.id, path: '', before, after };
-  return proposalChanges(composeDraftChangeCards([card], before, after, moves)).rows;
+  return documentChanges(before, after, moves).rows;
 }
 export type ReviewChange = ReturnType<typeof reviewChanges>[number];
 

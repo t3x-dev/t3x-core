@@ -1,12 +1,13 @@
 'use client';
 
-import type { TransitionViewV1 } from '@t3x-dev/core';
-import { Clock, Loader2, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Clock, Loader2, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo } from 'react';
+import { PageNumbers, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { Button } from '@/components/ui/button';
-import { shortHash } from '@/domain/format/formatters';
+import { countedMessage, shortHash, workspaceMessage } from '@/domain/format/formatters';
+import type { ItemStatus } from '@/domain/format/itemStatus';
 import { checksHref, checksReturnTo } from '@/domain/project/checks';
 import {
   getCanonicalRepositoryPath,
@@ -16,16 +17,21 @@ import {
 } from '@/domain/project/repoPath';
 import { draftReviewHref, isBranchDraft } from '@/domain/project/workspaceEntry';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
-import { workspaceCommitBlocker, workspaceDecisionView } from '@/domain/workspaces/changeDecision';
-import { fieldChangeGroups } from '@/domain/workspaces/changeFields';
+import {
+  changeCheckRows,
+  workspaceCommitBlocker,
+  workspaceDecisionView,
+} from '@/domain/workspaces/changeDecision';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
-import { reviewChangedFields, reviewRowId } from '@/domain/workspaces/reviewComparison';
+import { documentChanges } from '@/domain/workspaces/proposalChanges';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
+import { changeMessage } from '@/domain/workspaces/reviewTitle';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
-import { ChangeDecisionPanel } from './ChangeDecisionPanel';
+import { ChangeDecisionPanel, type DecisionParts } from './ChangeDecisionPanel';
 import { ChangeReviewChanges } from './ChangeReviewChanges';
+import { changedPlace, ReviewChangeList } from './ReviewChangeList';
 import { useReviewSources } from './ReviewSources';
 import type { ReviewTarget } from './useDraftReviewPreparation';
 import { WorkspaceReviewComparison } from './WorkspaceReviewComparison';
@@ -71,7 +77,8 @@ export function WorkspaceSnapshotReview({
         target: ReviewTarget;
         onScope?: () => void;
         canEdit?: boolean;
-        renderCommit?: (hash: string) => ReactNode;
+        /** The next step after this review was committed. */
+        next?: ReactNode;
         syncRequired?: boolean;
         refreshDraft?: (preserveInspected: boolean) => Promise<unknown>;
         onResolved?: (transitionId: string, commit?: string) => void;
@@ -105,7 +112,6 @@ export function WorkspaceSnapshotReview({
   const view = snapshot?.transition?.mode === 'transition' ? snapshot.transition : null;
   const decisionView = workspaceDecisionView(state.data);
   const schemaReview = state.data?.schema_review;
-  const baseCommit = snapshot?.review.precondition.refHead;
   const subjectChanges = workspaceReviewSubjectChanges(schemaReview);
   if (state.projectEvidenceOnly) subjectChanges.content = true;
   else if (!schemaReview) {
@@ -118,23 +124,13 @@ export function WorkspaceSnapshotReview({
   const [subject, setSubject] = useWorkspaceReviewSubject(projectId, workspaceId, subjectChanges);
   const baseContent = schemaReview?.baseContent;
   const semanticBase = authoringSemanticContent(baseContent);
-  const fieldGroups =
-    schemaReview?.baseContent !== undefined && schemaReview.draftContent !== undefined
-      ? fieldChangeGroups(schemaReview.baseContent, schemaReview.draftContent)
-      : null;
-  const changedFields = useMemo(
+  const changes = useMemo(
     () =>
       schemaReview?.baseContent !== undefined && schemaReview.draftContent !== undefined
-        ? reviewChangedFields(
-            schemaReview.baseContent,
-            schemaReview.draftContent,
-            state.data?.moves
-          )
+        ? documentChanges(schemaReview.baseContent, schemaReview.draftContent, state.data?.moves)
         : undefined,
     [schemaReview?.baseContent, schemaReview?.draftContent, state.data?.moves]
   );
-  const changedCount = changedFields?.length ?? 0;
-  const removalCount = changedFields?.filter((row) => row.kind === 'removed').length ?? 0;
   const laterSnapshot = state.laterResult?.snapshot;
   const outcomeSnapshot = laterSnapshot ?? snapshot;
   const outcomeView = outcomeSnapshot?.transition;
@@ -184,11 +180,7 @@ export function WorkspaceSnapshotReview({
     projectId,
     workspaceId,
     actions: state.data?.draft_actions,
-    fields: changedFields?.map((row) => ({
-      id: reviewRowId(row),
-      path: row.node.path,
-      move: row.move,
-    })),
+    fields: changes?.rows.map(changedPlace),
     returnTo: reviewHref,
     newTab: !!tool,
   });
@@ -316,72 +308,113 @@ export function WorkspaceSnapshotReview({
       {state.recovery ? 'Check original result' : iconRefresh ? null : 'Refresh'}
     </Button>
   );
-  function renderReview(decisionPanel: ReactNode, primary?: ReactNode, more?: ReactNode) {
+  const contentValidation = schemaReview?.contentValidation ?? state.recordedValidation;
+  const commitBlocker = workspaceCommitBlocker(schemaReview, decisionView);
+  const label = snapshotNumber ? `Review · #${snapshotNumber}` : 'Review';
+  const name = changes?.total ? changes.name : subjectChanges.schema && view ? 'Schema' : label;
+  const status: ItemStatus | undefined = commit
+    ? 'Done'
+    : !view || state.projectEvidenceOnly || rejected || (laterHref && !decision)
+      ? undefined
+      : decision
+        ? 'Ready'
+        : outOfDate ||
+            commitBlocker ||
+            (view.capabilities.accept.disposition !== 'allowed' &&
+              view.capabilities.override.disposition !== 'allowed')
+          ? 'Blocked'
+          : 'Needs decision';
+  const checks = view
+    ? changeCheckRows(view, contentValidation).filter((check) => check.status !== 'not_applicable')
+    : [];
+  const passed = checks.filter((check) => check.status === 'passed').length;
+  const changeCount = changes?.total || schemaReview?.changes.length;
+  // T3X writes the name of the change as its reason, and older reviews say Edit for Update.
+  // Only show what someone else wrote.
+  const reason =
+    view?.claims.rationale.mode === 'unspecified' ? undefined : view?.claims.rationale.value;
+  const written =
+    reason &&
+    !workspaceMessage.test(reason.trim()) &&
+    !countedMessage.test(reason.trim()) &&
+    !(
+      changes &&
+      reason.replace(/^Edit /, 'Update ') === changeMessage(changes, subjectChanges.schema)
+    )
+      ? reason
+      : undefined;
+  const outcome = missedCommit ? (
+    <span role="alert">
+      {tool?.target && tool.syncRequired
+        ? 'The branch has changed. No commit was made. Your Draft is preserved. Preview branch changes, sync, then review again.'
+        : 'This Review is out of date. No commit was made. Inspect your Draft and review again.'}
+    </span>
+  ) : commit ? (
+    <>
+      Committed · <code title={commit}>{shortHash(commit)}</code> ·{' '}
+      <Link className="text-[var(--action)]! hover:underline" href={historyHref}>
+        View in History
+      </Link>
+    </>
+  ) : rejected ? (
+    'Rejected. The branch was not changed.'
+  ) : decision ? (
+    decision === 'overridden' ? (
+      'Override recorded. No commit has been recorded for this Review.'
+    ) : (
+      'Accepted. No commit has been recorded for this Review.'
+    )
+  ) : laterHref ? (
+    <>
+      A newer review replaces this one.{' '}
+      <Link className="underline" href={laterHref}>
+        Open the newer review
+      </Link>
+    </>
+  ) : view && state.loading ? (
+    <output>Checking for a decision update…</output>
+  ) : null;
+  const schemaChanges =
+    subjectChanges.schema && schemaReview?.changes.length ? (
+      <details className="text-xs">
+        <summary className="cursor-pointer">
+          Schema · {schemaReview.changes.length}{' '}
+          {schemaReview.changes.length === 1 ? 'change' : 'changes'}
+        </summary>
+        <ul className="mt-1">
+          {schemaReview.changes.map((change) => (
+            <li key={change.path + change.summary}>
+              <code>{change.path}</code> · {change.summary}
+            </li>
+          ))}
+        </ul>
+      </details>
+    ) : null;
+  function renderReview({ facts, primary, more, checks: checkList }: DecisionParts) {
     const workbench = (
       <WorkspaceReviewWorkbench
         embedded
         hideNavigation={state.projectEvidenceOnly || !view}
         initiallyExpanded={pane !== 'changes' || params.get('schemaDiagnostics') === '1'}
         overview={
-          schemaReview && view && subjectChanges.content ? (
+          view && changes?.total ? (
             <div className="space-y-3">
-              <WorkspaceReviewComparison
-                changedFields={changedFields}
-                inlineDetails
+              {written && <p className={styles.written}>{written}</p>}
+              <ReviewChangeList
+                label="Content changes"
+                changes={changes.rows}
                 operations={view.change.operations}
-                reviewRationale={
-                  view.claims.rationale.mode === 'unspecified'
-                    ? undefined
-                    : view.claims.rationale.value
-                }
-                before={schemaReview?.baseContent}
-                after={schemaReview?.draftContent}
-                subject="Content"
-                versionLabel="This review"
-                reviewSources={reviewSources}
+                sources={reviewSources}
               />
+              {schemaChanges}
               {reviewSources.others}
             </div>
           ) : undefined
         }
-        showStatus={!!(commit || decision || laterHref || state.loading)}
+        showStatus={!!outcome}
         title={null}
-        status={
-          missedCommit ? (
-            <span role="alert">
-              {tool?.target && tool.syncRequired
-                ? 'The branch has changed. No commit was made. Your Draft is preserved. Preview branch changes, sync, then review again.'
-                : 'This Review is out of date. No commit was made. Inspect your Draft and review again.'}
-            </span>
-          ) : laterHref ? (
-            <>
-              {commit
-                ? 'A later snapshot records the commit.'
-                : decision && !rejected
-                  ? 'Decision recorded. No commit has been recorded for this Review.'
-                  : rejected
-                    ? 'A later snapshot records the rejection.'
-                    : 'A newer Review snapshot is available.'}{' '}
-              <Link className="underline" href={laterHref}>
-                {commit || rejected ? 'View result snapshot' : 'View newer snapshot'}
-              </Link>
-            </>
-          ) : view && state.loading ? (
-            <output>Checking for a decision update…</output>
-          ) : commit ? (
-            'Committed. This snapshot stays available for reference.'
-          ) : rejected ? (
-            'Rejected. The Draft is retained for editing; the branch was not changed.'
-          ) : decision ? (
-            decision === 'overridden' ? (
-              'Override recorded. No commit has been recorded for this Review.'
-            ) : (
-              'Accepted. No commit has been recorded for this Review.'
-            )
-          ) : (
-            'Content, Schema and check results belong to this fixed snapshot.'
-          )
-        }
+        status={outcome}
+        checks={checkList}
         pane={pane}
         onPaneChange={(next) => {
           rememberPane(next);
@@ -418,68 +451,14 @@ export function WorkspaceSnapshotReview({
           view ? (
             <>
               {recoveryNotice}
-              {!(schemaReview && subjectChanges.content) && reviewSources.others}
+              {!changes?.total && reviewSources.others}
               {state.projectEvidenceOnly && (
                 <p className="text-xs">
                   This shared Run includes the recorded operations and checks. The full Draft and
                   Schema are unavailable.
                 </p>
               )}
-              {subjectChanges.schema && schemaReview?.changes.length ? (
-                <section className="space-y-1 text-xs" aria-label="Schema comparison basis">
-                  <p>
-                    <strong>Full draft review</strong> ·{' '}
-                    {baseCommit === null ? (
-                      'No base commit'
-                    ) : baseCommit ? (
-                      <>
-                        Base commit <code title={baseCommit}>{shortHash(baseCommit)}</code>
-                      </>
-                    ) : (
-                      'Branch base'
-                    )}
-                    {' · '}
-                    {schemaReview.base.schemaHash ? (
-                      <>
-                        Schema{' '}
-                        <code title={schemaReview.base.schemaHash}>
-                          {shortHash(schemaReview.base.schemaHash)}
-                        </code>
-                      </>
-                    ) : schemaReview.base.status === 'unbound' ? (
-                      'No Schema'
-                    ) : (
-                      'Unknown Schema'
-                    )}
-                    {' → '}
-                    {schemaReview.draft.schemaHash ? (
-                      <>
-                        Reviewed Schema{' '}
-                        <code title={schemaReview.draft.schemaHash}>
-                          {shortHash(schemaReview.draft.schemaHash)}
-                        </code>
-                      </>
-                    ) : schemaReview.draft.status === 'unbound' ? (
-                      'No Schema'
-                    ) : (
-                      'Unknown Schema'
-                    )}
-                  </p>
-                  <details>
-                    <summary className="cursor-pointer text-[var(--text-secondary)]">
-                      Schema changes in this review · {schemaReview.changes.length} · Includes any
-                      earlier draft edits
-                    </summary>
-                    <ul className="mt-1">
-                      {schemaReview.changes.map((change, index) => (
-                        <li key={`${change.path}-${index}`}>
-                          <code>{change.path}</code> · {change.summary}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                </section>
-              ) : null}
+              {!changes?.total && schemaChanges}
               {tool && stale && !commit && !decision && (
                 <p role="alert">
                   <Clock size={15} aria-hidden="true" className="inline" /> {stale} Review the saved
@@ -491,22 +470,11 @@ export function WorkspaceSnapshotReview({
         }
         readiness={
           <>
-            {decisionPanel}
+            {facts}
             {!view && state.loading ? (
               <output className="block pb-3 text-xs text-[var(--text-secondary)]">
                 Loading checks and decision status…
               </output>
-            ) : null}
-            {commit ? (
-              <div className={styles.committed}>
-                <p>
-                  Committed · <code title={commit}>{shortHash(commit)}</code>
-                </p>
-                <Link className="text-[var(--accent-commit)]" href={historyHref}>
-                  View commit in History
-                </Link>
-                {tool?.target && tool.renderCommit?.(commit)}
-              </div>
             ) : null}
           </>
         }
@@ -516,6 +484,12 @@ export function WorkspaceSnapshotReview({
               <dl>
                 <dt>Snapshot</dt>
                 <dd>{snapshotId}</dd>
+                {view && view.claims.intent.mode !== 'unspecified' && view.claims.intent.value ? (
+                  <>
+                    <dt>Purpose</dt>
+                    <dd>{view.claims.intent.value}</dd>
+                  </>
+                ) : null}
                 <dt>Draft version</dt>
                 <dd>{snapshot.review.precondition.workspaceRevision}</dd>
                 {schemaReview ? (
@@ -555,15 +529,6 @@ export function WorkspaceSnapshotReview({
                   </dd>
                 ) : null}
               </dl>
-              {view ? (
-                <ChangeSummary
-                  branch={branch ?? null}
-                  fieldCount={changedFields?.length ?? null}
-                  schemaChangeCount={schemaReview?.changes.length ?? 0}
-                  title={fieldGroups?.[0]?.label ?? null}
-                  view={view}
-                />
-              ) : null}
             </>
           ) : null
         }
@@ -629,138 +594,124 @@ export function WorkspaceSnapshotReview({
         ) : null}
       </WorkspaceReviewWorkbench>
     );
-    const frame = (
+    const main =
+      commit || readOnly ? null : outOfDate && !tool ? (
+        <Button asChild size="sm" className="text-[var(--on-accent)]!">
+          <Link prefetch={false} href={workspaceHref}>
+            Open current draft
+          </Link>
+        </Button>
+      ) : (
+        primary
+      );
+    const action = !commit && state.recovery ? refresh : main;
+    if (!tool)
+      return (
+        <main id="evidence" className={styles.page}>
+          <section aria-label={label}>
+            {returnTo && (
+              <Link prefetch={false} className={styles.back} href={returnTo}>
+                <ArrowLeft aria-hidden="true" />
+                {/\/checks\/[^/]+\/?$/.test(new URL(returnTo, 'https://t3x.local').pathname)
+                  ? 'Back to Run'
+                  : /\/reviews\/?$/.test(new URL(returnTo, 'https://t3x.local').pathname)
+                    ? 'Back to Reviews'
+                    : 'Back to source'}
+              </Link>
+            )}
+            <PageTitle
+              title={name}
+              status={status}
+              action={
+                <>
+                  {!state.recovery && refresh}
+                  {!readOnly && more}
+                  {!readOnly && view && !outOfDate && (
+                    <Button asChild size="sm" variant="canvas-outline">
+                      <Link prefetch={false} href={composeHref}>
+                        {shell
+                          ? commit
+                            ? 'Continue on ' + branch
+                            : 'Open Workspace'
+                          : 'Edit in Classic workspace'}
+                      </Link>
+                    </Button>
+                  )}
+                  {action}
+                </>
+              }
+            />
+            {view && (
+              <PageNumbers
+                items={[
+                  {
+                    label: 'Review',
+                    value: snapshotNumber ? '#' + snapshotNumber : 'Not numbered',
+                  },
+                  { label: 'Branch', value: branch ?? 'main' },
+                  { label: 'Changes', value: changeCount ?? 'Not shown' },
+                  { label: 'Checks passed', value: `${passed} of ${checks.length}` },
+                ]}
+              />
+            )}
+            {workbench}
+          </section>
+        </main>
+      );
+    return (
       <WorkspaceToolFrame
-        title={snapshotNumber ? `Review · #${snapshotNumber}` : 'Review'}
+        title={label}
+        name={name}
+        status={status && <StatusLabel status={status} />}
         headerActions={
           <>
-            {tool ? (
-              <Link
-                className="underline"
-                href={reviewHref}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open in Reviews
-              </Link>
-            ) : (
-              <>
-                {returnTo && (
-                  <Link prefetch={false} className="underline" href={returnTo}>
-                    {/\/checks\/[^/]+\/?$/.test(new URL(returnTo, 'https://t3x.local').pathname)
-                      ? 'Back to Run'
-                      : /\/reviews\/?$/.test(new URL(returnTo, 'https://t3x.local').pathname)
-                        ? 'Back to Reviews'
-                        : 'Back to source'}
-                  </Link>
-                )}
-                {view && !readOnly && (
-                  <nav aria-label="Workspace stage" className="flex flex-wrap items-center gap-3">
-                    <Link prefetch={false} href={composeHref} draggable={false}>
-                      {shell ? 'Workspace' : 'Classic workspace'}
-                    </Link>
-                    <Link
-                      aria-current="page"
-                      className="font-semibold"
-                      href={reviewHref}
-                      draggable={false}
-                    >
-                      Review
-                    </Link>
-                    <Link
-                      prefetch={false}
-                      className="underline"
-                      href={workspaceHref}
-                      draggable={false}
-                    >
-                      Current draft
-                    </Link>
-                  </nav>
-                )}
-              </>
-            )}
+            <Link className="underline" href={reviewHref} target="_blank" rel="noopener noreferrer">
+              Open in Reviews
+            </Link>
             {!state.recovery && refresh}
           </>
         }
         identity={
-          (tool?.target || snapshot) && (
-            <>
-              {branch ?? tool?.target?.refName}
-              {state.projectEvidenceOnly
-                ? ' · Read-only snapshot'
-                : subjectChanges.content &&
-                  (changedCount
-                    ? ` · ${changedCount} ${changedFields?.some((row) => row.move) ? 'changes' : changedCount === 1 ? 'changed field' : 'changed fields'}`
-                    : ' · Content changes')}
-              {removalCount > 0 && ` · ${removalCount} removed`}
-              {subjectChanges.schema
-                ? ` · Schema changed${schemaReview?.changes.length ? ' (' + schemaReview.changes.length + ')' : ''}`
-                : ''}
-            </>
-          )
+          (tool.target || snapshot) &&
+          [
+            snapshotNumber ? 'Review #' + snapshotNumber : 'Review',
+            branch ?? tool.target?.refName,
+            changeCount && `${changeCount} ${changeCount === 1 ? 'change' : 'changes'}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')
         }
-        hidden={tool?.hidden}
+        hidden={tool.hidden}
         secondary={
-          tool || (!readOnly && view) ? (
-            <>
-              {tool && !tool.target ? (
-                tool.onReturn && (
-                  <Button size="sm" variant="canvas-outline" onClick={tool.onReturn}>
-                    Back to chat
-                  </Button>
-                )
-              ) : tool?.target && commit && tool.renderCommit ? null : tool ? (
-                <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
-                  {tool.canEdit === false ? 'Browse draft' : 'Edit draft'}
+          <>
+            {!tool.target ? (
+              tool.onReturn && (
+                <Button size="sm" variant="canvas-outline" onClick={tool.onReturn}>
+                  Back to chat
                 </Button>
-              ) : (
-                <Button asChild size="sm" variant="canvas-outline">
-                  <Link prefetch={false} href={composeHref}>
-                    {shell
-                      ? commit
-                        ? 'Continue on ' + branch
-                        : 'Open Workspace'
-                      : 'Edit in Classic workspace'}
-                  </Link>
-                </Button>
-              )}
-              {tool?.target && tool.onScope && (
-                <Button
-                  size="sm"
-                  variant="canvas-outline"
-                  disabled={state.deciding || !!state.recovery}
-                  onClick={tool.onScope}
-                >
-                  Back to changes
-                </Button>
-              )}
-              {!readOnly && more}
-            </>
-          ) : null
+              )
+            ) : commit && tool.next ? null : (
+              <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
+                {tool.canEdit === false ? 'Browse draft' : 'Edit draft'}
+              </Button>
+            )}
+            {tool.target && tool.onScope && (
+              <Button
+                size="sm"
+                variant="canvas-outline"
+                disabled={state.deciding || !!state.recovery}
+                onClick={tool.onScope}
+              >
+                Back to changes
+              </Button>
+            )}
+            {!readOnly && more}
+          </>
         }
-        primary={
-          commit ? null : state.recovery ? (
-            refresh
-          ) : readOnly ? null : outOfDate && !tool ? (
-            <Button asChild size="sm" className="text-[var(--on-accent)]!">
-              <Link prefetch={false} href={workspaceHref}>
-                Open current draft
-              </Link>
-            </Button>
-          ) : (
-            primary
-          )
-        }
+        primary={commit ? tool.target && tool.next : action}
       >
         {workbench}
       </WorkspaceToolFrame>
-    );
-    return tool ? (
-      frame
-    ) : (
-      <main id="evidence" className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col">
-        {frame}
-      </main>
     );
   }
   const decisionPanel = decisionView ? (
@@ -770,7 +721,6 @@ export function WorkspaceSnapshotReview({
       working={state.deciding}
       readOnly={readOnly}
       onLocate={tool?.onLocate}
-      reviewLayout
       diagnostics={
         !state.projectEvidenceOnly && (
           <WorkspaceSchemaDiagnostics
@@ -782,7 +732,7 @@ export function WorkspaceSnapshotReview({
           />
         )
       }
-      contentValidation={schemaReview?.contentValidation ?? state.recordedValidation}
+      contentValidation={contentValidation}
       historical={Boolean(laterSnapshot || recorded || (decision && !commit))}
       branch={branch ?? null}
       busy={
@@ -803,7 +753,7 @@ export function WorkspaceSnapshotReview({
           ? `${stale} It can no longer be approved. Prepare a new review from the current draft.`
           : undefined
       }
-      commitBlocker={workspaceCommitBlocker(schemaReview, decisionView)}
+      commitBlocker={commitBlocker}
       checksHref={checksHref(projectId, {
         repositoryPath,
         recordId: snapshotNumber ? `review-${snapshotNumber}` : `review:${snapshotId}`,
@@ -811,59 +761,5 @@ export function WorkspaceSnapshotReview({
       })}
     />
   ) : null;
-  return decisionPanel ?? renderReview(null);
-}
-
-function ChangeSummary({
-  branch,
-  fieldCount,
-  schemaChangeCount,
-  title,
-  view,
-}: {
-  branch: string | null;
-  fieldCount: number | null;
-  schemaChangeCount: number;
-  title: string | null;
-  view: TransitionViewV1;
-}) {
-  const operationCount = view.change.operations.length;
-  const claims = [
-    { label: 'Purpose', claim: view.claims.intent },
-    { label: 'Reason', claim: view.claims.rationale },
-  ].flatMap(({ label, claim }) =>
-    claim.mode !== 'unspecified' && claim.value ? [{ label, value: claim.value }] : []
-  );
-  return (
-    <section
-      aria-label="Change summary"
-      className="rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-4 py-3"
-    >
-      {title ? (
-        <h2 className="text-lg font-semibold leading-7 text-[var(--text-primary)]">{title}</h2>
-      ) : null}
-      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-        {schemaChangeCount > 0 ? `${schemaChangeCount} Schema definition changes · ` : ''}
-        {fieldCount !== null ? `${fieldCount} ${fieldCount === 1 ? 'field' : 'fields'} · ` : ''}
-        {operationCount} {operationCount === 1 ? 'operation' : 'operations'}
-        {branch ? (
-          <>
-            {' '}
-            into{' '}
-            <span className="font-mono font-semibold text-[var(--text-primary)]">{branch}</span>
-          </>
-        ) : null}
-      </p>
-      {claims.length > 0 ? (
-        <dl className="mt-3 grid gap-2 border-t border-[var(--stroke-divider)] pt-3 text-xs sm:grid-cols-[80px_minmax(0,1fr)]">
-          {claims.map(({ label, value }) => (
-            <div className="contents" key={label}>
-              <dt className="font-semibold text-[var(--text-tertiary)]">{label}</dt>
-              <dd className="leading-5 text-[var(--text-primary)]">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-    </section>
-  );
+  return decisionPanel ?? renderReview({});
 }

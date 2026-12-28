@@ -114,7 +114,7 @@ export function ActivityCard({
                   <span className={styles.title}>
                     <strong>
                       {writtenReason(action) ||
-                        (changes?.total && changes.headline) ||
+                        (changes?.total && changes.name) ||
                         activityChannelLabel(action.channel) + ' change'}
                     </strong>
                     <ChevronRight size={16} aria-hidden="true" />

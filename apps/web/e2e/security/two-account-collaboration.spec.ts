@@ -132,7 +132,7 @@ test.describe('two-account browser collaboration', () => {
       );
       await pageA.getByRole('button', { name: 'Approve and commit', exact: true }).click();
       expect((await commitInitialReview).ok()).toBe(true);
-      await expect(pageA.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+      await expect(pageA.getByRole('link', { name: 'View in History' })).toBeVisible();
 
       await pageA.getByRole('link', { name: 'Settings', exact: true }).click();
       await pageA.getByRole('link', { name: 'Access', exact: true }).click();
@@ -261,7 +261,7 @@ test.describe('two-account browser collaboration', () => {
       );
       await approveAndCommit.click();
       expect((await commitBranch).ok()).toBe(true);
-      await expect(pageB.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+      await expect(pageB.getByRole('link', { name: 'View in History' })).toBeVisible();
       await pageB.screenshot({
         path: testInfo.outputPath('03-account-b-committed-feature-branch.png'),
         fullPage: true,

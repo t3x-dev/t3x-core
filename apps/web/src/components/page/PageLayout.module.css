@@ -36,6 +36,35 @@ header.title h1 {
 .numbers > div + div {
   border-left: 1px solid var(--stroke-divider);
 }
+.numbers > div:has(a) {
+  position: relative;
+}
+.numbers > div:has(a):hover {
+  background: var(--hover-bg);
+}
+.numbers > div[data-current] {
+  background: var(--action-soft);
+  box-shadow: inset 0 -2px var(--action);
+}
+.numbers a {
+  color: inherit;
+}
+.numbers a:hover {
+  text-decoration: none;
+}
+/* The whole cell is the link. */
+.numbers a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.numbers a:focus-visible {
+  outline: none;
+}
+.numbers a:focus-visible::after {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 .numbers dt {
   color: var(--text-secondary);
   font-size: 13px;

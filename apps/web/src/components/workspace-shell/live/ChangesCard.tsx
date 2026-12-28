@@ -1,7 +1,7 @@
 import { Check, FileDiff } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useContext, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { stageLabel } from '@/components/changes/ChangeStatus';
 import { StateValueReader } from '@/components/project/StateValueReader';
@@ -290,6 +290,22 @@ export function ChangesCard({ showCaption }: { showCaption?: (caption?: TabCapti
     prepareReview,
     schemaPreparation,
   } = preparation;
+  const { resolveSnapshot } = controller;
+  const { loadLatest } = activity;
+  const settled = useRef<string>(undefined);
+  const keepEdits = !!dirty || saving.frozen;
+  // The person's own commit starts a new draft. Load it, so nothing still looks unfinished.
+  const resolved = useCallback(
+    (transitionId: string, commit?: string) => {
+      resolveSnapshot(transitionId, commit);
+      if (!commit || keepEdits || settled.current === commit) return;
+      settled.current = commit;
+      void loadLatest().catch(() => {
+        // Activity owns its read error and offers to refresh.
+      });
+    },
+    [resolveSnapshot, loadLatest, keepEdits]
+  );
   const busy =
     working ||
     preparingSchema ||
@@ -409,12 +425,10 @@ export function ChangesCard({ showCaption }: { showCaption?: (caption?: TabCapti
             target,
             syncRequired: !!branchChanged,
             refreshDraft: activity.loadLatest,
-            onResolved: controller.resolveSnapshot,
+            onResolved: resolved,
             onScope: () => setReading(false),
             canEdit,
-            renderCommit: (hash) => (
-              <CommitNext hash={hash} reviewedRevision={target.workspaceRevision} />
-            ),
+            next: <CommitNext reviewedRevision={target.workspaceRevision} />,
             onEdit: () => (canEdit || !browse ? open('edit') : open(browse)),
             staleReason:
               blocked ||

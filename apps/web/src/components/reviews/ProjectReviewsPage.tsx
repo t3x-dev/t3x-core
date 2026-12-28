@@ -18,8 +18,10 @@ import {
 } from '@/domain/project/repoPath';
 import {
   type ProjectReview,
+  type ProjectReviewNeed,
   type ProjectReviewState,
   projectReviewHref,
+  REVIEW_NEEDS,
   reviewChanges,
   reviewReference,
   reviewState,
@@ -42,16 +44,22 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
   const repositoryPath = getCanonicalRepositoryPath(pathname);
   const state: ProjectReviewState = search.get('state') === 'done' ? 'done' : 'open';
   const cursor = search.get('cursor') ?? undefined;
-  const { data, error, isLoading, refetch } = useProjectReviews(projectId, state, cursor);
+  const asked = search.get('need') ?? '';
+  const need =
+    state === 'open' && Object.hasOwn(REVIEW_NEEDS, asked)
+      ? (asked as ProjectReviewNeed)
+      : undefined;
+  const { data, error, isLoading, refetch } = useProjectReviews(projectId, state, cursor, need);
   useNavigationReadyTiming('reviews', Boolean(data && !error));
   const reviews = error ? [] : (data?.reviews ?? []);
   const label = useActorLabel(
     reviews.flatMap((review) => [review.actor_id ?? undefined, review.delegator_id ?? undefined]),
     projectId
   );
-  function href(next: ProjectReviewState, before?: string) {
+  function href(next: ProjectReviewState, before?: string, only?: ProjectReviewNeed) {
     const params = new URLSearchParams();
     if (next === 'done') params.set('state', next);
+    if (only) params.set('need', only);
     if (before) params.set('cursor', before);
     return `${pathname}${params.size ? `?${params}` : ''}`;
   }
@@ -86,9 +94,13 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
       {data && !error && data.counts.open + data.counts.done > 0 ? (
         <PageNumbers
           items={[
-            { label: 'Needs decision', value: data.counts.needs_decision },
-            { label: 'Blocked', value: data.counts.blocked },
-            { label: 'Ready', value: data.counts.ready },
+            ...(Object.keys(REVIEW_NEEDS) as ProjectReviewNeed[]).map((id) => ({
+              label: REVIEW_NEEDS[id],
+              value: data.counts[id],
+              // Pressing the chosen number again shows every open review.
+              href: href('open', undefined, need === id ? undefined : id),
+              current: need === id,
+            })),
             { label: 'Finished a day', value: perDay(data.finished) },
           ]}
         />
@@ -116,7 +128,7 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
             <ReviewRow
               key={review.id}
               review={review}
-              href={projectReviewHref(projectId, review, repositoryPath, href(state, cursor))}
+              href={projectReviewHref(projectId, review, repositoryPath, href(state, cursor, need))}
               actor={
                 review.actor_id === 'service:t3x-proposal-generator' && review.delegator_id
                   ? `T3X for ${label(review.delegator_id)}`
@@ -137,24 +149,39 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
         <div className={page.start}>
           <StartRow
             icon={ClipboardCheck}
-            title={state === 'open' ? 'Nothing waits for a decision' : 'No finished reviews yet'}
+            title={
+              need
+                ? `No review has the status ${REVIEW_NEEDS[need]}`
+                : state === 'open'
+                  ? 'Nothing waits for a decision'
+                  : 'No finished reviews yet'
+            }
             detail="Prepared drafts and pull requests appear here."
           >
-            <Link
-              href={workspaceShellLocation(repositoryPath ?? getProjectIdRepoPath(projectId), null)}
-              prefetch={false}
-              data-primary
-            >
-              Open Workspace
-            </Link>
+            {need ? (
+              <Link href={href('open')} data-primary>
+                Show all open reviews
+              </Link>
+            ) : (
+              <Link
+                href={workspaceShellLocation(
+                  repositoryPath ?? getProjectIdRepoPath(projectId),
+                  null
+                )}
+                prefetch={false}
+                data-primary
+              >
+                Open Workspace
+              </Link>
+            )}
           </StartRow>
         </div>
       )}
       {cursor || data?.next_cursor ? (
         <nav className={page.pagination} aria-label="Review pagination">
-          {cursor ? <Link href={href(state)}>Newest reviews</Link> : <span />}
+          {cursor ? <Link href={href(state, undefined, need)}>Newest reviews</Link> : <span />}
           {data?.next_cursor && !error ? (
-            <Link href={href(state, data.next_cursor)}>
+            <Link href={href(state, data.next_cursor, need)}>
               Older reviews <ArrowRight size={14} aria-hidden="true" />
             </Link>
           ) : null}

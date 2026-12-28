@@ -160,6 +160,17 @@ it('separates what waits for a decision from what is done', async () => {
     delegator_id: 'user:dana',
     updated_at: '2026-01-05T00:00:00.000000Z',
   });
+  // Each number leads to exactly the reviews it counts, and keeps the other numbers.
+  for (const need of ['needs_decision', 'blocked', 'ready'] as const) {
+    const page = await listProjectReviews(db, {
+      projectId: PROJECT,
+      state: 'open',
+      need,
+      limit: 20,
+    });
+    expect(page.reviews).toHaveLength(open.counts[need]);
+    expect(page.counts).toEqual(open.counts);
+  }
   const done = await listProjectReviews(db, { projectId: PROJECT, state: 'done', limit: 20 });
   expect(done.reviews.map((item) => [item.title ?? item.id, item.status])).toEqual([
     ['Closed', 'pr_closed'],

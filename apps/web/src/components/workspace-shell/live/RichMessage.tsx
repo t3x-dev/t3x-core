@@ -1,12 +1,18 @@
 import type { WorkspaceAuthoringAction, WorkspaceClarification } from '@t3x-dev/api-client';
 import { MessageCircleQuestion, Sparkles } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useContext, useMemo, useState } from 'react';
 import { ChangeCard } from '@/components/changes/ChangeCard';
-import type { ProposalBlock, Reply } from '@/domain/workspaces/richMessages';
+import { shortHash } from '@/domain/format/formatters';
+import type { ReplyTarget } from '@/domain/workspaces/chatReferences';
+import type { ChatScope, ProposalBlock, Reply } from '@/domain/workspaces/richMessages';
+import { useReplyResult } from '@/hooks/workspaces/useWorkspaceReply';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
+import { CommitLink } from './Continuation';
 import { GitHubCard } from './GitHubCard';
+import { LiveDraft } from './LiveDraft';
 import type { LiveTools, ReadTool } from './liveTools';
+import { ProposalHeadline, ProposalSummary } from './ProposalChanges';
 import {
   applyButton,
   type Proposal,
@@ -96,7 +102,63 @@ function Summary({ tool, open }: { tool: ReadTool; open: Open }) {
   );
 }
 
+/** A proposal that is not in the current Draft. It was committed, or it was never applied. */
+function EarlierProposal({
+  scope,
+  block,
+  tool,
+  open,
+  current,
+  unconfirmed,
+  children,
+}: {
+  scope?: ChatScope;
+  block: ProposalBlock;
+  tool: ReadTool;
+  open: Open;
+  current: boolean;
+  unconfirmed?: boolean;
+  /** What to show while no commit holds this change. */
+  children?: ReactNode;
+}) {
+  const { operationId, transitionId } = block;
+  const target = useMemo<ReplyTarget>(
+    () => ({ kind: 'turn', operationId, transitionId }),
+    [operationId, transitionId]
+  );
+  const { changes, commit } = useReplyResult(
+    scope?.projectId ?? '',
+    scope?.workspaceId ?? '',
+    target
+  );
+  const draft = useContext(LiveDraft);
+  if (!changes || !commit)
+    return children ? (
+      children
+    ) : (
+      <div className={styles.notice}>
+        <span>{unconfirmed ? 'Save unconfirmed.' : 'Earlier proposal'}</span>{' '}
+        <ToolLink tool={tool} open={open} current={current}>
+          Check receipt
+        </ToolLink>
+      </div>
+    );
+  return (
+    <ChangeCard
+      label="Committed change"
+      stage="committed"
+      meta={<code title={commit.hash}>{shortHash(commit.hash)}</code>}
+      open={current}
+      title={<ProposalHeadline cards={changes.cards} />}
+      action={draft && <CommitLink candidate={draft.candidate} hash={commit.hash} />}
+    >
+      <ProposalSummary cards={changes.cards} />
+    </ChangeCard>
+  );
+}
+
 function ProposalCard({
+  scope,
   tool,
   proposal,
   block,
@@ -105,6 +167,7 @@ function ProposalCard({
   active,
   current,
 }: {
+  scope?: ChatScope;
   tool: ReadTool;
   current: boolean;
   proposal: Proposal;
@@ -113,9 +176,10 @@ function ProposalCard({
   open: Open;
   active: boolean;
 }) {
+  const draft = useContext(LiveDraft);
   const write = proposalWrite(proposal, block);
-  if (action)
-    return (
+  if (action) {
+    const saved = (
       <ChangeCard
         label="Saved change"
         stage="draft"
@@ -131,6 +195,15 @@ function ProposalCard({
         {tool.summary}
       </ChangeCard>
     );
+    // The Draft no longer lists this save after its commit.
+    if (!draft || draft.view.actions.some(({ actionId }) => actionId === action.actionId))
+      return saved;
+    return (
+      <EarlierProposal scope={scope} block={block} tool={tool} open={open} current={current}>
+        {saved}
+      </EarlierProposal>
+    );
+  }
   if (write?.phase === 'complete' && write.message) return <output>{write.message}</output>;
   if (
     !active ||
@@ -138,12 +211,14 @@ function ProposalCard({
     proposal.operationId !== block.operationId
   )
     return (
-      <div className={styles.notice}>
-        <span>{write?.phase === 'unconfirmed' ? 'Save unconfirmed.' : 'Earlier proposal'}</span>{' '}
-        <ToolLink tool={tool} open={open} current={current}>
-          Check receipt
-        </ToolLink>
-      </div>
+      <EarlierProposal
+        scope={scope}
+        block={block}
+        tool={tool}
+        open={open}
+        current={current}
+        unconfirmed={write?.phase === 'unconfirmed'}
+      />
     );
   const { preview } = proposal;
   return (
@@ -272,6 +347,7 @@ export function RichMessage({
         ))}
       {block?.kind === 'proposal' && turn && (
         <ProposalCard
+          scope={reply.subject}
           current={visibleTool === turn.id}
           active={active}
           tool={turn}

@@ -38,6 +38,10 @@ const listProjectReviewsRoute = createRoute({
     params: z.object({ projectId: z.string().min(1) }),
     query: z.object({
       state: z.enum(['open', 'done']).default('open'),
+      need: z
+        .enum(['needs_decision', 'blocked', 'ready'])
+        .optional()
+        .describe('Only the open reviews that this count covers'),
       cursor: z.string().max(2048).optional(),
       limit: z.coerce.number().int().min(1).max(100).default(25),
     }),
@@ -112,7 +116,7 @@ export const projectReviewsRoutes = new OpenAPIHono();
 
 projectReviewsRoutes.openapi(listProjectReviewsRoute, async (c) => {
   const { projectId } = c.req.valid('param');
-  const { state, cursor, limit } = c.req.valid('query');
+  const { state, need, cursor, limit } = c.req.valid('query');
   const db = await getDB();
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
@@ -124,7 +128,13 @@ projectReviewsRoutes.openapi(listProjectReviewsRoute, async (c) => {
       return c.json(createError('INVALID_REQUEST', 'The reviews cursor is invalid.'), 400);
     }
   }
-  const page = await listProjectReviews(db, { projectId, state, before, limit: limit + 1 });
+  const page = await listProjectReviews(db, {
+    projectId,
+    state,
+    need,
+    before,
+    limit: limit + 1,
+  });
   const reviews = page.reviews.slice(0, limit).map(({ content, ...review }) => ({
     ...review,
     change: content && reviewListChange(content.base, content.draft, content.relocated),

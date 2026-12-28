@@ -466,12 +466,13 @@ workspaceAssistantRoutes.openapi(recovery, async (c) => {
     requestId: proposalGenerationMembershipRequestId(principal.actor, operationId),
   });
   if (proposal?.workspaceId === workspaceId && workspace?.workspace_state?.authoringLedger) {
-    const changes = await readGenerationReceipt(
+    const receipt = await readGenerationReceipt(
       db,
       workspace.workspace_state,
       proposal.transitionId
     );
-    if (changes)
+    if (receipt) {
+      const { commit, ...changes } = receipt;
       return c.json(
         {
           success: true as const,
@@ -482,10 +483,12 @@ workspaceAssistantRoutes.openapi(recovery, async (c) => {
             actionId: changes.action.actionId,
             compositionRevision: changes.action.afterRevision,
             changes,
+            commit,
           },
         },
         200
       );
+    }
   }
   return c.json(
     {

@@ -90,22 +90,33 @@ button.reveal {
   text-align: end;
 }
 
-.categories {
+.parts {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.categories li {
-  display: flex;
-  justify-content: space-between;
+.parts li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
   gap: 12px;
+  align-items: baseline;
   padding: 8px 16px;
   border-top: 1px solid var(--stroke-divider);
 }
 
-.categories li > span:last-child {
-  flex: none;
+.parts strong,
+.parts span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.parts strong {
+  font-weight: 500;
+}
+
+.parts li > span:last-child {
   color: var(--text-secondary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;

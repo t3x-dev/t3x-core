@@ -57,6 +57,33 @@ it('names a change by its places and shows only what is there now', () => {
   expect(changePlaces([])).toBe('No content changes');
 });
 
+it('names a whole added or removed item by itself, not by the group that holds it', () => {
+  const section = { title: 'Rainy day plan', body: 'Go to the museum' };
+  const added = (crumbs: string[], after: unknown) => ({ kind: 'added' as const, crumbs, after });
+  const inside = added(['Sections', 'Rainy day'], section);
+  expect(changePlaces([inside])).toBe('Rainy day plan');
+  expect(changeValues([inside])).toBe('Go to the museum');
+  // The first section also brings the group itself.
+  const first = added(['Document', 'Sections'], { 'rainy-day': section });
+  expect(changePlaces([first])).toBe('Rainy day plan');
+  expect(changeValues([first])).toBe('Go to the museum');
+  const stored = { key: 'rainy-day', slots: section, children: [] };
+  expect(changePlaces([added(['Sections', 'Rainy day'], stored)])).toBe('Rainy day plan');
+  expect(
+    changePlaces([{ kind: 'removed', crumbs: ['Tasks', 'Van'], before: { due: 'Friday' } }])
+  ).toBe('Van');
+  // Stored one field at a time, the title is still said once.
+  const fields = [
+    added(['Sections', 'Rainy day plan', 'Body'], 'Go to the museum'),
+    added(['Sections', 'Rainy day plan', 'Title'], 'Rainy day plan'),
+  ];
+  expect(changePlaces(fields)).toBe('Rainy day plan');
+  expect(changeValues(fields)).toBe('Go to the museum');
+  expect(changeValues(fields.slice(1))).toBe('Rainy day plan');
+  // Several items in a new group keep the name of the group.
+  expect(changePlaces([added(['Document', 'Tasks'], { a: {}, b: {} })])).toBe('Tasks');
+});
+
 it('shows a relative time for one day, then a date, and counts the last seven days', () => {
   const at = (...parts: [number, number, number, number?]) => new Date(...parts).toISOString();
   expect(itemTime(at(2026, 11, 28, 11))).toBe('1h ago');
